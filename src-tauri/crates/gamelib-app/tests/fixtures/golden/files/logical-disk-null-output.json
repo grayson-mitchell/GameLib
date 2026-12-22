@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a JSON null reads as no disks",
+  "stdout": "null",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

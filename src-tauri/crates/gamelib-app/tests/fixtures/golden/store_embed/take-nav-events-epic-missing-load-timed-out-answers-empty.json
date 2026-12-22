@@ -1,0 +1,26 @@
+{
+  "description": "an 'epic' event without loadTimedOut is refused",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "blockedLauncherSchemeCount": 0,
+        "canGoBack": false,
+        "canGoForward": false,
+        "challenged": false,
+        "host": "store.epicgames.com",
+        "surface": "epic",
+        "url": "https://store.epicgames.com/"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events[0]: malformed response (loadTimedOut must be a boolean when surface is 'epic'): {\"blockedLauncherSchemeCount\":0,\"canGoBack\":false,\"canGoForward\":false,\"challenged\":false,\"host\":\"store.epicgames.com\",\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/\"}"
+}

@@ -22,6 +22,10 @@
  *
  * Modelled on `engineWinePortComplete` (87-03) and loggerPortComplete (82 D-05).
  *
+ * 98.5-11 (2026-12-22): every TS shim, twin and glue module of the launch port is deleted, so the survivor censuses
+ * (`knownFixSurvivors`, `commandRunnerSurvivors`, `launchSurvivors`), their glue tables and the shim schedule they read
+ * went with their subject. The two paragraphs below are the history of their dates.
+ *
  * 96-26 (2026-12-10): rows still scheduled for 96 moved to 96.4, the 96 family's final-deletion sub-phase
  * (D-05), as an upper bound; 96.1 to 96.3 pull a row forward when they delete it (the ROADMAP split rule).
  *
@@ -29,18 +33,8 @@
  * and Nile setups), `createRustWindowRaiser` 98 (96.4-03); both glue allow-lists dropped 96.4.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import {
-  assertDeleted,
-  findExportedValues,
-  findRollbackFlag,
-  walkStripped
-} from 'backend/testUtils/infoPortGate'
-import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import { findRollbackFlag, walkStripped } from 'backend/testUtils/infoPortGate'
 import type { SliceSpec } from 'backend/testUtils/portSliceGate'
-import {
-  roadmapText,
-  withDeclaredSubphases
-} from 'backend/testUtils/roadmapPhases'
 import {
   BACKEND_FILES_FLOOR,
   flagWalk,
@@ -54,7 +48,6 @@ import {
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import { rowsDueIn, SCHEDULE } from './engineWineShimSchedule.test'
 
 /** The two rollback flags D-18 forbids; named here once so the scan and its self-tests agree. */
 const FORBIDDEN_FLAGS = ['GAMELIB_LAUNCH', 'GAMELIB_KNOWNFIX'] as const
@@ -140,8 +133,7 @@ const KNOWN_FIX: SliceSpec = {
     'src-tauri/crates/gamelib-knownfix/tests/fixtures/recorded/report',
     'src/common/knownFixReport.ts',
     'src/common/knownFixOverlayCatalogue.json',
-    'src/common/knownFixOverlayCatalogue.ts',
-    'src/backend/launchrust/knownFixTwins.ts'
+    'src/common/knownFixOverlayCatalogue.ts'
   ],
   forbiddenIdentifiers: [
     'TIER1_ROUTING_KEYS',
@@ -183,156 +175,6 @@ const KNOWN_FIX: SliceSpec = {
 
 describe('knownFixPortComplete', () => {
   runSlice(KNOWN_FIX)
-})
-
-/** The file that holds every known-fix survivor: the scheduled twins (the last shim went with the TS download queue, 93-21). */
-const KNOWN_FIX_SURVIVOR_FILES = [
-  'src/backend/launchrust/knownFixTwins.ts'
-] as const
-
-/**
- * The phases that may delete a known-fix survivor (88-16, D-25): 88.1 (the launch step moves into Rust), 92 (the
- * managers' own phase, or its sub-phases 92.1, 92.2 and 92.3), 93 (the download manager), 97 (the Steam bridge and its TS known-fix application)
- * and, since 97.3-16, 98 (the Steam router layer: `readKnownFixes`' last caller is `steam/macArchKnownFix.ts`, which `router/memberReads.ts` imports). None is
- * 88, so nothing the sub-phase 88 ports leaves a survivor due inside it.
- */
-const KNOWN_FIX_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [88.1, 92, 93, 97, 98],
-  roadmapText()
-)
-
-interface SurvivorRow {
-  file: string
-  name: string
-  deletedBy: number
-}
-
-/**
- * Both directions between the exported values of `files` and the schedule rows that name those files: an export with
- * no row is unscheduled, a row naming something the file does not export is orphaned.
- */
-function survivorDiff(
-  files: readonly StrippedFile[],
-  schedule: readonly SurvivorRow[],
-  survivorFiles: readonly string[] = KNOWN_FIX_SURVIVOR_FILES
-): { unscheduled: string[]; orphaned: string[] } {
-  const exported = new Set<string>()
-  for (const file of survivorFiles) {
-    const f = files.find((x) => x.path === file)
-    if (f === undefined) {
-      throw new Error(`survivor file ${file} was not read by the walk`)
-    }
-    for (const name of findExportedValues(f.path, f.code)) {
-      exported.add(`${file}#${name}`)
-    }
-  }
-  const scheduled = new Set(
-    schedule
-      .filter((r) => survivorFiles.includes(r.file))
-      .map((r) => `${r.file}#${r.name}`)
-  )
-  return {
-    unscheduled: [...exported].filter((k) => !scheduled.has(k)).sort(),
-    orphaned: [...scheduled].filter((k) => !exported.has(k)).sort()
-  }
-}
-
-describe('knownFixSurvivors', () => {
-  const rows = SCHEDULE.filter((r) =>
-    (KNOWN_FIX_SURVIVOR_FILES as readonly string[]).includes(r.file)
-  )
-
-  it('anti-vacuity: the survivor file is read and its 1 twin row is scheduled', () => {
-    // 88.1-15 deleted the two launcher-only shims (applyKnownFixProfileRegistry, knownFixProfileOverlayEnv): 16 -> 14.
-    // 97.3-15: 14 -> 12 (`readOverlayTarGz` and `buildOverlayTarGz` move to meta/steamBridgeArchives.ts and leave the schedule), then 12 -> 5:
-    // `applyRegistryFixes`, `resolveKnownFixOverlayEnv`, `reportDetectedFix`, `formatKnownFixEnvLine`, `logKnownFixEnv`, `readKnownFixProfile` and
-    // `lastEnvOption` are deleted (no caller left).
-    // 92.3-20: 5 -> 2 rows (`readKnownFixLaunchOverrides`, `readKnownFixLaunchOverridesSync` and `withKnownFixEnv` are deleted with their
-    // last callers, the TS Amazon and common store managers); `fetchRemoteKnownFixes` and `readKnownFixes` are left.
-    // 93-21: 2 -> 1 row; `fetchRemoteKnownFixes` is deleted with the TS download queue, its last caller. `readKnownFixes` is left.
-    assertAtOrAboveFloor('known-fix survivor rows', rows.length, 1)
-    for (const file of KNOWN_FIX_SURVIVOR_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(rows.some((r) => r.file === file)).toBe(true)
-    }
-  })
-
-  it('every export under launchrust/knownFixTwins.ts is a schedule row, and every row is exported', () => {
-    expect(survivorDiff(tsWalk.files, SCHEDULE)).toEqual({
-      unscheduled: [],
-      orphaned: []
-    })
-  })
-
-  it('no known-fix row is due in 88 (the sub-phase deletes everything that is not scheduled later)', () => {
-    expect(rowsDueIn(SCHEDULE, 88)).toEqual([])
-  })
-
-  it('every known-fix row names a deletion phase of 88.1, 92, 93, 97 or 98', () => {
-    expect(
-      rows
-        .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
-        .map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
-    ).toEqual([])
-  })
-
-  describe('planted violations', () => {
-    const planted = (path: string, code: string): StrippedFile => ({
-      path,
-      raw: code,
-      code
-    })
-    const [twins] = KNOWN_FIX_SURVIVOR_FILES
-    const row = (file: string, name: string, deletedBy = 97): SurvivorRow => ({
-      file,
-      name,
-      deletedBy
-    })
-
-    it('self-test: an exported value with no schedule row is reported unscheduled', () => {
-      const files = [
-        planted(twins, 'export async function a() {}\nexport const b = 1')
-      ]
-      expect(survivorDiff(files, [row(twins, 'a')])).toEqual({
-        unscheduled: [`${twins}#b`],
-        orphaned: []
-      })
-    })
-
-    it('self-test: a schedule row naming something the file does not export is reported orphaned, and a type export is not a value', () => {
-      const files = [
-        planted(twins, 'export type T = 1\nexport function c() {}')
-      ]
-      expect(
-        survivorDiff(files, [row(twins, 'c'), row(twins, 'gone')])
-      ).toEqual({ unscheduled: [], orphaned: [`${twins}#gone`] })
-    })
-
-    it('self-test: a survivor file the walk did not read fails loudly instead of passing empty', () => {
-      expect(() =>
-        survivorDiff(
-          [
-            planted('src/backend/launchrust/other.ts', 'export function a() {}')
-          ],
-          []
-        )
-      ).toThrow(/was not read by the walk/)
-    })
-
-    it('self-test: a row due in 88 and a row with a phase outside the allowed four are both found', () => {
-      const due = [
-        row(twins, 'a', 88),
-        row(twins, 'c', 93),
-        row(twins, 'd', 90)
-      ]
-      expect(rowsDueIn(due, 88).map((r) => r.name)).toEqual(['a'])
-      expect(
-        due
-          .filter((r) => !KNOWN_FIX_DELETED_BY.has(r.deletedBy))
-          .map((r) => r.name)
-      ).toEqual(['a', 'd'])
-    })
-  })
 })
 
 /**
@@ -395,75 +237,9 @@ const BUILDERS: SliceSpec = {
   flag: 'GAMELIB_LAUNCH'
 }
 
-/** True when `code` declares `name` as a function or a function-valued binding (a member or property name is not one). */
-const definesFunction = (code: string, name: string): boolean =>
-  new RegExp(
-    `(?:\\bfunction\\s*\\*?\\s+${name}\\b|\\b(?:const|let|var)\\s+${name}\\b)`
-  ).test(code)
-
-const codeOf = (path: string): string => {
-  const f = tsWalk.files.find((x) => x.path === path)
-  if (f === undefined) throw new Error(`${path} was not read by the walk`)
-  return f.code
-}
-
 describe('buildersPortComplete', () => {
   runSlice(BUILDERS)
-
-  it('the boot launcher module defines none of the builder or prepare functions (the Launcher members are bound to shims and adapters)', () => {
-    // 88.3-17: `src/backend/launcher.ts` is deleted; the Launcher is `launchrust/launcher.ts` since 88.3-16.
-    const code = codeOf('src/backend/launchrust/launcher.ts')
-    expect(
-      [
-        'setupEnvVars',
-        'setupWrapperEnvVars',
-        'setupWineEnvVars',
-        'setupWrappers',
-        'verifyWinePrefix',
-        'getKnownFixesEnvVariables',
-        'prepareLaunch',
-        'prepareWineLaunch'
-      ].filter((name) => definesFunction(code, name))
-    ).toEqual([])
-  })
-
-  it('utils.ts defines neither isEpicServiceOffline nor checkWineBeforeLaunch (the names live on as a shim and an adapter)', () => {
-    const code = codeOf('src/backend/utils.ts')
-    expect(
-      ['isEpicServiceOffline', 'checkWineBeforeLaunch'].filter((name) =>
-        definesFunction(code, name)
-      )
-    ).toEqual([])
-  })
-
-  describe('planted violations', () => {
-    it('self-test: a function, an arrow binding and an async function are each found, a member and an import are not', () => {
-      expect(definesFunction('export function a() {}', 'a')).toBe(true)
-      expect(definesFunction('export async function a() {}', 'a')).toBe(true)
-      expect(definesFunction('const a = () => 1', 'a')).toBe(true)
-      expect(definesFunction('const o = { a() {} }\no.a()', 'a')).toBe(false)
-      expect(definesFunction("import { a as aShim } from './x'", 'a')).toBe(
-        false
-      )
-      expect(definesFunction('function ab() {}', 'a')).toBe(false)
-    })
-
-    it('self-test: a function the walk did not read fails loudly instead of passing empty', () => {
-      expect(() => codeOf('src/backend/nothing-here.ts')).toThrow(
-        /was not read by the walk/
-      )
-    })
-  })
 })
-
-/**
- * The launch TS files 88.1 left as scheduled shims: the builders, the prepare steps and the launch utilities. 92.3-20 deleted
- * `builders.ts` and `prepare.ts` (their only importer was the Launcher's prepare and builder members and `launchAdapters.ts`, whose last
- * callers, the TS Amazon, sideload and common store managers, went in 92.3-16 and 92.3-18); `launchUtils.ts` stays for `isEpicServiceOffline`.
- */
-const BUILDERS_SURVIVOR_FILES = [
-  'src/backend/launchrust/launchUtils.ts'
-] as const
 
 /**
  * 92.3 WR-11 and WR-12: the tombstone of the launch and store TS 92.3-20 deleted. The interim glue 88.1 left (`launchAdapters.ts`,
@@ -483,11 +259,10 @@ const LAUNCH_CLEANUP: SliceSpec = {
   deleted: [
     'src/backend/launchAdapters.ts',
     'src/backend/knownFixLaunchReply.ts',
-    'src/backend/launchrust/builders.ts',
-    'src/backend/launchrust/prepare.ts',
     'src/backend/stores/gogConfigStore.ts',
     'src/backend/stores/humbleConfigStore.ts',
     'src/backend/storeManagers/legendary/stores.ts'
+    // 98.2-13: the last shim file 88.1 left, `isEpicServiceOffline`'s, went with its last caller, the TS import.
   ],
   forbiddenIdentifiers: [
     'writeLaunchLog',
@@ -510,46 +285,6 @@ const LAUNCH_CLEANUP: SliceSpec = {
 
 describe('launchCleanupPortComplete', () => {
   runSlice(LAUNCH_CLEANUP)
-})
-
-/**
- * 88.1-19, D-25 and ROADMAP 88.1 SC3: with 88.1-17 and 88.1-18 the slice's TS is gone, so what is left is a named
- * survivor. Every export of `launchrust/launchUtils.ts` (the one survivor file since 92.3-20) is a schedule row and every such
- * row's export exists (both ways); nothing is due in 88.1. The files 92.3-20 deleted are held by `launchCleanupPortComplete`.
- */
-describe('buildersSurvivors', () => {
-  const shimRows = SCHEDULE.filter((r) =>
-    (BUILDERS_SURVIVOR_FILES as readonly string[]).includes(r.file)
-  )
-
-  it('anti-vacuity: the launch-utility shim file is read and its row is scheduled', () => {
-    // 6 builder shims, 3 prepare shims and 2 launch-utility shims, measured on 2026-11-26. 92.1-17: 10, `setupWineEnvVars` was deleted
-    // with its last caller (the GOG save sync), as an earlier row left with its shim. 92.3-20: 10 -> 1 (`builders.ts` and `prepare.ts` are
-    // deleted, and `checkWineBeforeLaunchRust` with its adapter); `isEpicServiceOffline` is the one row left.
-    assertAtOrAboveFloor('builders shim rows', shimRows.length, 1)
-    for (const file of BUILDERS_SURVIVOR_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(shimRows.some((r) => r.file === file)).toBe(true)
-    }
-  })
-
-  it('every export of launchrust/launchUtils.ts is a schedule row, and every row is exported', () => {
-    expect(
-      survivorDiff(tsWalk.files, SCHEDULE, BUILDERS_SURVIVOR_FILES)
-    ).toEqual({ unscheduled: [], orphaned: [] })
-  })
-
-  it('no row is due in 88.1 (nothing the sub-phase ports leaves a survivor due inside it)', () => {
-    expect(rowsDueIn(SCHEDULE, 88.1)).toEqual([])
-  })
-
-  it('self-test: a planted row due in 88.1 is found', () => {
-    const due: SurvivorRow[] = [
-      { file: BUILDERS_SURVIVOR_FILES[0], name: 'a', deletedBy: 88.1 },
-      { file: BUILDERS_SURVIVOR_FILES[0], name: 'b', deletedBy: 97 }
-    ]
-    expect(rowsDueIn(due, 88.1).map((r) => r.name)).toEqual(['a'])
-  })
 })
 
 /**
@@ -689,7 +424,7 @@ describe('runnerOraclePortComplete', () => {
  *
  * `forbiddenIdentifiers` is the runner-internal names with no surviving use, each checked with `git grep -w` on
  * 2026-11-27 after the deletion: `RunnerProps` and `WineCommandResult` moved to `runnerAdapter.ts` and `CommandRunner` is
- * `services/types.ts`'s, so none of the three is listed. The two `defines no` tests hold the utils names, which live on
+ * `services/types.ts`'s, so none of the three is listed (`RunnerProps` has since gone with `callRunner`, 98.2-02). The two `defines no` tests hold the utils names, which live on
  * as op and shim names elsewhere.
  */
 const COMMAND_RUNNER: SliceSpec = {
@@ -716,15 +451,6 @@ const COMMAND_RUNNER: SliceSpec = {
 
 describe('commandRunnerPortComplete', () => {
   runSlice(COMMAND_RUNNER)
-
-  it('utils.ts defines neither errorHandler nor askForceUninstall (the names live on as Rust ops and a shim)', () => {
-    const code = codeOf('src/backend/utils.ts')
-    expect(
-      ['errorHandler', 'askForceUninstall'].filter((name) =>
-        definesFunction(code, name)
-      )
-    ).toEqual([])
-  })
 })
 
 /**
@@ -735,8 +461,9 @@ describe('commandRunnerPortComplete', () => {
  * `fakeLauncherDeps.ts` (imported by the single-flight driver, `funnelTrace.ts` and its own test) and `spawnClass.ts` (no
  * importer outside its own test), each with its test. Every golden stays, because the Rust replays read them.
  *
- * Kept on purpose: `runsForMe.vectors.test.ts` (not a driver; it pins the surviving TS runs-for-me to the vectors Rust
- * reads), and the four harness files a surviving test still imports: `baseEnv.ts` and `probes.ts`
+ * Kept on purpose until 98.1-10: `runsForMe.vectors.test.ts` (not a driver; it pinned the surviving TS runs-for-me to the
+ * vectors Rust reads). 98.1-10 (2026-12-19) deleted that TypeScript with its test, so it is listed as deleted now and only
+ * the Rust replay reads `golden/runs_for_me`. Also kept: the four harness files a surviving test still imports: `baseEnv.ts` and `probes.ts`
  * (`launchrust/__tests__/knownFixTwins.vectors.test.ts`), `pairwise.ts` and `census.ts` (the `oracle/knownFix*.cases.ts`
  * files, whose twins 97 deletes; `census.ts` and `probes.ts` also serve the window-raise driver, which 88.3-20 retires
  * with the TS raiser). `golden/window_raise` stays kept by the same rule.
@@ -755,18 +482,14 @@ const FUNNEL_ORACLE: SliceSpec = {
     'src/backend/testUtils/launchOracle/fakeLauncherDeps.ts',
     'src/backend/testUtils/launchOracle/__tests__/fakeLauncherDeps.test.ts',
     'src/backend/testUtils/launchOracle/spawnClass.ts',
-    'src/backend/testUtils/launchOracle/__tests__/spawnClass.test.ts'
+    'src/backend/testUtils/launchOracle/__tests__/spawnClass.test.ts',
+    'src/backend/runsForMe/__tests__/runsForMe.vectors.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/runs_for_me',
-    'src-tauri/crates/gamelib-launch/tests/fixtures/golden/window_raise',
-    'src/backend/runsForMe/__tests__/runsForMe.vectors.test.ts',
-    'src/backend/testUtils/launchOracle/baseEnv.ts',
-    'src/backend/testUtils/launchOracle/probes.ts',
-    'src/backend/testUtils/launchOracle/pairwise.ts',
-    'src/backend/testUtils/launchOracle/census.ts'
+    'src-tauri/crates/gamelib-launch/tests/fixtures/golden/window_raise'
   ],
   forbiddenIdentifiers: [
     'recordFunnel',
@@ -798,6 +521,8 @@ describe('funnelOraclePortComplete', () => {
 const FUNNEL: SliceSpec = {
   deleted: [
     'src/backend/launcher.ts',
+    // 98.4-08 (2026-12-21): the Launcher (`createLauncher`) and `settleLaunchStatus` are deleted; `launchRun` went with them.
+    'src/backend/launchBuilderReply.ts',
     'src/backend/__tests__/launcher.engineStep.test.ts',
     'src/backend/__tests__/launcher_launchSingleFlight.test.ts'
   ],
@@ -805,8 +530,7 @@ const FUNNEL: SliceSpec = {
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/funnel',
     'src-tauri/crates/gamelib-launch/tests/fixtures/golden/single_flight',
     'src-tauri/crates/gamelib-launch/tests/funnel.rs',
-    'src-tauri/crates/gamelib-launch/tests/single_flight.rs',
-    'src/backend/launchrust/launcher.ts'
+    'src-tauri/crates/gamelib-launch/tests/single_flight.rs'
   ],
   forbiddenIdentifiers: [
     'runLaunchEventCallback',
@@ -872,10 +596,7 @@ const WINDOW_RAISER: SliceSpec = {
     'src/backend/utils/__tests__/wineWindowRaise.test.ts',
     'src/backend/__tests__/oracle/windowRaise.oracle.test.ts'
   ],
-  kept: [
-    'src-tauri/crates/gamelib-launch/tests/fixtures/golden/window_raise',
-    'src/backend/launchrust/raise.ts'
-  ],
+  kept: ['src-tauri/crates/gamelib-launch/tests/fixtures/golden/window_raise'],
   forbiddenIdentifiers: ['createWineWindowRaiser'],
   identifierRoot: 'src/backend',
   flag: 'GAMELIB_LAUNCH'
@@ -883,565 +604,6 @@ const WINDOW_RAISER: SliceSpec = {
 
 describe('windowRaiserPortComplete', () => {
   runSlice(WINDOW_RAISER)
-})
-
-/** The one file 88.2 leaves as scheduled shims: the runner, the wine command, the script, the spawnAsync and the tracked-kill transport calls. */
-const RUNNER_SURVIVOR_FILES = ['src/backend/launchrust/runner.ts'] as const
-
-/**
- * The interim glue 88.2 leaves, a named table with the phase that deletes each name (88.2-24, D-25, ROADMAP 88.2 SC4).
- * These are not schedule rows: they are adapters and a stream table around the shims, not shims themselves.
- * `runnerAdapter.ts` gives every manager the old `commandRunner` shape over the runner transport (`createRunnerAdapter`, the
- * two reply settlers, and the types `RunnerProps`, `WineCommandResult`, `RunnerAdapter` and the call-option types), and
- * leaves with the 98 managers and boot glue (97.3-16: the sidecar `commandRunner` has live consumers, so it is kept and dated by them); `runnerStream.ts` (`createRunnerStreams` and the stream types)
- * holds the callbacks a caller of `callRunner` or `runWineCommand` watches its output through, and `spawnAsync.ts`
- * (`createSpawnAsync` and the `SpawnAsync` type) is the `spawnAsync` adapter over `launch_spawn_async`; both leave with the
- * managers' own phase (98). A type export is no value, so the walk behind `survivorDiff` does not list it.
- */
-const RUNNER_INTERIM_GLUE: readonly SurvivorRow[] = [
-  {
-    file: 'src/backend/runnerAdapter.ts',
-    name: 'createRunnerAdapter',
-    // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    deletedBy: 98
-  },
-  {
-    file: 'src/backend/runnerAdapter.ts',
-    name: 'settleExecResult',
-    // 97.3-16 (D-03): 97 -> 98. The adapter is built at sidecar/bootstrap.ts and still serves `commandRunner.callRunner` and `runWineCommand` (nile/library.ts, nile/setup.ts, storeManagerCommon/games.ts, utils.ts shutdownWine); `settleExecResult` is called only inside it.
-    deletedBy: 98
-  },
-  {
-    file: 'src/backend/runnerAdapter.ts',
-    name: 'settleWineCommandResult',
-    // 97.3-16 (D-03): 97 -> 98, last caller the adapter (runnerAdapter.ts), which the 98 boot glue and managers retire.
-    deletedBy: 98
-  },
-  {
-    file: 'src/backend/runnerStream.ts',
-    name: 'createRunnerStreams',
-    deletedBy: 98
-  },
-  { file: 'src/backend/spawnAsync.ts', name: 'createSpawnAsync', deletedBy: 98 }
-]
-
-/** The three files the runner interim glue table covers. */
-const RUNNER_INTERIM_GLUE_FILES = [
-  'src/backend/runnerAdapter.ts',
-  'src/backend/runnerStream.ts',
-  'src/backend/spawnAsync.ts'
-] as const
-
-/** The phases that may delete a runner interim glue name: the Steam bridge (97) and the managers (98). */
-const RUNNER_INTERIM_GLUE_DELETED_BY: readonly number[] = [97, 98]
-
-/**
- * The schedule's rows for `files` plus one row per `register*` helper those rows name in `wiring`. A helper only installs
- * its row's listeners, so it is covered by being named there (the schedule's own rule), and `survivorDiff` can then compare
- * every export of the file both ways.
- */
-function rowsWithWiring(
-  schedule: readonly (SurvivorRow & { wiring?: readonly string[] })[],
-  files: readonly string[]
-): SurvivorRow[] {
-  const rows = schedule.filter((r) => files.includes(r.file))
-  return [
-    ...rows,
-    ...rows.flatMap((r) =>
-      (r.wiring ?? []).map((name) => ({
-        file: r.file,
-        name,
-        deletedBy: r.deletedBy
-      }))
-    )
-  ]
-}
-
-/**
- * 88.2-24, D-25 and ROADMAP 88.2 SC4: with the TS runner deleted, what is left of 88.2 is a named survivor. Every export of
- * `launchrust/runner.ts` is a schedule row (or a `register*` wiring helper a row names) and every row's export exists; every
- * export of `runnerAdapter.ts`, `runnerStream.ts` and `spawnAsync.ts` is in the interim glue table and every table row's
- * export exists (both ways each); nothing is due in 88.2.
- */
-describe('commandRunnerSurvivors', () => {
-  const shimRows = SCHEDULE.filter((r) =>
-    (RUNNER_SURVIVOR_FILES as readonly string[]).includes(r.file)
-  )
-
-  it('anti-vacuity: the runner shim file is read and 9 rows are scheduled, and the glue table names 5 survivors in 3 files', () => {
-    // 10 rows (runnerCall, runnerKill, runnerAbort, wineCommandRun, winePathGet, spawnAsyncRun, trackedKill, trackedKillAll,
-    // gamesRunning, askForceUninstall) and two wiring helpers; `scriptRun` left in 88.3-19 (was 11, measured 2026-11-27).
-    // 92.1-17: 9, `winePathGet` and `askForceUninstall` were deleted with the GOG TypeScript, their last caller (measured 2026-12-13;
-    // the `registerLaunchManagerHooks` wiring moved to the `trackedKill` row).
-    assertAtOrAboveFloor('runner shim rows', shimRows.length, 9)
-    for (const file of RUNNER_SURVIVOR_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(shimRows.some((r) => r.file === file)).toBe(true)
-    }
-    assertAtOrAboveFloor(
-      'runner interim glue rows',
-      RUNNER_INTERIM_GLUE.length,
-      5
-    )
-    for (const file of RUNNER_INTERIM_GLUE_FILES) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-      expect(RUNNER_INTERIM_GLUE.some((r) => r.file === file)).toBe(true)
-    }
-  })
-
-  it('every export of launchrust/runner.ts is a schedule row or a wiring helper a row names, and every row is exported', () => {
-    expect(
-      survivorDiff(
-        tsWalk.files,
-        rowsWithWiring(SCHEDULE, RUNNER_SURVIVOR_FILES),
-        RUNNER_SURVIVOR_FILES
-      )
-    ).toEqual({ unscheduled: [], orphaned: [] })
-  })
-
-  it('every export of runnerAdapter.ts, runnerStream.ts and spawnAsync.ts is in the interim glue table, and every table row is exported', () => {
-    expect(
-      survivorDiff(tsWalk.files, RUNNER_INTERIM_GLUE, RUNNER_INTERIM_GLUE_FILES)
-    ).toEqual({ unscheduled: [], orphaned: [] })
-  })
-
-  it('every runner glue row names a deletion phase of 97 or 98, and none is also a schedule row', () => {
-    expect(
-      RUNNER_INTERIM_GLUE.filter(
-        (r) => !RUNNER_INTERIM_GLUE_DELETED_BY.includes(r.deletedBy)
-      ).map((r) => `${r.file}#${r.name}: ${String(r.deletedBy)}`)
-    ).toEqual([])
-    expect(
-      SCHEDULE.filter((r) =>
-        (RUNNER_INTERIM_GLUE_FILES as readonly string[]).includes(r.file)
-      ).map((r) => `${r.file}#${r.name}`)
-    ).toEqual([])
-  })
-
-  it('no row is due in 88.2 (nothing the sub-phase ports leaves a survivor due inside it)', () => {
-    expect(rowsDueIn(SCHEDULE, 88.2)).toEqual([])
-  })
-
-  describe('planted violations', () => {
-    const planted = (path: string, code: string): StrippedFile => ({
-      path,
-      raw: code,
-      code
-    })
-    const [shims] = RUNNER_SURVIVOR_FILES
-    const [adapter, stream, spawn] = RUNNER_INTERIM_GLUE_FILES
-    const glue = (file: string, name: string, deletedBy = 97): SurvivorRow => ({
-      file,
-      name,
-      deletedBy
-    })
-
-    it('self-test: an export of a runner glue file that is not in the table is reported unscheduled', () => {
-      const files = [
-        planted(adapter, 'export function a() {}\nexport const stray = 1'),
-        planted(stream, 'export function b() {}'),
-        planted(spawn, 'export function c() {}')
-      ]
-      expect(
-        survivorDiff(
-          files,
-          [glue(adapter, 'a'), glue(stream, 'b', 98), glue(spawn, 'c', 98)],
-          RUNNER_INTERIM_GLUE_FILES
-        )
-      ).toEqual({ unscheduled: [`${adapter}#stray`], orphaned: [] })
-    })
-
-    it('self-test: a glue table row naming something the file does not export is reported orphaned', () => {
-      const files = [
-        planted(adapter, 'export function a() {}'),
-        planted(stream, 'export function b() {}'),
-        planted(spawn, 'export function c() {}')
-      ]
-      expect(
-        survivorDiff(
-          files,
-          [
-            glue(adapter, 'a'),
-            glue(stream, 'b', 98),
-            glue(spawn, 'c', 98),
-            glue(spawn, 'gone', 98)
-          ],
-          RUNNER_INTERIM_GLUE_FILES
-        )
-      ).toEqual({ unscheduled: [], orphaned: [`${spawn}#gone`] })
-    })
-
-    it('self-test: an unscheduled export of the shim file and an orphaned shim row are each found, and a wiring helper is covered only when a row names it', () => {
-      const code =
-        'export function a() {}\nexport function registerA() {}\nexport function stray() {}'
-      const files = [planted(shims, code)]
-      const rows = [{ ...glue(shims, 'a'), wiring: ['registerA'] }]
-      expect(
-        survivorDiff(files, rowsWithWiring(rows, [shims]), [shims])
-      ).toEqual({ unscheduled: [`${shims}#stray`], orphaned: [] })
-      expect(
-        survivorDiff(
-          [planted(shims, 'export function a() {}')],
-          rowsWithWiring(
-            [{ ...glue(shims, 'a'), wiring: ['registerGone'] }],
-            [shims]
-          ),
-          [shims]
-        )
-      ).toEqual({ unscheduled: [], orphaned: [`${shims}#registerGone`] })
-    })
-
-    it('self-test: a planted row due in 88.2 is found, and a glue phase outside 97 and 98 is found', () => {
-      const due = [glue(adapter, 'a', 88.2), glue(stream, 'b', 98)]
-      expect(rowsDueIn(due, 88.2).map((r) => r.name)).toEqual(['a'])
-      expect(
-        [glue(adapter, 'a', 93), glue(stream, 'b', 98)]
-          .filter((r) => !RUNNER_INTERIM_GLUE_DELETED_BY.includes(r.deletedBy))
-          .map((r) => r.name)
-      ).toEqual(['a'])
-    })
-  })
-})
-
-/** One piece of interim glue Phase 88 leaves in TypeScript: the file, the value exports that are glue, who deletes them and why they stay. */
-interface GlueRow {
-  file: string
-  exports: readonly string[]
-  /** The phase that deletes these exports, an integer in 90..99 or an inserted decimal phase the roadmap declares. */
-  deletedBy: number
-  reason: string
-}
-
-/**
- * 88.3-20, D-25 and ROADMAP 88.3 SC4: the named, dated glue the launch area keeps once every ported module is gone. A glue
- * row is not a shim: a shim is one typed Rust call and is a `SCHEDULE` row; glue is the TypeScript around the shims (the
- * Launcher object, the reply narrowing, the adapters the managers still call) and leaves with the managers or the bottle
- * lifecycle that call it. Four rows name exports of a file under `launchrust/` that are also schedule rows (twins), kept
- * here too so the SUMMARY's table of survivors is one list; the other rows name files outside the shim directory, whose
- * every export must be a row here.
- */
-const LAUNCH_GLUE: readonly GlueRow[] = [
-  {
-    file: 'src/backend/launchrust/launcher.ts',
-    exports: ['createLauncher'],
-    deletedBy: 98,
-    reason:
-      'The Launcher the TS managers call, built once per boot: every member is one shim behind a reply narrowing. Its last member, launchRun, leaves with the launch channel and the gamelib://launch deep link.'
-  },
-  {
-    file: 'src/backend/launchrust/funnelHooks.ts',
-    exports: ['answerFunnelHook'],
-    deletedBy: 98,
-    reason:
-      'Answers the eight ManagerHooks ops the Rust funnel sends back for the managers that are still TypeScript; its Steam arm and wine_settings_write stay until the shell cutover (operator 2026-12-12; moved 92.2 -> 98 at 92.2-01).'
-  },
-  // 90.2-25: the `createRustLaunchFlights` row (90.2) is deleted with the glue: its last callers, the Steam dispatch, the
-  // adoption restart and directLaunch/, moved into Rust. flights.ts keeps one shim row, launchFlightEnd (97).
-  {
-    file: 'src/backend/launchrust/raise.ts',
-    exports: ['createRustWindowRaiser'],
-    // 96.4-03 (D-03): 96.4 -> 98, with its schedule row. The importer pass finds sidecar/bootstrap.ts only.
-    deletedBy: 98,
-    reason:
-      'The boot window raiser that sidecar/bootstrap.ts builds; the bottle monitor and the bottled-Steam launch that called it through services.windowRaiser are gone (96.3-16), so it leaves with the sidecar boot in 98.'
-  },
-  {
-    file: 'src/backend/launchBuilderReply.ts',
-    exports: ['settleLaunchStatus'],
-    deletedBy: 98,
-    reason:
-      'Narrows the launchRun answer for the Launcher; it stays as long as launchRun does (the launch channel and the deep link, 98).'
-  },
-  {
-    file: 'src/backend/launchEngineStep.ts',
-    exports: ['launchSettingsFor'],
-    deletedBy: 98,
-    reason:
-      'Overlays the running launch engine on the stored settings; `legendaryRouterGame.ts` and `gogRouterGame.ts` (98) call it (92-02 flag F-L, resolved at 92.2-01 by a move to 98; H2). `runLaunchEngineStep`, its Amazon setup caller, went in 92.3-18 and the function in 92.3-20.'
-  }
-]
-
-/**
- * Every file the glue table covers: three twins' files under `launchrust/` and the four glue files outside it. 90.2-25:
- * `launchrust/flights.ts` left the list with its glue; it is still read as a shim file.
- */
-const LAUNCH_GLUE_FILES: readonly string[] = [
-  'src/backend/launchrust/launcher.ts',
-  'src/backend/launchrust/funnelHooks.ts',
-  'src/backend/launchrust/raise.ts',
-  'src/backend/launchBuilderReply.ts',
-  'src/backend/launchEngineStep.ts'
-]
-
-/** The glue files outside the shim directory: every export of these is a glue row, and none is a schedule row. */
-const LAUNCH_GLUE_ONLY_FILES: readonly string[] = LAUNCH_GLUE_FILES.filter(
-  (f) => !f.startsWith('src/backend/launchrust/')
-)
-
-/**
- * The phases that may delete launch glue: the managers (92, or its sub-phases 92.1, 92.2 and 92.3), the bridge (97), the deep link and `frontendReady` (98).
- * 96.4-04: 96.4 left the list with its last glue rows (`checkWineBeforeLaunch` to 92, `createRustWindowRaiser` to 98). 90.2-25: 90.2 left the set with its one glue row, the Steam dispatch's flights glue.
- */
-const LAUNCH_GLUE_DELETED_BY: ReadonlySet<number> = withDeclaredSubphases(
-  [92, 97, 98],
-  roadmapText()
-)
-
-/** The TS Phase 88 deleted, one path per deleted module family; each slice's own describe holds its whole list. */
-const PHASE_88_DELETED_TS: readonly string[] = [
-  'src/backend/launcher.ts',
-  'src/backend/launchSingleFlight.ts',
-  'src/backend/commandRunner.ts',
-  'src/backend/knownFixes.ts',
-  'src/backend/gamescopeCommand.ts',
-  'src/backend/utils/epicServiceStatus.ts',
-  'src/backend/utils/systeminfo/index.ts',
-  'src/backend/utils/wineWindowRaise.ts'
-]
-
-/** Every file the shim census reads: each `launchrust/*.ts` and `enginewine/launch.ts` the walk found. */
-function launchShimFiles(files: readonly StrippedFile[]): string[] {
-  return files
-    .map((f) => f.path)
-    .filter(
-      (p) =>
-        /^src\/backend\/launchrust\/[^/]+\.ts$/.test(p) ||
-        p === 'src/backend/enginewine/launch.ts'
-    )
-    .sort()
-}
-
-const flattenGlue = (glue: readonly GlueRow[]): SurvivorRow[] =>
-  glue.flatMap((g) =>
-    g.exports.map((name) => ({ file: g.file, name, deletedBy: g.deletedBy }))
-  )
-
-/** The glue rows whose file the glue table does not list (WR-11: the gate and its self-test run this one predicate). */
-const strayGlueFiles = (
-  glue: readonly GlueRow[],
-  files: readonly string[]
-): GlueRow[] => glue.filter((g) => !files.includes(g.file))
-
-/** The glue rows that give no real reason (under 40 characters once trimmed). */
-const glueWithoutReason = (glue: readonly GlueRow[]): GlueRow[] =>
-  glue.filter((g) => g.reason.trim().length < 40)
-
-/** The glue rows whose deletion phase is outside the allowed set. */
-const glueOutsideAllowedPhases = (
-  glue: readonly GlueRow[],
-  phases: ReadonlySet<number>
-): GlueRow[] => glue.filter((g) => !phases.has(g.deletedBy))
-
-/**
- * Both directions over everything Phase 88 leaves in TypeScript: every value export of the shim files is a schedule row (or the
- * `register*` helper a row names) or a glue export; every glue-only file's exports are all glue; and no schedule row or glue
- * row names an export that is not there.
- */
-function launchCensus(
-  files: readonly StrippedFile[],
-  schedule: readonly (SurvivorRow & { wiring?: readonly string[] })[],
-  glue: readonly GlueRow[]
-): { unscheduled: string[]; orphaned: string[] } {
-  const shimFiles = launchShimFiles(files)
-  const glueOnly = [
-    ...new Set(glue.map((g) => g.file).filter((f) => !shimFiles.includes(f)))
-  ]
-  return survivorDiff(
-    files,
-    [...rowsWithWiring(schedule, shimFiles), ...flattenGlue(glue)],
-    [...shimFiles, ...glueOnly]
-  )
-}
-
-describe('launchSurvivors', () => {
-  const shimFiles = launchShimFiles(tsWalk.files)
-  const shimRows = SCHEDULE.filter((r) => shimFiles.includes(r.file))
-  const glueExports = flattenGlue(LAUNCH_GLUE)
-
-  it('anti-vacuity: 8 shim files are read, 19 rows are scheduled in them, and the glue table names the exports in its files', () => {
-    // 11 files under launchrust/ plus enginewine/launch.ts; 51 schedule rows in them and 18 glue exports, measured on 2026-11-28.
-    // 90.2-25: 48 rows and 17 glue exports (launchFlightBegin, launchFlightWait and createRustLaunchFlights are deleted).
-    // 97.3-09: 12 -> 11 files and 44 -> 43 rows (`launchrust/flights.ts` and its one row, `launchFlightEnd`, are deleted).
-    // 92.3-20 (2026-12-17): 11 -> 9 (`launchrust/builders.ts` and `launchrust/prepare.ts` are deleted; measured 9).
-    // 93-21 (2026-12-17): 9 -> 8 files and 20 -> 19 rows (`launchrust/knownFixes.ts` and its last row, `fetchRemoteKnownFixes`, are deleted with the TS download queue).
-    assertAtOrAboveFloor('launch shim files', shimFiles.length, 8)
-    // 92.1-17 (merge of main, 2026-12-15): 44 rows, `setupWineEnvVars`, `winePathGet` and `askForceUninstall` are deleted with the GOG TypeScript (47 - 3; verify by measuring).
-    // 96.4-03: 47 rows (`raiseWineWindow` and `windowsExeNameFromCommand` are deleted; `createRustWindowRaiser` is re-dated to 98).
-    // 97.3-15: 43 -> 41 (the two overlay-archive twin rows move to meta/steamBridgeArchives.ts), then 41 -> 34 (the seven known-fix shim and
-    // twin rows deleted above).
-    // 92.3-20: 34 -> 20 (the 14 rows deleted with `builders.ts`, `prepare.ts` and the known-fix launch-override shims; measured 20).
-    assertAtOrAboveFloor('launch shim schedule rows', shimRows.length, 19)
-    // 97.3-15: 17 -> 15 (`settleKnownFixRegistry` and `settleKnownFixOverlayEnv` are deleted).
-    // 92.3-20: 15 -> 5 (`launchAdapters.ts`, `knownFixLaunchReply.ts` and the `launchBuilderReply.ts` settlers are deleted; measured 5).
-    assertAtOrAboveFloor('launch glue exports', glueExports.length, 5)
-    assertAtOrAboveFloor(
-      'launch glue files',
-      new Set(LAUNCH_GLUE.map((g) => g.file)).size,
-      LAUNCH_GLUE_FILES.length
-    )
-    for (const file of [...shimFiles, ...LAUNCH_GLUE_FILES]) {
-      expect(tsWalk.files.some((f) => f.path === file)).toBe(true)
-    }
-  })
-
-  it('every export of launchrust/*.ts and enginewine/launch.ts is a schedule row or a glue export, every export of a glue-only file is a glue export, and every row names an export that exists', () => {
-    expect(launchCensus(tsWalk.files, SCHEDULE, LAUNCH_GLUE)).toEqual({
-      unscheduled: [],
-      orphaned: []
-    })
-  })
-
-  it('every glue row is in a listed file, gives a reason and names a deletion phase from 92, 97 or 98', () => {
-    expect(
-      strayGlueFiles(LAUNCH_GLUE, LAUNCH_GLUE_FILES).map((g) => g.file)
-    ).toEqual([])
-    expect(
-      glueWithoutReason(LAUNCH_GLUE).map(
-        (g) => `${g.file}: ${g.exports.join(',')}`
-      )
-    ).toEqual([])
-    expect(
-      glueOutsideAllowedPhases(LAUNCH_GLUE, LAUNCH_GLUE_DELETED_BY)
-        .map((g) => `${g.file}: ${String(g.deletedBy)}`)
-        .sort()
-    ).toEqual([])
-  })
-
-  it('a glue export that is also a schedule row names the same deletion phase', () => {
-    const others: SurvivorRow[] = SCHEDULE.map((r) => ({
-      file: r.file,
-      name: r.name,
-      deletedBy: r.deletedBy
-    }))
-    expect(
-      glueExports
-        .flatMap((g) =>
-          others
-            .filter(
-              (o) =>
-                o.file === g.file &&
-                o.name === g.name &&
-                o.deletedBy !== g.deletedBy
-            )
-            .map(
-              (o) =>
-                `${g.file}#${g.name}: glue ${String(g.deletedBy)} against ${String(o.deletedBy)}`
-            )
-        )
-        .sort()
-    ).toEqual([])
-  })
-
-  it('no export of a glue-only file is also a schedule row', () => {
-    expect(
-      SCHEDULE.filter((r) => LAUNCH_GLUE_ONLY_FILES.includes(r.file)).map(
-        (r) => `${r.file}#${r.name}`
-      )
-    ).toEqual([])
-  })
-
-  it('the TS Phase 88 deleted is absent, and no row is due in 88.3', () => {
-    assertAtOrAboveFloor(
-      'phase 88 deleted TS paths',
-      PHASE_88_DELETED_TS.length,
-      8
-    )
-    expect(() => assertDeleted(PHASE_88_DELETED_TS)).not.toThrow()
-    expect(rowsDueIn(SCHEDULE, 88.3)).toEqual([])
-  })
-
-  describe('planted violations', () => {
-    const planted = (path: string, code: string): StrippedFile => ({
-      path,
-      raw: code,
-      code
-    })
-    const shim = 'src/backend/launchrust/raise.ts'
-    const glueFile = 'src/backend/launchEngineStep.ts'
-    const row = (file: string, name: string, deletedBy = 96): SurvivorRow => ({
-      file,
-      name,
-      deletedBy
-    })
-    const glue = (file: string, exports: string[]): GlueRow => ({
-      file,
-      exports,
-      deletedBy: 92.1,
-      reason: 'a planted reason that is long enough to count as one'
-    })
-
-    it('self-test: an export of a shim file with no schedule row and no glue row is reported unscheduled', () => {
-      const files = [
-        planted(shim, 'export function a() {}\nexport function stray() {}'),
-        planted(glueFile, 'export function g() {}')
-      ]
-      expect(
-        launchCensus(files, [row(shim, 'a')], [glue(glueFile, ['g'])])
-      ).toEqual({ unscheduled: [`${shim}#stray`], orphaned: [] })
-    })
-
-    it('self-test: an export of a glue-only file that its glue row does not name is reported unscheduled', () => {
-      const files = [
-        planted(shim, 'export function a() {}'),
-        planted(glueFile, 'export function g() {}\nexport function h() {}')
-      ]
-      expect(
-        launchCensus(files, [row(shim, 'a')], [glue(glueFile, ['g'])])
-      ).toEqual({ unscheduled: [`${glueFile}#h`], orphaned: [] })
-    })
-
-    it('self-test: a glue row naming an export the file does not have is reported orphaned', () => {
-      const files = [
-        planted(shim, 'export function a() {}'),
-        planted(glueFile, 'export function g() {}')
-      ]
-      expect(
-        launchCensus(
-          files,
-          [row(shim, 'a')],
-          [glue(glueFile, ['g', 'gone']), glue(shim, ['a', 'alsoGone'])]
-        )
-      ).toEqual({
-        unscheduled: [],
-        orphaned: [`${glueFile}#gone`, `${shim}#alsoGone`].sort()
-      })
-    })
-
-    it('self-test: a glue row in a file the table does not list, and a glue phase outside the allowed set, are found', () => {
-      const stray = glue('src/backend/strayGlue.ts', ['x'])
-      const listed = glue(glueFile, ['x'])
-      // The same predicates the gate runs, over a planted row each.
-      expect(strayGlueFiles([stray, listed], LAUNCH_GLUE_FILES)).toEqual([
-        stray
-      ])
-      expect(
-        glueOutsideAllowedPhases(
-          [{ ...stray, deletedBy: 88.3 }, stray],
-          LAUNCH_GLUE_DELETED_BY
-        )
-      ).toEqual([{ ...stray, deletedBy: 88.3 }])
-      expect(
-        glueWithoutReason([{ ...stray, reason: ' too short ' }, stray])
-      ).toEqual([{ ...stray, reason: ' too short ' }])
-      expect(rowsDueIn([row(shim, 'a', 88.3)], 88.3)).toHaveLength(1)
-    })
-
-    it('self-test: a revived deleted file is found', () => {
-      const dir = mkdtempSync(join(tmpdir(), 'launch-survivors-'))
-      try {
-        mkdirSync(join(dir, 'src', 'backend', 'utils'), { recursive: true })
-        writeFileSync(
-          join(dir, 'src', 'backend', 'utils', 'wineWindowRaise.ts'),
-          'export const revived = 1\n'
-        )
-        expect(() => assertDeleted(PHASE_88_DELETED_TS, dir)).toThrow(
-          /src\/backend\/utils\/wineWindowRaise\.ts/
-        )
-      } finally {
-        rmSync(dir, { recursive: true, force: true })
-      }
-    })
-  })
 })
 
 describe('noRollbackFlag', () => {
@@ -1584,26 +746,4 @@ describe('noRollbackFlag', () => {
       }
     })
   })
-})
-
-describe('launchPortComplete deletion phases', () => {
-  const PLANTED = '### Phase 92.1: a\n### Phase 92.3: b\n'
-  const lists: readonly [string, readonly number[], ReadonlySet<number>][] = [
-    ['KNOWN_FIX_DELETED_BY', [88.1, 92, 93, 97, 98], KNOWN_FIX_DELETED_BY],
-    ['LAUNCH_GLUE_DELETED_BY', [92, 96, 97, 98], LAUNCH_GLUE_DELETED_BY]
-  ]
-
-  it.each(lists)(
-    'self-test: %s accepts a roadmap-declared 92.1 and 92.3 and rejects an undeclared 92.5 (92-02, D-20)',
-    (_name, base, real) => {
-      const planted = withDeclaredSubphases(base, PLANTED)
-      expect(planted.has(92.1)).toBe(true)
-      expect(planted.has(92.3)).toBe(true)
-      expect(planted.has(92.5)).toBe(false)
-      // The real read: the roadmap declares 92.1 and 92.3, and no more.
-      expect(real.has(92.1)).toBe(true)
-      expect(real.has(92.3)).toBe(true)
-      expect(real.has(92.5)).toBe(false)
-    }
-  )
 })

@@ -21,7 +21,7 @@ use std::sync::{Mutex, MutexGuard};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 use indexmap::IndexMap;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use crate::ctx::NileCtx;
 use crate::{decode, OpSlice, RouteFuture};
@@ -56,59 +56,52 @@ pub struct LibraryInner {
     pub library: IndexMap<String, Json>,
     /// The installed records by app name (`NileInstallMetadataInfo`, a record of `installed.json`).
     pub installed: IndexMap<String, Json>,
+    /// The owner revision: every write that changed the state moves it by one, in [`commit`]. The snapshot carries it.
+    pub rev: u64,
 }
 
-/// What one write moved, by app name: the mirror's cue (92.2-17 task 3).
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct Change {
-    /// Library entries added or replaced.
-    pub games: Vec<String>,
-    /// Installed records added or replaced.
-    pub installed: Vec<String>,
-    /// Installed records that went.
-    pub removed_installed: Vec<String>,
-    /// The write moved things an incremental frame cannot say (an order, an add and a removal together): send the whole picture.
-    pub full: bool,
-}
-
-fn push_unique(list: &mut Vec<String>, name: &str) {
-    if !list.iter().any(|n| n == name) {
-        list.push(name.to_string());
+/// Every library writer ends here, with no library lock held: moves `rev` when the write changed something.
+pub(crate) fn commit(ctx: &NileCtx, changed: bool) {
+    if changed {
+        ctx.library().lock().rev += 1;
     }
 }
 
-impl Change {
-    pub fn game(&mut self, name: &str) {
-        push_unique(&mut self.games, name);
-    }
+/// What `nile_library_snapshot` answers: the whole state at one `rev`, in [`LibraryInner`] order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NileSnapshot {
+    pub rev: u64,
+    pub entries: Vec<Json>,
+    pub installed: Vec<(String, Json)>,
+}
 
-    pub fn installed(&mut self, name: &str) {
-        push_unique(&mut self.installed, name);
+impl NileSnapshot {
+    pub fn to_value(&self) -> Value {
+        json!({
+            "rev": self.rev,
+            "entries": self.entries.iter().map(Json::to_value).collect::<Vec<_>>(),
+            "installed": self
+                .installed
+                .iter()
+                .map(|(name, info)| json!({ "appName": name, "info": info.to_value() }))
+                .collect::<Vec<_>>(),
+        })
     }
+}
 
-    pub fn removed_installed(&mut self, name: &str) {
-        push_unique(&mut self.removed_installed, name);
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.games.is_empty()
-            && self.installed.is_empty()
-            && self.removed_installed.is_empty()
-            && !self.full
-    }
-
-    /// This change and `other`, as one.
-    pub fn merge(&mut self, other: Change) {
-        for name in &other.games {
-            self.game(name);
-        }
-        for name in &other.installed {
-            self.installed(name);
-        }
-        for name in &other.removed_installed {
-            self.removed_installed(name);
-        }
-        self.full |= other.full;
+/// The whole library and what rides with it, at one `rev` (`nile_library_snapshot`). An installed record that is not a
+/// JSON object is left out.
+pub fn snapshot(ctx: &NileCtx) -> NileSnapshot {
+    let state = ctx.library().lock();
+    NileSnapshot {
+        rev: state.rev,
+        entries: state.library.values().cloned().collect(),
+        installed: state
+            .installed
+            .iter()
+            .filter(|(_, info)| matches!(info, Json::Obj(_)))
+            .map(|(name, info)| (name.clone(), info.clone()))
+            .collect(),
     }
 }
 
@@ -124,8 +117,7 @@ pub const SLICE: OpSlice = OpSlice {
         "nile_refresh",
         "nile_refresh_installed",
     ],
-    // CLI-only by design (92.3-01): the router reads the mirror for `nile_game_info`, `nile_library_list` and
-    // `nile_install_metadata`; `nile_library_load` is the shell's boot step; `nile_fuel_json` and
+    // CLI-only by design (92.3-01): `nile_game_info`, `nile_library_list` and `nile_install_metadata` have no channel; `nile_library_load` is the shell's boot step; `nile_fuel_json` and
     // `nile_remove_from_installed_config` are steps inside other ops.
     cli_only_ops: &[
         "nile_fuel_json",
@@ -154,11 +146,11 @@ pub fn installed_records(ctx: &NileCtx) -> Vec<Json> {
     ctx.library().lock().installed.values().cloned().collect()
 }
 
-/// `refreshInstalled(); loadGamesInAccount();`: the two reads every library read starts from. One mirror frame.
+/// `refreshInstalled(); loadGamesInAccount();`: the two reads every library read starts from. One commit.
 pub fn reload(ctx: &NileCtx) {
-    let mut change = load::refresh_installed_change(ctx);
-    change.merge(load::load_games_change(ctx));
-    crate::mirror::commit(ctx, change);
+    let mut changed = load::refresh_installed_inner(ctx);
+    changed |= load::load_games_inner(ctx);
+    commit(ctx, changed);
 }
 
 /// An op that takes no arguments: anything sent is the fixed `<op>:bad-args`.
@@ -249,11 +241,11 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                 reload(ctx);
                 Ok(entries_value(ctx))
             }
-            // The mirror's snapshot: the in-memory library and the installed records at one `rev`. No arguments. Answers
+            // The snapshot: the in-memory library and the installed records at one `rev`. No arguments. Answers
             // `{ rev, entries, installed: [{ appName, info }] }`.
             "nile_library_snapshot" => {
                 no_args(op, args)?;
-                Ok(crate::mirror::snapshot(ctx).to_value())
+                Ok(snapshot(ctx).to_value())
             }
             // `listUpdateableGames`: the app names nile reports updateable. Arguments `[host]`. A failure is the fixed
             // `nile_list_updates:not-run` or `nile_list_updates:bad-output`.

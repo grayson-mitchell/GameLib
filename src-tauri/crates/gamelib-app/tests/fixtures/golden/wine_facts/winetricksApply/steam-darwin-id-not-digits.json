@@ -1,0 +1,44 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksApply",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a Steam id that is not digits",
+  "args": [
+    "steam",
+    "abc",
+    [
+      "vcrun2019"
+    ]
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "abc",
+          "unavailable": "not-own-bottle"
+        },
+        [
+          "vcrun2019"
+        ]
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "state": "queued"
+    }
+  },
+  "logs": []
+}

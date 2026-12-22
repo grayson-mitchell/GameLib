@@ -13,10 +13,7 @@
     "src/frontend/screens/Library/components/InstallModal/index.tsx": 1,
     "src/frontend/screens/Library/filterEngine.ts": 1,
     "src/frontend/screens/Library/librarySort.ts": 1,
-    "src/backend/macArch/recovery.ts": 1,
-    "src/backend/protocol.ts": 1,
     "src/backend/testUtils/gameInfoFixtures.ts": 8,
-    "src/backend/utils.ts": 3,
     "src/frontend/components/UI/NavShell/components/FilterFocusRow/index.tsx": 1,
     "src/frontend/components/UI/NavShell/components/FilterStoreFacet/index.tsx": 1,
     "src/frontend/helpers/library.ts": 1,
@@ -34,9 +31,7 @@
     "src/frontend/screens/Settings/components/Tools/index.tsx": 1,
     "src/frontend/screens/Settings/sections/GamesSettings/index.tsx": 1,
     "src/frontend/state/initStateSubscriptions.ts": 1,
-    "src/frontend/state/libraryState.ts": 4,
-    "src/backend/testUtils/steamLibrarySeed.ts": 10,
-    "src/backend/testUtils/steamLibOracle/harness.ts": 2
+    "src/frontend/state/libraryState.ts": 4
   },
   "reasons": {
     "src/frontend/helpers/stores.ts": "Cache stores are typed per store (Legendary/GOG/Steam/Nile library arrays); the helper owns all four member shapes",
@@ -52,10 +47,7 @@
     "src/frontend/screens/Library/components/InstallModal/index.tsx": "Steam-only fields select the Steam install dialog from the shared modal",
     "src/frontend/screens/Library/filterEngine.ts": "Steam-only is_delisted for the library delisted filter",
     "src/frontend/screens/Library/librarySort.ts": "Steam-only extra.steamLastPlayed for last-played sorting",
-    "src/backend/macArch/recovery.ts": "GOG-only install.installedDLCs read in the cross-store mac arch recovery",
-    "src/backend/protocol.ts": "isStore(gameInfo, 'gog') identity gate dropping option-like protocol args; reads no store-only field",
     "src/backend/testUtils/gameInfoFixtures.ts": "Test fixture builders: one complete GameInfo member per runner for the strict IPC schema tests",
-    "src/backend/utils.ts": "isStore(library, runner) identity checks on a runner value picking which store caches to clear; reads no store-only field",
     "src/frontend/components/UI/NavShell/components/FilterFocusRow/index.tsx": "isStore(value, 'sideload') on a store facet value (a runner string) picks the Other label; identity check, reads no store-only field",
     "src/frontend/components/UI/NavShell/components/FilterStoreFacet/index.tsx": "isStore(value, 'sideload') on a store facet value (a runner string) picks the Other label; identity check, reads no store-only field",
     "src/frontend/helpers/library.ts": "isStore(gameInfo, 'sideload') identity gate before updateGame (the steam isStore there is on a runner string); reads no store-only field",
@@ -73,8 +65,6 @@
     "src/frontend/screens/Settings/components/Tools/index.tsx": "isStore(x, 'sideload') discriminates the install shape; reads no store-only field (install.install_path on the other branch)",
     "src/frontend/screens/Settings/sections/GamesSettings/index.tsx": "isStore(gameInfo, 'sideload') identity check choosing sideload settings; reads no store-only field",
     "src/frontend/state/initStateSubscriptions.ts": "isStore(gameInfo, 'sideload') identity gate; reads no store-only field",
-    "src/frontend/state/libraryState.ts": "Routes an upserted game into the gog/legendary/steam library arrays by isStore(info, store), and checks isStore(game, 'legendary') for installing Epic games; scopedRunner checks are identity checks on a runner value",
-    "src/backend/testUtils/steamLibrarySeed.ts": "The one test seam that writes the Steam library; its entries are Steam entries",
-    "src/backend/testUtils/steamLibOracle/harness.ts": "Steam library oracle seeds, which the Rust goldens replay as Steam entries"
+    "src/frontend/state/libraryState.ts": "Routes an upserted game into the gog/legendary/steam library arrays by isStore(info, store), and checks isStore(game, 'legendary') for installing Epic games; scopedRunner checks are identity checks on a runner value"
   }
 }

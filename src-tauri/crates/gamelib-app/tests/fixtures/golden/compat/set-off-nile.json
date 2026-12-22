@@ -1,0 +1,51 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "the.game",
+      "runner": "nile",
+      "on": false
+    }
+  ],
+  "seed": {
+    "games": {
+      "a.dotted.name_gog": "auto",
+      "b_steam": "user-on",
+      "c_nile": "user-off",
+      "bad_word_gog": "yes",
+      "bad_case_gog": "Auto",
+      "bad_number_gog": 1,
+      "bad_null_gog": null,
+      "bad_bool_gog": true,
+      "bad_object_gog": {
+        "state": "auto"
+      }
+    }
+  },
+  "reply": {
+    "a.dotted.name_gog": "auto",
+    "b_steam": "user-on",
+    "c_nile": "user-off",
+    "the.game_nile": "user-off"
+  },
+  "after": {
+    "games": {
+      "a.dotted.name_gog": "auto",
+      "b_steam": "user-on",
+      "c_nile": "user-off",
+      "the.game_nile": "user-off"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "a.dotted.name_gog": "auto",
+        "b_steam": "user-on",
+        "c_nile": "user-off",
+        "the.game_nile": "user-off"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

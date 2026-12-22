@@ -1,0 +1,25 @@
+{
+  "description": "a surface that is neither 'tauri' nor 'epic' is a malformed response",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "ok": {
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": "x.test",
+      "surface": "banana",
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_back: malformed response (surface must be 'tauri' or 'epic' when present): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"surface\":\"banana\",\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_back: malformed response (surface must be 'tauri' or 'epic' when present): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"surface\":\"banana\",\"url\":\"https://x.test/\"}"
+}

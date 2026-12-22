@@ -1,0 +1,24 @@
+{
+  "case": "gog--info-throws",
+  "input": {
+    "runner": "gog",
+    "appName": "1207658930",
+    "title": "Old Game"
+  },
+  "effects": [
+    {
+      "installInfo": {
+        "appName": "1207658930",
+        "platform": "Windows"
+      },
+      "reject": "Error: offline"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Gog",
+        "message": "macArch: no Windows build available for 1207658930; native 32-bit install kept"
+      }
+    }
+  ]
+}

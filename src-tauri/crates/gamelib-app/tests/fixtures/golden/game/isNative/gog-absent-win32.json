@@ -1,0 +1,28 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "gog",
+  "description": "a GOG title the mirror lacks reads the miss stub (logs) on win32",
+  "host": "win32",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "gog": [],
+    "host": "win32"
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

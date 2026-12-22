@@ -1,0 +1,37 @@
+{
+  "description": "an 'epic' nav state passes through",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "ok": {
+      "blockedLauncherSchemeCount": 2,
+      "canGoBack": false,
+      "canGoForward": false,
+      "challenged": false,
+      "host": "store.epicgames.com",
+      "loadTimedOut": false,
+      "surface": "epic",
+      "url": "https://store.epicgames.com/en-US/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "ok",
+    "navState": {
+      "url": "https://store.epicgames.com/en-US/",
+      "host": "store.epicgames.com",
+      "canGoBack": false,
+      "canGoForward": false,
+      "surface": "epic",
+      "loadTimedOut": false,
+      "challenged": false,
+      "blockedLauncherSchemeCount": 2
+    }
+  },
+  "failure": null
+}

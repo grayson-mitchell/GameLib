@@ -1,12 +1,11 @@
-import { readFileSync } from 'fs'
-import { join } from 'path'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
-  TRAY_ICON_VARIANTS,
   displayedTrayIconVariant,
   isTrayIconVariant,
   migrateTrayIconVariant,
   trayIconVariantOptions,
-  trayIconWireArgs
+  TRAY_ICON_VARIANTS
 } from '../trayIconVariant'
 
 describe('quick 260930-lyk: migrateTrayIconVariant', () => {
@@ -77,32 +76,18 @@ describe('quick 260930-lyk: trayIconVariantOptions / displayedTrayIconVariant', 
   })
 })
 
-describe('quick 260930-lyk: tray_set_icon wire contract (emit side)', () => {
-  const fixture = JSON.parse(
-    readFileSync(
-      join(
-        __dirname,
-        '..',
-        '..',
-        '..',
-        'meta',
-        'fixtures',
-        'tray-set-icon-wire-args.json'
-      ),
-      'utf8'
-    )
-  ) as { tray_set_icon: Record<string, unknown> }
-
-  it('the fixture covers exactly TRAY_ICON_VARIANTS', () => {
-    expect(Object.keys(fixture.tray_set_icon).sort()).toEqual(
-      [...TRAY_ICON_VARIANTS].sort()
+describe('the tray_set_icon argument fixture the Rust tray test reads', () => {
+  it('holds one {variant} object per tray variant', () => {
+    const fixture = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../meta/fixtures/tray-set-icon-wire-args.json'),
+        'utf8'
+      )
+    ) as { tray_set_icon: unknown }
+    expect(fixture.tray_set_icon).toEqual(
+      Object.fromEntries(
+        TRAY_ICON_VARIANTS.map((variant) => [variant, [{ variant }]])
+      )
     )
   })
-
-  it.each([...TRAY_ICON_VARIANTS])(
-    'trayIconWireArgs(%s) equals the fixture entry',
-    (variant) => {
-      expect(trayIconWireArgs(variant)).toEqual(fixture.tray_set_icon[variant])
-    }
-  )
 })

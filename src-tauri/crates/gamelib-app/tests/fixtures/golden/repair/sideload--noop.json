@@ -1,0 +1,61 @@
+{
+  "case": "sideload--noop",
+  "input": {
+    "appName": "sideload-app",
+    "runner": "sideload",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "sideload-app",
+        "runner": "sideload",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "sideload-app",
+        "runner": "sideload",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "log": {
+        "level": "warning",
+        "message": "repair not implemented on Sideload Game Manager. called for ID = sideload-app"
+      }
+    },
+    {
+      "notify": {
+        "title": "Oracle Game",
+        "body": "notify.finished.reparing"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Finished repairing"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "sideload-app",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

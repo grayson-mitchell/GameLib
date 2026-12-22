@@ -1,0 +1,27 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": {
+      "kind": "answered",
+      "verdict": {
+        "applies": true,
+        "kind": "bridge",
+        "warning": "none",
+        "launch": {
+          "binaryPath": null,
+          "args": []
+        }
+      }
+    }
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": {
+    "applies": false,
+    "reason": "error"
+  }
+}

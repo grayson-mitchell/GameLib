@@ -1,0 +1,42 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "gog",
+  "description": "an answer with no reqs array rejects",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "gog": [
+      {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "The gog game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": false,
+        "canRunOffline": true
+      }
+    ],
+    "rust": {
+      "gog_extra_info": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "threw": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received null\"\n  }\n]"
+  },
+  "rust": [
+    {
+      "channel": "gog_extra_info",
+      "args": [
+        "1207658930"
+      ]
+    }
+  ],
+  "logs": []
+}

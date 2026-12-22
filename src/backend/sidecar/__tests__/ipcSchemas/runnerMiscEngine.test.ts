@@ -9,86 +9,15 @@ import {
   type FixtureTable
 } from 'backend/testUtils/ipcSchemaFixtures'
 
-const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {
-  callTool: {
-    valid: [
-      [{ tool: 'winecfg', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'runExe', exe: '/x/game.exe', appName: 'abc', runner: 'steam' }],
-      [{ tool: 'runExe', exe: null, appName: 'abc', runner: 'nile' }]
-    ],
-    invalid: [
-      [{ tool: 'rm', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'winecfg', appName: 'abc', runner: 'epic' }],
-      [{ tool: 'winecfg', appName: '', runner: 'gog' }],
-      [{ tool: 'runExe', exe: '/x\0.exe', appName: 'abc', runner: 'gog' }],
-      [{ tool: 'winecfg', appName: 'abc', runner: 'gog', extra: 1 }]
-    ]
-  },
-  getLegendaryVersion: { valid: [[]], invalid: [['x']] },
-  getCometVersion: { valid: [[]], invalid: [['x']] },
-  getAchievements: {
-    valid: [
-      ['abc', 'gog'],
-      ['abc', 'gog', 'en-US'],
-      ['abc', 'gog', null]
-    ],
-    invalid: [['abc'], ['', 'gog'], ['abc', 'epic'], ['abc', 'gog', 5]]
-  },
-  syncSaves: {
-    valid: [
-      [
-        {
-          arg: '--skip-upload',
-          path: '/s',
-          appName: 'abc',
-          runner: 'legendary'
-        }
-      ],
-      [{ path: '/s', appName: 'abc', runner: 'gog' }],
-      [{ arg: undefined, path: '/s', appName: 'abc', runner: 'gog' }],
-      ...['--skip-download', '--force-download', '--force-upload'].map(
-        (arg) => [{ arg, path: '/s', appName: 'abc', runner: 'legendary' }]
-      )
-    ],
-    invalid: [
-      // T-91.1-39: `arg` becomes a legendary option, so only the four directions the renderer sends pass.
-      ...[
-        '--force',
-        '--save-path',
-        '-y',
-        '--skip-upload --skip-download',
-        'skip-upload',
-        '--accept-path',
-        ''
-      ].map((arg) => [
-        { arg, path: '/s', appName: 'abc', runner: 'legendary' }
-      ]),
-      [{ path: '/s', appName: 'abc', runner: 'epic' }],
-      [{ appName: 'abc', runner: 'gog' }],
-      [{ path: '/s', appName: 'abc', runner: 'gog', extra: 1 }],
-      [{ path: '/s\0', appName: 'abc', runner: 'gog' }]
-    ]
-  },
-  // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel; its vectors are in `nativeChannels.json`.
-  getPlaytimeFromRunner: {
-    valid: [['gog', 'abc']],
-    invalid: [['abc', 'gog'], ['gog'], ['gog', '']]
-  }
-}
+// Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so are `getPlaytimeFromRunner`,
+// `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11 and `callTool` since 98.1-14; their vectors are
+// in `nativeChannels.json`, so the runnerMisc domain has no zod invoke left to fixture.
+const runnerMiscTable: FixtureTable<typeof runnerMiscAsyncArgs> = {}
 
-const engineTable: FixtureTable<typeof engineAsyncArgs> = {
-  getEngineState: {
-    valid: [[{ runner: 'steam', appName: '1234' }]],
-    invalid: [
-      [{ runner: 'steam' }],
-      [{ runner: '', appName: '1' }],
-      [{ runner: 'steam', appName: '1', x: 1 }],
-      []
-    ]
-  }
-  // Phase 87 Plans 28 and 49 (D-14): `listEngineOptions`, `getDefaultEngine`, `getPerGameBottleName` and
-  // `dismissEngineNotice` are native `engine` channels; their vectors are in `nativeChannels.json`.
-}
+// Phase 87 Plans 28 and 49 (D-14): `listEngineOptions`, `getDefaultEngine`, `getPerGameBottleName` and
+// `dismissEngineNotice` are native `engine` channels, and so is `getEngineState` since 98.1-13; their vectors are in
+// `nativeChannels.json`, so the engine domain has no zod invoke left to fixture.
+const engineTable: FixtureTable<typeof engineAsyncArgs> = {}
 
 // D-12: push schemas are typing only, never parsed at runtime; the fixture pins the shape the
 // backend sender passes (an EngineState carrying runner + appName).

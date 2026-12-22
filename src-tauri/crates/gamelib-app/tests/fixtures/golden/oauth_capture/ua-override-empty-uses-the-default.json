@@ -1,0 +1,69 @@
+{
+  "case": "ua-override-empty-uses-the-default",
+  "input": {
+    "runner": "nile",
+    "url": "https://login.example.test/start",
+    "platform": "linux",
+    "env": {
+      "GAMELIB_OAUTH_UA_NILE": ""
+    },
+    "options": {
+      "deadlineMs": 600,
+      "pollMs": 500
+    },
+    "open": {
+      "label": "oauth-capture-0"
+    },
+    "takes": [],
+    "close": null,
+    "advance": [
+      600
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/200.0"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=nile label=oauth-capture-0",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "takeEvents": "oauth-capture-0"
+    },
+    {
+      "at": 500,
+      "takeEvents": "oauth-capture-0"
+    },
+    {
+      "at": 600,
+      "close": "oauth-capture-0"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=nile status=timeout",
+        "at": 600
+      }
+    },
+    {
+      "at": 600,
+      "settled": {
+        "status": "timeout"
+      }
+    }
+  ],
+  "returned": {
+    "status": "timeout"
+  },
+  "timersLeft": 0
+}

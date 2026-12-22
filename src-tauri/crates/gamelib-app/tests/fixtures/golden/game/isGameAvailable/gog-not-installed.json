@@ -1,0 +1,40 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "gog",
+  "description": "a title that is not installed is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "gog": [
+      {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "The gog game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {
+          "install_path": "{root}/game"
+        },
+        "is_installed": false,
+        "canRunOffline": true
+      }
+    ],
+    "tree": [
+      {
+        "path": "game",
+        "type": "dir"
+      }
+    ]
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

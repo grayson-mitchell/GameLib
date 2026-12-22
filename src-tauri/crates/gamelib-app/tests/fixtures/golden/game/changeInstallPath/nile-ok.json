@@ -1,0 +1,40 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "nile",
+  "description": "Rust records the new path, then the Finished line",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.OracleApp",
+      "path": "{root}/moved",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "nile_change_install_path": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "nile_change_install_path",
+      "args": [
+        "amzn1.adg.product.OracleApp",
+        "{root}/moved"
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Backend",
+      "text": "Finished changing install path of amzn1.adg.product.OracleApp to {root}/moved."
+    }
+  ]
+}

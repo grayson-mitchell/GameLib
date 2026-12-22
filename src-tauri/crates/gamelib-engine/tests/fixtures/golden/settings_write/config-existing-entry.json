@@ -1,0 +1,78 @@
+{
+  "case": "config-existing-entry",
+  "description": "writeConfig over a stored entry",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "calls": [
+    {
+      "op": "writeConfig",
+      "appName": "oracle-app",
+      "config": {
+        "wineVersion": {
+          "bin": "/opt/oracle/proton/proton",
+          "name": "Proton 9",
+          "type": "proton"
+        },
+        "winePrefix": "/opt/oracle/prefixes/dialog"
+      }
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "wineVersion": {
+            "bin": "/opt/oracle/proton/proton",
+            "name": "Proton 9",
+            "type": "proton"
+          },
+          "winePrefix": "/opt/oracle/prefixes/dialog"
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": [
+    "GamesConfig/oracle-app"
+  ]
+}

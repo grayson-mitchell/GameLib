@@ -1,0 +1,48 @@
+{
+  "input": {
+    "args": [
+      "all",
+      "something-else"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "all",
+          "origin": "something-else"
+        }
+      ]
+    },
+    {
+      "refresh": "sideload"
+    },
+    {
+      "refresh": "gog"
+    },
+    {
+      "refresh": "legendary"
+    },
+    {
+      "refresh": "nile"
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "info",
+      "prefix": "Backend",
+      "message": "refreshLibrary complete runner=all managers=5"
+    },
+    {
+      "rust": "humble_recompute_ownership",
+      "args": []
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

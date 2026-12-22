@@ -1,0 +1,36 @@
+{
+  "count": 460,
+  "floor": 460,
+  "channels": {
+    "toggleDXVK": 47,
+    "toggleDXVKNVAPI": 47,
+    "toggleVKD3D": 47,
+    "winetricksApply": 46,
+    "winetricksAvailable": 46,
+    "winetricksInstalled": 46,
+    "getEngineState": 60,
+    "runWineCommand": 9,
+    "runWineCommandForGame": 74,
+    "callTool": 38
+  },
+  "roots": {
+    "userHome": "{root}/home",
+    "appFolder": "{root}/appData/GameLib",
+    "configPath": "{root}/appData/GameLib/config.json",
+    "gamesConfigPath": "{root}/appData/GameLib/GamesConfig",
+    "toolsPath": "{root}/appData/GameLib/tools",
+    "steamRootDefault": "{root}/steam-root"
+  },
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "baseGlobal": {
+    "language": "fr",
+    "enableEsync": false,
+    "winePrefix": "~/Games/Prefixes/global",
+    "wineCrossoverBottle": "GlobalBottle"
+  }
+}

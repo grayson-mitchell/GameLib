@@ -1,0 +1,61 @@
+{
+  "case": "asset-root-native-arch-binary-is-preferred",
+  "input": {
+    "name": "asset-root-native-arch-binary-is-preferred",
+    "load": "darwin",
+    "arch": "arm64",
+    "present": [
+      "gogdl",
+      "nile",
+      "comet"
+    ],
+    "presentNative": [
+      "legendary"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] appRoot resolved=<tmp>/app source=process.cwd"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] publicDir resolved=<tmp>/app/public exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary legendary path=<tmp>/app/public/bin/arm64/darwin/legendary exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary gogdl path=<tmp>/app/public/bin/x64/darwin/gogdl exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary nile path=<tmp>/app/public/bin/x64/darwin/nile exists=true"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[bootstrap] runner binary comet path=<tmp>/app/public/bin/x64/darwin/comet exists=true"
+      }
+    }
+  ],
+  "returned": null
+}

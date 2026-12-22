@@ -1,0 +1,61 @@
+{
+  "kind": "focus",
+  "id": "mac--verdict-32",
+  "description": "a 32-bit verdict is handed to the owner",
+  "platform": "darwin",
+  "flipped": [
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "reply": {
+          "needed": true
+        }
+      },
+      "verdict": {
+        "reply": "32"
+      },
+      "apply": {
+        "reply": null
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ],
+    [
+      "steampoll_status"
+    ]
+  ],
+  "appCalls": {
+    "440": [
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "check",
+          "source": "native"
+        }
+      ],
+      [
+        "steampoll_mac_arch_verdict",
+        {
+          "installPath": "/steam/steamapps/common/Alpha"
+        }
+      ],
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "verdict",
+          "verdict": "32"
+        }
+      ]
+    ]
+  },
+  "logs": []
+}

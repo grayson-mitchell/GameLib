@@ -24,8 +24,8 @@ use super::*;
 // D-05) -- `tray_image` below returns the same template
 // image regardless of the `dark` argument, so toggling the setting has zero visible effect
 // there BY DESIGN. This is a deliberate no-op, not a regression of this same bug: the setting
-// still round-trips through the existing single `tray_set_icon` arm (D-01's "zero new Rust
-// arms" is preserved), it simply has no macOS-visible effect, exactly like several other
+// still round-trips through the one tray op (`AppOp::TraySetIcon`, 98.1-09), it simply has no
+// macOS-visible effect, exactly like several other
 // settings that are meaningful on some platforms and not others.
 //
 // **Windows/Linux** still select between `TRAY_ICON_DARK`/`TRAY_ICON_LIGHT`, because neither

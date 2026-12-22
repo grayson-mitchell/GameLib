@@ -32,7 +32,6 @@
     "meta/captureGogTranscripts.ts",
     "meta/captureLegendaryTranscripts.ts",
     "meta/captureNileTranscripts.ts",
-    "meta/captureShellScrollback.ts",
     "meta/checkBuildBinMirror.ts",
     "meta/checkRunnerInvocations.ts",
     "meta/cleanDist.ts",
@@ -48,6 +47,8 @@
     "meta/machineFillGamelib.ts",
     "meta/pinRunnerDigests.ts",
     "meta/rebrandUpstreamCatalogs.ts",
+    // Run by hand and by the 98.5 release gate with binary paths (RET-04), so no script names it.
+    "meta/releaseNeedles.cjs",
     "meta/releaseTags.ts",
     "meta/signMachOResources.ts",
     "meta/steamcmCaptureFixtures.ts",
@@ -70,26 +71,14 @@
   "ignoreBinaries": [
     // Operating-system and external-toolchain commands spawned at runtime by the named files; none
     // is an npm bin, so none can be (or should be) a package.json dependency.
-    // pgrep/pkill: meta/captureShellScrollback.ts, src/backend/utils.ts (macOS/Linux process tools).
+    // pgrep: meta/sidecarExitCheck.ts (macOS/Linux process tool).
     "pgrep",
-    "pkill",
-    // Stop-Process: PowerShell cmdlet run by src/backend/utils.ts on Windows.
-    "Stop-Process",
     // graphify: per-developer `pip install --user` binary, run by meta/graphifyCodeViz.ts.
     "graphify",
-    // file/lipo: macOS developer tools run by meta/verifyRunnerBundle.ts and src/backend/utils/macArch.ts.
+    // file: macOS developer tool run by meta/verifyRunnerBundle.ts.
     "file",
-    "lipo",
-    // flatpak: host binary probed by src/backend/config.ts on Linux.
-    "flatpak",
-    // reg / reg.exe / attrib: Windows system commands run by steam/library.ts and sidecar/knownFolders.ts.
-    "reg",
-    "reg.exe",
-    "attrib",
-    // clang: C toolchain compiler invoked by the bridge test steam/bridge/__tests__/cbqueue.test.ts.
-    "clang",
-    // wine: the Windows-compat runner launched by src/backend/utils/compatibility_layers.ts.
-    "wine"
+    // clang: C toolchain compiler invoked by meta/buildSteamBridgeShims.ts.
+    "clang"
   ],
   "project": [
     "src/**/*.{ts,tsx,scss,sass}",

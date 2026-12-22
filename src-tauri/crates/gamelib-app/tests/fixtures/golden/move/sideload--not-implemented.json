@@ -1,0 +1,69 @@
+{
+  "description": "a sideloaded game has no move",
+  "input": {
+    "runner": "sideload",
+    "appName": "own-app",
+    "path": "/gamelib-golden/new-place",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "log": {
+        "level": "warning",
+        "message": "moveInstall not implemented on Sideload Game Manager. called for ID = own-app"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.error.move"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Error while moving own-app to /gamelib-golden/new-place: undefined "
+      }
+    },
+    {
+      "frontend": "showDialog",
+      "title": "box.error.title",
+      "message": "box.error.moving {}",
+      "type": "ERROR"
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.error.move": "Error Moving Game",
+    "box.error.title": "Error",
+    "box.error.moving": "Error Moving Game {{error}}"
+  }
+}

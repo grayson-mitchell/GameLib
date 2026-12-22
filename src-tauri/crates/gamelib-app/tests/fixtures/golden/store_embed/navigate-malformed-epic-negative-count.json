@@ -1,0 +1,34 @@
+{
+  "description": "an 'epic' state with a negative blocked count is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "blockedLauncherSchemeCount": -1,
+      "canGoBack": false,
+      "canGoForward": false,
+      "challenged": false,
+      "host": "store.epicgames.com",
+      "loadTimedOut": false,
+      "surface": "epic",
+      "url": "https://store.epicgames.com/en-US/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (blockedLauncherSchemeCount must be a non-negative integer when surface is 'epic'): {\"blockedLauncherSchemeCount\":-1,\"canGoBack\":false,\"canGoForward\":false,\"challenged\":false,\"host\":\"store.epicgames.com\",\"loadTimedOut\":false,\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/en-US/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (blockedLauncherSchemeCount must be a non-negative integer when surface is 'epic'): {\"blockedLauncherSchemeCount\":-1,\"canGoBack\":false,\"canGoForward\":false,\"challenged\":false,\"host\":\"store.epicgames.com\",\"loadTimedOut\":false,\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/en-US/\"}"
+}

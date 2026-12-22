@@ -1,0 +1,100 @@
+{
+  "kind": "reset",
+  "description": "an unreadable check answer refuses",
+  "settings": {
+    "defaultInstallPath": "{root}/installs",
+    "sharedWinePrefix": "{root}/prefix"
+  },
+  "knownInstalls": [
+    {
+      "key": "legendary:l1",
+      "path": "{root}/games/l1"
+    },
+    {
+      "key": "gog:g1",
+      "path": "{root}/games/g1"
+    },
+    {
+      "key": "sideload:s1",
+      "path": "{root}/games/s1"
+    },
+    {
+      "key": "steam:480",
+      "path": "{root}/games/480"
+    }
+  ],
+  "titles": {
+    "legendary:l1": "Legendary One",
+    "gog:g1": "GOG One",
+    "sideload:s1": "s1",
+    "steam:480": "Spacewar"
+  },
+  "check": {
+    "reply": {
+      "not": "a reply"
+    }
+  },
+  "remove": null,
+  "result": {
+    "calls": [
+      {
+        "op": "check",
+        "request": {
+          "targets": [
+            {
+              "id": "games-config",
+              "path": "{root}/app/GamesConfig",
+              "kind": "app-data",
+              "trustRoot": "{root}/app"
+            },
+            {
+              "id": "config",
+              "path": "{root}/app/config.json",
+              "kind": "app-data",
+              "trustRoot": "{root}/app"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:l1",
+              "path": "{root}/games/l1"
+            },
+            {
+              "key": "gog:g1",
+              "path": "{root}/games/g1"
+            },
+            {
+              "key": "sideload:s1",
+              "path": "{root}/games/s1"
+            },
+            {
+              "key": "steam:480",
+              "path": "{root}/games/480"
+            }
+          ],
+          "protectedRoots": [
+            "{root}/home",
+            "{root}/app",
+            "{root}/home/Games/GameLib",
+            "{root}/home/Games/GameLib/Prefixes",
+            "{root}/home/Games/GameLib/Prefixes/default",
+            "{root}/home/Games/GameLib/Prefixes/shared",
+            "{root}/installs",
+            "{root}/prefix",
+            "{root}/home/Desktop",
+            "{root}/home/Documents",
+            "{root}/home/Downloads",
+            "{root}/home/Applications"
+          ]
+        }
+      }
+    ],
+    "notice": {
+      "kind": "reset",
+      "outcome": "refused",
+      "reason": "bad-reply"
+    },
+    "settingsDropped": false,
+    "relaunch": null
+  }
+}

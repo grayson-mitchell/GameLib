@@ -997,6 +997,87 @@ async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
     rig.http_requests();
 }
 
+/// 98.5-25 (gap `test: 50`, evidence class S: every live sync answered page 1 with 200 and page 2 with a
+/// 93-byte 500). The page requests this app builds from the HAR's own page replies are compared with the
+/// browser's recorded posts, field by field: the address and referrer, the three caller headers, and
+/// every multipart part including part `0` (the previous state), which the replay above only reports.
+/// The recorded page 2 carries page 2's previous state, the reply to the second page-1 post. This pins
+/// that the request the app builds equals the recording, so the recording cannot be the cause of a live
+/// 500 (the recording is of an older site build; see the plan's SUMMARY).
+#[test]
+fn the_page_requests_equal_the_hars_recorded_posts_field_for_field() {
+    use gamelib_humble::adapter::flight::parse_library_flight;
+    use gamelib_humble::adapter::library_action::library_post;
+
+    let har = fixtures().join("recorded/real/har");
+    let exchanges: Value =
+        serde_json::from_str(&std::fs::read_to_string(har.join("exchanges.json")).expect("read"))
+            .expect("JSON");
+    let state_of = |body: &str| {
+        parse_library_flight(&std::fs::read_to_string(har.join(body)).expect("read"))
+            .expect("a page")
+            .raw_row
+    };
+    let header = |request: &Value, name: &str| -> String {
+        request["headers"]
+            .as_array()
+            .expect("headers")
+            .iter()
+            .find(|h| h[0].as_str() == Some(name))
+            .and_then(|h| h[1].as_str())
+            .unwrap_or_else(|| panic!("the recording has {name}"))
+            .to_string()
+    };
+    // (exchange, page, previous state): the HAR's pages 1, 1 again, 2.
+    let cases = [
+        (0usize, 1u32, initial_library_state()),
+        (1, 1, state_of("body-1.txt")),
+        (2, 2, state_of("body-2.txt")),
+    ];
+    for (index, page, previous) in cases {
+        let recorded = &exchanges[index]["request"];
+        let action_id = header(recorded, "next-action");
+        let post = library_post("session", &action_id, page, &previous);
+
+        let target = recorded["target"].as_str().expect("target");
+        assert_eq!(post.path, target, "exchange {index}: the address");
+        assert_eq!(
+            post.referrer.as_deref(),
+            Some(header(recorded, "referer").trim_start_matches("https://www.humblebundle.com")),
+            "exchange {index}: the referrer"
+        );
+        for name in ["accept", "next-action", "next-router-state-tree"] {
+            let ours = post
+                .headers
+                .iter()
+                .find(|(n, _)| n == name)
+                .map(|(_, v)| v.clone());
+            assert_eq!(
+                ours,
+                Some(header(recorded, name)),
+                "exchange {index}: {name}"
+            );
+        }
+        let gamelib_humble::action::ActionBody::Multipart(parts) = &post.body else {
+            panic!("a multipart body");
+        };
+        let rec_parts = recorded["multipart"].as_array().expect("multipart");
+        assert_eq!(parts.len(), rec_parts.len(), "exchange {index}: part count");
+        for (i, (name, value)) in parts.iter().enumerate() {
+            assert_eq!(
+                Some(name.as_str()),
+                rec_parts[i]["name"].as_str(),
+                "exchange {index} part {i}"
+            );
+            assert_eq!(
+                Some(value.as_str()),
+                rec_parts[i]["value"].as_str(),
+                "exchange {index} part {i} ({name})"
+            );
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------
 // Task 3: the redeem action, and the adapter's error and log hygiene
 // ------------------------------------------------------------------------------------------------

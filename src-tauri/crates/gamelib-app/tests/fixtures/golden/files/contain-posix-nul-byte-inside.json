@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a NUL byte is not a separator",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "a\u0000.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/a\u0000.json"
+  }
+}

@@ -74,7 +74,7 @@ pub trait LaunchOwner: Send + Sync + 'static {
     fn metadata(&self, app_id: &str) -> Option<Value>;
     /// Whether `app_id` is in the owner's bridge-failed set this session.
     fn bridge_failed(&self, app_id: &str) -> bool;
-    /// The bridged game running now: the lowest appId in the owner's per-boot `bridge_running` set,
+    /// The bridged game running now: the lowest appId in the owner's per-boot bridge-session set,
     /// or 0 when none runs (`runningBridgedAppId`, 90.2-07). An `Err` when the owner cannot say.
     fn running_bridged_app_id(&self) -> Result<u32, String>;
 
@@ -93,10 +93,6 @@ pub trait LaunchOwner: Send + Sync + 'static {
     /// `steamlib_bridge_failed`: mark or clear the bridge-failed flag.
     fn set_bridge_failed(&self, args: Value) -> Result<Value, String> {
         self.op("steamlib_bridge_failed", args)
-    }
-    /// `steamlib_bridge_running` (`{appId, op: "set" | "clear"}`, 90.2-07): the per-boot running flag.
-    fn set_bridge_running(&self, args: Value) -> Result<Value, String> {
-        self.op("steamlib_bridge_running", args)
     }
 }
 

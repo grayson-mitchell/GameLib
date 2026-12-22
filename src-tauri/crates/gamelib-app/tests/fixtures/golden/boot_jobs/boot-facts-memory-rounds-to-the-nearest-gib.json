@@ -1,0 +1,23 @@
+{
+  "case": "boot-facts-memory-rounds-to-the-nearest-gib",
+  "input": {
+    "name": "boot-facts-memory-rounds-to-the-nearest-gib",
+    "load": "linux",
+    "arch": "x64",
+    "release": "6.1.0-fixture",
+    "cpus": [
+      "Fixture CPU"
+    ],
+    "memoryBytes": 16750372454
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: linux x64 6.1.0-fixture, CPU: Fixture CPU x1, memory: 16 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

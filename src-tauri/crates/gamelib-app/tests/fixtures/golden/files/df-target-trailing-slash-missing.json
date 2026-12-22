@@ -1,0 +1,12 @@
+{
+  "kind": "df_target",
+  "description": "a missing path with a trailing slash walks up past it",
+  "path": "{root}/games/new/",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "target": "{root}/games"
+}

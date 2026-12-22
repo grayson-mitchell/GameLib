@@ -46,33 +46,15 @@ interface CensusFile {
 }
 
 const CENSUS: CensusFile[] = [
-  {
-    file: 'src/backend/storeManagers/steam/engine/pinnedEngine.ts',
-    plain: ['gamelib:steam.engine.downloadFailed'],
-    escaped: [],
-    inert: []
-  },
+  // 98.3-13 (2026-12-21): the `steam/engine/pinnedEngine.ts` entry (1 plain call) is deleted with the file.
   // 94-30: the `src/backend/humble/expirationAlerts.ts` entry is deleted with the file (the expiration alerts are Rust's).
   // 93-21: the `src/backend/downloadmanager/utils.ts` entry is deleted with the file (the queue's install notices are Rust's).
-  {
-    file: 'src/backend/sidecar/installFlowRegistration.ts',
-    plain: [],
-    escaped: ['box.error.moving'],
-    inert: []
-  },
+  // 98.2-20 (2026-12-20): the `sidecar/installFlowRegistration.ts` entry is gone with its last options-carrying call (the move's
+  // error dialog is Rust's).
   // 91.2-14: the `legendary/launchFailure.ts` entry (3 escaped calls) is deleted with the file (Epic's launch is Rust's).
-  {
-    file: 'src/backend/sidecar/appShellFlowRegistration.ts',
-    plain: [],
-    escaped: [],
-    inert: ['box.warning.snap.message', 'box.warning.snap.checkbox']
-  },
-  {
-    file: 'src/backend/gamedetails/dispatch.ts',
-    plain: [],
-    escaped: [],
-    inert: ['launch.default']
-  }
+  // 98.4-09 (2026-12-21): the `sidecar/appShellFlowRegistration.ts` entry (2 inert calls, the Snap warning's) is deleted with the file; the
+  // Snap warning's text is `gamelib_app::app_shell`'s, rendered by the Rust catalogue.
+  // 98-11: the `gamedetails/dispatch.ts` entry (1 inert call, `launch.default`) is deleted with `getLaunchOptions`; Rust names the option.
 ]
 
 interface TranslateCall {
@@ -196,7 +178,8 @@ function walkSteam(dir: string, out: string[]): void {
 }
 
 describe('plain-text interpolation census (quick 261204-bjt)', () => {
-  it('the table holds 1 plain, 1 escaped and 3 inert calls', () => {
+  // 98.2-13 (2026-12-19): 2 -> 1 escaped, the import's settings-save dialog left with the TS import.
+  it('the table holds 0 plain, 0 escaped and 0 inert calls', () => {
     const count = (pick: (f: CensusFile) => string[]) =>
       CENSUS.reduce((sum, f) => sum + pick(f).length, 0)
     expect({
@@ -214,7 +197,12 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
       // 97.3-13: 6 files, 2 plain; bridgeLaunchNotices.ts (its one DRM-failure notice, 1 plain) is deleted with the session reactions.
       // 92.3-18: 5 files, 1 plain; nile/setup.ts (its one setupFailed.message call, 1 plain) is deleted with the TypeScript nile manager.
       // 93-21: 4 files, 1 escaped, 3 inert; downloadmanager/utils.ts (install.failed and install.stalled) is deleted with the TS queue.
-    }).toEqual({ files: 4, plain: 1, escaped: 1, inert: 3 })
+      // 98-11 (2026-12-18): 3 files, 2 inert; gamedetails/dispatch.ts (launch.default, 1 inert) is deleted with getLaunchOptions.
+      // 98.1 review WR-01 (2026-12-19): 2 escaped; importGame's settings-not-saved ERROR frame is added.
+      // 98.2-20 (2026-12-20): 2 files, 0 escaped; the move's error dialog is Rust's.
+      // 98.3-13 (2026-12-21): 1 file, 0 plain; the pinned-engine download's notice left with the TS bridge install route.
+      // 98.4-09 (2026-12-21): 0 files, 0 inert; `appShellFlowRegistration.ts` (the Snap warning's two inert calls) is deleted.
+    }).toEqual({ files: 0, plain: 0, escaped: 0, inert: 0 })
   })
 
   it('every steam file with an options-carrying translate call is classified', () => {
@@ -230,32 +218,36 @@ describe('plain-text interpolation census (quick 261204-bjt)', () => {
     expect(unclassified).toEqual([])
   })
 
-  describe.each(CENSUS)('$file', ({ file, plain, escaped, inert }) => {
-    it('its options-carrying calls are exactly the classified keys', () => {
-      const calls = optionCalls(file)
-      const unkeyed = calls
-        .filter((c) => c.key === null)
-        .map((c) => `non-literal key at: ${c.snippet}`)
-      expect(unkeyed).toEqual([])
-      expect(calls.map((c) => c.key).sort()).toEqual(
-        [...plain, ...escaped, ...inert].sort()
-      )
-    })
+  // 98.4-09 (2026-12-21): the last entry is deleted, so the table is empty and `describe.each` refuses an empty table. The block stays for
+  // the next entry; the test above still fails a file with an options-carrying call that is not classified.
+  if (CENSUS.length > 0) {
+    describe.each(CENSUS)('$file', ({ file, plain, escaped, inert }) => {
+      it('its options-carrying calls are exactly the classified keys', () => {
+        const calls = optionCalls(file)
+        const unkeyed = calls
+          .filter((c) => c.key === null)
+          .map((c) => `non-literal key at: ${c.snippet}`)
+        expect(unkeyed).toEqual([])
+        expect(calls.map((c) => c.key).sort()).toEqual(
+          [...plain, ...escaped, ...inert].sort()
+        )
+      })
 
-    it('every plain call passes interpolation: { escapeValue: false }', () => {
-      const missing = optionCalls(file)
-        .filter((c) => c.key !== null && plain.includes(c.key))
-        .filter((c) => !c.unescaped)
-        .map((c) => c.key)
-      expect(missing).toEqual([])
-    })
+      it('every plain call passes interpolation: { escapeValue: false }', () => {
+        const missing = optionCalls(file)
+          .filter((c) => c.key !== null && plain.includes(c.key))
+          .filter((c) => !c.unescaped)
+          .map((c) => c.key)
+        expect(missing).toEqual([])
+      })
 
-    it('no ERROR-frame call passes it', () => {
-      const unescaped = optionCalls(file)
-        .filter((c) => c.key !== null && escaped.includes(c.key))
-        .filter((c) => c.unescaped)
-        .map((c) => c.key)
-      expect(unescaped).toEqual([])
+      it('no ERROR-frame call passes it', () => {
+        const unescaped = optionCalls(file)
+          .filter((c) => c.key !== null && escaped.includes(c.key))
+          .filter((c) => c.unescaped)
+          .map((c) => c.key)
+        expect(unescaped).toEqual([])
+      })
     })
-  })
+  }
 })

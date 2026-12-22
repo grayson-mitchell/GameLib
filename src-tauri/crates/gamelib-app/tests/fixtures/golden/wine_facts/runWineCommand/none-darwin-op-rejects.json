@@ -1,0 +1,41 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommand",
+  "runner": "none",
+  "host": "darwin",
+  "description": "the command op itself refuses",
+  "args": [
+    {
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command": {
+        "error": "wine_run:bad-command"
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command",
+      "args": [
+        {
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ]
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "threw": "wine_run:bad-command"
+  },
+  "logs": []
+}

@@ -1,0 +1,65 @@
+{
+  "case": "refuse-app-name-slash",
+  "description": "setSetting of an app name holding a slash",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "calls": [
+    {
+      "op": "setSetting",
+      "appName": "x/y",
+      "key": "showFps",
+      "value": false
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": []
+}

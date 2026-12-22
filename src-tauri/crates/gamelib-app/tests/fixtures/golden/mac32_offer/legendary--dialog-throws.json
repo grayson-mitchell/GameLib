@@ -1,0 +1,53 @@
+{
+  "case": "legendary--dialog-throws",
+  "input": {
+    "runner": "legendary",
+    "appName": "Quail",
+    "title": "Old Game"
+  },
+  "effects": [
+    {
+      "installInfo": {
+        "appName": "Quail",
+        "platform": "Windows"
+      },
+      "reply": {
+        "game": {
+          "buildId": "1"
+        }
+      }
+    },
+    {
+      "dialog": {
+        "title": {
+          "key": "gamelib:box.mac32Detected.title",
+          "default": "32-bit macOS build detected"
+        },
+        "message": {
+          "key": "gamelib:box.mac32Detected.message",
+          "default": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup."
+        },
+        "detail": "Old Game",
+        "buttons": [
+          {
+            "key": "gamelib:box.mac32Detected.confirm",
+            "default": "Install Windows version"
+          },
+          {
+            "key": "gamelib:box.cancel",
+            "default": "Cancel"
+          }
+        ],
+        "cancelId": 1
+      },
+      "reject": "Error: no window"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Legendary",
+        "message": "macArch: user declined; native install kept (32-bit, unrunnable) for Quail"
+      }
+    }
+  ]
+}

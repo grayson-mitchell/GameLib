@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-wrong-path",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/other?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

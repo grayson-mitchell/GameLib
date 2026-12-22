@@ -1,0 +1,109 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": [],
+      "legendary": [
+        "e1",
+        "e2"
+      ],
+      "nile": []
+    },
+    "steam": [],
+    "attempted": {},
+    "games": {
+      "legendary/e1": {
+        "info": {
+          "runner": "legendary",
+          "app_name": "e1",
+          "title": "Title e1",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/legendary/e1",
+            "platform": "Windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": false
+      },
+      "legendary/e2": {
+        "info": {
+          "runner": "legendary",
+          "app_name": "e2",
+          "title": "Title e2",
+          "art_cover": "",
+          "art_square": "",
+          "canRunOffline": true,
+          "is_installed": true,
+          "install": {
+            "install_path": "/gamelib-golden/legendary/e2",
+            "platform": "Windows"
+          }
+        },
+        "ignoreGameUpdates": false,
+        "available": true
+      }
+    },
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "info",
+      "prefix": "Legendary",
+      "message": "Skipping auto-update for Title e1"
+    },
+    {
+      "log": "info",
+      "prefix": "Legendary",
+      "message": "Auto-Updating Title e2"
+    },
+    {
+      "enqueue": {
+        "params": {
+          "appName": "e2",
+          "gameInfo": {
+            "runner": "legendary",
+            "app_name": "e2",
+            "title": "Title e2",
+            "art_cover": "",
+            "art_square": "",
+            "canRunOffline": true,
+            "is_installed": true,
+            "install": {
+              "install_path": "/gamelib-golden/legendary/e2",
+              "platform": "Windows"
+            }
+          },
+          "runner": "legendary",
+          "path": "/gamelib-golden/legendary/e2",
+          "platformToInstall": "Windows",
+          "unattended": true
+        },
+        "type": "update",
+        "addToQueueTime": 1700000000000,
+        "endTime": 0,
+        "startTime": 0
+      }
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "Steam: auto-update candidates=0"
+    }
+  ],
+  "answer": [
+    "e1",
+    "e2"
+  ]
+}

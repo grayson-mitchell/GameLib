@@ -1,0 +1,63 @@
+{
+  "case": "poll-deadline-before-open-resolves-orphan-close-fails",
+  "input": {
+    "runner": "legendary",
+    "url": "https://login.example.test/start",
+    "platform": "linux",
+    "env": {},
+    "options": {
+      "deadlineMs": 1000,
+      "pollMs": 500
+    },
+    "open": {
+      "label": "oauth-capture-late",
+      "delayMs": 2000
+    },
+    "takes": [],
+    "close": {
+      "reject": "window gone"
+    },
+    "advance": [
+      1000,
+      1000
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary status=timeout",
+        "at": 1000
+      }
+    },
+    {
+      "at": 1000,
+      "settled": {
+        "status": "timeout"
+      }
+    },
+    {
+      "at": 2000,
+      "close": "oauth-capture-late"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "message": "[oauthLoginCapture] runner=legendary close failed (non-fatal): Error: window gone",
+        "at": 2000
+      }
+    }
+  ],
+  "returned": {
+    "status": "timeout"
+  },
+  "timersLeft": 0
+}

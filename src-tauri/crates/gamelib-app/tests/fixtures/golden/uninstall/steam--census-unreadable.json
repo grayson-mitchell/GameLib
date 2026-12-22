@@ -1,0 +1,59 @@
+{
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "shouldRemovePrefix": false,
+    "shouldRemoveSetting": false,
+    "title": "Test Game",
+    "storedSettings": {},
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": null,
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": "/gamelib-golden/games/own"
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "steamlaunch_uninstall",
+      "args": [
+        {
+          "appId": "999000111",
+          "facts": {
+            "roots": "<pollRoots:native>",
+            "bridgeAuthoritative": false,
+            "knownInstalls": null,
+            "protectedRoots": [
+              "<protectedRoots>"
+            ]
+          }
+        }
+      ],
+      "reply": {
+        "result": {
+          "stdout": "",
+          "stderr": ""
+        }
+      }
+    }
+  ],
+  "answer": null
+}

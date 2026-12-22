@@ -49,7 +49,6 @@ use super::{
 };
 use crate::auth::{credentials, user};
 use crate::ctx::GogCtx;
-use crate::mirror::{self, Change};
 use crate::stores::{cache, GogCache};
 
 /// Passes one flight may spend on clears landing in it, so a boot-time refresh stays bounded.
@@ -170,12 +169,9 @@ pub async fn refresh(ctx: &GogCtx, host: &RunnerHost, options: &RefreshOptions) 
 /// `refreshUntilNoClear`: passes until one finishes without a clear landing in it, at most [`MAX_REFRESH_PASSES`].
 async fn run_passes(ctx: &GogCtx, host: &RunnerHost, options: &RefreshOptions) -> RefreshEnd {
     for pass_number in 1..=MAX_REFRESH_PASSES {
-        let mut change = Change::default();
-        let end = pass(ctx, host, options, &mut change).await;
-        {
-            let mut state = ctx.library().lock();
-            mirror::commit(ctx, &mut state, change);
-        }
+        let mut changed = false;
+        let end = pass(ctx, host, options, &mut changed).await;
+        ctx.library().lock().commit(changed);
         if end == PassEnd::Done {
             return RefreshEnd::Done;
         }
@@ -361,23 +357,23 @@ async fn pass(
     ctx: &GogCtx,
     host: &RunnerHost,
     options: &RefreshOptions,
-    change: &mut Change,
+    changed: &mut bool,
 ) -> PassEnd {
     if !user::is_logged_in(ctx) {
         // Signed out, the library cache still lists the installed games a sign-out kept
         // (debug/signed-out-installed-games-hidden): their install records need no account, so the overlay is loaded.
         let mut state = ctx.library().lock();
-        refresh_installed_inner(ctx, &mut state, change);
+        refresh_installed_inner(ctx, &mut state, changed);
         return PassEnd::Done;
     }
     {
         let mut state = ctx.library().lock();
-        refresh_installed_inner(ctx, &mut state, change);
+        refresh_installed_inner(ctx, &mut state, changed);
     }
-    load_local(ctx, host, change).await;
+    load_local(ctx, host, changed).await;
     ctx.library()
         .lock()
-        .set_game(change, REDIST_APP_NAME, redist_entry());
+        .set_game(changed, REDIST_APP_NAME, redist_entry());
 
     if !is_online(ctx) {
         return PassEnd::Done;
@@ -523,7 +519,7 @@ async fn pass(
                     }
                 }
                 games_objects.push(unified.clone());
-                ctx.library().lock().set_game(change, &app_name, unified);
+                ctx.library().lock().set_game(changed, &app_name, unified);
             }
             fetched = true;
             break;

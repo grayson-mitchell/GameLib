@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-missing-code",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com/on_login_success"
+  },
+  "effects": [],
+  "returned": null
+}

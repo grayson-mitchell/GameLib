@@ -43,7 +43,8 @@ use gamelib_signin::SignInProbeOutcome;
 use serde_json::{json, Value};
 use tokio::sync::OnceCell;
 
-use super::load::{load_games_change, refresh_installed_change};
+use super::commit;
+use super::load::{load_games_inner, refresh_installed_inner};
 use super::log;
 use super::stores;
 use crate::auth::frame::{send_sign_in_change, NileSignInChange};
@@ -51,7 +52,6 @@ use crate::auth::probe::ProbeCapture;
 use crate::auth::{epoch, user};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
-use crate::mirror::commit;
 use crate::parse::classify::{classify_nile_library_sync, ClassifierInput};
 use crate::parse::json::parse_list_updates;
 use crate::parse::lines::has_error_line;
@@ -116,8 +116,8 @@ async fn run_refresh(ctx: &NileCtx, host: &RunnerHost) {
     log(ctx, Level::Info, "Refreshing library...");
     // Quick 261102-s32 / F3: the sync is awaited so the list written below is the post-sync library.json.
     refresh_nile(ctx, host).await;
-    let mut change = refresh_installed_change(ctx);
-    change.merge(load_games_change(ctx));
+    let mut changed = refresh_installed_inner(ctx);
+    changed |= load_games_inner(ctx);
     let entries = super::entries(ctx);
     let count = entries.len();
     let _ = stores::write_library(ctx, entries);
@@ -126,7 +126,7 @@ async fn run_refresh(ctx: &NileCtx, host: &RunnerHost) {
         Level::Info,
         &format!("Game list updated, got {count} games"),
     );
-    commit(ctx, change);
+    commit(ctx, changed);
 }
 
 /// `refresh`: see the module comment. The answer is always [`default_exec_result`].

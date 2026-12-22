@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-malformed-url",
+  "input": {
+    "runner": "gog",
+    "url": "://nope"
+  },
+  "effects": [],
+  "returned": null
+}

@@ -32,23 +32,18 @@ pub(crate) const TRAY_RECENT_TITLE_MAX_CHARS: usize = 60;
 /// The `Runner` union from `src/common/types.ts:23`, mirrored here as an allow-list.
 ///
 /// Kept in lockstep with that union deliberately: omitting a member would make this list a
-/// silently-diverging copy rather than a mirror. A persisted entry naming a runner that is no
-/// longer in the union (for example the removed `zoom`) degrades to `None` and takes the
-/// `trayResolveRunner` probe fallback.
+/// silently-diverging copy rather than a mirror. A persisted entry naming a runner that is not
+/// in the union (for example the removed `zoom`) is not read into the tray (D-982-02).
 pub(crate) const TRAY_RUNNERS: &[&str] = &["legendary", "gog", "sideload", "nile", "steam"];
 
-/// A single recent-game tray entry: the appName that will be launched, the label shown, and --
-/// when the entry was written by a build that persists it -- the runner that owns the game.
-///
-/// `runner` is `Option` because it is genuinely absent for real users, not as a hedge: every
-/// entry written before Phase 35 plan 06 carries no runner, and the operator's own live
-/// `games.recent` was 18 such entries at the time this was written. The `None` arm is the one
-/// every existing install runs on, so it is the arm that must not regress.
+/// A single recent-game tray entry: the appName that will be launched, the label shown, and the
+/// runner that owns the game. A stored entry with no runner, or one outside [`TRAY_RUNNERS`], is
+/// not read at all (D-982-02).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TrayRecentGame {
     pub(crate) app_name: String,
     pub(crate) title: String,
-    pub(crate) runner: Option<String>,
+    pub(crate) runner: String,
 }
 
 /// The three tray settings `TraySettings.tsx` exposes, plus the recent-games limit, read once
@@ -142,13 +137,8 @@ pub(crate) fn tray_settings() -> TraySettingsSnapshot {
     tray_settings_lock::get()
 }
 
-/// The cached runner for a recent-game entry, if the entry carries one.
-///
-/// `Some` means the entry was written by a build that persists `runner` and the tray can call
-/// `launch` directly. `None` means either a legacy entry (written before Phase 35 plan 06) or
-/// one whose stored runner failed the `TRAY_RUNNERS` check — both fall back to the
-/// `trayResolveRunner` probe. A poisoned mutex degrades to `None`, i.e. to the probe, which is
-/// the slower-but-correct path rather than a failed launch.
+/// The cached runner for a recent-game entry. `None` means the appName is not in the list the
+/// menu was built from, and the click launches nothing.
 pub(crate) fn tray_recent_runner_for(app_name: &str) -> Option<String> {
     let guard = match tray_recent_games().lock() {
         Ok(guard) => guard,
@@ -160,15 +150,12 @@ pub(crate) fn tray_recent_runner_for(app_name: &str) -> Option<String> {
     recent_runner_in(&guard, app_name)
 }
 
-/// The pure half of `tray_recent_runner_for`: find `app_name` in a recent-games slice and return
-/// its runner, if it has one. Split out so the launch-path BRANCH (persisted runner vs legacy
-/// fallback) is unit-testable without mutating the process-wide cache — the same
-/// pure-logic-gets-a-test discipline the rest of this module follows.
+/// The pure half of `tray_recent_runner_for`, unit-testable without the process-wide cache.
 pub(crate) fn recent_runner_in(games: &[TrayRecentGame], app_name: &str) -> Option<String> {
     games
         .iter()
         .find(|g| g.app_name == app_name)
-        .and_then(|g| g.runner.clone())
+        .map(|g| g.runner.clone())
 }
 
 /// Whether `s` is a "plain appName" in the sense T-35-20 requires: non-empty, bounded, and
@@ -243,8 +230,9 @@ pub(crate) fn tray_recent_limit(raw: Option<u64>) -> usize {
     }
 }
 
-/// Parse a `RecentGame[]` JSON array (`[{ "appName": ..., "title": ... }]`) into tray entries,
-/// dropping anything that is not a usable, launchable entry and truncating to `limit`.
+/// Parse a `RecentGame[]` JSON array (`[{ "appName": ..., "title": ..., "runner": ... }]`) into
+/// tray entries, dropping anything that is not a usable, launchable entry and truncating to
+/// `limit`.
 ///
 /// Total by construction: every shape that is not an array of objects carrying a plain-appName
 /// `appName` yields an empty/short list rather than an error -- a malformed recent-games file
@@ -274,21 +262,19 @@ pub(crate) fn tray_recent_games_from_value(value: &Value, limit: usize) -> Vec<T
             .and_then(|v| v.as_str())
             .unwrap_or_default()
             .to_string();
-        // Validated against the mirrored `Runner` union rather than trusted: this value comes
-        // off disk, and a bad one would be handed to the `launch` channel. `handleLaunch` has
-        // its own `hasOwnProperty(libraryManagerMap, rawRunner)` guard (T-34.5-46-01), so this
-        // is defence in depth -- but an unrecognised runner degrading to `None` also does
-        // something strictly better than rejecting the entry: it falls through to the
-        // `trayResolveRunner` probe, exactly as a legacy entry does.
-        let runner = item
+        // Checked against the mirrored `Runner` union rather than trusted: this value comes off
+        // disk. The native launch guard checks the runner again (T-98.2-16).
+        let Some(runner) = item
             .get("runner")
             .and_then(|v| v.as_str())
             .filter(|r| TRAY_RUNNERS.contains(r))
-            .map(|r| r.to_string());
+        else {
+            continue;
+        };
         out.push(TrayRecentGame {
             app_name: app_name.to_string(),
             title,
-            runner,
+            runner: runner.to_string(),
         });
     }
     out
@@ -391,7 +377,7 @@ pub(crate) fn should_hide_on_close(settings: TraySettingsSnapshot) -> bool {
 pub(crate) enum CloseRequestAction {
     /// Hide the window to the tray; the app stays alive.
     Hide,
-    /// Hand the quit to the sidecar's `handleExit()` (`quit_via_sidecar`).
+    /// Run the Rust quit (`quit_native::quit_from_app`), which asks first when something is running.
     RouteQuit,
 }
 
@@ -400,9 +386,8 @@ pub(crate) enum CloseRequestAction {
 ///
 /// Hide only when BOTH hold: hiding a window with no tray to restore it from would trap the
 /// user, and a failed settings read degrades to the all-false `TraySettingsSnapshot::default()`
-/// so `hide_on_close` is false and the quit is routed -- the user can always close. The fail-safe
-/// the old handler's comment describes is preserved: the sidecar exits when nothing is pending,
-/// and `exit(0)` is the fallback when it cannot be asked.
+/// so `hide_on_close` is false and the quit is routed -- the user can always close. The Rust quit
+/// exits at once when nothing is running and asks first when something is.
 pub(crate) fn close_request_action(tray_exists: bool, hide_on_close: bool) -> CloseRequestAction {
     if tray_exists && hide_on_close {
         CloseRequestAction::Hide

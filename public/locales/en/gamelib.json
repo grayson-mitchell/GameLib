@@ -62,13 +62,15 @@
                 "decline": "Don't launch",
                 "defaultExecutable": "(the game's usual executable)",
                 "executable": "Executable",
-                "noArguments": "(none)"
+                "failed": "GameLib couldn't start {{title}}.",
+                "noArguments": "(none)",
+                "notFound": "Couldn't find that game in your library."
             }
         },
         "quit": {
             "bridgeHosting": "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
             "confirm": "Quit anyway?",
-            "download": "A download is in progress. Quitting GameLib stops it.",
+            "download": "A download is in progress. It will pick up where it left off next time.",
             "gameRunning": "A game is running. Quitting GameLib closes it.",
             "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
             "gamesRunning": "Several games are running. Quitting GameLib closes them."
@@ -515,6 +517,9 @@
         "redeemedAnnotation": "Redeemed {{date}}",
         "redeemOnPlatform": "Redeem on {{platform}}",
         "refresh": "Refresh Humble Keys",
+        "refreshFailedBody": "Showing the data from your last successful refresh. Try again in a moment.",
+        "refreshFailedDismiss": "Dismiss",
+        "refreshFailedTitle": "Couldn't refresh your Humble library",
         "revealAmbiguousBody": "We couldn't confirm this finished — sync to check",
         "revealConfirmAction": "Reveal key",
         "revealConfirmBody": "Revealing shows the actual key and removes it from Giftable spares for good. If you don't own this game yet, make sure that's really true before continuing — there's no undo.",
@@ -537,7 +542,7 @@
             "unredeemable": "Expired",
             "unrevealed": "Unrevealed"
         },
-        "syncError": "Couldn't refresh — showing data from {{time}}",
+        "syncError": "Couldn't refresh — showing data from {{time}} ago",
         "syncErrorPartial": "Couldn't finish refresh — showing the latest data available",
         "syncing_one": "Syncing… {{done}}/{{count}} order",
         "syncing_other": "Syncing… {{done}}/{{count}} orders",
@@ -579,11 +584,14 @@
         "importConfirmLabel": "Use this installation",
         "importDoorLabel": "Locate existing installation…",
         "importExplainer": "Already have this game on disk — from another launcher, or another drive? Point to those files instead of downloading it again.",
+        "importSettingsSaveFailedMessage": "GameLib imported {{title}}, but couldn't save the engine or Wine choice you made for it. Check the game's settings before you play. The log has the details.",
         "installedSize": "Installed",
         "installOptionsLabel": "Install options",
         "pathRejectedBodyImport": "GameLib couldn't import from that location. The source has to be a full folder path with no \"..\" steps in it. Pick the game's folder again.",
         "pathRejectedBodyMove": "GameLib couldn't move this game there. The destination has to be a full folder path with no \"..\" steps in it. Pick the destination folder again.",
-        "pathRejectedTitle": "Can't use that location"
+        "pathRejectedTitle": "Can't use that location",
+        "settingsSaveFailedMessage": "GameLib couldn't save the settings for {{title}}, so it did not continue. Try again. The log has the details.",
+        "settingsSaveFailedTitle": "Settings not saved"
     },
     "languageSelector": {
         "mtNotice": "Some text in this language was machine-translated and may contain mistakes.",

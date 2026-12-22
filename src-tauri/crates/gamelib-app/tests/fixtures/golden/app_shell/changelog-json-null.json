@@ -1,0 +1,10 @@
+{
+  "case": "changelog-json-null",
+  "input": {
+    "channel": "getCurrentChangelog",
+    "changelogText": "null"
+  },
+  "effects": [],
+  "returned": null,
+  "rejected": null
+}

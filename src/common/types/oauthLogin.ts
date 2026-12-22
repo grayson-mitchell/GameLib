@@ -1,15 +1,12 @@
 /**
- * Shared types for the OAuth login-capture channel (Phase 34.4.1 Plan 09, D-04,
- * REQ-34.4.1-08).
+ * Shared types for the OAuth login-capture channel (Phase 34.4.1 Plan 09, D-04, REQ-34.4.1-08).
  *
- * Lives in `common/types/` rather than being defined in
- * `backend/sidecar/oauthLoginCapture.ts` directly, because `common/types/ipc.ts`'s
- * `AsyncIPCFunctions.oauthCaptureLogin` entry needs both types and this codebase's import
- * direction is always common -> backend/frontend, never the reverse (mirrors every other
- * backend-owned-but-ipc-shared type, e.g. `NileLoginData`/`NileRegisterData` in
- * `common/types/nile.ts`). `oauthLoginCapture.ts` imports and re-exports both names so callers
- * never need to know the type lives here rather than alongside the functions that use it — a
- * single source of truth, never a duplicated definition.
+ * `oauthCaptureLogin` is a native `app-shell` invoke since 98.4-10 (`src-tauri/src/oauth_native.rs`, over `gamelib_app::oauth_capture`);
+ * the TypeScript capture that used to own these shapes is deleted. They live here, in `common/types/`, because
+ * `common/types/ipc/native.ts` (the renderer-facing signature) and the frontend hook `useTauriOAuthLogin` both read them, and the import
+ * direction is always common -> backend/frontend. The Rust `Outcome::to_json` is the producer. It answers `captured`, `cancelled`, `timeout`
+ * and `error`. The TypeScript capture also sent `unsupported` when the login-window seam was absent; there is no seam now, so 98.4-13
+ * dropped the member and `useTauriOAuthLogin`'s branch for it.
  */
 
 export type OAuthRunner = 'legendary' | 'gog' | 'nile'
@@ -23,5 +20,4 @@ export type OAuthCaptureOutcome =
     }
   | { status: 'cancelled' }
   | { status: 'timeout' }
-  | { status: 'unsupported' }
   | { status: 'error'; message: string }

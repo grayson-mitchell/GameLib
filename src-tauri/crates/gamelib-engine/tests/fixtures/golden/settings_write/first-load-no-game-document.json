@@ -1,0 +1,37 @@
+{
+  "case": "first-load-no-game-document",
+  "description": "a first game load with no global and no game document",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": null,
+    "storeConfig": null,
+    "games": {}
+  },
+  "calls": [
+    {
+      "op": "firstGameLoad",
+      "appName": "oracle-app"
+    }
+  ],
+  "after": {
+    "config": null,
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {},
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": [
+    "GamesConfig/oracle-app"
+  ]
+}

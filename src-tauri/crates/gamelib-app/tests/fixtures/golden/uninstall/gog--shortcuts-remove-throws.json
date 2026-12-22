@@ -1,0 +1,482 @@
+{
+  "input": {
+    "runner": "gog",
+    "appName": "own-app",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/own",
+      "wineCrossoverBottle": "Shared"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "gog:own-app",
+        "path": "/gamelib-golden/games/own"
+      },
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/own-app.json",
+      "<root>/appData/GameLib/GamesConfig/own-app.log",
+      "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+      "<root>/appData/GameLib/fixes/own-app-gog.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": null
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "gog:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "gog_uninstall",
+      "args": [
+        "own-app",
+        {
+          "shouldRemovePrefix": true
+        },
+        {
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "rust": "shortcuts_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "own-app",
+            "runner": "gog",
+            "title": "Test Game",
+            "isDlc": false,
+            "artSquare": "square",
+            "artCover": "cover",
+            "canAddSteamShortcut": true
+          },
+          "notify": false
+        }
+      ],
+      "reject": "shortcuts:failed"
+    },
+    {
+      "rust": "shortcuts_steam_remove",
+      "args": [
+        {
+          "game": {
+            "appName": "own-app",
+            "runner": "gog",
+            "title": "Test Game",
+            "isDlc": false,
+            "artSquare": "square",
+            "artCover": "cover",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "'/gamelib-golden/steam'"
+          }
+        }
+      ],
+      "reply": null
+    },
+    {
+      "rust": "engine_bottle_remove_per_game",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "own-app",
+          "stored": {
+            "winePrefix": "/gamelib-golden/prefixes/own",
+            "wineCrossoverBottle": "Shared"
+          },
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "gog:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "not-bottle-backed"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "gog:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "gog:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "gog:own-app",
+              "path": "/gamelib-golden/games/own"
+            },
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "gog:own-app",
+              "path": "/gamelib-golden/games/own"
+            },
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "dropSettingsDoc": "<root>/appData/GameLib/GamesConfig/own-app.json"
+    },
+    {
+      "forgetConfig": "own-app"
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "fix-file",
+              "path": "<root>/appData/GameLib/fixes/own-app-gog.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/fixes"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "gog:own-app",
+              "path": "/gamelib-golden/games/own"
+            },
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "fix-file",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "fix-file",
+              "path": "<root>/appData/GameLib/fixes/own-app-gog.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/fixes"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "gog:own-app",
+              "path": "/gamelib-golden/games/own"
+            },
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "fix-file",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.uninstalled"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}

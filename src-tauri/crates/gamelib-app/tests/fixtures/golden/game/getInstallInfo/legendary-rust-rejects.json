@@ -1,0 +1,40 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "legendary",
+  "description": "a rejection is logged under the Legendary prefix and the reply is null",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_get_install_info": {
+        "error": "not signed in"
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "legendary_get_install_info",
+      "args": [
+        {
+          "appName": "LegendaryApp",
+          "installPlatform": "Windows"
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Legendary",
+      "text": "not signed in"
+    }
+  ]
+}

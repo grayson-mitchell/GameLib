@@ -115,7 +115,7 @@ pub fn launch_ctx_at(
     launch_ctx_ui(app_folder, user_data, shutdown, log, public_dir, None)
 }
 
-/// [`launch_ctx_at`] with a UI whose `send_to_sidecar` sees the frames an op sends (`nileSignInChanged`).
+/// [`launch_ctx_at`] with a UI whose `send_shell_frame` sees the frames an op sends (`nileSignInChanged`).
 pub fn launch_ctx_ui(
     app_folder: &Path,
     user_data: &Path,

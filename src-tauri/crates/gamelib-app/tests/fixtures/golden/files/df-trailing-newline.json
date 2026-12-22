@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a trailing newline after the data line changes nothing",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 90 10 90% /\n",
+  "result": {
+    "total": 102400,
+    "free": 10240
+  }
+}

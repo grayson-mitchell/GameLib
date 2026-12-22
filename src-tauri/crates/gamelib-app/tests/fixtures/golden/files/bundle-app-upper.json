@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "the extension is ASCII case-insensitive",
+  "name": "/x/GAME.APP",
+  "bundle": true
+}

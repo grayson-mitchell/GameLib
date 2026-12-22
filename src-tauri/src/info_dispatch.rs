@@ -160,8 +160,7 @@ fn itad_key_source_word(env: &Option<String>, baked: &Option<String>) -> &'stati
 /// `[bootstrap]` line found the binary under `build/`. The D-41 dev check ran under `pnpm tauri:dev`, where
 /// both say `public`.
 pub(crate) fn bundled_public_dir(app: &AppHandle) -> Option<std::path::PathBuf> {
-    // The same build-profile gate as `sidecar::use_dev_sidecar`: a release build spawns the SEA sidecar,
-    // whose `isPackagedSidecar()` is true, so its `assetDir` is `build`.
+    // The build profile picks the folder: a release build's assets are under `build`, a dev run's under `public`.
     let packaged = !cfg!(debug_assertions);
     let root = if packaged {
         resolve_packaged_app_root(app)
@@ -183,7 +182,7 @@ fn asset_dir(packaged: bool) -> &'static str {
 }
 
 /// `<root>/<asset_dir>`, or `None` for an empty root (what `app_root_env_value` yields when the root
-/// cannot be resolved, which the sidecar treats as unset).
+/// cannot be resolved).
 fn public_dir_under(root: &str, packaged: bool) -> Option<std::path::PathBuf> {
     if root.is_empty() {
         None
@@ -264,13 +263,6 @@ fn installed(op: &str) -> Result<&'static InfoCtx, String> {
         .ok_or_else(|| format!("{op}:not-ready"))
 }
 
-/// `info_recent_add`: validated by the generated args struct, then the crate (which validates again
-/// with its own `deny_unknown_fields` struct and bounds `appName`).
-fn recent_add_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoRecentAddArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_recent_add", args, ctx)
-}
-
 fn recent_remove_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoRecentRemoveArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_recent_remove", args, ctx)
@@ -278,22 +270,13 @@ fn recent_remove_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
 
 /// Handlers run on the `rustInvoke` worker thread (never a tokio thread), so the crate's sync
 /// facade, which blocks on its own runtime, is legal to call.
-pub(crate) fn rpc_info_recent_add(args: &[Value]) -> Result<Value, String> {
-    recent_add_with(installed("info_recent_add")?, args)
-}
-
 pub(crate) fn rpc_info_recent_remove(args: &[Value]) -> Result<Value, String> {
     recent_remove_with(installed("info_recent_remove")?, args)
 }
 
 /// The `info_overrides_*` ops: validated by the generated args struct, then the crate (which
 /// validates again with its own `deny_unknown_fields` structs and bounds `appName`). The set and
-/// attach ops are reachable only from the TS shims 86-11 adds (D-29 row 7).
-fn overrides_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoOverridesGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_overrides_get", args, ctx)
-}
-
+/// get-all ops are called in process by `game_native`; the attach op is run there by name (`run_info_op`), after the same decode.
 fn overrides_get_all_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoOverridesGetAllArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_overrides_get_all", args, ctx)
@@ -304,34 +287,12 @@ fn overrides_set_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     gamelib_info::dispatch_sync("info_overrides_set", args, ctx)
 }
 
-fn overrides_attach_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoOverridesAttachArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_overrides_attach", args, ctx)
-}
-
-pub(crate) fn rpc_info_overrides_get(args: &[Value]) -> Result<Value, String> {
-    overrides_get_with(installed("info_overrides_get")?, args)
-}
-
 pub(crate) fn rpc_info_overrides_get_all(args: &[Value]) -> Result<Value, String> {
     overrides_get_all_with(installed("info_overrides_get_all")?, args)
 }
 
 pub(crate) fn rpc_info_overrides_set(args: &[Value]) -> Result<Value, String> {
     overrides_set_with(installed("info_overrides_set")?, args)
-}
-
-pub(crate) fn rpc_info_overrides_attach(args: &[Value]) -> Result<Value, String> {
-    overrides_attach_with(installed("info_overrides_attach")?, args)
-}
-
-/// The `info_anticheat_*` ops: validated by the generated args struct, then the crate (which
-/// validates again with its own `deny_unknown_fields` structs). They are reachable only from the TS
-/// shims 86-13 adds (D-29 row 7): `info` serves the renderer's lookup natively, while the launcher's
-/// lookup and the `releasesInfoReady` listener's status-then-download go through rustInvoke.
-fn anticheat_info_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoAnticheatInfoArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_anticheat_info", args, ctx)
 }
 
 fn anticheat_status_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
@@ -344,10 +305,6 @@ fn anticheat_download_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, Strin
     gamelib_info::dispatch_sync("info_anticheat_download", args, ctx)
 }
 
-pub(crate) fn rpc_info_anticheat_info(args: &[Value]) -> Result<Value, String> {
-    anticheat_info_with(installed("info_anticheat_info")?, args)
-}
-
 pub(crate) fn rpc_info_anticheat_status(args: &[Value]) -> Result<Value, String> {
     anticheat_status_with(installed("info_anticheat_status")?, args)
 }
@@ -356,9 +313,9 @@ pub(crate) fn rpc_info_anticheat_download(args: &[Value]) -> Result<Value, Strin
     anticheat_download_with(installed("info_anticheat_download")?, args)
 }
 
-/// `info_crossover_rating_map`: validated by the generated args struct, then the crate (which validates
+/// `info_crossover_rating_map`: validated by the args struct (`inprocess_args`), then the crate (which validates
 /// again: its own `deny_unknown_fields` structs, the 20000-game bound and the runner names). The one
-/// caller is the TS resolver `getCrossoverIndex` (86-19, D-24), which gathers the library's games.
+/// caller is the native `getCrossoverIndex` channel (98.1-10, `compat_native`), which gathers the library's games.
 fn crossover_rating_map_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoCrossoverRatingMapArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_crossover_rating_map", args, ctx)
@@ -368,39 +325,10 @@ pub(crate) fn rpc_info_crossover_rating_map(args: &[Value]) -> Result<Value, Str
     crossover_rating_map_with(installed("info_crossover_rating_map")?, args)
 }
 
-/// `info_umu_get`: validated by the generated args struct (the runner is one of the five names), then
-/// the crate (which validates again with its own `deny_unknown_fields` struct and the runner table).
-/// The callers are the GOG, Epic and Amazon store managers' shims (86-23, D-04).
-fn umu_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoUmuGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_umu_get", args, ctx)
-}
-
-pub(crate) fn rpc_info_umu_get(args: &[Value]) -> Result<Value, String> {
-    umu_get_with(installed("info_umu_get")?, args)
-}
-
-/// `info_wiki_get`: validated by the generated args struct (the runner is one of the five names), then
-/// the crate (which validates again with its own `deny_unknown_fields` struct and the runner table). The
-/// caller is the non-Steam shortcut resolver's shim (86-23, D-23). The native `getWikiGameInfo` channel
-/// runs the same op.
-fn wiki_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
-    InfoWikiGetArgs::from_args(args)?;
-    gamelib_info::dispatch_sync("info_wiki_get", args, ctx)
-}
-
-pub(crate) fn rpc_info_wiki_get(args: &[Value]) -> Result<Value, String> {
-    wiki_get_with(installed("info_wiki_get")?, args)
-}
-
-/// `info_wiki_cache_clear`: the one arg is `{}`. The caller is `clearCache`'s shim (86-23).
-fn wiki_cache_clear_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+/// `info_wiki_cache_clear`: the one arg is `{}`. The caller is the native Clear Cache (`clear_cache_native`, 98.2-23).
+pub(crate) fn wiki_cache_clear_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
     InfoWikiCacheClearArgs::from_args(args)?;
     gamelib_info::dispatch_sync("info_wiki_cache_clear", args, ctx)
-}
-
-pub(crate) fn rpc_info_wiki_cache_clear(args: &[Value]) -> Result<Value, String> {
-    wiki_cache_clear_with(installed("info_wiki_cache_clear")?, args)
 }
 
 /// What a rejected `removeRecent` argument looks like: the JSON path and the zod-vocabulary code.
@@ -1254,6 +1182,27 @@ pub(crate) fn overrides_ctx(home: &FakeHome, before: &str) -> InfoCtx {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 98-13: the `info_recent_add`, `info_overrides_get` and `info_umu_get` rustInvoke channels are retired, and so are the shell
+    // handlers that wrapped them. The crate's ops stay (the golden-byte and lookup tests below drive them through the same
+    // context), so these three helpers call the crate's own dispatch, which validates its arguments with its strict structs.
+    fn recent_add_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_recent_add", args, ctx)
+    }
+
+    fn overrides_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_overrides_get", args, ctx)
+    }
+
+    fn umu_get_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        gamelib_info::dispatch_sync("info_umu_get", args, ctx)
+    }
+
+    /// The attach decode `game_native` runs in process, then the crate's op.
+    fn overrides_attach_with(ctx: &InfoCtx, args: &[Value]) -> Result<Value, String> {
+        InfoOverridesAttachArgs::from_args(args)?;
+        gamelib_info::dispatch_sync("info_overrides_attach", args, ctx)
+    }
     use serde_json::json;
     use std::sync::Mutex;
 
@@ -1321,7 +1270,7 @@ mod tests {
         let tray = tray.lock().unwrap();
         assert_eq!(tray.len(), 1);
         assert_eq!(tray[0][0].app_name, "app1");
-        assert_eq!(tray[0][0].runner.as_deref(), Some("steam"));
+        assert_eq!(tray[0][0].runner, "steam");
     }
 
     #[test]
@@ -1335,9 +1284,9 @@ mod tests {
             Arc::new(|| 2),
         );
         let list = Json::from(json!([
-            { "appName": "a", "title": "A" },
-            { "appName": "b", "title": "B" },
-            { "appName": "c", "title": "C" }
+            { "appName": "a", "title": "A", "runner": "gog" },
+            { "appName": "b", "title": "B", "runner": "gog" },
+            { "appName": "c", "title": "C", "runner": "gog" }
         ]));
         sink.changed(&list);
         // The renderer still gets the whole list; only the menu is cut.
@@ -1382,10 +1331,6 @@ mod tests {
     fn the_handlers_answer_not_ready_before_install() {
         // No test installs the global context, so this is the pre-install answer.
         assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_recent_add(&[json!({ "appName": "a", "title": "t", "runner": "gog" })]),
-            Err("info_recent_add:not-ready".to_string())
-        );
         assert_eq!(
             rpc_info_recent_remove(&[json!({ "appName": "a" })]),
             Err("info_recent_remove:not-ready".to_string())
@@ -2523,29 +2468,6 @@ mod tests {
         let home = FakeHome::new("info-dispatch-");
         let canned = Arc::new(Canned(Mutex::new(Vec::new())));
         let ctx = wiki_ctx(&home, canned.clone());
-        for bad in [
-            vec![],
-            vec![json!({})],
-            vec![json!({ "title": "t", "appName": "a" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "humble" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "gog", "forceRefresh": "yes" })],
-            vec![json!({ "title": "t", "appName": "a", "runner": "gog", "extra": true })],
-        ] {
-            assert_eq!(
-                wiki_get_with(&ctx, &bad),
-                Err("info_wiki_get:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
-        // A fresh entry is served with no request.
-        let served = wiki_get_with(
-            &ctx,
-            &[json!({ "title": "Zzqx Qvbnm", "appName": "app", "runner": "legendary" })],
-        )
-        .unwrap();
-        assert_eq!(served["fetchStatus"]["pcgamingwiki"], "notfound");
-        assert!(canned.0.lock().unwrap().is_empty());
-
         for bad in [vec![], vec![json!({ "x": 1 })], vec![json!(null)]] {
             assert_eq!(
                 wiki_cache_clear_with(&ctx, &bad),
@@ -2561,17 +2483,6 @@ mod tests {
         assert!(!std::fs::read_to_string(&cache)
             .unwrap()
             .contains("Zzqx Qvbnm"));
-
-        // No test installs the global context, so these are the pre-install answers.
-        assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_wiki_get(&[json!({ "title": "t", "appName": "a", "runner": "gog" })]),
-            Err("info_wiki_get:not-ready".to_string())
-        );
-        assert_eq!(
-            rpc_info_wiki_cache_clear(&[json!({})]),
-            Err("info_wiki_cache_clear:not-ready".to_string())
-        );
     }
 
     #[test]
@@ -2682,11 +2593,6 @@ mod tests {
         let home = FakeHome::new("info-dispatch-");
         let ctx = test_ctx(&home, None);
         for (result, op) in [
-            (anticheat_info_with(&ctx, &[]), "info_anticheat_info"),
-            (
-                anticheat_info_with(&ctx, &[json!({ "appNamespace": 1 })]),
-                "info_anticheat_info",
-            ),
             (
                 anticheat_status_with(&ctx, &[json!({ "latestFileHash": 1 })]),
                 "info_anticheat_status",
@@ -2712,16 +2618,8 @@ mod tests {
             anticheat_status_with(&ctx, &[json!({})]),
             Ok(json!({ "needed": true }))
         );
-        assert_eq!(
-            anticheat_info_with(&ctx, &[json!({ "appNamespace": "abc" })]),
-            Ok(Value::Null)
-        );
         // No test installs the global context, so these are the pre-install answers.
         assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_anticheat_info(&[json!({})]),
-            Err("info_anticheat_info:not-ready".to_string())
-        );
         assert_eq!(
             rpc_info_anticheat_status(&[json!({})]),
             Err("info_anticheat_status:not-ready".to_string())
@@ -2913,12 +2811,6 @@ mod tests {
         assert_eq!(
             seen[0].url,
             "https://umu.openwinecomponents.org/umu_api.php?codename=ginger&store=egs"
-        );
-        // No test installs the global context, so this is the pre-install answer.
-        assert!(info_ctx().is_none());
-        assert_eq!(
-            rpc_info_umu_get(&[json!({ "appName": "a", "runner": "gog" })]),
-            Err("info_umu_get:not-ready".to_string())
         );
     }
 

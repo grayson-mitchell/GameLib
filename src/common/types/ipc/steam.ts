@@ -1,63 +1,15 @@
 import { z } from 'zod'
 
-import type { GameStatus, StatusPromise } from '../../types'
+import type { GameStatus } from '../../types'
 import type {
   SteamAdoptionStatusPayload,
   SteamBottleLaunchWaitingCause,
   SteamBridgeKnownBadReason,
   SteamBridgeRouteReason,
-  SteamDirectLaunchView,
   SteamRequestNoticePayload,
   SteamSetupDownloadProgress
 } from '../steam'
-import {
-  nonEmptyString,
-  optionalArg,
-  runnerArg,
-  type InvokeFns,
-  type PushFns
-} from './schemaTypes'
-import { launchOptionSchema } from './settingsSchema'
-
-// `origin` (quick-260817-d61) is observability + the Steam keyring deferral trigger ONLY: it
-// must never carry user data, hence the tight bound.
-const refreshOrigin = z.string().max(256)
-
-// D-11: strict LaunchParams, including the LaunchOption union.
-const launchParamsArg = z.strictObject({
-  appName: nonEmptyString(256),
-  runner: runnerArg(),
-  launchArguments: launchOptionSchema.optional(),
-  skipVersionCheck: z.boolean().optional(),
-  args: z.array(z.string().max(8192)).max(1024).optional()
-})
-
-export const steamAsyncArgs = {
-  refreshLibrary: z.tuple([
-    optionalArg(z.union([runnerArg(), z.literal('all')])),
-    optionalArg(refreshOrigin)
-  ]),
-  launch: z.tuple([launchParamsArg]),
-  // quick 261117-p38 / q1t: the "Launch without Steam" verdict for the per-game setting toggle.
-  steamDirectLaunchVerdict: z.tuple([z.string().regex(/^\d{1,10}$/)]),
-  // Phase 81 D-05: the one-shot "Launch without Steam" on a refused Play restart's notice.
-  steamLaunchWithoutSteamOnce: z.tuple([z.string().regex(/^\d{1,10}$/)]),
-  // Phase 81 D-01..D-03: the game page's pending-adoption read is a native invoke since 90.2-22 (the Rust
-  // `steamlaunch` slice, `nativeChannels.json`); it is declared in native.ts.
-  // D-02 / D-03: the note's two actions are native invokes too since 90.2-22 (native.ts).
-  // Debug play-here-other-device: "Play here" on the Playing-on-another-device dialog (appId is
-  // the game the user wanted to start; renderer input, same rule).
-  steamPlayHere: z.tuple([z.string().regex(/^\d{1,10}$/)])
-}
-
-interface SteamAsyncReturns {
-  refreshLibrary: Promise<void>
-  launch: StatusPromise
-  steamDirectLaunchVerdict: Promise<SteamDirectLaunchView>
-  steamLaunchWithoutSteamOnce: Promise<boolean>
-  /** True when the other device's play claim is gone and the renderer may press Play again. */
-  steamPlayHere: Promise<boolean>
-}
+import { type PushFns } from './schemaTypes'
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend, so the
 // object arms are z.custom type carriers rather than strict shapes.
@@ -129,7 +81,6 @@ export const steamFrontendMessagesArgs = {
   progressUpdate: z.tuple([z.custom<GameStatus>(isObject)])
 }
 
-export type SteamAsync = InvokeFns<typeof steamAsyncArgs, SteamAsyncReturns>
 export type SteamFrontendMessages = PushFns<typeof steamFrontendMessagesArgs>
 
 // Phase 34.15 (34.15-02), D-06/D-07: the Steam library sync tri-state and its

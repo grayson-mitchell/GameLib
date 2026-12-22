@@ -12,6 +12,7 @@
 //! [`crate::steam_secrets`].
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::global;
 use gamelib_i18n::Catalog;
@@ -36,6 +37,7 @@ use gamelib_steamsvc::trigger::SteamAuthTrigger;
 use gamelib_store::host::{Store, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
+use serde::Deserialize;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -113,7 +115,7 @@ impl ShellSignInSink {
 impl SignInSink for ShellSignInSink {
     fn changed(&self, change: SignInChange) {
         shell_eprintln!("[shell] steamsvc sign-in change: {}", sign_in_label(change));
-        engine_dispatch::send_frame_to_sidecar(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
+        engine_dispatch::observe_shell_frame(SIGN_IN_FRAME, vec![sign_in_payload(change)]);
     }
 
     /// One `showDialog` push in the user's language. No acknowledgement id and no window raise: the user just
@@ -121,8 +123,12 @@ impl SignInSink for ShellSignInSink {
     fn token_notice(&self, notice: TokenNotice) {
         shell_eprintln!("[shell] steamsvc token notice: {}", notice.as_str());
         let catalog = (self.catalog)();
-        self.emitter
-            .emit("showDialog", notice_frame(&catalog, notice));
+        in_app_dialog::show(
+            self.emitter.as_ref(),
+            &notice_frame(&catalog, notice),
+            RaisePolicy::Never,
+            &|| {},
+        );
     }
 }
 
@@ -179,14 +185,14 @@ fn notice_text(notice: TokenNotice) -> NoticeText {
     }
 }
 
-/// The `showDialog` frame of a notice in `catalog`'s language: title, body, `ERROR`, no buttons, as the Login tile's
-/// own "Sign-out incomplete" dialog has it.
-fn notice_frame(catalog: &Catalog, notice: TokenNotice) -> Vec<Value> {
+/// The dialog of a notice in `catalog`'s language: title, body, `ERROR`, no buttons and no ack id, as the Login tile's own
+/// "Sign-out incomplete" dialog has it. The shared in-app dialog service turns it into the `showDialog` frame.
+fn notice_frame(catalog: &Catalog, notice: TokenNotice) -> DialogFrame {
     let text = notice_text(notice);
     let none = serde_json::Map::new();
     let title = catalog.t_unescaped(text.title_key, text.title, &none);
     let body = catalog.t_unescaped(text.body_key, text.body, &none);
-    shortcuts_dispatch::dialog_frame(&title, &body, "ERROR")
+    DialogFrame::new(&title, &body, "ERROR")
 }
 
 /// The 89 owner behind the services' [`OwnerPort`]. It looks the owner up on every call, so a service built
@@ -221,7 +227,7 @@ fn arch_targets(
 }
 
 /// The appIds with an install poll running, out of a `steampoll_status` answer.
-fn active_install_ids(status: &Value) -> HashSet<String> {
+pub(crate) fn active_install_ids(status: &Value) -> HashSet<String> {
     status["installs"]
         .as_array()
         .map(|installs| {
@@ -735,12 +741,17 @@ pub(crate) fn install_steamsvc(app: &AppHandle, store_host: &StoreHost, user_dat
         shell_eprintln!("[shell] steamsvc not installed: no home directory");
         return false;
     };
-    let Some(built) = build_services(app, store_host, user_data, PathBuf::from(home)) else {
+    let Some(built) = build_services(app, store_host, user_data, PathBuf::from(&home)) else {
         shell_eprintln!(
             "[shell] steamsvc not installed: a store or the known-fix context is missing"
         );
         return false;
     };
+    steam_refresh_facts::install_profile(steam_refresh_facts::ProfileFacts {
+        user_data: user_data.to_path_buf(),
+        home: PathBuf::from(&home),
+        is_mac: cfg!(target_os = "macos"),
+    });
     let installed = services::install(Arc::new(built));
     shell_eprintln!(
         "[shell] steamsvc: {}",
@@ -881,7 +892,7 @@ pub(crate) fn start_steamsvc_boot_jobs() {
     }
 }
 
-/// Exit and sidecar EOF (`SteamUser.releaseForShutdown`'s parity): a late acquire opens no new session. A flag and
+/// Exit (`SteamUser.releaseForShutdown`'s parity): a late acquire opens no new session. A flag and
 /// no wait, so it adds nothing to the exit budget; the steamcm drain that follows closes the session itself.
 pub(crate) fn steamsvc_mark_shutting_down() {
     if let Some(svc) = services::current() {
@@ -894,62 +905,8 @@ fn installed() -> Result<Arc<Services>, String> {
     services::current().ok_or_else(|| "steamsvc:not-ready".to_string())
 }
 
-/// The eight `AuthSessionReason` words (`userTypes.ts`).
-const REASONS: [&str; 8] = [
-    "user-refresh",
-    "login",
-    "user-install",
-    "prescreen",
-    "redeem",
-    "shared-redist",
-    "plan-retry",
-    "original-restore",
-];
-/// The longest app name, runner, origin or appId text the wire accepts.
-const APP_NAME_MAX: usize = 256;
+/// The longest runner, origin or appId text the wire accepts.
 const SHORT_TEXT_MAX: usize = 64;
-/// The longest path, the most bottles and the most appIds one Refresh call carries.
-const PATH_MAX: usize = 65_536;
-const BOTTLES_MAX: usize = 256;
-const IN_FLIGHT_MAX: usize = 20_000;
-
-/// One acquire's arguments as the strict decode reads them. The generated Args check the shape; this is the
-/// crate-side re-validation `steamlib_dispatch` relies on too (an unknown field is refused here, the generated
-/// structs do not deny one).
-#[derive(Debug, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ReasonArgs {
-    reason: String,
-    #[serde(rename = "appName", default)]
-    app_name: Option<String>,
-}
-
-fn decode_reason(channel: &str, args: &[Value], allow_app_name: bool) -> Result<String, String> {
-    let bad = || format!("{channel}:bad-args");
-    let first = args.first().ok_or_else(bad)?;
-    let parsed: ReasonArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
-    let name_ok = match &parsed.app_name {
-        None => true,
-        Some(name) => allow_app_name && name.len() <= APP_NAME_MAX,
-    };
-    if !name_ok || !REASONS.contains(&parsed.reason.as_str()) {
-        return Err(bad());
-    }
-    Ok(parsed.reason)
-}
-
-/// `steamsvc_session_acquire`: leases an authenticated CM session. The token never crosses (T-90-42).
-pub(crate) fn rpc_steamsvc_session_acquire(args: &[Value]) -> Result<Value, String> {
-    SteamsvcSessionAcquireArgs::from_args(args)?;
-    let reason = decode_reason("steamsvc_session_acquire", args, true)?;
-    let svc = installed()?;
-    let reply = asyncapi::block_on(svc.session_acquire(&reason))?;
-    shell_eprintln!(
-        "[shell] steamsvc_session_acquire: {}",
-        reply["refusal"].as_str().unwrap_or("granted")
-    );
-    Ok(reply)
-}
 
 #[derive(Debug, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1008,31 +965,13 @@ pub(crate) fn rpc_steamsvc_note_refresh_trigger(args: &[Value]) -> Result<Value,
     Ok(serde_json::json!({}))
 }
 
-/// The Refresh call the sidecar sent, decoded strictly (`RefreshCall` denies unknown fields) and bounded: a path of
-/// at most 64 KiB, at most 256 bottles and 20 000 numeric appIds of at most ten digits.
-fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
-    let bad = || "steamsvc_refresh:bad-args".to_string();
-    let first = args.first().ok_or_else(bad)?;
-    let call: RefreshCall = serde_json::from_value(first.clone()).map_err(|_| bad())?;
-    let path_ok = |p: &str| p.len() <= PATH_MAX;
-    let roots = &call.roots;
-    let ok = path_ok(&roots.steam_root)
-        && roots.bottle_steamapps_root.as_deref().map_or(true, path_ok)
-        && roots.bridge_bottles.len() <= BOTTLES_MAX
-        && roots
-            .bridge_bottles
-            .iter()
-            .all(|b| b.name.len() <= APP_NAME_MAX && path_ok(&b.steamapps_dir))
-        && call.in_flight.len() <= IN_FLIGHT_MAX
-        && call
-            .in_flight
-            .iter()
-            .all(|id| (1..=10).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()));
-    if ok {
-        Ok(call)
-    } else {
-        Err(bad())
-    }
+/// The call one Refresh runs, built in Rust ([`steam_refresh_facts`], T-98.2-31): the folders it scans and the apps it
+/// must not flip. Reads the disk: call it off the async workers.
+fn refresh_call() -> Result<RefreshCall, String> {
+    Ok(RefreshCall {
+        roots: steam_refresh_facts::refresh_roots_now()?,
+        in_flight: steam_refresh_facts::in_flight_now(),
+    })
 }
 
 /// `steamsvc_refresh`: one whole Steam Refresh in Rust. The answer is `{exec}`, with `exec` always an
@@ -1041,8 +980,8 @@ fn decode_refresh(args: &[Value]) -> Result<RefreshCall, String> {
 /// The log line names `done` or the reason word, a fixed vocabulary, never the detail.
 pub(crate) fn rpc_steamsvc_refresh(args: &[Value]) -> Result<Value, String> {
     SteamsvcRefreshArgs::from_args(args)?;
-    let call = decode_refresh(args)?;
     let svc = installed()?;
+    let call = refresh_call()?;
     let outcome = asyncapi::block_on(svc.refresh(call))?;
     shell_eprintln!(
         "[shell] steamsvc_refresh: {}",
@@ -1345,6 +1284,41 @@ pub(crate) fn steam_logout() -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SteamsvcNoteAuthTriggerArgs {
+    pub(crate) trigger: SteamsvcNoteAuthTriggerArgsTrigger,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SteamsvcNoteAuthTriggerArgsTrigger {
+    #[serde(rename = "startup")]
+    Startup,
+    #[serde(rename = "user-refresh")]
+    UserRefresh,
+    #[serde(rename = "game-page")]
+    GamePage,
+    #[serde(rename = "user-install")]
+    UserInstall,
+    #[serde(rename = "user-play")]
+    UserPlay,
+    #[serde(rename = "login")]
+    Login,
+}
+
+impl SteamsvcNoteAuthTriggerArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "steamsvc_note_auth_trigger:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "steamsvc_note_auth_trigger:bad-args".to_string())
+    }
 }
 
 #[cfg(test)]
@@ -1717,35 +1691,6 @@ mod tests {
     }
 
     #[test]
-    fn an_acquire_takes_a_reason_and_an_optional_app_name_and_nothing_else() {
-        let ok = one(json!({ "reason": "user-install" }));
-        assert_eq!(
-            decode_reason("steamsvc_session_acquire", &ok, true),
-            Ok("user-install".to_string())
-        );
-        let named = one(json!({ "reason": "login", "appName": "Half-Life" }));
-        assert!(decode_reason("steamsvc_session_acquire", &named, true).is_ok());
-        for bad in [
-            json!({}),
-            json!({ "reason": "boot-probe" }),
-            json!({ "reason": "login", "extra": 1 }),
-            json!({ "reason": "login", "refreshToken": "x" }),
-            json!({ "reason": "login", "appName": "a".repeat(257) }),
-            json!({ "reason": 7 }),
-        ] {
-            assert_eq!(
-                decode_reason("steamsvc_session_acquire", &one(bad.clone()), true),
-                Err("steamsvc_session_acquire:bad-args".to_string()),
-                "{bad}"
-            );
-        }
-        // acquire_open takes no app name.
-        assert!(decode_reason("steamsvc_session_acquire_open", &named, false).is_err());
-        assert!(decode_reason("steamsvc_session_acquire_open", &ok, false).is_ok());
-        assert!(decode_reason("steamsvc_session_acquire", &[], true).is_err());
-    }
-
-    #[test]
     fn noting_a_trigger_never_admits_boot_probe() {
         for word in [
             "startup",
@@ -1791,57 +1736,32 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_refresh_call_is_strict_and_bounded() {
-        let minimal = one(json!({ "roots": { "steamRoot": "/steam" } }));
-        let call = decode_refresh(&minimal).expect("the minimal call");
-        assert!(call.in_flight.is_empty());
-        let full = one(json!({
-            "roots": {
-                "steamRoot": "/steam",
-                "bottleSteamappsRoot": null,
-                "bridgeBottles": [{ "name": "b", "steamappsDir": "/b/steamapps" }],
-                "bridgeRootByApp": { "10": "/b/steamapps", "20": null }
-            },
-            "inFlight": ["10", "20"]
-        }));
-        assert!(decode_refresh(&full).is_ok());
-        for bad in [
-            json!({ "roots": { "steamRoot": "/steam", "extra": 1 } }),
-            json!({ "roots": { "steamRoot": "/steam" }, "extra": 1 }),
-            json!({ "roots": { "steamRoot": "x".repeat(65_537) } }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["1a"] }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": ["12345678901"] }),
-            json!({ "roots": { "steamRoot": "/s" }, "inFlight": [""] }),
-            json!({ "roots": {} }),
-            json!({ "roots": { "steamRoot": "/s", "refreshToken": "t" } }),
-        ] {
-            assert_eq!(
-                decode_refresh(&one(bad.clone())).map(|_| ()),
-                Err("steamsvc_refresh:bad-args".to_string()),
-                "{bad}"
-            );
-        }
-        assert!(decode_refresh(&[]).is_err());
+    /// The refresh facts over `home`'s profile, as `install_steamsvc` installs them beside the services.
+    fn install_facts(home: &FakeHome) {
+        steam_refresh_facts::install_profile(steam_refresh_facts::ProfileFacts {
+            user_data: home.root().join("userData"),
+            home: home.root().to_path_buf(),
+            is_mac: false,
+        });
     }
 
     #[test]
-    fn the_session_handlers_answer_the_wire_shapes_over_a_signed_out_profile() {
+    fn a_refresh_call_is_built_from_the_profile_alone() {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
-        services::install_for_test(fake_services(&home, None));
-        let acquire = std::thread::spawn(|| {
-            rpc_steamsvc_session_acquire(&one(json!({ "reason": "user-install" })))
-        })
-        .join()
-        .expect("handler thread");
-        assert_eq!(
-            acquire,
-            Ok(json!({ "ok": false, "refusal": "not-signed-in" }))
-        );
-        // No refresh token is in any answer.
-        assert!(!acquire.unwrap().to_string().contains("oken"));
-        services::reset_for_test();
+        install_facts(&home);
+        std::fs::create_dir_all(home.root().join("userData")).expect("userData");
+        std::fs::write(
+            home.root().join("userData/config.json"),
+            json!({ "defaultSettings": { "defaultSteamPath": "/rust/steam" } }).to_string(),
+        )
+        .expect("config.json");
+        let call = refresh_call().expect("the call");
+        assert_eq!(call.roots.steam_root, "/rust/steam");
+        assert_eq!(call.roots.bottle_steamapps_root, None);
+        assert!(call.roots.bridge_bottles.is_empty());
+        assert_eq!(call.roots.bridge_root_by_app, None);
+        assert!(call.in_flight.is_empty());
     }
 
     #[test]
@@ -1893,9 +1813,8 @@ mod tests {
         let _turn = slot_turn();
         let home = FakeHome::new("gamelib-steamsvc-shell-");
         services::install_for_test(fake_services(&home, None));
-        let root = home.root().join("steam").to_string_lossy().into_owned();
-        let args = one(json!({ "roots": { "steamRoot": root }, "inFlight": [] }));
-        let answer = std::thread::spawn(move || rpc_steamsvc_refresh(&args))
+        install_facts(&home);
+        let answer = std::thread::spawn(|| rpc_steamsvc_refresh(&[]))
             .join()
             .expect("handler thread");
         let reply = answer.expect("a deferral is an answer, not an error");
@@ -1915,10 +1834,9 @@ mod tests {
     fn every_handler_is_not_ready_before_the_install() {
         let _turn = slot_turn();
         for answer in [
-            rpc_steamsvc_session_acquire(&one(json!({ "reason": "login" }))),
             rpc_steamsvc_note_auth_trigger(&one(json!({ "trigger": "login" }))),
             rpc_steamsvc_note_refresh_trigger(&one(json!({ "runner": null, "origin": null }))),
-            rpc_steamsvc_refresh(&one(json!({ "roots": { "steamRoot": "/s" } }))),
+            rpc_steamsvc_refresh(&[]),
         ] {
             assert_eq!(answer, Err("steamsvc:not-ready".to_string()));
         }
@@ -2892,7 +2810,7 @@ mod tests {
                 notice.as_str()
             );
             assert_eq!(
-                notice_frame(&catalog, notice),
+                notice_frame(&catalog, notice).args(),
                 vec![
                     json!(text.title),
                     json!(text.body),
@@ -2950,23 +2868,15 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// T-90-59: a `steamsvc_refresh` call cannot name a helper: its args carry no such field, so the one path the
-    /// Refresh host spawns is the shell's own.
+    /// T-90-59: a `steamsvc_refresh` call cannot name a helper, or anything else: its args are a unit struct, so the one
+    /// path the Refresh host spawns is the shell's own.
     #[test]
     fn the_refresh_args_carry_no_helper_path() {
-        let contract = include_str!("ipc_contract.rs");
-        let start = contract
-            .find("pub(crate) struct SteamsvcRefreshArgsRootsBridgeBottlesItem")
-            .expect("the refresh args are in the contract");
-        let end = contract[start..]
-            .find("impl SteamsvcRefreshArgs {")
-            .expect("the refresh args impl follows");
-        let region = &contract[start..start + end];
+        let decoders = include_str!("inprocess_args.rs");
         assert!(
-            region.contains("bridge_root_by_app"),
-            "the region is the refresh args"
+            decoders.contains("pub(crate) struct SteamsvcRefreshArgs;"),
+            "the refresh args carry no member"
         );
-        assert!(!region.contains("helper"), "{region}");
     }
 
     /// What the backfill's PICS read was asked: the lease, the apps and whether tokens were requested.

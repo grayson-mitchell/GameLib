@@ -1,0 +1,110 @@
+{
+  "case": "games-wine-and-sideload-with-one-key-is-one",
+  "input": {
+    "locked": false,
+    "answer": "no",
+    "game": {
+      "reply": true
+    },
+    "games": {
+      "reply": [
+        {
+          "runner": "wine",
+          "key": "sideload-app"
+        },
+        {
+          "runner": "sideload",
+          "key": "sideload-app"
+        }
+      ]
+    },
+    "titles": {
+      "sideload:sideload-app": {
+        "reply": "Sideloaded"
+      }
+    }
+  },
+  "effects": [
+    {
+      "call": "isLocked",
+      "reply": false
+    },
+    {
+      "call": "isBridgeHosting",
+      "reply": false
+    },
+    {
+      "call": "isRunning",
+      "reply": false
+    },
+    {
+      "call": "isGameRunning",
+      "reply": true
+    },
+    {
+      "call": "runningGames",
+      "reply": [
+        {
+          "runner": "wine",
+          "key": "sideload-app"
+        },
+        {
+          "runner": "sideload",
+          "key": "sideload-app"
+        }
+      ]
+    },
+    {
+      "call": "gameTitle",
+      "runner": "sideload",
+      "key": "sideload-app",
+      "reply": "Sideloaded"
+    },
+    {
+      "call": "t",
+      "key": "box.no",
+      "default": "No",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "box.yes",
+      "default": "Yes",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "gamelib:box.quit.gameRunningNamed",
+      "default": "{{title}} is running. Quitting GameLib closes it.",
+      "params": {
+        "title": "Sideloaded"
+      }
+    },
+    {
+      "call": "t",
+      "key": "gamelib:box.quit.confirm",
+      "default": "Quit anyway?",
+      "params": null
+    },
+    {
+      "call": "t",
+      "key": "box.quit.title",
+      "default": "Exit",
+      "params": null
+    },
+    {
+      "call": "showMessageBox",
+      "options": {
+        "buttons": [
+          "[[t box.no | No | null]]",
+          "[[t box.yes | Yes | null]]"
+        ],
+        "cancelId": 0,
+        "message": "[[t gamelib:box.quit.gameRunningNamed | {{title}} is running. Quitting GameLib closes it. | {\"title\":\"Sideloaded\"}]] [[t gamelib:box.quit.confirm | Quit anyway? | null]]",
+        "title": "[[t box.quit.title | Exit | null]]"
+      },
+      "response": 0
+    }
+  ],
+  "settle": "resolved"
+}

@@ -470,17 +470,6 @@ fn reply_mapping() {
     assert!(reply_to_option(json!(1)).is_err());
 }
 
-#[test]
-fn depot_eof_cancels_all_jobs() {
-    // What the shell's on_sidecar_eof_cancel_jobs does, through the registry it calls.
-    let _registry = registry_lock();
-    let a = gamelib_depot::registry::register("host-eof-test-a");
-    let b = gamelib_depot::registry::register("host-eof-test-b");
-    assert!(gamelib_depot::registry::cancel_all() >= 2);
-    assert!(a.token.is_cancelled());
-    assert!(b.token.is_cancelled());
-}
-
 // --- The host itself ---
 
 #[test]

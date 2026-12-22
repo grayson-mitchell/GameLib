@@ -1,0 +1,42 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "gog",
+  "description": "a basic Default is left alone",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_launch_options": {
+        "answer": [
+          {
+            "name": "Default",
+            "parameters": "",
+            "type": "basic"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "value": [
+      {
+        "name": "Default",
+        "parameters": "",
+        "type": "basic"
+      }
+    ]
+  },
+  "rust": [
+    {
+      "channel": "gog_launch_options",
+      "args": [
+        "1207658930"
+      ]
+    }
+  ],
+  "logs": []
+}

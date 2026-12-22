@@ -13,8 +13,8 @@
  * 92.2's own rows (nile, sideload, the funnel line, the Keychain row); `92.2-HUMAN-UAT.md` is read, never edited.
  *
  * Shared text (`[Gog]` runner lines the TypeScript also wrote) proves the Rust path only paired with the
- * port-complete gate; the full-frame line, the D-09 line and the native-path notes are Rust-only text and prove it
- * alone. The mirror's full-frame test and the D-09 line test live in `gamelib-gog/tests/mirror.rs`.
+ * port-complete gate; the D-09 line and the native-path notes are Rust-only text and prove it alone. The D-09 line
+ * test lives in `gamelib-gog/tests/snapshot.rs`.
  *
  * Never lower a floor or widen the emitter table to turn a red run green.
  */
@@ -40,7 +40,7 @@ const LITERALS_FLOOR = 18
 const RUST_FILES_FLOOR = 100
 
 const NATIVE_PATH_SUFFIX = ' answered on the native path'
-const NOTE_COUNT = 10
+const NOTE_COUNT = 11
 
 interface Emitter {
   /** Repo-relative Rust file the gate names as the emitter. */
@@ -57,8 +57,6 @@ const SHELL = 'src-tauri/src'
  * fails the gate by name, so a row added to the contract is never silently skipped.
  */
 const EMITTERS: Readonly<Record<string, Emitter>> = {
-  'gog library mirror: full frame sent': { file: `${GOG}/mirror.rs` },
-  'rev=': { file: `${GOG}/mirror.rs`, also: 'games=' },
   'Installing ': { file: `${GOG}/game/install.rs` },
   'Progress for ': { file: `${GOG}/parse/progress.rs` },
   'Updating ': { file: `${GOG}/game/update.rs` },
@@ -77,7 +75,6 @@ const EMITTERS: Readonly<Record<string, Emitter>> = {
   [`logoutGOG${NATIVE_PATH_SUFFIX}`]: { file: `${SHELL}/gog_native.rs` },
   [`authGOG${NATIVE_PATH_SUFFIX}`]: { file: `${SHELL}/gog_native.rs` },
   'Posted session to gameplay.gog.com': { file: `${GOG}/playtime.rs` },
-  'store frame rejected': { file: `${SHELL}/store_dispatch.rs` },
   'refused a store write:': { file: `${SHELL}/store_native.rs` }
 }
 
@@ -85,6 +82,19 @@ interface LiteralRow {
   owner: string
   /** Every backticked span of the Literal column, as written. */
   spans: string[]
+}
+
+/**
+ * Fixed texts the contract still names whose only emitter a later phase deleted with its subject. A retired text is
+ * skipped by the audit, and the self-check below fails if any walked Rust source emits it again without a new pin.
+ */
+const RETIRED_LITERALS: Readonly<Record<string, string>> = {
+  'store frame rejected':
+    '98.5-02 deleted `store_dispatch.rs`, the sidecar store-frame path, its only emitter',
+  'gog library mirror: full frame sent':
+    '98.5-08 deleted the GOG library mirror writer (`mirror.rs`), its only emitter',
+  'rev=':
+    '98.5-08 deleted the GOG library mirror writer (`mirror.rs`), its only emitter'
 }
 
 /** The rows of `## Required literals`, every row read strictly: a row that is not six cells throws. */
@@ -137,7 +147,8 @@ function audit(
     if (!OWNED_BY.test(row.owner)) continue
     for (const span of row.spans) {
       const fixed = fixedText(span)
-      if (fixed === '') continue
+      if (fixed === '' || Object.keys(RETIRED_LITERALS).includes(fixed))
+        continue
       const emitter = EMITTERS[fixed]
       if (emitter === undefined) {
         problems.push(`no emitter named for the literal "${fixed}"`)
@@ -247,11 +258,25 @@ describe('gog gate literals (92.1-15, HANDOFF 92-01 and 92-18)', () => {
     )
   })
 
+  describe('a retired literal is really retired', () => {
+    it.each(Object.keys(RETIRED_LITERALS))(
+      '%s is still named by the contract and has no emitter left',
+      (fixed) => {
+        expect(literals.map(fixedText)).toContain(fixed)
+        expect(Object.keys(EMITTERS)).not.toContain(fixed)
+        const holders = [...productionByPath]
+          .filter(([, text]) => text.includes(fixed))
+          .map(([path]) => path)
+        expect(holders).toEqual([])
+      }
+    )
+  })
+
   describe('the native-path note of each gog channel', () => {
     const gogNative = productionByPath.get(`${SHELL}/gog_native.rs`) ?? ''
     const notes = noteConstants(gogNative)
 
-    it('gog_native.rs holds exactly ten NOTE constants', () => {
+    it('gog_native.rs holds exactly eleven NOTE constants', () => {
       expect(notes.size).toBe(NOTE_COUNT)
       expect(gogChannels).toHaveLength(NOTE_COUNT)
     })

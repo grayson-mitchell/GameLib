@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "an ordinary extension is not a bundle",
+  "name": "/x/my.game",
+  "bundle": false
+}

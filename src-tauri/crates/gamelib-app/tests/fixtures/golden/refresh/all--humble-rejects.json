@@ -1,0 +1,53 @@
+{
+  "input": {
+    "args": [
+      "all"
+    ],
+    "rejects": [],
+    "humbleRejects": true
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "all",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "sideload"
+    },
+    {
+      "refresh": "gog"
+    },
+    {
+      "refresh": "legendary"
+    },
+    {
+      "refresh": "nile"
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "info",
+      "prefix": "Backend",
+      "message": "refreshLibrary complete runner=all managers=5"
+    },
+    {
+      "rust": "humble_recompute_ownership",
+      "args": []
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "Humble ownership recompute after Steam refresh failed:",
+      "error": "humble_recompute_ownership failed"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

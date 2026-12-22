@@ -1,0 +1,10 @@
+{
+  "case": "releases-startup-check-off",
+  "input": {
+    "channel": "getLatestReleases",
+    "checkForUpdatesOnStartup": false
+  },
+  "effects": [],
+  "returned": [],
+  "rejected": null
+}

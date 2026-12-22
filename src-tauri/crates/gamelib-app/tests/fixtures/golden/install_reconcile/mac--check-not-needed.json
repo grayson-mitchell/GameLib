@@ -1,0 +1,41 @@
+{
+  "kind": "focus",
+  "id": "mac--check-not-needed",
+  "description": "the owner says no probe is worth running",
+  "platform": "darwin",
+  "flipped": [
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "reply": {
+          "needed": false
+        }
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ],
+    [
+      "steampoll_status"
+    ]
+  ],
+  "appCalls": {
+    "440": [
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "check",
+          "source": "native"
+        }
+      ]
+    ]
+  },
+  "logs": []
+}

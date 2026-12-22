@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "a terabyte-sized disk keeps its integer figure",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/disk3s5 976490576 563872264 394618312 59% /System/Volumes/Data",
+  "result": {
+    "total": 999926349824,
+    "free": 404089151488
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "case": "poll-open-error-resolves-an-error-outcome",
+  "input": {
+    "runner": "legendary",
+    "url": "https://login.example.test/start",
+    "platform": "linux",
+    "env": {},
+    "options": null,
+    "open": {
+      "reject": "webview refused to open"
+    },
+    "takes": [],
+    "close": null,
+    "advance": [
+      500
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary status=error",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "settled": {
+        "status": "error",
+        "message": "webview refused to open"
+      }
+    }
+  ],
+  "returned": {
+    "status": "error",
+    "message": "webview refused to open"
+  },
+  "timersLeft": 0
+}

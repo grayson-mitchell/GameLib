@@ -8,43 +8,6 @@ use super::*;
 use gamelib_steamcm::wrap::WrapHost;
 use std::time::Duration;
 
-/// Bound for the EOF and exit shutdowns (cancel flows, close anon, pay owed goonline, log off).
-const STEAMCM_SHUTDOWN_BOUND: Duration = Duration::from_secs(5);
-pub(crate) fn rpc_steamcm_content_servers(args: &[Value]) -> Result<Value, String> {
-    SteamcmContentServersArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_content_servers", args)
-}
-
-pub(crate) fn rpc_steamcm_depot_key(args: &[Value]) -> Result<Value, String> {
-    SteamcmDepotKeyArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_depot_key", args)
-}
-
-pub(crate) fn rpc_steamcm_manifest_request_code(args: &[Value]) -> Result<Value, String> {
-    SteamcmManifestRequestCodeArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_manifest_request_code", args)
-}
-
-pub(crate) fn rpc_steamcm_product_info(args: &[Value]) -> Result<Value, String> {
-    SteamcmProductInfoArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_product_info", args)
-}
-
-pub(crate) fn rpc_steamcm_session_release(args: &[Value]) -> Result<Value, String> {
-    SteamcmSessionReleaseArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_session_release", args)
-}
-
-pub(crate) fn rpc_steamcm_store_appdetails(args: &[Value]) -> Result<Value, String> {
-    SteamcmStoreAppdetailsArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_store_appdetails", args)
-}
-
-pub(crate) fn rpc_steamcm_store_enrich(args: &[Value]) -> Result<Value, String> {
-    SteamcmStoreEnrichArgs::from_args(args)?;
-    gamelib_steamcm::dispatch("steamcm_store_enrich", args)
-}
-
 /// The production wrap host: opens only the two const steam:// URLs, probes Steam and process
 /// liveness natively, and reports the real local UTC offset (the late-logoff and "Logged On"
 /// fallback checks compare local-time connection_log stamps).
@@ -82,7 +45,7 @@ impl WrapHost for ShellWrapHost {
         if open_external_scheme_check(url).is_err() {
             return false;
         }
-        // Worker thread: `open_url` can block behind an OS dialog (see sidecar.rs, D-UAT-19), so
+        // Worker thread: `open_url` can block behind an OS dialog (D-UAT-19), so
         // the wait is bounded. A late or failed open reports false, which keeps the owed record
         // (`KeptProbeFailed`) for the next boot's confirmed restore instead of clearing it.
         let opener = self.opener.clone();
@@ -228,11 +191,6 @@ fn steamcm_shutdown_line(
     }
 }
 
-/// Sidecar stdout EOF: no consumer remains for any lease, so drop them all and pay any owed goonline.
-pub(crate) fn on_sidecar_eof_drop_steamcm() {
-    steamcm_shutdown("sidecar eof", STEAMCM_SHUTDOWN_BOUND);
-}
-
 /// `RunEvent::Exit`: pays any owed goonline and logs off before the sidecar dies (Pitfall 1, D-03).
 /// `bound` is the exit drain budget (D-12); returns `true` when the restore did not confirm in it.
 pub(crate) fn steamcm_exit_shutdown(bound: Duration) -> bool {
@@ -245,12 +203,11 @@ mod tests {
     use std::time::Instant;
 
     #[test]
-    fn eof_and_exit_hooks_return_within_bound_when_unconfigured() {
+    fn the_exit_hook_returns_within_bound_when_unconfigured() {
         let start = Instant::now();
-        on_sidecar_eof_drop_steamcm();
         let exit_bound = Duration::from_millis(3_500);
         assert!(!steamcm_exit_shutdown(exit_bound));
-        assert!(start.elapsed() < STEAMCM_SHUTDOWN_BOUND + exit_bound);
+        assert!(start.elapsed() < exit_bound);
     }
 
     #[test]
@@ -265,33 +222,6 @@ mod tests {
         assert_eq!(
             steamcm_shutdown_line("exit", &Ok(RestoreOutcome::TimedOut)),
             "[shell] steamcm shutdown (exit): TimedOut"
-        );
-    }
-
-    /// B/IN-01: a `{:?}` on a secret-bearing args struct must never print the secret (T-28-04). The Steam
-    /// token-bearing channels are retired (P-11, 90-19; the `steamsvc_*` Args carry no token), so the keyring set
-    /// args are the one secret-bearing struct left in the contract.
-    #[test]
-    fn secret_bearing_args_debug_redacts_the_secret() {
-        use serde_json::json;
-        const SECRET: &str = "S3CRET-must-not-print";
-        let dump = format!(
-            "{:?}",
-            KeyringSetArgs::from_args(&[json!(SECRET), json!("slot-a")]).unwrap()
-        );
-        assert!(!dump.contains(SECRET), "secret printed: {dump}");
-        assert!(dump.contains("<redacted>"), "{dump}");
-        // Non-secret fields still print, so the Debug stays useful.
-        assert!(dump.contains("slot-a"), "{dump}");
-    }
-
-    /// P-11: no steamcm channel's args carry a Steam refresh token.
-    #[test]
-    fn no_steamcm_args_struct_carries_a_refresh_token() {
-        let contract = include_str!("ipc_contract.rs");
-        assert!(
-            !contract.contains("refresh_token"),
-            "an args struct in the generated contract names a refresh token"
         );
     }
 

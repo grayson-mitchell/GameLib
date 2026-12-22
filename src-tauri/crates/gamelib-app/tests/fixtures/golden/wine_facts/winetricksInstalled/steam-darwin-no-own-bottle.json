@@ -1,0 +1,61 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksInstalled",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "no bridge bottle holds the title",
+  "args": [
+    "steam",
+    "220"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_installed": {
+        "answer": [
+          "vcrun2019"
+        ]
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_installed",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "unavailable": "not-own-bottle"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019"
+    ]
+  },
+  "logs": []
+}

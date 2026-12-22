@@ -1,0 +1,57 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a Steam id that is not digits",
+  "args": [
+    {
+      "appName": "abc",
+      "runner": "steam",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "abc",
+          "unavailable": "steam",
+          "steamEligible": false,
+          "isNative": false,
+          "pendingInstall": false,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

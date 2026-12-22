@@ -1,6 +1,6 @@
 //! Op table for the shell. Every op takes one JSON object (camelCase, `deny_unknown_fields`) and answers a
 //! camelCase JSON value; `Err` is only a bad-args (`{op}:bad-args`), an unknown op, a missing owner
-//! (`{op}:no-owner`), a wrong thread (`{op}:wrong-thread`) or a panic (`{op}:panic`), the conventions of
+//! (`{op}:no-owner`) or a panic (`{op}:panic`), the conventions of
 //! `gamelib_steampoll::dispatch`.
 //!
 //! Arguments are validated before any state is touched (V5, T-89-19): an appId is one to ten ASCII
@@ -8,12 +8,8 @@
 //! owner is looked up, so a bad call answers bad-args whether or not an owner is installed.
 //!
 //! Every write op answers `{ rev, entry }` (or the reply struct of its own group): the owner's `rev`
-//! after the op and the entry it left, so the TS mirror can apply the reply before the call resolves
-//! (D-02). A reply that carries entries (a Refresh, a reconcile) carries them whole, in order.
-//!
-//! Threading: the shell calls `dispatch` on a worker thread, never from inside a tokio runtime. An async
-//! op (`steamlib_reconcile`) blocks on the runtime the owner was opened on, which must be a multi-thread
-//! runtime, and answers `{op}:wrong-thread` when called from inside one.
+//! after the op and the entry it left
+//! (D-02). A reply that carries entries (a Refresh) carries them whole, in order.
 //!
 //! The wire is `serde_json::Value`, whose objects sort their keys, so an entry that arrives from the
 //! sidecar (a Refresh, an enrichment) has its keys in key order, not the order the TS built them in. The
@@ -29,9 +25,8 @@ use crate::groups::{AcfSource, InstallFields, ResumeOp};
 use crate::mac_arch::MacArch;
 use crate::owner::{OpReply, Owner};
 use crate::persist::PersistClass;
-use crate::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
 use crate::refresh::{RefreshInput, RefreshReply};
-use crate::session::{bridge_app_id, BridgeFailedOp, BridgeRunningOp, NativeOp, SessionReply};
+use crate::session::{BridgeFailedOp, NativeOp, SessionReply};
 use crate::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, UpdateReply};
 
 /// Ops reachable by name, from the shell's rustInvoke arms or an in-process caller. Keep sorted.
@@ -45,12 +40,10 @@ pub const OPS: &[&str] = &[
     "steamlib_apply_refresh",
     "steamlib_bridge_failed",
     "steamlib_bridge_installed", // retired as a rustInvoke channel (95.2-16), kept for in-process callers: the bridge install op's `OwnerInstallLibrary`; see RETIRED_OPS in steamLibChannelParity.test.ts
-    "steamlib_bridge_running",
     "steamlib_bridge_uninstalled", // retired as a rustInvoke channel (95-21), kept for in-process callers: see RETIRED_OPS in steamLibChannelParity.test.ts
     "steamlib_install_clear",
     "steamlib_install_set",
     "steamlib_mac_arch",
-    "steamlib_reconcile",
     "steamlib_resume",
     "steamlib_session_native",
     "steamlib_snapshot",
@@ -134,14 +127,6 @@ fn numeric_app_id(op: &str, app_id: &str) -> Result<(), String> {
     }
 }
 
-/// A list of appIds, each valid, no longer than [`MAX_ENTRIES`].
-fn app_id_list(op: &str, ids: &[String]) -> Result<(), String> {
-    if ids.len() > MAX_ENTRIES {
-        return Err(bad_args(op));
-    }
-    ids.iter().try_for_each(|id| numeric_app_id(op, id))
-}
-
 /// A string no longer than `max` characters.
 fn bounded(op: &str, text: &str, max: usize) -> Result<(), String> {
     if text.chars().count() <= max {
@@ -181,17 +166,6 @@ fn refresh_reply(reply: RefreshReply) -> Value {
         "upserts": json_list(&reply.upserts),
         "removed": reply.removed,
         "needsReconcile": reply.needs_reconcile,
-    })
-}
-
-fn reconcile_reply(reply: ReconcileReply) -> Value {
-    json!({
-        "rev": reply.rev,
-        "upserts": json_list(&reply.upserts),
-        "surfaced": reply.surfaced,
-        "flippedNative": reply.flipped_native,
-        "complete": reply.complete,
-        "skipped": reply.skipped,
     })
 }
 
@@ -293,29 +267,6 @@ struct ResumeArgs {
     installed_at_start: Option<bool>,
 }
 
-#[derive(Deserialize, Clone, Copy)]
-#[serde(rename_all = "camelCase")]
-enum WireReconcileMode {
-    Boot,
-    Focus,
-    AfterRefresh,
-    RestoreLocal,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ReconcileArgs {
-    roots: PollRoots,
-    mode: WireReconcileMode,
-    /// The appIds a Refresh inserted (required for `afterRefresh`); for the other modes, the only appIds to diff.
-    #[serde(default)]
-    app_ids: Option<Vec<String>>,
-    in_flight: Vec<String>,
-    /// The bridge allowlist is TS state the owner cannot see (89-09).
-    #[serde(default)]
-    bridge_allowlist: Vec<String>,
-}
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ApplyRefreshArgs {
@@ -379,20 +330,6 @@ enum WireBridgeFailedOp {
 struct BridgeFailedArgs {
     app_id: String,
     op: WireBridgeFailedOp,
-}
-
-#[derive(Deserialize, Clone, Copy)]
-#[serde(rename_all = "lowercase")]
-enum WireBridgeRunningOp {
-    Set,
-    Clear,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BridgeRunningArgs {
-    app_id: String,
-    op: WireBridgeRunningOp,
 }
 
 #[derive(Deserialize, Clone, Copy)]
@@ -477,18 +414,6 @@ fn observation(op: &str, a: UpdateObserveArgs) -> Result<UpdateObservation, Stri
     })
 }
 
-/// Runs `fut` on the runtime the owner was opened on, from a worker thread.
-fn block_on_owner<F: std::future::Future>(
-    op: &str,
-    owner: &Owner,
-    fut: F,
-) -> Result<F::Output, String> {
-    if tokio::runtime::Handle::try_current().is_ok() {
-        return Err(format!("{op}:wrong-thread"));
-    }
-    Ok(owner.runtime_handle().block_on(fut))
-}
-
 fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
     match op {
         "steamlib_apply_enrichment" => {
@@ -534,22 +459,6 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                 &a.install_path,
                 PersistClass::Coalesced,
             )))
-        }
-        "steamlib_bridge_running" => {
-            // Ruling 5: the TS writes the union of its two bridge tables here after each change. The owner refuses 0
-            // and an appId past `u32::MAX` as well as a non-numeric one (T-90.2-15).
-            let a: BridgeRunningArgs = parse(op, args)?;
-            numeric_app_id(op, &a.app_id)?;
-            bridge_app_id(&a.app_id).ok_or_else(|| bad_args(op))?;
-            let owner = owner_for(op)?;
-            let which = match a.op {
-                WireBridgeRunningOp::Set => BridgeRunningOp::Set,
-                WireBridgeRunningOp::Clear => BridgeRunningOp::Clear,
-            };
-            let running = owner
-                .bridge_running(&a.app_id, which)
-                .ok_or_else(|| bad_args(op))?;
-            Ok(json!({ "appId": a.app_id, "running": running }))
         }
         "steamlib_bridge_uninstalled" => {
             let a: AppOnly = parse(op, args)?;
@@ -614,42 +523,6 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                     Ok(op_reply(owner.seed_known_fix(&a.app_id, says_mac32)))
                 }
             }
-        }
-        "steamlib_reconcile" => {
-            let a: ReconcileArgs = parse(op, args)?;
-            roots_ok(op, &a.roots)?;
-            app_id_list(op, &a.in_flight)?;
-            app_id_list(op, &a.bridge_allowlist)?;
-            let mut only = None;
-            let mode = match a.mode {
-                WireReconcileMode::AfterRefresh => {
-                    let ids = a.app_ids.ok_or_else(|| bad_args(op))?;
-                    app_id_list(op, &ids)?;
-                    ReconcileMode::AfterRefresh { app_ids: ids }
-                }
-                other => {
-                    // The list scopes the diff of a boot, focus or restore-local pass (89-17).
-                    if let Some(ids) = a.app_ids {
-                        app_id_list(op, &ids)?;
-                        only = Some(ids);
-                    }
-                    match other {
-                        WireReconcileMode::Boot => ReconcileMode::Boot,
-                        WireReconcileMode::Focus => ReconcileMode::Focus,
-                        _ => ReconcileMode::RestoreLocal,
-                    }
-                }
-            };
-            let owner = owner_for(op)?;
-            let input = ReconcileInput {
-                roots: a.roots,
-                mode,
-                in_flight: a.in_flight,
-                bridge_allowlist: a.bridge_allowlist,
-                only,
-            };
-            let reply = block_on_owner(op, &owner, owner.reconcile(input))?;
-            Ok(reconcile_reply(reply))
         }
         "steamlib_resume" => {
             let a: ResumeArgs = parse(op, args)?;

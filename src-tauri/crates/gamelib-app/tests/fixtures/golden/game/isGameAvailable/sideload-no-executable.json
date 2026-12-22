@@ -1,0 +1,34 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "sideload",
+  "description": "an install with no executable is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {
+          "platform": "linux"
+        },
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ]
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

@@ -28,6 +28,7 @@ import {
   type ConsoleClientSetupHandOff,
   type ConsoleFocusKey as FocusKey
 } from './consoleSteamTarget'
+import { settingsSaveFailedMessage } from 'frontend/screens/Library/components/InstallModal/settingsSaveFailed'
 import {
   installSteamGame,
   logSteamInstallDispatchFailure,
@@ -162,6 +163,8 @@ export default function InstallOverlay({
   const installButtonRef = useRef<HTMLButtonElement | null>(null)
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const setupSteamButtonRef = useRef<HTMLButtonElement | null>(null)
+  // No DialogHandler is mounted under /console, so a failed save is said here.
+  const [saveFailed, setSaveFailed] = useState(false)
   const [steamReady, setSteamReady] = useState(false)
   const [steamTargetPath, setSteamTargetPath] = useState<string | undefined>()
   const [steamBlocked, setSteamBlocked] =
@@ -327,12 +330,20 @@ export default function InstallOverlay({
       return
     }
     try {
+      setSaveFailed(false)
       if (!isWin && wineVersion) {
-        const gameSettings = await window.api.requestGameSettings(game.app_name)
-        await writeConfig({
-          appName: game.app_name,
-          config: { ...gameSettings, wineVersion }
-        })
+        try {
+          await writeConfig({
+            appName: game.app_name,
+            config: { wineVersion }
+          })
+        } catch (err) {
+          window.api.logError(
+            `Console Mode settings save failed: ${String(err)}`
+          )
+          setSaveFailed(true)
+          return
+        }
       }
       void install({
         gameInfo: game,
@@ -589,6 +600,12 @@ export default function InstallOverlay({
                 </span>
               </div>
             </div>
+
+            {saveFailed && (
+              <p className="consoleModalReason" role="alert">
+                {settingsSaveFailedMessage(game.title, tGamelib)}
+              </p>
+            )}
 
             <div className="consoleInstallButtons">
               <button

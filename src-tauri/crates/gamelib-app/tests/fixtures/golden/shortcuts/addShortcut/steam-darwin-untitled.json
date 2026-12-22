@@ -1,0 +1,79 @@
+{
+  "kind": "shortcuts",
+  "channel": "addShortcut",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a library entry with no title",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "folder_name": "Oracle steam",
+          "art_square": "https://art.test/square.jpg",
+          "art_cover": "https://art.test/cover.jpg",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "executable": "bin/game.exe",
+            "is_dlc": false,
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "rust": {
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "220",
+            "runner": "steam",
+            "title": "",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "installPath": "{root}/games/steam",
+            "executable": "bin/game.exe",
+            "canAddSteamShortcut": false
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

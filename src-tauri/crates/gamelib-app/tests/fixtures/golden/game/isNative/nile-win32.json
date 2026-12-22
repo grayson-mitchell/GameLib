@@ -1,0 +1,33 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "nile",
+  "description": "an Amazon title on win32",
+  "host": "win32",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.OracleApp",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "nile": [
+      {
+        "runner": "nile",
+        "app_name": "amzn1.adg.product.OracleApp",
+        "title": "The nile game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "host": "win32"
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

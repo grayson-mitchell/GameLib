@@ -1,0 +1,67 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "gog",
+  "description": "a GOG title the mirror lacks reads the miss stub (one error line) and attaches",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog"
+  ],
+  "scenario": {
+    "gog": [],
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "app_name": "",
+      "runner": "gog",
+      "art_cover": "",
+      "art_square": "",
+      "install": {},
+      "is_installed": false,
+      "title": "Overridden title",
+      "canRunOffline": false
+    }
+  },
+  "rust": [
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "app_name": "",
+            "runner": "gog",
+            "art_cover": "",
+            "art_square": "",
+            "install": {},
+            "is_installed": false,
+            "title": "",
+            "canRunOffline": false
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "Could not get game info for 1207658930, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ],
+  "routerInfo": {
+    "app_name": "",
+    "runner": "gog",
+    "art_cover": "",
+    "art_square": "",
+    "install": {},
+    "is_installed": false,
+    "title": "",
+    "canRunOffline": false
+  }
+}

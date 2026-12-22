@@ -1,0 +1,105 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksInstalled",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "a native title",
+  "args": [
+    "legendary",
+    "Quail"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_installed": {
+        "answer": [
+          "vcrun2019"
+        ]
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Mac",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ],
+    "games": {
+      "Quail": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_installed",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "settings": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "ORACLE",
+                "value": "1"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/title/wine",
+              "name": "title wine",
+              "type": "crossover"
+            },
+            "wineCrossoverBottle": "TitleBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/title"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019"
+    ]
+  },
+  "logs": []
+}

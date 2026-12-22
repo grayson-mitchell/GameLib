@@ -1,0 +1,19 @@
+{
+  "description": "null is not a navigation state",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_back: malformed response (expected an object): null"
+  },
+  "failure": "store_embed_back: malformed response (expected an object): null"
+}

@@ -1,0 +1,66 @@
+{
+  "case": "nile--aborted",
+  "input": {
+    "appName": "amzn1.adg.product.oracle",
+    "runner": "nile",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "amzn1.adg.product.oracle",
+        "runner": "nile",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "amzn1.adg.product.oracle",
+        "runner": "nile",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "abortRegistered": "amzn1.adg.product.oracle"
+    },
+    {
+      "rust": "nile_repair",
+      "args": [
+        "amzn1.adg.product.oracle"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "",
+        "abort": true
+      }
+    },
+    {
+      "abortReleased": "amzn1.adg.product.oracle"
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "Verify stopped"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "amzn1.adg.product.oracle",
+        "runner": "nile",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

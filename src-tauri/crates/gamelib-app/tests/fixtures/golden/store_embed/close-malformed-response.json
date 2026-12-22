@@ -1,0 +1,21 @@
+{
+  "description": "any answer but null is a malformed response",
+  "channel": "storeEmbedClose",
+  "args": [],
+  "rust": {
+    "ok": [
+      "x"
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_close",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_close: malformed response (expected null): [\"x\"]"
+  },
+  "failure": "store_embed_close: malformed response (expected null): [\"x\"]"
+}

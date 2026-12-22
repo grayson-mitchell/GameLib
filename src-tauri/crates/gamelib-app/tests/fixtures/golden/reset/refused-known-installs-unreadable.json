@@ -1,0 +1,77 @@
+{
+  "kind": "reset",
+  "description": "a store that cannot be listed sends no census, which the guard refuses",
+  "settings": {
+    "defaultInstallPath": "{root}/installs",
+    "sharedWinePrefix": "{root}/prefix"
+  },
+  "knownInstalls": null,
+  "titles": {},
+  "check": {
+    "reply": {
+      "overall": "unknown",
+      "items": [
+        {
+          "id": "games-config",
+          "verdict": "unknown",
+          "reason": "known-installs-unreadable",
+          "isLink": false,
+          "absent": false
+        },
+        {
+          "id": "config",
+          "verdict": "yes",
+          "reason": "ok",
+          "isLink": false,
+          "absent": false
+        }
+      ]
+    }
+  },
+  "remove": null,
+  "result": {
+    "calls": [
+      {
+        "op": "check",
+        "request": {
+          "targets": [
+            {
+              "id": "games-config",
+              "path": "{root}/app/GamesConfig",
+              "kind": "app-data",
+              "trustRoot": "{root}/app"
+            },
+            {
+              "id": "config",
+              "path": "{root}/app/config.json",
+              "kind": "app-data",
+              "trustRoot": "{root}/app"
+            }
+          ],
+          "knownInstalls": null,
+          "protectedRoots": [
+            "{root}/home",
+            "{root}/app",
+            "{root}/home/Games/GameLib",
+            "{root}/home/Games/GameLib/Prefixes",
+            "{root}/home/Games/GameLib/Prefixes/default",
+            "{root}/home/Games/GameLib/Prefixes/shared",
+            "{root}/installs",
+            "{root}/prefix",
+            "{root}/home/Desktop",
+            "{root}/home/Documents",
+            "{root}/home/Downloads",
+            "{root}/home/Applications"
+          ]
+        }
+      }
+    ],
+    "notice": {
+      "kind": "reset",
+      "outcome": "refused",
+      "reason": "known-installs-unreadable"
+    },
+    "settingsDropped": false,
+    "relaunch": null
+  }
+}

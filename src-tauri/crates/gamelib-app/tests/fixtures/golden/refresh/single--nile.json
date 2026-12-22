@@ -1,0 +1,31 @@
+{
+  "input": {
+    "args": [
+      "nile"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "nile",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "nile"
+    },
+    {
+      "log": "info",
+      "prefix": "Nile",
+      "message": "refreshLibrary complete runner=nile managers=1"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

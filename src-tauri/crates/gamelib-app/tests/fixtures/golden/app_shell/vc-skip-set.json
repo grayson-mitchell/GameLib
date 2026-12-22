@@ -1,0 +1,64 @@
+{
+  "case": "vc-skip-set",
+  "input": {
+    "name": "vc-skip-set",
+    "load": "win32",
+    "skipVcRuntime": true,
+    "vc": {
+      "matching": 0
+    },
+    "calls": 1
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "kvsGet": [
+        "skipVcRuntime",
+        false
+      ]
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "VCRuntime check skipped (skipVcRuntime is set)"
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    }
+  ],
+  "returned": null
+}

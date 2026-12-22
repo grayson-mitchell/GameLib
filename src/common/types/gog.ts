@@ -99,93 +99,6 @@ export interface BuildItem {
   }[]
 }
 
-interface ProductsEndpointFile {
-  id: string
-  size: number
-  downlink: string
-}
-
-interface ProductsEndpointBonusContent {
-  id: number
-  name: string
-  type: string
-  count: number
-  total_size: number
-  files: Array<ProductsEndpointFile>
-}
-
-interface ProductsEndpointInstaller {
-  id: string
-  name: string
-  os: 'windows' | 'osx' | 'linux'
-  language: string
-  language_full: string
-  version: string
-  total_size: number
-  files: Array<ProductsEndpointFile>
-}
-
-export interface ProductsEndpointData {
-  id: number
-  title: string
-  purchase_link: string
-  slug: string
-  content_system_compatibility: {
-    windows: boolean
-    osx: boolean
-    linux: boolean
-  }
-  languages: { [key: string]: string }
-  links: {
-    purchase_link: string
-    product_card: string
-    support: string
-    forum: string
-  }
-  in_development: {
-    active: boolean
-    until: number | null
-  }
-  is_secret: boolean
-  is_installable: boolean
-  game_type: 'game' | 'dlc' | 'pack'
-  is_pre_order: boolean
-  release_date: string
-  images: {
-    background: string
-    logo: string
-    logo2x: string
-    icon: string
-    sidebarIcon: string
-    sidebarIcon2x: string
-    menuNotificationAv: string
-    menuNotificationAv2: string
-  }
-  dlcs: {
-    products: Array<{
-      id: number
-      link: string
-      expanded_link: string
-    }>
-    all_products_url: string
-    expanded_all_products_url: string
-  }
-  // Requires expanded description
-  description?: {
-    lead: string
-    full: string
-    whats_cool_about_it: string
-  }
-  // Requires downloads
-  downloads?: {
-    installers: Array<ProductsEndpointInstaller>
-    patches: Array<ProductsEndpointInstaller>
-    language_packs: Array<ProductsEndpointInstaller>
-    bonus_content: Array<ProductsEndpointBonusContent>
-  }
-  changelog?: string
-}
-
 export interface GogInstalledInfo extends InstalledInfo {
   isDosbox?: boolean
   dosboxConf?: string[]
@@ -209,7 +122,7 @@ export interface GogGameInfo extends GameInfoCore {
   gog_save_location?: GOGCloudSavesLocation[]
 }
 
-export type GOGAchievement = {
+type GOGAchievement = {
   achievement_id: string
   achievement_key: string
   visible: boolean

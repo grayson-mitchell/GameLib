@@ -1009,39 +1009,6 @@ fn stop_at(
 }
 
 #[test]
-fn a_stop_all_during_the_steam_hold_spawns_and_registers_no_helper_afterwards() {
-    let r = holding_rig();
-    let at_stop = stop_at(&r, 4_000, |registry| {
-        registry.stop_all();
-    });
-    let done = call_plain(&r, APP);
-    assert!(
-        matches!(done.answer, Err(ReadyError::Stopped)),
-        "the overtaken call answers Stopped"
-    );
-    let at_stop = at_stop.load(std::sync::atomic::Ordering::SeqCst);
-    assert!(
-        (1..40).contains(&at_stop),
-        "the stop landed mid-hold: {at_stop}"
-    );
-    assert_eq!(
-        r.spawner.requests().len(),
-        at_stop,
-        "no spawn after the stop-all"
-    );
-    assert!(
-        !r.ctx.registry.has_live() && r.ctx.registry.get(APP).is_none(),
-        "no helper is registered after the stop-all, so none can hold a playing claim"
-    );
-    assert!(setup_frames(&r).is_empty(), "a stop is not a Steam answer");
-    assert!(
-        r.clock.now_ms() < 10_000,
-        "the call ended at the stop, not at the 60 s budget: {}",
-        r.clock.now_ms()
-    );
-}
-
-#[test]
 fn a_users_stop_of_the_app_during_the_steam_hold_spawns_and_registers_no_helper_afterwards() {
     let r = holding_rig();
     let at_stop = stop_at(&r, 4_000, |registry| {
@@ -1079,7 +1046,6 @@ fn a_stop_of_another_app_does_not_overtake_the_hold() {
 #[test]
 fn a_call_that_starts_after_a_stop_is_not_overtaken_by_it() {
     let r = rig();
-    r.ctx.registry.stop_all();
     r.ctx.registry.stop(APP);
     script_ready(&r, 0, APP);
     r.probe.for_spawn(0, vec![probe_ok()]);

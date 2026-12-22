@@ -1,0 +1,13 @@
+{
+  "kind": "disk_reply",
+  "description": "a figure that rounds up to the next unit",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 1048575 0 1048575 0% /",
+  "reply": {
+    "free": 1073740800,
+    "diskSize": 1073740800,
+    "validPath": true,
+    "validFlatpakPath": true,
+    "message": "1 GiB / 1 GiB"
+  },
+  "rejects": false
+}

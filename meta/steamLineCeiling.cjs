@@ -35,7 +35,17 @@ const DEFAULT_BASELINE = path.join(__dirname, 'steamLineCeilingBaseline.json')
 // scanned must never read as a pass.
 // 100 -> 72 at 97.3-15 (2026-12-15): the 97.3 deletions shrank the steam tree to 90 code files (91 at HEAD before 97.3-15, already
 // under the old floor since 97.3-14); ~80% of 90, as the floor was set against the tree measured.
-const DEFAULT_MIN_FILES = 72
+// 72 -> 70 at 98.3-10 (2026-12-21): `bridge/bridgeStopProbe.ts` and `library/installPolling.ts` are deleted with the TS Stop; measured 70.
+// 98.3-12 (2026-12-21): 70 -> 67, the TS 32-bit recovery is deleted with its tests; measured 67.
+// 98.3-13 (2026-12-21): 67 -> 57, the TS bridge install route is deleted with its tests; measured 57.
+// 98.3-14 (2026-12-21): 57 -> 53, the session shim's lease side (`leaseClient.ts`, `sessionTypes.ts`, `steamCmTypes.ts`) and `signInFrames.ts` are deleted; measured 53.
+// 98.3-16 (2026-12-21): 53 -> 48, `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts`, `bridgeBottleLifecycle.ts` and `safeSteamRemove.ts` are deleted (no production importer left); measured 48.
+// 98.4-08 (2026-12-21): 48 -> 35, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
+// `steamEngineDeps.ts`, `gameMaintenance.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts` and the router and
+// launch tests under `steam/` are deleted; measured 35.
+// 98.5-11 (2026-12-22): 35 -> 1, the sidecar backend is deleted on purpose; the one steam file left is the types module
+// `localFiles/steamFilesTypes.ts` (measured 1). A mis-rooted or empty scan still reads 0 and fails.
+const DEFAULT_MIN_FILES = 1
 const CODE_EXT = new Set(['.ts', '.tsx', '.cjs', '.mjs', '.js'])
 const SKIP_DIRS = new Set(['__tests__', '__mocks__', 'node_modules'])
 // Paths relative to DEFAULT_ROOT (POSIX). Applies to the default scan only.

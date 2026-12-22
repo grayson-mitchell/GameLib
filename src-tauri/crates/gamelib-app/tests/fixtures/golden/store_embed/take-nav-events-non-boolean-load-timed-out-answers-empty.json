@@ -1,0 +1,24 @@
+{
+  "description": "loadTimedOut present off epic must be a boolean",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "canGoBack": true,
+        "canGoForward": false,
+        "host": "store.steampowered.com",
+        "loadTimedOut": "yes",
+        "url": "https://store.steampowered.com/app/220"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events[0]: malformed response (loadTimedOut must be a boolean when present): {\"canGoBack\":true,\"canGoForward\":false,\"host\":\"store.steampowered.com\",\"loadTimedOut\":\"yes\",\"url\":\"https://store.steampowered.com/app/220\"}"
+}

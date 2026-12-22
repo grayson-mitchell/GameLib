@@ -1,0 +1,13 @@
+{
+  "case": "changelog-present",
+  "input": {
+    "channel": "getCurrentChangelog",
+    "changelogText": "{\"version\":\"1.2.3\",\"body\":\"fixture notes\"}"
+  },
+  "effects": [],
+  "returned": {
+    "version": "1.2.3",
+    "body": "fixture notes"
+  },
+  "rejected": null
+}

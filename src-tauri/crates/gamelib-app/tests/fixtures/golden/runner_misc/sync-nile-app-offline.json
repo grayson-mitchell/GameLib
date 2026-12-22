@@ -1,0 +1,19 @@
+{
+  "channel": "syncSaves",
+  "args": [
+    {
+      "path": "/saves/dir",
+      "appName": "the.game",
+      "runner": "nile",
+      "arg": "--skip-upload"
+    }
+  ],
+  "settings": {},
+  "online": false,
+  "answers": {
+    "launch_epic_service_offline": false
+  },
+  "calls": [],
+  "reply": "App is offline, cannot sync saves!",
+  "wire": "accepted"
+}

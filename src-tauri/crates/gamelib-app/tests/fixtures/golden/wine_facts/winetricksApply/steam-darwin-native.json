@@ -1,0 +1,84 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksApply",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a native title",
+  "args": [
+    "steam",
+    "220",
+    [
+      "vcrun2019"
+    ]
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Mac",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": true
+        }
+      }
+    },
+    "games": {
+      "220": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "unavailable": "not-own-bottle"
+        },
+        [
+          "vcrun2019"
+        ]
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "state": "queued"
+    }
+  },
+  "logs": []
+}

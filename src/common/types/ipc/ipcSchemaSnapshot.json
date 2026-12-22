@@ -1,24 +1,21 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 238,
+  "channelCount": 232,
   "channels": [
     {
       "channel": "abort",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "addNewApp",
@@ -37,64 +34,60 @@
     {
       "channel": "addShortcut",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "fromMenu",
+          "type": "boolean",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "addToSteam",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "authAmazon",
@@ -129,59 +122,15 @@
     {
       "channel": "callTool",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "tool": {
-                "type": "string",
-                "enum": [
-                  "winecfg",
-                  "runExe"
-                ]
-              },
-              "exe": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "tool",
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ tool: 'winecfg' | 'runExe', exe?: string (0..4096) | null, appName: string (1..4096), runner: Runner }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "cancelDownload",
@@ -213,134 +162,88 @@
     {
       "channel": "changeGameVersionPinnedStatus",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "boolean"
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "status",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "changeInstallPath",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "path": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "path",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "move",
+          "type": "{ appName: string (1..4096 UTF-16 units), path: absolute path string (1..4096 UTF-16 units, no NUL), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "changeLanguage",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 35
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "language",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "changeTrayColor",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "checkDiskSpace",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "DiskSpaceData"
     },
     {
       "channel": "checkGameUpdates",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string[]"
     },
     {
       "channel": "checkSteamInstalled",
@@ -352,93 +255,73 @@
     {
       "channel": "clearAchievementCache",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "clearCache",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
-          {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "showDialog",
+          "type": "boolean",
+          "optional": true
+        },
+        {
+          "name": "fromVersionChange",
+          "type": "boolean",
+          "optional": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "clipboardReadText",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "clipboardWriteText",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 1000000
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "text",
+          "type": "string",
+          "maxLength": 1000000,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "connectivity-changed",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "offline",
-              "check-online",
-              "online"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": [
+            "offline",
+            "check-online",
+            "online"
+          ]
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "copySystemInfoToClipboard",
@@ -462,40 +345,19 @@
       "returns": "boolean"
     },
     {
-      "channel": "devSweepEpicCookieDomain",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 253
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
       "channel": "dialogDisplayed",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "ackId",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "disableEosOverlay",
@@ -575,64 +437,51 @@
     {
       "channel": "frontendReady",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "get-connectivity-status",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "ConnectivitySnapshot"
     },
     {
       "channel": "getAchievements",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "GameAchievement[]"
     },
     {
       "channel": "getAllGameOverrides",
@@ -679,13 +528,9 @@
     {
       "channel": "getAppManagementStatus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "'granted' | 'denied' | 'unknown' | 'not-needed'"
     },
     {
       "channel": "getAvailableCyberpunkMods",
@@ -695,37 +540,18 @@
       "returns": "string[]"
     },
     {
-      "channel": "getCometVersion",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
-    },
-    {
       "channel": "getCrossoverIndex",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Record<string, number | null>"
     },
     {
       "channel": "getCurrentChangelog",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Release | null"
     },
     {
       "channel": "getDMQueueInformation",
@@ -776,35 +602,15 @@
     {
       "channel": "getEngineState",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "runner": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 64
-              },
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              }
-            },
-            "required": [
-              "runner",
-              "appName"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ runner: string (1..64 UTF-16 units), appName: string (1..4096) }",
+          "strict": true
+        }
+      ],
+      "returns": "EngineState | null"
     },
     {
       "channel": "getEosOverlayStatus",
@@ -823,30 +629,28 @@
     {
       "channel": "getExtraInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "ExtraInfo | null"
     },
     {
       "channel": "getGOGLinuxInstallersLangs",
@@ -867,30 +671,28 @@
     {
       "channel": "getGameInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "GameInfo | null"
     },
     {
       "channel": "getGameMetadataOverride",
@@ -932,30 +734,28 @@
     {
       "channel": "getGameSettings",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "GameSettings | null"
     },
     {
       "channel": "getGamelibFixStatus",
@@ -1044,66 +844,59 @@
     {
       "channel": "getInstallInfo",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "enum": [
-              "Windows",
-              "Win32",
-              "Mac",
-              "Android",
-              "iOS",
-              "windows",
-              "osx",
-              "linux",
-              "Browser"
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1024
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 1024
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 5
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "installPlatform",
+          "type": "string",
+          "enum": [
+            "Windows",
+            "Win32",
+            "Mac",
+            "Android",
+            "iOS",
+            "windows",
+            "osx",
+            "linux",
+            "Browser"
+          ]
+        },
+        {
+          "name": "build",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "InstallInfo | null"
     },
     {
       "channel": "getItadSteamGids",
@@ -1149,52 +942,42 @@
     {
       "channel": "getLatestReleases",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Release[]"
     },
     {
       "channel": "getLaunchOptions",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "LaunchOption[]"
     },
     {
       "channel": "getLegendaryVersion",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "getLogContent",
@@ -1212,24 +995,16 @@
     {
       "channel": "getLoginBackground",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "string"
     },
     {
       "channel": "getMaxCpus",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "number"
     },
     {
       "channel": "getNileVersion",
@@ -1254,30 +1029,28 @@
     {
       "channel": "getPlaytimeFromRunner",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "number | undefined"
     },
     {
       "channel": "getPrivateBranchPassword",
@@ -1298,31 +1071,9 @@
     {
       "channel": "getRunsForMeMap",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
-    },
-    {
-      "channel": "getShellPath",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "Record<string, RunsForMeState>"
     },
     {
       "channel": "getSignInProbeOutcomes",
@@ -1385,19 +1136,15 @@
     {
       "channel": "getSteamInstallSize",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 10 digits answers '?? MB' and makes no call"
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "getSteamOptInDlc",
@@ -1505,17 +1252,6 @@
       "returns": "UserInfo | null"
     },
     {
-      "channel": "getWebviewPreloadPath",
-      "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
-    },
-    {
       "channel": "getWikiGameInfo",
       "kind": "invoke",
       "owner": "native",
@@ -1549,20 +1285,17 @@
     {
       "channel": "hasExecutable",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "executable",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "humbleCheckHealth",
@@ -1788,134 +1521,16 @@
     {
       "channel": "importGame",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "path": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "platform": {
-                "type": "string",
-                "enum": [
-                  "Windows",
-                  "Win32",
-                  "Mac",
-                  "Android",
-                  "iOS",
-                  "windows",
-                  "osx",
-                  "linux",
-                  "Browser"
-                ]
-              },
-              "winePrefix": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "wineVersion": {
-                "type": "object",
-                "properties": {
-                  "bin": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 4096
-                  },
-                  "name": {
-                    "type": "string",
-                    "maxLength": 1024
-                  },
-                  "type": {
-                    "type": "string",
-                    "enum": [
-                      "wine",
-                      "proton",
-                      "crossover",
-                      "toolkit"
-                    ]
-                  },
-                  "lib": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "lib32": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "wineserver": {
-                    "anyOf": [
-                      {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "bin",
-                  "name",
-                  "type"
-                ],
-                "additionalProperties": {}
-              },
-              "wineCrossoverBottle": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "engineOverride": {
-                "type": "string",
-                "maxLength": 256
-              }
-            },
-            "required": [
-              "appName",
-              "path",
-              "runner",
-              "platform"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam', platform: InstallPlatform, winePrefix?: string (<= 4096), wineVersion?: WineInstallation, wineCrossoverBottle?: string (<= 1024), engineOverride?: string (<= 256) }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }"
     },
     {
       "channel": "install",
@@ -1954,30 +1569,28 @@
     {
       "channel": "isAddedToSteam",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "isEosOverlayEnabled",
@@ -1999,40 +1612,15 @@
     {
       "channel": "isGameAvailable",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "isLoggedIn",
@@ -2044,40 +1632,15 @@
     {
       "channel": "isNative",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "isRuntimeInstalled",
@@ -2136,147 +1699,42 @@
     {
       "channel": "kill",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "launch",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "launchArguments": {
-                "anyOf": [
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "basic"
-                      },
-                      "name": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "parameters": {
-                        "type": "string",
-                        "maxLength": 4096
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "parameters"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "altExe"
-                      },
-                      "executable": {
-                        "type": "string",
-                        "maxLength": 4096
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "executable"
-                    ],
-                    "additionalProperties": false
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "type": {
-                        "type": "string",
-                        "const": "dlc"
-                      },
-                      "dlcAppName": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                      },
-                      "dlcTitle": {
-                        "type": "string",
-                        "maxLength": 4096
-                      }
-                    },
-                    "required": [
-                      "type",
-                      "dlcAppName",
-                      "dlcTitle"
-                    ],
-                    "additionalProperties": false
-                  }
-                ]
-              },
-              "skipVersionCheck": {
-                "type": "boolean"
-              },
-              "args": {
-                "maxItems": 1024,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 8192
-                }
-              }
-            },
-            "required": [
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..256 UTF-16 units), runner: string, launchArguments?: LaunchOption, skipVersionCheck?: boolean, args?: string[] (at most 1024 of at most 8192) }",
+          "strict": true
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }"
     },
     {
       "channel": "listEngineOptions",
@@ -2310,18 +1768,14 @@
     {
       "channel": "lock",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "boolean"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "playing",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "logError",
@@ -2396,204 +1850,62 @@
     {
       "channel": "moveInstall",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "path": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "path",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "notify",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string",
-                "maxLength": 512
-              },
-              "body": {
-                "type": "string",
-                "maxLength": 8192
-              }
-            },
-            "required": [
-              "title",
-              "body"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title: string, body: string }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "oauthCaptureLogin",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "nile"
-                ]
-              },
-              "url": {
-                "type": "string",
-                "maxLength": 8192
-              }
-            },
-            "required": [
-              "runner",
-              "url"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ runner: string, url: string }",
+          "strict": true
+        }
+      ],
+      "returns": "OAuthCaptureOutcome"
     },
     {
       "channel": "openAppManagementSettings",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "openDialog",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "title": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "defaultPath": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "buttonLabel": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "filters": {
-                "maxItems": 64,
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "properties": {
-                    "name": {
-                      "type": "string",
-                      "maxLength": 1024
-                    },
-                    "extensions": {
-                      "maxItems": 256,
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "maxLength": 256
-                      }
-                    }
-                  },
-                  "required": [
-                    "name",
-                    "extensions"
-                  ],
-                  "additionalProperties": false
-                }
-              },
-              "properties": {
-                "maxItems": 16,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "enum": [
-                    "openFile",
-                    "openDirectory",
-                    "multiSelections",
-                    "showHiddenFiles",
-                    "createDirectory",
-                    "promptToCreate",
-                    "noResolveAliases",
-                    "treatPackageAsDirectory",
-                    "dontAddToRecent"
-                  ]
-                }
-              },
-              "message": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "securityScopedBookmarks": {
-                "type": "boolean"
-              }
-            },
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title?, defaultPath?, buttonLabel?, filters?: { name, extensions }[], properties?: DialogProperty[], message?, securityScopedBookmarks? }",
+          "strict": true
+        }
+      ],
+      "returns": "string | false"
     },
     {
       "channel": "openExternalUrl",
@@ -2613,98 +1925,74 @@
     {
       "channel": "openFolder",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "openKofiPage",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "openLoginPage",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "openSidInfoPage",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "openWebviewPage",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 8192
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "openWinePrefixFAQ",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "pathExists",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "pauseCurrentDownload",
@@ -2727,33 +2015,11 @@
       "returns": "{ status: 'done' | 'error', error?: string }"
     },
     {
-      "channel": "processShortcut",
-      "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
       "channel": "quit",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "readConfig",
@@ -2794,50 +2060,27 @@
     {
       "channel": "refreshLibrary",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "anyOf": [
-              {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "legendary",
-                      "gog",
-                      "sideload",
-                      "nile",
-                      "steam"
-                    ]
-                  },
-                  {
-                    "type": "string",
-                    "const": "all"
-                  }
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 256
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "library",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true,
+          "note": "a store name, `all` or none; the handler refuses any other name by naming it"
+        },
+        {
+          "name": "origin",
+          "type": "string",
+          "maxLength": 256,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "refreshWineVersionInfo",
@@ -2856,13 +2099,9 @@
     {
       "channel": "relaunchApp",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "removeEosOverlay",
@@ -2894,30 +2133,28 @@
     {
       "channel": "removeFromSteam",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "removeRecent",
@@ -2936,30 +2173,28 @@
     {
       "channel": "removeShortcut",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "removeWineVersion",
@@ -2977,70 +2212,58 @@
     {
       "channel": "repair",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "requestAppSettings",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "AppSettings"
     },
     {
       "channel": "requestGameSettings",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "GameSettings"
     },
     {
       "channel": "resetHeroic",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "resumeCurrentDownload",
@@ -3052,586 +2275,28 @@
     {
       "channel": "runWineCommand",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "commandParts": {
-                "minItems": 1,
-                "maxItems": 256,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 4096
-                }
-              },
-              "wait": {
-                "type": "boolean"
-              },
-              "protonVerb": {
-                "type": "string",
-                "enum": [
-                  "run",
-                  "waitforexitandrun",
-                  "runinprefix",
-                  "destroyprefix",
-                  "getcompatpath",
-                  "getnativepath"
-                ]
-              },
-              "gameSettings": {
-                "type": "object",
-                "properties": {
-                  "autoInstallDxvk": {
-                    "type": "boolean"
-                  },
-                  "autoInstallVkd3d": {
-                    "type": "boolean"
-                  },
-                  "autoInstallDxvkNvapi": {
-                    "type": "boolean"
-                  },
-                  "autoSyncSaves": {
-                    "type": "boolean"
-                  },
-                  "battlEyeRuntime": {
-                    "type": "boolean"
-                  },
-                  "DXVKFpsCap": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "eacRuntime": {
-                    "type": "boolean"
-                  },
-                  "enableDXVKFpsLimit": {
-                    "type": "boolean"
-                  },
-                  "enableEsync": {
-                    "type": "boolean"
-                  },
-                  "enableFSR": {
-                    "type": "boolean"
-                  },
-                  "enableMsync": {
-                    "type": "boolean"
-                  },
-                  "enableFsync": {
-                    "type": "boolean"
-                  },
-                  "enableWineWayland": {
-                    "type": "boolean"
-                  },
-                  "enableHDR": {
-                    "type": "boolean"
-                  },
-                  "enableWoW64": {
-                    "type": "boolean"
-                  },
-                  "gamescope": {
-                    "type": "object",
-                    "properties": {
-                      "enableUpscaling": {
-                        "type": "boolean"
-                      },
-                      "enableLimiter": {
-                        "type": "boolean"
-                      },
-                      "enableForceGrabCursor": {
-                        "type": "boolean"
-                      },
-                      "windowType": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "gameWidth": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "gameHeight": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleWidth": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleHeight": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleMethod": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "fpsLimiter": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "fpsLimiterNoFocus": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "additionalOptions": {
-                        "type": "string",
-                        "maxLength": 65536
-                      }
-                    },
-                    "required": [
-                      "enableUpscaling",
-                      "enableLimiter",
-                      "enableForceGrabCursor",
-                      "windowType",
-                      "gameWidth",
-                      "gameHeight",
-                      "upscaleWidth",
-                      "upscaleHeight",
-                      "upscaleMethod",
-                      "fpsLimiter",
-                      "fpsLimiterNoFocus",
-                      "additionalOptions"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "enviromentOptions": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "value": {
-                          "type": "string",
-                          "maxLength": 65536
-                        }
-                      },
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "ignoreGameUpdates": {
-                    "type": "boolean"
-                  },
-                  "language": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "launcherArgs": {
-                    "type": "string",
-                    "maxLength": 65536
-                  },
-                  "lastUsedLaunchOption": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "basic"
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 4096
-                          },
-                          "parameters": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "parameters"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "altExe"
-                          },
-                          "executable": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "executable"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "dlc"
-                          },
-                          "dlcAppName": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "dlcTitle": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "dlcAppName",
-                          "dlcTitle"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "maxSharpness": {
-                    "type": "number"
-                  },
-                  "nvidiaPrime": {
-                    "type": "boolean"
-                  },
-                  "offlineMode": {
-                    "type": "boolean"
-                  },
-                  "otherOptions": {
-                    "type": "string",
-                    "maxLength": 65536
-                  },
-                  "preferSystemLibs": {
-                    "type": "boolean"
-                  },
-                  "showFps": {
-                    "type": "boolean"
-                  },
-                  "showMangohud": {
-                    "type": "boolean"
-                  },
-                  "targetExe": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "useGameMode": {
-                    "type": "boolean"
-                  },
-                  "wineCrossoverBottle": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "steamEngineOverride": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "engineOverride": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "steamOverlayOverride": {
-                    "type": "string",
-                    "enum": [
-                      "automatic",
-                      "on",
-                      "off"
-                    ]
-                  },
-                  "launchWithoutSteam": {
-                    "type": "boolean"
-                  },
-                  "winePrefix": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "wineVersion": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "bin": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4096
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 1024
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "wine",
-                              "proton",
-                              "crossover",
-                              "toolkit"
-                            ]
-                          },
-                          "lib": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "lib32": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "wineserver": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "bin",
-                          "name",
-                          "type"
-                        ],
-                        "additionalProperties": {}
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "bin": {
-                            "type": "string",
-                            "const": ""
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 1024
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "wine",
-                              "proton",
-                              "crossover",
-                              "toolkit"
-                            ]
-                          },
-                          "lib": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "lib32": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "wineserver": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "wrapperOptions": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exe": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "args": {
-                          "type": "string",
-                          "maxLength": 65536
-                        }
-                      },
-                      "required": [
-                        "exe",
-                        "args"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "savesPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "gogSaves": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "location": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "location"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "beforeLaunchScriptPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "afterLaunchScriptPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "disableUMU": {
-                    "type": "boolean"
-                  },
-                  "verboseLogs": {
-                    "type": "boolean"
-                  },
-                  "advertiseAvxForRosetta": {
-                    "type": "boolean"
-                  },
-                  "enableQuickSavesMenu": {
-                    "type": "boolean"
-                  }
-                },
-                "additionalProperties": false
-              },
-              "gameInstallPath": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "installFolderName": {
-                "type": "string",
-                "maxLength": 1024
-              },
-              "startFolder": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "skipPrefixCheckIKnowWhatImDoing": {
-                "type": "boolean"
-              },
-              "ignoreLogging": {
-                "type": "boolean"
-              },
-              "resolveOnExit": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "commandParts"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "command",
+          "type": "{ commandParts: string[] (1..256 of 0..4096), wait?: boolean, protonVerb?: ProtonVerb, gameSettings?: Partial<GameSettings>, gameInstallPath?: string, installFolderName?: string, startFolder?: string, skipPrefixCheckIKnowWhatImDoing?: boolean, ignoreLogging?: boolean, resolveOnExit?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "{ stdout: string, stderr: string }"
     },
     {
       "channel": "runWineCommandForGame",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "commandParts": {
-                "minItems": 1,
-                "maxItems": 256,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "maxLength": 4096
-                }
-              },
-              "wait": {
-                "type": "boolean"
-              },
-              "pendingInstall": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "appName",
-              "runner",
-              "commandParts"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ appName: string (1..4096), runner: Runner, commandParts: string[] (1..256 of 0..4096), wait?: boolean, pendingInstall?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "ExecResult"
     },
     {
       "channel": "searchStores",
@@ -3658,13 +2323,9 @@
     {
       "channel": "set-connectivity-online",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "setCyberpunkModConfig",
@@ -3683,41 +2344,15 @@
     {
       "channel": "setGameMetadataOverride",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "title": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "art_cover": {
-                "type": "string",
-                "maxLength": 65536
-              },
-              "art_square": {
-                "type": "string",
-                "maxLength": 65536
-              }
-            },
-            "required": [
-              "appName"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "override",
+          "type": "{ appName: string (1..4096 UTF-16 units), title?: string (<= 4096), art_cover?: string (<= 65536), art_square?: string (<= 65536) }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setPrivateBranchPassword",
@@ -3744,331 +2379,98 @@
     {
       "channel": "setRunsForMe",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 256
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              },
-              "on": {
-                "type": "boolean"
-              }
-            },
-            "required": [
-              "appName",
-              "runner",
-              "on"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ appName, runner, on }",
+          "strict": true
+        }
+      ],
+      "returns": "Record<string, RunsForMeState>"
     },
     {
       "channel": "setSetting",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "key": {
-                "type": "string",
-                "enum": [
-                  "autoInstallDxvk",
-                  "autoInstallVkd3d",
-                  "autoInstallDxvkNvapi",
-                  "autoSyncSaves",
-                  "battlEyeRuntime",
-                  "DXVKFpsCap",
-                  "eacRuntime",
-                  "enableDXVKFpsLimit",
-                  "enableEsync",
-                  "enableFSR",
-                  "enableMsync",
-                  "enableFsync",
-                  "enableWineWayland",
-                  "enableHDR",
-                  "enableWoW64",
-                  "gamescope",
-                  "enviromentOptions",
-                  "ignoreGameUpdates",
-                  "language",
-                  "launcherArgs",
-                  "lastUsedLaunchOption",
-                  "maxSharpness",
-                  "nvidiaPrime",
-                  "offlineMode",
-                  "otherOptions",
-                  "preferSystemLibs",
-                  "showFps",
-                  "showMangohud",
-                  "targetExe",
-                  "useGameMode",
-                  "wineCrossoverBottle",
-                  "steamEngineOverride",
-                  "engineOverride",
-                  "steamOverlayOverride",
-                  "launchWithoutSteam",
-                  "winePrefix",
-                  "wineVersion",
-                  "wrapperOptions",
-                  "savesPath",
-                  "gogSaves",
-                  "beforeLaunchScriptPath",
-                  "afterLaunchScriptPath",
-                  "disableUMU",
-                  "verboseLogs",
-                  "advertiseAvxForRosetta",
-                  "enableQuickSavesMenu",
-                  "notifyHumbleExpirations",
-                  "shareDetectedFixes",
-                  "addDesktopShortcuts",
-                  "addStartMenuShortcuts",
-                  "addSteamShortcuts",
-                  "altGogdlBin",
-                  "altCometBin",
-                  "altLegendaryBin",
-                  "altNileBin",
-                  "autoUpdateGames",
-                  "checkForUpdatesOnStartup",
-                  "checkUpdatesInterval",
-                  "customWinePaths",
-                  "trayIconVariant",
-                  "defaultInstallPath",
-                  "defaultSteamPath",
-                  "loginBackgroundPath",
-                  "sharedWinePrefix",
-                  "defaultWinePrefix",
-                  "defaultWinePrefixDir",
-                  "disableController",
-                  "disablePlaytimeSync",
-                  "disableLogs",
-                  "disableAnimations",
-                  "disableGOGPresence",
-                  "downloadNoHttps",
-                  "downloadProtonToSteam",
-                  "enableSteamNativeInstall",
-                  "enableSteamNativeDelete",
-                  "steamExperimentalInstallApp",
-                  "egsLinkedPath",
-                  "enableUpdates",
-                  "exitToTray",
-                  "gamepadRepeatDelay",
-                  "gamepadInitialRepeatDelay",
-                  "noTrayIcon",
-                  "experimentalFeatures",
-                  "framelessWindow",
-                  "focusRow",
-                  "dismissedSignInNotices",
-                  "hideChangelogsOnStartup",
-                  "hideWindowOnProtocolLaunch",
-                  "maxWorkers",
-                  "minimizeOnLaunch",
-                  "startInConsoleMode",
-                  "startInTray",
-                  "allowInstallationBrokenAnticheat",
-                  "showValveProton",
-                  "steamGridDbApiKey"
-                ]
-              },
-              "value": {}
-            },
-            "required": [
-              "appName",
-              "key"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "setting",
+          "type": "{ appName: string (1..4096 UTF-16 units), key: string, value?: JSON }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "setSteamBridgeUserRoute",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appId": {
-                "type": "string",
-                "pattern": "^\\d{1,10}$"
-              },
-              "userRoute": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "bottle",
-                      "bridge"
-                    ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "acknowledgeReason": {
-                "type": "string",
-                "enum": [
-                  "seed",
-                  "scan-clean",
-                  "pending-scan",
-                  "no-steam-api",
-                  "user-forced-bridge",
-                  "scan-miss",
-                  "known-bad",
-                  "win64-no-shim",
-                  "user-forced-bottle",
-                  "failed-this-session"
-                ]
-              }
-            },
-            "required": [
-              "appId",
-              "userRoute"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
-    },
-    {
-      "channel": "setTitleBarOverlay",
-      "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "color": {
-                "type": "string",
-                "maxLength": 256
-              },
-              "symbolColor": {
-                "type": "string",
-                "maxLength": 256
-              },
-              "height": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "string",
-                    "maxLength": 64
-                  }
-                ]
-              }
-            },
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "args",
+          "type": "{ appId: string (1 to 10 digits), userRoute: 'bottle' | 'bridge' | null, acknowledgeReason?: a notice reason }",
+          "strict": true,
+          "note": "a payload that is not exactly this answers { ok: false, error } and writes nothing"
+        }
+      ],
+      "returns": "{ ok: boolean, error?: string }"
     },
     {
       "channel": "shortcutsExists",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "showConfigFileInFolder",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "showItemInFolder",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "showLogFileInFolder",
@@ -4086,13 +2488,9 @@
     {
       "channel": "showUpdateSetting",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "boolean"
     },
     {
       "channel": "sidecar:store-fetch",
@@ -4218,53 +2616,41 @@
     {
       "channel": "steamDirectLaunchVerdict",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers the error view and makes no call"
+        }
+      ],
+      "returns": "SteamDirectLaunchView"
     },
     {
       "channel": "steamLaunchWithoutSteamOnce",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "steamPlayHere",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "pattern": "^\\d{1,10}$"
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "steamPollCredential",
@@ -4283,20 +2669,15 @@
     {
       "channel": "steamRemoveAllCopies",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        }
+      ],
+      "returns": "{ removed: number, refused: number, error?: string }"
     },
     {
       "channel": "steamStartCredentials",
@@ -4426,194 +2807,115 @@
     {
       "channel": "storeEmbedBack",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedClose",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedForward",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedHide",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedNavigate",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 8192
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedOpen",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "maxLength": 8192
-          },
-          {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "w",
-              "h"
-            ],
-            "additionalProperties": false
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 8192
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 4
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        },
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        },
+        {
+          "name": "storeKey",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "homeUrl",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedReload",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }"
     },
     {
       "channel": "storeEmbedSetBounds",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "x": {
-                "type": "number"
-              },
-              "y": {
-                "type": "number"
-              },
-              "w": {
-                "type": "number",
-                "minimum": 0
-              },
-              "h": {
-                "type": "number",
-                "minimum": 0
-              }
-            },
-            "required": [
-              "x",
-              "y",
-              "w",
-              "h"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "storeEmbedShow",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }"
     },
     {
       "channel": "storeEmbedTakeNavEvents",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "StoreEmbedNavEvent[]"
     },
     {
       "channel": "storeNew",
@@ -4693,211 +2995,96 @@
     {
       "channel": "syncSaves",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "arg": {
-                "anyOf": [
-                  {
-                    "type": "string",
-                    "enum": [
-                      "--skip-upload",
-                      "--skip-download",
-                      "--force-download",
-                      "--force-upload"
-                    ]
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "path": {
-                "type": "string",
-                "maxLength": 4096
-              },
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "runner": {
-                "type": "string",
-                "enum": [
-                  "legendary",
-                  "gog",
-                  "sideload",
-                  "nile",
-                  "steam"
-                ]
-              }
-            },
-            "required": [
-              "path",
-              "appName",
-              "runner"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "request",
+          "type": "{ arg?: '--skip-upload' | '--skip-download' | '--force-download' | '--force-upload' | null, path: string (0..4096 UTF-16 units, no NUL), appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "string"
     },
     {
       "channel": "toggleDXVK",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "toggleDXVKNVAPI",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "toggleVKD3D",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "action": {
-                "type": "string",
-                "enum": [
-                  "backup",
-                  "restore"
-                ]
-              }
-            },
-            "required": [
-              "appName",
-              "action"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean"
     },
     {
       "channel": "uninstall",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "boolean"
-          },
-          {
-            "type": "boolean"
-          }
-        ],
-        "items": false,
-        "minItems": 4,
-        "maxItems": 4
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ]
+        },
+        {
+          "name": "shouldRemovePrefix",
+          "type": "boolean"
+        },
+        {
+          "name": "shouldRemoveSetting",
+          "type": "boolean"
+        }
+      ],
+      "returns": "void"
     },
     {
       "channel": "unlock",
       "kind": "send",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [],
-        "items": false,
-        "maxItems": 0
-      }
+      "owner": "native",
+      "args": [],
+      "returns": "void"
     },
     {
       "channel": "updateEosOverlayInfo",
@@ -4955,68 +3142,52 @@
     {
       "channel": "winetricksApply",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          },
-          {
-            "minItems": 1,
-            "maxItems": 1024,
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            }
-          }
-        ],
-        "items": false,
-        "minItems": 3,
-        "maxItems": 3
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        },
+        {
+          "name": "verbs",
+          "type": "string[] (1..1024 of 1..256 UTF-16 units)"
+        }
+      ],
+      "returns": "WinetricksApplyResult"
     },
     {
       "channel": "winetricksAvailable",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        }
+      ],
+      "returns": "WinetricksComponent[]"
     },
     {
       "channel": "winetricksCancelRemaining",
@@ -5044,30 +3215,25 @@
     {
       "channel": "winetricksInstalled",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "string",
-            "enum": [
-              "legendary",
-              "gog",
-              "sideload",
-              "nile",
-              "steam"
-            ]
-          },
-          {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 4096
-          }
-        ],
-        "items": false,
-        "minItems": 2,
-        "maxItems": 2
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "nile",
+            "sideload",
+            "steam"
+          ]
+        },
+        {
+          "name": "appName",
+          "type": "string"
+        }
+      ],
+      "returns": "string[]"
     },
     {
       "channel": "winetricksQueueState",
@@ -5095,713 +3261,15 @@
     {
       "channel": "writeConfig",
       "kind": "invoke",
-      "owner": "sidecar",
-      "args": {
-        "type": "array",
-        "prefixItems": [
-          {
-            "type": "object",
-            "properties": {
-              "appName": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 4096
-              },
-              "config": {
-                "type": "object",
-                "properties": {
-                  "autoInstallDxvk": {
-                    "type": "boolean"
-                  },
-                  "autoInstallVkd3d": {
-                    "type": "boolean"
-                  },
-                  "autoInstallDxvkNvapi": {
-                    "type": "boolean"
-                  },
-                  "autoSyncSaves": {
-                    "type": "boolean"
-                  },
-                  "battlEyeRuntime": {
-                    "type": "boolean"
-                  },
-                  "DXVKFpsCap": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "eacRuntime": {
-                    "type": "boolean"
-                  },
-                  "enableDXVKFpsLimit": {
-                    "type": "boolean"
-                  },
-                  "enableEsync": {
-                    "type": "boolean"
-                  },
-                  "enableFSR": {
-                    "type": "boolean"
-                  },
-                  "enableMsync": {
-                    "type": "boolean"
-                  },
-                  "enableFsync": {
-                    "type": "boolean"
-                  },
-                  "enableWineWayland": {
-                    "type": "boolean"
-                  },
-                  "enableHDR": {
-                    "type": "boolean"
-                  },
-                  "enableWoW64": {
-                    "type": "boolean"
-                  },
-                  "gamescope": {
-                    "type": "object",
-                    "properties": {
-                      "enableUpscaling": {
-                        "type": "boolean"
-                      },
-                      "enableLimiter": {
-                        "type": "boolean"
-                      },
-                      "enableForceGrabCursor": {
-                        "type": "boolean"
-                      },
-                      "windowType": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "gameWidth": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "gameHeight": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleWidth": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleHeight": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "upscaleMethod": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "fpsLimiter": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "fpsLimiterNoFocus": {
-                        "type": "string",
-                        "maxLength": 4096
-                      },
-                      "additionalOptions": {
-                        "type": "string",
-                        "maxLength": 65536
-                      }
-                    },
-                    "required": [
-                      "enableUpscaling",
-                      "enableLimiter",
-                      "enableForceGrabCursor",
-                      "windowType",
-                      "gameWidth",
-                      "gameHeight",
-                      "upscaleWidth",
-                      "upscaleHeight",
-                      "upscaleMethod",
-                      "fpsLimiter",
-                      "fpsLimiterNoFocus",
-                      "additionalOptions"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "enviromentOptions": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "key": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "value": {
-                          "type": "string",
-                          "maxLength": 65536
-                        }
-                      },
-                      "required": [
-                        "key",
-                        "value"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "ignoreGameUpdates": {
-                    "type": "boolean"
-                  },
-                  "language": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "launcherArgs": {
-                    "type": "string",
-                    "maxLength": 65536
-                  },
-                  "lastUsedLaunchOption": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "basic"
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 4096
-                          },
-                          "parameters": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "name",
-                          "parameters"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "altExe"
-                          },
-                          "executable": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "executable"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "type": {
-                            "type": "string",
-                            "const": "dlc"
-                          },
-                          "dlcAppName": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 256
-                          },
-                          "dlcTitle": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "type",
-                          "dlcAppName",
-                          "dlcTitle"
-                        ],
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "maxSharpness": {
-                    "type": "number"
-                  },
-                  "nvidiaPrime": {
-                    "type": "boolean"
-                  },
-                  "offlineMode": {
-                    "type": "boolean"
-                  },
-                  "otherOptions": {
-                    "type": "string",
-                    "maxLength": 65536
-                  },
-                  "preferSystemLibs": {
-                    "type": "boolean"
-                  },
-                  "showFps": {
-                    "type": "boolean"
-                  },
-                  "showMangohud": {
-                    "type": "boolean"
-                  },
-                  "targetExe": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "useGameMode": {
-                    "type": "boolean"
-                  },
-                  "wineCrossoverBottle": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "steamEngineOverride": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "engineOverride": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "steamOverlayOverride": {
-                    "type": "string",
-                    "enum": [
-                      "automatic",
-                      "on",
-                      "off"
-                    ]
-                  },
-                  "launchWithoutSteam": {
-                    "type": "boolean"
-                  },
-                  "winePrefix": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "wineVersion": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "bin": {
-                            "type": "string",
-                            "minLength": 1,
-                            "maxLength": 4096
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 1024
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "wine",
-                              "proton",
-                              "crossover",
-                              "toolkit"
-                            ]
-                          },
-                          "lib": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "lib32": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "wineserver": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "required": [
-                          "bin",
-                          "name",
-                          "type"
-                        ],
-                        "additionalProperties": {}
-                      },
-                      {
-                        "type": "object",
-                        "properties": {
-                          "bin": {
-                            "type": "string",
-                            "const": ""
-                          },
-                          "name": {
-                            "type": "string",
-                            "maxLength": 1024
-                          },
-                          "type": {
-                            "type": "string",
-                            "enum": [
-                              "wine",
-                              "proton",
-                              "crossover",
-                              "toolkit"
-                            ]
-                          },
-                          "lib": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "lib32": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          },
-                          "wineserver": {
-                            "anyOf": [
-                              {
-                                "type": "string",
-                                "maxLength": 4096
-                              },
-                              {
-                                "type": "null"
-                              }
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
-                      }
-                    ]
-                  },
-                  "wrapperOptions": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "exe": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "args": {
-                          "type": "string",
-                          "maxLength": 65536
-                        }
-                      },
-                      "required": [
-                        "exe",
-                        "args"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "savesPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "gogSaves": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "object",
-                      "properties": {
-                        "name": {
-                          "type": "string",
-                          "maxLength": 4096
-                        },
-                        "location": {
-                          "type": "string",
-                          "maxLength": 4096
-                        }
-                      },
-                      "required": [
-                        "name",
-                        "location"
-                      ],
-                      "additionalProperties": false
-                    }
-                  },
-                  "beforeLaunchScriptPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "afterLaunchScriptPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "disableUMU": {
-                    "type": "boolean"
-                  },
-                  "verboseLogs": {
-                    "type": "boolean"
-                  },
-                  "advertiseAvxForRosetta": {
-                    "type": "boolean"
-                  },
-                  "enableQuickSavesMenu": {
-                    "type": "boolean"
-                  },
-                  "notifyHumbleExpirations": {
-                    "type": "boolean"
-                  },
-                  "shareDetectedFixes": {
-                    "type": "boolean"
-                  },
-                  "addDesktopShortcuts": {
-                    "type": "boolean"
-                  },
-                  "addStartMenuShortcuts": {
-                    "type": "boolean"
-                  },
-                  "addSteamShortcuts": {
-                    "type": "boolean"
-                  },
-                  "altGogdlBin": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "altCometBin": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "altLegendaryBin": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "altNileBin": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "autoUpdateGames": {
-                    "type": "boolean"
-                  },
-                  "checkForUpdatesOnStartup": {
-                    "type": "boolean"
-                  },
-                  "checkUpdatesInterval": {
-                    "type": "number"
-                  },
-                  "customWinePaths": {
-                    "maxItems": 4096,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "maxLength": 4096
-                    }
-                  },
-                  "trayIconVariant": {
-                    "type": "string",
-                    "enum": [
-                      "auto",
-                      "light",
-                      "dark"
-                    ]
-                  },
-                  "defaultInstallPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "defaultSteamPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "loginBackgroundPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "sharedWinePrefix": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "defaultWinePrefix": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "defaultWinePrefixDir": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "disableController": {
-                    "type": "boolean"
-                  },
-                  "disablePlaytimeSync": {
-                    "type": "boolean"
-                  },
-                  "disableLogs": {
-                    "type": "boolean"
-                  },
-                  "disableAnimations": {
-                    "type": "boolean"
-                  },
-                  "disableGOGPresence": {
-                    "type": "boolean"
-                  },
-                  "downloadNoHttps": {
-                    "type": "boolean"
-                  },
-                  "downloadProtonToSteam": {
-                    "type": "boolean"
-                  },
-                  "enableSteamNativeInstall": {
-                    "type": "boolean"
-                  },
-                  "enableSteamNativeDelete": {
-                    "type": "boolean"
-                  },
-                  "steamExperimentalInstallApp": {
-                    "type": "boolean"
-                  },
-                  "egsLinkedPath": {
-                    "type": "string",
-                    "maxLength": 4096
-                  },
-                  "enableUpdates": {
-                    "type": "boolean"
-                  },
-                  "exitToTray": {
-                    "type": "boolean"
-                  },
-                  "gamepadRepeatDelay": {
-                    "type": "number"
-                  },
-                  "gamepadInitialRepeatDelay": {
-                    "type": "number"
-                  },
-                  "noTrayIcon": {
-                    "type": "boolean"
-                  },
-                  "experimentalFeatures": {
-                    "type": "object",
-                    "properties": {
-                      "cometSupport": {
-                        "type": "boolean"
-                      },
-                      "umuSupport": {
-                        "type": "boolean"
-                      }
-                    },
-                    "required": [
-                      "cometSupport"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "framelessWindow": {
-                    "type": "boolean"
-                  },
-                  "focusRow": {
-                    "anyOf": [
-                      {
-                        "type": "object",
-                        "properties": {
-                          "kind": {
-                            "type": "string",
-                            "enum": [
-                              "view",
-                              "collection",
-                              "store",
-                              "runnability"
-                            ]
-                          },
-                          "value": {
-                            "type": "string",
-                            "maxLength": 4096
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "value"
-                        ],
-                        "additionalProperties": false
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "dismissedSignInNotices": {
-                    "maxItems": 16,
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "enum": [
-                        "legendary",
-                        "gog",
-                        "nile",
-                        "humble",
-                        "steam"
-                      ]
-                    }
-                  },
-                  "hideChangelogsOnStartup": {
-                    "type": "boolean"
-                  },
-                  "hideWindowOnProtocolLaunch": {
-                    "type": "boolean"
-                  },
-                  "maxWorkers": {
-                    "type": "number"
-                  },
-                  "minimizeOnLaunch": {
-                    "type": "boolean"
-                  },
-                  "startInConsoleMode": {
-                    "type": "boolean"
-                  },
-                  "startInTray": {
-                    "type": "boolean"
-                  },
-                  "allowInstallationBrokenAnticheat": {
-                    "type": "boolean"
-                  },
-                  "showValveProton": {
-                    "type": "boolean"
-                  },
-                  "steamGridDbApiKey": {
-                    "type": "string",
-                    "maxLength": 4096
-                  }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "appName",
-              "config"
-            ],
-            "additionalProperties": false
-          }
-        ],
-        "items": false,
-        "minItems": 1,
-        "maxItems": 1
-      }
+      "owner": "native",
+      "args": [
+        {
+          "name": "write",
+          "type": "{ appName: string (1..4096 UTF-16 units), config: object }",
+          "strict": true
+        }
+      ],
+      "returns": "void"
     }
   ]
 }

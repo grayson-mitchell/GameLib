@@ -1,0 +1,37 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "nile",
+  "description": "the miss stub reads (it logs) and is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.OracleApp",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "nile": []
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.OracleApp from metadata files"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.OracleApp in user's library"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.OracleApp, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

@@ -1,0 +1,75 @@
+{
+  "case": "hook-refused-wine",
+  "description": "a wine without a bin is refused, nothing written",
+  "platform": "mac",
+  "defaultWine": {
+    "bin": "/opt/oracle/wine/bin/wine",
+    "name": "wine",
+    "type": "wine",
+    "wineserver": "/opt/oracle/wine/bin/wineserver"
+  },
+  "before": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "calls": [
+    {
+      "op": "wineSettingsWrite",
+      "appName": "oracle-app",
+      "global": {
+        "bin": "/opt/oracle/proton/proton",
+        "name": "Proton 9",
+        "type": "proton"
+      },
+      "game": {
+        "name": "Wine GE",
+        "type": "wine"
+      }
+    }
+  ],
+  "after": {
+    "config": {
+      "defaultSettings": {
+        "language": "fr",
+        "enableEsync": false,
+        "maxWorkers": 4,
+        "winePrefix": "~/Games/Prefixes/global",
+        "unknownOracleKey": "kept"
+      },
+      "version": "v2"
+    },
+    "storeConfig": null,
+    "games": {
+      "oracle-app": {
+        "oracle-app": {
+          "showFps": true
+        },
+        "version": "v2",
+        "explicit": true
+      }
+    }
+  },
+  "events": [],
+  "writes": [],
+  "thrown": [
+    "launchManagerCall: bad arguments for wine_settings_write"
+  ]
+}

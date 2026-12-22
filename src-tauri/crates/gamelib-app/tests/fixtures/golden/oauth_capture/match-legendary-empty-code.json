@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-empty-code",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost:8080/?code="
+  },
+  "effects": [],
+  "returned": null
+}

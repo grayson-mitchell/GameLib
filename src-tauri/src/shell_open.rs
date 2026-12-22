@@ -3,7 +3,7 @@
 //! must not be able to make the OS open a file, an executable or a `.app` bundle.
 //!
 //! The checks are pure and AppHandle-free so they can be proven by `#[cfg(test)]` without
-//! constructing an `AppHandle` (same rationale as `sidecar.rs`). Errors are fixed literals and
+//! constructing an `AppHandle`. Errors are fixed literals and
 //! logs name only a category, never the input (T-28-04).
 
 use super::*;
@@ -100,13 +100,6 @@ pub(crate) fn reveal_item(app: &AppHandle, path: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `ShellShowItemInFolder` body: [`reveal_item`] on the validated args.
-pub(crate) fn shell_show_item_in_folder(app: &AppHandle, args: &[Value]) -> Result<Value, String> {
-    let a = ShellShowItemInFolderArgs::from_args(args)?;
-    reveal_item(app, a.path.as_str())?;
-    Ok(Value::Null)
-}
-
 /// `ShellOpenPath` body: only an existing non-bundle directory reaches the OS opener.
 pub(crate) fn shell_open_path(app: &AppHandle, args: &[Value]) -> Result<Value, String> {
     let a = ShellOpenPathArgs::from_args(args)?;
@@ -115,6 +108,26 @@ pub(crate) fn shell_open_path(app: &AppHandle, args: &[Value]) -> Result<Value, 
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| e.to_string())?;
     Ok(Value::Null)
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct ShellOpenPathArgs {
+    pub(crate) path: String,
+}
+
+impl ShellOpenPathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let path = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "shell_open_path:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "shell_open_path:bad-args".to_string())?;
+        Ok(Self { path })
+    }
 }
 
 #[cfg(test)]
@@ -188,6 +201,28 @@ mod shell_open_tests {
             assert!(open_path_policy_check(&s(&link)).is_err());
         }
         let _ = fs::remove_dir_all(&root);
+    }
+
+    /// Held by `openPolicy.test.ts` until 98.5-09 deleted it with the TS policy: the native `OpenPath` op reaches
+    /// `shell_open_path`, and that body runs the policy check before the OS opener.
+    #[test]
+    fn shell_open_path_runs_the_policy_check_before_the_opener() {
+        // Cut at the test module, so this test's own text cannot satisfy it.
+        let body = include_str!("shell_open.rs")
+            .split("mod shell_open_tests")
+            .next()
+            .expect("production source")
+            .split("pub(crate) fn shell_open_path(")
+            .nth(1)
+            .expect("shell_open_path is declared");
+        let policy = body.find("open_path_policy_check(").expect("policy check");
+        let opener = body.find(".open_path(").expect("opener call");
+        assert!(policy < opener, "the opener runs before the policy check");
+        assert!(
+            include_str!("native_router.rs")
+                .contains("AppOp::OpenPath => crate::shell_open::shell_open_path(&self.0, &args),"),
+            "the OpenPath op no longer reaches the policy-checked function"
+        );
     }
 
     #[test]

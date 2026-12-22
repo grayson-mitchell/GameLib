@@ -1,0 +1,35 @@
+{
+  "case": "gog--native-mac",
+  "input": {
+    "appName": "1207658930",
+    "runner": "gog",
+    "host": "darwin",
+    "native": true,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "1207658930",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for 1207658930 - nothing to abort"
+      }
+    },
+    {
+      "rust": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "gog",
+          "key": "1207658930"
+        }
+      ],
+      "reply": null
+    }
+  ],
+  "settle": "resolved"
+}

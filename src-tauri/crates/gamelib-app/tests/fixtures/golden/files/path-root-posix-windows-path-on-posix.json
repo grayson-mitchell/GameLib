@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a drive path has no root on a posix host",
+  "flavour": "posix",
+  "path": "C:\\Games",
+  "valid": false
+}

@@ -1,0 +1,26 @@
+{
+  "case": "boot-facts-linux-x64",
+  "input": {
+    "name": "boot-facts-linux-x64",
+    "load": "linux",
+    "arch": "x64",
+    "release": "6.1.0-fixture",
+    "cpus": [
+      "Fixture CPU",
+      "Fixture CPU",
+      "Fixture CPU",
+      "Fixture CPU"
+    ],
+    "memoryBytes": 17179869184
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "System facts: linux x64 6.1.0-fixture, CPU: Fixture CPU x4, memory: 16 GiB"
+      }
+    }
+  ],
+  "returned": null
+}

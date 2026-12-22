@@ -214,16 +214,16 @@ export type ExecResult = {
    */
   repaired?: boolean
   /**
-   * Set by an uninstall that declined and changed nothing.
-   * uninstallGameCallback then skips all post-uninstall cleanup
+   * Set by an uninstall that declined and changed nothing. The Rust
+   * uninstall (`gamelib-app`) then skips all post-uninstall cleanup
    * (quick 261107-td5).
    */
   refused?: boolean
   /**
-   * Set by an uninstall whose delete errored and may be partial.
-   * uninstallGameCallback keeps settings/prefix/fix file and clears the
-   * status so the user can retry (quick 261108-anw). Distinct from `refused`
-   * (nothing changed).
+   * Set by an uninstall whose delete errored and may be partial. The Rust
+   * uninstall keeps settings/prefix/fix file and clears the status so the
+   * user can retry (quick 261108-anw). Distinct from `refused` (nothing
+   * changed).
    */
   failed?: boolean
 }
@@ -236,8 +236,6 @@ export interface ExtraInfo {
   changelog?: string
   genres?: string[]
 }
-
-export type GameConfigVersion = 'auto' | 'v0' | 'v1' | 'v2'
 
 /**
  * Phase 70 (D-01, D-06): the fields every store's game shares. Per-store
@@ -417,7 +415,6 @@ export interface GameStatus {
   managedBySteam?: boolean
 }
 
-export type GlobalConfigVersion = 'auto' | 'v0' | 'v1' | 'v2'
 export interface InstallProgress {
   bytes: string
   eta: string
@@ -519,7 +516,7 @@ export interface InstallParams extends InstallArgs {
   runner: Runner
   size?: string
   /**
-   * Set only by autoUpdate. Tells the store manager no user is present, so it
+   * Set only by the update check's auto-update (Rust). Tells the store manager no user is present, so it
    * must not prompt, sign in interactively or unlock the Keychain gate.
    */
   unattended?: boolean
@@ -547,7 +544,7 @@ interface SpawnedChildHandle {
   kill(signal?: NodeJS.Signals): boolean
 }
 
-export interface CallRunnerOptions {
+interface CallRunnerOptions {
   logMessagePrefix?: string
   logWriters?: LogWriter[]
   /**
@@ -647,12 +644,9 @@ export type RecentGame = {
   appName: string
   title: string
   /**
-   * The runner that owns this game. OPTIONAL, and optional for a specific
-   * reason rather than out of caution: entries written before Phase 35 plan 06
-   * do not carry it, and every existing user's `games.recent` is full of them.
-   * A consumer that needs a runner must therefore handle its absence — see
-   * `main.rs`'s `dispatch_tray_launch`, which falls back to the
-   * `trayResolveRunner` probe rather than dropping a legacy entry on the floor.
+   * The runner that owns this game. OPTIONAL because a stored entry may lack
+   * it. A consumer that needs a runner must therefore handle its absence; the
+   * shell's tray does not read such an entry at all (D-982-02).
    *
    * `recent::add` in the Rust `gamelib-info` crate (reached through the
    * `addRecentGame` shim, `backend/info/recentGames.ts`) is the ONLY writer that populates this. It always had the value: its argument is a `GameInfo`,
@@ -747,10 +741,10 @@ export type InstallPlatform =
 export type ConnectivityStatus = 'offline' | 'check-online' | 'online'
 
 /**
- * What the sidecar tells the renderer about connectivity, both pushed ('connectivity-changed')
+ * What the shell's connectivity owner (Rust, `connectivity_native.rs`) tells the renderer about connectivity, both pushed ('connectivity-changed')
  * and pulled ('get-connectivity-status'). A push and a pull reply reach the webview by
  * different routes, so arrival order says nothing about which is newer: `seq` (one per publish,
- * within one `epoch` = one sidecar process) does.
+ * within one `epoch` = one shell process) does.
  */
 export interface ConnectivitySnapshot {
   status: ConnectivityStatus
@@ -1223,26 +1217,4 @@ export interface SGDBGrid {
 export interface SGDBGame {
   id: number
   name: string
-}
-
-export type ReleasesInfo = Record<
-  | 'ge-proton'
-  | 'wine-ge'
-  | 'game-porting-toolkit'
-  | 'proton-cachyos'
-  | 'wine-staging'
-  | 'wine-crossover'
-  | 'dxvk'
-  | 'dxvk-mac'
-  | 'dxmt'
-  | 'vkd3d',
-  {
-    tag: string
-    published_at: string
-  }
-> & {
-  anticheatFiles: {
-    shaMac: string
-    shaLinux: string
-  }
 }

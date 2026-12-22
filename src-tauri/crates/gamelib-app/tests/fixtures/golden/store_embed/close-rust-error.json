@@ -1,0 +1,19 @@
+{
+  "description": "a Rust error is the renderer error",
+  "channel": "storeEmbedClose",
+  "args": [],
+  "rust": {
+    "error": "store_embed_close:failed:boom"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_close",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_close:failed:boom"
+  },
+  "failure": "store_embed_close:failed:boom"
+}

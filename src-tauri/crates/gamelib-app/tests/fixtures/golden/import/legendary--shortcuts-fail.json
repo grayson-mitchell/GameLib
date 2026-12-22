@@ -1,0 +1,66 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "legendary",
+    "platform": "Windows",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "rust": "launch_epic_service_offline",
+      "args": [
+        null
+      ],
+      "reply": false
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "legendary",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "legendary_import",
+      "args": [
+        {
+          "appName": "own-app",
+          "folderPath": "/gamelib-golden/games/own",
+          "platform": "Windows"
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    },
+    {
+      "shortcuts": "own-app",
+      "reject": "shortcuts:failed"
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "legendary",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

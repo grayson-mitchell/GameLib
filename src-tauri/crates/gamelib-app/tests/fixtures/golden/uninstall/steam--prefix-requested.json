@@ -1,0 +1,302 @@
+{
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/own",
+      "wineCrossoverBottle": "Shared"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      },
+      {
+        "key": "steam:999000111",
+        "path": "/gamelib-golden/games/own"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/999000111.json",
+      "<root>/appData/GameLib/GamesConfig/999000111.log",
+      "<root>/appData/GameLib/GamesConfig/999000111-lastPlay.log",
+      "<root>/appData/GameLib/fixes/999000111-steam.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": "/gamelib-golden/games/own"
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "steamlaunch_uninstall",
+      "args": [
+        {
+          "appId": "999000111",
+          "facts": {
+            "roots": "<pollRoots:native>",
+            "bridgeAuthoritative": false,
+            "knownInstalls": [
+              {
+                "key": "legendary:other-app",
+                "path": "/gamelib-golden/games/other",
+                "title": "Other Game"
+              }
+            ],
+            "protectedRoots": [
+              "<protectedRoots>"
+            ]
+          }
+        }
+      ],
+      "reply": {
+        "result": {
+          "stdout": "",
+          "stderr": ""
+        }
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            },
+            {
+              "key": "steam:999000111",
+              "path": "/gamelib-golden/games/own"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "settings",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "log",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            },
+            {
+              "id": "last-play-log",
+              "path": "<root>/appData/GameLib/GamesConfig/999000111-lastPlay.log",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/GamesConfig"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            },
+            {
+              "key": "steam:999000111",
+              "path": "/gamelib-golden/games/own"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "settings",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          },
+          {
+            "id": "last-play-log",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "dropSettingsDoc": "<root>/appData/GameLib/GamesConfig/999000111.json"
+    },
+    {
+      "forgetConfig": "999000111"
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "fix-file",
+              "path": "<root>/appData/GameLib/fixes/999000111-steam.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/fixes"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            },
+            {
+              "key": "steam:999000111",
+              "path": "/gamelib-golden/games/own"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "fix-file",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "safety_remove_tree",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "fix-file",
+              "path": "<root>/appData/GameLib/fixes/999000111-steam.json",
+              "kind": "app-data",
+              "trustRoot": "<root>/appData/GameLib/fixes"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            },
+            {
+              "key": "steam:999000111",
+              "path": "/gamelib-golden/games/own"
+            }
+          ],
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "outcome": "removed",
+        "overall": "yes",
+        "items": [
+          {
+            "id": "fix-file",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    }
+  ],
+  "answer": null
+}

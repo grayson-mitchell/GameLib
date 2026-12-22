@@ -1,4 +1,4 @@
-//! The GOG side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the library the mirror carries, each game
+//! The GOG side of the cross-store census (92.2-21, HANDOFF [92-21] and [92-23]): the owner's library, each game
 //! with the installed overlay applied (the persisted list never stores install state; `GOGLibraryManager.getListOfGames`
 //! applies `installed.json` to it), read as [`CensusGame`]s. A game with no installed record reads not installed, so its
 //! stale `install_path` never counts. The records of `installed.json` itself are read at check time too: the in-memory

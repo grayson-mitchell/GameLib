@@ -40,7 +40,7 @@ use gamelib_store::ops::Op;
 use gamelib_store::table::{row_for_key, table, TableRow};
 use serde_json::{json, Map, Value};
 
-use crate::ipc_contract::{StoreReadOnlyNoticeArgs, StoreReadOnlyNoticeArgsTsEntriesItemReason};
+use crate::inprocess_args::{StoreReadOnlyNoticeArgs, StoreReadOnlyNoticeArgsTsEntriesItemReason};
 use crate::native_router::{
     invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
 };
@@ -643,17 +643,6 @@ pub(crate) fn read_only_notice(
     })
 }
 
-/// The `store_read_only_notice` rustInvoke arm: [`read_only_notice`] through the app's emitter.
-pub(crate) fn rpc_read_only_notice(
-    args: &[Value],
-    app: &tauri::AppHandle,
-) -> Result<Value, String> {
-    read_only_notice(
-        args,
-        &crate::steampoll_dispatch::TauriFrontendEmitter(app.clone()),
-    )
-}
-
 /// [`read_only_notice`] with the host's entries, the once-flag and the log sink passed in.
 pub(crate) fn read_only_notice_with(
     args: &[Value],
@@ -1067,14 +1056,11 @@ pub(crate) mod tests {
             .expect("the host's event queue drained");
     }
 
-    /// A host with both of the shell's listeners: the renderer push into an emitter and the sidecar
-    /// mirror events into a list, as `run_setup` and `store_dispatch::configure` register them.
+    /// A host with the shell's renderer push into an emitter, as `run_setup` registers it.
     struct WriteRig {
         home: FakeHome,
         host: Arc<StoreHost>,
         pushes: Arc<RecordingEmitter>,
-        events: Arc<Mutex<Vec<Value>>>,
-        _dispatcher: Arc<crate::store_dispatch::Dispatcher>,
     }
 
     fn write_rig(prefix: &str) -> WriteRig {
@@ -1082,24 +1068,7 @@ pub(crate) mod tests {
         let host = Arc::new(StoreHost::new());
         let pushes = Arc::new(RecordingEmitter(Mutex::new(Vec::new())));
         install_renderer_push(&host, Arc::clone(&pushes) as Arc<dyn FrontendEmitter>);
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&events);
-        let dispatcher = crate::store_dispatch::Dispatcher::new(
-            Arc::clone(&host),
-            crate::store_dispatch::Config {
-                user_data: home.root().to_path_buf(),
-            },
-            gamelib_core::shutdown::Shutdown::new(),
-            Arc::new(move |e| sink.lock().unwrap().push(e)),
-            Arc::new(|_| {}),
-        );
-        WriteRig {
-            home,
-            host,
-            pushes,
-            events,
-            _dispatcher: dispatcher,
-        }
+        WriteRig { home, host, pushes }
     }
 
     fn set(store: &str, key: &str, value: Value) -> RendererWrite {
@@ -1111,7 +1080,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn store_native_tracer_a_renderer_set_is_persisted_and_announced_once_to_each_side() {
+    fn store_native_tracer_a_renderer_set_is_persisted_and_announced_once() {
         let rig = write_rig("gamelib-store-native-write-");
         write(
             &rig.home,
@@ -1140,18 +1109,6 @@ pub(crate) mod tests {
                 STORE_CHANGED_CHANNEL.to_string(),
                 vec![json!({"store": "configStore", "key": "theme", "value": "light", "rev": 1})]
             )]
-        );
-        // Exactly one sidecar event: a renderer write is `changed`, never an ack.
-        let events = rig.events.lock().unwrap().clone();
-        assert_eq!(
-            events,
-            vec![json!({
-                "store": "store/config",
-                "rev": 1,
-                "op": "changed",
-                "key": "theme",
-                "valueJson": "\"light\""
-            })]
         );
     }
 
@@ -1267,7 +1224,6 @@ pub(crate) mod tests {
             before
         );
         assert!(rig.pushes.0.lock().unwrap().is_empty());
-        assert!(rig.events.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -1276,7 +1232,7 @@ pub(crate) mod tests {
             store: "steam_store/config".to_string(),
             rev: 4,
             op,
-            origin: Origin::Sidecar { seq: 1 },
+            origin: Origin::Rust,
             value: value.map(Arc::new),
         };
         // A secret field: no renderer name may read it, so nothing is pushed.
@@ -1429,10 +1385,6 @@ pub(crate) mod tests {
                 STORE_CHANGED_CHANNEL.to_string(),
                 vec![json!({"store": "configStore", "key": "theme", "deleted": true, "rev": 1})]
             )]
-        );
-        assert_eq!(
-            rig.events.lock().unwrap().as_slice(),
-            &[json!({"store": "store/config", "rev": 1, "op": "changed", "key": "theme"})]
         );
     }
 

@@ -1,0 +1,25 @@
+{
+  "description": "a bridge bottle with an 11-digit suffix is listed but its suffix is no candidate; with no other id the map is empty",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-12345678901/cxbottle.conf"
+    ]
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {},
+  "libraryIds": [],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": null,
+    "bridgeBottles": [
+      {
+        "name": "GameLibSteamBridge-12345678901",
+        "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-12345678901/drive_c/Program Files (x86)/Steam/steamapps"
+      }
+    ],
+    "bridgeRootByApp": {}
+  }
+}

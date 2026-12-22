@@ -1,0 +1,17 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "gog",
+    "the.game"
+  ],
+  "settings": {
+    "disablePlaytimeSync": true
+  },
+  "online": true,
+  "answers": {
+    "gog_playtime_get": 125
+  },
+  "calls": [],
+  "reply": null,
+  "wire": "accepted"
+}

@@ -1,0 +1,41 @@
+{
+  "input": {
+    "args": [
+      "steam"
+    ],
+    "rejects": [],
+    "humbleRejects": true
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "steam",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "info",
+      "prefix": "Steam",
+      "message": "refreshLibrary complete runner=steam managers=1"
+    },
+    {
+      "rust": "humble_recompute_ownership",
+      "args": []
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "Humble ownership recompute after Steam refresh failed:",
+      "error": "humble_recompute_ownership failed"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

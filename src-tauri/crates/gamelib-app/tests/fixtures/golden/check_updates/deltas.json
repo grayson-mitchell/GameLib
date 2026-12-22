@@ -1,0 +1,969 @@
+{
+  "attempt-recorded-at-enqueue": {
+    "reason": "The auto-update attempt map is recorded at the moment an unattended Steam update is queued (research A4). The TypeScript recorded it later, when the bridge driver ran the queued update, so its check wrote no such line. Recorded in Rust: after every unattended Steam enqueue that succeeded, with the target build of that detection pass, or `*` when it named none.",
+    "cases": {
+      "on--each-runner": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g1",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g1",
+                  "title": "Title g1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Legendary",
+            "message": "Auto-Updating Title e1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "e1",
+                "gameInfo": {
+                  "runner": "legendary",
+                  "app_name": "e1",
+                  "title": "Title e1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/legendary/e1",
+                    "platform": "Windows"
+                  }
+                },
+                "runner": "legendary",
+                "path": "/gamelib-golden/legendary/e1",
+                "platformToInstall": "Windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Nile",
+            "message": "Auto-Updating Title n1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "n1",
+                "gameInfo": {
+                  "runner": "nile",
+                  "app_name": "n1",
+                  "title": "Title n1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/nile/n1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "nile",
+                "path": "/gamelib-golden/nile/n1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=1"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 10 (build 123); not retried for this build this session"
+          }
+        ]
+      },
+      "on--enqueue-fails": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g1",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g1",
+                  "title": "Title g1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "warning",
+            "prefix": "Gog",
+            "message": "Auto-update could not queue Title g1: Error: queue closed"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g2"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g2",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g2",
+                  "title": "Title g2",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g2",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g2",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=2"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "warning",
+            "prefix": "Steam",
+            "message": "Auto-update could not queue Title 10: Error: queue busy"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 11"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "11",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "11",
+                  "title": "Title 11",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/11",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/11",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 11 (build 5); not retried for this build this session"
+          }
+        ]
+      },
+      "on--mixed": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g1",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g1",
+                  "title": "Title g1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Skipping auto-update for Title g2"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Skipping auto-update for Title g3: already in the download queue"
+          },
+          {
+            "log": "warning",
+            "prefix": "Backend",
+            "message": "checkGameUpdates: legendary failed to list updateable games:",
+            "error": "legendary list failed"
+          },
+          {
+            "log": "info",
+            "prefix": "Nile",
+            "message": "Auto-Updating Title n1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "n1",
+                "gameInfo": {
+                  "runner": "nile",
+                  "app_name": "n1",
+                  "title": "Title n1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/nile/n1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "nile",
+                "path": "/gamelib-golden/nile/n1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Nile",
+            "message": "Skipping auto-update for Title n2"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: skipping auto-update for appId 12: build 9 already attempted this session"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=1"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 10 (build 123); not retried for this build this session"
+          }
+        ]
+      },
+      "on--runner-order": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g2"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g2",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g2",
+                  "title": "Title g2",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g2",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g2",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Gog",
+            "message": "Auto-Updating Title g1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "g1",
+                "gameInfo": {
+                  "runner": "gog",
+                  "app_name": "g1",
+                  "title": "Title g1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/gog/g1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "gog",
+                "path": "/gamelib-golden/gog/g1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Legendary",
+            "message": "Auto-Updating Title e2"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "e2",
+                "gameInfo": {
+                  "runner": "legendary",
+                  "app_name": "e2",
+                  "title": "Title e2",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/legendary/e2",
+                    "platform": "Windows"
+                  }
+                },
+                "runner": "legendary",
+                "path": "/gamelib-golden/legendary/e2",
+                "platformToInstall": "Windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Legendary",
+            "message": "Auto-Updating Title e1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "e1",
+                "gameInfo": {
+                  "runner": "legendary",
+                  "app_name": "e1",
+                  "title": "Title e1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/legendary/e1",
+                    "platform": "Windows"
+                  }
+                },
+                "runner": "legendary",
+                "path": "/gamelib-golden/legendary/e1",
+                "platformToInstall": "Windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Nile",
+            "message": "Auto-Updating Title n1"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "n1",
+                "gameInfo": {
+                  "runner": "nile",
+                  "app_name": "n1",
+                  "title": "Title n1",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/nile/n1",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "nile",
+                "path": "/gamelib-golden/nile/n1",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=2"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 20"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "20",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "20",
+                  "title": "Title 20",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/20",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/20",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 20 (build *); not retried for this build this session"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 30"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "30",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "30",
+                  "title": "Title 30",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/30",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/30",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 30 (build *); not retried for this build this session"
+          }
+        ]
+      },
+      "on--steam-attempted-newer-build": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=1"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 10 (build 124); not retried for this build this session"
+          }
+        ]
+      },
+      "on--steam-attempted-no-target": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=1"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 10 (build *); not retried for this build this session"
+          }
+        ]
+      },
+      "on--steam-attempted-same-build": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: skipping auto-update for appId 10: build 123 already attempted this session"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=1"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 11"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "11",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "11",
+                  "title": "Title 11",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/11",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/11",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 11 (build 7); not retried for this build this session"
+          }
+        ]
+      },
+      "on--steam-stale-bridge": {
+        "effects": [
+          {
+            "log": "warning",
+            "prefix": "General",
+            "message": "listUpdateableGames not implemented on Sideload Library Manager"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update candidates=2"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 10"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "10",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "10",
+                  "title": "Title 10",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/10",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/10",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 10 (build 123); not retried for this build this session"
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Auto-Updating Title 11"
+          },
+          {
+            "enqueue": {
+              "params": {
+                "appName": "11",
+                "gameInfo": {
+                  "runner": "steam",
+                  "app_name": "11",
+                  "title": "Title 11",
+                  "art_cover": "",
+                  "art_square": "",
+                  "canRunOffline": true,
+                  "is_installed": true,
+                  "install": {
+                    "install_path": "/gamelib-golden/steam/11",
+                    "platform": "windows"
+                  }
+                },
+                "runner": "steam",
+                "path": "/gamelib-golden/steam/11",
+                "platformToInstall": "windows",
+                "unattended": true
+              },
+              "type": "update",
+              "addToQueueTime": 1700000000000,
+              "endTime": 0,
+              "startTime": 0
+            }
+          },
+          {
+            "log": "info",
+            "prefix": "Steam",
+            "message": "Steam: auto-update attempt recorded for appId 11 (build *); not retried for this build this session"
+          }
+        ]
+      }
+    }
+  }
+}

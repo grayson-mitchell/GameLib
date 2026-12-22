@@ -1,0 +1,71 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "a library entry with no install path",
+  "args": [
+    {
+      "appName": "Quail",
+      "runner": "legendary",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "unavailable": "refused",
+          "steamEligible": true,
+          "isNative": false,
+          "folderName": "Oracle legendary",
+          "pendingInstall": false,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

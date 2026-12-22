@@ -1,0 +1,59 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "a pending install of a runner that is not sideload",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ],
+      "pendingInstall": true,
+      "wait": true
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "1207658930",
+          "unavailable": "not-sideload",
+          "steamEligible": true,
+          "isNative": false,
+          "pendingInstall": true,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": true,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

@@ -1,0 +1,35 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "sideload",
+  "description": "a Browser game is native on win32",
+  "host": "win32",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {
+          "platform": "Browser"
+        },
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "host": "win32"
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

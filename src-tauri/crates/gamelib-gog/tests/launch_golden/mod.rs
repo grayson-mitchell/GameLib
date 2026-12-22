@@ -358,7 +358,7 @@ impl EngineUi for Recorded {
         self.event("appState.raiseMainWindowForInAppDialog");
     }
 
-    fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+    fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -895,6 +895,44 @@ impl LaunchSteps for ScriptedLaunchSteps {
                 "launch_ask_force_uninstall",
                 json!({ "runner": "gog", "appName": app_name }),
             );
+        })
+    }
+
+    fn run_shutdown_helper<'a>(
+        &'a self,
+        _settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> SeamFuture<'a, ()> {
+        Box::pin(async move {
+            self.rust(
+                "run_shutdown_helper",
+                json!({ "commandParts": command_parts, "protonVerb": proton_verb }),
+            );
+        })
+    }
+
+    fn spawn_wineserver<'a>(&'a self, bin: &'a str, wine_prefix: &'a str) -> SeamFuture<'a, bool> {
+        Box::pin(async move {
+            self.rust(
+                "spawn_wineserver",
+                json!({ "bin": bin, "winePrefix": wine_prefix }),
+            );
+            false
+        })
+    }
+
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool> {
+        Box::pin(async move {
+            self.rust(
+                "engine_bottle_kill_wineserver",
+                json!({ "bottleName": bottle, "wineserverBin": wineserver }),
+            );
+            true
         })
     }
 

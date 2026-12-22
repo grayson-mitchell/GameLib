@@ -1,0 +1,21 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "gog",
+  "description": "a title the mirror lacks is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "gog": []
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

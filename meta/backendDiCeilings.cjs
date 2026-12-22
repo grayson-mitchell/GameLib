@@ -39,7 +39,7 @@
  * pins that; the 66.3 zero flip and code review cover it. `containerCallResidual()`
  * is that pin: it lists every top-level `const x = create*()/make*()/build*()` or
  * `*Registry/*Cache/*Queue/*Emitter/*Map/*Set()` call in non-test src/backend. It never
- * feeds census() counts. It is empty (asserted by the 66.3 end-state block in diPhaseGates).
+ * feeds census() counts. It was empty at the 66.3 end state.
  *
  * Baselines live in sharded files meta/backendDiCeilings/*.json (any name),
  * so parallel plans each own a shard. A path may appear in only one shard per
@@ -112,8 +112,77 @@ const SKIP_PATHS = ['src/backend/testUtils']
 // 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted six production backend files (five of backend/downloadmanager/ and
 // launchrust/knownFixes.ts); measured, and equal to the moduleStateCensus floor.
 // 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the plan deleted the four progress listener modules; measured 278.
-const DEFAULT_MIN_BACKEND_FILES = 278
-const DEFAULT_MIN_SRC_FILES = 1637
+// 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
+// 276 -> 274 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 274.
+// 274 -> 272 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 272.
+// 272 -> 271 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 271.
+// 271 -> 269 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 269.
+// 269 -> 266 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke); measured 266.
+// 266 -> 265 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 265.
+// 265 -> 263 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels); measured 263.
+// 263 -> 262 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 262.
+// 262 -> 261 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust
+// writer); measured 261.
+// 261 -> 260 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted (its one caller, `getAlternativeWine` in
+// `config.ts`, is gone); measured 260.
+// 260 -> 259 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 259.
+// 259 -> 254 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts` and
+// `sidecar/enrichmentFlowRegistration.ts` deleted (the three compatibility-mark channels are native), and 98.1-09's
+// `appshell/language.ts`, which left the walk reading 258 without the floor moving; measured 254.
+// 254 -> 251 at Phase 98.1 plan 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and
+// `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
+// 251 -> 247 at Phase 98.1 plan 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`,
+// `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS
+// caller); measured 247.
+// 247 -> 246 at Phase 98.1 plan 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` deleted (the six shortcut
+// channels are native); measured 246.
+// 246 -> 245 at Phase 98.2 plan 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` deleted with the launch hook channel;
+// measured 245.
+// 245 -> 244 at Phase 98.2 plan 98.2-04 (2026-12-19): `steam/bridge/directLaunchVerdictCore.ts` deleted; measured 244.
+// 244 -> 241 at Phase 98.2 plan 98.2-11 (2026-12-19): `utils/uninstaller.ts`, `steam/router/uninstallFacts.ts` and
+// `steam/noticeSeq.ts` deleted (`uninstall` is native); measured 241.
+// 241 -> 239 at Phase 98.2 plan 98.2-13 (2026-12-19): `launchrust/launchUtils.ts` and `humbleshortcuts/shortcuts.ts` deleted
+// (`importGame` is native); measured 239. The same commit lowers the five steam library suites' jestMock baselines by one
+// (their mock of the deleted shortcuts module).
+// 239 -> 237 at Phase 98.2 plan 98.2-16 (2026-12-20): `steam/session/refreshShim.ts` and `humbleshortcuts/humbleOwnership.ts`
+// deleted (`refreshLibrary` is native); measured 237. The same commit drops the two deleted refresh flow suites' baselines
+// and lowers `library.updates.test.ts`'s by one (its mock of the deleted shim).
+// 237 -> 236 at Phase 98.2 plan 98.2-17 (2026-12-20): `sidecar/steamFlowRegistration.ts` deleted (the window-focus reconcile
+// is the shell's); measured 236. The same commit drops the deleted wire suite's jestMock baseline.
+// 236 -> 233 at Phase 98.2 plan 98.2-20 (2026-12-20): `steam/moveNative.ts`, `steam/bridge/bridgeScan.ts` and
+// `steam/library/installReconcile.ts` deleted (`moveInstall` is native); measured 233. The same commit lowers
+// `installFlows.test.ts`'s jestMock baseline by one (its dialog mock).
+// 233 -> 230 at Phase 98.2 plan 98.2-22 (2026-12-20): `utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts` and
+// `downloads/updateElement.ts` deleted (`checkGameUpdates` is native); measured 230. The same commit drops the two deleted
+// suites' jestMock baselines. 230 -> 228 in the plan's second commit: `steam/autoUpdateAttempts.ts` and
+// `steam/mirror/updateShims.ts` deleted with their suites (one jestMock baseline dropped); measured 228.
+// 228 -> 224 at 98.2-23 (2026-12-20): `info/wiki.ts`, the two cache shim modules and `nile/stores.ts` are deleted with their
+// suites; measured 224.
+// 224 -> 223 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 223. The same commit
+// drops the deleted `shellFilesFlows.test.ts`'s jestMock baseline.
+// 223 -> 219 at 98.3-03 (2026-12-21): `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native);
+// measured 219.
+// 219 -> 218 at 98.3-07 (2026-12-21): `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
+// 218 -> 217 at 98.3-08 (2026-12-21): `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
+// 217 -> 209 at 98.3-10 (2026-12-21): the TS Stop surface and its recorder are deleted (`kill` is native); measured 209.
+// 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
+// 98.3-13 (2026-12-21): 202 -> 190, the TS bridge install route is deleted with its tests; measured 190. The same commit
+// lowers `steamEngineDeps.test.ts`'s jestMock baseline (3 -> 1: the suite keeps the stored-override cases only).
+// 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side, the two Steam sign-in listeners and `services/managerDeps.ts` (no caller left) are deleted; measured 185.
+// 98.3-16 (2026-12-21): 185 -> 178 (then `safeSteamRemove.ts` and `safety/protectedRoots.ts` went too), `bridge/bridgeVerdict.ts`, `bridge/bridgeRoute.ts`, `library/acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` (no production importer left) are deleted; measured 178.
+// 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `session/bridgeShims.ts` and `session/bridgeReplies.ts` are deleted; measured 175.
+// 98.4-08 (2026-12-21): 175 -> 148, `protocol.ts`, the five store router directories and `storeManagers/index.ts`, `launchrust/launcher.ts`
+// and `launchBuilderReply.ts`, the Steam router, `memberReads.ts`, `steamGameHandle.ts`, `library/index.ts`, `bottleGameSettings.ts`,
+// `steamEngineDeps.ts`, `gameMaintenance.ts`, `i18nFallback.ts`, `titleSettings.ts`, `metadataCapture.ts`, `launchShims.ts`, `launchReplies.ts`,
+// `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted; measured 148.
+// 98.4-09 (2026-12-21): 148 -> 144, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
+// 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 139.
+// 139 -> 134 at 98.4-11 (2026-12-21): `utils/releases.ts`, `sidecar/wineReleasesListener.ts`, `sidecar/appFolderStep.ts`, `enginewine/wineManager.ts` and `legendaryrust/auth.ts` are deleted; measured 134.
+// 134 -> 10 and 1637 -> 1280 at 98.5-11 (2026-12-22): 98.5-09 deleted the Node sidecar backend (393 files) and 98.5-10 the
+// rustInvoke contract; measured, the census walk reads 10 non-test backend files and the src walk 1280. `process/runner.ts`
+// went with the backend, so no sanctioned child_process site is left. The floors track the tree the phase shrank.
+const DEFAULT_MIN_BACKEND_FILES = 10
+const DEFAULT_MIN_SRC_FILES = 1280
 
 const SECTIONS = ['childProcess', 'jestMock']
 const SHARD_KEYS = new Set([...SECTIONS, 'sanctioned'])

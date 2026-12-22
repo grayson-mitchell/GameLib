@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "ConvertTo-Json prints one disk as an object, not an array",
+  "stdout": "{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100}",
+  "path": "C:\\Games",
+  "result": {
+    "free": 10,
+    "total": 100
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "description": "the TS accepts any string from the renderer as the status; the Rust machine takes a closed enum (see deltas.json)",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "renderer-status",
+        "status": "banana"
+      },
+      "publishes": [
+        {
+          "status": "banana",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: banana (from renderer)"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 1
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "banana",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 2
+      }
+    }
+  ]
+}

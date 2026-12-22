@@ -15,7 +15,7 @@
  *
  * What stays: every golden of the five families (facade included), every `MANIFEST.json` and `deltas.json` (their provenance is
  * the TS that wrote them, so a golden is never re-recorded from a deleted file), the `router/` modules, `stores.ts` (the
- * `sideloadedStore` registration the read-only view reads until 98, Decision F), `sideloadrust/` and `uninstall_safety.rs`.
+ * `sideloadedStore` registration the read-only view reads until 98, Decision F), `uninstall_safety.rs`.
  *
  * Never lower a floor or widen an allow-list to turn a red run green.
  */
@@ -46,6 +46,9 @@ const FAMILIES_WITH_DELTAS = ['facade', 'hooks', 'launch', 'library'] as const
 
 const SPEC: SliceSpec = {
   deleted: [
+    'src/backend/storeManagers/sideload/router/sideloadedStoreView.ts',
+    'src/backend/storeManagers/sideload/router/sideloadRouterLibrary.ts',
+    'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
     'src/backend/storeManagers/sideload/games.ts',
     'src/backend/storeManagers/sideload/library.ts',
     'src/backend/storeManagers/sideload/__tests__/uninstallSafety.test.ts',
@@ -64,12 +67,8 @@ const SPEC: SliceSpec = {
       `${GOLDEN}/${family}/deltas.json`
     ]),
     `${GOLDEN}/uninstall/MANIFEST.json`,
-    `${CRATE}/tests/uninstall_safety.rs`,
-    'src/backend/storeManagers/sideload/stores.ts',
-    'src/backend/storeManagers/sideload/router/sideloadRouterGame.ts',
-    'src/backend/storeManagers/sideload/router/sideloadRouterLibrary.ts',
-    'src/backend/storeManagers/sideload/router/sideloadedStoreView.ts',
-    'src/backend/sideloadrust'
+    `${CRATE}/tests/uninstall_safety.rs`
+    // 98.3-10 (2026-12-21): `sideloadrust/` left this list; its one shim went with the router's stop().
   ],
   forbiddenIdentifiers: ['SideloadLibraryManager', 'SideloadGame'],
   identifierRoot: 'src/backend',

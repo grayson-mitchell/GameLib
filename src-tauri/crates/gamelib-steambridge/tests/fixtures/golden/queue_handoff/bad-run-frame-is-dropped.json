@@ -1,0 +1,68 @@
+{
+  "family": "queue_handoff",
+  "case": "bad-run-frame-is-dropped",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "router",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "mode": "router",
+          "element": {
+            "params": {
+              "appName": "730",
+              "runner": "steam",
+              "path": "/Applications/Steam's",
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US",
+              "sdlList": [
+                ""
+              ],
+              "installDlcs": []
+            }
+          },
+          "answer": null,
+          "extra": true
+        },
+        "cancel": null
+      },
+      "result": {
+        "settled": null,
+        "warnings": [
+          "downloadsBridgeRun: dropped a frame that failed its schema"
+        ]
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

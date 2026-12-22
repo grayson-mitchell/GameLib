@@ -21,7 +21,6 @@ use gamelib_launch::prepare::installed_games::FailedSetups;
 use crate::auth::AuthState;
 use crate::http::Http;
 use crate::library::LibraryState;
-use crate::mirror::MirrorState;
 use crate::presence::PresenceState;
 use crate::runner::{CallRunnerSeam, GogRunner};
 
@@ -79,7 +78,7 @@ impl GogPaths {
 pub type KnownInstalls = Option<Vec<gamelib_launch::move_install::Known>>;
 
 /// The shell (or the CLI) builds one `GogCtx` and every op takes `&GogCtx`. A clone shares the launch context, the
-/// port slots and the five state cells: the sign-in state, the library (one per boot, like the TS runtime state), its mirror,
+/// port slots and the four state cells: the sign-in state, the library (one per boot, like the TS runtime state),
 /// presence and the setups that failed this session.
 #[derive(Clone)]
 pub struct GogCtx {
@@ -100,7 +99,6 @@ pub struct GogCtx {
     login_window_installed: bool,
     auth: Arc<AuthState>,
     library: Arc<LibraryState>,
-    mirror: Arc<MirrorState>,
     presence: Arc<PresenceState>,
     failed_setups: Arc<FailedSetups>,
 }
@@ -118,7 +116,6 @@ impl GogCtx {
             login_window_installed: false,
             auth: Arc::default(),
             library: Arc::default(),
-            mirror: Arc::default(),
             presence: Arc::default(),
             failed_setups: Arc::default(),
         }
@@ -201,11 +198,6 @@ impl GogCtx {
     /// The setups that failed this session: what bounds a launch's retry of one.
     pub fn failed_setups(&self) -> &FailedSetups {
         &self.failed_setups
-    }
-
-    /// The library mirror's state.
-    pub fn mirror(&self) -> &MirrorState {
-        &self.mirror
     }
 
     /// The presence and playtime state.

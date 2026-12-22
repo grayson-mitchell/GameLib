@@ -1,0 +1,1387 @@
+{
+  "only-a-clean-run-removes": {
+    "reason": "The TS callback reads only `refused` and `failed`, so a legendary or nile run that answered `error` or `abort` had its prefix, settings and fix file deleted and the user was told the game was uninstalled, although the store had not uninstalled it; and those two routers removed the shortcuts of a refused or failed run. Here only a clean answer goes on to any removal: an error notifies the uninstall error, an abort, refusal or failure ends with the one done status (T-98.2-19).",
+    "cases": {
+      "legendary--runner-error": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "legendary_uninstall",
+          "args": [
+            {
+              "appName": "own-app"
+            }
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "x",
+            "error": "run failed"
+          }
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstallError"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "done"
+          }
+        }
+      ],
+      "legendary--runner-abort": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "legendary_uninstall",
+          "args": [
+            {
+              "appName": "own-app"
+            }
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "",
+            "abort": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "done"
+          }
+        }
+      ],
+      "legendary--runner-refused": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "legendary_uninstall",
+          "args": [
+            {
+              "appName": "own-app"
+            }
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "Refused: nope",
+            "refused": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "done"
+          }
+        }
+      ],
+      "legendary--runner-failed": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "legendary_uninstall",
+          "args": [
+            {
+              "appName": "own-app"
+            }
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "Failed: nope",
+            "failed": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "done"
+          }
+        }
+      ],
+      "nile--runner-error": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "nile:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "nile_uninstall",
+          "args": [
+            "own-app"
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "x",
+            "error": "run failed"
+          }
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstallError"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "done"
+          }
+        }
+      ],
+      "nile--runner-abort": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "nile:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "nile_uninstall",
+          "args": [
+            "own-app"
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "",
+            "abort": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "done"
+          }
+        }
+      ],
+      "nile--runner-refused": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "nile:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "nile_uninstall",
+          "args": [
+            "own-app"
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "Refused: nope",
+            "refused": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "done"
+          }
+        }
+      ],
+      "nile--runner-failed": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "nile:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "nile_uninstall",
+          "args": [
+            "own-app"
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": "Failed: nope",
+            "failed": true
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "nile",
+            "status": "done"
+          }
+        }
+      ]
+    }
+  },
+  "legendary-post-step-failure-does-not-fail-the-uninstall": {
+    "reason": "The legendary router did not catch its post-steps, so a shortcut removal that was refused after legendary had removed the game read as a failed uninstall and left the prefix, settings and fix file behind. GOG and nile already catch each step (92.3 WR-08); legendary now does too.",
+    "cases": {
+      "legendary--shortcuts-remove-throws": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "legendary_uninstall",
+          "args": [
+            {
+              "appName": "own-app"
+            }
+          ],
+          "reply": {
+            "stdout": "",
+            "stderr": ""
+          }
+        },
+        {
+          "rust": "shortcuts_remove",
+          "args": [
+            {
+              "game": {
+                "appName": "own-app",
+                "runner": "legendary",
+                "title": "Test Game",
+                "isDlc": false,
+                "artSquare": "square",
+                "artCover": "cover",
+                "canAddSteamShortcut": true
+              },
+              "notify": false
+            }
+          ],
+          "reject": "shortcuts:failed"
+        },
+        {
+          "rust": "shortcuts_steam_remove",
+          "args": [
+            {
+              "game": {
+                "appName": "own-app",
+                "runner": "legendary",
+                "title": "Test Game",
+                "isDlc": false,
+                "artSquare": "square",
+                "artCover": "cover",
+                "canAddSteamShortcut": true
+              },
+              "settings": {
+                "addDesktopShortcuts": false,
+                "addStartMenuShortcuts": false,
+                "addSteamShortcuts": false,
+                "defaultSteamPath": "'/gamelib-golden/steam'"
+              }
+            }
+          ],
+          "reply": null
+        },
+        {
+          "rust": "engine_bottle_remove_per_game",
+          "args": [
+            {
+              "runner": "legendary",
+              "appName": "own-app",
+              "stored": {
+                "winePrefix": "/gamelib-golden/prefixes/own",
+                "wineCrossoverBottle": "Shared"
+              },
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "outcome": "not-bottle-backed"
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "safety_remove_tree",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "prefix",
+                  "path": "/gamelib-golden/prefixes/own",
+                  "kind": "prefix"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "selfKey": "legendary:own-app",
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "outcome": "removed",
+            "overall": "yes",
+            "items": [
+              {
+                "id": "prefix",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "settings",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                },
+                {
+                  "id": "log",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                },
+                {
+                  "id": "last-play-log",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:own-app",
+                  "path": "/gamelib-golden/games/own"
+                },
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "settings",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              },
+              {
+                "id": "log",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              },
+              {
+                "id": "last-play-log",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "safety_remove_tree",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "settings",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app.json",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                },
+                {
+                  "id": "log",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app.log",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                },
+                {
+                  "id": "last-play-log",
+                  "path": "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/GamesConfig"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:own-app",
+                  "path": "/gamelib-golden/games/own"
+                },
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "outcome": "removed",
+            "overall": "yes",
+            "items": [
+              {
+                "id": "settings",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              },
+              {
+                "id": "log",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              },
+              {
+                "id": "last-play-log",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "dropSettingsDoc": "<root>/appData/GameLib/GamesConfig/own-app.json"
+        },
+        {
+          "forgetConfig": "own-app"
+        },
+        {
+          "rust": "safety_check_removal",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "fix-file",
+                  "path": "<root>/appData/GameLib/fixes/own-app-epic.json",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/fixes"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:own-app",
+                  "path": "/gamelib-golden/games/own"
+                },
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "overall": "yes",
+            "items": [
+              {
+                "id": "fix-file",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "rust": "safety_remove_tree",
+          "args": [
+            {
+              "targets": [
+                {
+                  "id": "fix-file",
+                  "path": "<root>/appData/GameLib/fixes/own-app-epic.json",
+                  "kind": "app-data",
+                  "trustRoot": "<root>/appData/GameLib/fixes"
+                }
+              ],
+              "knownInstalls": [
+                {
+                  "key": "legendary:own-app",
+                  "path": "/gamelib-golden/games/own"
+                },
+                {
+                  "key": "legendary:other-app",
+                  "path": "/gamelib-golden/games/other"
+                }
+              ],
+              "protectedRoots": [
+                "<protectedRoots>"
+              ]
+            }
+          ],
+          "reply": {
+            "outcome": "removed",
+            "overall": "yes",
+            "items": [
+              {
+                "id": "fix-file",
+                "verdict": "yes",
+                "reason": "ok",
+                "isLink": false,
+                "absent": false
+              }
+            ]
+          }
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstalled"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "own-app",
+            "runner": "legendary",
+            "status": "done"
+          }
+        }
+      ]
+    }
+  },
+  "a-failed-steam-route-or-observation-ends-the-spinner": {
+    "reason": "The TS callback sends no done for Steam, whose ACF poller owns it. When the route or the bridge observation rejected, nothing was watching, so the tile stayed at uninstalling. A failed uninstall now ends with the one done status after its error notification.",
+    "cases": {
+      "steam--route-throws": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reject": "steamlaunch_uninstall:failed"
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstallError"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "steam--bridge-observe-failed": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "route": "bridge",
+            "bottle": "GameLibSteamBridge-999000111"
+          }
+        },
+        {
+          "rust": "steambridge_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other"
+                  }
+                ],
+                "selfKey": "steam:999000111",
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ],
+                "protectedNames": [
+                  "Shared"
+                ]
+              },
+              "observe": {
+                "roots": "<pollRoots:bridge>",
+                "bridgeAuthoritative": false
+              }
+            }
+          ],
+          "reject": "steambridge_uninstall:observe-failed"
+        },
+        {
+          "notify": {
+            "title": "Test Game",
+            "body": "notify.uninstallError"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ]
+    }
+  },
+  "a-refused-bridge-removal-sends-one-done": {
+    "reason": "The TS refusal notice settled the tile with a done, then the callback's refused branch sent the same done again. No consumer needs both: the frontend drops the tile's status entry on the first, and the second adds a stale done entry back.",
+    "cases": {
+      "steam--bridge-refused": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "route": "bridge",
+            "bottle": "GameLibSteamBridge-999000111"
+          }
+        },
+        {
+          "rust": "steambridge_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other"
+                  }
+                ],
+                "selfKey": "steam:999000111",
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ],
+                "protectedNames": [
+                  "Shared"
+                ]
+              },
+              "observe": {
+                "roots": "<pollRoots:bridge>",
+                "bridgeAuthoritative": false
+              }
+            }
+          ],
+          "reply": {
+            "outcome": "refused",
+            "reason": "in-use"
+          }
+        },
+        {
+          "frontend": "removalRefusedNotice",
+          "payload": {
+            "kind": "remove-bottle",
+            "outcome": "refused",
+            "reason": "in-use",
+            "title": "Test Game",
+            "appName": "999000111",
+            "runner": "steam"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "steam--bridge-refused-other": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "route": "bridge",
+            "bottle": "GameLibSteamBridge-999000111"
+          }
+        },
+        {
+          "rust": "steambridge_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other"
+                  }
+                ],
+                "selfKey": "steam:999000111",
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ],
+                "protectedNames": [
+                  "Shared"
+                ]
+              },
+              "observe": {
+                "roots": "<pollRoots:bridge>",
+                "bridgeAuthoritative": false
+              }
+            }
+          ],
+          "reply": {
+            "outcome": "refused",
+            "reason": "nested-known-install",
+            "otherKey": "legendary:other-app"
+          }
+        },
+        {
+          "frontend": "removalRefusedNotice",
+          "payload": {
+            "kind": "remove-bottle",
+            "outcome": "refused",
+            "reason": "nested-known-install",
+            "title": "Test Game",
+            "appName": "999000111",
+            "runner": "steam",
+            "otherTitle": "Other Game"
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ]
+    }
+  },
+  "the-notice-seq-cannot-be-unreadable-in-process": {
+    "reason": "The TS read the counter over rustInvoke and fell back to a local half-step when steampoll was unreachable. In process the counter is an atomic that cannot fail, so there is no fallback: the notice carries the counter's next value.",
+    "cases": {
+      "steam--bridge-error-seq-unreadable": [
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "uninstalling"
+          }
+        },
+        {
+          "rust": "steamlaunch_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "facts": {
+                "roots": "<pollRoots:native>",
+                "bridgeAuthoritative": false,
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other",
+                    "title": "Other Game"
+                  }
+                ],
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ]
+              }
+            }
+          ],
+          "reply": {
+            "route": "bridge",
+            "bottle": "GameLibSteamBridge-999000111"
+          }
+        },
+        {
+          "rust": "steambridge_uninstall",
+          "args": [
+            {
+              "appId": "999000111",
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "legendary:other-app",
+                    "path": "/gamelib-golden/games/other"
+                  }
+                ],
+                "selfKey": "steam:999000111",
+                "protectedRoots": [
+                  "<protectedRoots>"
+                ],
+                "protectedNames": [
+                  "Shared"
+                ]
+              },
+              "observe": {
+                "roots": "<pollRoots:bridge>",
+                "bridgeAuthoritative": false
+              }
+            }
+          ],
+          "reply": {
+            "outcome": "error",
+            "error": "cxbottle failed"
+          }
+        },
+        {
+          "rust": "steampoll_next_notice_seq",
+          "args": [],
+          "reply": 1
+        },
+        {
+          "frontend": "steamRequestNotice",
+          "payload": {
+            "appId": "999000111",
+            "title": "Test Game",
+            "kind": "uninstall-failed",
+            "seq": 1
+          }
+        },
+        {
+          "frontend": "gameStatusUpdate",
+          "payload": {
+            "appName": "999000111",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ]
+    }
+  }
+}

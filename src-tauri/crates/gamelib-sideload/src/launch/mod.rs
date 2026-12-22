@@ -43,6 +43,7 @@ use gamelib_launch::runner::call_runner::{
 };
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_launch::runner::RunnerName;
+use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -643,7 +644,7 @@ async fn launch_inner(
 
     let mut parts = vec![executable.clone()];
     parts.extend(extra_args);
-    steps
+    let run = steps
         .run_wine_game(WineGameRun {
             app_name,
             command_parts: parts,
@@ -656,6 +657,14 @@ async fn launch_inner(
             log: writer,
         })
         .await?;
+    // A wine program that could not be started is not a launch (98.5-18; the TS answered `launched: true` here, as it did for
+    // a native run before the delta above). Fixed text, as the native branch: a spawn error can carry a path or an argument.
+    // A game that ran and ended with any exit code did start, and stays launched.
+    if run.spawn_failed {
+        log_backend(ctx, Level::Error, RUN_FAILED_LINE);
+        writer.error(RUN_FAILED_LINE);
+        return Ok(false);
+    }
     Ok(true)
 }
 
@@ -720,48 +729,59 @@ pub async fn stop(ctx: &SideloadCtx, steps: &dyn LaunchSteps, app_name: &str) {
     shutdown_wine(ctx, steps, &settings).await;
 }
 
-/// `shutdownWine`: the game's own CrossOver bottle's wineserver, else the wineserver of the wine in use, else `wineboot -k`.
-async fn shutdown_wine(ctx: &SideloadCtx, steps: &dyn LaunchSteps, settings: &Value) {
-    let version = &settings["wineVersion"];
-    let bottle = settings["wineCrossoverBottle"].as_str().unwrap_or_default();
-    let wineserver = version["wineserver"].as_str().filter(|w| !w.is_empty());
-    if version["type"] == "crossover" && !bottle.is_empty() {
-        if let Some(wineserver) = wineserver {
-            // 87-65 (F3): the CrossOver overlay keeps the stored prefix and names its own bottle only here, so the guarded kill
-            // ends that bottle's wineserver, not the shared prefix's. Fixed text, no path and no bottle name (84-17).
-            if !steps.kill_bottle_wineserver(bottle, wineserver).await {
-                log_backend(
-                    ctx,
-                    Level::Warning,
-                    "The CrossOver bottle wineserver kill did not run to an exit",
-                );
-            }
-            return;
-        }
+/// The shared shutdown ([`wine_shutdown`]) over this launch's steps.
+struct StepsShutdown<'a> {
+    ctx: &'a SideloadCtx,
+    steps: &'a dyn LaunchSteps,
+}
+
+impl WineShutdownSteps for StepsShutdown<'_> {
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        self.steps.kill_bottle_wineserver(bottle, wineserver)
     }
-    if let Some(wineserver) = wineserver {
-        let prefix = settings["winePrefix"].as_str().unwrap_or_default();
-        if let Ok(result) = steps.spawn_wineserver(wineserver, prefix).await {
-            if result.timed_out {
-                log_backend(
-                    ctx,
-                    Level::Warning,
-                    &format!(
-                        "wineserver -k did not finish within {}ms",
-                        steps::WINESERVER_KILL_TIMEOUT_MS
-                    ),
-                );
-            }
-        }
-        return;
-    }
-    let _ = steps
-        .run_wine_helper(WineHelperRun {
-            settings,
-            command_parts: vec!["wineboot".to_string(), "-k".to_string()],
-            proton_verb: "run",
+
+    fn spawn_wineserver<'a>(
+        &'a self,
+        wineserver: &'a str,
+        wine_prefix: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        Box::pin(async move {
+            self.steps
+                .spawn_wineserver(wineserver, wine_prefix)
+                .await
+                .is_ok_and(|result| result.timed_out)
         })
-        .await;
+    }
+
+    fn run_wine_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> ShutdownFuture<'a, ()> {
+        Box::pin(async move {
+            let _ = self
+                .steps
+                .run_wine_helper(WineHelperRun {
+                    settings,
+                    command_parts,
+                    proton_verb,
+                })
+                .await;
+        })
+    }
+
+    fn warn(&self, message: &str) {
+        log_backend(self.ctx, Level::Warning, message);
+    }
+}
+
+async fn shutdown_wine(ctx: &SideloadCtx, steps: &dyn LaunchSteps, settings: &Value) {
+    wine_shutdown::shutdown_wine(&StepsShutdown { ctx, steps }, settings).await;
 }
 
 #[cfg(test)]

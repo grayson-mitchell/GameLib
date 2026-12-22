@@ -30,7 +30,9 @@ import type { StrippedFile } from 'backend/testUtils/infoPortGate'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-export const SCANNED_FILES_FLOOR = 800
+// 800 -> 600 at Phase 98.5 plan 98.5-11 (2026-12-22): 98.5-09 and 98.5-10 deleted the Node sidecar backend and the
+// rustInvoke contract with their tests, about 400 files; the src/ and meta/ walk read 750 afterwards.
+export const SCANNED_FILES_FLOOR = 600
 export const RUST_FILES_FLOOR = 40
 // 400 -> 380 at the merge of main into phase/95 (2026-12-11): the Phase 91.2 Epic TypeScript deletion and the Phase
 // 95-96.2 bridge deletions together left the engineWine survivors walk reading 390 production backend files.
@@ -49,7 +51,58 @@ export const RUST_FILES_FLOOR = 40
 // 297 -> 288 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 288.
 // 288 -> 284 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 284.
-export const BACKEND_FILES_FLOOR = 284
+// 284 -> 282 at Phase 98 plan 98-01 (2026-12-18): `sidecar/clipboardFlowRegistration.ts` and `appshell/appManagement.ts` are deleted; measured 282.
+// 282 -> 280 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 280.
+// 280 -> 278 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted; measured 278.
+// 278 -> 277 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 277.
+// 277 -> 275 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 275.
+// 275 -> 272 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke); measured 272.
+// 272 -> 271 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 271.
+// 271 -> 269 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels); measured 269.
+// 269 -> 268 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 268.
+// 268 -> 267 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 267.
+// 267 -> 266 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted (its one caller, `getAlternativeWine`
+// in `config.ts`, is gone); measured 266.
+// 266 -> 265 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 265.
+// 265 -> 264 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 264.
+// 264 -> 260 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts` and
+// `sidecar/enrichmentFlowRegistration.ts` deleted (the three compatibility-mark channels are native); measured 260.
+// 260 -> 257 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 257.
+// 257 -> 253 at 98.1-14 (2026-12-19): the engine and Wine fact modules deleted (no TS caller was left); measured 253.
+// 253 -> 252 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 252.
+// 252 -> 251 at 98.2-01 (2026-12-19): `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 251.
+// 251 -> 250 at 98.2-04 (2026-12-19): `steam/bridge/directLaunchVerdictCore.ts` is deleted (the verdict view is Rust's); measured 250.
+// 98.2-11 (2026-12-19): 250 -> 247, the TS uninstall files are deleted; measured 247.
+// 98.2-13 (2026-12-19): 247 -> 245, two TS modules deleted with the TS import (measured 245).
+// 98.2-16 (2026-12-20): 245 -> 243, `refreshShim.ts` and `humbleOwnership.ts` are deleted; measured 243.
+// 98.2-17 (2026-12-20): 243 -> 242, `sidecar/steamFlowRegistration.ts` is deleted with the focus frame; measured 242.
+// 98.2-20 (2026-12-20): 242 -> 239, `moveNative.ts`, `bridge/bridgeScan.ts` and `library/installReconcile.ts` are deleted; measured 239.
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 239 -> 234, measured 234.
+// 98.2-23 (2026-12-20): 234 -> 230, `info/wiki.ts`, `gogrust/cacheShims.ts`, `legendaryrust/cacheShims.ts` and `nile/stores.ts`
+// are deleted with the TS Clear Cache; measured 230.
+// 230 -> 229 at 98.2-24 (2026-12-20): `sidecar/shellFilesFlowRegistration.ts` is deleted; measured 229.
+// 98.3-03 (2026-12-21): 229 -> 225, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 225.
+// 98.3-07 (2026-12-21): 225 -> 224, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 224.
+// 98.3-08 (2026-12-21): 224 -> 223, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 223.
+// 98.3-10 (2026-12-21): 223 -> 215, the TS Stop surface is deleted (`kill` is native): `gamedetails/dispatch.ts`,
+// `gameDetailsFlowRegistration.ts`, `bridge/bridgeStopProbe.ts`, `launchEngineStep.ts`, `bestEffortKill.ts`,
+// `sideloadrust/libraryShims.ts`, `enginewine/launch.ts` and `library/installPolling.ts`; measured 215.
+// 98.3-12 (2026-12-21): 215 -> 208, the TS 32-bit recovery is deleted with its tests; measured 208.
+// 98.3-13 (2026-12-21): 208 -> 196, the TS bridge install route is deleted with its tests; measured 196.
+// 98.3-14 (2026-12-21): 196 -> 191, the session shim's lease side is deleted; measured 191.
+// 98.3-16 (2026-12-21): 191 -> 184, the five dead bridge and ACF files are deleted; measured 184.
+// 98.4-06 (2026-12-21): 184 -> 181, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 181.
+// 98.4-08 (2026-12-21): 181 -> 180, `protocol.ts` is deleted; 180 -> 161, the TS store routers and their tail are deleted; measured 161.
+// 98.4-08 (2026-12-21): 161 -> 158, `gogrust/saveShims.ts` and `legendaryrust/libraryShims.ts` are deleted with the routers (the nile and gog
+// library shims stay); measured 158.
+// 98.4-08 (2026-12-21): 158 -> 156, `steam/session/launchShims.ts` and `launchReplies.ts` are deleted; measured 156.
+// 98.4-08 (2026-12-21): 156 -> 154, `steam/titleSettings.ts` and `steam/metadataCapture.ts` are deleted; measured 154.
+// 98.4-09 (2026-12-21): 154 -> 150, `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `launchrust/funnel.ts` are deleted; measured 150.
+// 150 -> 145 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam, its install and the user agent helper are deleted; measured 145; 145 -> 144 the same day, `testUtils/ipcViews.ts` (only the deleted capture test imported it) goes too; measured 144.
+// 144 -> 140 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the wine manager shim and the Epic sign-in shim are deleted; measured 140.
+// 140 -> 20 at Phase 98.5 plan 98.5-11 (2026-12-22): 98.5-09 cut src/backend to the census KEEP list (29 code files,
+// see meta/__tests__/sidecarBackendAbsent.test.ts, which pins the exact set); this walk reads 27 of them.
+export const BACKEND_FILES_FLOOR = 20
 
 export interface SliceSpec {
   /** Repo-relative TS files the port deleted. */

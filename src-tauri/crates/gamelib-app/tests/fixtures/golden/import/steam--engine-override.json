@@ -1,0 +1,56 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "steam",
+    "platform": "Windows",
+    "engineOverride": "crossover",
+    "title": "Test Game",
+    "engineSettings": {
+      "engineOverride": "crossover"
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "steam",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "settings_write_config",
+      "args": [
+        {
+          "appName": "own-app",
+          "config": {
+            "engineOverride": "crossover"
+          }
+        }
+      ],
+      "reply": true
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.install.imported"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "steam",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

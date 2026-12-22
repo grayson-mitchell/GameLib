@@ -1,0 +1,37 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "legendary",
+  "description": "an Epic title installed for Windows on linux",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [
+        {
+          "runner": "legendary",
+          "app_name": "LegendaryApp",
+          "title": "The legendary game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {
+            "platform": "Windows"
+          },
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      ]
+    },
+    "host": "linux"
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

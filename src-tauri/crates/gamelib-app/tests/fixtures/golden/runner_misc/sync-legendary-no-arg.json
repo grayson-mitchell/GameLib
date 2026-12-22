@@ -1,0 +1,33 @@
+{
+  "channel": "syncSaves",
+  "args": [
+    {
+      "path": "/saves/dir",
+      "appName": "the.game",
+      "runner": "legendary"
+    }
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "launch_epic_service_offline": false,
+    "legendary_sync_saves": "legendary synced",
+    "gog_sync_saves": "gogdl synced"
+  },
+  "calls": [
+    [
+      "launch_epic_service_offline",
+      null
+    ],
+    [
+      "legendary_sync_saves",
+      {
+        "appName": "the.game",
+        "arg": "",
+        "path": "/saves/dir"
+      }
+    ]
+  ],
+  "reply": "legendary synced",
+  "wire": "accepted"
+}

@@ -19,7 +19,7 @@
 // runner-literal ratchet, so no disable comment is needed here.
 //
 // Only `import type` from `common/types`: common/ never imports backend/ or
-// frontend/ (see types/game_manager.ts).
+// frontend/.
 import type { Runner } from 'common/types'
 
 export interface StoreCapabilities {

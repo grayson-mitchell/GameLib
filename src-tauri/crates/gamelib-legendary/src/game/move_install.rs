@@ -26,6 +26,7 @@ use gamelib_launch::move_install::{
     move_on_unix, move_on_windows, Known, MoveInput, MoveOutcome, MoveSink, RemovalGuard,
 };
 use gamelib_log::{Level, Prefix};
+use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::{game_view, Status};
@@ -74,6 +75,25 @@ fn known_installs(ctx: &LegendaryCtx) -> Vec<Known> {
         .collect()
 }
 
+/// The installed records that are this title's DLC: legendary installs a DLC into its base game's folder and records it
+/// on its own.
+fn dlc_of(ctx: &LegendaryCtx, app_name: &str, install_path: Option<&str>) -> Vec<String> {
+    let Some(install_path) = install_path.filter(|path| !path.is_empty()) else {
+        return Vec::new();
+    };
+    ctx.library()
+        .installed_games
+        .iter()
+        .filter(|(app, entry)| {
+            app.as_str() != app_name
+                && matches!(opt_member(Some(entry), "is_dlc"), Some(Json::Bool(true)))
+                && opt_member(Some(entry), "install_path").and_then(Json::as_str)
+                    == Some(install_path)
+        })
+        .map(|(app, _)| format!("legendary:{app}"))
+        .collect()
+}
+
 /// The caller's list of every store's installs joined with this crate's own: `None` (the caller could not read a
 /// store) stays `None`, which the guard answers by refusing the delete.
 fn joined_known(ctx: &LegendaryCtx, from_caller: Option<Vec<Known>>) -> Option<Vec<Known>> {
@@ -104,28 +124,37 @@ async fn run_mover(
 }
 
 /// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into.
-/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them). `Err` is
-/// where the TS rejected (a fixed text); the files may then have moved.
+/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them), and
+/// `protected_roots` the folders the caller protects beyond the home and app folders. `Err` is where the TS rejected (a
+/// fixed text); the files may then have moved.
 pub async fn move_install(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
     new_install_path: &str,
     known_installs: Option<Vec<Known>>,
+    protected_roots: Vec<String>,
 ) -> Result<Status, String> {
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
     ctx.log(Level::Info, &format!("Moving {} to <path>", game.title));
 
-    // What the delete may not take: the user's home, the app's own folder, the other legendary installs. The mover
-    // adds the destination and the folder the user chose.
+    // What the delete may not take: the user's home, the app's own folder, the caller's protected roots, the other
+    // legendary installs. The mover adds the destination and the folder the user chose.
     let engine_paths = &ctx.launch.engine.paths;
+    let mut roots = vec![
+        engine_paths.user_home.to_string_lossy().into_owned(),
+        engine_paths.app_folder.to_string_lossy().into_owned(),
+    ];
+    for root in protected_roots {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
     let guard = RemovalGuard {
         self_key: format!("legendary:{app_name}"),
+        same_game: dlc_of(ctx, app_name, game.install_path.as_deref()),
         known_installs: joined_known(ctx, known_installs),
-        protected_roots: vec![
-            engine_paths.user_home.to_string_lossy().into_owned(),
-            engine_paths.app_folder.to_string_lossy().into_owned(),
-        ],
+        protected_roots: roots,
         trust_root: None,
     };
     let input = MoveInput {
@@ -135,6 +164,8 @@ pub async fn move_install(
         install_path: game.install_path.as_deref(),
         new_install_path,
         guard: &guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: false,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
     let outcome = run_mover(ctx, &sink, &input).await?;
@@ -192,6 +223,8 @@ async fn undo_move(
         install_path: Some(new),
         new_install_path: &back_parent,
         guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: true,
     };
     let back = run_mover(ctx, sink, &input).await;
     // Legendary's own record never moved (its `--skip-move` failed), so ours goes back to the old folder too.

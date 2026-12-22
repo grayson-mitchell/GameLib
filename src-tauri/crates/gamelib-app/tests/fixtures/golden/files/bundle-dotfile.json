@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "a leading dot is not an extension",
+  "name": "/x/.app",
+  "bundle": false
+}

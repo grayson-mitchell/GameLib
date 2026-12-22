@@ -103,13 +103,24 @@ pub fn session_stop_op(args: &[Value]) -> Result<Value, String> {
 /// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
 pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
     let app_id = decode_app_id(SESSION_PHASE_OP, args)?;
+    phase_read(&app_id)
+}
+
+/// What `steambridge_session_phase` answers for a validated app id, for the bridge orchestrator (98.3): the op's own
+/// two reads, so the two never disagree.
+pub fn phase_read(app_id: &str) -> Result<Value, String> {
+    phase_over(app_id, crate::head::launching)
+}
+
+/// [`phase_read`] over a launch head the caller names.
+fn phase_over(app_id: &str, launching: impl FnOnce(&str) -> bool) -> Result<Value, String> {
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
     if ctx.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
     // The head first: a run that settles between the two reads has put its session in the registry by then.
-    let launching = crate::head::launching(&app_id);
-    Ok(json!({ "phase": ctx.registry.monitor_phase(&app_id), "launching": launching }))
+    let launching = launching(app_id);
+    Ok(json!({ "phase": ctx.registry.monitor_phase(app_id), "launching": launching }))
 }
 
 #[cfg(test)]
@@ -198,6 +209,30 @@ mod tests {
             session_phase_op(&phase_args("2060600")),
             Ok(json!({ "phase": null, "launching": false }))
         );
+        reset_for_test();
+    }
+
+    #[test]
+    fn the_orchestrators_read_is_the_ops_own_and_a_running_head_is_launching() {
+        let _turn = slot_turn();
+        reset_for_test();
+        assert_eq!(phase_read("206060"), Err(NOT_READY.to_string()));
+        let shutdown = Shutdown::new();
+        installed(shutdown.clone());
+        assert_eq!(
+            phase_read("206060"),
+            Ok(json!({ "phase": null, "launching": false }))
+        );
+        assert_eq!(
+            phase_read("206060"),
+            session_phase_op(&phase_args("206060"))
+        );
+        assert_eq!(
+            phase_over("206060", |app| app == "206060"),
+            Ok(json!({ "phase": null, "launching": true }))
+        );
+        shutdown.token().cancel();
+        assert_eq!(phase_read("206060"), Err(SHUTTING_DOWN.to_string()));
         reset_for_test();
     }
 

@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "one malformed disk fails the whole parse even when another matches: zero",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100},{\"Caption\":5,\"FreeSpace\":1,\"Size\":2}]",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

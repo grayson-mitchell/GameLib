@@ -1,0 +1,22 @@
+{
+  "case": "unknown-host",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://nothing/Quail"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://nothing/Quail"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

@@ -1,0 +1,12 @@
+{
+  "case": "match-nile-match",
+  "input": {
+    "runner": "nile",
+    "url": "https://www.amazon.com/ap/maplanding?openid.oa2.authorization_code=fixture"
+  },
+  "effects": [],
+  "returned": {
+    "code": "fixture",
+    "redirectUrl": "https://www.amazon.com/ap/maplanding?openid.oa2.authorization_code=fixture"
+  }
+}

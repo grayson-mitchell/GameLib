@@ -1,0 +1,35 @@
+{
+  "channel": "syncSaves",
+  "args": [
+    {
+      "path": "/saves/dir",
+      "appName": "the.game",
+      "runner": "legendary",
+      "arg": "--skip-upload"
+    }
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "launch_epic_service_offline": false,
+    "legendary_sync_saves": {
+      "reject": "legendary_sync_saves:not-ready"
+    }
+  },
+  "calls": [
+    [
+      "launch_epic_service_offline",
+      null
+    ],
+    [
+      "legendary_sync_saves",
+      {
+        "appName": "the.game",
+        "arg": "--skip-upload",
+        "path": "/saves/dir"
+      }
+    ]
+  ],
+  "error": "legendary_sync_saves:not-ready",
+  "wire": "accepted"
+}

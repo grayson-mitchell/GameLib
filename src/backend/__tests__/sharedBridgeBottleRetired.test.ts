@@ -13,14 +13,13 @@
  * (block comments, then whole-line `//`, `///` and `//!`), as `steamBridgeInstallPortComplete.test.ts` does.
  *
  * Rules (the only allowed forms are the ones named here; a hit is fixed in the source, never by widening a form):
- * - R1 `DEFAULT_BRIDGE_BOTTLE_NAME` is used only as a per-game prefix or to spell the Bottles directory. After the
- *   allowed forms are removed, any remaining `\bDEFAULT_BRIDGE_BOTTLE_NAME\b` is a hit. Allowed: its two definitions
- *   (`bottle.ts`, `bridge_facts.rs`, in those files only); an import or `use` specifier; the prefix forms
- *   `${DEFAULT_BRIDGE_BOTTLE_NAME}-` and `{DEFAULT_BRIDGE_BOTTLE_NAME}-` (the per-game name, the per-game RegExp, the
- *   Rust `format!`); and `dirname(getBottleDir(<arg>, DEFAULT_BRIDGE_BOTTLE_NAME))`, only in `bridgeBottle.ts`
- *   (`crossoverBottlesRoot`, which takes the parent of a name and looks no bottle up).
+ * - R1 `DEFAULT_BRIDGE_BOTTLE_NAME` is used only as a per-game prefix. After the allowed forms are removed, any
+ *   remaining `\bDEFAULT_BRIDGE_BOTTLE_NAME\b` is a hit. Allowed: its definition (`bridge_facts.rs`, in that file only);
+ *   an import or `use` specifier; the prefix forms `${DEFAULT_BRIDGE_BOTTLE_NAME}-` and `{DEFAULT_BRIDGE_BOTTLE_NAME}-`
+ *   (the per-game name, the per-game RegExp, the Rust `format!`). 98.5-11 (2026-12-22): the TS definition (`bottle.ts`)
+ *   and the Bottles-directory idiom (`bridgeBottle.ts`) are no longer allowed: both files are deleted.
  * - R2 a string literal that is exactly `GameLibSteamBridge`, or a path segment of one (the name between quotes or
- *   path separators), is a hit, except the two definition lines. `GameLibSteamBridge-` (the per-game prefix) and
+ *   path separators), is a hit, except the definition line. `GameLibSteamBridge-` (the per-game prefix) and
  *   `GameLibSteamBridgeShim` (the shim marker) are different names and do not fire.
  * - R3 any mention of `resolveBridgeBottleName` (the deleted resolver that fell back to the shared bottle) is a hit.
  *
@@ -38,8 +37,6 @@ const ROOT = join(__dirname, '..', '..', '..')
 const SELF = join(__dirname, 'sharedBridgeBottleRetired.test.ts')
 const TESTUTILS = join(ROOT, 'src/backend/testUtils')
 
-const BOTTLE_TS = 'src/backend/storeManagers/steam/bottle.ts'
-const BRIDGE_BOTTLE_TS = 'src/backend/storeManagers/steam/bridgeBottle.ts'
 const BRIDGE_FACTS_RS =
   'src-tauri/crates/gamelib-steaminstall/src/bridge_facts.rs'
 
@@ -48,7 +45,9 @@ const BRIDGE_FACTS_RS =
  * CJS and JS files under src and meta, and 637 .rs files under src-tauri/src and src-tauri/crates/*\/src. Rounded down
  * to a hundred. Never lower.
  */
-const SCANNED_FILES_FLOOR = 1800
+// 98.5-11 (2026-12-22): 1800 -> 1600. The sidecar backend and its TS helpers are deleted, so the tree shrank on purpose
+// (measured 1,743).
+const SCANNED_FILES_FLOOR = 1600
 
 /**
  * Floor on Rust lines scanned (comments stripped, `#[cfg(test)]` items cut): 187,549 across 637 files when measured
@@ -169,11 +168,7 @@ const cutRustTests = (src: string): string => {
 
 const NAME = 'DEFAULT_BRIDGE_BOTTLE_NAME'
 
-/** The two definition lines, each allowed only in its own file. */
-const TS_DEFINITION = new RegExp(
-  `\\bexport\\s+const\\s+${NAME}\\s*=\\s*(['"])GameLibSteamBridge\\1`,
-  'g'
-)
+/** The definition line, allowed only in its own file (98.5-11: the TS twin and its file are deleted). */
 const RS_DEFINITION = new RegExp(
   `\\bpub\\s+const\\s+${NAME}\\s*:\\s*&str\\s*=\\s*"GameLibSteamBridge"\\s*;`,
   'g'
@@ -185,10 +180,6 @@ const TS_IMPORT =
 const RS_USE = /\buse\s+[\w:{},\s*]+;/g
 /** The per-game prefix: `${NAME}-` in a template and `{NAME}-` in a Rust format string. */
 const PREFIX_FORM = new RegExp(`\\$?\\{${NAME}\\}-`, 'g')
-const DIRNAME_IDIOM = new RegExp(
-  `dirname\\(getBottleDir\\(\\s*[\\w.]+\\s*,\\s*${NAME}\\s*\\)\\)`,
-  'g'
-)
 
 const R1 = new RegExp(`\\b${NAME}\\b`)
 /** The bare name as a whole literal, or as a path segment between separators. */
@@ -204,13 +195,11 @@ const scanText = (src: string, rel: string): string => {
 /** The rules that fire on one file's source, `rel` being its repo-relative path. */
 function findHits(src: string, rel: string): string[] {
   let code = scanText(src, rel)
-  if (rel === BOTTLE_TS) code = code.replace(TS_DEFINITION, '')
   if (rel === BRIDGE_FACTS_RS) code = code.replace(RS_DEFINITION, '')
   code = rel.endsWith('.rs')
     ? code.replace(RS_USE, '')
     : code.replace(TS_IMPORT, '')
   code = code.replace(PREFIX_FORM, '')
-  if (rel === BRIDGE_BOTTLE_TS) code = code.replace(DIRNAME_IDIOM, '')
   const hits: string[] = []
   if (R1.test(code)) hits.push('R1 DEFAULT_BRIDGE_BOTTLE_NAME used as a lookup')
   if (R2.test(code)) hits.push('R2 bare GameLibSteamBridge literal')
@@ -264,9 +253,6 @@ describe('the shared bridge bottle stays retired (G-95-3)', () => {
     expect(texts.get(BRIDGE_FACTS_RS)).toContain(
       'fn find_bridge_install_bottle'
     )
-    expect(texts.get(BRIDGE_BOTTLE_TS)).toContain(
-      'export function findBridgeInstallBottle'
-    )
   })
 
   it('anti-vacuity: production code after an early test-only item is scanned (WR-08)', () => {
@@ -316,14 +302,7 @@ describe('the shared bridge bottle stays retired (G-95-3)', () => {
     expect(
       findHits(`holds_manifest(home, ${NAME}, app_id)`, 'src-tauri/src/a.rs')
     ).toEqual([expect.stringContaining('R1')])
-    // The dirname idiom is allowed in bridgeBottle.ts only.
-    const idiom = `return dirname(getBottleDir(paths, ${NAME}))`
-    expect(findHits(idiom, BRIDGE_BOTTLE_TS)).toEqual([])
-    expect(findHits(idiom, ts)).toEqual([expect.stringContaining('R1')])
-    // The definition is allowed in its own file only.
-    expect(
-      findHits(`export const ${NAME} = 'GameLibSteamBridge'`, BOTTLE_TS)
-    ).toEqual([])
+    // The definition is allowed in its own Rust file only.
     expect(findHits(`export const ${NAME} = 'GameLibSteamBridge'`, ts)).toEqual(
       [expect.stringContaining('R1'), expect.stringContaining('R2')]
     )

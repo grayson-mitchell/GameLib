@@ -22,7 +22,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use gamelib_engine::ctx::Platform;
 use gamelib_log::{Level, Prefix};
@@ -300,6 +300,15 @@ impl RunsForMeIo for CtxRunsForMe<'_> {
     }
 }
 
+/// One change of the record at a time. A user toggle and a finished session each read the whole map, change one key
+/// and write the whole map, so each holds this from its read to its push.
+static RECORD: Mutex<()> = Mutex::new(());
+
+fn lock_record() -> MutexGuard<'static, ()> {
+    // The lock guards no state of its own: each change rereads the store.
+    RECORD.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// `writeRecord`: the already-read map with `key` set, written back as a whole record (never `get('games.' + key)`:
 /// dots in app names). It reads nothing and pushes nothing, so a record reads the store once (quick 261128-r54).
 /// It answers the map and the value that was written, for the push.
@@ -323,6 +332,7 @@ pub fn set_runs_for_me_by_user(
     runner: RunnerName,
     on: bool,
 ) -> Result<BTreeMap<String, RunsForMeState>, &'static str> {
+    let _one = lock_record();
     let map = runs_for_me_map(&io.read_games()?);
     let (next, value) = write_record(
         io,
@@ -350,6 +360,7 @@ pub fn record_play_session_with(
     if platform != "darwin" {
         return;
     }
+    let _one = lock_record();
     let attempt = || -> Result<Option<Value>, &'static str> {
         let key = runs_for_me_key(app_name, runner);
         let map = runs_for_me_map(&io.read_games()?);
@@ -459,5 +470,68 @@ mod tests {
         assert!(runs_for_me_map(&json!(["auto"])).is_empty());
         assert!(runs_for_me_map(&json!("auto")).is_empty());
         assert!(runs_for_me_map(&Value::Null).is_empty());
+    }
+
+    /// A record whose first read stalls after it has taken its snapshot, and says when it has.
+    struct StallingRecord {
+        games: Mutex<Value>,
+        first_read: Mutex<Option<std::sync::mpsc::Sender<()>>>,
+    }
+
+    impl RunsForMeIo for StallingRecord {
+        fn read_games(&self) -> Result<Value, &'static str> {
+            let snapshot = self.games.lock().unwrap().clone();
+            if let Some(reading) = self.first_read.lock().unwrap().take() {
+                reading.send(()).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            Ok(snapshot)
+        }
+
+        fn write_games(&self, games: &Value) -> Result<(), &'static str> {
+            *self.games.lock().unwrap() = games.clone();
+            Ok(())
+        }
+
+        fn push(&self, _games: &Value) -> Result<(), &'static str> {
+            Ok(())
+        }
+    }
+
+    struct NoLog;
+
+    impl LaunchLogSink for NoLog {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<gamelib_log::TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, _text: &str) {}
+    }
+
+    #[test]
+    fn a_toggle_made_while_a_session_is_being_recorded_is_kept() {
+        let (reading, read) = std::sync::mpsc::channel();
+        let io = StallingRecord {
+            games: Mutex::new(json!({})),
+            first_read: Mutex::new(Some(reading)),
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                record_play_session_with(
+                    &io,
+                    &NoLog,
+                    "played",
+                    RunnerName::Gog,
+                    RUNS_FOR_ME_AUTO_THRESHOLD_MS,
+                    "darwin",
+                );
+            });
+            read.recv().unwrap();
+            set_runs_for_me_by_user(&io, "toggled", RunnerName::Gog, false).unwrap();
+        });
+        assert_eq!(
+            *io.games.lock().unwrap(),
+            json!({ "played_gog": "auto", "toggled_gog": "user-off" })
+        );
     }
 }

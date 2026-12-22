@@ -3,11 +3,11 @@
  * trigger, client setup and configure gate live only in Rust (`crates/gamelib-steamsvc`, driven through `steamsvc_*`
  * rustInvoke channels). Fails if a deleted TS file comes back, if a forbidden symbol reappears in non-test source, if a
  * rustInvoke channel that carried session policy or a token (P-11) is registered again, or if a kept path (the crate, its
- * golden manifests, the scheduled shim layer) goes missing.
+ * golden manifests) goes missing.
  *
  * The shape is `steamCmPortComplete.test.ts`'s (Phase 79): DELETED, `spec()`, FORBIDDEN, KEPT, SELF, a scan floor and a
- * planted empty walk that fails (82 D-05). The scheduled shim layer under `steam/session/` is not forbidden: it is the
- * thin TS the later phases call until their own slice ports, and `steamServicesShimSchedule.test.ts` owns its rows.
+ * planted empty walk that fails (82 D-05). 98.5-11 (2026-12-22): the scheduled TS shim layer under `steam/session/` and its
+ * schedule are deleted with the sidecar backend.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
@@ -44,7 +44,13 @@ const DELETED = [
   `${STEAM}/library/refresh.ts`,
   `${STEAM}/library/rustRefresh.ts`,
   `${STEAM}/library/macSteamPathFlag.ts`,
-  'src/backend/sidecar/steamCmConfigGate.ts'
+  // 98.3-14 (2026-12-21): the lease side of the session shim and the two Steam sign-in frame listeners.
+  `${STEAM}/session/signInFrames.ts`,
+  `${STEAM}/session/leaseClient.ts`,
+  `${STEAM}/session/steamCmTypes.ts`,
+  `${STEAM}/session/sessionTypes.ts`,
+  `${STEAM}/session/__tests__/signInFrames.test.ts`,
+  `${STEAM}/session/__tests__/leaseClient.test.ts`
 ]
 
 // Module specifiers are matched as import/require/mock specifiers, so a word that is also a manager id or a boot step name
@@ -145,18 +151,8 @@ const KEPT = [
   'src-tauri/crates/gamelib-steamcm/tests/fixtures/expected.json',
   'src-tauri/crates/gamelib-steamcm/tests/fixtures/rust-results.json',
   'src-tauri/crates/gamelib-steamcm-cli/Cargo.toml',
-  'meta/gamelibSteamcmCli.ts',
+  'meta/gamelibSteamcmCli.ts'
   // The scheduled shim layer (D-07) and the types the survivors still use: each is a row in steamServicesShimSchedule.
-  `${STEAM}/session/sessionShim.ts`,
-  `${STEAM}/session/steamsvcShims.ts`,
-  `${STEAM}/session/authTriggerShim.ts`,
-  `${STEAM}/session/refreshShim.ts`,
-  `${STEAM}/session/signInFrames.ts`,
-  `${STEAM}/session/leaseClient.ts`,
-  `${STEAM}/session/steamCmTypes.ts`,
-  `${STEAM}/session/sessionTypes.ts`,
-  `${STEAM}/session/__tests__/leaseClient.test.ts`,
-  'src/backend/sidecar/tokenStoreTypes.ts'
 ]
 
 // This file names every forbidden symbol by design.
@@ -177,7 +173,46 @@ const SELF = join(__dirname, 'steamServicesPortComplete.test.ts')
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 1110.
 // 1110 -> 1106 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 1106.
 // 1106 -> 1103 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 1103.
-const SCANNED_FILES_FLOOR = 1103
+// 1103 -> 1101 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts`, `appManagement.ts` and their two tests leave the walk (net of
+// 98-04's onlineMonitorOracle harness and its test, which joined it first); measured 1101.
+// 1101 -> 1099 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 1099.
+// 1099 -> 1096 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts`, `utils/openDialog.ts` and `ipcSchemas/dialogClipboard.test.ts` deleted; measured 1096.
+// 1096 -> 1095 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 1095.
+// 1095 -> 1093 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1093.
+// 1093 -> 1091 at Phase 98 plan 98-08 (2026-12-18): the plan's deletions this walk reads (`utils/filesystem/{index,unix,windows}.ts` and their two tests, `checkDiskSpace` being a native `app-shell` invoke; the oracle files it added net out against the ones it removed); measured 1091.
+// 1091 -> 1089 at Phase 98 plan 98-09 (2026-12-18): the onlineMonitorOracle harness and its test, plus src/common/types/ipc/mainProcess.ts, deleted; measured 1089.
+// 1089 -> 1088 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 1088.
+// 1088 -> 1087 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts`, `info/gameOverrides.ts` and `info/__tests__/gameOverrides.test.ts` deleted (this walk reads the whole tree) and the oracle's harness and test added; measured 1087.
+// 1087 -> 1086 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native); measured 1086.
+// 1086 -> 1085 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts`, `common/types/ipc/settings.ts`, their suites and
+// `engineOverrideWriteGuard.test.ts` deleted (every settings channel is native); measured 1085.
+// 1085 -> 1080 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 1080.
+// 1080 -> 1077 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 1077.
+// 1077 -> 1076 at 98.1-14 (2026-12-19): `testUtils/wineFactsOracle/harness.ts` is deleted with the recorder's last cases (`callTool` is native); measured 1076.
+// 1076 -> 1072 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1072.
+// 1072 -> 1069 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts`, `common/types/ipc/shortcuts.ts` and the
+// recorder's harness deleted (the six shortcut channels are native); measured 1069.
+// 98.2-01 (2026-12-19): 1069 -> 1068, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1068.
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+// 98.2-13 (2026-12-19): 1065 -> 1063 with the TS import deletions (measured 1063).
+// 98.2-16 (2026-12-20): 1063 -> 1061, `refreshShim.ts` and its test are deleted (measured 1061).
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1061 -> 1057, measured 1057.
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted with the `install.ts` contract part, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 1057 -> 1051, measured 1051.
+// 1051 -> 1047 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 1047.
+// 1047 -> 1045 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1045.
+// 98.3-03 (2026-12-21): 1045 -> 1044, modules deleted with the three small Steam bridge channels; measured 1044.
+// 98.3-07 (2026-12-21): 1044 -> 1043, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1043.
+// 98.3-08 (2026-12-21): 1043 -> 1042, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 1042.
+// 98.3-10 (2026-12-21): 1042 -> 1034, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1034.
+// 98.3-12 (2026-12-21): 1034 -> 1026, the TS 32-bit recovery is deleted with its tests; measured 1026.
+// 98.3-13 (2026-12-21): 1026 -> 1013, the TS bridge install route is deleted with its tests; measured 1013.
+// 98.3-14 (2026-12-21): 1013 -> 1008, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1008.
+// 98.3-16 (2026-12-21): 1008 -> 999, five non-test files are deleted (the carry-forward dead bridge and ACF TypeScript); measured 999.
+// 971 -> 965 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 965.
+// 965 -> 957 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 957.
+// 951 -> 700 at 98.5-11 (2026-12-22): the sidecar backend and the rustInvoke contract are deleted; the walk read 774.
+const SCANNED_FILES_FLOOR = 700 // 957 -> 951 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 951); // 999 -> 971 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 971)
 
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -268,7 +303,14 @@ describe('steam services port complete (Phase 90 SC3)', () => {
     )
     expect(contract).not.toMatch(/refresh_token|refreshToken/)
     // Anti-vacuity: the file is the contract, not an empty read.
-    expect(contract).toMatch(/pub\(crate\) struct SteamsvcRefreshArgs\b/)
+    expect(contract).toMatch(/pub\(crate\) const RENDERER_CHANNELS\b/)
+    // 98.2-16: the refresh args left the wire for the hand-kept decoders, which the same rule covers.
+    const decoders = readFileSync(
+      join(ROOT, 'src-tauri/src/inprocess_args.rs'),
+      'utf8'
+    )
+    expect(decoders).not.toMatch(/refresh_token|refreshToken/)
+    expect(decoders).toMatch(/pub\(crate\) struct SteamsvcRefreshArgs\b/)
   })
 
   it('anti-vacuity: the walk scanned a real tree', () => {

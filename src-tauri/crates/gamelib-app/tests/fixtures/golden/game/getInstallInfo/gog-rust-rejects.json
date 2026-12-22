@@ -1,0 +1,39 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "gog",
+  "description": "a rejection is logged under the Gog prefix and the reply is null",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_install_info": {
+        "error": "gogdl failed"
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "gog_install_info",
+      "args": [
+        "1207658930",
+        "Windows",
+        null
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "error",
+      "prefix": "Gog",
+      "text": "gogdl failed"
+    }
+  ]
+}

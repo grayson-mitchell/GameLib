@@ -26,7 +26,7 @@
 //! answer carries `nativeOrphan`; the TS removes the copy when it is set. A finding never changes the route.
 //!
 //! Shutdown (D-19). The op holds a Registrant for its whole run. The depot install runs in the install
-//! crate's run registry, so the existing `steaminstall_cancel` and the sidecar-EOF `cancel_all` reach it;
+//! crate's run registry, so the existing `steaminstall_cancel` reaches it;
 //! the adoption tail holds its own registrant while it works. Nothing here spawns or sleeps.
 //!
 //! Secret hygiene (T-28-04): log lines carry an appId or a reason word, never an argument or a path.

@@ -223,11 +223,11 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
-- [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — not planned
-- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — not planned
-- [ ] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — not planned
-- [ ] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — not planned
-- [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — not planned
+- [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
+- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
+- [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
+- [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
+- [ ] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — planned (16 plans)
 - [ ] **Phase 99: Sidecar deletion** — not planned
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
@@ -2976,43 +2976,43 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 13 plans
+**Plans:** 13/13 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 98-02-PLAN.md — schedule rows dated 98 re-dated by last caller (info, engineWine, humbleShortcuts, launchPortComplete, storeMirror); D-12 check 4 re-homed to Phase 99
-- [ ] 98-03-PLAN.md — schedule rows dated 98 re-dated by last caller (sideload, GOG, Legendary, Nile, Steam schedules)
-- [ ] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
+- [x] 98-02-PLAN.md — schedule rows dated 98 re-dated by last caller (info, engineWine, humbleShortcuts, launchPortComplete, storeMirror); D-12 check 4 re-homed to Phase 99
+- [x] 98-03-PLAN.md — schedule rows dated 98 re-dated by last caller (sideload, GOG, Legendary, Nile, Steam schedules)
+- [x] 98-04-PLAN.md — new gamelib-app crate: the connectivity state machine, golden-pinned against the TS monitor, in CI
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 98-01-PLAN.md — tracer: the NativeHost::app_call seam; clipboard, getMaxCpus and App Management channels native
+- [x] 98-01-PLAN.md — tracer: the NativeHost::app_call seam; clipboard, getMaxCpus and App Management channels native
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 98-05-PLAN.md — open-page, notify, lock/unlock and relaunchApp native; the five dead channels deleted on both sides (D-10)
+- [x] 98-05-PLAN.md — open-page, notify, lock/unlock and relaunchApp native; the five dead channels deleted on both sides (D-10)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
+- [x] 98-06-PLAN.md — dialogs service: openDialog and dialogDisplayed native, one Rust in-app dialog emitter
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 98-07-PLAN.md — the ten store-embed channels native; TS registration and seam deleted
+- [x] 98-07-PLAN.md — the ten store-embed channels native; TS registration and seam deleted
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 98-08-PLAN.md — files family native (openFolder, config/item reveal, checkDiskSpace, pathExists)
+- [x] 98-08-PLAN.md — files family native (openFolder, config/item reveal, checkDiskSpace, pathExists)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
+- [x] 98-09-PLAN.md — connectivity cutover: Rust owner and three channels; sidecar monitor reduced to a mirror
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 98-10-PLAN.md — getGameInfo and setGameMetadataOverride native; every game channel recorded from the TS
+- [x] 98-10-PLAN.md — getGameInfo and setGameMetadataOverride native; every game channel recorded from the TS
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 98-11-PLAN.md — getExtraInfo, getInstallInfo and getLaunchOptions native
+- [x] 98-11-PLAN.md — getExtraInfo, getInstallInfo and getLaunchOptions native
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
+- [x] 98-12-PLAN.md — isNative, isGameAvailable, changeInstallPath and changeGameVersionPinnedStatus native; orphaned TS deleted
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 98-13-PLAN.md — close: sidecar-served ledger, rustInvoke orphan retirement and census, no row dated 98, decision record
+- [x] 98-13-PLAN.md — close: sidecar-served ledger, rustInvoke orphan retirement and census, no row dated 98, decision record
 
 ### Phase 98.1: Shell cutover — settings, engine facts and shortcuts (INSERTED)
 
@@ -3025,10 +3025,55 @@ Plans:
   2. Engine/Wine facts that TS assembles before calling Rust today are assembled in Rust
   3. Shortcut channels are served by Rust and their TS handlers are deleted
 
-**Plans:** 0 plans
+**Plans:** 17/17 plans executed
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.1 to break down)
+**Wave 1** (parallel)
+- [x] 98.1-01-PLAN.md — settings write oracle and the Rust writer (set_setting, write_game_config, D-981-01 set-keys shape, guards)
+- [x] 98.1-02-PLAN.md — engine/Wine facts oracle: TS goldens for the ten fact channels
+- [x] 98.1-03-PLAN.md — shortcuts oracle: TS goldens for the six shortcut channels and every GOG arm
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 98.1-04-PLAN.md — Rust boot writes the fresh profile and resyncs the settings mirror; TS boot writes deleted
+
+**Wave 3**
+- [x] 98.1-05-PLAN.md — every TS settings write goes through Rust; install dialogs await their write; recorder trimmed
+
+**Wave 4**
+- [x] 98.1-06-PLAN.md — TS settings caches and write methods deleted (reads always fresh); write recorder and alternatives-discovery wire retired
+
+**Wave 5**
+- [x] 98.1-07-PLAN.md — setSetting and the three settings reads native on a durable, ordered settings slice; Steam bottle-title routing ported
+
+**Wave 6**
+- [x] 98.1-17-PLAN.md — writeConfig (replies after the write), showUpdateSetting and hasExecutable native; TS settings registration deleted (split from 98.1-07)
+
+**Wave 7**
+- [x] 98.1-08-PLAN.md — D-981-01 end to end: install dialogs send set keys only, launch-hook Wine write in Rust, reader census
+
+**Wave 8**
+- [x] 98.1-09-PLAN.md — changeTrayColor and changeLanguage native; the 500 ms tray timer and settings_set retired
+
+**Wave 9**
+- [x] 98.1-10-PLAN.md — compatibility marks (runs-for-me, CrossOver index) native; TS modules deleted
+
+**Wave 10**
+- [x] 98.1-11-PLAN.md — runner misc (playtime, achievements, syncSaves, legendary version) native
+
+**Wave 11**
+- [x] 98.1-12-PLAN.md — Wine toggles and Winetricks channels native over a Rust fact-read seam
+
+**Wave 12**
+- [x] 98.1-13-PLAN.md — getEngineState and runWineCommand(ForGame) native over Rust-built facts; their wires retired
+
+**Wave 13**
+- [x] 98.1-14-PLAN.md — callTool native; TS engine/Wine fact assembly deleted (bridge install driver facts left for 98.3)
+
+**Wave 14**
+- [x] 98.1-15-PLAN.md — six shortcut channels native; sidecar-served ledger reaches 0
+
+**Wave 15**
+- [x] 98.1-16-PLAN.md — close: 98.1 row census, last orphan wires retired, 98.2 and 98.3 carry-forward, full suite
 
 ### Phase 98.2: Shell cutover — Play, refresh and game management (INSERTED)
 
@@ -3041,10 +3086,59 @@ Plans:
   2. Refresh, uninstall, move, import and update-check are served by Rust
   3. Reset GameLib works as it does today (D-08)
 
-**Plans:** 0 plans
+**Plans:** 25/25 plans executed
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.2 to break down)
+**Wave 1**
+- [x] 98.2-01-PLAN.md — The funnel asks no sidecar hook; launchManagerCall, SidecarManagerHooks and the presence hooks retired
+**Wave 2**
+- [x] 98.2-02-PLAN.md — Eighteen orphaned sidecar-to-Rust wires and the runner-call transport retired
+**Wave 3**
+- [x] 98.2-03-PLAN.md — Protected roots goldened from the TS and built once by the shell for every Rust removal
+**Wave 4**
+- [x] 98.2-04-PLAN.md — steamDirectLaunchVerdict, steamLaunchWithoutSteamOnce, steamPlayHere, abort and clearAchievementCache native
+**Wave 5**
+- [x] 98.2-05-PLAN.md — Launch body: goldens and one shared Rust launch with the settings barrier inside; the tray uses it
+**Wave 6**
+- [x] 98.2-06-PLAN.md — Native `launch`; the TS launch handler, its census rows and recorder deleted in the same commit
+**Wave 7**
+- [x] 98.2-07-PLAN.md — Tray launches without the sidecar; runner-less recents dropped (D-982-02); trayResolveRunner deleted
+**Wave 8**
+- [x] 98.2-08-PLAN.md — Uninstall goldens for every runner (census and self key pinned); non-Steam uninstall orchestration in gamelib-app
+**Wave 9**
+- [x] 98.2-09-PLAN.md — Steam and bridge uninstall arms with their notices
+**Wave 10**
+- [x] 98.2-10-PLAN.md — Uninstall body on production ports over temp dirs; census on every guard request; recovery wire
+**Wave 11**
+- [x] 98.2-11-PLAN.md — Native `uninstall`; the TS uninstall deleted in the same commit; its wires retired
+**Wave 12**
+- [x] 98.2-12-PLAN.md — Import body: goldens, gamelib-app import, settings through write_game_config (D-981-01)
+**Wave 13**
+- [x] 98.2-13-PLAN.md — Native `importGame`; the TS import deleted in the same commit; import wires and the generic write wire retired
+**Wave 14**
+- [x] 98.2-14-PLAN.md — Steam refresh roots and in-flight ids built in Rust
+**Wave 15**
+- [x] 98.2-15-PLAN.md — Refresh body for every runner; GOG call preparation in process; boot refresh settled
+**Wave 16**
+- [x] 98.2-16-PLAN.md — Native `refreshLibrary`; the TS refresh deleted in the same commit; refresh wires retired
+**Wave 17**
+- [x] 98.2-17-PLAN.md — Focus reconcile run by Rust; the focus frame deleted
+**Wave 18**
+- [x] 98.2-18-PLAN.md — Move goldens for every runner (Steam included); non-Steam move orchestration in gamelib-app
+**Wave 19**
+- [x] 98.2-19-PLAN.md — Steam Move as the MoveApp flow (D-982-01); the move body on production ports over temp dirs
+**Wave 20**
+- [x] 98.2-20-PLAN.md — Native `moveInstall`; the TS move and installReconcile.ts deleted in the same commit; move wires retired
+**Wave 21**
+- [x] 98.2-21-PLAN.md — Update-check body with auto-update and a Rust attempt map
+**Wave 22**
+- [x] 98.2-22-PLAN.md — Native `checkGameUpdates`; the TS check and attempt map deleted; list wires retired
+**Wave 23**
+- [x] 98.2-23-PLAN.md — Native Clear Cache with a bounded wait for connectivity; the Amazon stores' TS mirror deleted
+**Wave 24**
+- [x] 98.2-24-PLAN.md — Native Reset GameLib (D-08) over temp-dir-tested paths; the TS reset and the shell-files module deleted
+**Wave 25**
+- [x] 98.2-25-PLAN.md — Close-out census (recorders included), resolved todos closed, whole suite once
 
 ### Phase 98.3: Shell cutover — bridge install and maintenance orchestrator (INSERTED)
 
@@ -3055,13 +3149,57 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. The bridge install and maintenance drivers are replaced by a Rust orchestrator and their TS is deleted (96.4 D-964-01, 97 D-03)
   2. `downloads_handoff.rs`, `downloadHandOff.ts`, both hand-off frames, the `downloads_run_settled` op and the `BridgeHandOff` port are deleted
-  3. Steam Move, Verify and Stop behave as they do today (the Move stub and the bridge-DLL-only Verify are ported unchanged, D-13; Phase 101 replaces them)
+  3. Steam Verify and Stop behave as they do today (the bridge-DLL-only Verify is ported unchanged, D-13; Phase 101 replaces it). Steam Move is ported in 98.2 (D-982-01)
   4. The 32-bit reinstall offers, including `gogMacArchVerdict`, are served from Rust
 
-**Plans:** 0 plans
+**Plans:** 16/16 plans complete
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.3 to break down)
+**Wave 1**
+- [x] 98.3-01-PLAN.md — Bridge driver goldens recorded from the real TS (install, maintenance, queue hand-off, native orphan)
+
+**Wave 2** *(parallel: disjoint files)*
+- [x] 98.3-02-PLAN.md — Orchestrator core in gamelib-steambridge: ports, cancel registry (token before first op), run_install
+- [x] 98.3-03-PLAN.md — Small channels native (install size, user route, remove all copies) and their TS deleted
+
+**Wave 3**
+- [x] 98.3-04-PLAN.md — Bottle provisioning in the orchestrator (fallback, DXVK retry, discard only what the run created)
+
+**Wave 4**
+- [x] 98.3-05-PLAN.md — Maintenance in the orchestrator: run_verify (D-13 unchanged) and run_update
+
+**Wave 5**
+- [x] 98.3-06-PLAN.md — Shell production fills for every orchestrator port, the three-step Steam Stop, Refresh sees orchestrator runs
+
+**Wave 6**
+- [x] 98.3-07-PLAN.md — Queue bridge runs in process; the download hand-off deleted on both sides
+
+**Wave 7**
+- [x] 98.3-08-PLAN.md — Native `repair` for every runner; TS repair and the maintenance driver deleted
+
+**Wave 8**
+- [x] 98.3-09-PLAN.md — Kill goldens and Rust body; one shared wine shutdown in gamelib-launch
+
+**Wave 9**
+- [x] 98.3-10-PLAN.md — Native `kill` for every runner; TS Stop surface deleted; no 98.3 ledger row left
+
+**Wave 10**
+- [x] 98.3-11-PLAN.md — 32-bit reinstall offers in Rust (GOG, Legendary, Steam), held until the frontend is ready
+
+**Wave 11**
+- [x] 98.3-12-PLAN.md — TS 32-bit recovery and the recovery uninstall wire deleted
+
+**Wave 12**
+- [x] 98.3-13-PLAN.md — TS bridge install route and the sidecar-EOF settle hook deleted
+
+**Wave 13**
+- [x] 98.3-14-PLAN.md — Steam credentials flag written by Rust; the Steam sign-in frame listeners deleted
+
+**Wave 14**
+- [x] 98.3-15-PLAN.md — Every rustInvoke wire owned by 98.3 retired on both sides
+
+**Wave 15**
+- [x] 98.3-16-PLAN.md — Close-out: 98.3 row census, todos, live checks for the 98.5 gate, full suite once
 
 ### Phase 98.4: Shell cutover — sign-in capture, links, quit and boot (INSERTED)
 
@@ -3076,10 +3214,44 @@ Plans:
   4. OAuth capture and the remaining app-shell features, including the D-08 release check and changelog, login background and Snap warning, are served by Rust
   5. No renderer channel is served by the sidecar
 
-**Plans:** 0 plans
+**Plans:** 13/13 plans executed
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.4 to break down)
+
+**Wave 1**
+- [x] 98.4-01-PLAN.md — links and quit goldens recorded from the real protocol.ts and quitHandler.ts; pre-phase baseline
+
+**Wave 2**
+- [x] 98.4-02-PLAN.md — OAuth capture, app-shell (frontendReady boot work) and boot-job goldens recorded
+- [x] 98.4-03-PLAN.md — gamelib-app links and quit ports replaying their goldens (D-05 delta, named quit answers)
+
+**Wave 3**
+- [x] 98.4-04-PLAN.md — gamelib-app oauth_capture, app_shell and boot_jobs ports replaying their goldens
+- [x] 98.4-05-PLAN.md — one Rust quit path for tray, window close, Cmd+Q and Dock; D-01 text; the sidecar quit hand-off deleted
+
+**Wave 4**
+- [x] 98.4-06-PLAN.md — the renderer's quit is a native channel, shortcuts served in the renderer; quitHandler.ts deleted
+
+**Wave 5**
+- [x] 98.4-07-PLAN.md — every gamelib:// link source handled in Rust (links_native, held pushes, D-05 message)
+
+**Wave 6**
+- [x] 98.4-08-PLAN.md — protocol.ts, handleProtocolUrl and the routers only links used deleted; engine-facts todo closed
+
+**Wave 7**
+- [x] 98.4-09-PLAN.md — frontendReady, login background, changelog and releases native; appShellFlowRegistration.ts deleted
+
+**Wave 8**
+- [x] 98.4-10-PLAN.md — oauthCaptureLogin native, the ledger empty, the TS capture and login seam deleted
+
+**Wave 9**
+- [x] 98.4-11-PLAN.md — Rust boot jobs and the sign-in activation in run_setup; TS boot steps deleted
+
+**Wave 10**
+- [x] 98.4-12-PLAN.md — 98.4 orphan wires retired on both sides; the 98.4 row census with every row resolved
+
+**Wave 11**
+- [x] 98.4-13-PLAN.md — the sidecar-absent proof module, todos, live checks for the 98.5 gate, full suite once
 
 ### Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate (INSERTED)
 
@@ -3094,10 +3266,41 @@ Plans:
   4. `protocol.ts`, `quitHandler`, the TS boot sequence, `processGuards` and all remaining `sidecar/` registrations are replaced or deleted, with unreachable leftovers (`legacyZoomDataCleanup`, `devEpicCookieSweep`, `nativeImageShim`) deleted
   5. The single operator live gate (D-11, D-12) passes on the final tree
 
-**Plans:** 0 plans
+**Plans:** 16/16 plans executed
+
+Expected jest reds between plans (the post-wave `pnpm test` gate fails on these suites only; execution continues): 98.5-01 to
+98.5-04 (Backend source gates reading the deleted shell files; 98.5-04 ends it) and 98.5-09 to 98.5-11 (Backend and Meta gates and
+the five ratchets reading the deleted TS; 98.5-11 ends it).
 
 Plans:
-- [ ] TBD (run /gsd-plan-phase 98.5 to break down)
+- Wave 1
+  - [x] 98.5-01-PLAN.md — Sidecar spawn off: relay fails closed, exit stage cut, no-spawn pin, shell plugin removed (EXPECTED RED until 98.5-04)
+  - [x] 98.5-03-PLAN.md — frontendReady waits (bounded) for the dialog listener (98.4 warning 2)
+- Wave 2
+  - [x] 98.5-02-PLAN.md — Dead Rust cascade: the TS-to-Rust dispatcher and everything only it reached (EXPECTED RED until 98.5-04)
+- Wave 3
+  - [x] 98.5-04-PLAN.md — TS source gates and the dev script follow the spawn-free shell (ends the 98.5-01 red)
+  - [x] 98.5-05-PLAN.md — Dev vault compiled out of release builds, proved by a release-binary needle check (RET-04)
+  - [x] 98.5-06-PLAN.md — Crate items whose only caller was the deleted wire deleted (bridge-running family)
+- Wave 4
+  - [x] 98.5-07-PLAN.md — Shell frames nobody reads deleted; the shell seam renamed
+- Wave 5
+  - [x] 98.5-08-PLAN.md — Crate mirrors and emitters deleted; the trait seam renamed
+- Wave 6
+  - [x] 98.5-09-PLAN.md — Stub entry, census with KEEP list, and the TS backend deleted down to it (EXPECTED RED until 98.5-11)
+- Wave 7
+  - [x] 98.5-10-PLAN.md — rustInvoke contract retired on both sides (EXPECTED RED until 98.5-11)
+- Wave 8
+  - [x] 98.5-11-PLAN.md — Absence test; every jest gate and ratchet reconciled to the smaller tree (ends the 98.5-09 red)
+- Wave 9
+  - [x] 98.5-12-PLAN.md — Close-out: packaged build parked in the gate directory and needle-checked, full suite and ratchets once, leftovers todo closed
+  - [x] 98.5-13-PLAN.md — Live gate contract authored (consolidated checklist, capture helper with child probe, seven-test review, Phase 99 todos)
+- Wave 10
+  - [x] 98.5-14-PLAN.md — Live gate run 1 (blocking human)
+- Wave 11
+  - [x] 98.5-15-PLAN.md — Live gate run 2, packaged app with OS-delivered links, desk review (blocking human)
+- Wave 12
+  - [x] 98.5-16-PLAN.md — Gate results written back into the 98-family UAT and verification files
 
 ### Phase 99: Sidecar deletion
 
@@ -3171,8 +3374,9 @@ Plans:
 `StartValidatingApp` and Move calls `CanMoveApp` then `MoveApp` through the bridge helper (spikes 090
 and 091), with completion tracked by install state and the cached install path refreshed after a
 move. For bridge (CrossOver-bottled) games, the meaning of Verify and Move is settled in discussion
-(GameLib's own Rust depot verifier is the likely Verify). This replaces the `moveInstall` stub and
-the bridge-DLL-only `repair` in `steam/gameMaintenance.ts`.
+(GameLib's own Rust depot verifier is the likely Verify). Move for native Mac Steam games is not a
+stub: it is a working `MoveApp` flow that Phase 98.2 ports to Rust as it is (D-982-01), so what is
+left here is Verify, the bridge-DLL-only `repair`, and Move for bridge games (refused today).
 **Source todo:** `.planning/todos/pending/2026-11-07-implement-steam-verify-and-move-install.md`
 **Requirements**: TBD
 **Depends on:** Nothing (spikes 090, 091 validated the Steam-registered half)

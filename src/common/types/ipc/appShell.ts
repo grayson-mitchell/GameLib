@@ -13,16 +13,12 @@ import type {
   DialogType,
   GameStatus,
   RecentGame,
-  Release,
-  AppManagementStatus,
   WineManagerStatus
 } from '../../types'
 import type { RunsForMeState } from '../../runsForMe'
 import type { SignInProbeOutcomeMap } from '../../signInState'
 import {
-  nonEmptyString,
   runnerArg,
-  urlArg,
   type InvokeFns,
   type PushFns,
   type SendFns
@@ -30,56 +26,28 @@ import {
 
 const noArgs = z.tuple([])
 
+// Every app-shell send and invoke is native (`nativeChannels.json`), so this domain declares no zod send or invoke: the strict
+// decodes live in the Rust parsers beside each channel and their vectors in the manifest.
 export const appShellSyncArgs = {
-  // The ctrl+q/k/j/l hotkey. Moved here from the shortcuts domain with its handler (Phase 94 Plan 22, D-27).
-  processShortcut: z.tuple([nonEmptyString(1024)]),
-  // BCP-47-ish tag; the handler maps it onto a shipped language.
-  changeLanguage: z.tuple([nonEmptyString(35)]),
-  notify: z.tuple([
-    z.strictObject({
-      title: z.string().max(512),
-      body: z.string().max(8192)
-    })
-  ]),
-  dialogDisplayed: z.tuple([nonEmptyString(256)]),
-  frontendReady: noArgs,
-  lock: z.tuple([z.boolean()]),
-  unlock: noArgs,
-  quit: noArgs,
-  // Scheme allow-list is Phase 72 (T-67-53).
-  openWebviewPage: z.tuple([urlArg()]),
-  openAppManagementSettings: noArgs,
-  relaunchApp: noArgs,
-  abort: z.tuple([nonEmptyString(256)]),
-  changeTrayColor: noArgs,
-  // The renderer reads these from computed CSS, so every value is a string; the handler is a
-  // logged no-op under Tauri.
-  setTitleBarOverlay: z.tuple([
-    z.strictObject({
-      color: z.string().max(256).optional(),
-      symbolColor: z.string().max(256).optional(),
-      height: z.union([z.number(), z.string().max(64)]).optional()
-    })
-  ])
+  // Phase 98.4 (98.4-06): the ctrl+q/k/j/l hotkey send is deleted; the renderer serves the keys (`shortcuts.ts`).
+  // Phase 98 (98-05): `notify`, `lock`, `unlock`, `openWebviewPage` and `relaunchApp` are native `app-shell` sends of the Rust router
+  // (nativeChannels.json); so is `dialogDisplayed` (98-06).
+  // Phase 98.4 (98.4-06): `quit` is a native `app-shell` send of the Rust router (nativeChannels.json): it runs the one Rust quit
+  // path the OS gestures use.
+  // Phase 98.4 (98.4-09): `frontendReady` is a native `app-shell` send too: the Rust shell runs the ready mark and the boot work.
+  // Phase 98 (98-01): `openAppManagementSettings` is a native `app-shell` send of the Rust router (nativeChannels.json).
+  // Phase 98.2 (98.2-04): `abort` is a native `app-shell` send of the Rust router (nativeChannels.json).
+  // Phase 98 (98-05, D-10): `setTitleBarOverlay` is deleted (a logged no-op with no caller left).
+  // Phase 98.1 (98.1-09): `changeLanguage` and `changeTrayColor` are native `settings` sends of the Rust router
+  // (nativeChannels.json).
 }
 
 export const appShellAsyncArgs = {
-  getAppManagementStatus: noArgs,
-  getLatestReleases: noArgs,
-  getCurrentChangelog: noArgs,
-  getWebviewPreloadPath: noArgs,
-  getLoginBackground: noArgs
+  // Phase 98 (98-01): `getAppManagementStatus` is a native `app-shell` invoke of the Rust router (nativeChannels.json).
+  // Phase 98.4 (98.4-09): so are `getLatestReleases`, `getCurrentChangelog` and `getLoginBackground` (D-08).
 }
 
-interface AppShellAsyncReturns {
-  getAppManagementStatus: Promise<AppManagementStatus>
-  getLatestReleases: Promise<Release[]>
-  getCurrentChangelog: Promise<Release | null>
-  getWebviewPreloadPath: string
-  // Resolves a `data:` URL for the configured Manage Accounts background, or
-  // '' to mean "use the bundled default artwork".
-  getLoginBackground: Promise<string>
-}
+type AppShellAsyncReturns = Record<never, never>
 
 // D-12: typing only, never parsed at runtime. Every payload originates in the backend.
 export const appShellFrontendMessagesArgs = {

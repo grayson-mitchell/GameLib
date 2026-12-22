@@ -1,5 +1,5 @@
 //! The Steam install path in the shell (Phase 90.1, plan 19, SC2, D-19): the production ports under
-//! `gamelib-steaminstall`, the `steaminstall_*` rustInvoke channels and the sidecar-EOF and exit hooks.
+//! `gamelib-steaminstall`, the `steaminstall_*` ops and the exit hooks.
 //!
 //! [`install_steaminstall`] builds the one [`InstallCtx`] at boot over the production ports and installs
 //! it (`gamelib_steaminstall::ctx`). Boot does no I/O: the manifest cache directory, the prompt-ack store,
@@ -16,6 +16,7 @@
 //! `steam-bridge-helper` itself, and the helper port spawns nothing else but the crate's fixed probes.
 
 use super::*;
+use crate::inprocess_args::{SteaminstallCancelArgs, SteaminstallValidateArgs};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::process::{ProcSpec, SpecOutput, SpecRunner};
 use gamelib_core::shutdown::global;
@@ -637,14 +638,6 @@ pub(crate) fn cancel_install_runs() -> usize {
     gamelib_steaminstall::install::cancel_all() + gamelib_steaminstall::ops::cancel_all_tracked()
 }
 
-/// Sidecar stdout ended: no caller remains for any steaminstall run, so every one is cancelled, beside
-/// `on_sidecar_eof_cancel_jobs`. Logs the count only.
-pub(crate) fn on_sidecar_eof_cancel_installs() -> usize {
-    let n = cancel_install_runs();
-    shell_log(&format!("steam install runs cancelled on sidecar EOF: {n}"));
-    n
-}
-
 // ---------------------------------------------------------------------------------------------
 // The handlers
 // ---------------------------------------------------------------------------------------------
@@ -680,10 +673,15 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
-/// `steaminstall_handoff`: the setting-OFF hand-off to Steam (bounded by its own poll).
-pub(crate) fn rpc_steaminstall_handoff(args: &[Value]) -> Result<Value, String> {
-    SteaminstallHandoffArgs::from_args(args)?;
-    run_op("steaminstall_handoff", args)
+/// `steaminstall_update_prompt_plan` run in process for the launch gate (98.3-15: no wire reaches it any more): the pre-launch
+/// update prompt's decision. The crate op re-decodes `args` strictly, as the wrapper's generated Args did.
+pub(crate) fn update_prompt_plan_op(args: &[Value]) -> Result<Value, String> {
+    run_op("steaminstall_update_prompt_plan", args)
+}
+
+/// `steaminstall_update_prompt_answer` run in process for the launch gate: records the prompt's answer.
+pub(crate) fn update_prompt_answer_op(args: &[Value]) -> Result<Value, String> {
+    run_op("steaminstall_update_prompt_answer", args)
 }
 
 /// `steaminstall_cancel`: cancels the app's install run and its cancellable ops.
@@ -692,52 +690,10 @@ pub(crate) fn rpc_steaminstall_cancel(args: &[Value]) -> Result<Value, String> {
     run_op("steaminstall_cancel", args)
 }
 
-/// `steaminstall_resume`: resumes an interrupted native install (runs a depot verify job).
-pub(crate) fn rpc_steaminstall_resume(args: &[Value]) -> Result<Value, String> {
-    SteaminstallResumeArgs::from_args(args)?;
-    run_op("steaminstall_resume", args)
-}
-
-/// `steaminstall_delete_cancelled`: deletes the partial install a cancelled download left.
-pub(crate) fn rpc_steaminstall_delete_cancelled(args: &[Value]) -> Result<Value, String> {
-    SteaminstallDeleteCancelledArgs::from_args(args)?;
-    run_op("steaminstall_delete_cancelled", args)
-}
-
-/// `steaminstall_queue_head_installed`: whether the queue head is already a current full install.
-pub(crate) fn rpc_steaminstall_queue_head_installed(args: &[Value]) -> Result<Value, String> {
-    SteaminstallQueueHeadInstalledArgs::from_args(args)?;
-    run_op("steaminstall_queue_head_installed", args)
-}
-
 /// `steaminstall_detect_updates`: one update-detection pass.
 pub(crate) fn rpc_steaminstall_detect_updates(args: &[Value]) -> Result<Value, String> {
     SteaminstallDetectUpdatesArgs::from_args(args)?;
     run_op("steaminstall_detect_updates", args)
-}
-
-/// `steaminstall_update_native`: updates a Steam-registered game through the native client.
-pub(crate) fn rpc_steaminstall_update_native(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdateNativeArgs::from_args(args)?;
-    run_op("steaminstall_update_native", args)
-}
-
-/// `steaminstall_update_prompt_plan`: the pre-launch update prompt's decision.
-pub(crate) fn rpc_steaminstall_update_prompt_plan(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdatePromptPlanArgs::from_args(args)?;
-    run_op("steaminstall_update_prompt_plan", args)
-}
-
-/// `steaminstall_update_prompt_answer`: records the prompt's answer.
-pub(crate) fn rpc_steaminstall_update_prompt_answer(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUpdatePromptAnswerArgs::from_args(args)?;
-    run_op("steaminstall_update_prompt_answer", args)
-}
-
-/// `steaminstall_uninstall_native`: one native-root uninstall.
-pub(crate) fn rpc_steaminstall_uninstall_native(args: &[Value]) -> Result<Value, String> {
-    SteaminstallUninstallNativeArgs::from_args(args)?;
-    run_op("steaminstall_uninstall_native", args)
 }
 
 /// `steaminstall_validate`: verifies a Steam-registered game through Steam.
@@ -756,18 +712,6 @@ pub(crate) fn rpc_steaminstall_helper_request(args: &[Value]) -> Result<Value, S
 pub(crate) fn rpc_steaminstall_library_targets(args: &[Value]) -> Result<Value, String> {
     SteaminstallLibraryTargetsArgs::from_args(args)?;
     run_op("steaminstall_library_targets", args)
-}
-
-/// `steaminstall_read_acf_installdir`: an app's ACF installdir.
-pub(crate) fn rpc_steaminstall_read_acf_installdir(args: &[Value]) -> Result<Value, String> {
-    SteaminstallReadAcfInstalldirArgs::from_args(args)?;
-    run_op("steaminstall_read_acf_installdir", args)
-}
-
-/// `steaminstall_prescreen`: the bridge's steam_api prescreen.
-pub(crate) fn rpc_steaminstall_prescreen(args: &[Value]) -> Result<Value, String> {
-    SteaminstallPrescreenArgs::from_args(args)?;
-    run_op("steaminstall_prescreen", args)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -918,7 +862,7 @@ pub(crate) mod tests {
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steaminstall::ports::{Acquired, InstallCm, LibOwner, PollOps, SafetyOps, Sleeper};
     use serde_json::json;
-    use std::sync::mpsc::Receiver;
+    use std::sync::mpsc::{Receiver, Sender};
 
     /// The install context and the op env are process-wide: tests that touch them take turns, and each
     /// starts with neither.
@@ -1196,6 +1140,14 @@ pub(crate) mod tests {
             platform: host_platform(),
             shutdown,
         }
+    }
+
+    /// An install context over `home` whose every port refuses, for another module's test to replace what it reads.
+    pub(crate) fn refusing_ctx(home: &std::path::Path) -> InstallCtx {
+        let cm = Arc::new(FakeCm::answering(Value::Null));
+        let mut ctx = fake_ctx(cm, Shutdown::new());
+        ctx.paths.home = home.to_path_buf();
+        ctx
     }
 
     fn fixed_env() -> Arc<OpEnv> {
@@ -1505,116 +1457,24 @@ pub(crate) mod tests {
     /// One handler.
     type Rpc = fn(&[Value]) -> Result<Value, String>;
 
-    fn depot_opts() -> Value {
-        json!({ "os": "windows", "targetSteamappsDir": "/b/steamapps", "installdir": "Game" })
-    }
-
-    /// Every channel's handler with a payload its generated Args accept.
+    /// Every in-process handler (98.3-15: no steaminstall channel is left) with a payload its Args accept.
     fn every_channel() -> Vec<(&'static str, Rpc, Vec<Value>)> {
         let app = || vec![json!({ "appId": "70" })];
-        let acf = || vec![json!({ "steamappsDir": "/s/steamapps", "appId": "70" })];
         vec![
             ("steaminstall_cancel", rpc_steaminstall_cancel, app()),
-            (
-                "steaminstall_delete_cancelled",
-                rpc_steaminstall_delete_cancelled,
-                vec![json!({ "appId": "70", "knownInstalls": null, "protectedRoots": [] })],
-            ),
-            (
-                "steaminstall_detect_updates",
-                rpc_steaminstall_detect_updates,
-                vec![json!({})],
-            ),
-            ("steaminstall_handoff", rpc_steaminstall_handoff, app()),
-            (
-                "steaminstall_helper_request",
-                rpc_steaminstall_helper_request,
-                vec![json!({ "kind": "install", "appId": "70" })],
-            ),
-            (
-                "steaminstall_library_targets",
-                rpc_steaminstall_library_targets,
-                vec![],
-            ),
-            (
-                "steaminstall_prescreen",
-                rpc_steaminstall_prescreen,
-                vec![json!({ "appId": "70", "opts": depot_opts() })],
-            ),
-            (
-                "steaminstall_queue_head_installed",
-                rpc_steaminstall_queue_head_installed,
-                vec![json!({ "appId": "70", "params": { "path": "/x" } })],
-            ),
-            (
-                "steaminstall_read_acf_installdir",
-                rpc_steaminstall_read_acf_installdir,
-                acf(),
-            ),
-            ("steaminstall_resume", rpc_steaminstall_resume, app()),
-            (
-                "steaminstall_uninstall_native",
-                rpc_steaminstall_uninstall_native,
-                vec![json!({ "appId": "70", "mode": "direct", "roots": { "steamRoot": "/s" } })],
-            ),
-            (
-                "steaminstall_update_native",
-                rpc_steaminstall_update_native,
-                app(),
-            ),
-            (
-                "steaminstall_update_prompt_answer",
-                rpc_steaminstall_update_prompt_answer,
-                vec![json!({ "appId": "70", "targetBuild": "12", "answer": "play-anyway" })],
-            ),
-            (
-                "steaminstall_update_prompt_plan",
-                rpc_steaminstall_update_prompt_plan,
-                vec![json!({
-                    "appId": "70",
-                    "inFlight": false,
-                    "queuedUpdate": false,
-                    "queueRunning": false,
-                })],
-            ),
             ("steaminstall_validate", rpc_steaminstall_validate, app()),
         ]
     }
 
     #[test]
-    fn steaminstall_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
-        let mut generated: Vec<&str> = RustInvokeChannel::ALL
-            .iter()
-            .map(|c| c.as_str())
-            .filter(|name| name.starts_with("steaminstall_"))
-            .collect();
-        generated.sort_unstable();
-        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are a subset of the crate's ops, not equal to them.
-        assert!(
-            generated
-                .iter()
-                .all(|name| gamelib_steaminstall::ops::OPS.contains(name)),
-            "a generated steaminstall channel names no crate op"
-        );
+    fn steaminstall_dispatch_handlers_name_crate_ops() {
         // 95.1-20: 23 -> 22, steaminstall_shared_redist retired. 95.3-20: 22 -> 17, the five update and verify
         // channels (bridge_update_context, estimate_update, download_depots, verify, read_acf_installed_depots)
         // retired; the bridge crate calls their library functions in process.
         assert_eq!(gamelib_steaminstall::ops::OPS.len(), 17);
-        // The TS constants, read from the source (`sanitize_installdir` is not a channel: the TS keeps a pure twin).
-        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
-        let mut declared: Vec<&str> = ts
-            .split('\'')
-            .filter(|word| {
-                word.starts_with("steaminstall_")
-                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .collect();
-        declared.sort_unstable();
-        declared.dedup();
-        assert_eq!(declared, generated);
-        let names: Vec<&str> = every_channel().iter().map(|(n, _, _)| *n).collect();
-        assert_eq!(names, generated);
+        assert!(every_channel()
+            .iter()
+            .all(|(name, _, _)| gamelib_steaminstall::ops::OPS.contains(name)));
     }
 
     #[test]
@@ -1637,40 +1497,11 @@ pub(crate) mod tests {
         set_op_env(Some(fixed_env()));
         let bad = |name: &str| Err(format!("{name}:bad-args"));
         on_plain_thread(move || {
-            // Answers that need no port: the crate's own words, passed through unchanged.
-            assert_eq!(
-                rpc_steaminstall_update_prompt_answer(&[json!({
-                    "appId": "70",
-                    "targetBuild": "12",
-                    "answer": "play-anyway",
-                })]),
-                Ok(json!({ "kind": "launch" }))
-            );
-            // An absolute directory on this host: a `/`-rooted path is not absolute on Windows.
-            let steamapps = if cfg!(windows) {
-                "C:/nonexistent-home/steamapps"
-            } else {
-                "/nonexistent-home/steamapps"
-            };
-            assert_eq!(
-                rpc_steaminstall_read_acf_installdir(&[json!({
-                    "steamappsDir": steamapps,
-                    "appId": "70",
-                })]),
-                Ok(Value::Null)
-            );
             assert_eq!(
                 rpc_steaminstall_cancel(&[json!({ "appId": "70" })]),
                 Ok(json!(false))
             );
             // What the generated Args let through and the crate refuses.
-            assert_eq!(
-                rpc_steaminstall_read_acf_installdir(&[json!({
-                    "steamappsDir": "relative/steamapps",
-                    "appId": "70",
-                })]),
-                bad("steaminstall_read_acf_installdir")
-            );
             assert_eq!(
                 rpc_steaminstall_helper_request(&[json!({
                     "kind": "install",
@@ -1682,20 +1513,6 @@ pub(crate) mod tests {
             assert_eq!(
                 rpc_steaminstall_helper_request(&[json!({ "kind": "move", "appId": "70" })]),
                 bad("steaminstall_helper_request")
-            );
-            let mut opts = depot_opts();
-            opts["extra"] = json!(1);
-            assert_eq!(
-                rpc_steaminstall_prescreen(&[json!({ "appId": "70", "opts": opts })]),
-                bad("steaminstall_prescreen")
-            );
-            assert_eq!(
-                rpc_steaminstall_uninstall_native(&[json!({
-                    "appId": "70",
-                    "mode": "direct",
-                    "roots": { "steamRoot": "/s", "extra": "/x" },
-                })]),
-                bad("steaminstall_uninstall_native")
             );
             assert_eq!(
                 rpc_steaminstall_library_targets(&[json!({})]),
@@ -1711,66 +1528,14 @@ pub(crate) mod tests {
     #[test]
     fn steaminstall_dispatch_path_bearing_args_redact_their_paths_in_debug() {
         let secret = "/secret/path";
-        let opts = json!({
-            "os": "windows",
-            "targetSteamappsDir": secret,
-            "installdir": "Game",
-            "defaultSteamPath": secret,
-        });
-        let shown: Vec<String> = vec![
-            format!(
-                "{:?}",
-                SteaminstallHandoffArgs::from_args(&[json!({ "appId": "70", "path": secret })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallDeleteCancelledArgs::from_args(&[json!({
-                    "appId": "70",
-                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
-                    "protectedRoots": [secret],
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallQueueHeadInstalledArgs::from_args(&[json!({
-                    "appId": "70",
-                    "params": { "path": secret },
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallUninstallNativeArgs::from_args(&[json!({
-                    "appId": "70",
-                    "mode": "gamelib",
-                    "roots": {
-                        "steamRoot": secret,
-                        "bottleSteamappsRoot": secret,
-                        "bridgeSteamappsRoot": secret,
-                    },
-                    "knownInstalls": [{ "key": "gog:1", "path": secret }],
-                    "protectedRoots": [secret],
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallHelperRequestArgs::from_args(&[json!({
-                    "kind": "move",
-                    "appId": "70",
-                    "libraryPath": secret,
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallReadAcfInstalldirArgs::from_args(&[json!({
-                    "steamappsDir": secret,
-                    "appId": "70",
-                })])
-            ),
-            format!(
-                "{:?}",
-                SteaminstallPrescreenArgs::from_args(&[json!({ "appId": "70", "opts": opts })])
-            ),
-        ];
+        let shown: Vec<String> = vec![format!(
+            "{:?}",
+            SteaminstallHelperRequestArgs::from_args(&[json!({
+                "kind": "move",
+                "appId": "70",
+                "libraryPath": secret,
+            })])
+        )];
         for line in shown {
             assert!(line.starts_with("Ok("), "{line}");
             assert!(!line.contains(secret), "{line}");
@@ -1779,7 +1544,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn steaminstall_dispatch_eof_cancel_reaches_a_run_and_its_registrant_is_released() {
+    fn steaminstall_dispatch_a_cancel_reaches_a_run_and_its_registrant_is_released() {
         let _turn = turn();
         let (entered_tx, entered_rx) = mpsc_channel();
         let (release_tx, release_rx) = mpsc_channel();
@@ -1797,12 +1562,12 @@ pub(crate) mod tests {
             .recv_timeout(Duration::from_secs(30))
             .expect("the run reached the client check");
         assert!(gamelib_steaminstall::install::run_info("1970002").is_some());
-        assert_eq!(on_sidecar_eof_cancel_installs(), 1);
+        assert_eq!(cancel_install_runs(), 1);
         release_tx.send(()).expect("release the client check");
         let answer = run.join().expect("the op thread");
         assert_eq!(answer, Ok(json!({ "result": { "status": "abort" } })));
         assert!(gamelib_steaminstall::install::run_info("1970002").is_none());
-        // The cancel came from the hook, not the shutdown token, and the run let its registrant go.
+        // The cancel came from the call, not the shutdown token, and the run let its registrant go.
         assert!(!shutdown.token().is_cancelled());
         assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
         // Nothing left to cancel.

@@ -1,0 +1,13 @@
+{
+  "channel": "steamLaunchWithoutSteamOnce",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "error": "steamlaunch_launch_without_steam_once:bad-args"
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": false
+}

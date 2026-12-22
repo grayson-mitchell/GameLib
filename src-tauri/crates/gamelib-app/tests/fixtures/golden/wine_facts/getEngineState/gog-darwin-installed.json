@@ -1,0 +1,57 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "runner": "gog",
+      "appName": "1207658930"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog",
+        "folder_name": "Oracle gog",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "windows",
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "gog",
+            "appName": "1207658930"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

@@ -1,0 +1,51 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "the state op itself refuses",
+  "args": [
+    {
+      "runner": "legendary",
+      "appName": "Quail"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "error": "engine:bad-args"
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "legendary",
+            "appName": "Quail"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "threw": "engine:bad-args"
+  },
+  "logs": []
+}

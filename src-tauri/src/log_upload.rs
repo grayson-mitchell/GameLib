@@ -658,6 +658,11 @@ mod tests {
             app_version: "9.9.9".to_string(),
             store_reads: NativeCtx::for_tests(Arc::new(NoHost), None).store_reads,
             store_queue: Default::default(),
+            settings_queue: Default::default(),
+            quit_reads: Arc::new(crate::quit_native::IdleQuitReads),
+            quit_flight: Arc::new(crate::quit_native::QuitFlight::new()),
+            link_host: Arc::new(crate::links_native::NullLinkHost),
+            ready_host: Arc::new(crate::frontend_ready_native::RecordingReadyHost::new()),
         });
         Rig {
             _home: home,

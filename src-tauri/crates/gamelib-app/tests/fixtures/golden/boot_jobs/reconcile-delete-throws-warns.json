@@ -1,0 +1,40 @@
+{
+  "case": "reconcile-delete-throws-warns",
+  "input": {
+    "name": "reconcile-delete-throws-warns",
+    "answer": {
+      "resolve": false
+    },
+    "deleteThrows": "store is read-only"
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "forceLog": true,
+        "message": "User Not Found, removing it from Store"
+      }
+    },
+    {
+      "configStoreDelete": "userInfo"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "[bootstrap] reconcileStoreUsersWhenOnline: Epic signed-in check failed: Error: store is read-only"
+      }
+    }
+  ],
+  "returned": null
+}

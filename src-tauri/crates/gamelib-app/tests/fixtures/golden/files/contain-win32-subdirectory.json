@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a nested name stays inside",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "sub/Game.json",
+  "result": {
+    "ok": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig\\sub\\Game.json"
+  }
+}

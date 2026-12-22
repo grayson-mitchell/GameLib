@@ -1,0 +1,110 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksApply",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "no live bridge, a bottle marked CrossOver",
+  "args": [
+    "steam",
+    "220",
+    [
+      "vcrun2019"
+    ]
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_apply": {
+        "answer": {
+          "state": "queued"
+        }
+      },
+      "steambridge_bridge_bottle_settings": {
+        "answer": {
+          "live": false,
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          }
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/.gamelib-engine.json",
+        "type": "file",
+        "text": "{\"kind\":\"crossover\",\"id\":\"crossover\",\"wineserverBin\":\"\"}"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "steambridge_bridge_bottle_settings",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_apply",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          }
+        },
+        [
+          "vcrun2019"
+        ]
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "state": "queued"
+    }
+  },
+  "logs": []
+}

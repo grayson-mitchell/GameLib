@@ -188,7 +188,11 @@ pub fn remove_created_bottle_dir(ctx: &EngineCtx, bottle_name: &str) -> RemoveCr
         // "the list could not be read" and refuses everything).
         known_installs: Some(Vec::new()),
         self_key: None,
-        protected_roots: vec![ctx.paths.user_home.to_string_lossy().into_owned()],
+        protected_roots: crate::config::protected_roots(
+            &ctx.host,
+            &ctx.paths.user_home,
+            &ctx.paths.app_folder,
+        ),
     };
     let reply = remove_tree(&request, CaseMode::Auto);
     match reply.outcome {
@@ -691,5 +695,25 @@ mod tests {
         ] {
             assert!(env_pairs(bad.as_object().unwrap()).is_none(), "{bad}");
         }
+    }
+
+    /// The removal asks the same protected roots as the shell's: a folder the settings name is not removed.
+    #[test]
+    fn a_bottle_named_by_the_default_install_path_setting_is_not_removed() {
+        let home = FakeHome::new("engine-lifecycle-");
+        let (ctx, _) = ctx_for(&home, idle());
+        let bottle = bottles(&home).join("mine");
+        seed(&bottle.join("system.reg"), "mine");
+        seed(
+            &ctx.paths.app_folder.join("config.json"),
+            &serde_json::json!({ "defaultSettings": { "defaultInstallPath": bottle } }).to_string(),
+        );
+
+        assert_eq!(
+            remove_created_bottle_dir(&ctx, "mine"),
+            RemoveCreated::Refused
+        );
+
+        assert!(bottle.join("system.reg").exists());
     }
 }

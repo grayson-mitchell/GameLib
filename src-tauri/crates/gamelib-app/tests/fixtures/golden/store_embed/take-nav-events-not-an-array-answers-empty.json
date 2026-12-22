@@ -1,0 +1,18 @@
+{
+  "description": "a non-array answer is answered as []",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": {
+      "url": "x"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events: malformed response (expected an array): {\"url\":\"x\"}"
+}

@@ -1,7 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/storeManagers/steam/__tests__/bottle.test.ts": 4,
-    "src/backend/storeManagers/steam/__tests__/bridgeBottleLifecycle.test.ts": 4,
-    "src/backend/storeManagers/steam/__tests__/steamEngineDeps.test.ts": 3
-  }
-}

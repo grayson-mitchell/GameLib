@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-missing-code",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost:8080/?state=s"
+  },
+  "effects": [],
+  "returned": null
+}

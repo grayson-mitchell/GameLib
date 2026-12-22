@@ -16,7 +16,7 @@
  * Pure: no timers, no handles, no module-level state, nothing mocked.
  */
 import { existsSync, readdirSync, readFileSync } from 'fs'
-import { dirname, join, posix, relative } from 'path'
+import { join, relative } from 'path'
 import * as ts from 'typescript'
 import {
   stripSourceComments,
@@ -214,7 +214,7 @@ function isRequestRustInvokeCall(node: ts.Node): node is ts.CallExpression {
   )
 }
 
-/** `RUST_<X>_` style channel constant names, e.g. `RUST_INFO_RECENT_ADD` for the prefix `RUST_INFO_`. */
+/** `RUST_<X>_` style channel constant names, e.g. `RUST_INFO_WIKI_GET` for the prefix `RUST_INFO_`. */
 const isRustConstant = (
   node: ts.Node | undefined,
   prefixes: readonly string[]
@@ -231,7 +231,7 @@ const isRustConstant = (
  * call named in a comment is not a call. Phase 86 passes `['RUST_INFO_']`, Phase 87
  * `['RUST_ENGINE_', 'RUST_WINE_']`.
  */
-export function findRustCalls(
+function findRustCalls(
   files: readonly StrippedFile[],
   prefixes: readonly string[]
 ): RustCall[] {
@@ -261,135 +261,6 @@ export function findRustCalls(
 /** Every `requestRustInvoke(RUST_INFO_<X>, ...)` call in `files` (the Phase 86 channel prefix). */
 export function findRustInfoCalls(files: readonly StrippedFile[]): RustCall[] {
   return findRustCalls(files, ['RUST_INFO_'])
-}
-
-/** Names of every exported function in `source`: declarations, and `export const f = () => ...`. */
-export function findExportedFunctions(path: string, source: string): string[] {
-  const sf = parse(path, source)
-  const names: string[] = []
-  const exported = (n: ts.Node): boolean =>
-    ts.canHaveModifiers(n) &&
-    (ts.getModifiers(n) ?? []).some(
-      (m) => m.kind === ts.SyntaxKind.ExportKeyword
-    )
-  for (const st of sf.statements) {
-    if (ts.isFunctionDeclaration(st) && st.name && exported(st)) {
-      names.push(st.name.text)
-    } else if (ts.isVariableStatement(st) && exported(st)) {
-      for (const d of st.declarationList.declarations) {
-        const init = d.initializer
-        if (
-          ts.isIdentifier(d.name) &&
-          init &&
-          (ts.isArrowFunction(init) || ts.isFunctionExpression(init))
-        ) {
-          names.push(d.name.text)
-        }
-      }
-    }
-  }
-  return names
-}
-
-/**
- * Names of every exported value binding in `source`: function, class and enum declarations, every
- * name a `export const|let|var` introduces (including destructured ones), and the names of a
- * non-type `export { a, b as c }` list. Never an interface, a type alias or a `type`-only specifier.
- */
-export function findExportedValues(path: string, source: string): string[] {
-  const sf = parse(path, source)
-  const names = new Set<string>()
-  const hasModifier = (n: ts.Node, kind: ts.SyntaxKind): boolean =>
-    ts.canHaveModifiers(n) &&
-    (ts.getModifiers(n) ?? []).some((m) => m.kind === kind)
-  for (const st of sf.statements) {
-    if (ts.isExportDeclaration(st)) {
-      if (
-        !st.isTypeOnly &&
-        st.exportClause &&
-        ts.isNamedExports(st.exportClause)
-      ) {
-        for (const el of st.exportClause.elements) {
-          if (!el.isTypeOnly) names.add(el.name.text)
-        }
-      }
-      continue
-    }
-    if (ts.isExportAssignment(st)) {
-      names.add('default')
-      continue
-    }
-    if (!hasModifier(st, ts.SyntaxKind.ExportKeyword)) continue
-    if (hasModifier(st, ts.SyntaxKind.DefaultKeyword)) {
-      names.add('default')
-    } else if (
-      (ts.isFunctionDeclaration(st) ||
-        ts.isClassDeclaration(st) ||
-        ts.isEnumDeclaration(st)) &&
-      st.name
-    ) {
-      names.add(st.name.text)
-    } else if (ts.isVariableStatement(st)) {
-      for (const d of st.declarationList.declarations) {
-        for (const n of bindingNames(d.name, [])) names.add(n)
-      }
-    }
-  }
-  return [...names]
-}
-
-/** The module specifiers a source file imports, re-exports, requires or dynamically imports. */
-function moduleSpecifiers(path: string, source: string): string[] {
-  const sf = parse(path, source)
-  const out: string[] = []
-  const visit = (node: ts.Node): void => {
-    if (
-      (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteral(node.moduleSpecifier)
-    ) {
-      out.push(node.moduleSpecifier.text)
-    } else if (
-      ts.isCallExpression(node) &&
-      node.arguments.length > 0 &&
-      ts.isStringLiteralLike(node.arguments[0]!) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) &&
-          node.expression.text === 'require'))
-    ) {
-      out.push(node.arguments[0].text)
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(sf)
-  return out
-}
-
-/**
- * Repo-relative paths of every file in `files` that imports `target` (a repo-relative .ts path).
- * Bare specifiers resolve against `src/` (the tsconfig `baseUrl`), relative ones against the importer.
- */
-export function findImporters(
-  files: readonly StrippedFile[],
-  target: string
-): string[] {
-  const bare = target.replace(/\.tsx?$/, '')
-  const stem = bare.endsWith('/index') ? bare.slice(0, -'/index'.length) : bare
-  const importers: string[] = []
-  for (const f of files) {
-    if (f.path === target || !/\.tsx?$/.test(f.path)) continue
-    for (const spec of moduleSpecifiers(f.path, f.code)) {
-      const resolved = spec.startsWith('.')
-        ? join(dirname(f.path), spec).split('\\').join('/')
-        : `src/${spec}`
-      const norm = posix.normalize(resolved)
-      if (norm === bare || norm === stem) {
-        importers.push(f.path)
-        break
-      }
-    }
-  }
-  return importers
 }
 
 export interface ShimRow {

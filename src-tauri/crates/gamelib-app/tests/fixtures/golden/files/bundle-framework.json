@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "a framework bundle",
+  "name": "/x/Some.framework",
+  "bundle": true
+}

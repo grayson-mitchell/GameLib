@@ -1,0 +1,14 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a name starting with .. is not a \"..\" segment",
+  "flavour": "posix",
+  "path": "{root}/..hidden",
+  "tree": [
+    {
+      "path": "..hidden",
+      "type": "dir"
+    }
+  ],
+  "unixOnly": false,
+  "outcome": "open"
+}

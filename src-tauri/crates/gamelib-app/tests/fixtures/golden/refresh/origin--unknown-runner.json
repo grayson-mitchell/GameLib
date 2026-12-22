@@ -1,0 +1,29 @@
+{
+  "input": {
+    "args": [
+      "bogus",
+      "user"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "bogus",
+          "origin": "user"
+        }
+      ]
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "refreshLibrary failed runner=bogus: unknown runner"
+    }
+  ],
+  "answer": {
+    "rejected": "refreshLibrary: unknown runner 'bogus'"
+  }
+}

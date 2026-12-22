@@ -1,0 +1,40 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "an empty app name",
+  "args": [
+    {
+      "runner": "legendary",
+      "appName": ""
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

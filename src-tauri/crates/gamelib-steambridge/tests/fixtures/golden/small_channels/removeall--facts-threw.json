@@ -1,0 +1,72 @@
+{
+  "family": "small_channels",
+  "case": "removeall--facts-threw",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "remove_all",
+      "input": {
+        "appName": "730",
+        "facts": {
+          "roots": {
+            "steamRoot": "/steam",
+            "bottleSteamappsRoot": "/bottle/steamapps",
+            "bridgeSteamappsRoot": null
+          },
+          "bridgeAuthoritative": false,
+          "removal": "bottle settings unreadable"
+        },
+        "sweep": {
+          "reply": {
+            "removed": 0,
+            "refused": 1
+          }
+        }
+      },
+      "result": {
+        "removed": 0,
+        "refused": 1
+      },
+      "rust": [
+        {
+          "channel": "steambridge_remove_all_copies",
+          "args": [
+            {
+              "appName": "730",
+              "removal": {
+                "knownInstalls": null,
+                "selfKey": "steam:730",
+                "protectedRoots": [],
+                "protectedNames": []
+              },
+              "observe": {
+                "roots": {
+                  "steamRoot": "/steam",
+                  "bottleSteamappsRoot": "/bottle/steamapps",
+                  "bridgeSteamappsRoot": null
+                },
+                "bridgeAuthoritative": false
+              }
+            }
+          ]
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

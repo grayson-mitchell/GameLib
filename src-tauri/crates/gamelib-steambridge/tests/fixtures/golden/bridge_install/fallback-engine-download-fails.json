@@ -1,0 +1,161 @@
+{
+  "family": "bridge_install",
+  "case": "fallback-engine-download-fails",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "missing",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "error",
+            "error": "gamelib:steam.engine.downloadFailed"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: CrossOver bottle creation for appId 730 returned crossover-create-failed — creating with the built-in engine",
+          "built-in engine unavailable for steam 730: offline"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "engine_decide_creation",
+          "args": [
+            {
+              "key": "730"
+            }
+          ],
+          "reply": {
+            "decision": {
+              "kind": "crossover",
+              "createTimeoutMs": 120000,
+              "probed": true,
+              "build": "26.0"
+            },
+            "createCapMs": 120000
+          }
+        },
+        {
+          "channel": "steambridge_bottle_provision",
+          "args": [
+            {
+              "bottleName": "GameLibSteamBridge-730",
+              "createTimeoutMs": 120000,
+              "hintWineBins": [],
+              "cancelId": "<id-1>"
+            }
+          ],
+          "reply": {
+            "status": "error",
+            "errorCode": "crossover-create-failed",
+            "error": "CrossOver could not create it"
+          }
+        },
+        {
+          "channel": "engine_fallback_ensure",
+          "args": [
+            {
+              "pinId": "<CURRENT_PIN>",
+              "appName": "730",
+              "runner": "steam",
+              "cancelId": "<id-2>"
+            }
+          ],
+          "reply": {
+            "ok": false,
+            "aborted": false,
+            "reason": "download-failed",
+            "error": "offline"
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "engine-download",
+              "context": "creating-bottle"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "engine-download",
+            "context": "creating-bottle"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

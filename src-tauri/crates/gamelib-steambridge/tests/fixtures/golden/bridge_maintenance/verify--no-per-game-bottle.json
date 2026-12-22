@@ -1,0 +1,90 @@
+{
+  "family": "bridge_maintenance",
+  "case": "verify--no-per-game-bottle",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "not-numeric",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "verify",
+      "input": {},
+      "result": {
+        "answers": [
+          {
+            "stdout": "All files are intact.",
+            "stderr": "",
+            "repaired": false
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "none"
+        },
+        "warnings": [],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "not-numeric"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_verify",
+          "args": [
+            {
+              "appId": "not-numeric",
+              "running": false,
+              "busy": false,
+              "redistSkipped": "no per-game bridge bottle"
+            }
+          ],
+          "reply": {
+            "outcome": "verified",
+            "repaired": false,
+            "report": "All files are intact.",
+            "drmPrefetch": null
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

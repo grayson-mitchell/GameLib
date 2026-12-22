@@ -1,0 +1,57 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "nile",
+  "host": "linux",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "runner": "nile",
+      "appName": "amzn1.adg.product.abc123"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "nile": [
+      {
+        "app_name": "amzn1.adg.product.abc123",
+        "runner": "nile",
+        "title": "Oracle nile",
+        "folder_name": "Oracle nile",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/nile"
+        }
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "nile",
+            "appName": "amzn1.adg.product.abc123"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

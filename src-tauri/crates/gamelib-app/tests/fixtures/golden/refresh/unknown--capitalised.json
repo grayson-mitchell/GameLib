@@ -1,0 +1,28 @@
+{
+  "input": {
+    "args": [
+      "Steam"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "Steam",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "refreshLibrary failed runner=Steam: unknown runner"
+    }
+  ],
+  "answer": {
+    "rejected": "refreshLibrary: unknown runner 'Steam'"
+  }
+}

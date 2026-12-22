@@ -1,0 +1,19 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "sideload",
+  "description": "a sideloaded title has none",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload"
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": []
+  },
+  "rust": [],
+  "logs": []
+}

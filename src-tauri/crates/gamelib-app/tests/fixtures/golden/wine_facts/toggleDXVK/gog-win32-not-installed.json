@@ -1,0 +1,61 @@
+{
+  "kind": "wine_facts",
+  "channel": "toggleDXVK",
+  "runner": "gog",
+  "host": "win32",
+  "description": "a title with no library entry and no document",
+  "args": [
+    {
+      "appName": "1207658930",
+      "action": "backup"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_dxvk_install_remove": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_dxvk_install_remove",
+      "args": [
+        {
+          "settings": {
+            "autoInstallDxvk": false,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": false,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false
+          },
+          "tool": "dxvk",
+          "action": "backup"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

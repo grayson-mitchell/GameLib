@@ -1,0 +1,22 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "gog",
+    "the.game"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "gog_playtime_get": {
+      "reject": "gog_playtime_get:not-ready"
+    }
+  },
+  "calls": [
+    [
+      "gog_playtime_get",
+      "the.game"
+    ]
+  ],
+  "error": "gog_playtime_get:not-ready",
+  "wire": "accepted"
+}

@@ -1,0 +1,13 @@
+{
+  "kind": "valid_path",
+  "description": "the TypeScript tested existence only, so a read-only directory was valid; Rust tests writability (deltas.json)",
+  "path": "{root}/ro",
+  "tree": [
+    {
+      "path": "ro",
+      "type": "dir"
+    }
+  ],
+  "readOnly": "ro",
+  "validPath": true
+}

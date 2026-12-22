@@ -1,0 +1,30 @@
+{
+  "description": "a state whose canGoForward is not a boolean is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "canGoBack": false,
+      "canGoForward": "no",
+      "host": "x.test",
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (canGoForward must be a boolean): {\"canGoBack\":false,\"canGoForward\":\"no\",\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (canGoForward must be a boolean): {\"canGoBack\":false,\"canGoForward\":\"no\",\"host\":\"x.test\",\"url\":\"https://x.test/\"}"
+}

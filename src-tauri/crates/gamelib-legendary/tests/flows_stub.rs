@@ -150,7 +150,7 @@ async fn install_streams_progress() {
     assert!(
         !ui.events().iter().any(|event| matches!(
             event,
-            UiEvent::SendToSidecar { channel, .. } if channel == "legendaryProgress"
+            UiEvent::ShellFrame { channel, .. } if channel == "legendaryProgress"
         )),
         "progress is not framed to the sidecar"
     );

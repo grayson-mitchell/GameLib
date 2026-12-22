@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "../x.json is outside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "../x.json",
+  "result": {
+    "refused": "escapes"
+  }
+}

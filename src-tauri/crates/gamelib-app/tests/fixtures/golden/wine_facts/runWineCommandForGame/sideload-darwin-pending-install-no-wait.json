@@ -1,0 +1,146 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "sideload",
+  "host": "darwin",
+  "description": "Run installer without wait",
+  "args": [
+    {
+      "appName": "sideloadapp1",
+      "runner": "sideload",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ],
+      "pendingInstall": true
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "sideload:sideloadapp1",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "games": {
+      "sideloadapp1": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_resolve_tool_settings",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "sideloadapp1",
+          "platform": "Windows",
+          "stored": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "ORACLE",
+                "value": "1"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/title/wine",
+              "name": "title wine",
+              "type": "crossover"
+            },
+            "wineCrossoverBottle": "TitleBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/title"
+          },
+          "ensureBottle": true
+        }
+      ]
+    },
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "sideloadapp1",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          },
+          "steamEligible": true,
+          "isNative": false,
+          "pendingInstall": true,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": false,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

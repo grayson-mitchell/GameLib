@@ -1,0 +1,99 @@
+{
+  "case": "frontend-ready-three-calls",
+  "input": {
+    "name": "frontend-ready-three-calls",
+    "load": "linux",
+    "calls": 3
+  },
+  "effects": [
+    {
+      "deliver": 1
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "store_read_only_notice",
+        "args": [
+          {
+            "tsEntries": []
+          }
+        ]
+      }
+    },
+    {
+      "deliver": 2
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    },
+    {
+      "deliver": 3
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "[GAMELIB_SIDECAR_SEND_HANDLER] frontendReady"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "Frontend Ready"
+      }
+    },
+    {
+      "markFrontendReady": true
+    },
+    {
+      "rustInvoke": {
+        "channel": "launch_readopted_announce",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

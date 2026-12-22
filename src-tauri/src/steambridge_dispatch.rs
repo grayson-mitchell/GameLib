@@ -15,6 +15,9 @@
 //! only.
 
 use super::*;
+use crate::inprocess_args::{
+    SteambridgeBridgeBottleSettingsArgs, SteambridgeRemoveAllCopiesArgs, SteambridgeUninstallArgs,
+};
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
 use gamelib_engine::launch::deadline::CancelReason;
@@ -74,7 +77,7 @@ fn built_bridge_shim(app: &AppHandle, file: &str) -> PathBuf {
 }
 
 /// The context over `home` and the two built shim paths. Pure: no file is touched and nothing is read.
-fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> BridgeCtx {
+pub(crate) fn bridge_ctx(home: &Path, built_shim86: PathBuf, built_shim64: PathBuf) -> BridgeCtx {
     BridgeCtx {
         store: Arc::new(OwnerBridgeStore),
         paths: BridgePaths {
@@ -248,7 +251,7 @@ pub(crate) fn maintenance_depot_port() -> SteaminstallMaintenance {
 /// does nothing until an op uses it, no file is touched and nothing is read. The depot ports and the copies read
 /// the shell's per-call `op_ctx` (the profile-language catalog), never the boot context, so a classified depot
 /// failure and every rendered copy are in the user's language wherever the op was started.
-fn maintenance_ctx() -> MaintenanceCtx {
+pub(crate) fn maintenance_ctx() -> MaintenanceCtx {
     MaintenanceCtx {
         depot: Arc::new(maintenance_depot_port()),
         library: Arc::new(OwnerMaintenanceLibrary),
@@ -266,7 +269,7 @@ fn maintenance_ctx() -> MaintenanceCtx {
 /// nothing until the install op uses it, no file is touched and nothing is read. The depot install runs over the
 /// shell's per-call install-crate context (the profile-language catalog) and its settings read at the call, the steampoll ops by name, the
 /// owner's library, the bridge crate's own resolve, place and redist steps, and the engine's removal.
-fn install_ctx(
+pub(crate) fn install_ctx(
     frontend: Arc<dyn Frontend>,
     notifier: Arc<dyn Notifier>,
     home: &Path,
@@ -692,24 +695,6 @@ fn end_cut_short_wineservers(
         ));
     }
     began.elapsed() >= bound
-}
-
-/// Stops every helper when the sidecar's stdout ends (96-13, T-96-30), and nothing else: **it never ends a running
-/// bridged session** (96.2 plan-time decision Q5, 96.2-13).
-///
-/// The reason: the game is the player's, and a dead sidecar is no reason to end it. Rust's own session monitor still
-/// ends each session normally when its game exits (its record, its monitor and the owner's session set all live on
-/// the Rust side, and the owner's TypeScript set is the only one a sidecar EOF empties, `on_sidecar_eof_steamlib`). What
-/// the dead sidecar does take away is the one caller who could press Stop, so the helpers' playing claims, which would
-/// otherwise be held with nobody to release them, are released here. Quitting GameLib is the other case and is the
-/// `steambridge` exit drain's ([`steambridge_exit_drain`]), which does end the games with GameLib (D-07).
-///
-/// A stop and no wait (each helper's end runs through `gamelib-proc`); 0 before the helper context is installed. Logs
-/// the count only.
-pub(crate) fn on_sidecar_eof_stop_helpers() -> usize {
-    let n = gamelib_steambridge::helper::current().map_or(0, |ctx| ctx.registry.stop_all());
-    shell_log(&format!("bridge helpers stopped on sidecar EOF: {n}"));
-    n
 }
 
 /// The helper context (96-13, D-02) over `frontend`, `opener` and `helper_run`. Pure: every port is a handle that
@@ -1218,10 +1203,6 @@ impl gamelib_steambridge::bottled::BottleConfig for ShellBottleConfig {
     }
 }
 
-/// A shell handler: one argument list in, the op's answer or its refusal word out.
-#[cfg(test)]
-type RpcHandler = fn(&[Value]) -> Result<Value, String>;
-
 /// Reads one library entry (by app id) as JSON.
 type BottledEntryFn = Box<dyn Fn(&str) -> Option<Value> + Send + Sync>;
 
@@ -1257,7 +1238,7 @@ impl gamelib_steambridge::bottled::BottledLibrary for ShellBottledLibrary {
 /// What `getFactoryDefaults()` reads from process state the engine context does not carry (the same facts the Epic
 /// path reads). The Steam root is left unset: the bottle's wine launch reads `winePrefix`, `wineVersion` and the
 /// launch settings, none of which depends on it, and discovering it would be boot work for nothing.
-fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
+pub(crate) fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
     gamelib_engine::config::SettingsFacts {
         is_flatpak: std::env::var("FLATPAK_ID").is_ok_and(|value| !value.is_empty()),
         steam_root_default: None,
@@ -1265,10 +1246,32 @@ fn bottled_settings_facts() -> gamelib_engine::config::SettingsFacts {
     }
 }
 
+/// The Steam bottle's composed settings over the shell's production ports (`getSteamBottleSettings`), for the settings
+/// reads of a bridged title. The engine correction it computes is not stored: a read writes nothing. It opens documents
+/// and may look for CrossOver on disk, so call it off the async workers.
+pub(crate) fn bottle_settings(engine: &Arc<gamelib_engine::ctx::EngineCtx>) -> Value {
+    let user_data = engine.paths.user_data.clone();
+    let config = ShellBottleConfig {
+        store: Box::new(move || open_steam_store(&user_data, BOTTLE_CONFIG_ROW)),
+    };
+    let global = ShellGlobalSettings {
+        engine: {
+            let engine = Arc::clone(engine);
+            Box::new(move || Some(Arc::clone(&engine)))
+        },
+    };
+    gamelib_steambridge::bottled::facts::settings(
+        &global,
+        &config,
+        &ShellCrossoverLocator::production(),
+    )
+    .settings
+}
+
 /// The protected bottle names the head's per-game bottle guard sees, as the TypeScript passed them
 /// (`protectedBottleNames`): the stored Phase 17 `bottleName` (the `steam_store/config` row), then the merged global
 /// `wineCrossoverBottle`. [`install_bridge_head`] hands it to `ProdHeadOps`.
-fn bridge_protected_names(user_data: &Path) -> Vec<String> {
+pub(crate) fn bridge_protected_names(user_data: &Path) -> Vec<String> {
     use gamelib_steambridge::bottled::BottleConfig;
     let config = ShellBottleConfig {
         store: {
@@ -2074,7 +2077,12 @@ fn bridge_head_parts_over(
     let host = Arc::new(HeadNoticeHost::new(HostEffects {
         toast: shell.toast,
         raise_main_window: Box::new(move || raise_main()),
-        raise_for_in_app_dialog: Box::new(move || raise_dialog()),
+        // The shared in-app dialog rule (98-06): the head's dialogs raise the window only when GameLib hid it. This effect raised
+        // unconditionally before, a quirk of the port (the TS `raiseMainWindowForInAppDialog` it came from had the condition).
+        raise_for_in_app_dialog: in_app_dialog::raise_effect(
+            in_app_dialog::RaisePolicy::IfHiddenByGameLib,
+            raise_dialog,
+        ),
         library_title: Box::new(|app_id| {
             use gamelib_steambridge::install::ports::InstallLibrary;
             OwnerInstallLibrary.title(app_id).unwrap_or_default()
@@ -2351,6 +2359,8 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         ),
     }
     let maintenance = gamelib_steambridge::maintenance::install(Arc::new(maintenance_ctx()));
+    // 98.3-06: the bridge orchestrator over the contexts installed here. Pure: handles only.
+    crate::bridge_orchestrator::install_orchestrator(Path::new(&home), user_data);
     shell_eprintln!(
         "[shell] steambridge maintenance: {}",
         if maintenance {
@@ -2398,47 +2408,6 @@ fn run_op(channel: &str, args: &[Value]) -> Result<Value, String> {
     out
 }
 
-/// Sidecar stdout ended (95.2-10, D-03, T-95.2-21): the finish an install owes is sent by the TypeScript caller
-/// over `steambridge_install_finish`, and no caller remains, so every owed finish is settled here the way a quit
-/// settles it: the finalized marker and one `done` frame each, no toast. Without it the tile would read "Finishing
-/// install" until the next launch. A settle and no wait; 0 before the install context is installed. Logs the count
-/// only.
-pub(crate) fn on_sidecar_eof_settle_install_finishes() -> usize {
-    let n = gamelib_steambridge::install::current().map_or(0, |ctx| {
-        gamelib_steambridge::install::finish::settle_all_owed(&ctx)
-    });
-    shell_log(&format!(
-        "bridge install finishes settled on sidecar EOF: {n}"
-    ));
-    n
-}
-
-/// `steambridge_bottle_provision`: the create of one app's own per-game bridge bottle on the wire (96.1-07, D-05, STM-04).
-/// It answers the TypeScript's `ProvisionBottleResult` `{ status, errorCode?, error?, createdHere? }`. The generated decode
-/// runs first (the shape zod sent, `fallbackEngine` and `fallbackSettings` opaque); the crate decodes strictly again and
-/// refuses a half-named fallback, a non-object engine or settings, a bad cancel id and a name that is not exactly
-/// `GameLibSteamBridge-<digits>` (answered, never used to build a path). A create may run to the engine's 120 s cap and the
-/// built-in engine's wineboot longer, so the TS side puts the channel on the long ceiling; Rust bounds every step. Before the
-/// boot it answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_bottle_provision(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleProvisionArgs::from_args(args)?;
-    run_op("steambridge_bottle_provision", args)
-}
-
-/// `steambridge_bottle_provision_cancel`: ends the creation that registered a cancel id (96.1-07, OD-3). Answers
-/// `{ cancelled }`. The generated decode runs first; the crate checks the id against the engine's rule.
-pub(crate) fn rpc_steambridge_bottle_provision_cancel(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleProvisionCancelArgs::from_args(args)?;
-    run_op("steambridge_bottle_provision_cancel", args)
-}
-
-/// `steambridge_bottle_discard`: removes a per-game bottle a provision in this process created (96.1-07, T-96.1-19).
-/// Answers `{ removed }`; any other name, or a bottle no provision here created, answers `false` with nothing touched.
-pub(crate) fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, String> {
-    SteambridgeBottleDiscardArgs::from_args(args)?;
-    run_op("steambridge_bottle_discard", args)
-}
-
 /// `steambridge_helper_hosting`: whether any native bridge helper is registered, the quit dialog's bridged-session
 /// question (96-13, SC3, D-07). Answers `{ hosting }`. The generated decode runs first (the tuple is empty), and the
 /// crate refuses any argument at all (`steambridge_helper_hosting:bad-args`). Before the boot it answers
@@ -2448,50 +2417,12 @@ pub(crate) fn rpc_steambridge_helper_hosting(args: &[Value]) -> Result<Value, St
     run_op("steambridge_helper_hosting", args)
 }
 
-/// `steambridge_drm_prefetch`: the install-time warm-up of the DRM mode's downloads (97.1-11, D-15), separate from
-/// `steambridge_install` and `steambridge_update`: the CrossOver allowlist, the `lsteamclient` component, the runner clone and
-/// the Valve client, with no Mac Steam check, no bottle touched and no runner registered. Answers `{ status: 'ok' |
-/// 'not-applicable' | 'error', step?, cause? }`; it never rejects on work failure. The generated decode runs first (the shape zod
-/// sent) and the crate decodes strictly again; the app folder is this shell's own, never an argument. Before the boot it answers
-/// `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`. Unbounded on the TS side: Rust bounds each step and the
-/// op holds a `steambridge-drm` registrant, so a quit ends it.
-pub(crate) fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, String> {
-    SteambridgeDrmPrefetchArgs::from_args(args)?;
-    run_op("steambridge_drm_prefetch", args)
-}
-
-/// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36).
-/// The appId is renderer input: the generated decode refuses anything but 1 to 10 digits, and the crate checks the
-/// digits again before any run. Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This channel is the only
-/// path to the kick.
-pub(crate) fn rpc_steambridge_play_here(args: &[Value]) -> Result<Value, String> {
-    SteambridgePlayHereArgs::from_args(args)?;
-    run_op("steambridge_play_here", args)
-}
-
-/// `steambridge_install`: the whole bridge install of one game in its own per-game bridge bottle (95.2-06). The
-/// generated decode runs first (the shape zod sent); the crate decodes strictly again, refuses any bottle other than
-/// the one the numeric app id names, answers `not-macos` off macOS, registers the op for `steaminstall_cancel` and a
-/// quit, and runs one install per app id at a time. Answers `{ result, drmPrefetch }`.
-pub(crate) fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
-    SteambridgeInstallArgs::from_args(args)?;
-    run_op("steambridge_install", args)
-}
-
-/// `steambridge_install_finish`: settles the finish an install owes (the finalized marker, one `done` frame and one
-/// toast) and answers `{ sent }`; with nothing owed it sends nothing (95.2-06).
-pub(crate) fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
-    SteambridgeInstallFinishArgs::from_args(args)?;
-    run_op("steambridge_install_finish", args)
-}
-
-/// `steambridge_session_stop`: the user's Stop of one app's bridged session (96.2-11): the own-bottle stop, the helper stop,
-/// the bridge-running flag and the monitor's end. Answers `{ stopped }`, `false` when nothing of the bridge's was running. The
-/// generated decode runs first and the crate decodes strictly again (a digits-only appId of at most ten). Before the boot it
-/// answers `steambridge:not-ready`; once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
-    SteambridgeSessionStopArgs::from_args(args)?;
-    run_op("steambridge_session_stop", args)
+/// `steambridge_play_here`: the "Play here" kick of the other device's Steam session (96-15, T-96-35, T-96-36), for
+/// the native `steamPlayHere` handler in this process (98.2-04; it has no `rustInvoke` channel). The appId is renderer
+/// input: `steam_actions` refuses anything but 1 to 10 digits, and the crate checks the digits again before any run.
+/// Answers `{ ok: true, outcome }` or `{ ok: false, reason }`. This is the only path to the kick.
+pub(crate) fn play_here(app_id: &str) -> Result<Value, String> {
+    run_op("steambridge_play_here", &[json!({ "appId": app_id })])
 }
 
 /// The one head notice host (97.3-05): set once by the shell's bridge-head install (97.3-07), read by the renderer's ack echo
@@ -2600,16 +2531,6 @@ pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<V
     Ok(json!({ "live": live, "settings": settings }))
 }
 
-/// `steambridge_session_phase`: the phase of one app's live bridged launch session (96.2-11, Pitfall 8: what the TypeScript
-/// sync readers of the monitor phase await once the bridge monitor is Rust's). Answers `{ phase: 'starting' | 'running' |
-/// null }`, `null` for an app with no session. The generated decode runs first (the shape zod sent); the crate decodes
-/// strictly again and refuses anything but a one to ten digit appId. Before the boot it answers `steambridge:not-ready`;
-/// once shutdown began `steambridge:shutting-down`.
-pub(crate) fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, String> {
-    SteambridgeSessionPhaseArgs::from_args(args)?;
-    run_op("steambridge_session_phase", args)
-}
-
 /// `steambridge_remove_all_copies`: the remove-all-copies sweep of one Steam title (96.3-12). The generated decode runs
 /// first (the shape zod sent); the crate decodes strictly again, then sweeps every install copy in turn (the safety
 /// pre-check over the TS-gathered facts, the copy's removal, the app's own per-game bridge bottle through the engine's
@@ -2631,26 +2552,6 @@ pub(crate) fn rpc_steambridge_uninstall(args: &[Value]) -> Result<Value, String>
     run_op("steambridge_uninstall", args)
 }
 
-/// `steambridge_update`: updates a bridge game (95.3-10). The generated decode runs first (the shape zod sent); the
-/// crate decodes strictly again (`deny_unknown_fields`, UTF-16 bounds, exactly one of `bottleSettings` and
-/// `redistSkipped`, the opt-in DLC set's digit rule) and runs the update op over the resolved context, the estimate,
-/// the disk check and the depot job, then the redist pass, all in process. The bottle is never an argument. Answers
-/// `{ result, drmPrefetch }`; off macOS it answers `steambridge_update:not-macos`. The depot job is unbounded by design
-/// (a download), so the channel is in `UNBOUNDED_RUST_CHANNELS`.
-pub(crate) fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
-    SteambridgeUpdateArgs::from_args(args)?;
-    run_op("steambridge_update", args)
-}
-
-/// `steambridge_verify`: verifies a bridge game's files (95.3-10). Decoded twice like the update, then the verify
-/// op over the resolved context and the depot verify job, then the redist pass, in process. Answers `{ outcome:
-/// 'verified' | 'cancelled' | 'error', repaired?, report?, error?, drmPrefetch }`; off macOS it answers
-/// `steambridge_verify:not-macos`. Unbounded like the update: the job re-reads and repairs the install.
-pub(crate) fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
-    SteambridgeVerifyArgs::from_args(args)?;
-    run_op("steambridge_verify", args)
-}
-
 /// The turn every shell test that installs into a process-wide `gamelib-steambridge` slot (the bridge or the session
 /// context) takes first, so the tests of other modules (96.3-03: the route's monitors) never race the ones here.
 #[cfg(test)]
@@ -2660,6 +2561,39 @@ pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
 
 #[cfg(test)]
 mod tests {
+    // 98.3-15: the ten `rustInvoke` channels these tests drove are retired (the shell's orchestrator and the native handlers call
+    // the crate ops in process), so the generated decode in front of each op is gone. The crate decodes strictly again, with the
+    // same fixed `<op>:bad-args`, so each test still reaches the op through the same entry the shell uses: `run_op`.
+    fn rpc_steambridge_bottle_provision(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_provision", args)
+    }
+    fn rpc_steambridge_bottle_provision_cancel(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_provision_cancel", args)
+    }
+    fn rpc_steambridge_bottle_discard(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_bottle_discard", args)
+    }
+    fn rpc_steambridge_drm_prefetch(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_drm_prefetch", args)
+    }
+    fn rpc_steambridge_install(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_install", args)
+    }
+    fn rpc_steambridge_install_finish(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_install_finish", args)
+    }
+    fn rpc_steambridge_session_stop(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_session_stop", args)
+    }
+    fn rpc_steambridge_session_phase(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_session_phase", args)
+    }
+    fn rpc_steambridge_update(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_update", args)
+    }
+    fn rpc_steambridge_verify(args: &[Value]) -> Result<Value, String> {
+        run_op("steambridge_verify", args)
+    }
     use super::*;
     use gamelib_steambridge::ports::BridgeStore;
     use serde_json::json;
@@ -2940,52 +2874,6 @@ mod tests {
     /// A home that does not exist: the stored-target arm only probes it, so no test touches the disk.
     fn fictional_home() -> PathBuf {
         PathBuf::from("/gamelib-steambridge-test-home")
-    }
-
-    #[test]
-    fn steambridge_dispatch_channels_are_the_ts_channels_and_name_crate_ops() {
-        let mut generated: Vec<&str> = RustInvokeChannel::ALL
-            .iter()
-            .map(|c| c.as_str())
-            .filter(|name| name.starts_with("steambridge_"))
-            .collect();
-        generated.sort_unstable();
-        // 96.4-06: a channel may be retired while its op stays for Rust's in-process callers, so the generated
-        // channels are not equal to the crate's ops. Each names a crate op, except the two the shell answers itself
-        // from the installed head (97.3-05, 97.3-12), which must name none.
-        const SHELL_ANSWERED: [&str; 2] = [
-            "steambridge_bridge_bottle_settings",
-            "steambridge_dialog_displayed",
-        ];
-        for name in SHELL_ANSWERED {
-            assert!(generated.contains(&name), "{name} is not generated");
-            assert!(
-                !gamelib_steambridge::ops::OPS.contains(&name),
-                "{name} is a crate op"
-            );
-        }
-        let unrouted: Vec<_> = generated
-            .iter()
-            .filter(|name| {
-                !SHELL_ANSWERED.contains(name) && !gamelib_steambridge::ops::OPS.contains(name)
-            })
-            .collect();
-        assert!(
-            unrouted.is_empty(),
-            "a generated steambridge channel names no crate op: {unrouted:?}"
-        );
-        // The TS constants, read from the source.
-        let ts = include_str!("../../src/common/types/sidecarTransport.ts");
-        let mut declared: Vec<&str> = ts
-            .split('\'')
-            .filter(|word| {
-                word.starts_with("steambridge_")
-                    && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
-            })
-            .collect();
-        declared.sort_unstable();
-        declared.dedup();
-        assert_eq!(declared, generated);
     }
 
     /// 96.4-06: the redist pass's wire channel is retired; the op still runs in process (the bridge install and launch
@@ -3588,95 +3476,6 @@ mod tests {
         );
     }
 
-    /// A frontend and a notifier that record what they were sent.
-    struct Recording {
-        emits: Mutex<Vec<(String, Value)>>,
-        toasts: std::sync::atomic::AtomicUsize,
-    }
-
-    impl Frontend for Recording {
-        fn emit(&self, channel: &str, payload: Value) {
-            self.emits
-                .lock()
-                .unwrap()
-                .push((channel.to_string(), payload));
-        }
-        fn bus(&self, _: &str, _: Value) {}
-    }
-
-    impl Notifier for Recording {
-        fn notify(&self, _: &str, _: &'static str, _: &'static str) {
-            self.toasts
-                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        }
-    }
-
-    /// 95.2-10 (T-95.2-21): when the sidecar's stdout ends, no caller remains to send the finish an install owes, so
-    /// the EOF hook settles it: one `done` frame for the app and no toast, the count answered, and a later finish
-    /// finds nothing owed. With no install context installed the hook settles nothing. It runs after the install
-    /// cancel in the EOF path, as the other teardown calls are ordered by source position.
-    #[test]
-    fn steambridge_sidecar_eof_settles_an_owed_install_finish() {
-        let _turn = turn();
-        gamelib_steambridge::install::reset_for_test();
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 0);
-        let rec = Arc::new(Recording {
-            emits: Mutex::new(Vec::new()),
-            toasts: std::sync::atomic::AtomicUsize::new(0),
-        });
-        let ctx = Arc::new(install_ctx(
-            rec.clone(),
-            rec.clone(),
-            fictional_home().as_path(),
-        ));
-        gamelib_steambridge::install::install_for_test(ctx.clone());
-        gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(
-            fictional_home().as_path(),
-            json!({}),
-        )));
-        gamelib_steambridge::install::finish::owe(
-            &ctx,
-            "700201",
-            gamelib_steambridge::install::finish::OwedKind::Install,
-        );
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 1);
-        let dones = |app: &str| {
-            rec.emits
-                .lock()
-                .unwrap()
-                .iter()
-                .filter(|(channel, payload)| {
-                    channel == "gameStatusUpdate"
-                        && payload[0]["appName"] == json!(app)
-                        && payload[0]["status"] == json!("done")
-                })
-                .count()
-        };
-        assert_eq!(dones("700201"), 1);
-        assert_eq!(rec.toasts.load(std::sync::atomic::Ordering::SeqCst), 0);
-        // Nothing is owed now: a second EOF and a late finish send nothing more.
-        assert_eq!(on_sidecar_eof_settle_install_finishes(), 0);
-        assert_eq!(
-            rpc_steambridge_install_finish(&[json!({ "appId": "700201" })]),
-            Ok(json!({ "sent": false }))
-        );
-        assert_eq!(dones("700201"), 1);
-        assert_eq!(rec.toasts.load(std::sync::atomic::Ordering::SeqCst), 0);
-        gamelib_steambridge::install::reset_for_test();
-
-        let source = include_str!("sidecar.rs");
-        let cancel = source
-            .find("on_sidecar_eof_cancel_installs();")
-            .expect("the EOF path cancels the install runs");
-        let settle = source
-            .find("on_sidecar_eof_settle_install_finishes();")
-            .expect("the EOF path settles the owed install finishes");
-        assert!(
-            cancel < settle,
-            "settled after the install runs are cancelled"
-        );
-    }
-
     /// 95.1-07: over the wire from the shell's handler, a settled ledger answers `settled` on macOS with no
     /// download and no installer, and every other platform answers `skipped` and touches nothing.
     #[test]
@@ -3862,43 +3661,24 @@ mod tests {
         gamelib_steambridge::helper::reset_for_test();
     }
 
-    /// 96-15 (T-96-35): `steambridge_play_here` over the wire refuses a malformed payload
-    /// before the crate, answer `not-ready` before the helper context is installed, and Play here answers `bad-app-id`
-    /// for any appId that is not 1 to 10 digits.
+    /// 96-15 (T-96-35): Play here answers `not-ready` before the helper context is installed, and `bad-app-id` for any
+    /// appId that is not 1 to 10 digits. 98.2-04 retired its wire channel, so the call is the in-process one.
     #[test]
-    fn steambridge_other_session_and_play_here_refuse_malformed_and_wait_for_the_boot() {
+    fn steambridge_play_here_refuses_a_bad_app_id_and_waits_for_the_boot() {
         let _turn = turn();
         gamelib_steambridge::helper::reset_for_test();
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        let not_ready = Err(gamelib_steambridge::ops::NOT_READY.to_string());
-        let handlers: [(&str, RpcHandler); 1] =
-            [("steambridge_play_here", rpc_steambridge_play_here)];
-        for (op, handler) in handlers {
-            for args in [
-                vec![],
-                vec![json!({})],
-                vec![json!({ "appId": 7 })],
-                vec![json!({ "appId": "1", "extra": true })],
-            ] {
-                let refused = handler(&args);
-                assert!(refused.is_err(), "{op} {args:?}");
-                assert_ne!(
-                    refused, not_ready,
-                    "{op} {args:?}: refused before the crate"
-                );
-            }
-            assert_eq!(
-                handler(&[json!({ "appId": "206060" })]),
-                not_ready,
-                "{op} before the helper context is installed"
-            );
-        }
-        // The generator supports no pattern, so the digit rule is zod's at the sidecar and the crate's again here: a
-        // bad appId is a named refusal with nothing run, even before the helper context exists.
+        assert_eq!(
+            play_here("206060"),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string()),
+            "before the helper context is installed"
+        );
+        // The crate applies the digit rule itself: a bad appId is a named refusal with nothing run, even before the
+        // helper context exists.
         for bad in ["12345678901", "", "12a", "-1"] {
             assert_eq!(
-                rpc_steambridge_play_here(&[json!({ "appId": bad })]),
+                play_here(bad),
                 Ok(json!({ "ok": false, "reason": "bad-app-id" })),
                 "{bad:?}"
             );
@@ -3991,14 +3771,6 @@ mod tests {
                 "appId": "219990", "drmWrapper": "steamstub", "cegMarkers": ["CEG"]
             })]),
             Ok(json!({ "status": "not-applicable" }))
-        );
-        // The channel the renderer-side name maps to is this handler's.
-        assert!(include_str!("rust_dispatch.rs").contains(
-            "RustInvokeChannel::SteambridgeDrmPrefetch => rpc_steambridge_drm_prefetch(args),"
-        ));
-        assert_eq!(
-            crate::ipc_contract::RustInvokeChannel::from_name("steambridge_drm_prefetch"),
-            Some(crate::ipc_contract::RustInvokeChannel::SteambridgeDrmPrefetch)
         );
         gamelib_steambridge::drm::prefetch::reset_for_test();
     }
@@ -4343,140 +4115,16 @@ mod tests {
     }
 
     #[test]
-    fn the_helper_context_reads_its_two_facts_the_way_the_ts_does() {
-        // The state root is the TS `steamBridgeHelperStateDir`: `join(appFolder, 'steam-bridge')`, and the shell's
-        // `user_data` is `appFolder` (`GamesConfig`'s folder).
-        let ts = include_str!("../../src/backend/process/appPaths.ts");
-        assert!(
-            ts.contains("steamBridgeHelperStateDir: join(appFolder, 'steam-bridge')"),
-            "the TS formula moved"
-        );
+    fn the_helper_context_reads_its_two_facts() {
+        // The state root is `<user data>/steam-bridge`, where the deleted TS `steamBridgeHelperStateDir` also put it
+        // (`GamesConfig`'s folder).
         let ctx = inert_helper_ctx(None, Path::new("/gamelib-steambridge-test-user-data"));
         assert_eq!(
             ctx.state_root,
             PathBuf::from("/gamelib-steambridge-test-user-data/steam-bridge")
         );
         // The other-session switch (`GAMELIB_STEAM_OTHER_SESSION_CHECK`, `off` turns it off, anything else leaves it
-        // on) has no TS twin to compare with since 96-24 deleted `otherSessionPlaying.ts`; the closure in
-        // `helper_ctx_over` is its only reader, and `golden_other_session.rs` holds the recorded cases.
-    }
-
-    fn registered(
-        ctx: &HelperCtx,
-        app_id: &str,
-    ) -> Arc<gamelib_steambridge::helper::registry::Entry> {
-        let secret = gamelib_steambridge::helper::secret::new_secret().expect("secret");
-        let (entry, _) = ctx.registry.insert_if_absent(app_id, || {
-            Arc::new(gamelib_steambridge::helper::registry::Entry::new(
-                app_id, false, secret,
-            ))
-        });
-        entry
-    }
-
-    /// 96-13 (T-96-30): the sidecar's stdout ending stops every registered helper, in the order they started, and
-    /// answers the count; 0 before the boot. `sidecar.rs`'s EOF branch calls it after the install-finish settle.
-    #[test]
-    fn the_sidecar_eof_stops_every_helper() {
-        let _turn = turn();
-        gamelib_steambridge::helper::reset_for_test();
-        assert_eq!(on_sidecar_eof_stop_helpers(), 0, "before the boot");
-        let ctx = Arc::new(inert_helper_ctx(
-            None,
-            Path::new("/gamelib-steambridge-test"),
-        ));
-        assert!(gamelib_steambridge::helper::install(ctx.clone()));
-        assert_eq!(on_sidecar_eof_stop_helpers(), 0, "none registered");
-        let a = registered(&ctx, "206060");
-        let b = registered(&ctx, "70");
-        assert_eq!(on_sidecar_eof_stop_helpers(), 2);
-        assert!(a.stop.is_cancelled() && b.stop.is_cancelled());
-        assert!(!ctx.registry.has_live());
-        gamelib_steambridge::helper::reset_for_test();
-
-        let source = include_str!("sidecar.rs");
-        let settle = source
-            .find("on_sidecar_eof_settle_install_finishes();")
-            .expect("the EOF path settles the owed install finishes");
-        let stop = source
-            .find("on_sidecar_eof_stop_helpers();")
-            .expect("the EOF path stops the helpers");
-        assert!(settle < stop, "stopped after the install finishes settle");
-    }
-
-    /// 96.2-13 (96.2 plan-time decision Q5, D-07): a sidecar EOF with a live bridged session stops the helper and ONLY the
-    /// helper. The game is the player's, so its session record, its launch record, the pids it recorded and the registrant
-    /// it holds on the shutdown all stay where they were; Rust's own monitor ends the session when the game exits. (The
-    /// owner's session set is the owner's; `on_sidecar_eof_steamlib` empties only the TypeScript set, proven in
-    /// `gamelib-steamlib`'s `bridge_running` tests.)
-    #[test]
-    fn the_sidecar_eof_stops_the_helper_and_leaves_a_running_bridged_session_alone() {
-        use gamelib_steambridge::session::registry::{PidKind, SessionPid};
-
-        let _turn = turn();
-        gamelib_steambridge::helper::reset_for_test();
-        gamelib_steambridge::session::reset_for_test();
-        let helper_ctx = Arc::new(inert_helper_ctx(
-            None,
-            Path::new("/gamelib-steambridge-test"),
-        ));
-        assert!(gamelib_steambridge::helper::install(helper_ctx.clone()));
-        let helper = registered(&helper_ctx, "206060");
-
-        let session_shutdown = gamelib_core::shutdown::Shutdown::new();
-        let session = Arc::new(gamelib_steambridge::session::SessionCtx::new(
-            session_shutdown.clone(),
-        ));
-        gamelib_steambridge::session::install_for_test(session.clone());
-        let generation = session
-            .registry
-            .begin(
-                &session_shutdown,
-                "206060",
-                "GameLibSteamBridge-206060",
-                gamelib_steambridge::bottle::BottleFacts::default(),
-            )
-            .generation;
-        assert!(session.registry.hold_launch_record("206060", generation));
-        let game = gamelib_proc::kill_tree::StampedPid {
-            pid: 4242,
-            stamp: 7,
-        };
-        assert!(session.registry.record_pid(
-            "206060",
-            generation,
-            SessionPid {
-                kind: PidKind::Game,
-                pid: game
-            }
-        ));
-
-        assert_eq!(on_sidecar_eof_stop_helpers(), 1, "the helper is stopped");
-        assert!(helper.stop.is_cancelled());
-        assert!(!helper_ctx.registry.has_live());
-
-        assert!(
-            session.registry.is_current("206060", generation),
-            "the running session is still the live one"
-        );
-        assert_eq!(
-            session.registry.launch_bottle("206060").as_deref(),
-            Some("GameLibSteamBridge-206060"),
-            "its launch record is still held"
-        );
-        assert_eq!(session.registry.exit_targets(), vec![game]);
-        assert!(
-            !session_shutdown.token().is_cancelled(),
-            "a sidecar EOF is not a quit"
-        );
-        assert_eq!(
-            session_shutdown.drain(Duration::ZERO),
-            vec!["steambridge-session"],
-            "the session still holds its registrant"
-        );
-
-        gamelib_steambridge::session::reset_for_test();
-        gamelib_steambridge::helper::reset_for_test();
+        // on) has one reader, the closure in `helper_ctx_over`, and `golden_other_session.rs` holds the recorded cases.
     }
 
     /// 96.2-11: `steambridge_session_phase` over the wire from the shell's handler. The generated decode refuses a
@@ -4492,17 +4140,13 @@ mod tests {
         gamelib_steambridge::session::reset_for_test();
         let home = fictional_home();
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
-        // The generated decode alone refuses a shape zod would not have sent.
+        // The crate's strict decode refuses a shape zod would not have sent.
         for args in [
             vec![],
             vec![json!({})],
             vec![json!({ "appId": 7 })],
             vec![Value::Null],
         ] {
-            assert!(
-                SteambridgeSessionPhaseArgs::from_args(&args).is_err(),
-                "{args:?}"
-            );
             assert_eq!(
                 rpc_steambridge_session_phase(&args),
                 Err("steambridge_session_phase:bad-args".to_string()),
@@ -4561,10 +4205,6 @@ mod tests {
         gamelib_steambridge::install_for_test(Arc::new(scripted_ctx(home.as_path(), json!({}))));
         let bad = Err("steambridge_session_stop:bad-args".to_string());
         for args in [vec![], vec![json!({})], vec![json!({ "appId": 7 })]] {
-            assert!(
-                SteambridgeSessionStopArgs::from_args(&args).is_err(),
-                "{args:?}"
-            );
             assert_eq!(rpc_steambridge_session_stop(&args), bad, "{args:?}");
         }
         for args in [
@@ -5685,7 +5325,7 @@ mod session_tests {
         fn raise_main_window(&self) {
             self.0.lock().unwrap().push("raise".to_string());
         }
-        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, _args: Vec<Value>) {
             self.0.lock().unwrap().push(format!("sidecar {channel}"));
         }
     }
@@ -5992,6 +5632,24 @@ mod session_tests {
             killer.shutdown.drain(Duration::ZERO).is_empty(),
             "the call holds no registrant once it answered"
         );
+    }
+
+    /// The head's `raise_for_in_app_dialog` is the shared rule (98-06): a dialog raises the window only when GameLib hid it, not
+    /// unconditionally. The install builds the effect inside `bridge_head_parts_over` (it needs the engine and known-fix contexts),
+    /// so the wiring is pinned in the source and the rule itself is tested in `in_app_dialog`.
+    #[test]
+    fn the_heads_in_app_dialog_raise_follows_the_hidden_by_gamelib_rule() {
+        let source = include_str!("steambridge_dispatch.rs");
+        let start = source
+            .find("fn bridge_head_parts_over(")
+            .expect("bridge_head_parts_over");
+        let body = &source[start..];
+        let end = body.find("\n}\n").expect("the end of the function");
+        let body = &body[..end];
+        assert!(body.contains(
+            "raise_for_in_app_dialog: in_app_dialog::raise_effect(\n            in_app_dialog::RaisePolicy::IfHiddenByGameLib,"
+        ));
+        assert!(!body.contains("raise_for_in_app_dialog: Box::new(move || raise_dialog())"));
     }
 
     fn head_host_with_timer_log() -> (

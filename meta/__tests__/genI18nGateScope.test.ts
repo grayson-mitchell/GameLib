@@ -703,6 +703,11 @@ const FIXTURE_DIFF_LINES = [
  * PROMOTED INTO SCOPE, not declared debt. `meta/i18nForkTouchedFiles.json` was regenerated with
  * `pnpm gen-i18n-gate-scope` (a one-line delta). DECLARED_UNSCANNED_DEBT unchanged.
  *
+ * 2026-12-18 (phase 98.1 plan 08): fork-touched 484 -> 485, scope 358 -> 359, unscanned debt unchanged.
+ * `InstallModal/settingsSaveFailed.ts` is the new notice the install dialogs raise when their settings
+ * save fails. All its copy goes through `tGamelib`, so it is promoted into the blocking scope beside
+ * its callers. Both artifacts were edited by hand with `generatedAt` unchanged.
+ *
  * 2026-12-20 (quick 261220-gt0): fork-touched 484 -> 486, scope 358 -> 360.
  * `Game/GamePage/stopClickedLatch.ts` (quick 261220-gsz) and
  * `InstallModal/DownloadDialog/useInstalledFilesSize.ts` (this task) declare no user-facing string.
@@ -714,10 +719,30 @@ const FIXTURE_DIFF_LINES = [
  * `LauncherArgs.tsx`, already scanned). The literal-string gate shows 0 violations with it in scope,
  * so it is PROMOTED INTO SCOPE. DECLARED_UNSCANNED_DEBT unchanged.
  *
+ * 2026-12-20 (merge of main into phase/98-shell-cutover): the entries above were made on two branches.
+ * Together: fork-touched 488, scope 362, unscanned debt unchanged.
+ *
+ * 2026-12-21 (phase 98.4 plan 98.4-10): fork-touched 488 -> 489, scope 362 -> 363. `helpers/shortcuts.ts` (98.4-06: the renderer-side
+ * ctrl+q/k/j/l keys that replaced `processShortcut`) was added without refreshing either artifact, so A-17 ANTI-ROT went red from 98.4-06 on.
+ * It declares no user-facing string (it binds key names to `window.api` calls), the literal-string gate shows 0 violations with it in scope,
+ * so it is PROMOTED INTO SCOPE, as `launchOptionsQuoting.ts` was. Both artifacts get one line in sorted position; `generatedAt` is
+ * unchanged and no gate was widened. DECLARED_UNSCANNED_DEBT unchanged.
+ *
  * 2026-12-21 (phase 90.5): fork-touched 487 -> 490, scope 361 -> 364.
  * `SteamDirectExitDialog` (component and state) and `state/launchWithoutSteamSetting.ts` show 0
  * violations with the literal-string gate, so they are PROMOTED INTO SCOPE.
  * DECLARED_UNSCANNED_DEBT unchanged.
+ *
+ * 2026-12-21 (merge of main, phase 90.5, into phase/98-shell-cutover): the two entries above were made on two branches.
+ * Together: fork-touched 492, scope 366, unscanned debt unchanged.
+ *
+ * 2026-12-22 (phase 98.5 plan 98.5-04): fork-touched 492 -> 493, scope 366 -> 367. `state/dialogListenerReady.ts` (98.5-03: the boot's
+ * wait for the dialog listener) was added without refreshing either artifact, so A-17 ANTI-ROT went red from 98.5-03 on. It declares
+ * no user-facing string, so it is PROMOTED INTO SCOPE. DECLARED_UNSCANNED_DEBT unchanged.
+ *
+ * 2026-12-22 (phase 98.5 plan 98.5-25): fork-touched 493 -> 495, scope 367 -> 369. `state/HumbleRefreshFailedNotice.ts` and
+ * `components/UI/HumbleRefreshFailedNotice/index.tsx` (the failed-refresh notice and its store) are new, scanned, and both
+ * reach the gate through literal `t(...)` call sites, so both are PROMOTED INTO SCOPE. DECLARED_UNSCANNED_DEBT unchanged.
  */
 const DECLARED_UNSCANNED_DEBT = [
   'src/frontend/__mocks__/svgReactStub.tsx',
@@ -1581,9 +1606,9 @@ describe('--rewrite-scope guard', () => {
     }
   })
 
-  it('A0 fixture sanity: the seeded scope is the REAL 364-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 490-file fork-touched set verbatim', () => {
-    expect(scopeSnapshot.files.length).toBe(364)
-    expect(forkTouchedSnapshot.files.length).toBe(490)
+  it('A0 fixture sanity: the seeded scope is the REAL 369-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 495-file fork-touched set verbatim', () => {
+    expect(scopeSnapshot.files.length).toBe(369)
+    expect(forkTouchedSnapshot.files.length).toBe(495)
     // `freshSnapshot()` is a FIXTURE built from the committed artifact
     // (`files: [...forkTouchedSnapshot.files]`) -- NOT a live git derivation,
     // despite what this assertion used to claim. The live derivation is
@@ -1624,7 +1649,7 @@ describe('--rewrite-scope guard', () => {
     expect(result.refusal).toBeNull()
   })
 
-  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 364 -> 490 diff and writes nothing', () => {
+  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 369 -> 495 diff and writes nothing', () => {
     const { outDir, scopePath, seededBytes } = seedScope()
 
     const result = writeArtifacts({
@@ -1647,7 +1672,7 @@ describe('--rewrite-scope guard', () => {
     expect(refusal.provenance).toBe(scopeSnapshot.generatedBy)
   })
 
-  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 490', () => {
+  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 495', () => {
     // The load-bearing spec. Without it, A1/A2's "the file did not change"
     // would be satisfied just as well by a writer that cannot write at all —
     // a guard that refuses everything is not a fix, it is a different bug.
@@ -1660,12 +1685,12 @@ describe('--rewrite-scope guard', () => {
     })
 
     const rewritten = JSON.parse(readFileSync(scopePath, 'utf-8'))
-    expect(rewritten.files.length).toBe(490)
+    expect(rewritten.files.length).toBe(495)
     expect(result.wroteScope).toBe(scopePath)
     expect(result.refusal).toBeNull()
   })
 
-  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 490 files', () => {
+  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 495 files', () => {
     const outDir = makeTmpDir()
     const scopePath = join(outDir, 'i18nGateScope.json')
     expect(existsSync(scopePath)).toBe(false)
@@ -1678,7 +1703,7 @@ describe('--rewrite-scope guard', () => {
 
     expect(result.refusal).toBeNull()
     expect(result.wroteScope).toBe(scopePath)
-    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(490)
+    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(495)
   })
 
   it('A5 PROVENANCE RATCHET ON THE REAL ARTIFACT: the committed marker still reads as hand-curated', () => {

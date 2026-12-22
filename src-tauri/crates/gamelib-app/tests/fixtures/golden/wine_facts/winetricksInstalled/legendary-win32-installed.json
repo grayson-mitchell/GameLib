@@ -1,0 +1,120 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksInstalled",
+  "runner": "legendary",
+  "host": "win32",
+  "description": "an installed title with a Windows build",
+  "args": [
+    "legendary",
+    "Quail"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_installed": {
+        "answer": [
+          "vcrun2019"
+        ]
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "legendary:Quail",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ],
+    "games": {
+      "Quail": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_winetricks_installed",
+      "args": [
+        {
+          "runner": "legendary",
+          "appName": "Quail",
+          "settings": {
+            "autoInstallDxvk": false,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": false,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "ORACLE",
+                "value": "1"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "winePrefix": "~/Games/Prefixes/title",
+            "wineCrossoverBottle": "TitleBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/title/wine",
+              "name": "title wine",
+              "type": "crossover"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019"
+    ]
+  },
+  "logs": []
+}

@@ -1,0 +1,30 @@
+{
+  "description": "a surface that is neither tauri nor epic refuses the whole drain, answered as []",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "canGoBack": true,
+        "canGoForward": false,
+        "host": "store.steampowered.com",
+        "url": "https://store.steampowered.com/app/220"
+      },
+      {
+        "canGoBack": false,
+        "canGoForward": false,
+        "host": "x.test",
+        "surface": "banana",
+        "url": "https://x.test/"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events[1]: malformed response (surface must be 'tauri' or 'epic' when present): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"surface\":\"banana\",\"url\":\"https://x.test/\"}"
+}

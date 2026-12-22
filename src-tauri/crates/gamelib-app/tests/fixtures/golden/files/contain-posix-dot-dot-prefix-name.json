@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "..hidden is a name, not a \"..\" segment",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "..hidden.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/..hidden.json"
+  }
+}

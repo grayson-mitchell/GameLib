@@ -1,0 +1,43 @@
+{
+  "kind": "shortcuts",
+  "channel": "shortcutsExists",
+  "runner": "nile",
+  "host": "win32",
+  "description": "a game no library holds",
+  "args": [
+    "amzn1.adg.product.abc123",
+    "nile"
+  ],
+  "scenario": {
+    "rust": {
+      "shortcuts_exist": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_exist",
+      "args": [
+        {
+          "appName": "amzn1.adg.product.abc123",
+          "runner": "nile",
+          "title": ""
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": [
+    {
+      "level": "error",
+      "category": "game-not-in-library"
+    },
+    {
+      "level": "error",
+      "category": "game-info-missing"
+    }
+  ]
+}

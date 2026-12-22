@@ -21,6 +21,7 @@ import {
   crossoverRiskDialogOptions,
   resolveCrossoverInstallRisk
 } from '../crossoverInstallRisk'
+import { settingsSaveFailedDialog } from '../settingsSaveFailed'
 import { InstallProgress } from 'frontend/types'
 import React, { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -77,33 +78,34 @@ export default function ThirdPartyDialog({
   const anticheatInfo = hasAnticheatInfo(gameInfo)
 
   const proceedInstall = useCallback(async () => {
-    // Write Default game config with prefix on linux
+    // Save only what this dialog chose: every other setting keeps following
+    // the global value (D-981-01).
     if (!isWin) {
-      const gameSettings = await window.api.requestGameSettings(appName)
-
-      if (engineOverride) {
-        await writeConfig({
-          appName,
-          config: {
-            ...gameSettings,
-            ...(await engineInstallConfig({
+      try {
+        if (engineOverride) {
+          await writeConfig({
+            appName,
+            config: await engineInstallConfig({
               runner,
               appName,
               engineOverride,
               getBottleName: (a) => window.api.getPerGameBottleName(a)
-            }))
-          }
-        })
-      } else if (wineVersion) {
-        writeConfig({
-          appName,
-          config: {
-            ...gameSettings,
-            winePrefix,
-            wineVersion,
-            wineCrossoverBottle: crossoverBottle
-          }
-        })
+            })
+          })
+        } else if (wineVersion) {
+          await writeConfig({
+            appName,
+            config: {
+              winePrefix,
+              wineVersion,
+              wineCrossoverBottle: crossoverBottle
+            }
+          })
+        }
+      } catch (error) {
+        window.api.logError(`Install settings save failed: ${String(error)}`)
+        showDialogModal(settingsSaveFailedDialog(gameInfo.title, tGamelib))
+        return
       }
     }
 
@@ -127,7 +129,10 @@ export default function ThirdPartyDialog({
     wineVersion,
     crossoverBottle,
     platformToInstall,
-    engineOverride
+    engineOverride,
+    gameInfo,
+    showDialogModal,
+    tGamelib
   ])
 
   // Quick 261024-ho4: confirm before a CrossOver install rated below 4 of 5.

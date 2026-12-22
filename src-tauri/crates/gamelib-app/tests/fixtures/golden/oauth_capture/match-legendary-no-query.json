@@ -1,0 +1,9 @@
+{
+  "case": "match-legendary-no-query",
+  "input": {
+    "runner": "legendary",
+    "url": "http://localhost:8080/"
+  },
+  "effects": [],
+  "returned": null
+}

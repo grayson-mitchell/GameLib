@@ -1,0 +1,30 @@
+{
+  "the-delegated-install-probe-is-not-run": {
+    "reason": "The TypeScript asked the install poll whether Mac Steam owns the install, and skipped the abort when it did, only so that the abort's miss would not be an error line. Here the miss is info-level for every Stop, so the probe (and the warning for a probe that failed) is gone and the abort runs for a delegated install too.",
+    "cases": [
+      "steam--abort-found",
+      "steam--after-bridge",
+      "steam--delegated-install",
+      "steam--direct-killed",
+      "steam--install-aborted",
+      "steam--probe-fails",
+      "steam--session-stop-rejected",
+      "steam--session-stopped",
+      "steam--stop-unavailable"
+    ]
+  },
+  "a-steam-stop-cancels-the-bridge-run": {
+    "reason": "The TypeScript abort reached a running bridge Verify through its abort controller. The Verify is Rust's since 98.3-08 and registers none, so a Steam Stop cancels the app's bridge run itself, after the abort.",
+    "cases": [
+      "steam--abort-found",
+      "steam--after-bridge",
+      "steam--delegated-install",
+      "steam--direct-killed",
+      "steam--install-aborted",
+      "steam--probe-fails",
+      "steam--session-stop-rejected",
+      "steam--session-stopped",
+      "steam--stop-unavailable"
+    ]
+  }
+}

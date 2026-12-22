@@ -1,0 +1,35 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "legendary",
+  "description": "an Epic title with no install platform on a Mac is not native",
+  "host": "darwin",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [
+        {
+          "runner": "legendary",
+          "app_name": "LegendaryApp",
+          "title": "The legendary game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      ]
+    },
+    "host": "darwin"
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

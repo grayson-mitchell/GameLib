@@ -1,0 +1,28 @@
+{
+  "input": {
+    "args": [
+      "constructor"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "constructor",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "refreshLibrary failed runner=constructor: unknown runner"
+    }
+  ],
+  "answer": {
+    "rejected": "refreshLibrary: unknown runner 'constructor'"
+  }
+}

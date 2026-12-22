@@ -1,8 +1,8 @@
-//! The `nileSignInChanged` one-way frame (D-14, D-22): Rust tells the TypeScript sign-in owner that the Amazon sign-in
-//! state moved.
+//! The `nileSignInChanged` one-way frame (D-14, D-22): tells the shell's sign-in owner that the Amazon sign-in state
+//! moved.
 //!
 //! The owner of the sign-in notes (`noteSignInSucceeded`, `noteSignedOut`, `applySignInVerdict`) is the shell's sign-in
-//! owner (92.3-08, 92.3-14, delta `nile-sign-in-outcome-notes-are-the-shells`): a change goes to the sidecar as one ack-less
+//! owner (92.3-08, 92.3-14, delta `nile-sign-in-outcome-notes-are-the-shells`): a change goes to it as one ack-less
 //! frame, in `gogSignInChanged`'s shape: `{kind: "signedIn" | "signedOut" | "verdict", outcome?}`. The sign-in and the
 //! sign-out send theirs; the probe sends none and answers (delta `nile-probe-answers-only`), and a library refresh that proves
 //! the credential sends the `verdict`. The payload is labels only: a kind and, for a verdict, one of the three outcome
@@ -10,14 +10,14 @@
 //!
 //! A frame sent while no UI is installed (the CLI, a headless run) is dropped, which costs a status push and never a
 //! state: the next probe re-derives the verdict, and the Rust sign-in epoch has already fenced a stale one. Sending
-//! never logs. The TS listener and its entry in the sidecar's channel contract are 92.3's.
+//! never logs.
 
 use gamelib_signin::SignInProbeOutcome;
 use serde_json::{json, Value};
 
 use crate::ctx::NileCtx;
 
-/// The channel the sign-in changes reach the sidecar on.
+/// The channel the sign-in changes reach the shell on.
 pub const NILE_SIGN_IN_FRAME_CHANNEL: &str = "nileSignInChanged";
 
 /// What changed.
@@ -51,10 +51,10 @@ pub fn sign_in_payload(change: NileSignInChange) -> Value {
     }
 }
 
-/// Sends one change to the sidecar through the context's UI. With no UI nothing is sent. It never logs.
+/// Sends one change to the shell through the context's UI. With no UI nothing is sent. It never logs.
 pub fn send_sign_in_change(ctx: &NileCtx, change: NileSignInChange) {
     if let Some(ui) = ctx.ui() {
-        ui.send_to_sidecar(NILE_SIGN_IN_FRAME_CHANNEL, vec![sign_in_payload(change)]);
+        ui.send_shell_frame(NILE_SIGN_IN_FRAME_CHANNEL, vec![sign_in_payload(change)]);
     }
 }
 

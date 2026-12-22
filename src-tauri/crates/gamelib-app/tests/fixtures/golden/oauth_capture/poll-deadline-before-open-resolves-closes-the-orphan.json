@@ -1,0 +1,54 @@
+{
+  "case": "poll-deadline-before-open-resolves-closes-the-orphan",
+  "input": {
+    "runner": "legendary",
+    "url": "https://login.example.test/start",
+    "platform": "linux",
+    "env": {},
+    "options": {
+      "deadlineMs": 1000,
+      "pollMs": 500
+    },
+    "open": {
+      "label": "oauth-capture-late",
+      "delayMs": 2000
+    },
+    "takes": [],
+    "close": null,
+    "advance": [
+      1000,
+      1000
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://login.example.test/start",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=legendary status=timeout",
+        "at": 1000
+      }
+    },
+    {
+      "at": 1000,
+      "settled": {
+        "status": "timeout"
+      }
+    },
+    {
+      "at": 2000,
+      "close": "oauth-capture-late"
+    }
+  ],
+  "returned": {
+    "status": "timeout"
+  },
+  "timersLeft": 0
+}

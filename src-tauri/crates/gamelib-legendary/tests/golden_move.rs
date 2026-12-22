@@ -59,6 +59,8 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::move_install::scripted::{
     MoveCall, ScriptedMover, ScriptedRemoval, ScriptedRun,
 };
+#[cfg(unix)]
+use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::move_install::{scrub_paths, Outcome, Reason, Tri};
 use gamelib_launch::runner::call_runner::join_path;
 use gamelib_launch::runner::stream::LaunchLogSink;
@@ -759,7 +761,14 @@ fn robocopy_deltas(golden: &Json) -> Json {
         let rewritten: Vec<Value> = args
             .iter()
             .filter(|a| *a != "/MOVE")
-            .map(|a| if a == "/MIR" { json!("/E") } else { a.clone() })
+            .flat_map(|a| {
+                if a == "/MIR" {
+                    // WR-01: the bounded retries follow the copy flag.
+                    vec![json!("/E"), json!("/R:2"), json!("/W:5")]
+                } else {
+                    vec![a.clone()]
+                }
+            })
             .collect();
         out = planted(
             &out,
@@ -1624,7 +1633,7 @@ fn the_old_folder_delete_is_asked_with_every_stores_installs() {
         request.clone()
     };
     let old = format!("/Games/Oracle/{APP}");
-    let gog = json!({ "key": "gog:1207658924", "path": format!("{old}/gog/The Witcher") });
+    let gog = json!({ "key": "gog:1207658924", "path": "/Games/Other/The Witcher" });
     let request = run(json!([gog]));
     assert_eq!(
         request["knownInstalls"],
@@ -1635,6 +1644,63 @@ fn the_old_folder_delete_is_asked_with_every_stores_installs() {
     assert_eq!(run(json!([own]))["knownInstalls"], json!([own]));
     // The list could not be read: the guard is handed `null` and refuses the delete.
     assert_eq!(run(Value::Null)["knownInstalls"], Value::Null);
+}
+
+/// T-98.2-40: another store's install inside the old folder refuses the move before anything runs.
+#[test]
+fn another_stores_install_inside_the_old_folder_refuses_the_move() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let inside = format!("/Games/Oracle/{APP}/gog/The Witcher");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [
+                { "key": "gog:1207658924", "path": inside }
+            ] }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        got,
+        json!({ "status": "error",
+                "error": gamelib_launch::move_install::SOURCE_HOLDS_INSTALL })
+    );
+    assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
+}
+
+/// T-98.2-40: legendary records an installed DLC on its own, at the base game's folder. That record is part of the game
+/// being moved, not another one; a record there that is not a DLC is another game.
+#[test]
+fn the_games_own_dlc_record_does_not_refuse_the_move() {
+    let top = golden_of(TRACER).to_value();
+    let old = format!("/Games/Oracle/{APP}");
+    for is_dlc in [true, false] {
+        let rig = rig(&top);
+        rig.ctx.library().installed_games.insert(
+            "oracleExtra".to_string(),
+            Json::from(json!({ "install_path": old, "is_dlc": is_dlc })),
+        );
+        let new_base = rig.expand("<HOME>/Moved");
+        let got = dispatch_sync(
+            OP,
+            &[
+                json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
+                host(),
+            ],
+            &rig.ctx,
+        )
+        .unwrap();
+        if is_dlc {
+            assert_eq!(got, json!({ "status": "done" }));
+        } else {
+            assert_eq!(got["status"], json!("error"), "{got}");
+            assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
+        }
+    }
 }
 
 /// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
@@ -1768,6 +1834,59 @@ fn a_program_that_cannot_be_started_is_a_fixed_error_and_changes_nothing() {
     );
 }
 
+/// 98.2-19, 98.2-20: the caller's protected roots reach the move. The real mover and the real safety guard run over a
+/// temporary directory: an old folder that is one of those roots (a default install path, say) is refused before any
+/// file is taken, and the same move without the list moves it and removes the old folder. Before 98.2-20 the mover had
+/// already taken the files (`rsync --remove-source-files`, or `mv`) when the guard was asked about the folder.
+#[cfg(unix)]
+#[test]
+fn an_old_folder_that_is_a_callers_protected_root_is_never_moved() {
+    let top = golden_of(TRACER).to_value();
+    for protected in [true, false] {
+        let mut rig = rig(&top);
+        rig.ctx = rig
+            .ctx
+            .clone()
+            .with_mover(Arc::new(LaunchMover::new(rig.ctx.launch.clone())));
+        let old = rig.root.join("games").join(APP);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("Game.exe"), "bytes").unwrap();
+        let installed = rig.ctx.paths.config_dir.join("installed.json");
+        let record = std::fs::read_to_string(&installed)
+            .unwrap()
+            .replace(&format!("/Games/Oracle/{APP}"), &old.to_string_lossy());
+        std::fs::write(&installed, record).unwrap();
+        gamelib_legendary::library::init(&rig.ctx);
+        let new_base = rig.root.join("moved");
+        std::fs::create_dir_all(&new_base).unwrap();
+        for target in [&old, &new_base] {
+            assert!(
+                target.starts_with(&rig.root),
+                "{target:?} is outside the rig"
+            );
+        }
+
+        let mut args = json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] });
+        if protected {
+            args["protectedRoots"] = json!([old]);
+        }
+        let got = dispatch_sync(OP, &[args, host()], &rig.ctx).unwrap();
+
+        if protected {
+            assert_eq!(
+                got,
+                json!({ "status": "error", "error": gamelib_launch::move_install::SOURCE_PROTECTED })
+            );
+            assert!(old.join("Game.exe").is_file(), "the files were taken");
+            assert!(!new_base.join(APP).exists(), "something was moved");
+        } else {
+            assert_eq!(got, json!({ "status": "done" }));
+            assert!(new_base.join(APP).join("Game.exe").is_file(), "not copied");
+            assert!(!old.is_dir(), "the old folder was kept");
+        }
+    }
+}
+
 /// What the op refuses before anything runs.
 #[test]
 fn the_op_refuses_arguments_that_would_misdirect_the_move() {
@@ -1846,8 +1965,12 @@ fn deltas_names_the_replay_differences() {
             "move-old-folder-delete-through-safety",
             // 98.2-20 (2026-12-20): the source check before any file moves.
             "move-refuses-a-protected-or-overlapping-source",
+            "move-refuses-a-source-holding-another-install",
+            "move-refuses-an-occupied-destination",
             "move-start-failure-text",
             "move-windows-destination-is-win32",
+            "move-windows-robocopy-bounds-its-retries",
+            "move-windows-robocopy-checks-the-copy-before-the-delete",
             "move-windows-robocopy-copies-then-deletes-through-safety",
             "move-windows-robocopy-copies-without-purging",
             "move-windows-robocopy-exit-code-is-read-by-its-bits",

@@ -6,7 +6,7 @@
 //! [`super::launch`], the presence, playtime, saves and force-uninstall are 92-20's, 92-22's and 92-23's functions, and the
 //! two reads are [`super::game_title`] and [`super::launch_facts`]. Every other hook method keeps the trait default
 //! (`unavailable`): `persist_bottle_wine_version` is not GOG's (the TS GOG manager defines none) and `wine_settings_write`
-//! stays with the TS settings stores until Phase 98 (91.1-16, the operator's amendment of 2026-12-08).
+//! is the shell router's own settings write (98.1-08).
 //!
 //! The crate reads no process fact of its own, so the shell supplies them through [`LaunchSource`], per call: the context
 //! (looked up late, because the hooks are installed on the launch context before the GOG one exists), the process hosts a

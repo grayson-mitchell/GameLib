@@ -1,0 +1,150 @@
+{
+  "description": "the renderer echoing check-online replaces the running round; the old round answering is ignored, the new one decides",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "renderer-status",
+        "status": "check-online"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online (from renderer)"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 1
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 1,
+        "host": "github.com",
+        "statusCode": 200,
+        "elapsedMs": 120
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 2,
+        "host": "cloudflare-dns.com",
+        "statusCode": 200,
+        "elapsedMs": 95
+      },
+      "publishes": [
+        {
+          "status": "online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 3
+        }
+      ],
+      "statusChanges": [
+        "online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity probe answered by cloudflare-dns.com (HTTP 200, 95ms)"
+        },
+        {
+          "level": "info",
+          "line": "Connectivity: online"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 3
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "description": "false with no key leaves the file without it",
+  "seed": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    }
+  },
+  "credentialsMissing": false,
+  "config": {
+    "isLoggedIn": true,
+    "__internal__": {
+      "gamelib": {
+        "schemaVersion": 1
+      }
+    },
+    "userData": {
+      "steamId": "76561190000000001",
+      "username": "oracle-user"
+    }
+  }
+}

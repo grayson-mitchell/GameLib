@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a plain app name resolves under the root",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "Game.json",
+  "result": {
+    "ok": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig\\Game.json"
+  }
+}

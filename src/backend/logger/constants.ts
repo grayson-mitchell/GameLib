@@ -1,5 +1,3 @@
-import type { Runner } from 'common/types'
-
 const LogPrefix = {
   General: '',
   Legendary: 'Legendary',
@@ -24,27 +22,7 @@ const LogPrefix = {
 }
 type LogPrefix = (typeof LogPrefix)[keyof typeof LogPrefix]
 
-const MaxLogPrefixLength = Math.max(
-  ...Object.values(LogPrefix).map((prefix) => prefix.length)
-)
-
-const RunnerToLogPrefixMap: Record<Runner, LogPrefix> = {
-  legendary: LogPrefix.Legendary,
-  gog: LogPrefix.Gog,
-  nile: LogPrefix.Nile,
-  sideload: LogPrefix.Sideload,
-  steam: LogPrefix.Steam
-}
-
 const LogLevel = ['DEBUG', 'INFO', 'WARNING', 'ERROR'] as const
 type LogLevel = (typeof LogLevel)[number]
 
-const MaxLogLevelLength = Math.max(...LogLevel.map((level) => level.length))
-
-export {
-  LogPrefix,
-  MaxLogPrefixLength,
-  RunnerToLogPrefixMap,
-  LogLevel,
-  MaxLogLevelLength
-}
+export { LogPrefix, LogLevel }

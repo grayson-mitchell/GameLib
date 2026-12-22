@@ -1,0 +1,22 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "legendary",
+  "description": "a title the account does not hold answers null (the fast path)",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [],
+      "allGames": []
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": []
+}

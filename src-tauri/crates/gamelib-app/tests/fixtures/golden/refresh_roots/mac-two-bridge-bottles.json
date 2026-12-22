@@ -1,0 +1,51 @@
+{
+  "description": "two ready bridge bottles by ascending appId; candidates from the library, the bottle suffixes and the manifests; a non-numeric and an 11-digit id ignored; an unresolvable root is null",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps"
+    ],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-30/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_77.acf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_12345678901.acf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_abc.acf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_88.acf.tmp",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps/notes.txt"
+    ]
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {},
+  "libraryIds": [
+    "10",
+    "20",
+    "12345678901",
+    "abc"
+  ],
+  "unresolvable": [
+    "20"
+  ],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+    "bridgeBottles": [
+      {
+        "name": "GameLibSteamBridge-30",
+        "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-30/drive_c/Program Files (x86)/Steam/steamapps"
+      },
+      {
+        "name": "GameLibSteamBridge-570",
+        "steamappsDir": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps"
+      }
+    ],
+    "bridgeRootByApp": {
+      "10": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-10/drive_c/Program Files (x86)/Steam/steamapps",
+      "20": null,
+      "30": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-30/drive_c/Program Files (x86)/Steam/steamapps",
+      "77": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-77/drive_c/Program Files (x86)/Steam/steamapps",
+      "570": "<HOME>/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps"
+    }
+  }
+}

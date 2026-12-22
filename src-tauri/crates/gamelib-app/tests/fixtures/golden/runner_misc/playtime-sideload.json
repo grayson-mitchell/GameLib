@@ -1,0 +1,13 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "sideload",
+    "the.game"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {},
+  "calls": [],
+  "reply": null,
+  "wire": "accepted"
+}

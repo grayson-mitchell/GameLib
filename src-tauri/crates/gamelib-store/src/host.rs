@@ -44,8 +44,6 @@ use crate::table::{row_for_key, Family, Kind, TableRow};
 pub enum Origin {
     /// A Rust module of the shell.
     Rust,
-    /// The sidecar's mirror; `seq` is its frame number, echoed so it can match an ack.
-    Sidecar { seq: u64 },
     /// The renderer, through a native handler.
     Renderer,
 }
@@ -338,28 +336,10 @@ pub struct Store {
     state: Mutex<StoreState>,
     dispatch: Arc<Dispatch>,
     idle: Arc<Idle>,
-    /// The host's one fence slot, shared by every store of the host ([`StoreHost::set_queued_writes_fence`]).
-    fence: FenceSlot,
     writer: Writer,
 }
 
 impl Store {
-    /// Waits up to `bound` for writes another component has accepted for this store's host but not yet
-    /// applied (the shell's store-frames FIFO), by asking the fence the host was given
-    /// ([`StoreHost::set_queued_writes_fence`]). `true` when none remain, and at once when no fence is
-    /// registered (every test host, and a host no frame worker serves).
-    ///
-    /// Never call it while holding anything the frame worker needs: the worker takes this store's lock to
-    /// apply a frame. So it is called before a compare-and-set, never inside one. The slot's own lock is
-    /// released before the fence runs, so a fence may write this store.
-    pub fn wait_queued_writes(&self, bound: Duration) -> bool {
-        let fence = lock(&self.fence).clone();
-        match fence {
-            Some(fence) => fence(bound),
-            None => true,
-        }
-    }
-
     /// The store table key (`store/uploadedLogs`).
     pub fn key(&self) -> &str {
         &self.key
@@ -493,10 +473,6 @@ impl Store {
     ///
     /// Equality is the JavaScript `isDeepStrictEqual` the TypeScript compare used: object key order does
     /// not matter, array order does. A read-only or evicted store refuses as [`Store::set`] does.
-    ///
-    /// The compare sees what the host has applied. A caller that must also see writes already accepted
-    /// for the host (a sidecar frame still queued for the frame worker) calls
-    /// [`Store::wait_queued_writes`] first, outside this call.
     pub fn set_if_unchanged(
         &self,
         key: &str,
@@ -785,15 +761,6 @@ fn unreadable(outcome: &OpenOutcome) -> bool {
 
 type Clock = Arc<dyn Fn() -> SystemTime + Send + Sync>;
 
-/// Waits up to the bound for writes another component has accepted for this host but not yet applied;
-/// `true` when none remain. The shell registers one over its store-frames FIFO
-/// ([`StoreHost::set_queued_writes_fence`]); [`Store::wait_queued_writes`] asks it.
-pub type QueuedWritesFence = Arc<dyn Fn(Duration) -> bool + Send + Sync>;
-
-/// The host-wide fence slot. Every store holds the host's one slot, read at call time, so a fence
-/// registered after a store was opened still reaches it.
-type FenceSlot = Arc<Mutex<Option<QueuedWritesFence>>>;
-
 /// Opens stores and hands out one `Arc<Store>` per file.
 pub struct StoreHost {
     open: Mutex<HashMap<PathBuf, Arc<Store>>>,
@@ -802,7 +769,6 @@ pub struct StoreHost {
     writer: Writer,
     dispatch: Arc<Dispatch>,
     idle: Arc<Idle>,
-    fence: FenceSlot,
     next_id: AtomicU64,
 }
 
@@ -835,15 +801,8 @@ impl StoreHost {
             writer,
             dispatch: Arc::new(Dispatch::default()),
             idle: Arc::new(Idle::default()),
-            fence: Arc::new(Mutex::new(None)),
             next_id: AtomicU64::new(1),
         }
-    }
-
-    /// Registers the fence [`Store::wait_queued_writes`] asks, replacing any earlier one. Every store of
-    /// this host is affected, whether it was opened before or after this call.
-    pub fn set_queued_writes_fence(&self, fence: QueuedWritesFence) {
-        *lock(&self.fence) = Some(fence);
     }
 
     /// Calls `f` for every change of every store of this host, in each store's `rev` order. Stores
@@ -1041,7 +1000,6 @@ impl StoreHost {
             }),
             dispatch: Arc::clone(&self.dispatch),
             idle: Arc::clone(&self.idle),
-            fence: Arc::clone(&self.fence),
             writer: Arc::clone(&self.writer),
         });
         open.insert(path, Arc::clone(&store));
@@ -1521,7 +1479,7 @@ mod tests {
         store.on_change(Box::new(move |c| sink.lock().unwrap().push(c.clone())));
         let secret = Json::Str("secret-token-value".into());
         let first = store
-            .apply(set_op("k", secret.clone()), Origin::Sidecar { seq: 7 })
+            .apply(set_op("k", secret.clone()), Origin::Renderer)
             .unwrap();
         assert_eq!(first, 1);
         let again = store.apply(set_op("k", secret), Origin::Renderer).unwrap();
@@ -1529,7 +1487,7 @@ mod tests {
         assert_eq!(store.apply(Op::Clear, Origin::Renderer).unwrap(), 2);
         wait_until("two events", || seen.lock().unwrap().len() >= 2);
         let seen = seen.lock().unwrap().clone();
-        assert_eq!(seen[0].origin, Origin::Sidecar { seq: 7 });
+        assert_eq!(seen[0].origin, Origin::Renderer);
         assert_eq!(seen[1].op, OpSummary::Clear);
         assert!(!format!("{seen:?}").contains("secret-token-value"));
         assert_eq!(seen.len(), 2);
@@ -1579,11 +1537,11 @@ mod tests {
         let home = FakeHome::new("gamelib-store-host-");
         let store = open(&home);
         assert_eq!(
-            store.apply_reporting(set_op("k", num(1)), Origin::Sidecar { seq: 1 }),
+            store.apply_reporting(set_op("k", num(1)), Origin::Renderer),
             Ok((1, true))
         );
         assert_eq!(
-            store.apply_reporting(set_op("k", num(1)), Origin::Sidecar { seq: 2 }),
+            store.apply_reporting(set_op("k", num(1)), Origin::Renderer),
             Ok((1, false))
         );
     }

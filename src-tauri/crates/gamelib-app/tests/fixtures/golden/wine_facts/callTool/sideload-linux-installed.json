@@ -1,0 +1,109 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "sideload",
+  "host": "linux",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "sideloadapp1",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "sideload:sideloadapp1",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "sideload": [
+      {
+        "app_name": "sideloadapp1",
+        "runner": "sideload",
+        "title": "Oracle sideload",
+        "folder_name": "{root}/games/sideload",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "executable": "{root}/games/sideload/game.exe",
+          "platform": "Windows",
+          "is_dlc": false
+        }
+      }
+    ],
+    "games": {
+      "sideloadapp1": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "sideload",
+          "appName": "sideloadapp1",
+          "unavailable": "refused",
+          "steamEligible": true,
+          "isNative": false,
+          "folderName": "{root}/games/sideload",
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "sideloadapp1",
+          "runner": "sideload",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "sideloadapp1",
+        "runner": "sideload",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

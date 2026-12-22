@@ -32,8 +32,6 @@ const DEPCRUISE = join(
   'dependency-cruiser.mjs'
 )
 
-const SM = 'src/backend/storeManagers'
-
 interface Violation {
   type?: string
   from: string
@@ -142,168 +140,9 @@ const names = (r: CruiseResult): string[] => r.active.map((v) => v.rule.name)
 describe('dependency-cruiser boundary rules (seeded violations)', () => {
   jest.setTimeout(60_000)
 
-  test('no-cross-store-manager fires on a gog -> steam import', () => {
-    withSeededRoot(
-      {
-        [`${SM}/gog/seed.ts`]: `import '../steam/seed'\n`,
-        [`${SM}/steam/seed.ts`]: `export const x = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('no-cross-store-manager')
-      }
-    )
-  })
-
-  test('no-cross-store-manager exempts test files', () => {
-    withSeededRoot(
-      {
-        [`${SM}/gog/__tests__/seed.test.ts`]: `import '../../steam/seed'\n`,
-        [`${SM}/steam/seed.ts`]: `export const x = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).toBe(0)
-        expect(names(r)).toEqual([])
-      }
-    )
-  })
-
-  test('launcher-only-via-store-managers-index fires on a deep static import', () => {
-    withSeededRoot(
-      {
-        'src/backend/launchrust/launcher.ts': `import '../storeManagers/gog/gogRuntime'\n`,
-        [`${SM}/gog/gogRuntime.ts`]: `export const x = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('launcher-only-via-store-managers-index')
-      }
-    )
-  })
-
-  test('launcher-only-via-store-managers-index fires on a dynamic import', () => {
-    withSeededRoot(
-      {
-        'src/backend/launchrust/launcher.ts': `export async function f() { await import('../storeManagers/steam/bottle') }\n`,
-        [`${SM}/steam/bottle.ts`]: `export const x = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('launcher-only-via-store-managers-index')
-      }
-    )
-  })
-
-  test('launcher importing the storeManagers index is allowed', () => {
-    withSeededRoot(
-      {
-        'src/backend/launchrust/launcher.ts': `import '../storeManagers'\n`,
-        [`${SM}/index.ts`]: `export const x = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).toBe(0)
-        expect(names(r)).toEqual([])
-      }
-    )
-  })
-
-  test('no-library-index-back-edge fires on library/a.ts -> ./index', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/library/index.ts`]: `export const x = 1\n`,
-        [`${SM}/steam/library/a.ts`]: `import './index'\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('no-library-index-back-edge')
-      }
-    )
-  })
-
-  test('no-library-index-back-edge stays quiet for games.ts -> ./library', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/library/index.ts`]: `export const x = 1\n`,
-        [`${SM}/steam/games.ts`]: `import './library'\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(names(r)).not.toContain('no-library-index-back-edge')
-      }
-    )
-  })
-
-  test('no-circular-depot fires on a cycle inside the depot subtree', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/depot/a.ts`]: `import './b'\nexport const a = 1\n`,
-        [`${SM}/steam/depot/b.ts`]: `import './a'\nexport const b = 1\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('no-circular-depot')
-      }
-    )
-  })
-
-  test('games-split-modules-are-leaves fires on a runtime import of games.ts', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/games.ts`]: `export const g = 1\n`,
-        [`${SM}/steam/gameLaunch.ts`]: `import { g } from './games'\nexport const l = g\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).not.toBe(0)
-        expect(names(r)).toContain('games-split-modules-are-leaves')
-      }
-    )
-  })
-
-  test('games-split-modules-are-leaves allows a type-only import', () => {
-    withSeededRoot(
-      {
-        [`${SM}/steam/games.ts`]: `export type G = number\n`,
-        [`${SM}/steam/gameLaunch.ts`]: `import type { G } from './games'\nexport type L = G\n`
-      },
-      ({ cruise }) => {
-        const r = cruise()
-        expect(r.status).toBe(0)
-        expect(names(r)).toEqual([])
-      }
-    )
-  })
-
-  test('games-split-modules-are-leaves covers the phase 65 module names (runtime import fires)', () => {
-    for (const mod of [
-      'gameInstallBridge',
-      'bridgeInstallState',
-      'gameBridgeLaunchGate'
-    ]) {
-      withSeededRoot(
-        {
-          [`${SM}/steam/games.ts`]: `export default class SteamGame {}\n`,
-          [`${SM}/steam/${mod}.ts`]: `import SteamGame from './games'\nexport const s = SteamGame\n`
-        },
-        ({ cruise }) => {
-          const r = cruise()
-          expect(r.status).not.toBe(0)
-          expect(names(r)).toContain('games-split-modules-are-leaves')
-        }
-      )
-    }
-  })
-
   // 66.2 WR-01: an installed npm package resolves to node_modules/<pkg>/..., so the
   // bare-name anchor alone never matched it. Seed the packages as installed.
-  test('no-child-process-outside-runner fires on installed npm spawn packages', () => {
+  test('no-child-process-in-backend fires on installed npm spawn packages', () => {
     const pkgs = ['execa', 'cross-spawn', 'shelljs', 'node-pty']
     const seeded: Record<string, string> = {}
     for (const pkg of pkgs) {
@@ -323,7 +162,7 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
         const r = cruise()
         expect(r.status).not.toBe(0)
         const hits = r.active
-          .filter((v) => v.rule.name === 'no-child-process-outside-runner')
+          .filter((v) => v.rule.name === 'no-child-process-in-backend')
           .map((v) => v.to)
           .sort()
         expect(hits).toEqual(
@@ -333,7 +172,7 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
     )
   })
 
-  test('no-child-process-outside-runner fires on uninstalled npm spawn packages and child_process', () => {
+  test('no-child-process-in-backend fires on uninstalled npm spawn packages and child_process', () => {
     withSeededRoot(
       {
         'src/backend/spawny.ts': `import 'execa'\nimport 'node:child_process'\n`
@@ -342,16 +181,15 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
         const r = cruise()
         expect(r.status).not.toBe(0)
         expect(
-          r.active.filter(
-            (v) => v.rule.name === 'no-child-process-outside-runner'
-          ).length
+          r.active.filter((v) => v.rule.name === 'no-child-process-in-backend')
+            .length
         ).toBe(2)
       }
     )
   })
 
   // 66.2 WR-02: production value-imports testUtils, so only its tests are exempt.
-  test('no-child-process-outside-runner covers src/backend/testUtils, not its tests', () => {
+  test('no-child-process-in-backend covers src/backend/testUtils, not its tests', () => {
     withSeededRoot(
       {
         'src/backend/testUtils/spawny.ts': `import 'node:child_process'\n`,
@@ -362,19 +200,16 @@ describe('dependency-cruiser boundary rules (seeded violations)', () => {
         expect(r.status).not.toBe(0)
         expect(
           r.active
-            .filter((v) => v.rule.name === 'no-child-process-outside-runner')
+            .filter((v) => v.rule.name === 'no-child-process-in-backend')
             .map((v) => v.from)
         ).toEqual(['src/backend/testUtils/spawny.ts'])
       }
     )
   })
 
-  test('games-split-modules-are-leaves allows a type-only import in a phase 65 module', () => {
+  test('a backend file with no spawn import is clean', () => {
     withSeededRoot(
-      {
-        [`${SM}/steam/games.ts`]: `export default class SteamGame {}\n`,
-        [`${SM}/steam/gameInstallBridge.ts`]: `import type SteamGame from './games'\nexport type S = SteamGame\n`
-      },
+      { 'src/backend/quiet.ts': `import 'node:path'\n` },
       ({ cruise }) => {
         const r = cruise()
         expect(r.status).toBe(0)
@@ -388,16 +223,15 @@ describe('known-violations baseline (D-14)', () => {
   jest.setTimeout(60_000)
 
   const X = {
-    [`${SM}/gog/x.ts`]: `import '../steam/target'\n`,
-    [`${SM}/steam/target.ts`]: `export const t = 1\n`
+    'src/backend/x.ts': `import 'node:child_process'\n`
   }
-  const Y = { [`${SM}/nile/y.ts`]: `import '../steam/target'\n` }
+  const Y = { 'src/backend/y.ts': `import 'node:child_process'\n` }
 
   test('a new violation Y is not absorbed by a baseline holding X', () => {
     withSeededRoot({ ...X, ...Y }, ({ root, env, cruise }) => {
       // Write a baseline containing only X by cruising a tree without Y first.
       const baselineFile = join(root, 'baseline.json')
-      const xOnly = join(root, `${SM}/nile/y.ts`)
+      const xOnly = join(root, 'src/backend/y.ts')
       const yContent = readFileSync(xOnly, 'utf-8')
       writeFileSync(xOnly, 'export const y = 1\n')
       const wrote = spawnDepcruise(
@@ -409,14 +243,14 @@ describe('known-violations baseline (D-14)', () => {
       writeFileSync(xOnly, yContent)
       const r = cruise(['--ignore-known', baselineFile])
       expect(r.status).not.toBe(0)
-      expect(r.active.map((v) => v.from)).toEqual([`${SM}/nile/y.ts`])
+      expect(r.active.map((v) => v.from)).toEqual(['src/backend/y.ts'])
     })
   })
 
   test('--baseline-mode shrink-only leaves a new violation out of the rewritten baseline', () => {
     withSeededRoot({ ...X, ...Y }, ({ root, env }) => {
       const baselineFile = join(root, 'baseline.json')
-      const yPath = join(root, `${SM}/nile/y.ts`)
+      const yPath = join(root, 'src/backend/y.ts')
       const yContent = readFileSync(yPath, 'utf-8')
       writeFileSync(yPath, 'export const y = 1\n')
       spawnDepcruise(
@@ -440,8 +274,8 @@ describe('known-violations baseline (D-14)', () => {
       )
       const keys = baselineKeys(readFileSync(baselineFile, 'utf-8'))
       expect(keys).toHaveLength(1)
-      expect(keys[0]).toContain(`${SM}/gog/x.ts`)
-      expect(keys.join('\n')).not.toContain('nile/y.ts')
+      expect(keys[0]).toContain('src/backend/x.ts')
+      expect(keys.join('\n')).not.toContain('backend/y.ts')
     })
   })
 
@@ -454,7 +288,7 @@ describe('known-violations baseline (D-14)', () => {
         env
       )
       // Fix X; the baseline still lists it.
-      writeFileSync(join(root, `${SM}/gog/x.ts`), 'export const x = 1\n')
+      writeFileSync(join(root, 'src/backend/x.ts'), 'export const x = 1\n')
       const run = spawnDepcruise(
         root,
         ['--config', CONFIG, '--output-type', 'json', 'src'],

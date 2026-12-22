@@ -1,6 +1,7 @@
 import { ButtonOptions, DialogType } from 'common/types'
 import type { IpcRendererEvent } from 'common/types/hostTypes'
 import useUiState from 'frontend/state/uiState'
+import { markDialogListenerRegistered } from 'frontend/state/dialogListenerReady'
 import { ackWhenVisible } from './ackWhenVisible'
 import { configStore } from 'frontend/helpers/stores'
 import { useEffect, useRef } from 'react'
@@ -118,6 +119,8 @@ export default function DialogHandler() {
 
     const removeHandleShowDialogListener =
       window.api.handleShowDialog(onMessage)
+    // The boot holds frontendReady (and so the shell's held dialogs) for this.
+    markDialogListenerRegistered()
 
     //useEffect unmount
     return () => {

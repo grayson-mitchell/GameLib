@@ -1,0 +1,19 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "steam",
+  "description": "the Steam library manager has none",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": []
+  },
+  "rust": [],
+  "logs": []
+}

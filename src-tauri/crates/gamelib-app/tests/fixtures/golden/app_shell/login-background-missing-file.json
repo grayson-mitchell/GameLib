@@ -1,0 +1,11 @@
+{
+  "case": "login-background-missing-file",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "missing.png",
+    "made": "nothing"
+  },
+  "effects": [],
+  "returned": "",
+  "rejected": null
+}

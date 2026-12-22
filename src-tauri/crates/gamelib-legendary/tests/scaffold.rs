@@ -132,7 +132,8 @@ fn op_lists_are_sorted_unique_disjoint_and_prefixed() {
             "legendary_game_sdl",
             "legendary_login",
             "legendary_logout",
-            "legendary_user_info"
+            "legendary_user_info",
+            "legendary_version"
         ]
     );
 }
@@ -149,7 +150,8 @@ fn runner_host_ops_are_sorted_listed_ops_with_the_expected_members() {
             "{op} is not an op"
         );
     }
-    assert_eq!(RUNNER_HOST_OPS.len(), 26);
+    // 98.1-11 (2026-12-19): 26 -> 27, `legendary_version`.
+    assert_eq!(RUNNER_HOST_OPS.len(), 27);
     for op in [
         "legendary_move_install",
         "legendary_eos_enable",
@@ -593,4 +595,34 @@ mod stub {
         assert!(started.elapsed() < Duration::from_secs(20));
         assert_eq!(sink.text(Pipe::Stdout), "working\n");
     }
+}
+
+/// Boot's reconcile forgets the stored `userInfo` and nothing else (98.4-11): the other keys of the same store stay, and a second
+/// call over a store without the key still answers `true`.
+#[test]
+fn forget_stored_user_info_removes_the_key_and_only_the_key() {
+    use gamelib_legendary::auth::user_info::forget_stored_user_info;
+    use gamelib_store::json::Json;
+    use gamelib_store::table::row_for_key;
+
+    let home = FakeHome::new("legendary-forget-user-info-");
+    let ctx = ctx(&home);
+    let engine = &ctx.launch.engine;
+    let store = engine
+        .host
+        .open_row(
+            row_for_key("store/config").expect("the config row"),
+            engine.paths.user_data.join("store").join("config.json"),
+        )
+        .unwrap();
+    store.set("userInfo", Json::Str("account".into())).unwrap();
+    store.set("language", Json::Str("de".into())).unwrap();
+
+    assert!(forget_stored_user_info(&ctx));
+    assert!(store.get("userInfo").is_none(), "the account is forgotten");
+    assert!(store.get("language").is_some(), "no other key is touched");
+    assert!(
+        forget_stored_user_info(&ctx),
+        "forgetting what is not there holds"
+    );
 }

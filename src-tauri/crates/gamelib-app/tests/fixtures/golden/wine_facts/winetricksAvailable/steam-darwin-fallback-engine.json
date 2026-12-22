@@ -1,0 +1,196 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksAvailable",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a bottle marked for a Wine Manager engine that is installed",
+  "args": [
+    "steam",
+    "220"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_available": {
+        "answer": [
+          "vcrun2019",
+          "d3dx9"
+        ]
+      },
+      "steambridge_bridge_bottle_settings": {
+        "answer": {
+          "live": false,
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          }
+        }
+      },
+      "engine_non_crossover_engine": {
+        "answer": {
+          "wineBin": "{root}/engines/wine",
+          "wineserverBin": "{root}/engines/wineserver",
+          "label": "Wine-Staging 9.0",
+          "version": "9.0"
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/.gamelib-engine.json",
+        "type": "file",
+        "text": "{\"kind\":\"wine-manager\",\"id\":\"Wine-Staging-9.0\",\"wineserverBin\":\"\"}"
+      }
+    ],
+    "games": {
+      "220": {
+        "engineOverride": "wine-manager:Wine-Staging-9.0"
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "steambridge_bridge_bottle_settings",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "rust": "engine_non_crossover_engine",
+      "args": [
+        {
+          "engineId": "wine-manager:Wine-Staging-9.0"
+        }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_available",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "settings": {
+            "notifyHumbleExpirations": true,
+            "shareDetectedFixes": false,
+            "checkUpdatesInterval": 10,
+            "enableUpdates": false,
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "autoInstallDxvk": false,
+            "autoInstallVkd3d": false,
+            "autoInstallDxvkNvapi": false,
+            "addSteamShortcuts": false,
+            "preferSystemLibs": false,
+            "checkForUpdatesOnStartup": true,
+            "autoUpdateGames": true,
+            "customWinePaths": [],
+            "defaultInstallPath": "{root}/home/Games/GameLib",
+            "focusRow": null,
+            "dismissedSignInNotices": [],
+            "trayIconVariant": "auto",
+            "defaultSteamPath": "{root}/steam-root",
+            "loginBackgroundPath": "",
+            "defaultWinePrefix": "{root}/home/Games/GameLib/Prefixes",
+            "hideChangelogsOnStartup": false,
+            "language": "fr",
+            "maxWorkers": 0,
+            "minimizeOnLaunch": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "USER",
+                "value": "crossover"
+              },
+              {
+                "key": "WINEDEBUG",
+                "value": "-all"
+              },
+              {
+                "key": "MVK_CONFIG_LOG_LEVEL",
+                "value": "0"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "winePrefix": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220",
+            "wineVersion": {
+              "type": "wine",
+              "bin": "{root}/engines/wine",
+              "name": "Wine-Staging 9.0",
+              "wineserver": "{root}/engines/wineserver"
+            },
+            "enableEsync": false,
+            "enableFsync": false,
+            "enableMsync": true,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "eacRuntime": false,
+            "gamepadRepeatDelay": 50,
+            "gamepadInitialRepeatDelay": 300,
+            "battlEyeRuntime": false,
+            "framelessWindow": false,
+            "hideWindowOnProtocolLaunch": true,
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "disableUMU": false,
+            "verboseLogs": true,
+            "downloadProtonToSteam": false,
+            "enableSteamNativeInstall": true,
+            "steamExperimentalInstallApp": false,
+            "advertiseAvxForRosetta": false,
+            "noTrayIcon": false,
+            "showValveProton": false,
+            "steamGridDbApiKey": "",
+            "disableGOGPresence": false
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019",
+      "d3dx9"
+    ]
+  },
+  "logs": []
+}

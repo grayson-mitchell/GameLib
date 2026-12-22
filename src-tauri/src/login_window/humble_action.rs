@@ -17,8 +17,7 @@
 //! `humble_action_open:redirected:<host>`: a sign-in redirect means the session is gone.
 //! The window closes on an explicit close, after `ACTION_IDLE_TTL` without a post, or when GameLib
 //! exits. Phase 94's Rust adapter calls `open_action_session` / `post_action` /
-//! `close_action_session` directly; the three `humble_action_*` rustInvoke channels expose the same
-//! three operations to TypeScript callers.
+//! `close_action_session` directly.
 //!
 //! RETURN CHANNEL. The in-page script reports through a `location.href` assignment to the
 //! non-resolvable `gamelib.invalid` host, which `on_navigation` cancels and reads (the same
@@ -40,6 +39,7 @@
 //! the standard formatting trait, so a stray format call cannot print a revealed key.
 
 use super::*;
+use serde::Deserialize;
 
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Instant;
@@ -118,9 +118,6 @@ pub(crate) struct ActionOpenRequest {
 /// What `open` returns.
 pub(crate) struct ActionOpened {
     pub(crate) session_id: String,
-    /// Where the page really landed, so a caller can tell a redirect to a login page from the
-    /// requested page.
-    pub(crate) landed_url: String,
 }
 
 pub(crate) enum ActionBody {
@@ -769,6 +766,50 @@ pub(crate) fn redirect_log_line(landed_url: &str) -> String {
     )
 }
 
+/// What the hidden window's page-load callback saw before a timeout: how many `Started` and `Finished`
+/// events, and the host (never a path or query: Humble's pages carry order ids in paths) of the last one.
+/// It separates a window that never navigated from one that navigated to the wrong place. Written by the
+/// callback the window already runs; no thread or timer is added.
+#[derive(Default)]
+struct PageLoadTally {
+    started: std::sync::atomic::AtomicU32,
+    finished: std::sync::atomic::AtomicU32,
+    last_host: Mutex<Option<String>>,
+}
+
+impl PageLoadTally {
+    fn note(&self, finished: bool, url: &str) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let counter = if finished {
+            &self.finished
+        } else {
+            &self.started
+        };
+        counter.fetch_add(1, Relaxed);
+        *self.last_host.lock().unwrap_or_else(|e| e.into_inner()) = Some(landed_host_of(url));
+    }
+
+    fn timeout_line(&self) -> String {
+        use std::sync::atomic::Ordering::Relaxed;
+        let last = self.last_host.lock().unwrap_or_else(|e| e.into_inner());
+        page_timeout_line(
+            self.started.load(Relaxed),
+            self.finished.load(Relaxed),
+            last.as_deref(),
+        )
+    }
+}
+
+/// The shell-log line for a hidden window that never reported a loaded page: the counts and the host of
+/// the last event, `none` when the window never navigated.
+pub(crate) fn page_timeout_line(started: u32, finished: u32, last_host: Option<&str>) -> String {
+    format!(
+        "humble_action_open: page-timeout after {} s, started={started} finished={finished} last-host={}",
+        ACTION_PAGE_TIMEOUT.as_secs(),
+        last_host.unwrap_or("none")
+    )
+}
+
 /// Opens the hidden window on `req.page_url`, waits for its main frame's page-load-finished event
 /// and registers the session. The window is closed on every failure path.
 pub(crate) fn open_action_session(
@@ -785,6 +826,8 @@ pub(crate) fn open_action_session(
     let label = next_login_window_label();
     let (result_tx, result_rx) = mpsc_channel::<String>();
     let (load_tx, load_rx) = mpsc_channel::<String>();
+    let tally = Arc::new(PageLoadTally::default());
+    let callback_tally = tally.clone();
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         &label,
@@ -802,7 +845,9 @@ pub(crate) fn open_action_session(
         true
     })
     .on_page_load(move |_window, payload| {
-        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+        let finished = matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
+        callback_tally.note(finished, payload.url().as_str());
+        if finished {
             let _ = load_tx.send(payload.url().to_string());
         }
     });
@@ -825,6 +870,7 @@ pub(crate) fn open_action_session(
     let first_url = match outcome {
         WaitOutcome::Done(url) => url,
         WaitOutcome::TimedOut => {
+            crate::shell_log(&tally.timeout_line());
             close_action_window(&window);
             return Err("humble_action_open:page-timeout".to_string());
         }
@@ -868,10 +914,7 @@ pub(crate) fn open_action_session(
     }
     spawn_action_idle_watch(label.clone());
     crate::shell_log("humble_action_open: page loaded, session open");
-    Ok(ActionOpened {
-        session_id: label,
-        landed_url,
-    })
+    Ok(ActionOpened { session_id: label })
 }
 
 /// Runs one POST in the session's page and waits for the result. A non-2xx status, Cloudflare's
@@ -928,28 +971,90 @@ pub(crate) fn post_action(req: &ActionPostRequest) -> Result<Value, String> {
     }
 }
 
-// ---- rustInvoke arms ----
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
 
-/// `humble_action_open`: `[{ pageUrl, userAgent? }]` to `{ sessionId, landedUrl }`.
-pub(crate) fn rpc_humble_action_open(args: &[Value], app: &AppHandle) -> Result<Value, String> {
-    let parsed = action_open_args(args)?;
-    let opened = open_action_session(app, &parsed)?;
-    Ok(serde_json::json!({
-        "sessionId": opened.session_id,
-        "landedUrl": opened.landed_url,
-    }))
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionOpenArgs {
+    #[serde(rename = "pageUrl")]
+    pub(crate) page_url: String,
+    #[serde(rename = "userAgent")]
+    #[serde(default)]
+    pub(crate) user_agent: Option<String>,
 }
 
-/// `humble_action_post`: one in-page POST to `{ status, body, contentType, url, redirected, type }`.
-pub(crate) fn rpc_humble_action_post(args: &[Value]) -> Result<Value, String> {
-    let parsed = action_post_args(args)?;
-    post_action(&parsed)
+impl HumbleActionOpenArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let obj = args
+            .first()
+            .and_then(Value::as_object)
+            .ok_or_else(|| "humble_action_open:bad-args".to_string())?;
+        let page_url: String =
+            serde_json::from_value(obj.get("pageUrl").cloned().unwrap_or(Value::Null))
+                .map_err(|_| "humble_action_open:bad-args:pageUrl".to_string())?;
+        let user_agent: Option<String> =
+            serde_json::from_value(obj.get("userAgent").cloned().unwrap_or(Value::Null))
+                .map_err(|_| "humble_action_open:bad-args:userAgent".to_string())?;
+        Ok(Self {
+            page_url,
+            user_agent,
+        })
+    }
 }
 
-/// `humble_action_close`: `[{ sessionId }]` to `Bool(existed)`.
-pub(crate) fn rpc_humble_action_close(args: &[Value]) -> Result<Value, String> {
-    let parsed = HumbleActionCloseArgs::from_args(args)?;
-    Ok(Value::Bool(close_action_session(&parsed.session_id)))
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgs {
+    #[serde(rename = "sessionId")]
+    pub(crate) session_id: String,
+    pub(crate) path: String,
+    pub(crate) headers: Vec<HumbleActionPostArgsHeadersItem>,
+    #[serde(rename = "bodyKind")]
+    pub(crate) body_kind: HumbleActionPostArgsBodyKind,
+    #[serde(default)]
+    pub(crate) text: Option<String>,
+    #[serde(default)]
+    pub(crate) parts: Option<Vec<HumbleActionPostArgsPartsItem>>,
+    #[serde(default)]
+    pub(crate) referrer: Option<String>,
+    #[serde(default)]
+    pub(crate) redirect: Option<HumbleActionPostArgsRedirect>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgsHeadersItem {
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum HumbleActionPostArgsBodyKind {
+    #[serde(rename = "multipart")]
+    Multipart,
+    #[serde(rename = "text")]
+    Text,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct HumbleActionPostArgsPartsItem {
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum HumbleActionPostArgsRedirect {
+    #[serde(rename = "follow")]
+    Follow,
+    #[serde(rename = "manual")]
+    Manual,
+}
+
+impl HumbleActionPostArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "humble_action_post:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "humble_action_post:bad-args".to_string())
+    }
 }
 
 #[cfg(test)]
@@ -1985,6 +2090,36 @@ mod tests {
         assert_eq!(
             err_of(check_landed_origin(origin, "not a url")),
             "humble_action_open:redirected:unknown"
+        );
+    }
+
+    #[test]
+    fn the_page_timeout_line_is_two_counts_and_a_host_and_nothing_more() {
+        assert_eq!(
+            page_timeout_line(0, 0, None),
+            "humble_action_open: page-timeout after 20 s, started=0 finished=0 last-host=none"
+        );
+        let tally = PageLoadTally::default();
+        assert!(tally
+            .timeout_line()
+            .ends_with("started=0 finished=0 last-host=none"));
+        tally.note(false, "https://www.humblebundle.com/home/library?page=2#x");
+        tally.note(
+            false,
+            "https://auth.humblebundle.com/login/ORDER-ID-1234?next=/secret",
+        );
+        tally.note(
+            true,
+            "https://auth.humblebundle.com/login/ORDER-ID-1234?next=/secret",
+        );
+        let line = tally.timeout_line();
+        assert!(
+            line.ends_with("started=2 finished=1 last-host=auth.humblebundle.com"),
+            "{line}"
+        );
+        assert!(
+            !line.contains("ORDER-ID") && !line.contains("secret"),
+            "{line}"
         );
     }
 

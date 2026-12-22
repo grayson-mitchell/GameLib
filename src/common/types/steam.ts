@@ -251,7 +251,7 @@ export type SteamDirectExitDialogKind =
   | 'direct-launch-exit-offer-play'
   | 'direct-launch-exit-retract'
 
-export type SteamRequestNoticeToastKind =
+type SteamRequestNoticeToastKind =
   | 'install-not-started'
   | 'uninstall-not-started'
   | 'uninstall-refused-running'
@@ -357,6 +357,7 @@ interface SteamExtraInfo extends ExtraInfo {
   steamLastPlayed?: number
 }
 
+/** @public Declared here and pinned to this file by common/__tests__/typesHomes.test.ts. */
 export interface SteamInstalledInfo extends InstalledInfo {
   // steam-startup-resume-crash (2026-07-18) / D-04 softened: set true when
   // SteamLibraryManager.init() detects a leftover interrupted (StateFlags
@@ -412,13 +413,13 @@ export interface SteamGameInfo extends GameInfoCore {
 }
 
 /** quick 261117-q1t: what the "Launch without Steam" toggle warns about. */
-export type SteamDirectLaunchWarning = 'none' | 'steam-api' | 'unknown'
+type SteamDirectLaunchWarning = 'none' | 'steam-api' | 'unknown'
 
 /**
  * quick 261117-q1t: why the "Launch without Steam" toggle is unavailable. 'error' is
- * only produced by the sidecar handler on bad input or a thrown verdict.
+ * only produced by the shell handler (`gamelib_app::steam_actions`) on bad input or a failed verdict.
  */
-export type SteamDirectLaunchUnavailableReason =
+type SteamDirectLaunchUnavailableReason =
   | 'host-unsupported'
   /** The Mac binary has no slice this Mac can execute (i386/PPC only). */
   | 'mac-arch-unsupported'

@@ -1,0 +1,22 @@
+{
+  "description": "no provisioned Steam bottle and no ready bridge bottle: a bottle directory without cxbottle.conf is neither",
+  "platform": "darwin",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/Steam/steamapps",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/drive_c/Program Files (x86)/Steam/steamapps",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/drive_c/Program Files (x86)/Steam/steamapps"
+    ],
+    "files": []
+  },
+  "defaultSteamPath": "<HOME>/Library/Application Support/Steam",
+  "bottleConfig": {},
+  "libraryIds": [
+    "570"
+  ],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": null
+  }
+}

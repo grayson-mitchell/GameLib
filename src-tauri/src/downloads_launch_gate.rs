@@ -12,11 +12,11 @@
 //!
 //! Button 0 is Play anyway, so a dismissal or any unexpected response launches the build installed and queues nothing.
 //! Every failure of the gate itself (a read, a reply it does not know, a refused enqueue, a panic) launches: Play never
-//! hangs on it. The one exception is a gate whose session was cancelled (sidecar EOF or exit), which stops, because
+//! hangs on it. The one exception is a gate whose session was cancelled (exit), which stops, because
 //! nobody is left to launch for.
 //!
 //! Lifetime: the gate is tracked by the launch op registry for as long as it runs, and the question races that session's
-//! token, so an exit or a sidecar EOF with the dialog open ends it. It starts no thread, timer or process of its own
+//! token, so an exit with the dialog open ends it. It starts no thread, timer or process of its own
 //! (the dialog's thread is `launch_dispatch`'s).
 //!
 //! Secret hygiene: nothing here logs a path, a title or an argument beyond the numeric appId.
@@ -261,12 +261,13 @@ impl Plays {
 
     /// Marks `app_id` until the answer is dropped, a rejected or panicking Play included. `None`: another press leads.
     fn lead<'a>(&'a self, app_id: &'a str) -> Option<Leading<'a>> {
-        locked(&self.ids)
-            .insert(app_id.to_string())
-            .then_some(Leading {
-                plays: self,
-                app_id,
-            })
+        // `then`, never `then_some`: an eagerly built guard would be dropped on a refused insert while the lock is still
+        // held, deadlocking on it and removing the leader's mark.
+        let inserted = locked(&self.ids).insert(app_id.to_string());
+        inserted.then(|| Leading {
+            plays: self,
+            app_id,
+        })
     }
 }
 
@@ -362,11 +363,11 @@ impl GatePorts for ShellPorts<'_> {
     }
 
     fn plan(&self, args: Value) -> Result<Value, String> {
-        steaminstall_dispatch::rpc_steaminstall_update_prompt_plan(&[args])
+        steaminstall_dispatch::update_prompt_plan_op(&[args])
     }
 
     fn answer(&self, args: Value) -> Result<Value, String> {
-        steaminstall_dispatch::rpc_steaminstall_update_prompt_answer(&[args])
+        steaminstall_dispatch::update_prompt_answer_op(&[args])
     }
 
     fn ask(&self, title: &str, message: &str, buttons: &[String]) -> Option<usize> {
@@ -469,6 +470,17 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
+
+    /// 98.2-04: a second press while one leads is refused without deadlocking, and the leader keeps its mark.
+    #[test]
+    fn a_refused_lead_neither_deadlocks_nor_drops_the_leaders_mark() {
+        let plays = Plays::default();
+        let leading = plays.lead("70").expect("the first press leads");
+        assert!(plays.lead("70").is_none());
+        assert!(plays.contains("70"));
+        drop(leading);
+        assert!(!plays.contains("70"));
+    }
 
     const APP: &str = "70";
 

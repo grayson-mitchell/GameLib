@@ -1,0 +1,34 @@
+{
+  "input": {
+    "args": [
+      "legendary"
+    ],
+    "rejects": [
+      "legendary"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "legendary",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "legendary"
+    },
+    {
+      "log": "warning",
+      "prefix": "Legendary",
+      "message": "refreshLibrary failed runner=legendary:",
+      "error": "legendary refresh failed"
+    }
+  ],
+  "answer": {
+    "rejected": "legendary refresh failed"
+  }
+}

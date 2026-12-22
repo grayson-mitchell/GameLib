@@ -22,6 +22,11 @@
 //! T-28-04: nothing here formats an argument, a title or a path into a log line or an error.
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
+use crate::inprocess_args::{
+    ShortcutsExistArgs, ShortcutsRemoveArgs, ShortcutsSteamAddArgs, ShortcutsSteamIsAddedArgs,
+    ShortcutsSteamRemoveArgs,
+};
 
 use std::path::{Path, PathBuf};
 
@@ -37,7 +42,6 @@ use gamelib_shortcuts::ctx::{
 use gamelib_shortcuts::http::ReqwestHttp;
 #[cfg(windows)]
 use gamelib_shortcuts::registry::Win32ShellFolders;
-use gamelib_shortcuts::registry::{ShellFolderSource, WindowsShellFolder};
 use gamelib_store::host::StoreHost;
 
 /// The one context, set once by [`install`].
@@ -151,23 +155,25 @@ impl ShortcutsLog for ShellShortcutsLog {
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
 type DialogSink = Box<dyn Fn(&str, &str, &str) + Send + Sync>;
 
-/// The `showDialog` frame the renderer's dialog handler takes (`dialog.ts` `showDialogBoxModalAuto`: title,
-/// message, type, no buttons). It carries no ack id: nothing waits on this dialog being shown.
-pub(crate) fn dialog_frame(title: &str, body: &str, kind: &str) -> Vec<Value> {
-    vec![
-        Value::String(title.to_string()),
-        Value::String(body.to_string()),
-        Value::String(kind.to_string()),
-        Value::Null,
-    ]
+/// The dialog sink over `emitter`: one `showDialog` frame from the shared in-app dialog service, never a raise.
+fn dialog_sink(emitter: Arc<dyn FrontendEmitter>) -> DialogSink {
+    Box::new(move |title, body, kind| {
+        in_app_dialog::show(
+            emitter.as_ref(),
+            &DialogFrame::new(title, body, kind),
+            RaisePolicy::Never,
+            &|| {},
+        );
+    })
 }
 
 /// The shell's [`ShortcutsUi`] (D-17): what a shortcut op says to the operator.
 ///
 /// - `notify` is the OS notification through `notification_show::show_notification`, the one delivery
 ///   path `Notification.show()`, the engine and Humble share, with the title and body unchanged.
-/// - `show_dialog` is the [`dialog_frame`] pushed through the shell's [`FrontendEmitter`], so the
-///   renderer's dialog handler is unchanged.
+/// - `show_dialog` is the shared in-app dialog service's frame (title, message, type, no buttons and no ack id: nothing waits on
+///   this dialog being shown) pushed through the shell's [`FrontendEmitter`], so the renderer's dialog handler is unchanged. It
+///   never raises the window: the user just acted in it.
 ///
 /// Nothing here logs a title or a body (a title can carry a game name).
 pub(crate) struct ShellShortcutsUi {
@@ -187,9 +193,7 @@ impl ShellShortcutsUi {
                     shell_log("shortcuts notification could not be shown");
                 }
             }),
-            dialog: Box::new(move |title, body, kind| {
-                emitter.emit("showDialog", dialog_frame(title, body, kind));
-            }),
+            dialog: dialog_sink(emitter),
         }
     }
 
@@ -401,8 +405,8 @@ pub(crate) fn rpc_shortcuts_exist(args: &[Value]) -> Result<Value, String> {
 
 /// `shortcuts_add`: validated by the generated args struct, then the crate (which validates again with its own
 /// `deny_unknown_fields` structs and the runner and name checks). `notify: true` is the renderer's `addShortcut`
-/// (Rust raises the result notice); `notify: false` is a store manager's `addShortcuts` (nothing is shown and a
-/// partial failure rejects).
+/// (Rust raises the result notice); `notify: false` is the add after an install or an import (nothing is shown and a
+/// partial failure rejects). Called in process only: its `rustInvoke` channel is retired (98.2-13).
 pub(crate) fn rpc_shortcuts_add(args: &[Value]) -> Result<Value, String> {
     let ctx = installed("shortcuts_add")?;
     ShortcutsAddArgs::from_args(args)?;
@@ -438,40 +442,9 @@ pub(crate) fn rpc_shortcuts_steam_is_added(args: &[Value]) -> Result<Value, Stri
     gamelib_shortcuts::dispatch_sync("shortcuts_steam_is_added", args, ctx)
 }
 
-/// `windows_shell_folder_read` (quick 261128-7wv): the raw, unexpanded `User Shell Folders` value of the
-/// folder named in `args` with its registry type, `{ "type": "REG_SZ" | "REG_EXPAND_SZ", "data": ... }`, or
-/// `null` when `source` is absent or cannot read it. The sidecar expands `%VAR%` only for a
-/// `REG_EXPAND_SZ` value (quick 261128-810). Bad args answer a fixed literal that never echoes the input.
-fn shell_folder_read_with(
-    source: Option<&dyn ShellFolderSource>,
-    args: &[Value],
-) -> Result<Value, String> {
-    let folder = match WindowsShellFolderReadArgs::from_args(args)?.name {
-        WindowsShellFolderReadArgsName::Desktop => WindowsShellFolder::Desktop,
-        WindowsShellFolderReadArgsName::Personal => WindowsShellFolder::Personal,
-    };
-    Ok(source.and_then(|s| s.read(folder)).map_or(
-        Value::Null,
-        |value| serde_json::json!({ "type": value.value_type.as_str(), "data": value.data }),
-    ))
-}
-
-/// `windows_shell_folder_read`: the native read on Windows (`RegGetValueW`), `null` elsewhere. The answer
-/// is the raw value, unexpanded, with its type, so the sidecar applies the same rule as the Rust read. It
-/// needs no installed context, so it answers before [`install`] too. It logs nothing: the value holds the
-/// user's name and never reaches a log (T-28-04).
-pub(crate) fn rpc_windows_shell_folder_read(args: &[Value]) -> Result<Value, String> {
-    #[cfg(windows)]
-    let source: Option<&dyn ShellFolderSource> = Some(&Win32ShellFolders);
-    #[cfg(not(windows))]
-    let source: Option<&dyn ShellFolderSource> = None;
-    shell_folder_read_with(source, args)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_shortcuts::registry::{RegValue, RegValueType};
     use gamelib_testutil::FakeHome;
     use serde_json::json;
     use std::sync::Mutex;
@@ -500,71 +473,6 @@ mod tests {
         match title {
             Some(title) => vec![json!({ "appName": "App", "runner": "legendary", "title": title })],
             None => vec![json!({ "appName": "App", "runner": "legendary" })],
-        }
-    }
-
-    /// A source answering a fixed raw value and recording which folder it was asked for.
-    struct FakeFolders {
-        answer: Option<RegValue>,
-        asked: Mutex<Vec<WindowsShellFolder>>,
-    }
-
-    impl ShellFolderSource for FakeFolders {
-        fn read(&self, folder: WindowsShellFolder) -> Option<RegValue> {
-            if let Ok(mut asked) = self.asked.lock() {
-                asked.push(folder);
-            }
-            self.answer.clone()
-        }
-    }
-
-    #[test]
-    fn the_shell_folder_channel_answers_the_raw_value_or_null() {
-        let fake = FakeFolders {
-            answer: Some(RegValue {
-                value_type: RegValueType::ExpandSz,
-                data: "%USERPROFILE%\\ドキュメント".to_string(),
-            }),
-            asked: Mutex::new(Vec::new()),
-        };
-        assert_eq!(
-            shell_folder_read_with(Some(&fake), &[json!({ "name": "Personal" })]),
-            Ok(json!({ "type": "REG_EXPAND_SZ", "data": "%USERPROFILE%\\ドキュメント" }))
-        );
-        assert_eq!(
-            fake.asked.lock().map(|a| a.clone()).unwrap_or_default(),
-            vec![WindowsShellFolder::Personal]
-        );
-        let literal = FakeFolders {
-            answer: Some(RegValue {
-                value_type: RegValueType::Sz,
-                data: "D:\\50%\\Games\\10%".to_string(),
-            }),
-            asked: Mutex::new(Vec::new()),
-        };
-        assert_eq!(
-            shell_folder_read_with(Some(&literal), &[json!({ "name": "Desktop" })]),
-            Ok(json!({ "type": "REG_SZ", "data": "D:\\50%\\Games\\10%" }))
-        );
-        let none = FakeFolders {
-            answer: None,
-            asked: Mutex::new(Vec::new()),
-        };
-        assert_eq!(
-            shell_folder_read_with(Some(&none), &[json!({ "name": "Desktop" })]),
-            Ok(Value::Null)
-        );
-        assert_eq!(
-            shell_folder_read_with(None, &[json!({ "name": "Desktop" })]),
-            Ok(Value::Null)
-        );
-    }
-
-    #[test]
-    fn the_shell_folder_channel_rejects_bad_args_without_echoing_them() {
-        let want = Err("windows_shell_folder_read:bad-args".to_string());
-        for bad in [vec![json!({ "name": "Startup" })], vec![json!({})], vec![]] {
-            assert_eq!(shell_folder_read_with(None, &bad), want, "{bad:?}");
         }
     }
 
@@ -1123,9 +1031,21 @@ mod tests {
 
     #[test]
     fn a_dialog_is_the_show_dialog_frame_with_no_buttons_and_no_ack_id() {
+        #[derive(Default)]
+        struct Pushes(std::sync::Mutex<Vec<(String, Vec<Value>)>>);
+        impl FrontendEmitter for Pushes {
+            fn emit(&self, channel: &str, args: Vec<Value>) {
+                self.0.lock().unwrap().push((channel.to_string(), args));
+            }
+        }
+        let pushes = Arc::new(Pushes::default());
+        dialog_sink(Arc::clone(&pushes) as Arc<dyn FrontendEmitter>)("T", "B", "ERROR");
         assert_eq!(
-            dialog_frame("T", "B", "ERROR"),
-            vec![json!("T"), json!("B"), json!("ERROR"), Value::Null]
+            pushes.0.lock().unwrap().clone(),
+            vec![(
+                "showDialog".to_string(),
+                vec![json!("T"), json!("B"), json!("ERROR"), Value::Null]
+            )]
         );
     }
 

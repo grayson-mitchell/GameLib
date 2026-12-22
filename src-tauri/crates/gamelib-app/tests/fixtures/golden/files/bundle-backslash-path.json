@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "either separator splits the last segment",
+  "name": "C:\\x\\Game.app",
+  "bundle": true
+}

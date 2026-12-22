@@ -1,0 +1,19 @@
+{
+  "description": "a Rust error is the renderer error",
+  "channel": "storeEmbedForward",
+  "args": [],
+  "rust": {
+    "error": "store_embed_forward:no-forward-entry"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_forward",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_forward:no-forward-entry"
+  },
+  "failure": "store_embed_forward:no-forward-entry"
+}

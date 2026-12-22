@@ -1,0 +1,21 @@
+{
+  "case": "reconcile-undefined-deletes-nothing",
+  "input": {
+    "name": "reconcile-undefined-deletes-nothing",
+    "answer": {
+      "resolve": "undefined"
+    }
+  },
+  "effects": [
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "rustInvoke": {
+        "channel": "legendary_is_logged_in",
+        "args": []
+      }
+    }
+  ],
+  "returned": null
+}

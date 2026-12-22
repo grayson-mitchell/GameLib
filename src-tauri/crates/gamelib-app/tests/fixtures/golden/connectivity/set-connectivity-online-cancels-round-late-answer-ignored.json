@@ -1,0 +1,108 @@
+{
+  "description": "set-connectivity-online during a round makes the late answer of that round ignored",
+  "watch": false,
+  "epoch": "epoch-golden",
+  "steps": [
+    {
+      "input": {
+        "kind": "start"
+      },
+      "publishes": [
+        {
+          "status": "check-online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 1
+        }
+      ],
+      "statusChanges": [
+        "check-online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: check-online"
+        },
+        {
+          "level": "info",
+          "line": "Pinging external endpoints"
+        }
+      ],
+      "rounds": {
+        "started": 1,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "renderer-online"
+      },
+      "publishes": [
+        {
+          "status": "online",
+          "retryIn": 0,
+          "epoch": "epoch-golden",
+          "seq": 2
+        }
+      ],
+      "statusChanges": [
+        "online"
+      ],
+      "logs": [
+        {
+          "level": "info",
+          "line": "Connectivity: online (from renderer)"
+        }
+      ],
+      "rounds": {
+        "started": 0,
+        "aborted": 1
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "probe-answered",
+        "round": 1,
+        "host": "gog.com",
+        "statusCode": 200,
+        "elapsedMs": 300
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": null
+    },
+    {
+      "input": {
+        "kind": "get-status"
+      },
+      "publishes": [],
+      "statusChanges": [],
+      "logs": [],
+      "rounds": {
+        "started": 0,
+        "aborted": 0
+      },
+      "freshChecksStarted": 0,
+      "retryTimerPending": false,
+      "reply": {
+        "status": "online",
+        "retryIn": 0,
+        "epoch": "epoch-golden",
+        "seq": 2
+      }
+    }
+  ]
+}

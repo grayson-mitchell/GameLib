@@ -27,14 +27,102 @@ use gamelib_store::json::{Json, Num, Obj};
 use gamelib_store::ops::Op;
 use gamelib_store::table::row_for_key;
 use indexmap::IndexMap;
+use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::command::LegendaryCommand;
 use crate::ctx::{InstallInfoFlight, LegendaryCtx, LibraryState, MacArchVerdict, Platform};
 use crate::disk::{self, is_truthy, member, non_nullish, opt_member, Thrown};
-use crate::mirror::{self, Change};
 use crate::runner::{run_legendary, RunError, RunOptions, SeamFuture};
 use crate::stores;
+
+impl LibraryState {
+    /// Every library writer ends here: moves `rev` when the write changed something. The caller holds the library lock.
+    pub(crate) fn commit(&mut self, changed: bool) {
+        if changed {
+            self.rev += 1;
+        }
+    }
+}
+
+/// The keys of an installed entry the snapshot carries: the fields of `InstalledJsonMetadata` (`legendary.ts`) plus
+/// nothing else.
+pub const INSTALLED_INFO_KEYS: &[&str] = &[
+    "app_name",
+    "base_urls",
+    "can_run_offline",
+    "egl_guid",
+    "executable",
+    "install_path",
+    "install_size",
+    "install_tags",
+    "is_dlc",
+    "launch_parameters",
+    "manifest_path",
+    "needs_verification",
+    "platform",
+    "prereq_info",
+    "requires_ot",
+    "save_path",
+    "title",
+    "version",
+];
+
+/// What `legendary_library_snapshot` answers: the whole state at one `rev`, in [`LibraryState`] order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegendarySnapshot {
+    pub rev: u64,
+    pub all_games: Vec<String>,
+    pub games: Vec<Json>,
+    pub installed: Vec<(String, Json)>,
+}
+
+impl LegendarySnapshot {
+    pub fn to_value(&self) -> Value {
+        json!({
+            "rev": self.rev,
+            "allGames": self.all_games,
+            "games": self.games.iter().map(Json::to_value).collect::<Vec<_>>(),
+            "installed": self
+                .installed
+                .iter()
+                .map(|(name, info)| json!({ "appName": name, "info": info.to_value() }))
+                .collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// An installed entry as the snapshot carries it: an object cut to [`INSTALLED_INFO_KEYS`], else none. A key whose value is
+/// `null` is left out: legendary writes `null` for "unset" (`manifest_path` for an install made without an override
+/// manifest, `save_path`, `prereq_info`), the same as an absent key (91.2-32). The state keeps the file as it is; only the
+/// wire leaves the nulls out.
+fn project_installed(info: &Json) -> Option<Json> {
+    let Json::Obj(fields) = info else {
+        return None;
+    };
+    let mut out = Obj::new();
+    for (key, value) in fields.iter() {
+        if INSTALLED_INFO_KEYS.contains(&key.as_str()) && !matches!(value, Json::Null) {
+            out.insert_js(key.clone(), value.clone());
+        }
+    }
+    Some(Json::Obj(out))
+}
+
+/// The whole library and what rides with it, at one `rev` (`legendary_library_snapshot`).
+pub fn snapshot(ctx: &LegendaryCtx) -> LegendarySnapshot {
+    let state = ctx.library();
+    LegendarySnapshot {
+        rev: state.rev,
+        all_games: state.all_games.iter().cloned().collect(),
+        games: state.library.values().cloned().collect(),
+        installed: state
+            .installed_games
+            .iter()
+            .filter_map(|(name, info)| Some((name.clone(), project_installed(info)?)))
+            .collect(),
+    }
+}
 
 /// `loadGamesInAccount`: the app name of every `metadata/*.json` into `allGames`.
 ///
@@ -53,11 +141,11 @@ pub fn load_games_in_account(ctx: &LegendaryCtx) {
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     let mut state = ctx.library();
-    let mut change = Change::default();
+    let mut changed = false;
     for name in app_names_of(names) {
-        change.all_games |= state.all_games.insert(name);
+        changed |= state.all_games.insert(name);
     }
-    mirror::commit(ctx, &mut state, change);
+    state.commit(changed);
 }
 
 /// The app names the file names of the metadata folder give, in the order `readdirSync` lists them (byte
@@ -81,7 +169,7 @@ pub fn refresh_installed(ctx: &LegendaryCtx) {
 
 /// [`refresh_installed`] for the watcher (91.1-17, T-91.1-34, `golden/library/deltas.json` `watcher-keeps-installed-on-corrupt`): a
 /// `installed.json` that cannot be read as an object (legendary writes it in pieces, so a poll can land on a truncated document)
-/// leaves the installed set and the mirror as they were, logs the fixed line and answers false. The TS watcher would have emptied
+/// leaves the installed set as it was, logs the fixed line and answers false. The TS watcher would have emptied
 /// the set and the next good write refilled it. True when the state was refreshed.
 pub fn refresh_installed_keeping_on_failure(ctx: &LegendaryCtx) -> bool {
     match disk::installed::try_read_installed(ctx) {
@@ -102,25 +190,13 @@ pub fn refresh_installed_keeping_on_failure(ctx: &LegendaryCtx) -> bool {
     }
 }
 
-/// Replaces the installed map with `installed` and commits the change as one mirror frame (none when nothing moved).
+/// Replaces the installed map with `installed` and commits the change (nothing moved, no new `rev`).
 fn apply_installed(ctx: &LegendaryCtx, installed: IndexMap<String, Json>) {
     let mut state = ctx.library();
     let old = std::mem::replace(&mut state.installed_games, installed);
-    let mut change = Change::default();
-    for (name, info) in &state.installed_games {
-        if old.get(name) != Some(info) {
-            change.installed.push(name.clone());
-        }
-    }
-    change.removed_installed = old
-        .keys()
-        .filter(|name| !state.installed_games.contains_key(*name))
-        .cloned()
-        .collect();
-    let old_keys: Vec<&String> = old.keys().collect();
-    let new_keys: Vec<&String> = state.installed_games.keys().collect();
-    change.full = !mirror::order_survives(&old_keys, &new_keys);
-    mirror::commit(ctx, &mut state, change);
+    // In order: a map that only reordered has changed too, and `IndexMap`'s own equality ignores order.
+    let changed = !old.iter().eq(state.installed_games.iter());
+    state.commit(changed);
 }
 
 /// The boot sequence `init()` runs before it schedules the Mac arch sweep: the account, then the installed set.
@@ -263,67 +339,24 @@ fn set_mac_arch_in_place(entry: &mut Json, verdict: MacArchVerdict) {
     *fields = rebuilt;
 }
 
-/// The one-way frame that tells the sidecar a native Mac Epic title is 32-bit (91.2-08, D-48 bits32): `[{ appName, verdict }]`
-/// with `verdict` always `"32"`. The sidecar's listener queues the "install the Windows version" offer the TS sweep queued
-/// (`offerWindowsReinstall`); the dialog, the uninstall and the queued install stay TS until the shell owns them. Like the
-/// Steam `steamMacArchVerdict` it has no ack, retry or outbox: a lost frame costs an offer, never a state (the verdict is
-/// already recorded and applied). The one gap that must not lose it, the shell's boot sweep running before the sidecar
-/// exists, is closed by holding the frame until READY ([`release_held_sidecar_frames`], WR-30). Keep in lockstep with `sidecarInternal.ts` (`legendaryMacArchVerdict`).
+/// The one-way frame that says a native Mac Epic title is 32-bit (91.2-08, D-48 bits32): `[{ appName, verdict }]` with
+/// `verdict` always `"32"`. The shell's UI takes it in process and offers the Windows version (98.3-11); it holds the offer
+/// until the frontend is ready, so this crate holds nothing. It has no ack, retry or outbox: a lost frame costs an offer,
+/// never a state (the verdict is already recorded and applied).
 pub const MAC_ARCH_VERDICT_FRAME: &str = "legendaryMacArchVerdict";
 
 /// Sends the [`MAC_ARCH_VERDICT_FRAME`] for `app_name` when `verdict` is 32-bit. A 64-bit verdict sends nothing, and so does a
-/// context with no UI (a CLI run). A context built held ([`LegendaryCtx::with_sidecar_frames_held`]) that has not yet been
-/// released keeps the title (once) for [`release_held_sidecar_frames`] instead of sending (WR-30). Never called under the
-/// library lock: `send_to_sidecar` can block on a stalled pipe.
+/// context with no UI (a CLI run). Never called under the library lock.
 fn send_mac_arch_verdict_frame(ctx: &LegendaryCtx, app_name: &str, verdict: MacArchVerdict) {
     if verdict != MacArchVerdict::Bits32 {
         return;
     }
-    let Some(ui) = &ctx.launch.engine.ui else {
-        return;
-    };
-    {
-        let mut held = ctx.held_sidecar_frames();
-        if let Some(list) = held.as_mut() {
-            if !list.iter().any(|held_app| held_app == app_name) {
-                list.push(app_name.to_string());
-            }
-            return;
-        }
+    if let Some(ui) = &ctx.launch.engine.ui {
+        ui.send_shell_frame(
+            MAC_ARCH_VERDICT_FRAME,
+            vec![serde_json::json!({ "appName": app_name, "verdict": verdict.as_str() })],
+        );
     }
-    ui.send_to_sidecar(MAC_ARCH_VERDICT_FRAME, mac_arch_verdict_args(app_name));
-}
-
-/// The one argument of a [`MAC_ARCH_VERDICT_FRAME`]: `{ appName, verdict: "32" }`.
-fn mac_arch_verdict_args(app_name: &str) -> Vec<serde_json::Value> {
-    vec![serde_json::json!({ "appName": app_name, "verdict": MacArchVerdict::Bits32.as_str() })]
-}
-
-/// Sidecar READY (91.2-36, WR-30): stops holding and sends each held [`MAC_ARCH_VERDICT_FRAME`], in the order they were held,
-/// once. Under one lock it takes the list and stops holding, so a frame racing the release is either taken here or sent
-/// directly, never both and never neither. Answers the sending thread's handle, or `None` when nothing was held, the context
-/// was never built held, a second release finds it already released, or the context has no UI.
-///
-/// The frames go out from their own short-lived thread, never the caller's: READY arrives on the sidecar's stdout reader
-/// thread, and a blocking write to the sidecar's stdin there could deadlock against a sidecar blocked writing stdout.
-pub fn release_held_sidecar_frames(ctx: &LegendaryCtx) -> Option<std::thread::JoinHandle<()>> {
-    let held = ctx.held_sidecar_frames().take().unwrap_or_default();
-    if held.is_empty() {
-        return None;
-    }
-    let ui = ctx.launch.engine.ui.clone()?;
-    // No `Registrant` here, on purpose (Rust shutdown contract rule 2 asks for one only for in-flight work the exit must wait
-    // for): the thread sends at most MAC_ARCH_MAX_SWEEP_PROBES one-way frames and ends on its own, and a frame lost at exit
-    // costs one offer, never a state (the verdict is already recorded). It spawns no child process and waits on nothing
-    // unbounded beyond the sidecar pipe the mirror writer already shares.
-    std::thread::Builder::new()
-        .name("legendary-held-frames".to_string())
-        .spawn(move || {
-            for app_name in held {
-                ui.send_to_sidecar(MAC_ARCH_VERDICT_FRAME, mac_arch_verdict_args(&app_name));
-            }
-        })
-        .ok()
 }
 
 /// The verdict text a title carries before a patch: the in-memory entry's `mac_arch`, else the stored list's.
@@ -360,7 +393,7 @@ fn carried_mac_arch(ctx: &LegendaryCtx, app_name: &str) -> Option<String> {
 /// entry, else the stored entry the TS read BEFORE it patched it, so for a title that is stored but not loaded the
 /// renderer is handed an entry without the verdict.
 ///
-/// The in-memory patch is one library write: it bumps `rev` and sends a mirror frame ([`mirror::commit`]).
+/// The in-memory patch is one library write: it bumps `rev` ([`LibraryState::commit`]).
 ///
 /// A 32-bit verdict for a title that did not already carry `"32"` also sends the one-way [`MAC_ARCH_VERDICT_FRAME`] (the
 /// sweep and the `legendary_apply_mac_arch` op both come through here); a 64-bit verdict sends none.
@@ -380,15 +413,13 @@ fn apply_mac_arch_offering(
         && carried_mac_arch(ctx, app_name).as_deref() == Some(MacArchVerdict::Bits32.as_str());
     let memory = {
         let mut state = ctx.library();
-        let mut change = Change::default();
+        let mut changed = false;
         if let Some(entry) = state.library.get_mut(app_name) {
             let before = entry.clone();
             set_mac_arch_in_place(entry, verdict);
-            if *entry != before {
-                change.games.push(app_name.to_string());
-            }
+            changed = *entry != before;
         }
-        mirror::commit(ctx, &mut state, change);
+        state.commit(changed);
         state.library.get(app_name).cloned()
     };
 
@@ -414,7 +445,7 @@ fn apply_mac_arch_offering(
             .emit("pushGameToLibrary", vec![updated.to_value()]);
     }
 
-    // D-48 bits32: the sidecar queues the Windows reinstall offer. One offer per verdict change, as the TS sweep (which only
+    // D-48 bits32: the shell queues the Windows reinstall offer. One offer per verdict change, as the TS sweep (which only
     // probed a title with no recorded verdict); it does not depend on the title being in the library, because the TS offer
     // asked the manager for the title's Windows build, not the entry.
     if !was_32 {
@@ -429,8 +460,8 @@ fn apply_mac_arch_offering(
 /// context with no probe installed and an exit that began all end it at once.
 ///
 /// Answers the verdicts it applied, in order. The TS then queued the "install the Windows version" offer for every
-/// `32` (`offerWindowsReinstall`: a dialog, an uninstall and a queued install); that flow is the sidecar's until the shell
-/// owns it, and [`apply_mac_arch`] tells it with the [`MAC_ARCH_VERDICT_FRAME`] frame (91.2-08), so the boot needs nothing
+/// `32` (`offerWindowsReinstall`: a dialog, an uninstall and a queued install); that flow is the shell's, and
+/// [`apply_mac_arch`] tells it with the [`MAC_ARCH_VERDICT_FRAME`] frame (91.2-08), so the boot needs nothing
 /// from this answer. A title with no install path is skipped (the TS threw
 /// inside the probe and logged `macArch: check failed`).
 pub async fn mac_arch_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)> {
@@ -544,12 +575,12 @@ pub fn recorded_mac_arch(ctx: &LegendaryCtx, app_name: &str) -> Option<Json> {
 /// `loadFile` into the state: the entry the metadata makes replaces (or adds) the library's. `Ok(false)` is the
 /// TS's `false` (a title it skips, or a file it could not parse and logged), and leaves the library as it was.
 ///
-/// The write is recorded in `change`; the caller commits it ([`mirror::commit`]) once its own loop is done, so a
-/// sweep over a whole account is one frame, not one per title.
+/// A write sets `changed`; the caller commits it ([`LibraryState::commit`]) once its own loop is done, so a
+/// sweep over a whole account is one `rev`, not one per title.
 fn load_file_into(
     ctx: &LegendaryCtx,
     state: &mut LibraryState,
-    change: &mut Change,
+    changed: &mut bool,
     app_name: &str,
 ) -> Result<bool, Thrown> {
     let mac_arch = recorded_mac_arch(ctx, app_name);
@@ -558,7 +589,7 @@ fn load_file_into(
             let same = state.library.get(app_name) == Some(&entry);
             state.library.insert(app_name.to_string(), entry);
             if !same {
-                change.games.push(app_name.to_string());
+                *changed = true;
             }
             Ok(true)
         }
@@ -591,15 +622,15 @@ pub fn game_info(
     let mut state = ctx.library();
     // We have the game, but info wasn't loaded yet.
     if !state.library.contains_key(app_name) || force_reload {
-        let mut change = Change::default();
-        let loaded = load_file_into(ctx, &mut state, &mut change, app_name);
+        let mut changed = false;
+        let loaded = load_file_into(ctx, &mut state, &mut changed, app_name);
         if force_reload
             && matches!(loaded, Ok(false))
             && state.library.shift_remove(app_name).is_some()
         {
-            change.removed_games.push(app_name.to_string());
+            changed = true;
         }
-        mirror::commit(ctx, &mut state, change);
+        state.commit(changed);
         loaded?;
     }
     Ok(state.library.get(app_name).cloned())
@@ -610,11 +641,11 @@ pub fn game_info(
 /// that was never loaded is an exception in the TS (it sets a property of `undefined`) and changes nothing.
 pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Result<(), Thrown> {
     let mut state = ctx.library();
-    let mut change = Change::default();
+    let mut changed = false;
     if installed {
         // This assumes that fileName and appName are same. If that changes, this will break.
-        let loaded = load_file_into(ctx, &mut state, &mut change, app_name);
-        mirror::commit(ctx, &mut state, change);
+        let loaded = load_file_into(ctx, &mut state, &mut changed, app_name);
+        state.commit(changed);
         loaded?;
         return Ok(());
     }
@@ -624,13 +655,9 @@ pub fn install_state(ctx: &LegendaryCtx, app_name: &str, installed: bool) -> Res
     let before = entry.clone();
     entry.insert_js("is_installed", Json::Bool(false));
     entry.insert_js("install", Json::Obj(Obj::new()));
-    if *entry != before {
-        change.games.push(app_name.to_string());
-    }
-    if state.installed_games.shift_remove(app_name).is_some() {
-        change.removed_installed.push(app_name.to_string());
-    }
-    mirror::commit(ctx, &mut state, change);
+    changed |= *entry != before;
+    changed |= state.installed_games.shift_remove(app_name).is_some();
+    state.commit(changed);
     Ok(())
 }
 
@@ -843,14 +870,12 @@ pub async fn change_install_path_checked(
 /// for each that is not there). Legendary is not told.
 pub fn record_install_path(ctx: &LegendaryCtx, app_name: &str, new_path: &str) {
     let mut state = ctx.library();
-    let mut change = Change::default();
+    let mut changed = false;
     match state.library.get_mut(app_name) {
         Some(entry) => {
             let before = entry.clone();
             set_install_path(entry, new_path);
-            if *entry != before {
-                change.games.push(app_name.to_string());
-            }
+            changed |= *entry != before;
         }
         None => ctx.log(
             Level::Warning,
@@ -861,9 +886,7 @@ pub fn record_install_path(ctx: &LegendaryCtx, app_name: &str, new_path: &str) {
         Some(Json::Obj(installed)) => {
             let before = installed.clone();
             installed.insert_js("install_path", Json::Str(new_path.to_string()));
-            if *installed != before {
-                change.installed.push(app_name.to_string());
-            }
+            changed |= *installed != before;
         }
         Some(_) => {}
         None => ctx.log(
@@ -871,7 +894,7 @@ pub fn record_install_path(ctx: &LegendaryCtx, app_name: &str, new_path: &str) {
             &format!("installed game info not found in changeGameInstallPath for {app_name}"),
         ),
     }
-    mirror::commit(ctx, &mut state, change);
+    state.commit(changed);
 }
 
 /// `Array.from(library.values())`: the list `refresh` persists and `getListOfGames` answers.
@@ -1400,16 +1423,16 @@ fn load_all(ctx: &LegendaryCtx) -> Result<(), Thrown> {
     }
     let mut state = ctx.library();
     let names: Vec<String> = state.all_games.iter().cloned().collect();
-    let mut change = Change::default();
+    let mut changed = false;
     let mut result = Ok(());
     for name in names {
-        if let Err(thrown) = load_file_into(ctx, &mut state, &mut change, &name) {
-            // The entries loaded before it stay, and are framed.
+        if let Err(thrown) = load_file_into(ctx, &mut state, &mut changed, &name) {
+            // The entries loaded before it stay, and are committed.
             result = Err(thrown);
             break;
         }
     }
-    mirror::commit(ctx, &mut state, change);
+    state.commit(changed);
     result
 }
 

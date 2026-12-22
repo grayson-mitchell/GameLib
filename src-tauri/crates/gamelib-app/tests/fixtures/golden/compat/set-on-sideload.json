@@ -1,0 +1,28 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "the.game",
+      "runner": "sideload",
+      "on": true
+    }
+  ],
+  "seed": {},
+  "reply": {
+    "the.game_sideload": "user-on"
+  },
+  "after": {
+    "games": {
+      "the.game_sideload": "user-on"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "the.game_sideload": "user-on"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

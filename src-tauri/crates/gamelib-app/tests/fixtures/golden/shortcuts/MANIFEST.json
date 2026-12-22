@@ -1,0 +1,25 @@
+{
+  "count": 209,
+  "floor": 209,
+  "channels": {
+    "shortcutsExists": 27,
+    "addShortcut": 55,
+    "removeShortcut": 28,
+    "addToSteam": 43,
+    "removeFromSteam": 28,
+    "isAddedToSteam": 28
+  },
+  "roots": {
+    "userHome": "{root}/home",
+    "appFolder": "{root}/appData/GameLib",
+    "configPath": "{root}/appData/GameLib/config.json",
+    "steamRootDefault": "{root}/steam-root"
+  },
+  "baseGlobal": {
+    "language": "en",
+    "addDesktopShortcuts": true,
+    "addStartMenuShortcuts": false,
+    "addSteamShortcuts": false,
+    "defaultSteamPath": "{root}/steam"
+  }
+}

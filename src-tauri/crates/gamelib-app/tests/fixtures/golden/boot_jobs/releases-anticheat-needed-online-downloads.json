@@ -1,0 +1,87 @@
+{
+  "case": "releases-anticheat-needed-online-downloads",
+  "input": {
+    "name": "releases-anticheat-needed-online-downloads",
+    "load": "linux",
+    "status": {
+      "resolve": {
+        "needed": true
+      }
+    },
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    },
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "httpGet": {
+        "url": "https://raw.githubusercontent.com/Heroic-Games-Launcher/releases-info/refs/heads/main/release-data.json",
+        "config": null
+      }
+    },
+    {
+      "log": {
+        "level": "debug",
+        "prefix": "Backend",
+        "message": "Releases info ready, checking wine releases"
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "wine_releases_info_ready",
+        "args": [
+          {
+            "anticheatFiles": {
+              "shaMac": "fixture-sha-mac",
+              "shaLinux": "fixture-sha-linux"
+            },
+            "wine": {
+              "fixture": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "log": {
+        "level": "debug",
+        "prefix": "Backend",
+        "message": "Releases info ready, checking anticheat data"
+      }
+    },
+    {
+      "rustInvoke": {
+        "channel": "info_anticheat_status",
+        "args": [
+          {
+            "latestFileHash": "fixture-sha-linux"
+          }
+        ]
+      }
+    },
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "rustInvoke": {
+        "channel": "info_anticheat_download",
+        "args": [
+          {}
+        ]
+      }
+    }
+  ],
+  "returned": null
+}

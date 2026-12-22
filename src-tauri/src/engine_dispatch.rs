@@ -7,7 +7,7 @@
 //! `ReqwestFetch` and the shell's `FrontendEmitter`. The DXVK installer is [`ShellDxvk`] (87-29, D-25 (a)):
 //! it resolves the wine context at call time and hands the request to `gamelib-wine`'s
 //! `WineDxvkInstaller`, so the engine crate never names the wine crate. The context's `ui` is the [`ShellEngineUi`] (87-18, D-02, D-10): the one shell
-//! path for a notification, an in-app dialog, a main-window raise and a frame for the sidecar, so every
+//! path for a notification, an in-app dialog, a main-window raise and a sign-in frame for its owner, so every
 //! Rust slice that needs one (the wine manager first, 87-20) reaches it through `ctx.ui`. Building the
 //! context spawns nothing, connects to nothing and waits for nothing: the HTTP client is built on
 //! first use. Until [`install`] has run, an op answers `<op>:not-ready` (see `wine_dispatch`).
@@ -22,6 +22,8 @@
 //! is looked at, and a rejection is a fixed literal that never echoes the caller's value (T-87-26).
 
 use super::*;
+use crate::in_app_dialog::{self, DialogFrame, RaisePolicy};
+use crate::wine_facts::{engine_state_request, ProdWineFactReads, WineFactReads};
 
 use std::path::{Path, PathBuf};
 
@@ -77,11 +79,11 @@ fn user_home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-/// One way the shell reaches the operator or the sidecar, as a plain function so a test can record
+/// One way the shell reaches the operator or takes an op's frame, as a plain function so a test can record
 /// what the [`ShellEngineUi`] did without an `AppHandle`.
 type NotifySink = Box<dyn Fn(&str, &str) + Send + Sync>;
 type RaiseSink = Box<dyn Fn() + Send + Sync>;
-type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
+type FrameSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 
 /// The shell's [`EngineUi`] (D-02, D-10): what an engine op says to the operator.
 ///
@@ -94,19 +96,18 @@ type SidecarSink = Box<dyn Fn(&str, Vec<Value>) + Send + Sync>;
 ///   Raising a hidden window for the dialog is the caller's (`raise_main_window`), not this method's.
 /// - `raise_main_window` is `app_lifecycle::rpc_main_window_raise`, the function the
 ///   `RUST_MAIN_WINDOW_RAISE` arm calls.
-/// - `send_to_sidecar` is a `kind: "send"` frame written to the sidecar's stdin; with no sidecar (not
-///   yet spawned, or gone) it is dropped, as `sidecar_send` treats a dead pipe.
+/// - `send_shell_frame` frames are observed by the sign-in owner or dropped ([`observe_shell_frame`]).
 ///
 /// Nothing here logs a title, a body or an argument (a title can carry a game name and a body a path).
 pub(crate) struct ShellEngineUi {
     emitter: Arc<dyn FrontendEmitter>,
     notify: NotifySink,
     raise: RaiseSink,
-    sidecar: SidecarSink,
+    frames: FrameSink,
 }
 
 impl ShellEngineUi {
-    /// The production sinks over the app handle and the sidecar's state.
+    /// The production sinks over the app handle.
     pub(crate) fn for_app(app: &AppHandle, emitter: Arc<dyn FrontendEmitter>) -> ShellEngineUi {
         let notify_app = app.clone();
         let raise_app = app.clone();
@@ -122,7 +123,12 @@ impl ShellEngineUi {
             raise: Box::new(move || {
                 let _ = app_lifecycle::rpc_main_window_raise(&raise_app);
             }),
-            sidecar: Box::new(send_frame_to_sidecar),
+            // 98.3-11: the Epic 32-bit verdict is taken in process; every other frame is observed by the sign-in owner or dropped.
+            frames: Box::new(|channel, args| {
+                if !legendary_dispatch::route_verdict_frame(channel, &args) {
+                    observe_shell_frame(channel, args);
+                }
+            }),
         }
     }
 
@@ -132,13 +138,13 @@ impl ShellEngineUi {
         emitter: Arc<dyn FrontendEmitter>,
         notify: NotifySink,
         raise: RaiseSink,
-        sidecar: SidecarSink,
+        frames: FrameSink,
     ) -> ShellEngineUi {
         ShellEngineUi {
             emitter,
             notify,
             raise,
-            sidecar,
+            frames,
         }
     }
 
@@ -161,17 +167,16 @@ impl EngineUi for ShellEngineUi {
     }
 
     fn show_dialog(&self, title: &str, body: &str, kind: &str, ack_id: &str) -> bool {
-        // The TS frame's arguments, in order: title, message, type, buttons (`undefined` there, which
-        // JSON carries as null), ackId.
-        self.emitter.emit(
-            "showDialog",
-            vec![
-                Value::String(title.to_string()),
-                Value::String(body.to_string()),
-                Value::String(kind.to_string()),
-                Value::Null,
-                Value::String(ack_id.to_string()),
-            ],
+        // The TS frame's arguments, in order: title, message, type, buttons (`undefined` there, which JSON carries as null), ackId: the
+        // shared in-app dialog service builds it. The engine's raise choice is its own: the crate calls `raise_main_window` itself before it
+        // asks for a dialog (as the TS engine UI did), so the service raises nothing here. An error dialog is counted, so a
+        // `--no-gui` link whose launch failed stays open under it (98.4 WR-03).
+        in_app_dialog::note_engine_dialog(kind);
+        in_app_dialog::show(
+            self.emitter.as_ref(),
+            &DialogFrame::new(title, body, kind).with_ack(ack_id),
+            RaisePolicy::Never,
+            &|| {},
         );
         true
     }
@@ -180,29 +185,16 @@ impl EngineUi for ShellEngineUi {
         (self.raise)();
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
-        (self.sidecar)(channel, args);
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
+        (self.frames)(channel, args);
     }
 }
 
-/// Writes one `kind: "send"` frame to the sidecar, if there is one. A dead pipe is the sidecar being
-/// gone, which its EOF handling owns, so the failure is not reported here.
-pub(crate) fn send_frame_to_sidecar(channel: &str, args: Vec<Value>) {
-    // 92.3-08: every sign-in frame passes the sign-in owner's tap first. It consumes the GOG, Amazon and Humble frames here, before
-    // READY as after (92.3 WR-01: the sidecar has no consumer for them), and forwards Steam's and every other frame.
-    if signin_dispatch::observe_frame(channel, &args) == signin_dispatch::Forward::No {
-        return;
-    }
-    let Some(state) = store_dispatch::sidecar_state() else {
-        return;
-    };
-    let frame = SidecarRpcRequest {
-        id: state.next_id(),
-        kind: "send",
-        channel: channel.to_string(),
-        args,
-    };
-    let _ = state.write_frame(&frame);
+/// The shell's one frame seam: the sign-in frames (`gogSignInChanged`, `nileSignInChanged`,
+/// `steamSignInChanged`, `humbleSignInChanged`) reach their owner's tap (92.3-08). A frame on any
+/// other channel has no reader and is dropped there.
+pub(crate) fn observe_shell_frame(channel: &str, args: Vec<Value>) {
+    let _ = signin_dispatch::observe_frame(channel, &args);
 }
 
 /// Where [`ShellDxvk`] looks the wine context up, each call.
@@ -300,6 +292,8 @@ impl FrontendEmitter for AfterStoreChanges {
 /// `i18n` is the catalog every notice and dialog of the context resolves through. Without it the app
 /// showed the English default of each one, although the 49 locale files carry the translations
 /// (G-92.2-2).
+// One argument per injected part: a parameter struct would only restate the list at each call site.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_ctx(
     host: Arc<StoreHost>,
     user_data: &Path,
@@ -711,6 +705,23 @@ pub(crate) fn dismiss_engine_notice(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
     Box::pin(dismiss_engine_notice_channel(engine_ctx().cloned(), args))
 }
 
+/// The native `getEngineState` handler (slice `engine`, 98.1-13): the per-title engine state the game page and the
+/// badge read, or `null` for a game with none. The request is built in Rust (`wine_facts::engine_state_request`)
+/// and answered by the `engine_state_get` body, after the settings writes sent before this call. It reads only.
+pub(crate) fn get_engine_state(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let game = parse_game_args(&args)
+            .map_err(|(path, code)| invalid_args("getEngineState", &[path], &[code]))?;
+        engine_ctx().ok_or_else(|| "getEngineState: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("engine-state-get", move || {
+            let reads = ProdWineFactReads::new("getEngineState")?;
+            reads.engine_state_get(&engine_state_request(&reads, &game[0]))
+        })
+        .await
+    })
+}
+
 /// The `engine_set_online` `rustInvoke` arm (87-31, D-17): the sidecar's online monitor reporting its
 /// status. The generated decode (one object, one status word, nothing else) first, then the crate's op, which
 /// decodes it again. Runs on the dispatcher's worker thread, so the crate's `dispatch_sync` drives it. A
@@ -762,22 +773,10 @@ macro_rules! engine_op_arms {
 }
 
 engine_op_arms! {
-    rpc_bottle_prepare => "engine_bottle_prepare",
-    rpc_bottle_kill_wineserver => "engine_bottle_kill_wineserver",
-    rpc_bottle_remove_bridge => "engine_bottle_remove_bridge",
     rpc_bottle_remove_per_game => "engine_bottle_remove_per_game",
-    rpc_launch_select => "engine_launch_select",
-    rpc_launch_end => "engine_launch_end",
-    rpc_launch_settings_get => "engine_launch_settings_get",
     rpc_state_get => "engine_state_get",
     rpc_dialog_displayed => "engine_dialog_displayed",
-    rpc_decide_launch => "engine_decide_launch",
-    rpc_decide_creation => "engine_decide_creation",
     rpc_cx_resolve_bin_dir => "engine_cx_resolve_bin_dir",
-    rpc_cancel => "engine_cancel",
-    rpc_resolve_tool_settings => "engine_resolve_tool_settings",
-    rpc_non_crossover_engine => "engine_non_crossover_engine",
-    rpc_fallback_ensure => "engine_fallback_ensure",
 }
 
 #[cfg(test)]
@@ -1223,7 +1222,7 @@ mod tests {
                 serde_json::json!("engine:1"),
             ]
         );
-        // The dialog is a frame for the renderer: nothing was notified, raised or sent to the sidecar.
+        // The dialog is a frame for the renderer: nothing was notified, raised or sent on as a frame.
         assert!(seen.lock().unwrap().is_empty());
     }
 
@@ -1232,7 +1231,7 @@ mod tests {
         let seen: Seen = Arc::default();
         let ui = recording_ui(Arc::new(Pushes::default()), &seen);
         ui.raise_main_window();
-        ui.send_to_sidecar("bottleChanged", vec![serde_json::json!({ "name": "x" })]);
+        ui.send_shell_frame("bottleChanged", vec![serde_json::json!({ "name": "x" })]);
         assert_eq!(
             seen.lock().unwrap().as_slice(),
             ["raise", "send bottleChanged [{\"name\":\"x\"}]"]
@@ -1258,7 +1257,7 @@ mod tests {
         let ui = ctx.ui.as_ref().expect("the context has a ui");
         ui.notify("t", "b");
         ui.raise_main_window();
-        ui.send_to_sidecar("c", vec![]);
+        ui.send_shell_frame("c", vec![]);
         assert!(ui.show_dialog("t", "b", "ERROR", "engine:2"));
         assert_eq!(
             seen.lock().unwrap().as_slice(),
@@ -1435,24 +1434,12 @@ mod tests {
     fn the_bottle_ledger_and_selection_arms_take_one_object_and_are_not_ready_before_install() {
         for (arm, op) in [
             (
-                rpc_bottle_prepare as fn(&[Value]) -> Result<Value, String>,
-                "engine_bottle_prepare",
+                rpc_bottle_remove_per_game as fn(&[Value]) -> Result<Value, String>,
+                "engine_bottle_remove_per_game",
             ),
-            (rpc_bottle_kill_wineserver, "engine_bottle_kill_wineserver"),
-            (rpc_bottle_remove_bridge, "engine_bottle_remove_bridge"),
-            (rpc_bottle_remove_per_game, "engine_bottle_remove_per_game"),
-            (rpc_launch_select, "engine_launch_select"),
-            (rpc_launch_end, "engine_launch_end"),
-            (rpc_launch_settings_get, "engine_launch_settings_get"),
             (rpc_state_get, "engine_state_get"),
             (rpc_dialog_displayed, "engine_dialog_displayed"),
-            (rpc_decide_launch, "engine_decide_launch"),
-            (rpc_decide_creation, "engine_decide_creation"),
             (rpc_cx_resolve_bin_dir, "engine_cx_resolve_bin_dir"),
-            (rpc_cancel, "engine_cancel"),
-            (rpc_resolve_tool_settings, "engine_resolve_tool_settings"),
-            (rpc_non_crossover_engine, "engine_non_crossover_engine"),
-            (rpc_fallback_ensure, "engine_fallback_ensure"),
         ] {
             for bad in [
                 vec![],
@@ -1469,13 +1456,13 @@ mod tests {
         }
     }
 
-    /// 87-70: the channel's frame reaches the crate op over a shell context built on a fake home. The arm is
-    /// `rpc_engine_op`, which hands the one object to `gamelib_engine::dispatch_sync` over the installed context;
+    /// 87-70: the request reaches the crate op over a shell context built on a fake home. The body is
+    /// `rpc_engine_op` (`uninstall_native` calls it in process since 98.2-11; no `rustInvoke` channel is left), which
+    /// hands the one object to `gamelib_engine::dispatch_sync` over the installed context;
     /// the global context cannot be installed in a unit test, so the same call is made over a context of the
     /// test's own. A game whose stored bottle is its per-game name loses that bottle and only that one.
     #[test]
-    fn the_remove_per_game_channel_removes_the_games_own_bottle_and_nothing_else() {
-        assert!(RustInvokeChannel::from_name("engine_bottle_remove_per_game").is_some());
+    fn the_remove_per_game_op_removes_the_games_own_bottle_and_nothing_else() {
         let home = gamelib_testutil::FakeHome::new("engine-remove-per-game-");
         let engine = engine_over_fake_home(&home);
         let bottles = engine
@@ -1525,11 +1512,11 @@ mod tests {
         );
     }
 
-    /// 95.1-14 (T-95.1-23): the channel resolves, and a request with a member the removal does not know (a
-    /// bottle name, a path) is a decode error answered as the bad-args word, never a removal.
+    /// 95.1-14 (T-95.1-23): a request with a member the removal does not know (a bottle name, a path) is a
+    /// decode error answered as the bad-args word, never a removal. 98.3-16: the rustInvoke channel is retired
+    /// (the removal is `steambridge_uninstall`'s), so the op is reached through the crate's dispatch.
     #[test]
-    fn the_remove_bridge_channel_resolves_and_refuses_an_unknown_member() {
-        assert!(RustInvokeChannel::from_name("engine_bottle_remove_bridge").is_some());
+    fn the_remove_bridge_op_refuses_an_unknown_member() {
         let home = gamelib_testutil::FakeHome::new("engine-remove-bridge-");
         let engine = engine_over_fake_home(&home);
         for frame in [

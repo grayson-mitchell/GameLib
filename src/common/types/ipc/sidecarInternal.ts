@@ -1,15 +1,11 @@
 /**
  * Schemas for channels no `<Domain>` file declares (Phase 67, plan 18; RESEARCH open question 2).
  *
- * These are shell-originated (`health`, `trayResolveRunner`, `shellWindowFocused`,
- * `handleProtocolUrl`, the steam-poll callbacks, `storeMirrorEvent`), and the
- * DEV-ONLY `devSweepEpicCookieDomain` (deliberately not on the preload surface; see
- * devEpicCookieSweepRegistration.ts). They are NOT part of the `ipc/index.ts` umbrella types, so
+ * These are shell-originated (`health`, the steam-poll callbacks, `storeMirrorEvent`). They are NOT part of the `ipc/index.ts` umbrella types, so
  * they never appear on `window.api`. The map names carry no Sync/Async suffix so the census
  * parser (`ipcDomainParse`) does not treat them as a declared domain part.
  *
- * Envelope checks only (D-05, D-07): the `gamelib://` prefix check stays in bootstrap.ts, the
- * Epic-domain gate stays in the Rust arm, and store field policy is the shell's
+ * Envelope checks only (D-05, D-07): the Epic-domain gate stays in the Rust arm, and store field policy is the shell's
  * (`storeChannels.json`, `store_policy.rs`).
  */
 import { z } from 'zod'
@@ -46,9 +42,17 @@ const storeMirrorChanged = z.strictObject({
   key: nonEmptyString(65536).optional(),
   valueJson: z.string().optional()
 })
+// 98.2-10: the shell deleted a store's file from its own body (an uninstall removing a game's settings), so the mirror
+// forgets the document. Its revs restart at 1 after the eviction, so this is not a `changed` clear.
+const storeMirrorDropped = z.strictObject({
+  store: nonEmptyString(128),
+  rev: z.literal(0),
+  op: z.literal('dropped')
+})
 const storeMirrorEvent = z.discriminatedUnion('op', [
   storeMirrorAck,
-  storeMirrorChanged
+  storeMirrorChanged,
+  storeMirrorDropped
 ])
 
 // 97.3-16: the `engineSelectionChanged` frame (87-42, D-24) is retired with the sidecar's engine selection view; the shell no longer sends it.
@@ -175,52 +179,16 @@ export const legendaryLibraryChanged = z.strictObject({
   removedInstalled: z.array(z.string().max(256)).max(legendaryLibraryMax),
   allGames: z.array(z.string().max(256)).max(legendaryLibraryMax).optional()
 })
-// Phase 89 (89-15, D-27): the one-way frame the Rust steam poll sink sends the sidecar for the state that stays TS-side
-// (the i386 recovery prompt). No ack and no reply: the owner has already applied the state, so a frame lost or dropped
-// here costs a prompt, never a state. Keep in lockstep with `gamelib-steamlib` `mac_arch.rs` (`MAC_ARCH_VERDICT_FRAME`).
-// The adoption reading (`ADOPTION_STATE_FRAME`) is handled in process by Rust's steamlaunch slice since 90.2-25.
-const steamMacArchVerdict = z.strictObject({
-  appId: steamLibraryAppId,
-  verdict: z.enum(['32', '64'])
+// Phase 98 (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror (`online_monitor.ts`). The same four fields
+// the renderer receives on `connectivity-changed`: `epoch` names the shell process and `seq` counts every publish, so the mirror applies a frame
+// only when it is newer than what it holds. Sent only by `connectivity_native.rs` (`MIRROR_FRAME`); keep the channel name and the fields in
+// lockstep with it. Never renderer-reachable. Deleted with the mirror in Phase 98.5.
+const connectivityMirror = z.strictObject({
+  status: z.enum(['online', 'offline', 'check-online']),
+  retryIn: z.number().int().nonnegative(),
+  epoch: z.string().min(1).max(128),
+  seq: z.number().int().nonnegative()
 })
-// Phase 91.2 (91.2-08, D-48 bits32): the one-way frame the Rust Epic library sends when a native Mac title settles on a 32-bit
-// verdict, so the sidecar queues the "install the Windows version" offer the TS sweep used to queue. No ack and no reply: the
-// verdict is already recorded and applied, so a frame lost here costs an offer, never a state. Only `'32'` is ever sent (a
-// 64-bit verdict needs nothing from TS). Keep in lockstep with `gamelib-legendary` `library.rs` (`MAC_ARCH_VERDICT_FRAME`).
-const legendaryMacArchVerdict = z.strictObject({
-  appName: z.string().min(1).max(256),
-  verdict: z.literal('32')
-})
-// Phase 90 (90-14, P-10): a Steam sign-in change, sent by the Rust Steam services (`gamelib-steamsvc`'s `SignInSink`, through
-// the shell's `ShellSignInSink`), ack-less, labels only: no token, account name or SteamID. Since 92.3-14 the shell's sign-in
-// owner notes and applies it and still forwards it, because the TypeScript Steam session holds one thing the owner cannot reach:
-// its leases, dropped on `signedOut`. A `verdict` carries its outcome and the others carry none. Keep in lockstep with
-// `steamsvc_dispatch.rs` (`SIGN_IN_FRAME`, `sign_in_payload`).
-const steamSignInChanged = z
-  .strictObject({
-    kind: z.enum(['signedIn', 'signedOut', 'verdict']),
-    outcome: z.enum(['healthy', 'expired', 'unknown']).optional()
-  })
-  .refine(
-    ({ kind, outcome }) => (kind === 'verdict') === (outcome !== undefined),
-    'a verdict carries an outcome, and no other kind does'
-  )
-// Phase 92.3 (92.3-14, Decision D): the shell's sign-in owner writes Steam's `credentialsMissing` flag by this one-way frame,
-// because the Steam config store stays TypeScript until Phase 98 and the owner never touches its file. One boolean, nothing
-// else: `true` sets the key in the Steam config store, `false` deletes it. Sent only by the owner's flag store
-// (`signin_dispatch.rs`, `STEAM_FLAG_FRAME`); keep the channel name in lockstep with it. Deleted in Phase 98.
-const steamCredentialsMissingChanged = z.strictObject({
-  credentialsMissing: z.boolean()
-})
-/** The answer to `steamlib_snapshot`, validated by the boot pull before the mirror takes it. */
-export const steamLibrarySnapshotReply = z.strictObject({
-  rev: steamLibraryRev,
-  games: z.array(steamGameInfoSchema).max(steamLibraryMax),
-  syncedAt: steamLibraryCount.nullable(),
-  bridgeFailed: z.array(steamLibraryAppId).max(steamLibraryMax),
-  updates: z.array(steamUpdateState).max(steamLibraryMax)
-})
-
 // Phase 88.2 (88.2-15, D-02): output of a runner call that watches its stream, and the spawn of its child. The shell sends
 // them on the sidecar's stdin before the call's reply, so they reach the stream that asked in order; `seq` numbers a
 // stream's chunks from 0 and the stream table delivers by it. `chunk` is bounded by the largest read of a child (64 KiB)
@@ -266,21 +234,11 @@ const gogLibraryFrameBase = z.strictObject({
     .max(gogLibraryMax)
     .optional()
 })
-export const gogLibraryChanged = gogLibraryFrameBase.refine(
+const gogLibraryChanged = gogLibraryFrameBase.refine(
   ({ full, missingInstallFolders }) =>
     !full || missingInstallFolders !== undefined,
   'a full frame carries the missing install folders'
 )
-/**
- * The answer to `gog_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas,
- * so the two cannot drift, but strict and with `missingInstallFolders` required (a snapshot is the whole picture).
- */
-export const gogLibrarySnapshotReply = gogLibraryFrameBase
-  .pick({ rev: true, games: true, installed: true })
-  .extend({
-    missingInstallFolders: z.array(z.string().max(256)).max(gogLibraryMax)
-  })
-  .strict()
 // Phase 92.3 (92.3-01, D-14): what Rust's Amazon library state tells the sidecar's read-only mirror. Keep in lockstep with
 // `gamelib-nile` `mirror.rs` (`NileMirrorFrame::to_value`, `NileSnapshot::to_value`). A `nileLibraryChanged` frame is one library
 // `rev`: `entries` are whole library entries as a read answers them (the strict nile GameInfo schema, installed overlay included),
@@ -312,7 +270,7 @@ const nileLibraryFrameBase = z.strictObject({
     .max(nileLibraryMax),
   removed: z.array(z.string().max(256)).max(nileLibraryMax)
 })
-export const nileLibraryChanged = nileLibraryFrameBase.refine(
+const nileLibraryChanged = nileLibraryFrameBase.refine(
   ({ kind, entries, installed, removed }) =>
     kind === 'full'
       ? removed.length === 0
@@ -321,255 +279,19 @@ export const nileLibraryChanged = nileLibraryFrameBase.refine(
         : true,
   'a full frame has no removals and a removed frame has no entries'
 )
-/**
- * The answer to `nile_library_snapshot`, validated by the boot pull before the mirror takes it: the frame's own member schemas, so the
- * two cannot drift, but strict (a snapshot is the whole picture, so it has no `kind` or `removed`).
- */
-export const nileLibrarySnapshotReply = nileLibraryFrameBase
-  .pick({ rev: true, entries: true, installed: true })
-  .strict()
-// Phase 92.1 (92.1-11, D-17): the one-way frame Rust's GOG Mac arch sweep sends for each native title it recorded as 32-bit, so the
-// sidecar queues the "install the Windows version" offer. Only 32-bit is ever sent, so the frame carries the name alone. No ack: the
-// verdict is recorded and applied before the frame, so a lost frame costs an offer, never a state. Keep in lockstep with
-// `gog_dispatch.rs` (`MAC_ARCH_VERDICT_FRAME`). Never renderer-reachable.
-const gogMacArchVerdictFrame = z.strictObject({
-  appName: nonEmptyString(256)
-})
-
-// Phase 93 (93-14, D-17): the two one-way frames of the Rust download manager's temporary hand-off to the TypeScript bridge
-// drivers, deleted in Phase 98. `downloadsBridgeRun` starts one run; the listener answers it with the `downloads_run_settled`
-// op, naming the frame's `runToken`. `downloadsBridgeCancel` aborts that run, which then settles as `abort`. The element is the
-// queue's own, checked here only for the app it names; the listener takes the install arguments out of it. Keep in lockstep
-// with `downloads_handoff.rs`. Never renderer-reachable.
-const downloadsBridgeRunToken = nonEmptyString(64)
-const downloadsBridgeElement = z.looseObject({
-  params: z.looseObject({
-    appName: z.string().regex(/^\d{1,20}$/),
-    runner: z.literal('steam')
-  })
-})
-const downloadsBridgeRunFrame = z.discriminatedUnion('mode', [
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('router'),
-    element: downloadsBridgeElement,
-    answer: z.null()
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('install'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      route: z.literal('bridge'),
-      forceWindowsViaBottle: z.boolean(),
-      nativeOrphan: z.boolean()
-    })
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('update'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      unattended: z.boolean(),
-      optInDlc: z.array(z.string().regex(/^\d+$/)).nullable()
-    })
-  }),
-  z.strictObject({
-    runToken: downloadsBridgeRunToken,
-    mode: z.literal('settle'),
-    element: downloadsBridgeElement,
-    answer: z.strictObject({
-      // The Rust install's own InstallResult, which may also carry `timedOut`; it is answered back as it came.
-      result: z.looseObject({ status: z.enum(['done', 'abort', 'error']) })
-    })
-  })
-])
-const downloadsBridgeCancelFrame = z.strictObject({
-  runToken: downloadsBridgeRunToken
-})
-
-// Phase 88.2 (88.2-20, D-26) and 88.3 (88.3-08): the shell's ManagerHooks call into the TS managers, `[op, payload]`. The
-// op names the manager action and the payload is one strict object per op. 88.2's two ops carry `{ runner, appName }`
-// (`game_title`, the title to show a person; `force_uninstall`, remove a game whose folder is gone from the installed
-// list); 88.3's eight funnel ops carry the payloads `launch_dispatch.rs` sends (88.3-06). The app name is bounded as the crate
-// bounds it (non-empty, 256), so a forged call is refused at the boundary. Never renderer-reachable.
-//
-// Phase 92.3 (92.3-18, 92.2-HANDOFF item 5): Steam is the only runner whose game ops the sidecar still answers. Rust answers
-// the five game ops (`game_title`, `force_uninstall`, `launch_facts`, `launch`, `sync_saves`) for legendary, GOG, sideload and
-// nile itself (`RoutedHooks`, an exhaustive match with no arm that falls through to the sidecar), so those payloads carry
-// `runner: 'steam'` and a call for another runner is refused here. The wine write-back (`persist_bottle_wine_version`) stays
-// open to every runner until Phase 98 moves the settings stores, and presence goes to the sidecar for every runner but GOG
-// (GOG's presence is Rust's, 92.1-10).
-const managerHookRunner = z.enum([
-  'gog',
-  'legendary',
-  'nile',
-  'sideload',
-  'steam'
-])
-const steamHookRunner = z.literal('steam')
-const presenceHookRunner = z.enum(['legendary', 'nile', 'sideload', 'steam'])
-const managerHookGame = z.strictObject({
-  runner: steamHookRunner,
-  appName: nonEmptyString(256)
-})
-const presenceHookGame = z.strictObject({
-  runner: presenceHookRunner,
-  appName: nonEmptyString(256)
-})
-const hookGameOps = ['game_title', 'force_uninstall'] as const
-const hookFunnelOps = [
-  'launch_facts',
-  'launch',
-  'sync_saves',
-  'set_presence',
-  'clear_presence',
-  'persist_bottle_wine_version',
-  'update_gog_playtime',
-  'wine_settings_write'
-] as const
-
-/** One ISO instant (`Date.prototype.toISOString` text) the shell sends for a playtime post. */
-const hookInstant = z
-  .string()
-  .min(1)
-  .max(64)
-  .refine((text) => !Number.isNaN(new Date(text).getTime()), 'not an instant')
-
-/**
- * The per-game log's state the funnel hands the `launch` op (`LogHandOffWire`): the typed `launch` target of the same game
- * the call names, the writer's own switch and whether the rotation is still owed (true only when the writer is not
- * disabled and nobody claimed it yet).
- */
-const hookLogHandOff = z.strictObject({
-  target: z.strictObject({
-    kind: z.literal('game'),
-    appName: nonEmptyString(256),
-    runner: steamHookRunner,
-    type: z.literal('launch')
-  }),
-  disabled: z.boolean(),
-  rotate: z.boolean()
-})
-
-const hookLaunchPayload = z
-  .strictObject({
-    runner: steamHookRunner,
-    appName: nonEmptyString(256),
-    // The Play's launch option, opaque here (a `LaunchOption` the manager reads); an absent one is absent, never null.
-    launchArguments: z.record(z.string(), z.unknown()).optional(),
-    args: z.array(z.string().max(32768)).max(4096).optional(),
-    skipVersionCheck: z.boolean().optional(),
-    log: hookLogHandOff
-  })
-  .refine(
-    ({ runner, appName, log }) =>
-      log.target.runner === runner && log.target.appName === appName,
-    'log target is another game'
-  )
-
-const hookSyncSavesPayload = z.strictObject({
-  runner: steamHookRunner,
-  appName: nonEmptyString(256),
-  direction: z.enum(['--skip-upload', '--skip-download']),
-  // The game settings' `savesPath` as stored: a game with none sends null (the TS passed undefined).
-  savesPath: z.string().max(32768).nullable(),
-  gogSaves: z
-    .array(
-      z.object({ name: z.string().max(4096), location: z.string().max(32768) })
-    )
-    .max(256)
-})
-
-const hookClearPresencePayload = z.strictObject({ runner: presenceHookRunner })
-
-// The wine values are opaque here and narrowed to a wine installation by the handler (T-88.1-40, T-88.3-18).
-const hookPersistBottleWinePayload = z.strictObject({
-  runner: managerHookRunner,
-  appName: nonEmptyString(256),
-  wine: z.unknown()
-})
-
-const hookGogPlaytimePayload = z.strictObject({
-  appName: nonEmptyString(256),
-  start: hookInstant,
-  end: hookInstant
-})
-
-const hookWineSettingsWritePayload = z.strictObject({
-  appName: nonEmptyString(256),
-  global: z.unknown().optional(),
-  game: z.unknown().optional()
-})
-
-/** The eight funnel ops (88.3-06's `SidecarManagerHooks`), each `[op, strict payload]`. */
-const funnelHookCall = z.union([
-  z.tuple([z.literal('launch_facts'), managerHookGame]),
-  z.tuple([z.literal('launch'), hookLaunchPayload]),
-  z.tuple([z.literal('sync_saves'), hookSyncSavesPayload]),
-  z.tuple([z.literal('set_presence'), presenceHookGame]),
-  z.tuple([z.literal('clear_presence'), hookClearPresencePayload]),
-  z.tuple([
-    z.literal('persist_bottle_wine_version'),
-    hookPersistBottleWinePayload
-  ]),
-  z.tuple([z.literal('update_gog_playtime'), hookGogPlaytimePayload]),
-  z.tuple([z.literal('wine_settings_write'), hookWineSettingsWritePayload])
-])
-/**
- * One `launchManagerCall` as a union of strict per-op tuples (an op enum and one strict payload per op): the handler's
- * second validation, whose result is typed per op.
- */
-export const launchManagerCallUnion = z.union([
-  z.tuple([z.literal('game_title'), managerHookGame]),
-  z.tuple([z.literal('force_uninstall'), managerHookGame]),
-  funnelHookCall
-])
-
-/** The op names a `launchManagerCall` carries, in the order the shell sends them. */
-export const LAUNCH_MANAGER_OPS = [...hookGameOps, ...hookFunnelOps] as const
-
-/** One funnel hook call (`[op, payload]`) as validated off the wire (88.3-08). */
-export type FunnelHookCall = z.infer<typeof funnelHookCall>
-
-// The channel table takes a tuple, so the boundary's schema is a pair (the op, any payload) whose check is the union above:
-// the same strictness at the boundary, and a wrong payload for the op is refused the same way.
-const launchManagerCall = z
-  .tuple([z.enum([...hookGameOps, ...hookFunnelOps]), z.unknown()])
-  .refine(
-    (args) => launchManagerCallUnion.safeParse(args).success,
-    'launchManagerCall: payload does not fit the op'
-  )
-
 const noArgs = z.tuple([])
 
 export const sidecarInternalInvokeArgs = {
-  health: noArgs,
-  // DEV-ONLY (unpackaged sidecars); driven from DevTools with ['fortnite.com'].
-  devSweepEpicCookieDomain: z.tuple([nonEmptyString(253)]),
-  trayResolveRunner: z.tuple([nonEmptyString(256)]),
-  // The `gamelib://` prefix check stays in bootstrap.ts (D-05).
-  handleProtocolUrl: z.tuple([nonEmptyString(8192)]),
-  // Shell-originated: the Rust launch crate asks a TS manager for a game's title, to remove a game (88.2-18, 88.2-20, D-26) or
-  // one of the funnel's eight hook ops (88.3-06, 88.3-08).
-  launchManagerCall
+  health: noArgs
 }
 
 export const sidecarInternalSendArgs = {
-  shellWindowFocused: noArgs,
   // Shell-originated: the answer to one sidecar store frame (Phase 85).
   storeMirrorEvent: z.tuple([storeMirrorEvent]),
   // Shell-originated: one rev of Rust's Steam library owner, for the sidecar's read-only mirror (89-15). Never renderer-reachable.
   steamLibraryChanged: z.tuple([steamLibraryChanged]),
-  // Shell-originated, ack-less (89-15, D-27): the Mach-O arch verdict. Never renderer-reachable.
-  steamMacArchVerdict: z.tuple([steamMacArchVerdict]),
-  // Shell-originated, ack-less (91.2-08, D-48): a 32-bit native Mac Epic title. Never renderer-reachable.
-  legendaryMacArchVerdict: z.tuple([legendaryMacArchVerdict]),
-  // Shell-originated, ack-less (90-14, P-10): a Steam sign-in change from the Rust services. Never renderer-reachable.
-  steamSignInChanged: z.tuple([steamSignInChanged]),
-  // Shell-originated, ack-less (92.3-14, Decision D): the shell's sign-in owner set or cleared Steam's `credentialsMissing`
-  // flag. Never renderer-reachable. Deleted in Phase 98 with the TypeScript Steam config store.
-  steamCredentialsMissingChanged: z.tuple([steamCredentialsMissingChanged]),
+  // Shell-originated (98-09): one publish of the Rust connectivity owner, for the sidecar's read-only mirror. Never renderer-reachable.
+  connectivityMirror: z.tuple([connectivityMirror]),
   // Shell-originated: a runner call's output chunk and its child's spawn (88.2-15). Never renderer-reachable.
   runnerOutput: z.tuple([runnerOutputFrame]),
   runnerSpawned: z.tuple([runnerSpawnedFrame]),
@@ -579,43 +301,20 @@ export const sidecarInternalSendArgs = {
   // Shell-originated (92.1-06, D-14): one rev of Rust's GOG library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
   gogLibraryChanged: z.tuple([gogLibraryChanged]),
-  // Shell-originated, ack-less (92.1-11, D-17): a native Mac GOG title settled on a 32-bit verdict. Never renderer-reachable.
-  gogMacArchVerdict: z.tuple([gogMacArchVerdictFrame]),
   // Shell-originated (92.3-01, D-14): one rev of Rust's Amazon library state, for the sidecar's read-only mirror. Never
   // renderer-reachable.
-  nileLibraryChanged: z.tuple([nileLibraryChanged]),
-  // Shell-originated (93-14, D-17): a queued Steam run for the TS bridge drivers, and its cancel. Deleted in Phase 98. Never
-  // renderer-reachable.
-  downloadsBridgeRun: z.tuple([downloadsBridgeRunFrame]),
-  downloadsBridgeCancel: z.tuple([downloadsBridgeCancelFrame])
+  nileLibraryChanged: z.tuple([nileLibraryChanged])
 }
 
 /** Channels only the Rust shell invokes; the 67-19 relay allow-list excludes them. */
 export const sidecarInternalCallers = {
   health: 'shell',
-  trayResolveRunner: 'shell',
-  handleProtocolUrl: 'shell',
-  shellWindowFocused: 'shell',
   storeMirrorEvent: 'shell',
-  launchManagerCall: 'shell',
   steamLibraryChanged: 'shell',
-  steamMacArchVerdict: 'shell',
-  legendaryMacArchVerdict: 'shell',
-  steamSignInChanged: 'shell',
-  steamCredentialsMissingChanged: 'shell',
+  connectivityMirror: 'shell',
   runnerOutput: 'shell',
   runnerSpawned: 'shell',
   legendaryLibraryChanged: 'shell',
   gogLibraryChanged: 'shell',
-  gogMacArchVerdict: 'shell',
-  nileLibraryChanged: 'shell',
-  downloadsBridgeRun: 'shell',
-  downloadsBridgeCancel: 'shell'
+  nileLibraryChanged: 'shell'
 } as const
-
-/** One `downloadsBridgeRun` frame, as validated off the wire. */
-export type DownloadsBridgeRunFrame = z.infer<typeof downloadsBridgeRunFrame>
-/** One `runnerOutput` frame, as validated off the wire. */
-export type RunnerOutputFrame = z.infer<typeof runnerOutputFrame>
-/** One `runnerSpawned` frame, as validated off the wire. */
-export type RunnerSpawnedFrame = z.infer<typeof runnerSpawnedFrame>

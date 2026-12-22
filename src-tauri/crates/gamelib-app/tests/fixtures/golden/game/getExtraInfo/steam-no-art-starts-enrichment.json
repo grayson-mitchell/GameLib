@@ -1,0 +1,60 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "steam",
+  "description": "reading extra info of an entry with no art starts the enrichment too",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ]
+    },
+    "rust": {
+      "steamlaunch_enrich": {
+        "answer": "settled"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "reqs": [],
+      "about": {
+        "description": "",
+        "shortDescription": ""
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "steamsvc_note_auth_trigger",
+      "args": [
+        {
+          "trigger": "game-page"
+        }
+      ]
+    },
+    {
+      "channel": "steamlaunch_enrich",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

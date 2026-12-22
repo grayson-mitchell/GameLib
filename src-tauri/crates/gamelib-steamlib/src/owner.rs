@@ -12,16 +12,15 @@ use gamelib_steampoll::host::Notification;
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{Json, Obj};
 use indexmap::IndexMap;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tokio::runtime::Handle;
 
 use crate::entry::{app_id_of, clamp_entry};
 use crate::metadata::rewrite_stale_art;
-use crate::mirror::{run_writer, MirrorFrame, MirrorShared};
 use crate::persist::{run_coalescer, Persist, PersistClass};
 use crate::runs::RunLedger;
 use crate::session::SessionFlags;
-use crate::updates::UpdateCache;
+use crate::updates::{UpdateCache, UpdateState};
 
 /// The OS the install group reports for a native install (`hostInstallPlatform` in the TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,8 +86,9 @@ pub trait OwnerHost: Send + Sync + 'static {
     fn emit_frontend(&self, channel: &str, args: Vec<Value>);
     /// Show a notification.
     fn notify(&self, n: Notification);
-    /// Send a one-way frame on `channel` (`steamMacArchVerdict` to the sidecar; `steamAdoptionState`, which the
-    /// shell's host hands to the steamlaunch slice in process since 90.2-25): no ack, no retry, no outbox (D-27).
+    /// Send a one-way frame on `channel` (`steamMacArchVerdict`, which the shell's host takes in process since
+    /// 98.3-11; `steamAdoptionState`, which it hands to the steamlaunch slice since 90.2-25): no ack, no retry, no
+    /// outbox (D-27).
     fn send_frame(&self, channel: &str, args: Vec<Value>);
     /// Hand the shell a detected-fix report. Fire and forget: the shell gates it on the user's setting.
     fn report_known_fix(&self, report: KnownFixReport);
@@ -100,6 +100,32 @@ pub trait OwnerHost: Send + Sync + 'static {
     /// (T-28-04).
     fn log(&self, line: &str) {
         eprintln!("gamelib-steamlib: {line}");
+    }
+}
+
+/// What `steamlib_snapshot` answers: the whole library and what rides with it, at one `rev`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Snapshot {
+    pub rev: u64,
+    /// Every entry, in order.
+    pub games: Vec<Json>,
+    pub synced_at: Option<u64>,
+    pub bridge_failed: Vec<String>,
+    /// Every update state the owner holds, by appId.
+    pub updates: Vec<UpdateState>,
+}
+
+impl Snapshot {
+    /// The snapshot's wire form. `syncedAt` is `null` when no Refresh is recorded. Entries travel as
+    /// `serde_json::Value`, so the key order inside one entry is by key; the order of `games` is kept.
+    pub fn to_value(&self) -> Value {
+        json!({
+            "rev": self.rev,
+            "games": self.games.iter().map(Json::to_value).collect::<Vec<_>>(),
+            "syncedAt": self.synced_at,
+            "bridgeFailed": self.bridge_failed,
+            "updates": self.updates,
+        })
     }
 }
 
@@ -171,8 +197,6 @@ pub(crate) struct Inner {
     pub(crate) host: Arc<dyn OwnerHost>,
     pub(crate) persist: Persist,
     pub(crate) shutdown: Shutdown,
-    /// The queue of `steamLibraryChanged` frames and its writer (`mirror.rs`).
-    pub(crate) mirror: Arc<MirrorShared>,
     /// The runtime the owner was opened on: the async ops (`reconcile`) are driven from it.
     pub(crate) handle: Handle,
     /// Held by a Mac arch verdict and by the known-fix seed from their metadata read to their return, so
@@ -229,9 +253,8 @@ impl Inner {
 
 impl Drop for Inner {
     fn drop(&mut self) {
-        // Lets an idle coalescer see its `Weak` is gone and end, and ends the mirror writer.
+        // Lets an idle coalescer see its `Weak` is gone and end.
         self.persist.wake.notify_one();
-        self.mirror.close();
     }
 }
 
@@ -368,26 +391,14 @@ impl Owner {
             updates: UpdateCache::new(),
         };
         let wake = persist.wake.clone();
-        let mirror = Arc::new(MirrorShared::new());
         let inner = Arc::new(Inner {
             state: Mutex::new(state),
-            host: owner_host.clone(),
+            host: owner_host,
             persist,
             shutdown: shutdown.clone(),
-            mirror: mirror.clone(),
             handle: handle.clone(),
             mac_arch_op: Mutex::new(()),
         });
-        let writer_shutdown = shutdown.clone();
-        let spawned = std::thread::Builder::new()
-            .name("steamlib-mirror".to_string())
-            .spawn(move || run_writer(mirror, owner_host, writer_shutdown));
-        if spawned.is_err() {
-            // Frames then pile up and collapse to one full frame (bounded); the ops are unaffected.
-            inner
-                .host
-                .log("the mirror writer could not start; the sidecar's copy will not follow");
-        }
         inner.migrate_stale_art(rewrote_library);
         handle.spawn(run_coalescer(
             Arc::downgrade(&inner),
@@ -420,6 +431,18 @@ impl Owner {
     /// The runtime this owner was opened on.
     pub fn runtime_handle(&self) -> Handle {
         self.inner.handle.clone()
+    }
+
+    /// The whole library and what rides with it, at one `rev` (`steamlib_snapshot`).
+    pub fn snapshot(&self) -> Snapshot {
+        let st = self.inner.lock();
+        Snapshot {
+            rev: st.rev,
+            games: st.entries.values().map(|s| s.entry.clone()).collect(),
+            synced_at: st.synced_at,
+            bridge_failed: st.session.bridge_failed_ids(),
+            updates: st.updates.states(),
+        }
     }
 
     /// The owner's `rev`: it rises with every change.
@@ -471,7 +494,7 @@ impl Owner {
         self.kick();
     }
 
-    /// Queues a one-way frame to the sidecar in the same order (a frame follows the push it explains).
+    /// Queues a one-way frame for the host in the same order (a frame follows the push it explains).
     pub fn send_frame(&self, channel: &'static str, args: Vec<Value>) {
         self.inner
             .lock()
@@ -532,8 +555,6 @@ impl Owner {
             }
             st.entries = next;
             self.inner.mark_library_changed(&mut st, class);
-            // The whole library was replaced, in order: one full frame says it.
-            self.inner.mirror_push_full(&st);
             OpReply { rev, entry: None }
         };
         self.after_op(class, to_log);
@@ -612,8 +633,6 @@ impl Owner {
                             args: vec![next.to_value()],
                         });
                         self.inner.mark_library_changed(&mut st, class);
-                        self.inner
-                            .mirror_push(&st, MirrorFrame::upserting(rev, vec![next.clone()]));
                         OpReply {
                             rev,
                             entry: Some(next),
@@ -660,7 +679,7 @@ impl Owner {
     /// first, push after, as the TS persistAndPush does), then the queued effects.
     ///
     /// A `Coalesced` change writes before the op returns too when the shutdown token is cancelled: the
-    /// coalescer ends with the token, while the sidecar (a source of changes) lives until the children
+    /// coalescer ends with the token, while a source of changes can live until the children
     /// stage of the exit, so a late change would mark the store dirty, hold `steamlib-persist` and have
     /// nobody to write it. The exit would wait out the whole drain budget and lose the bytes. The change is
     /// marked before this check, so a token cancelled after it still has the coalescer's last write ahead

@@ -41,7 +41,7 @@ pub const SPAWN_ASYNC_RUNNER: &str = "spawn-async";
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpawnAsyncArgs {
-    /// The id `launch_runner_kill` cancels this run by, and that its output frames carry. Empty: the run
+    /// The id `launch_runner_kill` cancels this run by. Empty: the run
     /// cannot be cancelled by id.
     #[serde(default)]
     pub stream_id: String,

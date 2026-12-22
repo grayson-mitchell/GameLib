@@ -972,32 +972,41 @@ pub fn poll_roots(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> Option<Val
     }))
 }
 
-/// `removeDemotedNativeOrphan`'s check: Apple silicon, `mac_arch === '32'`, and the native ACF says
-/// installed. Every failure is logged and reads as no orphan.
+/// The three gates of `removeDemotedNativeOrphan`, all of them: Apple silicon by positive probe, `mac_arch`
+/// `'32'`, and a native ACF that reads installed. `read_native` is `steampoll_acf_read_state`'s reply for the
+/// native copy, `None` when it could not be read; it is asked only once the first two hold.
+pub fn demoted_native_orphan_gates(
+    apple_silicon: bool,
+    mac_arch: Option<&Value>,
+    read_native: impl FnOnce() -> Option<Value>,
+) -> bool {
+    apple_silicon
+        && mac_arch == Some(&json!("32"))
+        && read_native().is_some_and(|reply| reply.get("state") == Some(&json!("installed")))
+}
+
+/// [`demoted_native_orphan_gates`] over the launch path. Every failure is logged and reads as no orphan.
 fn demoted_native_orphan(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
-    if !(is_mac(ctx) && ctx.arch == "arm64") {
-        return false;
-    }
-    if metadata(ctx, app_id).and_then(|e| e.get("mac_arch").cloned()) != Some(json!("32")) {
-        return false;
-    }
-    let Some(roots) = poll_roots(ctx, host, app_id) else {
-        return false;
-    };
-    let args = json!({ "roots": roots, "appId": app_id, "source": "native" });
-    match ctx.poll.op(ACF_READ_STATE, args) {
-        Ok(reply) => reply.get("state") == Some(&json!("installed")),
-        Err(reason) => {
-            log::warn!(
-                "SteamGame: removeDemotedNativeOrphan for appId {app_id} could not read the native ACF: {reason}"
-            );
-            false
-        }
-    }
+    let apple_silicon = is_mac(ctx) && ctx.arch == "arm64";
+    let mac_arch = apple_silicon
+        .then(|| metadata(ctx, app_id).and_then(|e| e.get("mac_arch").cloned()))
+        .flatten();
+    demoted_native_orphan_gates(apple_silicon, mac_arch.as_ref(), || {
+        let roots = poll_roots(ctx, host, app_id)?;
+        let args = json!({ "roots": roots, "appId": app_id, "source": "native" });
+        ctx.poll
+            .op(ACF_READ_STATE, args)
+            .map_err(|reason| {
+                log::warn!(
+                    "SteamGame: removeDemotedNativeOrphan for appId {app_id} could not read the native ACF: {reason}"
+                );
+            })
+            .ok()
+    })
 }
 
 /// [`demoted_native_orphan`] for the download manager, whose pre-step it is: an app with a demoted native copy
-/// is run whole by the TypeScript router, which removes that copy before it installs.
+/// is run in router mode, which removes that copy before it installs.
 pub fn demoted_native_orphan_probe(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
     demoted_native_orphan(ctx, host, app_id)
 }

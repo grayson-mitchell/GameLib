@@ -1,0 +1,12 @@
+{
+  "kind": "df_target",
+  "description": "an existing path is asked about as it is",
+  "path": "{root}/games",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "target": "{root}/games"
+}

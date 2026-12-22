@@ -11,8 +11,9 @@
  *     control that applies live);
  *   - every `t()` fallback in the component equals its shipped `en/translation.json` string;
  *   - the component is driven by the new key and helpers, not the retired toggle;
- *   - `config.ts` wires the migration on the RAW on-disk object (the ordering trap documented in
- *     `src/common/trayIconVariant.ts`). The mapping itself is proven behaviourally in
+ *   - the settings read wires the migration on the RAW on-disk object (the ordering trap documented in
+ *     `src/common/trayIconVariant.ts`). 98.5-11 (2026-12-22): `config.ts` is deleted, so the pin reads its Rust twin,
+ *     `gamelib-engine`'s `config.rs`. The mapping itself is proven there and in
  *     `src/common/__tests__/trayIconVariant.test.ts`.
  */
 import { readFileSync } from 'fs'
@@ -22,7 +23,10 @@ import { defined } from '../../../__tests__/fixtures/indexed'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..')
 const COMPONENT_PATH = join(__dirname, '..', 'UseDarkTrayIcon.tsx')
-const CONFIG_PATH = join(REPO_ROOT, 'src', 'backend', 'config.ts')
+const CONFIG_PATH = join(
+  REPO_ROOT,
+  'src-tauri/crates/gamelib-engine/src/config.rs'
+)
 const CATALOG_PATH = join(REPO_ROOT, 'public/locales/en/translation.json')
 
 const LEGACY_KEY = 'darkTrayIcon'
@@ -76,12 +80,11 @@ describe('tray icon variant setting (quick 260930-lyk)', () => {
     expect(component).not.toContain('ToggleSwitch')
   })
 
-  it('config.ts migrates from the RAW on-disk object and carries the Auto factory default', () => {
+  it('config.rs migrates from the RAW on-disk object and carries the Auto factory default', () => {
     const config = readStripped(CONFIG_PATH)
+    expect(config).toContain('migrate_tray_icon_variant(&stored)')
     expect(config).toContain(
-      'trayIconVariant: migrateTrayIconVariant(defaultSettings)'
+      'put("trayIconVariant", Value::String("auto".to_string()))'
     )
-    expect(config).toContain("trayIconVariant: 'auto'")
-    expect(config).not.toContain(LEGACY_KEY)
   })
 })

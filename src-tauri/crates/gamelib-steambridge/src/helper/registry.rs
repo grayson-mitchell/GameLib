@@ -10,13 +10,13 @@
 //! own-stream rule, T-51-05, T-k6o-01), and an INIT text flushed after the entry left the map still lands on it
 //! (B-WR-1). [`Registry::remove_if_same`] is the matching guard on exit.
 //!
-//! Stop generations (WR-03): an ensure that is already running when the user stops its game, or when the sidecar's
-//! end stops every helper, would otherwise spawn and register a fresh helper after the stop (a "playing" claim with
-//! nobody left to end it). So an outside stop ([`Registry::stop`], [`Registry::stop_all`]) advances a generation
-//! in the same critical section that removes the entries, an ensure takes a [`StopStamp`] when it starts, and
-//! [`Registry::insert_if_absent_at`] refuses, under the lock and before it inserts anything, a stamp the generation
-//! has moved past. A stale ensure answers without spawning. The machine's own replacement of a helper it is done with
-//! ([`Registry::retire`]) does not advance a generation, or a call would stop itself.
+//! Stop generations (WR-03): an ensure that is already running when the user stops its game would otherwise spawn
+//! and register a fresh helper after the stop (a "playing" claim with nobody left to end it). So an outside stop
+//! ([`Registry::stop`]) advances that appId's generation in the same critical section that removes the entry, an
+//! ensure takes a [`StopStamp`] when it starts, and [`Registry::insert_if_absent_at`] refuses, under the lock and
+//! before it inserts anything, a stamp the generation has moved past. A stale ensure answers without spawning. The
+//! machine's own replacement of a helper it is done with ([`Registry::retire`]) does not advance a generation, or a
+//! call would stop itself.
 //!
 //! Secret hygiene (T-28-04): the entry holds the per-spawn secret and derives no formatting trait.
 
@@ -105,13 +105,11 @@ impl Entry {
 /// The stop generation an ensure started under (WR-03). It names no helper and holds no secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StopStamp {
-    /// The registry-wide generation, advanced by [`Registry::stop_all`].
-    all: u64,
     /// This appId's generation, advanced by [`Registry::stop`].
     app: u64,
 }
 
-/// An ensure's stamp is older than a stop of its appId (or of everything): it must not spawn or register.
+/// An ensure's stamp is older than a stop of its appId: it must not spawn or register.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Stale;
 
@@ -120,8 +118,6 @@ pub struct Stale;
 struct State {
     /// The running helpers in insertion order.
     entries: Vec<(String, Arc<Entry>)>,
-    /// Advanced by every stop-all.
-    all_generation: u64,
     /// Advanced by every outside stop of an appId, present or not (the entry may already be gone: a Steam hold
     /// has none between its spawns).
     app_generations: HashMap<String, u64>,
@@ -130,7 +126,6 @@ struct State {
 impl State {
     fn stamp(&self, app_id: &str) -> StopStamp {
         StopStamp {
-            all: self.all_generation,
             app: self.app_generations.get(app_id).copied().unwrap_or(0),
         }
     }
@@ -141,8 +136,7 @@ impl State {
     }
 }
 
-/// The map of running helpers, one entry per appId. It keeps insertion order, as the TS `Map` did, so
-/// [`Registry::stop_all`] stops the helpers in the order they were started (the recorded `shutdownAll` order).
+/// The map of running helpers, one entry per appId. It keeps insertion order, as the TS `Map` did.
 #[derive(Default)]
 pub struct Registry {
     state: Mutex<State>,
@@ -241,20 +235,6 @@ impl Registry {
         !self.lock().entries.is_empty()
     }
 
-    /// Stops every helper; the number stopped. Every ensure running at this moment is stale from here on and
-    /// spawns nothing more (WR-03).
-    pub fn stop_all(&self) -> usize {
-        let drained: Vec<Arc<Entry>> = {
-            let mut state = self.lock();
-            state.all_generation += 1;
-            state.entries.drain(..).map(|(_, e)| e).collect()
-        };
-        for entry in &drained {
-            stop_entry(entry);
-        }
-        drained.len()
-    }
-
     /// The port and secret to probe `app_id`'s helper with, only when both are known.
     pub fn connection(&self, app_id: &str) -> Option<(u16, String)> {
         let entry = self.get(app_id)?;
@@ -326,7 +306,7 @@ mod tests {
         let (b, _) = reg.insert_if_absent("2", || entry("2", false));
         assert!(!Arc::ptr_eq(&a, &b));
         assert!(reg.has_live());
-        assert_eq!(reg.stop_all(), 2);
+        assert!(reg.stop("1") && reg.stop("2"));
         assert!(!reg.has_live());
         assert!(a.stop.is_cancelled() && b.stop.is_cancelled());
     }
@@ -380,14 +360,11 @@ mod tests {
     }
 
     #[test]
-    fn a_stop_all_overtakes_every_stamp_and_a_stop_of_another_app_overtakes_none() {
+    fn a_stop_of_another_app_overtakes_no_stamp() {
         let reg = Registry::new();
         let (a, b) = (reg.stamp("1"), reg.stamp("2"));
         reg.stop("3");
         assert!(reg.is_current("1", a) && reg.is_current("2", b));
-        reg.stop_all();
-        assert!(!reg.is_current("1", a) && !reg.is_current("2", b));
-        assert!(reg.insert_if_absent_at("1", a, || panic!("stale")).is_err());
     }
 
     #[test]

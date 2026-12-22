@@ -1,0 +1,20 @@
+{
+  "case": "offline--steam",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "online": false,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "warning",
+        "message": "App offline, skipping repair for game '730'."
+      }
+    }
+  ],
+  "settle": "resolved"
+}

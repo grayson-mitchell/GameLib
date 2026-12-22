@@ -16,10 +16,17 @@
 
 use super::*;
 
+use crate::wine_facts::{
+    game_command_facts, tool_target, ProdWineFactReads, WineFactReads, WineOp,
+};
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
+use gamelib_core::emitter::FrontendEmitter;
+use gamelib_store::migrate::strip::accepts;
+use gamelib_store::schema::schemas;
 use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::manager::install::InstallSettings;
 use gamelib_wine::runtimes::RuntimeName;
@@ -27,7 +34,7 @@ use gamelib_wine::tools::dxmt::{spawn_dxmt_boot_update, DxmtReleasesInfo, DXMT_B
 use gamelib_wine::tools::macho::{MachoScan, WinemacMetalCheck};
 use gamelib_wine::tools::ToolsHost;
 use gamelib_wine::CancellationToken;
-use serde_json::Map;
+use serde_json::{json, Map};
 
 /// The one context, set once by [`install`].
 static WINE_CTX: OnceLock<Arc<WineCtx>> = OnceLock::new();
@@ -57,7 +64,7 @@ pub(crate) fn install(public_dir: Option<std::path::PathBuf>) {
 }
 
 /// The DXMT export gate's scan (87-30, `gamelib_wine::tools::macho::MachoScan`): the same
-/// `scan_winemac_metal_exports` of `gamelib-scan` that [`scan_dispatch`] answers for the sidecar, called
+/// `scan_winemac_metal_exports` of `gamelib-scan`, called
 /// directly, so `gamelib-wine` takes no domain-crate dependency. An answer that is not a check is an
 /// error, which the gate reads as a failed check (never a pass).
 pub(crate) struct ShellMachoScan;
@@ -389,9 +396,9 @@ pub(crate) fn cancel_install(id: &str) -> bool {
     }
 }
 
-/// The renderer's `abort(id)` (a sidecar send channel): cancels the wine-manager install of that id.
-/// `true` means Rust owned it and the sidecar need not be asked; anything but one string, or an id
-/// with no install, is `false` and the send goes on to the sidecar as before.
+/// The renderer's `abort(id)` (a native `app-shell` send): cancels the wine-manager install of that id.
+/// `true` means an install was cancelled; anything but one string, or an id with no install, is `false` and
+/// the id goes on to the runner abort table ([`crate::app_shell_native::run_abort`]).
 pub(crate) fn cancel_install_for_abort(args: &[Value]) -> bool {
     match args {
         [Value::String(id)] => cancel_install(id),
@@ -740,12 +747,12 @@ pub(crate) async fn get_alternative_wine_channel(
 /// The native `getAlternativeWine` handler (slice `wine`, D-14): the wines installed on this machine,
 /// answered by the crate's `wine_discover_alternatives`. With no release list stored the crate refreshes
 /// it first and pushes `wineVersionsUpdated`, as the TS did, so this has no wall-clock bound of its own.
-pub(crate) fn get_alternative_wine(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(get_alternative_wine_channel(
-        wine_ctx().cloned(),
-        args,
-        std::env::var("PATH").ok(),
-    ))
+/// The discovery reads two settings, so it waits for the writes sent before it.
+pub(crate) fn get_alternative_wine(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        settings_native::settings_barrier(&ctx).await?;
+        get_alternative_wine_channel(wine_ctx().cloned(), args, std::env::var("PATH").ok()).await
+    })
 }
 
 /// The five store runners a queue key may name (the renderer's `Runner` union).
@@ -824,6 +831,205 @@ pub(crate) fn winetricks_cancel_remaining(_ctx: Arc<NativeCtx>, args: Vec<Value>
     ))
 }
 
+/// The longest `appName` a tool channel takes, in UTF-16 code units (the sidecar's zod `nonEmptyString()`).
+const TOOL_APP_NAME_MAX_UTF16: usize = 4096;
+
+/// Decodes `[{ appName, action }]`, the argument of the three DXVK toggles: exactly these two keys, a
+/// non-empty app name of at most 4096 UTF-16 units and `backup` or `restore`.
+pub(crate) fn parse_toggle(args: &[Value]) -> Result<(String, &'static str), Rejection> {
+    let map = match args {
+        [] => return Err(("(args)", "too_small")),
+        [Value::Object(map)] => map,
+        [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
+    };
+    if map.keys().any(|key| key != "appName" && key != "action") {
+        return Err(("0", "unrecognized_keys"));
+    }
+    let Some(Value::String(app_name)) = map.get("appName") else {
+        return Err(("0.appName", "invalid_type"));
+    };
+    match app_name.encode_utf16().count() {
+        0 => return Err(("0.appName", "too_small")),
+        units if units > TOOL_APP_NAME_MAX_UTF16 => return Err(("0.appName", "too_big")),
+        _ => {}
+    }
+    let action = match map.get("action").and_then(Value::as_str) {
+        Some("backup") => "backup",
+        Some("restore") => "restore",
+        _ => return Err(("0.action", "invalid_value")),
+    };
+    Ok((app_name.clone(), action))
+}
+
+/// One DXVK toggle: the game's merged settings, then the install or removal of `tool` in its prefix.
+pub(crate) fn toggle_reply(
+    reads: &dyn WineFactReads,
+    tool: &'static str,
+    app_name: &str,
+    action: &'static str,
+) -> Result<Value, String> {
+    let settings = reads.game_settings(app_name)?;
+    reads.wine_op(
+        WineOp::DxvkInstallRemove,
+        &[serde_json::json!({ "settings": settings, "tool": tool, "action": action })],
+    )
+}
+
+/// A decoded Winetricks call: the runner, the app name and, for an apply, the verbs as they were sent.
+pub(crate) type WinetricksCall = (String, String, Option<Value>);
+
+/// The most verbs one apply takes, and the longest verb (the sidecar's `verbList`).
+const VERBS_MAX: usize = 1024;
+const VERB_MAX_UTF16: usize = 256;
+
+/// Decodes `[runner, appName]`, and for an apply a third argument: 1 to 1024 verbs of 1 to 256 UTF-16 units each.
+pub(crate) fn parse_winetricks(op: WineOp, args: &[Value]) -> Result<WinetricksCall, Rejection> {
+    let expected = if op == WineOp::WinetricksApply { 3 } else { 2 };
+    if args.len() != expected {
+        return Err((
+            "(args)",
+            if args.len() > expected {
+                "too_big"
+            } else {
+                "too_small"
+            },
+        ));
+    }
+    let key = parse_queue_key(&args[..2])?;
+    let text = |name: &str| key[name].as_str().unwrap_or_default().to_string();
+    let verbs = args.get(2);
+    if let Some(verbs) = verbs {
+        parse_verbs(verbs)?;
+    }
+    Ok((text("runner"), text("appName"), verbs.cloned()))
+}
+
+fn parse_verbs(verbs: &Value) -> Result<(), Rejection> {
+    let Value::Array(verbs) = verbs else {
+        return Err(("2", "invalid_type"));
+    };
+    match verbs.len() {
+        0 => return Err(("2", "too_small")),
+        count if count > VERBS_MAX => return Err(("2", "too_big")),
+        _ => {}
+    }
+    for verb in verbs {
+        let Value::String(verb) = verb else {
+            return Err(("2", "invalid_type"));
+        };
+        match verb.encode_utf16().count() {
+            0 => return Err(("2", "too_small")),
+            units if units > VERB_MAX_UTF16 => return Err(("2", "too_big")),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// One Winetricks channel: the game's tool target, then the op over it. A verb or a catalog read is a need
+/// that creates the game's bottle; the read of the installed list never creates one (T-98.1-29).
+pub(crate) fn winetricks_reply(
+    reads: &dyn WineFactReads,
+    op: WineOp,
+    runner: &str,
+    app_name: &str,
+    verbs: Option<&Value>,
+) -> Result<Value, String> {
+    let ensure_bottle = op != WineOp::WinetricksInstalled;
+    let target = tool_target(reads, runner, app_name, ensure_bottle).to_value();
+    match verbs {
+        Some(verbs) => reads.wine_op(op, &[target, verbs.clone()]),
+        None => reads.wine_op(op, &[target]),
+    }
+}
+
+/// The shared body of the three DXVK toggles: decode first (a bad call is rejected the same way before and
+/// after the install), then the settings writes sent before this call, then the toggle on a plain thread.
+fn toggle_channel(
+    ctx: Arc<NativeCtx>,
+    channel: &'static str,
+    tool: &'static str,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, action) =
+            parse_toggle(&args).map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| format!("{channel}: not ready"))?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-dxvk-toggle", move || {
+            toggle_reply(&ProdWineFactReads::new(channel)?, tool, &app_name, action)
+        })
+        .await
+    })
+}
+
+/// The native `toggleDXVK` handler (slice `wine`): installs (`backup`) or removes (`restore`) DXVK in the
+/// game's prefix. Answers the boolean the install answered; rejects with its category word.
+pub(crate) fn toggle_dxvk(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleDXVK", "dxvk", args)
+}
+
+/// The native `toggleDXVKNVAPI` handler: DXVK-NVAPI in the game's prefix. macOS refuses it in the crate before
+/// any file is touched.
+pub(crate) fn toggle_dxvk_nvapi(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleDXVKNVAPI", "dxvk-nvapi", args)
+}
+
+/// The native `toggleVKD3D` handler: vkd3d-proton in the game's prefix. The crate excludes it on macOS before
+/// any file I/O.
+pub(crate) fn toggle_vkd3d(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    toggle_channel(ctx, "toggleVKD3D", "vkd3d", args)
+}
+
+/// The shared body of the three Winetricks channels, in the order of [`toggle_channel`].
+fn winetricks_channel(
+    ctx: Arc<NativeCtx>,
+    channel: &'static str,
+    op: WineOp,
+    args: Vec<Value>,
+) -> NativeFuture {
+    Box::pin(async move {
+        let (runner, app_name, verbs) = parse_winetricks(op, &args)
+            .map_err(|(path, code)| invalid_args(channel, &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| format!("{channel}: not ready"))?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-winetricks", move || {
+            let reads = ProdWineFactReads::new(channel)?;
+            winetricks_reply(&reads, op, &runner, &app_name, verbs.as_ref())
+        })
+        .await
+    })
+}
+
+/// The native `winetricksApply` handler: queues the verbs for the game. The crate runs its apply guard (the
+/// verbs against the game's catalog) before any verb reaches an argv, answers at once with the state or the
+/// refusal, and installs the verbs detached.
+pub(crate) fn winetricks_apply(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(ctx, "winetricksApply", WineOp::WinetricksApply, args)
+}
+
+/// The native `winetricksAvailable` handler: the components winetricks can install for the game, empty when
+/// the game has no usable Wine environment.
+pub(crate) fn winetricks_available(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(
+        ctx,
+        "winetricksAvailable",
+        WineOp::WinetricksAvailable,
+        args,
+    )
+}
+
+/// The native `winetricksInstalled` handler: the lines of the game's `winetricks.log`. It creates no bottle.
+pub(crate) fn winetricks_installed(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    winetricks_channel(
+        ctx,
+        "winetricksInstalled",
+        WineOp::WinetricksInstalled,
+        args,
+    )
+}
+
 /// Runs `op` over `args` for a `rustInvoke` arm. These arms run on the dispatcher's worker thread, never
 /// inside a runtime, so the crate's own `dispatch_sync` drives the op there. Before [`install`] the
 /// answer is `<op>:not-ready`.
@@ -883,52 +1089,324 @@ pub(crate) fn rpc_wine_releases_info_ready(args: &[Value]) -> Result<Value, Stri
     Ok(answered)
 }
 
-/// What the `wine_valid` arm asks the crate about a persisted wine, from a value the sidecar sent: `None`
-/// when it is no usable installation (not an object, no string `bin`, no `type` of the four), which the
-/// TS `validWine` answered `false` and so does this, never a rejection (the Windows factory default is
-/// `{}`, and a stored wine may carry a legacy key). Otherwise the six declared keys only: `name` as text
-/// (empty when absent, the crate does not read it), and each of `lib`, `lib32` and `wineserver` when it is
-/// text. Nothing else the sidecar sent reaches the crate (T-87-70).
-fn persisted_wine(value: &Value) -> Option<Map<String, Value>> {
-    let Value::Object(wine) = value else {
-        return None;
+// ── A wine command (`runWineCommand`, `runWineCommandForGame`) ───────────────────────────────────────
+
+/// The longest command part, install path and start folder `runWineCommand` takes, in characters.
+const COMMAND_TEXT_MAX: usize = 4096;
+/// The most parts one command has.
+const COMMAND_PARTS_MAX: usize = 256;
+/// The longest `installFolderName`.
+const FOLDER_NAME_MAX: usize = 1024;
+/// The words `protonVerb` takes.
+const PROTON_VERBS: &[&str] = &[
+    "run",
+    "waitforexitandrun",
+    "runinprefix",
+    "destroyprefix",
+    "getcompatpath",
+    "getnativepath",
+];
+
+/// The one object of a run-command call, with only the members in `declared`.
+fn command_object<'a>(
+    args: &'a [Value],
+    declared: &[&str],
+) -> Result<&'a Map<String, Value>, Rejection> {
+    let map = match args {
+        [] => return Err(("(args)", "too_small")),
+        [Value::Object(map)] => map,
+        [_] => return Err(("0", "invalid_type")),
+        _ => return Err(("(args)", "too_big")),
     };
-    let bin = wine.get("bin").filter(|bin| bin.is_string())?;
-    let kind = wine
-        .get("type")
-        .and_then(Value::as_str)
-        .filter(|kind| WINE_KINDS.contains(kind))?;
-    let mut kept = Map::new();
-    kept.insert("bin".to_string(), bin.clone());
-    kept.insert(
-        "name".to_string(),
-        match wine.get("name") {
-            Some(name) if name.is_string() => name.clone(),
-            _ => Value::String(String::new()),
-        },
-    );
-    kept.insert("type".to_string(), Value::String(kind.to_string()));
-    for key in ["lib", "lib32", "wineserver"] {
-        if let Some(text) = wine.get(key).filter(|text| text.is_string()) {
-            kept.insert(key.to_string(), text.clone());
-        }
+    if map.keys().any(|key| !declared.contains(&key.as_str())) {
+        return Err(("0", "unrecognized_keys"));
     }
-    Some(kept)
+    Ok(map)
 }
 
-/// The `wine_valid` `rustInvoke` arm (the `validWine` shim, 87-24): exactly one argument, which is
-/// [`persisted_wine`]'d (a value that is no installation, or `null`, is `false`), then the crate with the
-/// Darwin release the shell reads. Existence checks only; nothing is spawned (T-87-70).
-pub(crate) fn rpc_wine_valid(args: &[Value]) -> Result<Value, String> {
-    WineValidArgs::from_args(args)?;
-    let [wine] = args else {
-        return Err("wine_valid:bad-args".to_string());
+/// `commandParts`: 1 to 256 strings of at most 4096 characters.
+fn command_parts(map: &Map<String, Value>) -> Result<(), Rejection> {
+    const PATH: &str = "0.commandParts";
+    let Some(Value::Array(parts)) = map.get("commandParts") else {
+        return Err((PATH, "invalid_type"));
     };
-    let Some(wine) = persisted_wine(wine) else {
-        // Not asked of the crate, so "no wine" is `false` before and after the install alike.
-        return Ok(Value::Bool(false));
+    match parts.len() {
+        0 => return Err((PATH, "too_small")),
+        count if count > COMMAND_PARTS_MAX => return Err((PATH, "too_big")),
+        _ => {}
+    }
+    for part in parts {
+        let Value::String(part) = part else {
+            return Err((PATH, "invalid_type"));
+        };
+        if part.chars().count() > COMMAND_TEXT_MAX {
+            return Err((PATH, "too_big"));
+        }
+    }
+    Ok(())
+}
+
+/// Each of `keys` that is present is a boolean.
+fn optional_flags(map: &Map<String, Value>, keys: &[&'static str]) -> Result<(), Rejection> {
+    match keys
+        .iter()
+        .find(|key| map.get(**key).is_some_and(|value| !value.is_boolean()))
+    {
+        Some(_) => Err(("0", "invalid_type")),
+        None => Ok(()),
+    }
+}
+
+/// Decodes the one argument of `runWineCommand`: a command and, optionally, how it runs and a part of the game
+/// settings, each strictly typed (a `null` is no absence).
+pub(crate) fn parse_run_command(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(
+        args,
+        &[
+            "commandParts",
+            "wait",
+            "protonVerb",
+            "gameSettings",
+            "gameInstallPath",
+            "installFolderName",
+            "startFolder",
+            "skipPrefixCheckIKnowWhatImDoing",
+            "ignoreLogging",
+            "resolveOnExit",
+        ],
+    )?;
+    command_parts(map)?;
+    optional_flags(
+        map,
+        &[
+            "wait",
+            "skipPrefixCheckIKnowWhatImDoing",
+            "ignoreLogging",
+            "resolveOnExit",
+        ],
+    )?;
+    if map
+        .get("protonVerb")
+        .is_some_and(|verb| !verb.as_str().is_some_and(|v| PROTON_VERBS.contains(&v)))
+    {
+        return Err(("0.protonVerb", "invalid_value"));
+    }
+    for (key, path, max) in [
+        ("gameInstallPath", "0.gameInstallPath", COMMAND_TEXT_MAX),
+        ("installFolderName", "0.installFolderName", FOLDER_NAME_MAX),
+        ("startFolder", "0.startFolder", COMMAND_TEXT_MAX),
+    ] {
+        match map.get(key) {
+            None => {}
+            Some(Value::String(text)) if text.chars().count() <= max => {}
+            Some(Value::String(_)) => return Err((path, "too_big")),
+            Some(_) => return Err((path, "invalid_type")),
+        }
+    }
+    let settings_rejected = map.get("gameSettings").is_some_and(|settings| {
+        !accepts(
+            &schemas().settings_game,
+            &gamelib_store::json::Json::from(settings.clone()),
+        )
+    });
+    if settings_rejected {
+        return Err(("0.gameSettings", "invalid_value"));
+    }
+    Ok(())
+}
+
+/// Decodes the one argument of `runWineCommandForGame`: a game of one of the five runners, a command and the two
+/// optional flags. The verb and the start folder are not the caller's to choose.
+pub(crate) fn parse_run_for_game(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(
+        args,
+        &[
+            "appName",
+            "runner",
+            "commandParts",
+            "wait",
+            "pendingInstall",
+        ],
+    )?;
+    game_identity(map)?;
+    command_parts(map)?;
+    optional_flags(map, &["wait", "pendingInstall"])
+}
+
+/// The game of a call: an `appName` of 1 to 4096 characters and one of the five runners.
+fn game_identity(map: &Map<String, Value>) -> Result<(), Rejection> {
+    let Some(Value::String(app_name)) = map.get("appName") else {
+        return Err(("0.appName", "invalid_type"));
     };
-    rpc_wine_op(wine_ctx(), "wine_valid", &wine_valid_args(&wine))
+    match app_name.chars().count() {
+        0 => return Err(("0.appName", "too_small")),
+        chars if chars > COMMAND_TEXT_MAX => return Err(("0.appName", "too_big")),
+        _ => {}
+    }
+    if !map
+        .get("runner")
+        .and_then(Value::as_str)
+        .is_some_and(|runner| QUEUE_RUNNERS.contains(&runner))
+    {
+        return Err(("0.runner", "invalid_value"));
+    }
+    Ok(())
+}
+
+/// The tools the Wine tool buttons run.
+const CALL_TOOLS: [&str; 2] = ["winecfg", "runExe"];
+
+/// Decodes the one argument of `callTool`: a tool, a game of one of the five runners and, optionally, the
+/// executable a `runExe` runs (absent and `null` are both none).
+pub(crate) fn parse_call_tool(args: &[Value]) -> Result<(), Rejection> {
+    let map = command_object(args, &["tool", "exe", "appName", "runner"])?;
+    if !map
+        .get("tool")
+        .and_then(Value::as_str)
+        .is_some_and(|tool| CALL_TOOLS.contains(&tool))
+    {
+        return Err(("0.tool", "invalid_value"));
+    }
+    match map.get("exe") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(exe)) if exe.chars().count() > COMMAND_TEXT_MAX => {
+            return Err(("0.exe", "too_big"))
+        }
+        Some(Value::String(exe)) if exe.contains('\0') => return Err(("0.exe", "invalid_value")),
+        Some(Value::String(_)) => {}
+        Some(_) => return Err(("0.exe", "invalid_type")),
+    }
+    game_identity(map)
+}
+
+/// `runWineCommand`: the command, the global settings filling what its `gameSettings` leave out (the caller's
+/// keys win). A command with no `gameSettings` goes through as it came.
+pub(crate) fn run_command_reply(
+    reads: &dyn WineFactReads,
+    command: &Value,
+) -> Result<Value, String> {
+    let mut command = command.clone();
+    if let Some(Value::Object(given)) = command.get_mut("gameSettings") {
+        let mut settings = reads.global_settings()?;
+        settings.extend(std::mem::take(given));
+        *given = settings;
+    }
+    reads.wine_op(WineOp::RunCommand, &[command])
+}
+
+/// `runWineCommandForGame`: one wine command on a game, in the game's own bottle. The verb is always
+/// `runinprefix` and only a pending install carries the caller's `wait`; the crate judges every guard.
+pub(crate) fn run_for_game_reply(reads: &dyn WineFactReads, call: &Value) -> Result<Value, String> {
+    let pending = call["pendingInstall"] == true;
+    let mut request = game_command_facts(
+        reads,
+        call["runner"].as_str().unwrap_or_default(),
+        call["appName"].as_str().unwrap_or_default(),
+        pending,
+        false,
+    )?;
+    request["pendingInstall"] = json!(pending);
+    request["commandParts"] = call["commandParts"].clone();
+    request["wait"] = json!(pending && call["wait"] == true);
+    request["protonVerb"] = json!("runinprefix");
+    reads.wine_op(WineOp::RunCommandForGame, &[request])
+}
+
+/// `callTool`: `winecfg` or `runExe` on a game, `wait` false, through the same Rust guards as a command on a game;
+/// then, for a GOG title, the offline-installer check (a modified install is pushed to the library); then `done`.
+///
+/// A tool call that fails started nothing (the crate refuses a call before it spawns), so its error is the whole
+/// answer. Once the tool call returned, `done` is sent whatever the check answers: a failed check pushes nothing
+/// and is the call's error, after `done`.
+pub(crate) fn call_tool_reply(
+    reads: &dyn WineFactReads,
+    emitter: &dyn FrontendEmitter,
+    call: &Value,
+) -> Result<Value, String> {
+    let runner = call["runner"].as_str().unwrap_or_default();
+    let app_name = call["appName"].as_str().unwrap_or_default();
+    let mut request = game_command_facts(reads, runner, app_name, false, true)?;
+    request["tool"] = call["tool"].clone();
+    if let Some(exe) = call["exe"].as_str() {
+        request["exe"] = json!(exe);
+    }
+    reads.wine_op(WineOp::ToolCall, &[request])?;
+    let checked = if runner == "gog" {
+        push_checked_gog_entry(reads, emitter, app_name)
+    } else {
+        Ok(())
+    };
+    emitter.emit(
+        "gameStatusUpdate",
+        vec![json!({ "appName": app_name, "runner": runner, "status": "done" })],
+    );
+    checked.map(|()| Value::Null)
+}
+
+/// A tool can run an offline installer or an uninstaller over a GOG install: the installed record is checked
+/// against the folder, and the entry the library then holds is pushed. A title the library does not hold pushes
+/// nothing.
+fn push_checked_gog_entry(
+    reads: &dyn WineFactReads,
+    emitter: &dyn FrontendEmitter,
+    app_name: &str,
+) -> Result<(), String> {
+    reads.gog_check_offline_installer(app_name)?;
+    if let Some(entry) = reads.library_entry("gog", app_name)? {
+        emitter.emit("pushGameToLibrary", vec![entry]);
+    }
+    Ok(())
+}
+
+/// The native `callTool` handler (slice `wine`), on a plain thread as [`run_wine_command`]: the thread holds a
+/// shutdown registrant until the tool's program ends.
+pub(crate) fn call_tool(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_call_tool(&args)
+            .map_err(|(path, code)| invalid_args("callTool", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "callTool: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        let emitter = Arc::clone(&ctx.emitter);
+        compat_native::held("wine-call-tool", move || {
+            call_tool_reply(
+                &ProdWineFactReads::new("callTool")?,
+                emitter.as_ref(),
+                &args[0],
+            )
+        })
+        .await
+    })
+}
+
+/// The native `runWineCommand` handler (slice `wine`): one wine command in the prefix the caller's `gameSettings`
+/// name. Decode first, then the settings writes sent before this call, then the command on a plain thread, which
+/// holds a shutdown registrant until it ends.
+pub(crate) fn run_wine_command(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_run_command(&args)
+            .map_err(|(path, code)| invalid_args("runWineCommand", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "runWineCommand: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-run-command", move || {
+            run_command_reply(&ProdWineFactReads::new("runWineCommand")?, &args[0])
+        })
+        .await
+    })
+}
+
+/// The native `runWineCommandForGame` handler (slice `wine`): the game's facts gathered here, then the command in
+/// the game's own bottle, on a plain thread as [`run_wine_command`].
+pub(crate) fn run_wine_command_for_game(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        parse_run_for_game(&args)
+            .map_err(|(path, code)| invalid_args("runWineCommandForGame", &[path], &[code]))?;
+        wine_ctx().ok_or_else(|| "runWineCommandForGame: not ready".to_string())?;
+        settings_native::settings_barrier(&ctx).await?;
+        compat_native::held("wine-run-command-for-game", move || {
+            run_for_game_reply(&ProdWineFactReads::new("runWineCommandForGame")?, &args[0])
+        })
+        .await
+    })
 }
 
 /// The host facts the crate may not read for `wine_run_command`: this process's environment (the merge
@@ -977,7 +1455,7 @@ pub(crate) fn tools_host() -> ToolsHost {
     serde_json::from_value(tools_host_value()).unwrap_or_default()
 }
 
-/// The `wine_dxvk_install_remove` `rustInvoke` arm (the three DXVK toggles and the `dxvkInstallRemove`
+/// The `wine_dxvk_install_remove` in-process op (the three DXVK toggles and the `dxvkInstallRemove`
 /// shim, 87-34): exactly one `{ settings, tool, action, source? }` object, to which the shell adds
 /// [`tools_host_value`]. The crate decodes the request strictly (an unknown key, tool or action is
 /// `wine_dxvk_install_remove:bad-args`) and answers a boolean, or a category word on failure. Runs on the
@@ -995,7 +1473,7 @@ pub(crate) fn rpc_wine_dxvk_install_remove(args: &[Value]) -> Result<Value, Stri
     )
 }
 
-/// The `wine_winetricks_apply` `rustInvoke` arm (the `winetricksApply` resolver, 87-35): `[request, verbs]`,
+/// The `wine_winetricks_apply` in-process op (the `winetricksApply` channel): `[request, verbs]`,
 /// the game's [`gamelib_wine::winetricks::TargetArg`] the resolver gathered and the renderer's verbs payload
 /// exactly as it sent it. The shell adds the wine host facts (its own environment and Darwin release), so
 /// none travels from the sidecar. The crate runs its apply guard (the verbs against the game's catalog)
@@ -1023,7 +1501,7 @@ fn winetricks_read_op(op: &'static str, args: &[Value]) -> Result<Value, String>
     rpc_wine_op(wine_ctx(), op, &[request.clone(), wine_run_host()])
 }
 
-/// The `wine_winetricks_available` `rustInvoke` arm (the `winetricksAvailable` resolver, 87-35): the
+/// The `wine_winetricks_available` in-process op (the `winetricksAvailable` channel): the
 /// components winetricks can install for the game, with the crate's catalog cache. Unbounded in the sidecar
 /// (the first read downloads the script and lists it).
 pub(crate) fn rpc_wine_winetricks_available(args: &[Value]) -> Result<Value, String> {
@@ -1031,18 +1509,16 @@ pub(crate) fn rpc_wine_winetricks_available(args: &[Value]) -> Result<Value, Str
     winetricks_read_op("wine_winetricks_available", args)
 }
 
-/// The `wine_winetricks_installed` `rustInvoke` arm (the `winetricksInstalled` resolver, 87-35): the lines of
+/// The `wine_winetricks_installed` in-process op (the `winetricksInstalled` channel): the lines of
 /// the game's `winetricks.log`. A read: it never creates a bottle.
 pub(crate) fn rpc_wine_winetricks_installed(args: &[Value]) -> Result<Value, String> {
     WineWinetricksInstalledArgs::from_args(args)?;
     winetricks_read_op("wine_winetricks_installed", args)
 }
 
-/// The `wine_run_command` `rustInvoke` arm: one `WineCommandArgs` object, to which the shell adds
+/// The `wine_run_command` in-process op (the `runWineCommand` channel): one `WineCommandArgs` object, to which the shell adds
 /// [`wine_run_host`]. The crate decodes the command strictly (an unknown key is `wine_run_command:bad-args`)
-/// and runs it on this thread, which is the dispatcher's worker, until it ends or the app shuts down. No TS
-/// caller yet (the sync-callback `runWineCommand` stays a scheduled twin until Phase 88), so the arm is
-/// proven by the unit tests and the crate's goldens.
+/// and runs it on this thread until it ends or the app shuts down.
 pub(crate) fn rpc_wine_run_command(args: &[Value]) -> Result<Value, String> {
     WineRunCommandArgs::from_args(args)?;
     let [command @ Value::Object(_)] = args else {
@@ -1055,13 +1531,12 @@ pub(crate) fn rpc_wine_run_command(args: &[Value]) -> Result<Value, String> {
     )
 }
 
-/// The `wine_run_command_for_game` `rustInvoke` arm (the `runWineCommandForGame` resolver and the launcher's
-/// known-fix `runInPrefix` step, 87-36): one object, the game facts the resolver gathered and the command, to
-/// which the shell adds [`wine_run_host`]. The crate decodes it strictly (an unknown key is
+/// The `wine_run_command_for_game` in-process op (the `runWineCommandForGame` channel, 87-36): one object, the
+/// game's facts and the command, to which the shell adds [`wine_run_host`]. The crate decodes it strictly (an unknown key is
 /// `wine_run_command_for_game:bad-args`), judges the command's shape first (`bad-command-parts`, nothing
 /// spawned), then the Steam, native and install-path guards, and spawns through its labelled Helper spawn. A
-/// refused command answers the empty result and logs one line. Unbounded in the sidecar (a wine command runs
-/// until the program ends or the app shuts down).
+/// refused command answers the empty result and logs one line. A wine command runs until the program ends or
+/// the app shuts down.
 pub(crate) fn rpc_wine_run_command_for_game(args: &[Value]) -> Result<Value, String> {
     WineRunCommandForGameArgs::from_args(args)?;
     let [request @ Value::Object(_)] = args else {
@@ -1074,10 +1549,11 @@ pub(crate) fn rpc_wine_run_command_for_game(args: &[Value]) -> Result<Value, Str
     )
 }
 
-/// The `wine_tool_call` `rustInvoke` arm (the `callTool` resolver, 87-36): one object, the tool (`winecfg` or
+/// The `wine_tool_call` in-process op (the `callTool` channel): one object, the tool (`winecfg` or
 /// `runExe`), the exe a `runExe` runs and the same game facts `wine_run_command_for_game` takes, to which the shell
 /// adds [`wine_run_host`]. The crate decodes it strictly (`wine_tool_call:bad-args`) and runs the tool's wine
-/// command through the same guards; it answers null (a refused tool is one log line). Unbounded in the sidecar.
+/// command through the same guards; it answers null (a refused tool is one log line). It runs until the program ends
+/// or the app shuts down.
 pub(crate) fn rpc_wine_tool_call(args: &[Value]) -> Result<Value, String> {
     WineToolCallArgs::from_args(args)?;
     let [request @ Value::Object(_)] = args else {
@@ -1088,32 +1564,6 @@ pub(crate) fn rpc_wine_tool_call(args: &[Value]) -> Result<Value, String> {
         "wine_tool_call",
         &[request.clone(), wine_run_host()],
     )
-}
-
-/// The `wine_discover_alternatives` `rustInvoke` arm (the `discoverAlternativeWine` shim, 87-26): exactly one
-/// boolean, `scanCustom`, and nothing else from the sidecar. The shell builds the crate's whole
-/// `DiscoveryHost` itself ([`discovery_host`]: its roots, `PATH`, settings and the Steam libraries), so no
-/// path the sidecar holds reaches discovery (T-87-71). Runs on the dispatcher's worker thread until the
-/// list is ready (a refresh of an empty release list first); unbounded in the sidecar.
-pub(crate) fn rpc_wine_discover_alternatives(args: &[Value]) -> Result<Value, String> {
-    const BAD: &str = "wine_discover_alternatives:bad-args";
-    let decoded = WineDiscoverAlternativesArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err(BAD.to_string());
-    }
-    let wine = wine_ctx().ok_or_else(|| "wine_discover_alternatives:not-ready".to_string())?;
-    let host = discovery_host(wine, std::env::var("PATH").ok(), Some(decoded.scan_custom));
-    gamelib_wine::dispatch_sync("wine_discover_alternatives", &[host], wine)
-}
-
-/// The `wine_discover_crossover` `rustInvoke` arm (the `discoverCrossover` intra-phase shim, 87-26): no
-/// argument. One `mdfind` through the crate's labelled Helper spawn, with its own 10 s limit.
-pub(crate) fn rpc_wine_discover_crossover(args: &[Value]) -> Result<Value, String> {
-    WineDiscoverCrossoverArgs::from_args(args)?;
-    if !args.is_empty() {
-        return Err("wine_discover_crossover:bad-args".to_string());
-    }
-    rpc_wine_op(wine_ctx(), "wine_discover_crossover", args)
 }
 
 #[cfg(test)]
@@ -2291,52 +2741,6 @@ mod tests {
     }
 
     #[test]
-    fn a_persisted_wine_keeps_its_six_keys_and_a_non_wine_is_nothing() {
-        let kept = persisted_wine(&json!({
-            "bin": "/b", "name": "n", "type": "proton", "lib": "/l", "lib32": 7,
-            "wineserver": null, "legacyKey": { "x": 1 }
-        }))
-        .unwrap();
-        let mut keys: Vec<&str> = kept.keys().map(String::as_str).collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["bin", "lib", "name", "type"]);
-        // The name is not read by the crate, so an absent one is empty rather than a refusal.
-        let nameless = persisted_wine(&json!({ "bin": "", "type": "wine" })).unwrap();
-        assert_eq!(nameless["name"], json!(""));
-        for not_a_wine in [
-            json!(null),
-            json!("wine"),
-            json!({}),
-            json!({ "name": "n", "type": "wine" }),
-            json!({ "bin": 1, "type": "wine" }),
-            json!({ "bin": "/b", "type": "dosbox" }),
-            json!({ "bin": "/b" }),
-        ] {
-            assert_eq!(persisted_wine(&not_a_wine), None, "{not_a_wine}");
-        }
-    }
-
-    #[test]
-    fn the_valid_arm_answers_false_for_no_wine_and_not_ready_for_a_wine_before_install() {
-        assert!(wine_ctx().is_none());
-        // No wine is false before the context exists, as it was in the TS (no crate is asked).
-        for none in [
-            json!(null),
-            json!({}),
-            json!({ "bin": "/b", "type": "dosbox" }),
-        ] {
-            assert_eq!(rpc_wine_valid(&[none]), Ok(json!(false)));
-        }
-        assert_eq!(
-            rpc_wine_valid(&[json!({ "bin": "/b", "name": "n", "type": "wine", "legacy": 1 })]),
-            Err("wine_valid:not-ready".to_string())
-        );
-        for bad in [vec![], vec![json!(null), json!(null)]] {
-            assert_eq!(rpc_wine_valid(&bad), Err("wine_valid:bad-args".to_string()));
-        }
-    }
-
-    #[test]
     fn the_run_command_arm_takes_one_object_and_adds_the_host_facts() {
         assert!(wine_ctx().is_none());
         for bad in [
@@ -2404,6 +2808,14 @@ mod tests {
         assert_eq!(host["online"], json!(true));
         assert!(host["wine"]["env"].is_object());
         assert!(tools_host().online);
+    }
+
+    #[test]
+    fn get_alternative_wine_waits_for_the_writes_sent_before_it() {
+        let (ctx, reached) = crate::settings_native::barrier_probe_ctx();
+        // Refused after the barrier and before any discovery, so no profile is read.
+        assert!(tauri::async_runtime::block_on(get_alternative_wine(ctx, vec![json!(1)])).is_err());
+        assert_eq!(reached.load(std::sync::atomic::Ordering::SeqCst), 1);
     }
 
     #[test]
@@ -2518,36 +2930,6 @@ mod tests {
             .collect();
         assert!(names.contains(&"Wine-Test"), "{answer}");
         assert!(!answer.to_string().contains("SECRET"));
-    }
-
-    #[test]
-    fn the_discovery_arms_take_a_boolean_or_nothing_and_answer_not_ready_before_install() {
-        assert!(wine_ctx().is_none());
-        assert_eq!(
-            rpc_wine_discover_alternatives(&[json!(true)]),
-            Err("wine_discover_alternatives:not-ready".to_string())
-        );
-        assert_eq!(
-            rpc_wine_discover_crossover(&[]),
-            Err("wine_discover_crossover:not-ready".to_string())
-        );
-        for bad in [
-            vec![],
-            vec![json!("/SECRET-PATH")],
-            vec![json!(null)],
-            vec![json!({ "path": "/SECRET-PATH" })],
-            vec![json!(true), json!(false)],
-        ] {
-            let error = rpc_wine_discover_alternatives(&bad).unwrap_err();
-            assert_eq!(error, "wine_discover_alternatives:bad-args", "{bad:?}");
-        }
-        for bad in [vec![json!(true)], vec![json!("/SECRET-PATH")]] {
-            assert_eq!(
-                rpc_wine_discover_crossover(&bad),
-                Err("wine_discover_crossover:bad-args".to_string()),
-                "{bad:?}"
-            );
-        }
     }
 
     #[test]
@@ -2752,5 +3134,39 @@ mod tests {
     #[test]
     fn the_wine_slice_is_the_one_the_manifest_names() {
         assert_eq!(crate::native_router::WINE_SLICE, "wine");
+    }
+
+    /// The length bounds of the two run-command decodes, which the manifest's vectors are too short to carry.
+    #[test]
+    fn the_run_command_decodes_hold_the_length_bounds() {
+        let parts = |count: usize, length: usize| vec!["x".repeat(length); count];
+        let command = |count: usize, length: usize| {
+            parse_run_command(&[serde_json::json!({ "commandParts": parts(count, length) })])
+        };
+        assert_eq!(command(256, 4096), Ok(()));
+        assert_eq!(command(257, 1), Err(("0.commandParts", "too_big")));
+        assert_eq!(command(1, 4097), Err(("0.commandParts", "too_big")));
+
+        for (key, path, max) in [
+            ("gameInstallPath", "0.gameInstallPath", 4096),
+            ("installFolderName", "0.installFolderName", 1024),
+            ("startFolder", "0.startFolder", 4096),
+        ] {
+            let with = |length: usize| {
+                parse_run_command(&[
+                    serde_json::json!({ "commandParts": ["x"], key: "x".repeat(length) }),
+                ])
+            };
+            assert_eq!(with(max), Ok(()), "{key}");
+            assert_eq!(with(max + 1), Err((path, "too_big")), "{key}");
+        }
+
+        let for_game = |name: usize| {
+            parse_run_for_game(&[serde_json::json!({
+                "appName": "x".repeat(name), "runner": "gog", "commandParts": ["x"]
+            })])
+        };
+        assert_eq!(for_game(4096), Ok(()));
+        assert_eq!(for_game(4097), Err(("0.appName", "too_big")));
     }
 }

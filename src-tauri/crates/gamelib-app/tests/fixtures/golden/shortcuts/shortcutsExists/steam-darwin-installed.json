@@ -1,0 +1,60 @@
+{
+  "kind": "shortcuts",
+  "channel": "shortcutsExists",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "an installed game",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_square": "https://art.test/square.jpg",
+          "art_cover": "https://art.test/cover.jpg",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "executable": "bin/game.exe",
+            "is_dlc": false,
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "rust": {
+      "shortcuts_exist": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_exist",
+      "args": [
+        {
+          "appName": "220",
+          "runner": "steam",
+          "title": "Oracle steam"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

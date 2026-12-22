@@ -18,7 +18,6 @@ use crate::auth::{credentials, user};
 use crate::command::Secret;
 use crate::ctx::GogCtx;
 use crate::http::{meta_request, send, Accept, GogHttpError};
-use crate::mirror::{self, Change};
 use crate::stores::{store, GogStore};
 
 /// The update check of a game could not ask GOG for its builds (the TS threw out of `listUpdateableGames`). A category, never
@@ -202,7 +201,6 @@ pub async fn list_updateable(
 /// `changeVersionPinnedStatus(appName, status)`: sets `pinnedVersion` on the installed record, writes the installed list and
 /// pushes the game to the renderer. A game the library or the installed list does not hold changes nothing.
 pub fn change_pinned_status(ctx: &GogCtx, app_name: &str, status: bool) {
-    let mut change = Change::default();
     let pushed = {
         let mut state = ctx.library().lock();
         if !state.library.contains_key(app_name) {
@@ -217,8 +215,6 @@ pub fn change_pinned_status(ctx: &GogCtx, app_name: &str, status: bool) {
         state
             .installed_games
             .insert(app_name.to_string(), record.clone());
-        change.installed(app_name);
-        change.game(app_name);
 
         // `installedArray.splice(index, 1, installed)` over the stored list, then the whole list is written.
         let mut stored = match store(ctx, GogStore::Installed)
@@ -239,7 +235,7 @@ pub fn change_pinned_status(ctx: &GogCtx, app_name: &str, status: bool) {
             .library
             .get(app_name)
             .map(|entry| overlay_entry(entry, &state.installed_games));
-        mirror::commit(ctx, &mut state, change);
+        state.commit(true);
         pushed
     };
     if let Some(game) = pushed {

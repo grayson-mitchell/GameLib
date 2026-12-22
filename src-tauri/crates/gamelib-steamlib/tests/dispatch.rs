@@ -5,7 +5,6 @@
 mod common;
 
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
 
 use common::*;
 use gamelib_core::shutdown::Shutdown;
@@ -57,10 +56,11 @@ fn ops_are_sorted_and_unique() {
 }
 
 #[test]
-fn the_table_has_the_eighteen_channels() {
+fn the_table_has_the_sixteen_channels() {
     // The sixteen of plan 89-12, plus `steamlib_update_needs_pics` (89-10's handoff for 89-19's batched
-    // PICS shim), plus `steamlib_bridge_running` (90.2-07, ruling 5).
-    assert_eq!(OPS.len(), 18);
+    // PICS shim). 98.5-06: 17 -> 16, steamlib_bridge_running deleted with the bridge-running set.
+    // 98.2-20: 18 -> 17, steamlib_reconcile retired (the shell's passes call the owner's `reconcile` directly).
+    assert_eq!(OPS.len(), 16);
     assert!(OPS.iter().all(|op| op.starts_with("steamlib_")));
     assert_eq!(
         OPS.iter()
@@ -102,12 +102,10 @@ fn valid_args(op: &str) -> Value {
         "steamlib_apply_refresh" => json!({ "entries": [], "syncedAtMs": 1 }),
         "steamlib_bridge_failed" => json!({ "appId": "100", "op": "mark" }),
         "steamlib_bridge_installed" => json!({ "appId": "100", "installPath": "/bottle/100" }),
-        "steamlib_bridge_running" => json!({ "appId": "100", "op": "set" }),
         "steamlib_bridge_uninstalled" => json!({ "appId": "100" }),
         "steamlib_install_clear" => json!({ "appId": "100" }),
         "steamlib_install_set" => install_args("100")[0].clone(),
         "steamlib_mac_arch" => json!({ "appId": "100", "op": "check" }),
-        "steamlib_reconcile" => json!({ "roots": roots(), "mode": "focus", "inFlight": [] }),
         "steamlib_resume" => json!({ "appId": "100", "op": "clear" }),
         "steamlib_session_native" => json!({ "appId": "100", "token": 1, "op": "begin" }),
         "steamlib_snapshot" => json!({}),
@@ -174,7 +172,7 @@ fn every_op_checks_its_app_id() {
     for op in OPS.iter().filter(|op| **op != "steamlib_snapshot") {
         let mut args = valid_args(op);
         if args.get("appId").is_none() {
-            continue; // steamlib_apply_refresh and steamlib_reconcile carry lists, checked below
+            continue; // steamlib_apply_refresh carries a list, checked below
         }
         for bad in ["", "12345678901", "10a", "-1", " 1"] {
             args["appId"] = json!(bad);
@@ -196,18 +194,6 @@ fn lists_and_strings_are_bounded() {
     bad(
         "steamlib_apply_refresh",
         json!({ "entries": vec![json!({}); 20_001], "syncedAtMs": 1 }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "boot", "inFlight": vec!["1"; 20_001] }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "boot", "inFlight": ["x"] }),
-    );
-    bad(
-        "steamlib_reconcile",
-        json!({ "roots": roots(), "mode": "afterRefresh", "inFlight": [] }),
     );
     bad(
         "steamlib_bridge_installed",
@@ -264,17 +250,6 @@ async fn install_set_replies_with_the_rev_and_the_entry_and_queues_one_frame() {
         json!("/games/steamapps/common/Test")
     );
     assert_eq!(reply["entry"]["install"]["version"], json!("9000"));
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    let frames = fx.recording.take_mirror_frames();
-    assert_eq!(frames.len(), 1, "one op, one frame");
-    assert_eq!(
-        frames[0]["rev"], reply["rev"],
-        "the frame carries the reply's rev"
-    );
-    assert_eq!(frames[0]["full"], json!(false));
-    assert_eq!(frames[0]["upserts"], json!([reply["entry"].clone()]));
-    assert_eq!(frames[0]["removed"], json!([]));
 }
 
 #[tokio::test]
@@ -287,11 +262,6 @@ async fn install_set_for_an_entry_the_owner_does_not_hold_fabricates_none() {
 
     let reply = dispatch("steamlib_install_set", &install_args("200")).expect("answers");
     assert_eq!(reply, json!({ "rev": before, "entry": null }));
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert!(
-        fx.recording.take_mirror_frames().is_empty(),
-        "no change, no frame"
-    );
 }
 
 #[test]
@@ -352,8 +322,6 @@ async fn a_bad_argument_leaves_the_owner_untouched() {
     args[0]["surprise"] = json!(1);
     assert!(dispatch("steamlib_install_set", &args).is_err());
     assert_eq!(owner.rev(), before);
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert!(fx.recording.take_mirror_frames().is_empty());
 }
 
 #[test]
@@ -383,7 +351,7 @@ fn opened(games: &[&str]) -> (Fixture, Owner, FacadeGuard) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn the_install_and_resume_ops_answer_the_rev_and_the_entry_and_each_queues_a_frame() {
-    let (fx, owner, _guard) = opened(&["100"]);
+    let (_fx, owner, _guard) = opened(&["100"]);
     let mut revs = vec![owner.rev()];
     let mut step = |op: &str, args: Value| {
         let reply = call(op, args);
@@ -442,15 +410,6 @@ async fn the_install_and_resume_ops_answer_the_rev_and_the_entry_and_each_queues
         absent,
         json!({ "rev": *revs.last().unwrap(), "entry": null })
     );
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    let frames = fx.recording.take_mirror_frames();
-    let frame_revs: Vec<u64> = frames.iter().map(|f| f["rev"].as_u64().unwrap()).collect();
-    assert_eq!(
-        frame_revs,
-        revs[1..].to_vec(),
-        "one frame per op, carrying the op's rev"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -502,7 +461,7 @@ async fn the_snapshot_answers_the_library_with_or_without_an_empty_object() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refresh_and_an_enrichment_apply_the_entries_they_carry() {
-    let (fx, owner, _guard) = opened(&["100"]);
+    let (_fx, owner, _guard) = opened(&["100"]);
     let before = owner.rev();
     let entry = |id: &str| game(id).to_value();
     let refreshed = call(
@@ -525,13 +484,6 @@ async fn a_refresh_and_an_enrichment_apply_the_entries_they_carry() {
         json!({ "appId": "300", "game": { "title": "Nobody" } }),
     );
     assert_eq!(absent["entry"], json!(null));
-
-    assert!(owner.wait_mirror_idle(Duration::from_secs(5)));
-    assert_eq!(
-        fx.recording.take_mirror_frames().len(),
-        2,
-        "the Refresh and the enrichment"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -656,34 +608,11 @@ async fn the_mac_arch_ops_check_judge_and_seed() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_uninstall_observation_and_a_reconcile_answer_over_a_missing_root() {
-    let (_fx, owner, _guard) = opened(&["100"]);
+async fn an_uninstall_observation_answers_over_a_missing_root() {
+    let (_fx, _owner, _guard) = opened(&["100"]);
     let observed = call(
         "steamlib_uninstall_observe",
         valid_args("steamlib_uninstall_observe"),
     );
     assert!(observed.get("rev").is_some() && observed.get("entry").is_some());
-
-    // The reconcile is async: from inside the runtime it refuses, from a worker thread it runs.
-    assert_eq!(
-        dispatch("steamlib_reconcile", &[valid_args("steamlib_reconcile")]),
-        Err("steamlib_reconcile:wrong-thread".to_string())
-    );
-    let worker = tokio::task::block_in_place(|| {
-        std::thread::spawn(|| dispatch("steamlib_reconcile", &[valid_args("steamlib_reconcile")]))
-            .join()
-            .expect("the worker did not panic")
-    });
-    let reply = worker.expect("the reconcile answers");
-    for key in [
-        "rev",
-        "upserts",
-        "surfaced",
-        "flippedNative",
-        "complete",
-        "skipped",
-    ] {
-        assert!(reply.get(key).is_some(), "the reply carries {key}");
-    }
-    assert!(rev(&reply) >= owner.rev().saturating_sub(1));
 }

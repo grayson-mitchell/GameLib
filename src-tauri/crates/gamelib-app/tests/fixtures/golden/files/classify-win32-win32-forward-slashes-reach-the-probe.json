@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "C:/Games is absolute",
+  "flavour": "win32",
+  "path": "C:/Games",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "missing"
+}

@@ -1,0 +1,8 @@
+{
+  "kind": "parse_df",
+  "description": "a listing with a header and no data line fails",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on",
+  "result": {
+    "error": "df output has no data line"
+  }
+}

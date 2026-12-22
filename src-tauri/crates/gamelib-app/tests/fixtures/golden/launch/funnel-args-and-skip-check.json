@@ -1,0 +1,41 @@
+{
+  "args": [
+    {
+      "appName": "Alpha",
+      "runner": "legendary",
+      "args": [
+        "-a",
+        "-b"
+      ],
+      "skipVersionCheck": true
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "reply": {
+      "status": "done"
+    }
+  },
+  "calls": [
+    {
+      "channel": "launch_run",
+      "args": [
+        {
+          "appName": "Alpha",
+          "runner": "legendary",
+          "args": [
+            "-a",
+            "-b"
+          ],
+          "skipVersionCheck": true
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

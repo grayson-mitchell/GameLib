@@ -1,0 +1,49 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "legendary",
+  "description": "a Default of a non-basic type is not the default, so one is added",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_launch_options": {
+        "answer": [
+          {
+            "name": "Default",
+            "parameters": "",
+            "type": "altExe"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "value": [
+      {
+        "name": "Default",
+        "parameters": "",
+        "type": "basic"
+      },
+      {
+        "name": "Default",
+        "parameters": "",
+        "type": "altExe"
+      }
+    ]
+  },
+  "rust": [
+    {
+      "channel": "legendary_launch_options",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

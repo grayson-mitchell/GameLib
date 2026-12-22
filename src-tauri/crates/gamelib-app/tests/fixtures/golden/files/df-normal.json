@@ -1,0 +1,9 @@
+{
+  "kind": "parse_df",
+  "description": "columns 2 and 4 of line 2, times 1024",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 90 10 90% /",
+  "result": {
+    "total": 102400,
+    "free": 10240
+  }
+}

@@ -1,0 +1,72 @@
+{
+  "kind": "game_channel",
+  "channel": "getGameInfo",
+  "runner": "sideload",
+  "description": "the library entry with overrides",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload"
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": false,
+        "canRunOffline": true
+      }
+    ],
+    "rust": {
+      "info_overrides_attach": {
+        "transform": "override-title"
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "runner": "sideload",
+      "app_name": "SideloadApp",
+      "title": "Overridden title",
+      "art_cover": "https://example.invalid/cover.png",
+      "art_square": "https://example.invalid/square.png",
+      "install": {},
+      "is_installed": false,
+      "canRunOffline": true
+    }
+  },
+  "rust": [
+    {
+      "channel": "info_overrides_attach",
+      "args": [
+        {
+          "gameInfo": {
+            "runner": "sideload",
+            "app_name": "SideloadApp",
+            "title": "The sideload game",
+            "art_cover": "https://example.invalid/cover.png",
+            "art_square": "https://example.invalid/square.png",
+            "install": {},
+            "is_installed": false,
+            "canRunOffline": true
+          }
+        }
+      ]
+    }
+  ],
+  "logs": [],
+  "routerInfo": {
+    "runner": "sideload",
+    "app_name": "SideloadApp",
+    "title": "The sideload game",
+    "art_cover": "https://example.invalid/cover.png",
+    "art_square": "https://example.invalid/square.png",
+    "install": {},
+    "is_installed": false,
+    "canRunOffline": true
+  }
+}

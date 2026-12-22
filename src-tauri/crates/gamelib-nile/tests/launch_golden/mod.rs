@@ -343,7 +343,7 @@ impl EngineUi for Recorded {
         self.event("appState.raiseMainWindowForInAppDialog");
     }
 
-    fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+    fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
 }
 
 // ---------------------------------------------------------------------------------------------------------

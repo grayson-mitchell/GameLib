@@ -148,7 +148,7 @@ impl EngineUi for TapeUi {
         (self.0)(json!({ "kind": "raiseMainWindow" }));
     }
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         (self.0)(json!({ "kind": "sendToSidecar", "channel": channel, "args": args }));
     }
 }

@@ -564,6 +564,8 @@ fn a_second_install_during_a_live_run_joins_it_and_one_job_runs() {
     wait_until("the second install to join", || {
         run_info(&world.app).is_some_and(|i| i.joiners == 1)
     });
+    // 98.2-14: a Refresh reads the apps the table holds.
+    assert!(gamelib_steaminstall::install::apps_in_flight().contains(&world.app));
     world.job.open();
     let a = first.join().expect("first install");
     let b = second.join().expect("second install");
@@ -574,6 +576,7 @@ fn a_second_install_during_a_live_run_joins_it_and_one_job_runs() {
     assert_eq!(world.count("gate"), 1);
     assert_eq!(world.pushes(), ["begin", "end"]);
     assert!(run_info(&world.app).is_none());
+    assert!(!gamelib_steaminstall::install::apps_in_flight().contains(&world.app));
     assert!(world.leases_released());
 }
 

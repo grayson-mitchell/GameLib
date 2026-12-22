@@ -1,0 +1,55 @@
+{
+  "case": "steam--non-numeric",
+  "input": {
+    "appName": "not-a-number",
+    "runner": "steam",
+    "online": true,
+    "title": "Oracle Game",
+    "bridgeBottle": false,
+    "notifyThrows": false
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "not-a-number",
+        "runner": "steam",
+        "status": "repairing"
+      }
+    },
+    {
+      "frontend": "progressUpdate",
+      "payload": {
+        "appName": "not-a-number",
+        "runner": "steam",
+        "status": "repairing",
+        "progress": {
+          "percent": 0,
+          "bytes": "0.00MB",
+          "eta": ""
+        }
+      }
+    },
+    {
+      "notify": {
+        "title": "Oracle Game",
+        "body": "notify.error.reparing"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Steam verifies this game inside its bottle (appId not-a-number)"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "not-a-number",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

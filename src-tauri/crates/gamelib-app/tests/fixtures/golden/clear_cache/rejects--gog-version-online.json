@@ -1,0 +1,56 @@
+{
+  "input": {
+    "args": [
+      false,
+      true
+    ],
+    "online": true,
+    "rejects": [
+      "gog"
+    ]
+  },
+  "effects": [
+    {
+      "waitOnline": true
+    },
+    {
+      "clear": "wiki",
+      "args": [
+        {}
+      ]
+    },
+    {
+      "clear": "gog",
+      "args": [
+        {
+          "keepInstalled": false
+        }
+      ]
+    },
+    {
+      "clear": "epic",
+      "args": [
+        "all"
+      ]
+    },
+    {
+      "clear": "amazon-install-info"
+    },
+    {
+      "clear": "amazon-library"
+    },
+    {
+      "cleanup": true
+    },
+    {
+      "push": "refreshLibrary",
+      "args": []
+    }
+  ],
+  "logs": [
+    {
+      "message": "Could not clear the GOG caches:",
+      "error": "gog_clear_cache failed"
+    }
+  ]
+}

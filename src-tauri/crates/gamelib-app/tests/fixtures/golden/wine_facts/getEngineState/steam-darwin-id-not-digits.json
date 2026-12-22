@@ -1,0 +1,40 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a Steam id that is not digits",
+  "args": [
+    {
+      "runner": "steam",
+      "appName": "abc"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": null
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

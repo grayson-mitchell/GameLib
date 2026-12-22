@@ -173,8 +173,8 @@ pub fn verify_installed_overlay(
 }
 
 /// What may be removed, and through which gate: everything under the overlays folder, judged by
-/// `gamelib-safety` with that folder as the trust root. The app folder, the home and the tools folder are
-/// protected, as everywhere else in the app.
+/// `gamelib-safety` with that folder as the trust root. The shell's protected roots
+/// ([`gamelib_engine::config::protected_roots`]) and the tools folder are protected, as everywhere else in the app.
 struct RemovalGuard {
     root: String,
     protected: Vec<String>,
@@ -182,17 +182,16 @@ struct RemovalGuard {
 
 impl RemovalGuard {
     fn new(ctx: &KnownFixCtx, root: &Path) -> RemovalGuard {
-        let text = |p: &Path| p.to_str().map(str::to_string);
+        let paths = &ctx.engine.paths;
+        let mut protected = gamelib_engine::config::protected_roots(
+            &ctx.engine.host,
+            &paths.user_home,
+            &paths.app_folder,
+        );
+        protected.push(paths.tools_path.to_string_lossy().into_owned());
         RemovalGuard {
-            root: text(root).unwrap_or_default(),
-            protected: [
-                &ctx.engine.paths.user_home,
-                &ctx.engine.paths.app_folder,
-                &ctx.engine.paths.tools_path,
-            ]
-            .into_iter()
-            .filter_map(|p| text(p))
-            .collect(),
+            root: root.to_str().map(str::to_string).unwrap_or_default(),
+            protected,
         }
     }
 
@@ -534,5 +533,53 @@ pub async fn ensure_overlay_installed(
             warn_not_installed(ctx, label, &entry.id, &said);
             None
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_store::host::StoreHost;
+    use gamelib_testutil::FakeHome;
+    use std::sync::Arc;
+
+    /// The removal asks the same protected roots as the shell's: a folder the settings name is not removed.
+    #[test]
+    fn an_overlay_folder_named_by_the_default_install_path_setting_is_not_removed() {
+        let home = FakeHome::new("overlay-protected-");
+        let root = home.root().to_path_buf();
+        let engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: root.clone(),
+                user_data: root.clone(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        );
+        let ctx = KnownFixCtx::new(Arc::new(engine), None, "http://127.0.0.1:9", "0.0.0");
+        let overlays = root.join("overlays");
+        let named = overlays.join("one");
+        let other = overlays.join("two");
+        fs::create_dir_all(&named).unwrap();
+        fs::create_dir_all(&other).unwrap();
+        fs::write(
+            root.join("config.json"),
+            serde_json::json!({ "defaultSettings": { "defaultInstallPath": named } }).to_string(),
+        )
+        .unwrap();
+        let guard = RemovalGuard::new(&ctx, &overlays);
+
+        assert!(!guard.remove(&named));
+        assert!(named.is_dir());
+        assert!(guard.remove(&other));
+        assert!(!other.exists());
     }
 }

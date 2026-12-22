@@ -1,0 +1,15 @@
+{
+  "case": "no-gamelib-url",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "--no-gui",
+      "/some/file"
+    ]
+  },
+  "effects": [],
+  "settle": "resolved",
+  "returned": null
+}

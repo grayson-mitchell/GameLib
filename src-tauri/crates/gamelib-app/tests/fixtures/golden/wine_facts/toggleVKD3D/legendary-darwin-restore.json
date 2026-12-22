@@ -1,0 +1,83 @@
+{
+  "kind": "wine_facts",
+  "channel": "toggleVKD3D",
+  "runner": "legendary",
+  "host": "darwin",
+  "description": "removes the tool",
+  "args": [
+    {
+      "appName": "Quail",
+      "action": "restore"
+    }
+  ],
+  "scenario": {
+    "legendary": [
+      {
+        "app_name": "Quail",
+        "runner": "legendary",
+        "title": "Oracle legendary",
+        "folder_name": "Oracle legendary",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "install_path": "{root}/games/legendary"
+        }
+      }
+    ],
+    "rust": {
+      "wine_dxvk_install_remove": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_dxvk_install_remove",
+      "args": [
+        {
+          "settings": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "disableUMU": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/wine/bin/wine",
+              "name": "wine",
+              "type": "wine",
+              "wineserver": "/opt/oracle/wine/bin/wineserver"
+            },
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/global"
+          },
+          "tool": "vkd3d",
+          "action": "restore"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

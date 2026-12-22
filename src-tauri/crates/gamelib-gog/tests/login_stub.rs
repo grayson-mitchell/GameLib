@@ -160,7 +160,7 @@ fn frames(ui: &RecordingUi) -> Vec<(String, Vec<Value>)> {
     ui.events()
         .into_iter()
         .filter_map(|event| match event {
-            UiEvent::SendToSidecar { channel, args } => Some((channel, args)),
+            UiEvent::ShellFrame { channel, args } => Some((channel, args)),
             _ => None,
         })
         .collect()

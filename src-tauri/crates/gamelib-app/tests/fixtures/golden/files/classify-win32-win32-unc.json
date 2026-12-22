@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a UNC path is refused as a bad shape",
+  "flavour": "win32",
+  "path": "\\\\server\\share\\x",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "shape"
+}

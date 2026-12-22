@@ -206,6 +206,7 @@ async fn move_claimed(
     // the destination and the folder the user chose.
     let guard = RemovalGuard {
         self_key: format!("gog:{app}"),
+        same_game: Vec::new(),
         known_installs: joined_known(ctx, app, &inputs.known_installs),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,
@@ -217,6 +218,8 @@ async fn move_claimed(
         install_path: old_install_path.as_deref(),
         new_install_path,
         guard: &guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: false,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
     let outcome = run_mover(ctx, mover, &sink, &input).await?;
@@ -311,6 +314,8 @@ async fn undo_move(
         install_path: Some(new),
         new_install_path: &back_parent,
         guard: forward.guard,
+        app_folder: forward.app_folder,
+        putting_back: true,
     };
     let result = run_mover(ctx, mover, sink, &back).await;
     let title = forward.title;

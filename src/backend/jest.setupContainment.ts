@@ -423,11 +423,12 @@ function mockOsFactory() {
         // uv_os_get_passwd: userInfo() reads the OS passwd database
         // directly and throws when the running uid has no /etc/passwd
         // entry -- routine under containerised CI (`docker --user
-        // $(id -u)`, WR-11 problem 3). The two real backend consumers
-        // (utils/filesystem/windows.ts:82, storeManagers/legendary/
-        // user.ts:6) only read `username`, never `homedir`, so this
-        // synthetic fallback has no behavioral blast radius beyond
-        // containment.
+        // $(id -u)`, WR-11 problem 3). No backend
+        // module reads `os.userInfo` any more (the last readers,
+        // `utils/filesystem/windows.ts:82` -- deleted by Phase 98 plan
+        // 98-08 -- and `storeManagers/legendary/user.ts:6`, only read
+        // `username`, never `homedir`), so this synthetic fallback has
+        // no behavioral blast radius beyond containment.
         return {
           username: wantsBuffer ? Buffer.from('gamelib-jest') : 'gamelib-jest',
           uid: -1,

@@ -1,0 +1,46 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "legendary",
+  "description": "Rust's rejection passes to the renderer",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [
+        {
+          "runner": "legendary",
+          "app_name": "LegendaryApp",
+          "title": "The legendary game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ]
+    },
+    "rust": {
+      "legendary_extra_info": {
+        "error": "legendary_extra_info:timeout"
+      }
+    }
+  },
+  "reply": {
+    "threw": "legendary_extra_info:timeout"
+  },
+  "rust": [
+    {
+      "channel": "legendary_extra_info",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

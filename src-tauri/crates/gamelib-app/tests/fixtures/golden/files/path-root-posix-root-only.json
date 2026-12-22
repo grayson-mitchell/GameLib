@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "the root itself",
+  "flavour": "posix",
+  "path": "/",
+  "valid": true
+}

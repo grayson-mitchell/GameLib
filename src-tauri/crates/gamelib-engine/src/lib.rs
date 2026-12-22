@@ -26,6 +26,7 @@ pub mod key;
 pub mod launch;
 pub mod offline;
 pub mod pins;
+pub mod settings_write;
 pub mod sinks;
 pub mod state;
 #[cfg(feature = "testing")]

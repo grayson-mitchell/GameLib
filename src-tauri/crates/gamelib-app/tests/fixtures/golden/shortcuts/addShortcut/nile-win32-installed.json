@@ -1,0 +1,71 @@
+{
+  "kind": "shortcuts",
+  "channel": "addShortcut",
+  "runner": "nile",
+  "host": "win32",
+  "description": "an installed game",
+  "args": [
+    "amzn1.adg.product.abc123",
+    "nile"
+  ],
+  "scenario": {
+    "nile": [
+      {
+        "app_name": "amzn1.adg.product.abc123",
+        "runner": "nile",
+        "title": "Oracle nile",
+        "folder_name": "Oracle nile",
+        "art_square": "https://art.test/square.jpg",
+        "art_cover": "https://art.test/cover.jpg",
+        "is_installed": true,
+        "install": {
+          "platform": "Windows",
+          "executable": "bin/game.exe",
+          "is_dlc": false,
+          "install_path": "{root}/games/nile"
+        }
+      }
+    ],
+    "rust": {
+      "shortcuts_add": {
+        "answer": {
+          "written": [],
+          "failed": [],
+          "refused": [],
+          "existsAfter": true
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "shortcuts_add",
+      "args": [
+        {
+          "game": {
+            "appName": "amzn1.adg.product.abc123",
+            "runner": "nile",
+            "title": "Oracle nile",
+            "isDlc": false,
+            "artSquare": "https://art.test/square.jpg",
+            "artCover": "https://art.test/cover.jpg",
+            "installPath": "{root}/games/nile",
+            "executable": "bin/game.exe",
+            "canAddSteamShortcut": true
+          },
+          "settings": {
+            "addDesktopShortcuts": true,
+            "addStartMenuShortcuts": false,
+            "addSteamShortcuts": false,
+            "defaultSteamPath": "{root}/steam"
+          },
+          "notify": true
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

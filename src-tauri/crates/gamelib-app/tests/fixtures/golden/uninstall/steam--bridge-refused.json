@@ -1,0 +1,135 @@
+{
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "shouldRemovePrefix": false,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {},
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      },
+      {
+        "key": "steam:999000111",
+        "path": "/gamelib-golden/games/own"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/999000111.json",
+      "<root>/appData/GameLib/GamesConfig/999000111.log",
+      "<root>/appData/GameLib/GamesConfig/999000111-lastPlay.log",
+      "<root>/appData/GameLib/fixes/999000111-steam.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": "/gamelib-golden/games/own"
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "steamlaunch_uninstall",
+      "args": [
+        {
+          "appId": "999000111",
+          "facts": {
+            "roots": "<pollRoots:native>",
+            "bridgeAuthoritative": false,
+            "knownInstalls": [
+              {
+                "key": "legendary:other-app",
+                "path": "/gamelib-golden/games/other",
+                "title": "Other Game"
+              }
+            ],
+            "protectedRoots": [
+              "<protectedRoots>"
+            ]
+          }
+        }
+      ],
+      "reply": {
+        "route": "bridge",
+        "bottle": "GameLibSteamBridge-999000111"
+      }
+    },
+    {
+      "rust": "steambridge_uninstall",
+      "args": [
+        {
+          "appId": "999000111",
+          "removal": {
+            "knownInstalls": [
+              {
+                "key": "legendary:other-app",
+                "path": "/gamelib-golden/games/other"
+              }
+            ],
+            "selfKey": "steam:999000111",
+            "protectedRoots": [
+              "<protectedRoots>"
+            ],
+            "protectedNames": [
+              "Shared"
+            ]
+          },
+          "observe": {
+            "roots": "<pollRoots:bridge>",
+            "bridgeAuthoritative": false
+          }
+        }
+      ],
+      "reply": {
+        "outcome": "refused",
+        "reason": "in-use"
+      }
+    },
+    {
+      "frontend": "removalRefusedNotice",
+      "payload": {
+        "kind": "remove-bottle",
+        "outcome": "refused",
+        "reason": "in-use",
+        "title": "Test Game",
+        "appName": "999000111",
+        "runner": "steam"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}

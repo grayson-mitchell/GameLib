@@ -135,6 +135,20 @@ impl Drop for AppRun {
     }
 }
 
+/// The shortcuts an import adds (98.2-12): the post-run adder, started and returned at once. A runner that is not one of the
+/// three stores adds none.
+pub(crate) fn add_import_shortcuts(runner: &str, app_name: &str) {
+    if let Some(store) = Store::of(runner) {
+        let ports: Arc<dyn PostRunPorts> = Arc::new(post_run::ShellPostRunPorts);
+        post_run::after_import(
+            &ports,
+            gamelib_core::shutdown::global(),
+            store,
+            app_name.to_owned(),
+        );
+    }
+}
+
 /// A store whose installs and updates this adapter runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Store {
@@ -194,9 +208,7 @@ impl Stores for InstalledStores {
                     let ctx = gog_dispatch::gog_ctx().cloned().ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_gog::dispatch_sync(op, &args, &ctx);
-                        gog_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_gog::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }
@@ -206,9 +218,7 @@ impl Stores for InstalledStores {
                         .ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_legendary::dispatch_sync(op, &args, &ctx);
-                        legendary_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_legendary::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }
@@ -216,9 +226,7 @@ impl Stores for InstalledStores {
                     let ctx = nile_dispatch::nile_ctx().cloned().ok_or_else(not_ready)?;
                     on_plain_thread(op, move || {
                         args.push(launch_dispatch::runner_host());
-                        let answer = gamelib_nile::dispatch_sync(op, &args, &ctx);
-                        nile_dispatch::wait_for_mirror_frames(&ctx, op);
-                        answer
+                        gamelib_nile::dispatch_sync(op, &args, &ctx)
                     })
                     .await?
                 }

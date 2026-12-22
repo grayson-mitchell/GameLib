@@ -1,0 +1,103 @@
+{
+  "kind": "wine_facts",
+  "channel": "toggleDXVK",
+  "runner": "gog",
+  "host": "linux",
+  "description": "a native title",
+  "args": [
+    {
+      "appName": "1207658930",
+      "action": "backup"
+    }
+  ],
+  "scenario": {
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog",
+        "folder_name": "Oracle gog",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "linux",
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ],
+    "games": {
+      "1207658930": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    },
+    "rust": {
+      "wine_dxvk_install_remove": {
+        "answer": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_dxvk_install_remove",
+      "args": [
+        {
+          "settings": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": true,
+            "autoInstallVkd3d": true,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": false,
+            "enableFsync": true,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "ORACLE",
+                "value": "1"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": true,
+            "eacRuntime": true,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/title/wine",
+              "name": "title wine",
+              "type": "crossover"
+            },
+            "winePrefix": "{root}/home/Games/Prefixes/title",
+            "wineCrossoverBottle": "TitleBottle"
+          },
+          "tool": "dxvk",
+          "action": "backup"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": true
+  },
+  "logs": []
+}

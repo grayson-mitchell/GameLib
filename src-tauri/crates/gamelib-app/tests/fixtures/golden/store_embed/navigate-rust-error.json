@@ -1,0 +1,25 @@
+{
+  "description": "a Rust error is the renderer error",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "error": "store_embed_navigate:bad-url:relative URL without a base"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate:bad-url:relative URL without a base"
+  },
+  "failure": "store_embed_navigate:bad-url:relative URL without a base"
+}

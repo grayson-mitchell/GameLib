@@ -1,0 +1,31 @@
+{
+  "description": "a bad surface is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": "x.test",
+      "surface": "banana",
+      "url": "https://x.test/"
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (surface must be 'tauri' or 'epic' when present): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"surface\":\"banana\",\"url\":\"https://x.test/\"}"
+  },
+  "failure": "store_embed_navigate: malformed response (surface must be 'tauri' or 'epic' when present): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"surface\":\"banana\",\"url\":\"https://x.test/\"}"
+}

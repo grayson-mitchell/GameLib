@@ -1,0 +1,260 @@
+{
+  "family": "bridge_maintenance",
+  "case": "update--drm-prefetch-rejection-is-logged",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "unattended": false,
+        "optInDlc": null,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "finish"
+        },
+        "warnings": [
+          "steambridge_drm_prefetch: rejected (steambridge:not-ready)",
+          "SteamGame: the DRM prefetch after a bridge maintenance op stopped for appId 730 (no step)"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "use",
+            "selection": {
+              "kind": "crossover",
+              "reason": "cx-healthy",
+              "crossoverBuild": "26.0",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+            },
+            "preflight": {
+              "kind": "healthy",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+              "build": "26.0",
+              "trialDaysRemaining": null
+            },
+            "pin": null,
+            "needsDownload": false,
+            "override": "automatic",
+            "logLines": []
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_bridge_bottle_settings",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "live": false,
+            "settings": {
+              "wineVersion": {
+                "type": "crossover",
+                "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                "name": "CrossOver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-730"
+            }
+          }
+        },
+        {
+          "channel": "engine_bottle_prepare",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "next": {
+                "kind": "crossover",
+                "reason": "cx-healthy",
+                "crossoverBuild": "26.0",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+              },
+              "crossoverHealthy": true,
+              "monitorPhase": null,
+              "ownBottle": {
+                "name": "GameLibSteamBridge-730"
+              },
+              "crossoverSettings": {
+                "wineVersion": {
+                  "type": "crossover",
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver"
+                },
+                "wineCrossoverBottle": "GameLibSteamBridge-730"
+              },
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
+              "registerSelection": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "changed": false
+          }
+        },
+        {
+          "channel": "steambridge_bridge_bottle_settings",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "live": false,
+            "settings": {
+              "wineVersion": {
+                "type": "crossover",
+                "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                "name": "CrossOver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-730"
+            }
+          }
+        },
+        {
+          "channel": "steambridge_update",
+          "args": [
+            {
+              "appId": "730",
+              "running": false,
+              "unattended": false,
+              "optInDlc": null,
+              "bottleSettings": {
+                "wineVersion": {
+                  "type": "crossover",
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver"
+                },
+                "wineCrossoverBottle": "GameLibSteamBridge-730"
+              }
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            },
+            "drmPrefetch": {
+              "drmWrapper": "steamstub",
+              "cegMarkers": [
+                ".bind"
+              ]
+            }
+          }
+        },
+        {
+          "channel": "steambridge_drm_prefetch",
+          "args": [
+            {
+              "appId": "730",
+              "drmWrapper": "steamstub",
+              "cegMarkers": [
+                ".bind"
+              ]
+            }
+          ],
+          "reject": "steambridge:not-ready"
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": true
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

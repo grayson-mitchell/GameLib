@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a path under the drive matches by prefix",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100}]",
+  "path": "C:/foo/bar/baz",
+  "result": {
+    "free": 10,
+    "total": 100
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "the.game",
+      "runner": "gog",
+      "on": true
+    }
+  ],
+  "seed": {},
+  "reply": {
+    "the.game_gog": "user-on"
+  },
+  "after": {
+    "games": {
+      "the.game_gog": "user-on"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "the.game_gog": "user-on"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

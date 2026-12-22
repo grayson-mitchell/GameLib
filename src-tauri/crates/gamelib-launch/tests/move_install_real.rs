@@ -31,9 +31,11 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::move_install::{
     move_on_unix, removal_request, Known, LaunchMover, MoveInput, MoveOutcome, MoveSink,
-    MoveSpawner, Outcome, Reason, RemovalGuard, Tri, DESTINATION_OVERLAPS, SOURCE_PROTECTED,
+    MoveSpawner, Outcome, Reason, RemovalGuard, Tri, DESTINATION_OCCUPIED, DESTINATION_OVERLAPS,
+    SOURCE_PROTECTED,
 };
 use gamelib_launch::move_install::{move_on_windows, MoveFuture, OnData, RunOutcome, StartFailure};
+use gamelib_launch::move_record::MoveRecord;
 use gamelib_log::{Level, Prefix};
 use gamelib_proc::SpecProcRunner;
 use gamelib_testutil::{make_dir_link, require_link, LinkKind};
@@ -84,6 +86,8 @@ struct Tree {
     old: PathBuf,
     new_base: PathBuf,
     outside_file: PathBuf,
+    /// GameLib's app data folder, where the record of a move in progress goes.
+    app_folder: PathBuf,
 }
 
 fn build_tree(rig: &Rig) -> Tree {
@@ -104,12 +108,14 @@ fn build_tree(rig: &Rig) -> Tree {
         old,
         new_base,
         outside_file,
+        app_folder: root.join("App"),
     }
 }
 
 fn guard(rig: &Rig, others: Vec<Known>) -> RemovalGuard {
     RemovalGuard {
         self_key: "legendary:oracle".to_string(),
+        same_game: Vec::new(),
         known_installs: Some(others),
         protected_roots: vec![rig.root().to_string_lossy().into_owned()],
         trust_root: None,
@@ -124,6 +130,8 @@ fn input<'a>(tree: &'a Tree, guard: &'a RemovalGuard) -> MoveInput<'a> {
         install_path: tree.old.to_str(),
         new_install_path: tree.new_base.to_str().unwrap(),
         guard,
+        app_folder: &tree.app_folder,
+        putting_back: false,
     }
 }
 
@@ -331,14 +339,9 @@ fn a_refused_delete_after_a_real_move_leaves_the_old_folder_with_one_warning() {
     }
     let rig = Rig::new();
     let tree = build_tree(&rig);
-    // Another install is recorded inside this one: the delete would take its files too.
-    let guard = guard(
-        &rig,
-        vec![Known {
-            key: "legendary:inner".into(),
-            path: tree.old.join("data").to_string_lossy().into_owned(),
-        }],
-    );
+    // The list of installs could not be read: the files move, and the delete refuses.
+    let mut guard = guard(&rig, Vec::new());
+    guard.known_installs = None;
     let recorded = Arc::new(Recorded::default());
     let sink: Arc<dyn MoveSink> = recorded.clone();
     let mover = mover(&rig);
@@ -357,7 +360,7 @@ fn a_refused_delete_after_a_real_move_leaves_the_old_folder_with_one_warning() {
     assert!(tree.old.is_dir(), "the refused delete removed the folder");
     assert_eq!(
         warnings(&recorded),
-        ["Left the old install folder in place: nested-known-install"]
+        ["Left the old install folder in place: known-installs-unreadable"]
     );
     // What the symlink pointed at survives.
     assert!(tree.outside_file.is_file());
@@ -600,6 +603,10 @@ impl MoveSpawner for FakeRobocopyMover {
         self.inner.tree_size(path)
     }
 
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        self.inner.copy_complete(source, destination)
+    }
+
     fn check_removal<'a>(
         &'a self,
         request: &'a gamelib_safety::wire::Request,
@@ -635,6 +642,9 @@ fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
     let rig = Rig::new();
     let tree = build_tree(&rig);
     let destination = tree.new_base.join("Oracle");
+    // Only this game's own unfinished move is ever copied into (CR-01): a first run that copied and then failed.
+    let (first, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::exiting(&rig, 8));
+    assert!(matches!(first, MoveOutcome::Error { .. }), "{first:?}");
     fs::create_dir_all(destination.join("saves")).unwrap();
     fs::write(
         destination.join("saves").join("slot1.sav"),
@@ -845,4 +855,190 @@ fn a_failed_windows_copy_keeps_every_file_of_the_old_install() {
         .is_file());
     assert!(tree.old.join("outside-link").exists());
     assert!(tree.outside_file.is_file());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// An occupied destination (98.2 review CR-01)
+// ---------------------------------------------------------------------------------------------------------
+
+/// Another store's copy of the game often uses the same folder name. A move never merges into it: nothing moves and
+/// neither folder changes.
+#[test]
+fn a_destination_that_already_holds_files_is_never_merged_into() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    fs::create_dir_all(&destination).unwrap();
+    fs::write(destination.join("Game.sh"), "the other store's\n").unwrap();
+    let guard = guard(&rig, Vec::new());
+
+    both_refuse(
+        &rig,
+        &tree,
+        &input(&tree, &guard),
+        DESTINATION_OCCUPIED,
+        "an occupied destination",
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("Game.sh")).unwrap(),
+        "the other store's\n"
+    );
+    assert_eq!(fs::read_dir(&destination).unwrap().count(), 1);
+}
+
+/// An interrupted move goes on into what it left, and only that: GameLib's own record, kept in the app data folder,
+/// names the game, the source and the destination. A completed move leaves no record.
+#[test]
+fn an_interrupted_move_is_taken_up_again_only_by_its_own_record() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    let guard = guard(&rig, Vec::new());
+    let request = input(&tree, &guard);
+    // The record holds the destination as the mover answers it: win32 text from the Windows mover.
+    let win32 = destination.to_str().unwrap().replace('/', "\\");
+    let record = MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: &win32,
+    };
+
+    // A robocopy that fails after its copy: the destination is left occupied, and the record is there.
+    let (got, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::exiting(&rig, 8));
+    assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+    assert!(record.matches(), "the unfinished move left no record");
+    assert!(!destination.join(".gamelib").exists());
+
+    // Another game, and the same game from another folder, are still refused.
+    let other_app = MoveInput {
+        app_name: "other",
+        ..input(&tree, &guard)
+    };
+    both_refuse(
+        &rig,
+        &tree,
+        &other_app,
+        DESTINATION_OCCUPIED,
+        "another game",
+    );
+    let elsewhere = rig.root().join("Copy").join("Oracle");
+    fs::create_dir_all(&elsewhere).unwrap();
+    fs::write(elsewhere.join("Game.sh"), "another copy\n").unwrap();
+    let other_source = MoveInput {
+        install_path: elsewhere.to_str(),
+        ..input(&tree, &guard)
+    };
+    both_refuse(
+        &rig,
+        &tree,
+        &other_source,
+        DESTINATION_OCCUPIED,
+        "another source",
+    );
+
+    // The same move goes on, completes and clears its record.
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded;
+    let got = block_on(move_on_windows(
+        &FakeRobocopyMover::new(&rig),
+        &sink,
+        &request,
+    ))
+    .unwrap();
+    assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    assert!(!tree.old.exists());
+    assert!(destination.join("data").join("pak0.bin").is_file());
+    assert!(!record.file().exists(), "a completed move kept its record");
+}
+
+/// The same over the real rsync: what a cut-off transfer left is completed, not refused.
+#[test]
+fn a_recorded_rsync_move_completes_into_what_it_left() {
+    if !has_rsync() {
+        eprintln!("SKIPPED: rsync is absent, and mv refuses any folder that is there");
+        return;
+    }
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    fs::create_dir_all(&destination).unwrap();
+    fs::write(destination.join("Game.sh"), "#!/bin/sh\n").unwrap();
+    let record = MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: destination.to_str().unwrap(),
+    };
+    record.write().unwrap();
+    let guard = guard(&rig, Vec::new());
+    let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+
+    let got = block_on(move_on_unix(&mover(&rig), &sink, &input(&tree, &guard))).unwrap();
+
+    assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    assert!(!tree.old.exists());
+    assert!(destination.join("data").join("pak0.bin").is_file());
+    assert!(!record.file().exists());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The copy is checked before the source goes (98.2 review WR-02)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A robocopy that answers success with a file not copied (a mismatch of a file against a folder, which it reports as
+/// exit bit 4, or a run ended from outside with code 1) must not cost that file: the old folder is kept whole.
+#[test]
+fn a_windows_move_that_did_not_copy_every_file_keeps_the_old_folder() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let destination = tree.new_base.join("Oracle");
+    // A folder stands where the install has a file, so that file never arrives.
+    fs::create_dir_all(destination.join("Game.sh")).unwrap();
+    MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: &destination.to_str().unwrap().replace('/', "\\"),
+    }
+    .write()
+    .unwrap();
+
+    let (got, _) = windows_move(&rig, &tree);
+
+    assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+    assert!(tree.old.join("Game.sh").is_file(), "the file is gone");
+    assert!(tree.old.join("data").join("pak0.bin").is_file());
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Another install inside the source (98.2 security audit T-98.2-40)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The movers take everything under the source before the delete guard is asked, so a source holding another game is
+/// refused before anything moves. So is a source that is the very folder another game is recorded at.
+#[test]
+fn a_source_that_holds_another_install_is_never_moved() {
+    for (what, inside) in [("a folder inside it", "data"), ("the same folder", ".")] {
+        let rig = Rig::new();
+        let tree = build_tree(&rig);
+        let guard = guard(
+            &rig,
+            vec![Known {
+                key: "gog:inner".into(),
+                path: tree.old.join(inside).to_string_lossy().into_owned(),
+            }],
+        );
+        both_refuse(
+            &rig,
+            &tree,
+            &input(&tree, &guard),
+            "GameLib won't move this game: its install folder holds another game's install.",
+            what,
+        );
+        assert_eq!(fs::read_dir(&tree.new_base).unwrap().count(), 0, "{what}");
+    }
 }

@@ -1,9 +1,9 @@
 ---
 created: 2026-12-11T08:20:00.000Z
-title: "Phase 99 live check: an Epic move whose old folder holds another store's install keeps that folder"
+title: "Phase 99 live check: an Epic move whose old folder holds another store's install is refused"
 area: legendary
 files:
-  - src-tauri/crates/gamelib-launch/src/move_install.rs:442 (the refusal line `Left the old install folder in place`)
+  - src-tauri/crates/gamelib-launch/src/move_install.rs (`holds_another_install`, `SOURCE_HOLDS_INSTALL`)
   - .planning/phases/91.2-epic-stub-cut-over-ts-deletion-and-the-live-gate/91.2-23-SUMMARY.md (the knownInstalls guard)
 severity: medium
 platform: any
@@ -18,5 +18,8 @@ named titles into an empty folder, so it never exercised the guard live, and it 
 
 ## Live check (Phase 99)
 
-With a GOG (or other store) title installed inside a folder, move an Epic title whose old install folder contains it, and
-confirm the GOG install is still there and launches, with `Left the old install folder in place: <category>` in `gamelib.log`.
+Since 98.2 (security audit T-98.2-40) such a move is refused before any file moves. With a GOG (or other store) title
+installed inside a folder, try to move an Epic title whose old install folder contains it, and confirm the move is
+refused with "its install folder holds another game's install", both installs are where they were and still launch, and
+`gamelib.log` has `Refused to move the install folder: nested-known-install`. Also move an Epic title with an installed
+DLC: it must not be refused.

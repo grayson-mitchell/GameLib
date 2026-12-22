@@ -1,0 +1,117 @@
+{
+  "input": {
+    "runner": "gog",
+    "appName": "own-app",
+    "shouldRemovePrefix": true,
+    "shouldRemoveSetting": true,
+    "title": "Test Game",
+    "storedSettings": {
+      "winePrefix": "/gamelib-golden/prefixes/own",
+      "wineCrossoverBottle": "Shared"
+    },
+    "defaultWinePrefix": "/gamelib-golden/prefixes/default",
+    "census": [
+      {
+        "key": "gog:own-app",
+        "path": "/gamelib-golden/games/own"
+      },
+      {
+        "key": "legendary:other-app",
+        "path": "/gamelib-golden/games/other"
+      }
+    ],
+    "titles": {
+      "legendary:other-app": "Other Game"
+    },
+    "gamesConfigDir": "<root>/appData/GameLib/GamesConfig",
+    "fixesDir": "<root>/appData/GameLib/fixes",
+    "appDataFiles": [
+      "<root>/appData/GameLib/GamesConfig/own-app.json",
+      "<root>/appData/GameLib/GamesConfig/own-app.log",
+      "<root>/appData/GameLib/GamesConfig/own-app-lastPlay.log",
+      "<root>/appData/GameLib/fixes/own-app-gog.json"
+    ],
+    "game": {
+      "before": {
+        "installPath": "/gamelib-golden/games/own"
+      },
+      "after": {
+        "installPath": "/gamelib-golden/games/own"
+      }
+    }
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "uninstalling"
+      }
+    },
+    {
+      "rust": "safety_check_removal",
+      "args": [
+        {
+          "targets": [
+            {
+              "id": "prefix",
+              "path": "/gamelib-golden/prefixes/own",
+              "kind": "prefix"
+            }
+          ],
+          "knownInstalls": [
+            {
+              "key": "legendary:other-app",
+              "path": "/gamelib-golden/games/other"
+            }
+          ],
+          "selfKey": "gog:own-app",
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "overall": "yes",
+        "items": [
+          {
+            "id": "prefix",
+            "verdict": "yes",
+            "reason": "ok",
+            "isLink": false,
+            "absent": false
+          }
+        ]
+      }
+    },
+    {
+      "rust": "gog_uninstall",
+      "args": [
+        "own-app",
+        {
+          "shouldRemovePrefix": true
+        },
+        {
+          "protectedRoots": [
+            "<protectedRoots>"
+          ]
+        }
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "Refused: nope",
+        "refused": true
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "gog",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null
+}

@@ -12,7 +12,7 @@ use super::*;
 /// follows this file's existing flat `String` convention (`.map_err(|e| e.to_string())`, see
 /// `open_external` above); a bare `keyring::Error` variant is never returned as-is.
 ///
-/// macOS-only follow-up for `shell_show_item_in_folder` (debug session
+/// macOS-only follow-up for a reveal-in-Finder (debug session
 /// `finder-reveal-no-selection`, 2026-08-23, source: Phase 34.3 UAT G1 / REQ-34.3-11 item 2).
 ///
 /// ROOT CAUSE (machine-verified, caller-independent): `reveal_item_in_dir` opens the correct
@@ -71,150 +71,6 @@ pub(crate) fn macos_finder_reselect_workaround(path: &str) {
             _ => {}
         }
     });
-}
-
-// OBSERVABILITY, not a root-cause fix (34.4.1 gap cycle 2 plan 26, F-9). F-9's cause is
-// NOT established by this plan -- the missing-entry hypothesis's harness verdict is
-// recorded in `keyring_read_timing_hypothesis_absent_vs_present_entry`'s doc comment and
-// in `34.4.1-26-SUMMARY.md`. What this wrapper DOES do: bound the wait on
-// `entry.get_password()` at `KEYRING_READ_TIMEOUT`, well under the sidecar's own 60s
-// `RUST_INVOKE_TIMEOUT_MS` (`sidecarRpc.ts`), so a blocked read (e.g. an unanswered
-// Keychain prompt -- `phase-28-keyring-complete`'s Deny -> `PlatformFailure(-128)` is a
-// real, reachable state) fails fast as a NAMED `keyring:timeout` instead of silently
-// consuming the sidecar's whole RPC budget and surfacing as an unattributable generic
-// RPC timeout. It does NOT make a blocking Keychain call return faster -- the worker
-// thread is abandoned on timeout, not cancelled (`bounded_keyring_read`'s own doc
-// comment).
-//
-// Sibling arms deliberately NOT wrapped: `keyring_set` and `keyring_delete` below keep
-// their original unbounded synchronous shape. Reads (`keyring_get`) fire transparently
-// and repeatedly behind the scenes on every credential/csrf lookup (the read-count
-// defect this gap cycle's `deferred-items.md` traces as F-9's likely amplifier); writes
-// and deletes fire only on an explicit user action (sign-in, disconnect) the user is
-// already actively engaged with, at far lower frequency, so a modal prompt there is a
-// single expected step in a flow the user just started, not a silent stall behind an
-// unrelated background call. `keyring_available` (below `keyring_delete`) is likewise
-// left unwrapped: it exists as a read-adjacent probe and would be a natural Task-scope
-// candidate for a later plan, but this plan's own harness and fix are scoped to the
-// exact `keyring_get` signature F-9 was observed on.
-pub(crate) fn rpc_keyring_get(channel: &str, args: &[Value]) -> Result<Value, String> {
-    let a = KeyringGetArgs::from_args(args)?;
-    let account = keyring_account(a.slot.as_deref().unwrap_or(KEYRING_DEFAULT_SLOT))?;
-    let result = bounded_keyring_read(KEYRING_READ_TIMEOUT, move || {
-        let outcome = Entry::new(KEYRING_SERVICE, account).and_then(|entry| entry.get_password());
-        keyring_get_result(outcome)
-    });
-    // Four explicit branches, each emitting exactly one line: the Ok arm is split on
-    // `keyring_get_outcome()`'s own discriminant (Found vs. Absent) rather than folded
-    // into one dynamically-dispatched call, so the Found/Absent distinction is visible
-    // at this call site and not just inside the pure classifier it delegates to.
-    match &result {
-        Ok(v) if keyring_get_outcome(v) == KeyringOutcome::Found => {
-            shell_log(&keyring_outcome_message(
-                channel,
-                account,
-                KeyringOutcome::Found,
-            ));
-        }
-        Ok(_) => {
-            shell_log(&keyring_outcome_message(
-                channel,
-                account,
-                KeyringOutcome::Absent,
-            ));
-        }
-        Err(e) if e == "keyring:timeout" => {
-            shell_log(&format!(
-                "keyring {channel} timed out after {KEYRING_READ_TIMEOUT:?} (worker thread abandoned, not cancelled -- see KEYRING_READ_TIMEOUT's doc comment)"
-            ));
-        }
-        Err(e) => {
-            let kind = keyring_error_class(e);
-            shell_log_detail(&format!("keyring {channel} failed ({kind})"), e);
-        }
-    }
-    result
-}
-
-pub(crate) fn rpc_keyring_set(channel: &str, args: &[Value]) -> Result<Value, String> {
-    let a = KeyringSetArgs::from_args(args)?;
-    let account = keyring_account(a.slot.as_deref().unwrap_or(KEYRING_DEFAULT_SLOT))?;
-    match Entry::new(KEYRING_SERVICE, account) {
-        Ok(entry) => match entry.set_password(&a.secret) {
-            Ok(()) => {
-                shell_log(&keyring_outcome_message(
-                    channel,
-                    account,
-                    KeyringOutcome::Stored,
-                ));
-                Ok(Value::Bool(true))
-            }
-            Err(e) => {
-                // The emitter has no parameter capable of carrying the secret
-                // (threat T-28-04): `keyring_outcome_message`'s types forbid it,
-                // and `secret` is never passed to it -- channel + error only,
-                // enforced by construction rather than by this comment alone.
-                let kind = keyring_error_kind(&e);
-                shell_log_detail(
-                    &format!("keyring {channel} failed ({kind})"),
-                    &format!("{e:?}"),
-                );
-                Err(format!("keyring:unavailable:{e}"))
-            }
-        },
-        Err(e) => {
-            let kind = keyring_error_kind(&e);
-            shell_log_detail(
-                &format!("keyring {channel} failed ({kind})"),
-                &format!("{e:?}"),
-            );
-            Err(format!("keyring:unavailable:{e}"))
-        }
-    }
-}
-
-pub(crate) fn rpc_keyring_delete(channel: &str, args: &[Value]) -> Result<Value, String> {
-    let a = KeyringDeleteArgs::from_args(args)?;
-    let account = keyring_account(a.slot.as_deref().unwrap_or(KEYRING_DEFAULT_SLOT))?;
-    match Entry::new(KEYRING_SERVICE, account) {
-        Ok(entry) => match entry.delete_credential() {
-            // Deleting an already-absent entry is success, not an error -- and the
-            // two arms below now differ in their logged token while remaining
-            // identical in their returned result.
-            Ok(()) => {
-                shell_log(&keyring_outcome_message(
-                    channel,
-                    account,
-                    KeyringOutcome::Deleted,
-                ));
-                Ok(Value::Bool(true))
-            }
-            Err(keyring::Error::NoEntry) => {
-                shell_log(&keyring_outcome_message(
-                    channel,
-                    account,
-                    KeyringOutcome::Absent,
-                ));
-                Ok(Value::Bool(true))
-            }
-            Err(e) => {
-                let kind = keyring_error_kind(&e);
-                shell_log_detail(
-                    &format!("keyring {channel} failed ({kind})"),
-                    &format!("{e:?}"),
-                );
-                Err(format!("keyring:unavailable:{e}"))
-            }
-        },
-        Err(e) => {
-            let kind = keyring_error_kind(&e);
-            shell_log_detail(
-                &format!("keyring {channel} failed ({kind})"),
-                &format!("{e:?}"),
-            );
-            Err(format!("keyring:unavailable:{e}"))
-        }
-    }
 }
 
 // NON-PROMPTING since quick-260905-l8g. This arm used to call `entry.get_password()` on
@@ -420,18 +276,6 @@ pub(crate) fn keyring_outcome_message(
     )
 }
 
-/// Classifies a `keyring_get` result into `Found`/`Absent` by reading the `Value`
-/// DISCRIMINANT only -- never the payload. That is the whole reason this takes `&Value` and
-/// returns an enum rather than formatting anything itself: even the fact of which secret was
-/// read must never carry any part of the secret.
-pub(crate) fn keyring_get_outcome(value: &Value) -> KeyringOutcome {
-    if value.is_null() {
-        KeyringOutcome::Absent
-    } else {
-        KeyringOutcome::Found
-    }
-}
-
 /// Runs `read` on a worker thread and bounds the wait for its result at `bound`, returning
 /// `Err("keyring:timeout")` if `read` has not completed in time (34.4.1 gap cycle 2 plan 26,
 /// T-34.4.1-114/T-34.4.1-115). Follows the `mpsc_channel` +
@@ -458,6 +302,26 @@ where
     match rx.recv_timeout(bound) {
         Ok(result) => result,
         Err(_) => Err("keyring:timeout".to_string()),
+    }
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct KeyringAvailableArgs {
+    pub(crate) slot: Option<String>,
+}
+
+impl KeyringAvailableArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let slot = args
+            .first()
+            .filter(|v| !v.is_null())
+            .map(|v| serde_json::from_value(v.clone()))
+            .transpose()
+            .map_err(|_| "keyring:bad-args".to_string())?;
+        Ok(Self { slot })
     }
 }
 
@@ -545,7 +409,7 @@ mod tests {
         assert_eq!(keyring_error_class("keyring:"), "other");
     }
 
-    // ---- keyring_outcome_message / keyring_get_outcome / KeyringOutcome (quick 261001-p0s,
+    // ---- keyring_outcome_message / KeyringOutcome (quick 261001-p0s,
     // closing the "keyring RPC arms are success-silent and eprintln!-based" todo) ----
     //
     // Pure formatter and pure discriminant-only classifier, mirroring keyring_get_result's own
@@ -620,47 +484,13 @@ mod tests {
         assert!(!rendered.starts_with("[shell] "));
     }
 
-    #[test]
-    fn keyring_get_outcome_message_never_carries_the_retrieved_value() {
-        // Runtime leak assertion, modelled on the `user.test.ts:1441` "never logs the raw key
-        // value" precedent: proves absence by inspecting the emitted text, not by trusting the
-        // signature.
-        let sentinel = "sk_live_test_sentinel_never_logged";
-        let value = Value::String(sentinel.to_string());
-
-        // Negative control FIRST: the sentinel really is present in the value passed in, so the
-        // absence assertion below is not vacuously true against an empty haystack.
-        assert_eq!(value.as_str(), Some(sentinel));
-
-        let outcome = keyring_get_outcome(&value);
-        assert!(matches!(outcome, KeyringOutcome::Found));
-
-        let rendered = keyring_outcome_message("keyring_get", "steam-refresh-token", outcome);
-        assert!(
-            !rendered.contains(sentinel),
-            "the rendered line must never carry any substring of the retrieved value"
-        );
-    }
-
-    #[test]
-    fn keyring_get_outcome_maps_null_to_absent_and_non_null_to_found() {
-        assert!(matches!(
-            keyring_get_outcome(&Value::Null),
-            KeyringOutcome::Absent
-        ));
-        assert!(matches!(
-            keyring_get_outcome(&Value::String("anything".to_string())),
-            KeyringOutcome::Found
-        ));
-    }
-
     // ---- bounded_keyring_read (34.4.1 gap cycle 2 plan 26, T-34.4.1-114/T-34.4.1-115) ----
     //
     // Generic over the read operation specifically so the timeout path is provable with an
     // injected slow/never-returning closure, never by waiting on a real Keychain (this plan's
     // own acceptance criteria). The spawned worker thread in the never-returning case is
     // deliberately abandoned when the test function returns -- exactly the "abandoned, not
-    // cancelled" behavior documented on KEYRING_READ_TIMEOUT and on the keyring_get arm itself,
+    // cancelled" behavior documented on KEYRING_READ_TIMEOUT,
     // proven here rather than merely asserted in a comment.
 
     #[test]

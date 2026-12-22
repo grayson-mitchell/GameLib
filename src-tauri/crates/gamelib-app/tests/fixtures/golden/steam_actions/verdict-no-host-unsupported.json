@@ -1,0 +1,22 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": {
+      "kind": "answered",
+      "verdict": {
+        "applies": false,
+        "reason": "host-unsupported"
+      }
+    }
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": {
+    "applies": false,
+    "reason": "host-unsupported"
+  }
+}

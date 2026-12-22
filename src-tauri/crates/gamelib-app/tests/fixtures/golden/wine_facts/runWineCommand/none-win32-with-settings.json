@@ -1,0 +1,121 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommand",
+  "runner": "none",
+  "host": "win32",
+  "description": "the global settings fill every key the payload's gameSettings leaves out",
+  "args": [
+    {
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ],
+      "wait": true,
+      "gameSettings": {
+        "winePrefix": "{root}/payload/prefix",
+        "language": "de",
+        "wineVersion": {
+          "bin": "/opt/oracle/payload/wine",
+          "name": "payload",
+          "type": "wine"
+        }
+      }
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command",
+      "args": [
+        {
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": true,
+          "gameSettings": {
+            "notifyHumbleExpirations": true,
+            "shareDetectedFixes": false,
+            "checkUpdatesInterval": 10,
+            "enableUpdates": false,
+            "addDesktopShortcuts": false,
+            "addStartMenuShortcuts": false,
+            "autoInstallDxvk": false,
+            "autoInstallVkd3d": false,
+            "autoInstallDxvkNvapi": false,
+            "addSteamShortcuts": false,
+            "preferSystemLibs": false,
+            "checkForUpdatesOnStartup": true,
+            "autoUpdateGames": true,
+            "customWinePaths": [],
+            "defaultInstallPath": "{root}/home/Games/GameLib",
+            "focusRow": null,
+            "dismissedSignInNotices": [],
+            "trayIconVariant": "auto",
+            "defaultSteamPath": "{root}/steam-root",
+            "loginBackgroundPath": "",
+            "defaultWinePrefix": "{root}/home/Games/GameLib/Prefixes",
+            "hideChangelogsOnStartup": false,
+            "language": "de",
+            "maxWorkers": 0,
+            "minimizeOnLaunch": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "wineCrossoverBottle": "GlobalBottle",
+            "winePrefix": "{root}/payload/prefix",
+            "wineVersion": {
+              "bin": "/opt/oracle/payload/wine",
+              "name": "payload",
+              "type": "wine"
+            },
+            "enableEsync": false,
+            "enableFsync": false,
+            "enableMsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "eacRuntime": false,
+            "gamepadRepeatDelay": 50,
+            "gamepadInitialRepeatDelay": 300,
+            "battlEyeRuntime": false,
+            "framelessWindow": false,
+            "hideWindowOnProtocolLaunch": true,
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "disableUMU": false,
+            "verboseLogs": true,
+            "downloadProtonToSteam": false,
+            "enableSteamNativeInstall": true,
+            "steamExperimentalInstallApp": false,
+            "advertiseAvxForRosetta": false,
+            "noTrayIcon": false,
+            "showValveProton": false,
+            "steamGridDbApiKey": "",
+            "disableGOGPresence": false
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

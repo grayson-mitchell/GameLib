@@ -1,0 +1,32 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "sideload",
+  "description": "the same canned info for an unknown app",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload"
+  ],
+  "scenario": {
+    "sideload": []
+  },
+  "reply": {
+    "value": {
+      "about": {
+        "description": "",
+        "shortDescription": ""
+      },
+      "reqs": [],
+      "storeUrl": ""
+    }
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "",
+      "text": "getExtraInfo not implemented on Sideload Game Manager. called for ID = SideloadApp"
+    }
+  ]
+}

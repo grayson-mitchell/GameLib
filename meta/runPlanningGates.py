@@ -137,7 +137,13 @@ GATE_SUFFIX = "-gate.py"
 # not hide it, but a floor left at 12 would let this gate be deleted or archived out of
 # `.planning/` with every remaining gate still reporting green -- exactly the property this
 # constant exists to hold.
-MINIMUM_EXPECTED_GATES = 13
+#
+# 13 -> 12 (plan 98.5-11, 2026-12-22): the 34.4.1 seam-parity sweep (the seventh gate, see the
+# `6 -> 7` entry above) is retired with its subject. It diffed the two branches of every
+# `getLoginWindowSeam()` call site and every `safeStorage` importer in the TypeScript backend; no
+# call site or importer is left under `src/` after 98.4-10 and 98.5-09 deleted the sidecar, and
+# the gate crashed on the deleted `sidecar/handlers.ts`. Its report stays in the archived phase.
+MINIMUM_EXPECTED_GATES = 12
 
 
 def discover_gates():

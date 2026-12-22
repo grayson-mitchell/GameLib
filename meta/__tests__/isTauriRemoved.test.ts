@@ -4,7 +4,7 @@
  *
  * WHY THIS GATE IS LOAD-BEARING, AND WHY A RUNTIME CHECK WOULD NOT BE:
  * `isTauri()` used to be threaded through 28 files and 140 references across
- * `src/preload/`, `src/frontend/`, `src/backend/sidecar/` and `src/common/` (measured
+ * `src/preload/`, `src/frontend/`, the sidecar backend (since deleted) and `src/common/` (measured
  * at HEAD `9870cf05c`, un-anchored form). A PARTIAL removal fails SILENTLY, exactly the
  * way Phase 34.18's `isIntelMac` removal did: a leftover call site that still imports
  * the (now-deleted) symbol fails to compile -- loud, and caught by `pnpm codecheck` --

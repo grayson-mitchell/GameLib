@@ -1,0 +1,32 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "nile",
+  "description": "Amazon records the pin in Rust",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile",
+    true
+  ],
+  "scenario": {
+    "rust": {
+      "nile_change_version_pinned_status": {
+        "answer": null
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "nile_change_version_pinned_status",
+      "args": [
+        "amzn1.adg.product.OracleApp",
+        true
+      ]
+    }
+  ],
+  "logs": []
+}

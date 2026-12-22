@@ -1,0 +1,55 @@
+{
+  "case": "steam--session-stopped",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "host": "darwin",
+    "native": null,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "rust": "steampoll_status",
+      "args": [],
+      "reply": {
+        "installs": []
+      }
+    },
+    {
+      "abort": "730",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for 730 - nothing to abort"
+      }
+    },
+    {
+      "rust": "steamlaunch_stop",
+      "args": [
+        {
+          "appId": "730",
+          "phase": "before-bridge"
+        }
+      ],
+      "reply": {
+        "stopped": null
+      }
+    },
+    {
+      "rust": "steambridge_session_stop",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ],
+      "reply": {
+        "stopped": true
+      }
+    }
+  ],
+  "settle": "resolved"
+}

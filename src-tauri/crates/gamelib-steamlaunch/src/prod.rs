@@ -198,8 +198,7 @@ impl LaunchOwner for SteamlibOwner {
     }
 
     fn running_bridged_app_id(&self) -> Result<u32, String> {
-        // The owner's per-boot bridge-running set (90.2-07, ruling 5), which the bridge TS writes through
-        // `steamlib_bridge_running`. Before the owner is installed the answer is "cannot say", so a caller
+        // The owner's per-boot bridge-session set (96.2-10), which the Rust bridge session writes. Before the owner is installed the answer is "cannot say", so a caller
         // refuses rather than reading an empty set as "nothing runs".
         owner()
             .map(|o| o.running_bridged_app_id())
@@ -1051,6 +1050,28 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// D-981-01: a game's entry holds only the keys its user set, so the launch flag it never set reads
+    /// as off and the entry comes back as stored.
+    #[test]
+    fn a_game_entry_holding_one_set_key_reads_as_stored_with_launch_without_steam_off() {
+        let home = tempfile::tempdir().expect("a temp dir");
+        let games = home.path().join("GamesConfig");
+        fs::create_dir_all(&games).expect("make GamesConfig");
+        fs::write(
+            games.join("480.json"),
+            json!({"480": {"showFps": true}, "version": "v0", "explicit": true}).to_string(),
+        )
+        .expect("write the entry");
+        let store = HostLaunchStore::new(
+            Arc::new(StoreHost::new()),
+            home.path().to_path_buf(),
+            home.path().to_path_buf(),
+        );
+
+        assert_eq!(store.game_settings("480"), Some(json!({"showFps": true})));
+        assert!(!store.launch_without_steam("480"));
+    }
+
     /// A lead this crate took is ended by its minted id and its joiner hears that result; the crate's id
     /// ends it once.
     #[test]
@@ -1124,13 +1145,12 @@ mod tests {
         assert_eq!(status.signal(), Some(15));
     }
 
-    /// 90.2-07: the running bridged app is the owner's bridge-running set, read through the facade; with
+    /// 90.2-07: the running bridged app is the owner's bridge-session set, read through the facade; with
     /// no owner installed it is "cannot say", never 0.
     #[test]
-    fn the_running_bridged_app_is_the_owners_set_and_not_ready_without_an_owner() {
+    fn the_running_bridged_app_is_the_owners_session_set_and_not_ready_without_an_owner() {
         use gamelib_core::clock::SystemClock;
         use gamelib_steamlib::owner::{KnownFixReport, OwnerHost};
-        use gamelib_steamlib::session::BridgeRunningOp;
         use gamelib_steampoll::host::Notification;
 
         /// An owner host that drops everything: this test reads the set, nothing the owner sends.
@@ -1162,10 +1182,10 @@ mod tests {
         .expect("an owner");
         gamelib_steamlib::dispatch::facade::install_for_test(owner.clone());
         assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(0));
-        owner.bridge_running("300", BridgeRunningOp::Set);
-        owner.bridge_running("200", BridgeRunningOp::Set);
+        owner.bridge_session("300", true);
+        owner.bridge_session("200", true);
         assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(200));
-        owner.bridge_running("200", BridgeRunningOp::Clear);
+        owner.bridge_session("200", false);
         assert_eq!(SteamlibOwner.running_bridged_app_id(), Ok(300));
         gamelib_steamlib::dispatch::facade::reset_for_test();
     }

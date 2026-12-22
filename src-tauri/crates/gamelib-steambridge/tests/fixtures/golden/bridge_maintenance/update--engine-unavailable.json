@@ -1,0 +1,134 @@
+{
+  "family": "bridge_maintenance",
+  "case": "update--engine-unavailable",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "unattended": false,
+        "optInDlc": null,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "finish"
+        },
+        "warnings": [
+          "SteamGame: appId 730 shared redists skipped: no usable engine (engine unavailable: no engine on this Mac)"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "unavailable",
+            "override": "automatic",
+            "detail": "no engine on this Mac"
+          }
+        },
+        {
+          "channel": "steambridge_update",
+          "args": [
+            {
+              "appId": "730",
+              "running": false,
+              "unattended": false,
+              "optInDlc": null,
+              "redistSkipped": "engine unavailable: no engine on this Mac"
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            },
+            "drmPrefetch": null
+          }
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": true
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

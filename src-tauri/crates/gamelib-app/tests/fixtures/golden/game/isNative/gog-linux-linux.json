@@ -1,0 +1,35 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "gog",
+  "description": "a GOG title installed for linux on linux",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "1207658930",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "gog": [
+      {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "The gog game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {
+          "platform": "linux"
+        },
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "host": "linux"
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

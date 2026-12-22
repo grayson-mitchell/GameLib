@@ -26,10 +26,10 @@
 //!    own decode, `PollerSource::Bottle` in steaminstall's `install.rs`).
 //! 3. [`check_bottle_mode`]: the literal `"bottle"` sits inside the argument list of an `uninstall_native(` call exactly
 //!    once, in `uninstall_route.rs`, so no other call site passes the bottle mode.
-//! 4. [`check_decoders`]: a TS channel reaches Rust only through the shell, which check 2 scans, and the strict decoder
-//!    the TS-facing uninstall runs first refuses the bottle word: the generated enum in `ipc_contract.rs`
-//!    (`SteaminstallUninstallNativeArgsMode`) does not hold `"bottle"` (PD-05, D-17). The install's decoder
-//!    (`SteaminstallInstallArgsPollerSource`) left with its channel in 96.4-06; it is checked only if it returns. The
+//! 4. [`check_decoders`]: a TS channel reaches Rust only through the shell, which check 2 scans, and no strict decoder a TS
+//!    channel runs first holds the bottle word (PD-05, D-17). Both decoders left the generated `ipc_contract.rs` with their
+//!    channels (`SteaminstallInstallArgsPollerSource` in 96.4-06, `SteaminstallUninstallNativeArgsMode` in 98.3-15); each is
+//!    checked only if it returns. The
 //!    in-process route path never runs those decoders (it decodes with the crate's own `UninstallMode` and
 //!    `PollerSource`), so narrowing them does not touch it. A new `bottle` word in either enum fails here.
 //!
@@ -228,11 +228,16 @@ const BOTTLE_MODE_CALLER: &str = "crates/gamelib-steamlaunch/src/uninstall_route
 
 /// The two generated decoders a TS channel runs first, and the file that holds them.
 const GENERATED_CONTRACT: &str = "src/ipc_contract.rs";
-/// The one strict decoder a TS channel still runs first: it must be in the contract.
-const REQUIRED_DECODER_ENUMS: [&str; 1] = ["SteaminstallUninstallNativeArgsMode"];
-/// 96.4-06 retired the `steaminstall_install` channel, and its decoder with it. A channel that came back would bring the enum
-/// back, so it is checked when present and its absence is the expected state.
-const OPTIONAL_DECODER_ENUMS: [&str; 1] = ["SteaminstallInstallArgsPollerSource"];
+/// No strict decoder a TS channel runs first is left (98.3-15 retired the last, `steaminstall_uninstall_native`, and its enum
+/// left the generated contract with it).
+const REQUIRED_DECODER_ENUMS: [&str; 0] = [];
+/// 96.4-06 retired the `steaminstall_install` channel, and its decoder with it; 98.3-15 retired `steaminstall_uninstall_native`
+/// and its decoder. A channel that came back would bring its enum back, so each is checked when present and its absence is
+/// the expected state.
+const OPTIONAL_DECODER_ENUMS: [&str; 2] = [
+    "SteaminstallInstallArgsPollerSource",
+    "SteaminstallUninstallNativeArgsMode",
+];
 /// Both names, for the planted-variant self-test.
 #[cfg(test)]
 const STRICT_DECODER_ENUMS: [&str; 2] = [
@@ -421,8 +426,8 @@ fn enum_body<'a>(contract: &'a str, name: &str) -> Option<&'a str> {
     Some(&rest[..end])
 }
 
-/// No strict decoder a TS channel runs first holds `"bottle"` (PD-05, D-17). The uninstall's enum must be there: a contract
-/// that renamed or moved it is not a pass. The install's enum left with its channel (96.4-06); if it is back it is checked too.
+/// No strict decoder a TS channel runs first holds `"bottle"` (PD-05, D-17). Neither enum is in the contract now: the install's
+/// left with its channel (96.4-06), the uninstall's with its channel (98.3-15); if either is back it is checked.
 fn check_decoders(contract: &str) -> Result<(), String> {
     let optional_present = OPTIONAL_DECODER_ENUMS
         .iter()
@@ -923,8 +928,8 @@ fn a_planted_bottle_variant_in_either_strict_decoder_fails_the_decoder_check() {
 }
 
 #[test]
-fn a_contract_without_a_strict_decoder_fails_the_decoder_check() {
-    check_decoders("pub(crate) enum Other {\n    A,\n}\n").expect_err("nothing to read");
-    check_decoders(&GOOD_CONTRACT.replace("SteaminstallUninstallNativeArgsMode", "Renamed"))
-        .expect_err("a moved decoder is not a pass");
+fn a_contract_without_a_strict_decoder_passes_the_decoder_check() {
+    // 98.3-15: no strict decoder a TS channel runs is left, so a contract with none is the expected state, and a decoder that
+    // came back is still read (the planted-variant test above).
+    check_decoders("pub(crate) enum Other {\n    A,\n}\n").expect("no TS channel runs a decoder");
 }

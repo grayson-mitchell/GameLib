@@ -1,0 +1,23 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "none",
+  "host": "darwin",
+  "description": "no argument at all",
+  "args": [],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [],
+  "reply": {
+    "threw": "TypeError"
+  },
+  "logs": []
+}

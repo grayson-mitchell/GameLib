@@ -1,0 +1,104 @@
+{
+  "family": "bridge_maintenance",
+  "case": "update--game-running",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "update",
+      "input": {
+        "unattended": false,
+        "optInDlc": null,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "done"
+          }
+        ],
+        "terminal": {
+          "driverDone": 0,
+          "rust": "finish"
+        },
+        "warnings": [],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": "running",
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_update",
+          "args": [
+            {
+              "appId": "730",
+              "running": true,
+              "unattended": false,
+              "optInDlc": null,
+              "redistSkipped": "game running"
+            }
+          ],
+          "reply": {
+            "result": {
+              "status": "done"
+            },
+            "drmPrefetch": null
+          }
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": true
+          }
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

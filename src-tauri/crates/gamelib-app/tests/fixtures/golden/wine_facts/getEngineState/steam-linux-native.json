@@ -1,0 +1,91 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "steam",
+  "host": "linux",
+  "description": "a native title",
+  "args": [
+    {
+      "runner": "steam",
+      "appName": "220"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Linux",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": true
+        }
+      }
+    },
+    "games": {
+      "220": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "steam",
+            "appName": "220"
+          },
+          "facts": {
+            "bottle": null,
+            "overrideEligible": false,
+            "overlayEligible": true,
+            "wineToolsEligible": false,
+            "prefixKind": "bottle",
+            "perGameBottleName": "GameLibSteamBridge-220"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

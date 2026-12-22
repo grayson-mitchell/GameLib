@@ -1,0 +1,23 @@
+{
+  "description": "off macOS only the native root is sent, whatever bottles exist, and its quotes are stripped",
+  "platform": "linux",
+  "tree": {
+    "dirs": [
+      "Library/Application Support/Steam/steamapps"
+    ],
+    "files": [
+      "Library/Application Support/CrossOver/Bottles/GameLibSteam/cxbottle.conf",
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-570/cxbottle.conf"
+    ]
+  },
+  "defaultSteamPath": "'<HOME>/Library/Application Support/Steam'",
+  "bottleConfig": {},
+  "libraryIds": [
+    "570"
+  ],
+  "unresolvable": [],
+  "roots": {
+    "steamRoot": "<HOME>/Library/Application Support/Steam",
+    "bottleSteamappsRoot": null
+  }
+}

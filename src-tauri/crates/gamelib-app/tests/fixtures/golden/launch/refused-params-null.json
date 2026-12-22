@@ -1,0 +1,18 @@
+{
+  "args": [
+    null
+  ],
+  "settings": {
+    "minimizeOnLaunch": true,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "reply": {
+      "status": "done"
+    }
+  },
+  "calls": [],
+  "answer": {
+    "status": "error"
+  }
+}

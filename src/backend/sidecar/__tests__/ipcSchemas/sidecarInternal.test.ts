@@ -19,25 +19,6 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-function launchTarget(runner = 'steam') {
-  return { kind: 'game', appName: 'a', runner, type: 'launch' }
-}
-function launchLog() {
-  return { target: launchTarget(), disabled: false, rotate: false }
-}
-/** A good `launch` payload for the game `steam`/`a` (92.3-18: Steam is the only runner whose game ops cross), with `over` laid on top. */
-function launchVector(over: Record<string, unknown> = {}) {
-  return { runner: 'steam', appName: 'a', log: launchLog(), ...over }
-}
-
-function bridgeRun(mode: string, answer: unknown) {
-  return {
-    runToken: 'dl-1',
-    mode,
-    element: { type: 'install', params: { appName: '620', runner: 'steam' } },
-    answer
-  }
-}
 /** A good `gogLibraryChanged` frame, with `over` laid on top (an `undefined` value removes the key). */
 function gogLibraryFrame(over: Record<string, unknown> = {}) {
   return withOver(
@@ -138,213 +119,7 @@ function withOver(
 }
 const invokeTable: FixtureTable<typeof sidecarInternalInvokeArgs> = {
   // terminate_veto.rs sends an empty arg list
-  health: noArgs,
-  devSweepEpicCookieDomain: {
-    valid: [['fortnite.com']],
-    invalid: [[], [''], [1], ['x'.repeat(254)]]
-  },
-  // tray.rs: vec![Value::String(app_name)]
-  trayResolveRunner: {
-    valid: [['Fortnite']],
-    invalid: [[], [''], [1], ['a', 'b']]
-  },
-  // main.rs / single_instance.rs: [Value::String(url)]
-  handleProtocolUrl: {
-    valid: [['gamelib://launch/steam/220']],
-    invalid: [[], [''], [1], ['gamelib://x'.padEnd(9000, 'x')]]
-  },
-  // 88.2-18 / 88.2-20 / 88.3-08: the shell's ManagerHooks call, `[op, payload]`: 88.2's two ops carry `{ runner, appName }`,
-  // each of the eight funnel ops (88.3-06) its own strict payload
-  launchManagerCall: {
-    valid: [
-      ['game_title', { runner: 'steam', appName: 'some-app' }],
-      ['force_uninstall', { runner: 'steam', appName: '480' }],
-      ['launch_facts', { runner: 'steam', appName: 'a' }],
-      ['launch', launchVector()],
-      [
-        'launch',
-        launchVector({
-          launchArguments: { type: 'basic', name: 'Default' },
-          args: ['--a', '-b'],
-          skipVersionCheck: false
-        })
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: '/saves',
-          gogSaves: [{ name: 'Slot', location: '/g' }]
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-download',
-          savesPath: null,
-          gogSaves: []
-        }
-      ],
-      // GOG's presence is Rust's (92.1-10): the sidecar takes presence for every other runner.
-      ['set_presence', { runner: 'legendary', appName: 'a' }],
-      ['clear_presence', { runner: 'nile' }],
-      [
-        'persist_bottle_wine_version',
-        { runner: 'steam', appName: '480', wine: { bin: '/w', name: 'n' } }
-      ],
-      [
-        'update_gog_playtime',
-        {
-          appName: 'a',
-          start: '2026-11-28T10:00:00.000Z',
-          end: '2026-11-28T10:30:00.000Z'
-        }
-      ],
-      ['wine_settings_write', { appName: 'a' }],
-      ['wine_settings_write', { appName: 'a', global: {}, game: {} }]
-    ],
-    invalid: [
-      [],
-      ['game_title'],
-      ['delete_everything', { runner: 'steam', appName: 'a' }],
-      ['game_title', { runner: 'epic', appName: 'a' }],
-      ['game_title', { runner: 'steam', appName: '' }],
-      ['game_title', { runner: 'steam', appName: 'a'.repeat(257) }],
-      ['game_title', { runner: 'steam', appName: 'a', extra: 1 }],
-      ['game_title', { runner: 'steam', appName: 'a' }, 'third'],
-      // a payload that fits another op
-      ['launch', { runner: 'steam', appName: 'a' }],
-      ['launch_facts', launchVector()],
-      ['clear_presence', { runner: 'steam', appName: 'a' }],
-      ['set_presence', { runner: 'steam' }],
-      // 92.3-18: a game op names Steam only; Rust answers it for every other runner, and GOG's presence is Rust's
-      ...['gog', 'legendary', 'nile', 'sideload'].flatMap((runner) => [
-        ['game_title', { runner, appName: 'a' }],
-        ['force_uninstall', { runner, appName: 'a' }],
-        ['launch_facts', { runner, appName: 'a' }],
-        [
-          'launch',
-          launchVector({
-            runner,
-            log: { ...launchLog(), target: launchTarget(runner) }
-          })
-        ],
-        [
-          'sync_saves',
-          {
-            runner,
-            appName: 'a',
-            direction: '--skip-upload',
-            savesPath: '/s',
-            gogSaves: []
-          }
-        ]
-      ]),
-      ['set_presence', { runner: 'gog', appName: 'a' }],
-      ['clear_presence', { runner: 'gog' }],
-      // launch
-      ['launch', launchVector({ extra: 1 })],
-      ['launch', launchVector({ args: [1] })],
-      ['launch', launchVector({ skipVersionCheck: 'yes' })],
-      ['launch', launchVector({ launchArguments: 'basic' })],
-      ['launch', launchVector({ log: { disabled: false, rotate: false } })],
-      [
-        'launch',
-        launchVector({
-          log: { target: { kind: 'general' }, disabled: false, rotate: false }
-        })
-      ],
-      [
-        'launch',
-        launchVector({
-          log: {
-            target: { ...launchTarget(), type: 'install' },
-            disabled: false,
-            rotate: false
-          }
-        })
-      ],
-      [
-        'launch',
-        launchVector({
-          log: {
-            target: { ...launchTarget(), appName: 'other' },
-            disabled: false,
-            rotate: false
-          }
-        })
-      ],
-      ['launch', launchVector({ log: { ...launchLog(), rotate: 'yes' } })],
-      // sync_saves
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--force',
-          savesPath: '/s',
-          gogSaves: []
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: 3,
-          gogSaves: []
-        }
-      ],
-      [
-        'sync_saves',
-        {
-          runner: 'steam',
-          appName: 'a',
-          direction: '--skip-upload',
-          savesPath: '/s',
-          gogSaves: ['x']
-        }
-      ],
-      ['sync_saves', { runner: 'steam', appName: 'a' }],
-      // clear_presence
-      ['clear_presence', {}],
-      ['clear_presence', { runner: 'epic' }],
-      // persist_bottle_wine_version
-      [
-        'persist_bottle_wine_version',
-        { runner: 'steam', appName: '480', extra: 1, wine: {} }
-      ],
-      ['persist_bottle_wine_version', { appName: '480', wine: {} }],
-      // update_gog_playtime
-      [
-        'update_gog_playtime',
-        { appName: 'a', start: 'not a date', end: '2026-11-28T10:30:00.000Z' }
-      ],
-      [
-        'update_gog_playtime',
-        { appName: 'a', start: '2026-11-28T10:00:00.000Z' }
-      ],
-      ['update_gog_playtime', { appName: 'a', start: '', end: '' }],
-      [
-        'update_gog_playtime',
-        {
-          runner: 'steam',
-          appName: 'a',
-          start: '2026-11-28T10:00:00.000Z',
-          end: '2026-11-28T10:30:00.000Z'
-        }
-      ],
-      // wine_settings_write
-      ['wine_settings_write', {}],
-      ['wine_settings_write', { appName: 'a', key: 'wineVersion' }],
-      ['wine_settings_write', { appName: '' }]
-    ]
-  }
+  health: noArgs
 }
 
 const updateStateVector = {
@@ -373,8 +148,6 @@ const libraryFrame = (over: Record<string, unknown> = {}) => ({
 })
 
 const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
-  // main.rs SHELL_WINDOW_FOCUSED: empty args
-  shellWindowFocused: noArgs,
   // 89-15: one rev of Rust's Steam library owner, for the sidecar's read-only mirror
   steamLibraryChanged: {
     valid: [
@@ -415,68 +188,28 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [libraryFrame({ removed: Array(20001).fill('1') })]
     ]
   },
-  // 89-15 (D-27): the Mach-O arch verdict, ack-less
-  steamMacArchVerdict: {
+  // 98-09: one publish of the Rust connectivity owner, for the sidecar's read-only mirror
+  connectivityMirror: {
     valid: [
-      [{ appId: '220', verdict: '32' }],
-      [{ appId: '220', verdict: '64' }]
-    ],
-    invalid: [
-      [],
-      [{ appId: '220' }],
-      [{ appId: '220', verdict: '16' }],
-      [{ appId: '', verdict: '32' }],
-      [{ appId: '220', verdict: '32', extra: 1 }]
-    ]
-  },
-  // 91.2-08 (D-48 bits32): a 32-bit native Mac Epic title, ack-less; only '32' is ever sent
-  legendaryMacArchVerdict: {
-    valid: [[{ appName: 'Fortnite', verdict: '32' }]],
-    invalid: [
-      [],
-      [{ appName: 'Fortnite' }],
-      [{ appName: 'Fortnite', verdict: '64' }],
-      [{ appName: 'Fortnite', verdict: '16' }],
-      [{ appName: '', verdict: '32' }],
-      [{ appName: 'Fortnite', verdict: '32', extra: 1 }],
-      [{ appName: 'Fortnite', verdict: '32' }, 1]
-    ]
-  },
-  // 90-14 (P-10): a Steam sign-in change from the Rust services, ack-less; a verdict carries its outcome, no other kind does
-  steamSignInChanged: {
-    valid: [
-      [{ kind: 'signedIn' }],
-      [{ kind: 'signedOut' }],
-      [{ kind: 'verdict', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'expired' }],
-      [{ kind: 'verdict', outcome: 'unknown' }]
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1 }],
+      [{ status: 'check-online', retryIn: 5, epoch: 'e', seq: 2 }],
+      [{ status: 'offline', retryIn: 0, epoch: 'e', seq: 0 }]
     ],
     invalid: [
       [],
       [{}],
-      [{ kind: 'verdict' }],
-      [{ kind: 'signedIn', outcome: 'healthy' }],
-      [{ kind: 'verdict', outcome: 'maybe' }],
-      [{ kind: 'logout' }],
-      [{ kind: 'signedIn', extra: 1 }],
-      [{ kind: 'signedIn', refreshToken: 'x' }]
+      [{ status: 'banana', retryIn: 0, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: -1, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: 0.5, epoch: 'e', seq: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: '', seq: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: -1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e' }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1, extra: 1 }],
+      [{ status: 'online', retryIn: 0, epoch: 'e', seq: 1 }, 1]
     ]
   },
-  // 92.3-14 (Decision D): the shell's sign-in owner sets or clears Steam's `credentialsMissing` flag by this frame: one boolean.
-  // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both.)
-  steamCredentialsMissingChanged: {
-    valid: [[{ credentialsMissing: true }], [{ credentialsMissing: false }]],
-    invalid: [
-      [],
-      [{}],
-      [{ credentialsMissing: 'true' }],
-      [{ credentialsMissing: 1 }],
-      [{ credentialsMissing: null }],
-      [{ credentialsMissing: true, extra: 1 }],
-      [{ credentialsMissing: true, token: 'x' }],
-      [{ credentialsMissing: true }, { credentialsMissing: false }]
-    ]
-  },
+  // (`humbleSignInChanged` and `gogSignInChanged` have no schema now: the shell's owner consumes both. 98.3-14: nor do
+  // `steamSignInChanged` and `steamCredentialsMissingChanged`.)
   // 88.2-15: a runner call's output chunk and its child's spawn, sent by the shell ahead of the call's reply
   runnerOutput: {
     valid: [
@@ -683,71 +416,6 @@ const sendTable: FixtureTable<typeof sidecarInternalSendArgs> = {
       [nileLibraryFrame(), 1]
     ]
   },
-  // 93-14 (D-17): the download manager's hand-off of a Steam run to the TS bridge drivers, one shape per mode. Deleted in Phase 98.
-  downloadsBridgeRun: {
-    valid: [
-      [bridgeRun('router', null)],
-      [
-        bridgeRun('install', {
-          route: 'bridge',
-          forceWindowsViaBottle: false,
-          nativeOrphan: true
-        })
-      ],
-      [bridgeRun('update', { unattended: true, optInDlc: null })],
-      [bridgeRun('update', { unattended: false, optInDlc: ['730'] })],
-      [bridgeRun('settle', { result: { status: 'error', timedOut: true } })]
-    ],
-    invalid: [
-      [],
-      [{}],
-      [bridgeRun('uninstall', null)],
-      [bridgeRun('router', {})],
-      [bridgeRun('install', null)],
-      [bridgeRun('update', { unattended: true })],
-      [bridgeRun('update', { unattended: true, optInDlc: ['x'] })],
-      [bridgeRun('settle', { result: {} })],
-      [{ ...bridgeRun('router', null), runToken: '' }],
-      [{ ...bridgeRun('router', null), extra: 1 }],
-      [
-        {
-          ...bridgeRun('router', null),
-          element: { params: { appName: '../620', runner: 'steam' } }
-        }
-      ],
-      [
-        {
-          ...bridgeRun('router', null),
-          element: { params: { appName: '620', runner: 'gog' } }
-        }
-      ],
-      [bridgeRun('router', null), 1]
-    ]
-  },
-  downloadsBridgeCancel: {
-    valid: [[{ runToken: 'dl-1' }]],
-    invalid: [
-      [],
-      [{}],
-      [{ runToken: '' }],
-      [{ runToken: 1 }],
-      [{ runToken: 'dl-1', extra: 1 }],
-      [{ runToken: 'dl-1' }, 1]
-    ]
-  },
-  // 92.1-11 (D-17): a native Mac GOG title settled on a 32-bit verdict; only the name is sent
-  gogMacArchVerdict: {
-    valid: [[{ appName: '1207658930' }]],
-    invalid: [
-      [],
-      [{}],
-      [{ appName: '' }],
-      [{ appName: 'a'.repeat(257) }],
-      [{ appName: '1207658930', verdict: '32' }],
-      [{ appName: 1207658930 }],
-      [{ appName: '1207658930' }, 1]
-    ]
-  },
   // 85-10 store_dispatch.rs send_mirror_event: one answer per sidecar store frame
   storeMirrorEvent: {
     valid: [
@@ -815,27 +483,20 @@ describe('sidecarInternal schemas', () => {
   runFixtureTable(sidecarInternalInvokeArgs, invokeTable)
   runFixtureTable(sidecarInternalSendArgs, sendTable)
 
-  it('registers the twenty channels with the right kind and caller', () => {
+  // 98.2-01 (2026-12-19): 20 -> 19, the manager-hook channel is retired.
+  // 98.2-07 (2026-12-19): 19 -> 18, the tray's runner lookup channel is retired.
+  // 98.2-17 (2026-12-20): 18 -> 17, the window-focus frame is retired (the reconcile is the shell's).
+  it('registers the nine channels with the right kind and caller', () => {
     const shell = [
       'health',
-      'trayResolveRunner',
-      'handleProtocolUrl',
-      'shellWindowFocused',
       'storeMirrorEvent',
-      'launchManagerCall',
       'steamLibraryChanged',
-      'steamMacArchVerdict',
-      'legendaryMacArchVerdict',
-      'steamSignInChanged',
-      'steamCredentialsMissingChanged',
+      'connectivityMirror',
       'runnerOutput',
       'runnerSpawned',
       'legendaryLibraryChanged',
       'gogLibraryChanged',
-      'gogMacArchVerdict',
-      'nileLibraryChanged',
-      'downloadsBridgeRun',
-      'downloadsBridgeCancel'
+      'nileLibraryChanged'
     ]
     for (const k of Object.keys(sidecarInternalInvokeArgs)) {
       expect(defined(channelSchemas[k], k).kind).toBe('invoke')
@@ -870,17 +531,23 @@ describe('sidecarInternal schemas', () => {
     // 2026-12-17 (93-18): 27 -> 26, gogRedistQueued is deleted (the shell enqueues the redistributables itself).
     // 2026-12-17 (93-22): 26 -> 20, the four progress frames and the two awaiting-user frames are deleted (the install stall
     // watchdog is Rust and reads the in-process install observer).
+    // 2026-12-21 (98.3-07): 17 -> 15, downloadsBridgeRun and downloadsBridgeCancel are deleted with the hand-off.
+    // 2026-12-21 (98.3-12): 15 -> 12, the three Mac arch verdict frames are deleted (the 32-bit offer is the shell's).
+    // 2026-12-21 (98.4-08): 10 -> 9, `handleProtocolUrl` is deleted (every gamelib:// link is decided in Rust, 98.4-07).
+    // 2026-12-21 (98.3-14): 12 -> 10, `steamSignInChanged` and `steamCredentialsMissingChanged` are deleted (the shell's owner consumes the first and writes the second's flag itself).
     expect(
       Object.keys(sidecarInternalInvokeArgs).length +
         Object.keys(sidecarInternalSendArgs).length
-    ).toBe(20)
+    ).toBe(9) // 10 -> 9, 98.4-08 (2026-12-21): `handleProtocolUrl` is deleted (every link is Rust's); 12 -> 10, 98.3-14 (2026-12-21): the two Steam sign-in frames are deleted; 15 -> 12, 98.3-12 (2026-12-21): the three Mac arch verdict frames are deleted; 17 -> 15, 98.3-07 (2026-12-21): the two hand-off frames are deleted; 18 -> 17, 98.2-17 (2026-12-20): `shellWindowFocused` is deleted; 19 -> 18, 98.2-07 (2026-12-19): `trayResolveRunner` is deleted; 20 -> 19, Phase 98 Plan 05 (2026-12-18, D-10): `devSweepEpicCookieDomain` is deleted; 19 -> 20, Phase 98 Plan 09 (2026-12-18): `connectivityMirror` is added; 20 -> 19, 98.2-01 (2026-12-19): `launchManagerCall` is deleted
   })
 
-  it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged or humbleSignInChanged (92.3-14): the shell consumes them, the sidecar never hears them', () => {
+  it('has no schema for nileSignInChanged (92.3-01, Decision B), gogSignInChanged, humbleSignInChanged (92.3-14), steamSignInChanged or steamCredentialsMissingChanged (98.3-14): the shell consumes them, the sidecar never hears them', () => {
     for (const name of [
       'nileSignInChanged',
       'gogSignInChanged',
-      'humbleSignInChanged'
+      'humbleSignInChanged',
+      'steamSignInChanged',
+      'steamCredentialsMissingChanged'
     ]) {
       expect(channelSchemas[name]).toBeUndefined()
     }

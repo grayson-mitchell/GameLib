@@ -342,6 +342,18 @@ pub(crate) fn rpc_steam_window_raise(args: &[Value]) -> Result<Value, String> {
     Ok(Value::Bool(raise_steam_window()))
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SteamWindowRaiseArgs;
+
+impl SteamWindowRaiseArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

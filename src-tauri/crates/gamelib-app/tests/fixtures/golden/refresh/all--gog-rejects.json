@@ -1,0 +1,54 @@
+{
+  "input": {
+    "args": [
+      "all"
+    ],
+    "rejects": [
+      "gog"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "all",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "sideload"
+    },
+    {
+      "refresh": "gog"
+    },
+    {
+      "refresh": "legendary"
+    },
+    {
+      "refresh": "nile"
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "refreshLibrary: 1/5 manager(s) failed during runner=all refresh"
+    },
+    {
+      "log": "info",
+      "prefix": "Backend",
+      "message": "refreshLibrary complete runner=all managers=5"
+    },
+    {
+      "rust": "humble_recompute_ownership",
+      "args": []
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

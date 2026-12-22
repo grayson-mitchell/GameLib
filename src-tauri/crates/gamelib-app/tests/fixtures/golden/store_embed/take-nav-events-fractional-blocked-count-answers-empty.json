@@ -1,0 +1,27 @@
+{
+  "description": "blockedLauncherSchemeCount must be a non-negative integer on 'epic'",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "blockedLauncherSchemeCount": 1.5,
+        "canGoBack": false,
+        "canGoForward": false,
+        "challenged": false,
+        "host": "store.epicgames.com",
+        "loadTimedOut": false,
+        "surface": "epic",
+        "url": "https://store.epicgames.com/en-US/"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events[0]: malformed response (blockedLauncherSchemeCount must be a non-negative integer when surface is 'epic'): {\"blockedLauncherSchemeCount\":1.5,\"canGoBack\":false,\"canGoForward\":false,\"challenged\":false,\"host\":\"store.epicgames.com\",\"loadTimedOut\":false,\"surface\":\"epic\",\"url\":\"https://store.epicgames.com/en-US/\"}"
+}

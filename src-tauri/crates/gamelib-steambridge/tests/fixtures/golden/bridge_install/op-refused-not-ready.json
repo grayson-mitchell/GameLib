@@ -1,0 +1,296 @@
+{
+  "family": "bridge_install",
+  "case": "op-refused-not-ready",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730",
+      "bottle": "ready",
+      "currentPin": "<CURRENT_PIN>"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {
+      "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/cxbottle.conf": "[Bottle]\n"
+    }
+  },
+  "steps": [
+    {
+      "op": "install",
+      "input": {
+        "args": {
+          "path": "/Applications/Steam",
+          "platformToInstall": "Windows",
+          "installDlcs": [],
+          "sdlList": [],
+          "installLanguage": "en-US"
+        },
+        "forceWindowsViaBottle": false,
+        "runs": 1
+      },
+      "result": {
+        "answers": [
+          {
+            "status": "error",
+            "error": "gamelib:steam.download.error.genericV2",
+            "errorAction": "retry"
+          }
+        ],
+        "metadataEntry": null,
+        "terminal": {
+          "driverDone": 1,
+          "rust": "none"
+        },
+        "warnings": [
+          "SteamGame: the Rust bridge install did not answer for appId 730 (steambridge:not-ready)"
+        ],
+        "abortRegistered": false,
+        "inFlight": false
+      },
+      "rust": [
+        {
+          "channel": "lease_acquire",
+          "args": [
+            {
+              "reason": "user-install",
+              "appName": "730"
+            }
+          ],
+          "reply": {
+            "ok": true
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "engine_decide_launch",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "monitorPhase": null,
+              "hintWineBins": []
+            }
+          ],
+          "reply": {
+            "kind": "use",
+            "selection": {
+              "kind": "crossover",
+              "reason": "cx-healthy",
+              "crossoverBuild": "26.0",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+            },
+            "preflight": {
+              "kind": "healthy",
+              "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin",
+              "build": "26.0",
+              "trialDaysRemaining": null
+            },
+            "pin": null,
+            "needsDownload": false,
+            "override": "automatic",
+            "logLines": []
+          }
+        },
+        {
+          "channel": "steambridge_session_phase",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "phase": null,
+            "launching": false
+          }
+        },
+        {
+          "channel": "steambridge_bridge_bottle_settings",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "live": false,
+            "settings": {
+              "wineVersion": {
+                "type": "crossover",
+                "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                "name": "CrossOver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-730"
+            }
+          }
+        },
+        {
+          "channel": "engine_bottle_prepare",
+          "args": [
+            {
+              "key": "730",
+              "bottleName": "GameLibSteamBridge-730",
+              "next": {
+                "kind": "crossover",
+                "reason": "cx-healthy",
+                "crossoverBuild": "26.0",
+                "binDir": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin"
+              },
+              "crossoverHealthy": true,
+              "monitorPhase": null,
+              "ownBottle": {
+                "name": "GameLibSteamBridge-730"
+              },
+              "crossoverSettings": {
+                "wineVersion": {
+                  "type": "crossover",
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver"
+                },
+                "wineCrossoverBottle": "GameLibSteamBridge-730"
+              },
+              "fallbackSettings": {
+                "defaultSteamPath": "<HOME>/Steam"
+              },
+              "registerSelection": true
+            }
+          ],
+          "reply": {
+            "ok": true,
+            "changed": false
+          }
+        },
+        {
+          "channel": "steambridge_bridge_bottle_settings",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "live": false,
+            "settings": {
+              "wineVersion": {
+                "type": "crossover",
+                "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                "name": "CrossOver"
+              },
+              "wineCrossoverBottle": "GameLibSteamBridge-730"
+            }
+          }
+        },
+        {
+          "channel": "steambridge_install",
+          "args": [
+            {
+              "appId": "730",
+              "installArgs": {
+                "path": "/Applications/Steam",
+                "platformToInstall": "Windows",
+                "installDlcs": [],
+                "sdlList": [],
+                "installLanguage": "en-US"
+              },
+              "removal": {
+                "knownInstalls": [
+                  {
+                    "key": "gog:other-title",
+                    "path": "<HOME>/Games/Other Title"
+                  }
+                ],
+                "selfKey": "steam:730",
+                "protectedRoots": [
+                  "<HOME>",
+                  "<HOME>/appData/GameLib",
+                  "<HOME>/Games/GameLib",
+                  "<HOME>/Games/GameLib/Prefixes",
+                  "<HOME>/Games/GameLib/Prefixes/default",
+                  "<HOME>/Games/GameLib/Prefixes/shared",
+                  "<HOME>/Desktop",
+                  "<HOME>/Documents",
+                  "<HOME>/Downloads",
+                  "<HOME>/Applications"
+                ],
+                "protectedNames": []
+              },
+              "bottleSettings": {
+                "wineVersion": {
+                  "type": "crossover",
+                  "bin": "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine",
+                  "name": "CrossOver"
+                },
+                "wineCrossoverBottle": "GameLibSteamBridge-730"
+              }
+            }
+          ],
+          "reject": "steambridge:not-ready"
+        },
+        {
+          "channel": "steambridge_install_finish",
+          "args": [
+            {
+              "appId": "730"
+            }
+          ],
+          "reply": {
+            "sent": false
+          }
+        },
+        {
+          "channel": "lease_release",
+          "args": []
+        }
+      ],
+      "emits": [
+        {
+          "channel": "gameStatusUpdate",
+          "args": [
+            {
+              "appName": "730",
+              "runner": "steam",
+              "status": "done"
+            }
+          ]
+        }
+      ],
+      "bus": [
+        {
+          "event": "gameStatusUpdate",
+          "payload": {
+            "appName": "730",
+            "runner": "steam",
+            "status": "done"
+          }
+        }
+      ],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

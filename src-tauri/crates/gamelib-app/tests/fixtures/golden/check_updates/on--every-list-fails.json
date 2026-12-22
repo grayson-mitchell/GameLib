@@ -1,0 +1,63 @@
+{
+  "input": {
+    "autoUpdateGames": true,
+    "lists": {
+      "gog": {
+        "error": "gog list failed"
+      },
+      "legendary": {
+        "error": "legendary list failed"
+      },
+      "nile": {
+        "error": "nile list failed"
+      }
+    },
+    "steam": {
+      "error": "detection failed"
+    },
+    "attempted": {},
+    "games": {},
+    "queued": [],
+    "queueError": null,
+    "enqueueErrors": {},
+    "nowMs": 1700000000000
+  },
+  "effects": [
+    {
+      "log": "warning",
+      "prefix": "General",
+      "message": "listUpdateableGames not implemented on Sideload Library Manager"
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: gog failed to list updateable games:",
+      "error": "gog list failed"
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: legendary failed to list updateable games:",
+      "error": "legendary list failed"
+    },
+    {
+      "log": "warning",
+      "prefix": "Backend",
+      "message": "checkGameUpdates: nile failed to list updateable games:",
+      "error": "nile list failed"
+    },
+    {
+      "log": "warning",
+      "prefix": "Steam",
+      "message": "Steam update detection failed:",
+      "error": "detection failed"
+    },
+    {
+      "log": "warning",
+      "prefix": "Steam",
+      "message": "Steam update detection failed:",
+      "error": "detection failed"
+    }
+  ],
+  "answer": []
+}

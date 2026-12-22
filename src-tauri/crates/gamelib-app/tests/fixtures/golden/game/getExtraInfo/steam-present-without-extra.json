@@ -1,0 +1,53 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "steam",
+  "description": "no extra on the entry answers the empty default",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam"
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "reqs": [],
+      "about": {
+        "description": "",
+        "shortDescription": ""
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "steamsvc_note_auth_trigger",
+      "args": [
+        {
+          "trigger": "game-page"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

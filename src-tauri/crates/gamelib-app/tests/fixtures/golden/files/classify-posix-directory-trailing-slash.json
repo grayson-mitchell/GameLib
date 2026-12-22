@@ -1,0 +1,14 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a trailing slash does not change it",
+  "flavour": "posix",
+  "path": "{root}/plain/",
+  "tree": [
+    {
+      "path": "plain",
+      "type": "dir"
+    }
+  ],
+  "unixOnly": false,
+  "outcome": "open"
+}

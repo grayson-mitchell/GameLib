@@ -1,0 +1,11 @@
+{
+  "case": "login-background-uppercase-extension",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.PNG",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/png;base64,AQID",
+  "rejected": null
+}

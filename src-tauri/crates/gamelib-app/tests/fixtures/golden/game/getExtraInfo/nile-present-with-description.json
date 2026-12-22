@@ -1,0 +1,41 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "nile",
+  "description": "the mirror entry's description and release date",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile"
+  ],
+  "scenario": {
+    "nile": [
+      {
+        "runner": "nile",
+        "app_name": "amzn1.adg.product.OracleApp",
+        "title": "The nile game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": false,
+        "canRunOffline": true,
+        "description": "A description",
+        "extra": {
+          "releaseDate": "2020-01-02"
+        }
+      }
+    ]
+  },
+  "reply": {
+    "value": {
+      "reqs": [],
+      "about": {
+        "description": "A description",
+        "shortDescription": "A description"
+      },
+      "releaseDate": "2020-01-02"
+    }
+  },
+  "rust": [],
+  "logs": []
+}

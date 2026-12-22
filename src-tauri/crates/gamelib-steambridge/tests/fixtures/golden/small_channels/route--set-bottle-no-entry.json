@@ -1,0 +1,49 @@
+{
+  "family": "small_channels",
+  "case": "route--set-bottle-no-entry",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "route",
+      "input": {
+        "args": {
+          "appId": "730",
+          "userRoute": "bottle"
+        }
+      },
+      "result": {
+        "answer": {
+          "ok": true
+        },
+        "writes": 1,
+        "entry": {
+          "art_cover": "",
+          "art_square": "",
+          "extra": {
+            "reqs": []
+          },
+          "bridge": {
+            "userRoute": "bottle"
+          }
+        }
+      },
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

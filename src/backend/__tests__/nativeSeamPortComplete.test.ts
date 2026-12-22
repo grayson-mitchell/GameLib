@@ -12,8 +12,8 @@
  *     D-05: no rollback flag exists for these channels, and none is built. A later slice that
  *     needs one records a named window in its plan and adds an explicit exemption here
  *     (`FLAG_EXEMPTIONS`; empty since plan 85-21 deleted the store slice's Phase 85 D-01 flag).
- * The intended survivors still exist, the walk reads at least a floor of files, and self-tests
- * prove the scan can fail.
+ * The walk reads at least a floor of files, and self-tests prove the scan can fail. (98.5-11, 2026-12-22: the TS
+ * survivors it used to pin, the sidecar's URL policy and the host seams, are deleted with the sidecar backend.)
  *
  * Limit: a registration through a constant (`addHandler(NAME, ...)`) is not matched here; the
  * ownership census (`sidecar/__tests__/nativeChannelOwnership.test.ts`) resolves constants.
@@ -23,7 +23,7 @@ import {
   domainSources,
   parseDomainFile
 } from 'backend/testUtils/ipcDomainParse'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
 
@@ -64,15 +64,6 @@ const FLAG_EXEMPTIONS: Record<string, string> = {}
 const namesFlag = (src: string, flag: string): boolean =>
   new RegExp(`\\b${flag}\\b`).test(src)
 
-// Modules the TS side keeps after the first slice (D-05): the sidecar's own URL policy and the host seams.
-// 88.1-18: `utils/systeminfo/heroicVersion.ts` left this list with the TS system-information tree (nothing
-// imported it; `host/appInfo.ts` reads the version itself), so no sidecar consumer reads a version helper any more.
-const KEPT = [
-  'src/backend/sidecar/openPolicy.ts',
-  'src/backend/host/appInfo.ts',
-  'src/backend/host/openExternal.ts'
-]
-
 // This file builds every forbidden pattern by design; native.ts declares the channels on purpose.
 const SELF = join(__dirname, 'nativeSeamPortComplete.test.ts')
 const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
@@ -93,7 +84,37 @@ const NATIVE_TYPES = join(ROOT, 'src', 'common', 'types', 'ipc', 'native.ts')
 // 1213 -> 1212 at Phase 93 plan 93-21 (2026-12-17): the TS download queue, its oracle, the store `flows.ts` shims and their tests leave the walk (net of the moved and new files); measured 1212.
 // 1212 -> 1208 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 1208.
 // 1208 -> 1205 at the merge of main into 97.3 (2026-12-18): 97.3-18 deleted the 3 non-test files of testUtils/steamBridgeOracle; measured 1205.
-const SCANNED_FILES_FLOOR = 1205
+// 1205 -> 1204 at Phase 98 plan 98-01 (2026-12-18): `clipboardFlowRegistration.ts`, `appManagement.ts` and their two tests leave the walk (net of 98-04's
+// onlineMonitorOracle harness and its test, which joined it first); measured 1204.
+// 1204 -> 1202 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 1202.
+// 1202 -> 1199 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts`, `utils/openDialog.ts` and `ipcSchemas/dialogClipboard.test.ts` deleted; measured 1199.
+// 1199 -> 1198 at Phase 98 plan 98-07 (2026-12-18): the plan's deletions this walk reads (`storeEmbedFlowRegistration.ts`, `storeEmbedSeam.ts` and their tests; the oracle files it added and removed within the plan net out); measured 1198.
+// 1198 -> 1197 at Phase 98 plan 98-08 (2026-12-18): the plan's deletions this walk reads (`utils/filesystem/{index,unix,windows}.ts` and their two tests, `checkDiskSpace` being a native `app-shell` invoke; the oracle files it added net out against the ones it removed); measured 1197.
+// 1197 -> 1196 at Phase 98 plan 98-09 (2026-12-18): src/backend/testUtils/onlineMonitorOracle/harness.ts and its test deleted (the oracle's goldens stay in the gamelib-app crate); measured 1196.
+// 1196 -> 1195 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 1195.
+// 1195 -> 1194 at Phase 98 plan 98-12 (2026-12-18): `testUtils/gameDetailsOracle/harness.ts` and its test deleted (every game channel is native); measured 1194.
+// 1194 -> 1192 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 1192.
+// 1192 -> 1190 at 98.1-11 (2026-12-19): the deleted runner-channel files under the walked roots; measured 1190.
+// 1190 -> 1186 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 1186.
+// 1186 -> 1184 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` and `common/types/ipc/shortcuts.ts` deleted; measured 1184.
+// 98.2-01 (2026-12-19): 1184 -> 1183, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 1183.
+// 98.2-13 (2026-12-19): 1183 -> 1182 with the TS import deletions (measured 1182).
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 1182 -> 1180, measured 1180.
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 1180 -> 1175, measured 1175.
+// 1175 -> 1172 at Phase 98.2 plan 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their
+// tests are deleted. Measured 1172.
+// 1172 -> 1171 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` and `common/types/ipc/shellFiles.ts` are deleted; measured 1171.
+// 98.3-07 (2026-12-21): 1171 -> 1170, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 1170.
+// 98.3-10 (2026-12-21): 1170 -> 1162, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 1162.
+// 98.3-12 (2026-12-21): 1162 -> 1155, the TS 32-bit recovery is deleted with its tests; measured 1155.
+// 98.3-13 (2026-12-21): 1155 -> 1142, the TS bridge install route is deleted with its tests; measured 1142.
+// 98.3-14 (2026-12-21): 1142 -> 1137, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1137.
+// 98.3-16 (2026-12-21): 1137 -> 1128, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 1128.
+// 1103 -> 1097 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 1097.
+// 1097 -> 1090 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 1090.
+// 1082 -> 800 at 98.5-11 (2026-12-22): 98.5-09 and 98.5-10 deleted the sidecar backend and the rustInvoke contract with
+// their tests; the walk read 902 afterwards.
+const SCANNED_FILES_FLOOR = 800 // 1083 -> 1082 (98.5-04, 2026-12-22: `meta/captureShellScrollback.ts` and its test are deleted with the sidecar diagnostic they watched; measured 1082); // 1085 -> 1083 (98.5-04, 2026-12-22: 98.5-01 deleted `sidecar.rs`, `shell_state.rs` and `sidecar_served_ledger.rs`, 98.5-02 `rust_dispatch.rs`, `scan_dispatch.rs`, `steamfiles_dispatch.rs` and `store_dispatch.rs`; measured 1083); // 1090 -> 1085 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 1085); // 1128 -> 1103 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1103)
 
 function walk(dir: string, out: string[], ext: RegExp): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -173,6 +194,9 @@ describe('native seam port complete (Phase 83 D-05)', () => {
       for (const [file, source] of Object.entries(domainSources())) {
         if (file === 'native') continue
         for (const part of parseDomainFile(source)) {
+          // 98-09 (2026-12-18): a `FrontendMessages` part declares backend -> renderer pushes, typing only and never parsed: it owns no inbound
+          // direction, so a push may share its name with a native renderer channel (`connectivity-changed`).
+          if (part.kind === 'FrontendMessages') continue
           if (part.keys.includes(name)) hits.push(`${file}.ts: ${part.name}`)
         }
       }
@@ -209,16 +233,6 @@ describe('native seam port complete (Phase 83 D-05)', () => {
     expect(namesFlag(`${flag}=ts pnpm tauri:dev`, flag)).toBe(true)
     expect(namesFlag(`env::var("${flag}")`, flag)).toBe(true)
     expect(namesFlag(`MY_${flag}`, flag)).toBe(false)
-  })
-
-  it.each(KEPT)('%s is kept', (p) => {
-    expect(existsSync(join(ROOT, p))).toBe(true)
-  })
-
-  it('openPolicy.ts still exports assertOpenableExternalUrl', () => {
-    expect(
-      readFileSync(join(ROOT, 'src/backend/sidecar/openPolicy.ts'), 'utf8')
-    ).toMatch(/export function assertOpenableExternalUrl\(/)
   })
 
   it('the scan can fail: a registration in code is caught, the same text in a comment is not', () => {

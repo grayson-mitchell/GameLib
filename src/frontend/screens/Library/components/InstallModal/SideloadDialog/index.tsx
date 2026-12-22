@@ -24,6 +24,7 @@ import React, { useEffect, useState } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { AvailablePlatforms } from '..'
 import { engineInstallConfig } from '../WineSelector/engineInstallChoice'
+import { settingsSaveFailedDialog } from '../settingsSaveFailed'
 import fallbackImage from 'frontend/assets/gamelib_card.svg?url'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
@@ -91,6 +92,7 @@ export default function SideloadDialog({
 
   const refreshLibrary = useLibraryState((s) => s.refreshLibrary)
   const platform = useUiState((s) => s.platform)
+  const showDialogModal = useUiState((s) => s.showDialogModal)
   const openDialog = useOpenDialog()
   const navigate = useNavigate()
   const goToAdvancedSettings = () => {
@@ -205,6 +207,13 @@ export default function SideloadDialog({
     else setImageUrl(`file://${path}`)
   }
 
+  function reportSaveFailed(error: unknown) {
+    window.api.logError(
+      `Sideload: saving the settings failed: ${String(error)}`
+    )
+    showDialogModal(settingsSaveFailedDialog(title, tGamelib))
+  }
+
   async function handleInstall(): Promise<void> {
     setAddingApp(true)
     window.api.addNewApp({
@@ -232,20 +241,21 @@ export default function SideloadDialog({
     })
 
     if (engineOverride) {
-      const gameSettings = await getGameSettings(app_name, 'sideload')
-      if (gameSettings) {
+      try {
         await writeConfig({
           appName: app_name,
-          config: {
-            ...gameSettings,
-            ...(await engineInstallConfig({
-              runner: 'sideload',
-              appName: app_name,
-              engineOverride,
-              getBottleName: (a) => window.api.getPerGameBottleName(a)
-            }))
-          }
+          config: await engineInstallConfig({
+            runner: 'sideload',
+            appName: app_name,
+            engineOverride,
+            getBottleName: (a) => window.api.getPerGameBottleName(a)
+          })
         })
+      } catch (error) {
+        // The app is added; the dialog stays open so Finish can save again.
+        reportSaveFailed(error)
+        setAddingApp(false)
+        return
       }
     }
     setAddingApp(false)
@@ -264,10 +274,6 @@ export default function SideloadDialog({
       exeToRun = path
       try {
         setRunningSetup(true)
-        const gameSettings = await getGameSettings(app_name, 'sideload')
-        if (!gameSettings) {
-          return
-        }
         const engineConfig = engineOverride
           ? await engineInstallConfig({
               runner: 'sideload',
@@ -276,12 +282,15 @@ export default function SideloadDialog({
               getBottleName: (a) => window.api.getPerGameBottleName(a)
             })
           : null
-        await writeConfig({
-          appName: app_name,
-          config: engineConfig
-            ? { ...gameSettings, ...engineConfig }
-            : { ...gameSettings, winePrefix, wineVersion }
-        })
+        try {
+          await writeConfig({
+            appName: app_name,
+            config: engineConfig ?? { winePrefix, wineVersion }
+          })
+        } catch (error) {
+          reportSaveFailed(error)
+          return
+        }
         if (engineConfig) {
           // CR-04: the backend resolves the game's own bottle (creating it) from the config just
           // written; the renderer must not build Wine settings for an engine choice.
@@ -293,6 +302,10 @@ export default function SideloadDialog({
             pendingInstall: true
           })
         } else {
+          const gameSettings = await getGameSettings(app_name, 'sideload')
+          if (!gameSettings) {
+            return
+          }
           await window.api.runWineCommand({
             commandParts: [exeToRun],
             wait: true,

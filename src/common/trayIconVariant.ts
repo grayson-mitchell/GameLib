@@ -101,13 +101,3 @@ export function displayedTrayIconVariant(
   }
   return stored
 }
-
-/**
- * The ONE place the `tray_set_icon` rustInvoke payload is built. Pinned against
- * `meta/fixtures/tray-set-icon-wire-args.json`, which `main.rs` also asserts.
- */
-export function trayIconWireArgs(
-  variant: TrayIconVariant
-): [{ variant: TrayIconVariant }] {
-  return [{ variant }]
-}

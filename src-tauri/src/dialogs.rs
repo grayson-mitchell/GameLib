@@ -1,7 +1,10 @@
-//! Handlers for the `dialog_open`, `dialog_message` (including its error/warning branches) and
-//! `dialog_save` rustInvoke channels, plus `two_button_choice` (Phase 71 D-04/D-07).
+//! Handlers for the `dialog_message` rustInvoke channel (including its error/warning branches) and the in-process
+//! `dialog_open` the app-shell native router calls, plus `two_button_choice` (Phase 71 D-04/D-07). The `dialog_open` and
+//! `dialog_save` rustInvoke channels were retired in 98-13: nothing in the sidecar called them, and `dialog_save` had no
+//! in-process caller either, so its handler went with it.
 
 use super::*;
+use serde::Deserialize;
 
 /// Which button of a two-button `dialog_message` was chosen: `Some(0)`, `Some(1)`, or `None`
 /// when the dialog was dismissed (Esc / window close) without one. See the `dialog_message`
@@ -137,8 +140,8 @@ fn show_button_alert_macos(
 
 // Native folder picker (Phase 30 Plan 03, D-09/REQ-30-07): blocks the calling thread
 // until the user picks or cancels, so callers MUST dispatch this on a spawned worker
-// thread, never the reader thread (T-30-13 — same reasoning as the keyring arms above,
-// a modal OS prompt must not head-of-line block other pending rustInvokes). Returns the
+// thread, never the main thread (T-30-13:
+// a modal OS prompt must not head-of-line block other pending work). Returns the
 // picked path as a string, or `Value::Null` on cancel — never an error on cancel, which
 // is a normal user choice, not a failure.
 // WR-01: honor the forwarded Electron `OpenDialogOptions.properties`. The options
@@ -153,7 +156,7 @@ fn show_button_alert_macos(
 // `2026-08-24-opendialog-is-missing-from-long-running-channels-...`): `properties` used
 // to be the ONLY key read here, so `title`, `defaultPath` and `filters` crossed the wire
 // and were dropped on the floor. That made this the one dialog arm in this file that
-// discards its caller's options -- `dialog_save` below already honours defaultPath and
+// discards its caller's options -- the retired `dialog_save` honoured defaultPath and
 // filters, and `dialog_message` already honours title and buttons.
 //
 // It was also an aggravating factor for the timeout bug that todo was filed for: with no
@@ -198,7 +201,7 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
         }
     }
     // File pickers only. A folder picker ignores extension filters, so forwarding them
-    // there would be noise. The parse mirrors `dialog_save`'s below verbatim -- same
+    // there would be noise. The parse mirrors the retired `dialog_save`'s -- same
     // wire shape, same `name`/`extensions` keys.
     if wants_file {
         if let Some(filters) = options.filters.as_ref() {
@@ -350,29 +353,26 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
     })
 }
 
-// Native save-file dialog (Phase 31 Plan 02, D-03/REQ-31-03): same `Option<FilePath>`
-// shape as `dialog_open`'s pick_folder/pick_file arm -- `Some(path)` is the chosen path,
-// `None` is a healthy user cancel (never an error). Runs on the same spawned worker
-// thread.
-pub(crate) fn rpc_dialog_save(args: &[Value], app: &AppHandle) -> Result<Value, String> {
-    let opts = DialogSaveArgs::from_args(args)?;
-    let mut builder = app.dialog().file();
-    if let Some(file_name) = opts.default_path.as_deref() {
-        builder = builder.set_file_name(file_name);
-    }
-    if let Some(filters) = opts.filters.as_ref() {
-        for filter in filters {
-            let name = filter.name.as_deref().unwrap_or("");
-            let extensions: Vec<&str> = filter
-                .extensions
-                .as_ref()
-                .map(|arr| arr.iter().map(String::as_str).collect())
-                .unwrap_or_default();
-            builder = builder.add_filter(name, &extensions);
-        }
-    }
-    match builder.blocking_save_file() {
-        Some(path) => Ok(Value::String(path.to_string())),
-        None => Ok(Value::Null),
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DialogMessageArgs {
+    #[serde(default)]
+    pub(crate) message: Option<String>,
+    #[serde(default)]
+    pub(crate) title: Option<String>,
+    #[serde(default)]
+    pub(crate) kind: Option<String>,
+    #[serde(default)]
+    pub(crate) buttons: Option<Vec<String>>,
+}
+
+impl DialogMessageArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "dialog_message:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "dialog_message:bad-args".to_string())
     }
 }

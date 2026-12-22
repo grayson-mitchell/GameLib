@@ -295,11 +295,1465 @@
       ],
       "invalid": [[], [""], [1, {}], ["s", "not-an-object"], ["s", {}, "extra"]]
     },
+    "getRunsForMeMap": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [],
+      "returns": "Record<string, RunsForMeState>",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
+    "setRunsForMe": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [
+        {
+          "name": "payload",
+          "type": "{ appName, runner, on }",
+          "strict": true
+        }
+      ],
+      "returns": "Record<string, RunsForMeState>",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog", "on": true }],
+        [{ "appName": "220", "runner": "steam", "on": false }]
+      ],
+      "invalid": [
+        [],
+        [{ "appName": "a", "runner": "gog", "on": true }, "extra"]
+      ]
+    },
+    "getCrossoverIndex": {
+      "kind": "invoke",
+      "slice": "info",
+      "args": [],
+      "returns": "Record<string, number | null>",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
     "getHeroicVersion": {
       "kind": "invoke",
       "slice": "app-shell",
       "args": [],
       "returns": "string",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "clipboardReadText": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "clipboardWriteText": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "text",
+          "type": "string",
+          "maxLength": 1000000,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["ABCDE-FGHIJ-KLMNO"], [""], ["ünï ☃ 😀"]],
+      "invalid": [[], [null], [1], [true], [["a"]], ["a", "b"]]
+    },
+    "getMaxCpus": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "number",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getLoginBackground": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getCurrentChangelog": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "Release | null",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "getLatestReleases": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "Release[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "oauthCaptureLogin": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ runner: string, url: string }",
+          "strict": true
+        }
+      ],
+      "returns": "OAuthCaptureOutcome",
+      "valid": [
+        [
+          { "runner": "legendary", "url": "https://www.epicgames.com/id/login" }
+        ],
+        [{ "runner": "gog", "url": "https://auth.gog.com/auth?client_id=1" }],
+        [{ "runner": "nile", "url": "https://www.amazon.com/ap/signin" }],
+        [{ "runner": "steam", "url": "https://example.com/" }],
+        [{ "runner": "gog", "url": "http://example.com/" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["gog"],
+        [{ "runner": "gog" }],
+        [{ "url": "https://example.com/" }],
+        [{ "runner": 1, "url": "https://example.com/" }],
+        [{ "runner": "gog", "url": "https://example.com/", "extra": 1 }],
+        [{ "runner": "gog", "url": "https://example.com/" }, 2]
+      ]
+    },
+    "getAppManagementStatus": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "'granted' | 'denied' | 'unknown' | 'not-needed'",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "openDialog": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title?, defaultPath?, buttonLabel?, filters?: { name, extensions }[], properties?: DialogProperty[], message?, securityScopedBookmarks? }",
+          "strict": true
+        }
+      ],
+      "returns": "string | false",
+      "valid": [
+        [
+          {
+            "buttonLabel": "Choose",
+            "properties": ["openDirectory"],
+            "title": "Move install",
+            "defaultPath": "/home/user/Games"
+          }
+        ],
+        [
+          {
+            "properties": ["openFile"],
+            "filters": [{ "name": "Executables", "extensions": ["exe", "bat"] }]
+          }
+        ],
+        [{}]
+      ],
+      "invalid": [
+        [{ "title": "x", "smuggled": true }],
+        [{ "properties": ["openEverything"] }],
+        [{ "filters": [{ "name": "x", "extensions": ["a"], "extra": 1 }] }],
+        [],
+        [null],
+        ["x"],
+        [{}, {}]
+      ]
+    },
+    "storeEmbedOpen": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        },
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        },
+        {
+          "name": "storeKey",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "homeUrl",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [
+        [
+          "https://store.steampowered.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam"
+        ],
+        [
+          "https://store.steampowered.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          "https://x.test/"
+        ],
+        [
+          "https://www.gog.com/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "gog",
+          null
+        ],
+        ["https://x.test/", { "x": -4.5, "y": 0, "w": 0, "h": 0 }, "gog"]
+      ],
+      "invalid": [
+        ["not a url", { "x": 0, "y": 48, "w": 1280, "h": 720 }, "steam"],
+        ["https://x.test/", { "x": 0, "y": 48, "w": -2, "h": 720 }, "steam"],
+        ["https://x.test/", { "x": 0, "y": 48, "w": 1280, "h": 720 }, ""],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          "not a url"
+        ],
+        ["https://x.test/", { "x": 0, "y": 48, "w": 1280, "h": 720 }],
+        ["https://x.test/", { "x": null, "y": 0, "w": 1, "h": 1 }, "steam"],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 0, "w": 1, "h": 1, "extra": 1 },
+          "steam"
+        ],
+        [
+          "https://x.test/",
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          "steam",
+          null,
+          "extra"
+        ],
+        [42, { "x": 0, "y": 48, "w": 1280, "h": 720 }, "steam"],
+        []
+      ]
+    },
+    "storeEmbedSetBounds": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "bounds",
+          "type": "{ x: number, y: number, w: number (>= 0), h: number (>= 0) }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "x": 0, "y": 48, "w": 1280, "h": 720 }],
+        [{ "x": -4.5, "y": 0, "w": 0, "h": 0 }]
+      ],
+      "invalid": [
+        [{ "x": 0, "y": 48, "w": -1, "h": 720 }],
+        [{ "x": 0, "y": 48, "w": 1280, "h": -0.5 }],
+        [{ "x": 0, "y": 0, "w": 1 }],
+        [{ "x": 0, "y": 48, "w": 1280, "h": 720, "extra": 1 }],
+        [{ "x": null, "y": 48, "w": 1280, "h": 720 }],
+        [{ "x": "a", "y": 48, "w": 1280, "h": 720 }],
+        [],
+        [
+          { "x": 0, "y": 48, "w": 1280, "h": 720 },
+          { "x": 0, "y": 48, "w": 1280, "h": 720 }
+        ]
+      ]
+    },
+    "openFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["/home/user/Games/Prefix"], ["relative/dir"], ["file:///etc"]],
+      "invalid": [[], [""], [42], [null], ["/a", "/b"]]
+    },
+    "showConfigFileInFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["default"], ["Fortnite"], ["../x"]],
+      "invalid": [[], [""], [42], [null], ["a", "b"]]
+    },
+    "showItemInFolder": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["/home/user/.config/wine/proton"], ["relative/x"]],
+      "invalid": [[], [""], [{}], [null], ["/a", "/b"]]
+    },
+    "pathExists": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["/usr/bin/wine"], [""]],
+      "invalid": [[], [null], [123], ["/a", "/b"]]
+    },
+    "checkDiskSpace": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "path",
+          "type": "string",
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "DiskSpaceData",
+      "valid": [["/"], ["/home/user/Games"]],
+      "invalid": [[], [null], [123], ["/a", "/b"]]
+    },
+    "checkGameUpdates": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [{}], [1, 2]]
+    },
+    "clearCache": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        { "name": "showDialog", "type": "boolean", "optional": true },
+        { "name": "fromVersionChange", "type": "boolean", "optional": true }
+      ],
+      "returns": "void",
+      "valid": [[], [true], [false, true], [null, null], [true, false]],
+      "invalid": [[1], ["true"], [true, "true"], [{}], [true, false, true]]
+    },
+    "moveInstall": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "abc", "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/new", "runner": "legendary" }],
+        [{ "appName": "abc", "path": "games/relative", "runner": "nile" }],
+        [{ "appName": "abc", "path": "", "runner": "sideload" }],
+        [{ "appName": "220", "path": "/games/new", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "", "path": "/games/new", "runner": "gog" }],
+        [{ "appName": 7, "path": "/games/new", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": null, "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/new" }],
+        [{ "appName": "abc", "path": "/games/new", "runner": "epic" }],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/new",
+            "runner": "gog",
+            "extra": true
+          }
+        ],
+        [{ "appName": "abc", "path": "/games/new", "runner": "gog" }, "again"]
+      ]
+    },
+    "importGame": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..4096 characters), path: string (<= 4096), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam', platform: InstallPlatform, winePrefix?: string (<= 4096), wineVersion?: WineInstallation, wineCrossoverBottle?: string (<= 1024), engineOverride?: string (<= 256) }",
+          "strict": true,
+          "note": "`path` is bounded but not shape-checked here: the handler refuses it with a dialog and the `done` status"
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }",
+      "valid": [
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "legendary",
+            "platform": "Windows",
+            "winePrefix": "/prefixes/abc",
+            "wineVersion": {
+              "bin": "/engines/wine",
+              "name": "Wine",
+              "type": "wine",
+              "lib": null,
+              "extra": 1
+            },
+            "wineCrossoverBottle": "abc"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "nile",
+            "platform": "windows",
+            "engineOverride": "automatic"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "games/relative",
+            "runner": "sideload",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "220",
+            "path": "/games/abc",
+            "runner": "steam",
+            "platform": "Mac"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [
+          {
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": 7,
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": null,
+            "runner": "gog",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "epic",
+            "platform": "windows"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "Amiga"
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "winePrefix": null
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": null
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": {
+              "name": "Wine",
+              "type": "wine"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineVersion": {
+              "bin": "/engines/wine",
+              "name": "Wine",
+              "type": "gptk"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "wineCrossoverBottle": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows",
+            "engineOverride": 1
+          }
+        ],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "platform": "windows"
+          },
+          "extra"
+        ]
+      ]
+    },
+    "refreshLibrary": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "library",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true,
+          "note": "a store name, `all` or none; the handler refuses any other name by naming it"
+        },
+        {
+          "name": "origin",
+          "type": "string",
+          "maxLength": 256,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["sideload"],
+        ["sideload", "startup"],
+        ["sideload", null],
+        ["bogus"],
+        ["bogus", "action-icons-refresh-button"]
+      ],
+      "invalid": [
+        [1],
+        [true],
+        [["steam"]],
+        ["ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"],
+        ["sideload", 1],
+        ["sideload", {}],
+        [
+          "sideload",
+          "ooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooooo"
+        ],
+        ["sideload", "startup", "extra"]
+      ]
+    },
+    "kill": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["a/b", "gog"],
+        ["a\\b", "gog"],
+        ["a\u0000b", "gog"],
+        [".", "gog"],
+        ["..", "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "repair": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["a/b", "gog"],
+        ["a\\b", "gog"],
+        ["a\u0000b", "gog"],
+        [".", "gog"],
+        ["..", "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "uninstall": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16",
+          "note": "a plain name: no `/`, `\\` or NUL byte, not `.` or `..`"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        { "name": "shouldRemovePrefix", "type": "boolean" },
+        { "name": "shouldRemoveSetting", "type": "boolean" }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog", false, false],
+        ["abc", "legendary", true, false],
+        ["abc", "nile", false, true],
+        ["abc", "sideload", true, true],
+        ["220", "steam", false, false]
+      ],
+      "invalid": [
+        [],
+        ["abc", "gog"],
+        ["abc", "gog", true],
+        ["", "gog", false, false],
+        [1, "gog", false, false],
+        ["a/b", "gog", false, false],
+        ["a\\b", "gog", false, false],
+        ["a\u0000b", "gog", false, false],
+        [".", "gog", false, false],
+        ["..", "gog", false, false],
+        ["abc", "epic", false, false],
+        ["abc", 1, false, false],
+        ["abc", "gog", "true", false],
+        ["abc", "gog", false, null],
+        ["abc", "gog", false, false, "extra"]
+      ]
+    },
+    "getGameInfo": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "GameInfo | null",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "getExtraInfo": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "ExtraInfo | null",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "getLaunchOptions": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "LaunchOption[]",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "isGameAvailable": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "legendary" }],
+        [{ "appName": "abc", "runner": "nile" }],
+        [{ "appName": "abc", "runner": "sideload" }],
+        [{ "appName": "220", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc" }],
+        [{ "runner": "gog" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 1, "runner": "gog" }],
+        [{ "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
+    "changeInstallPath": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "move",
+          "type": "{ appName: string (1..4096 UTF-16 units), path: absolute path string (1..4096 UTF-16 units, no NUL), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "abc", "path": "/games/abc", "runner": "legendary" }],
+        [{ "appName": "abc", "path": "C:\\Games\\abc", "runner": "nile" }],
+        [{ "appName": "1207658930", "path": "/games/gog", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "sideload" }],
+        [{ "appName": "220", "path": "/games/steam", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc" }],
+        [{ "path": "/games/abc", "runner": "gog" }],
+        [{ "appName": "", "path": "/games/abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "", "runner": "gog" }],
+        [{ "appName": "abc", "path": "relative/abc", "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/a\u0000bc", "runner": "gog" }],
+        [{ "appName": "abc", "path": 1, "runner": "gog" }],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "epic" }],
+        [
+          {
+            "appName": "abc",
+            "path": "/games/abc",
+            "runner": "gog",
+            "extra": 1
+          }
+        ],
+        [{ "appName": "abc", "path": "/games/abc", "runner": "gog" }, "extra"]
+      ]
+    },
+    "changeGameVersionPinnedStatus": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        { "name": "status", "type": "boolean" }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog", true],
+        ["abc", "nile", false],
+        ["abc", "legendary", true],
+        ["abc", "sideload", false],
+        ["220", "steam", true]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["abc", "gog"],
+        ["", "gog", true],
+        [1, "gog", true],
+        ["abc", "epic", true],
+        ["abc", 1, true],
+        ["abc", "gog", "yes"],
+        ["abc", "gog", 1],
+        ["abc", "gog", true, "extra"]
+      ]
+    },
+    "isNative": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658930", "runner": "gog" }],
+        [{ "appName": "abc", "runner": "legendary" }],
+        [{ "appName": "abc", "runner": "nile" }],
+        [{ "appName": "abc", "runner": "sideload" }],
+        [{ "appName": "220", "runner": "steam" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "appName": "abc" }],
+        [{ "runner": "gog" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 1, "runner": "gog" }],
+        [{ "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
+    "getInstallInfo": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "installPlatform",
+          "type": "string",
+          "enum": [
+            "Windows",
+            "Win32",
+            "Mac",
+            "Android",
+            "iOS",
+            "windows",
+            "osx",
+            "linux",
+            "Browser"
+          ]
+        },
+        {
+          "name": "build",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "maxLength": 1024,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "InstallInfo | null",
+      "valid": [
+        ["1207658930", "gog", "Windows"],
+        ["1207658930", "gog", "Windows", "build-1", "branch-1"],
+        ["1207658930", "gog", "linux", null, "branch-1"],
+        ["abc", "legendary", "Mac"],
+        ["abc", "nile", "Windows", null, null],
+        ["abc", "sideload", "Windows"],
+        ["220", "steam", "Windows"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["abc", "gog"],
+        ["", "gog", "Windows"],
+        [1, "gog", "Windows"],
+        ["abc", "epic", "Windows"],
+        ["abc", "gog", "Solaris"],
+        ["abc", "gog", 1],
+        ["abc", "gog", "Windows", 1],
+        ["abc", "gog", "Windows", null, true],
+        ["abc", "gog", "Windows", null, null, "extra"]
+      ]
+    },
+    "setGameMetadataOverride": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "override",
+          "type": "{ appName: string (1..4096 UTF-16 units), title?: string (<= 4096), art_cover?: string (<= 65536), art_square?: string (<= 65536) }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "a" }],
+        [{ "appName": "a", "title": "", "art_cover": "", "art_square": "" }],
+        [{ "appName": "a", "title": "T", "art_cover": "https://x/y.png" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["a"],
+        [{ "title": "T" }],
+        [{ "appName": "", "title": "T" }],
+        [{ "appName": "a", "title": 5 }],
+        [{ "appName": "a", "title": null }],
+        [{ "appName": "a", "extra": 1 }],
+        [{ "appName": "a" }, "extra"]
+      ]
+    },
+    "storeEmbedHide": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedShow": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedClose": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok' | 'error', error? }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedTakeNavEvents": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "StoreEmbedNavEvent[]",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedBack": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedForward": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedReload": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "storeEmbedNavigate": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "{ status: 'ok', navState } | { status: 'error', error }",
+      "valid": [["https://store.steampowered.com/app/220"]],
+      "invalid": [
+        [""],
+        [42],
+        [],
+        ["https://x.test/", "extra"],
+        ["not a url"],
+        [null]
+      ]
+    },
+    "dialogDisplayed": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "ackId",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["ack-1"], ["engine:abc"], ["head:xyz"]],
+      "invalid": [[], [""], [1], [null], [["ack-1"]], ["a", "b"]]
+    },
+    "openAppManagementSettings": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["extra"], [null], ["x", "y"]]
+    },
+    "openKofiPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openLoginPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openWinePrefixFAQ": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openSidInfoPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "openWebviewPage": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "url",
+          "type": "string",
+          "maxLength": 8192,
+          "maxLengthUnit": "utf16",
+          "format": "url"
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["https://example.com/a"],
+        [
+          "https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton9-1"
+        ],
+        ["steam://rungameid/220"]
+      ],
+      "invalid": [
+        [],
+        [null],
+        [7],
+        [""],
+        ["file:///etc/passwd"],
+        ["javascript:alert(1)"],
+        ["https://"],
+        ["http://exa mple.com"],
+        ["https://a", "extra"]
+      ]
+    },
+    "notify": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "options",
+          "type": "{ title: string, body: string }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "title": "Download finished", "body": "Fallout is ready to play" }],
+        [{ "title": "", "body": "" }],
+        [{ "title": "ünï ☃ 😀", "body": "b" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["Download finished"],
+        [{}],
+        [{ "title": "t" }],
+        [{ "body": "b" }],
+        [{ "title": "t", "body": "b", "extra": 1 }],
+        [{ "title": 1, "body": "b" }],
+        [{ "title": "t", "body": null }],
+        [[{ "title": "t", "body": "b" }]],
+        [{ "title": "t", "body": "b" }, "extra"]
+      ]
+    },
+    "lock": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [{ "name": "playing", "type": "boolean" }],
+      "returns": "void",
+      "valid": [[true], [false]],
+      "invalid": [[], [null], ["true"], [1], [0], [true, false]]
+    },
+    "abort": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "id",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["GE-Proton9-20"], ["98bc04bc842e4906993fd6d6644ffb8d"]],
+      "invalid": [[], [""], [1], [null], ["a", "b"]]
+    },
+    "unlock": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "frontendReady": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "quit": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "relaunchApp": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "resetHeroic": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], [{}]]
+    },
+    "connectivity-changed": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "status",
+          "type": "string",
+          "enum": ["offline", "check-online", "online"]
+        }
+      ],
+      "returns": "void",
+      "valid": [["online"], ["offline"], ["check-online"]],
+      "invalid": [
+        [],
+        ["bogus"],
+        ["Online"],
+        [""],
+        [null],
+        [1],
+        [{}],
+        ["online", "offline"]
+      ]
+    },
+    "set-connectivity-online": {
+      "kind": "send",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["x", "y"]]
+    },
+    "get-connectivity-status": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "ConnectivitySnapshot",
       "valid": [[]],
       "invalid": [["extra"], [null], [1, 2]]
     },
@@ -1866,6 +3320,454 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [{}], [1, 2]]
     },
+    "runWineCommand": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "command",
+          "type": "{ commandParts: string[] (1..256 of 0..4096), wait?: boolean, protonVerb?: ProtonVerb, gameSettings?: Partial<GameSettings>, gameInstallPath?: string, installFolderName?: string, startFolder?: string, skipPrefixCheckIKnowWhatImDoing?: boolean, ignoreLogging?: boolean, resolveOnExit?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "{ stdout: string, stderr: string }",
+      "valid": [
+        [
+          {
+            "commandParts": ["reg", "query", "HKCU"]
+          }
+        ],
+        [
+          {
+            "commandParts": ["winecfg"],
+            "wait": true,
+            "protonVerb": "run",
+            "gameSettings": {
+              "winePrefix": "/p",
+              "language": "de",
+              "wineVersion": {
+                "bin": "/usr/bin/wine",
+                "name": "Wine - System",
+                "type": "wine"
+              }
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["text"],
+        [{}],
+        [
+          {
+            "commandParts": []
+          }
+        ],
+        [
+          {
+            "commandParts": "winecfg"
+          }
+        ],
+        [
+          {
+            "commandParts": [1]
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "wait": "yes"
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "wait": null
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "protonVerb": "explore"
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "gameSettings": {
+              "nope": 1
+            }
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "gameSettings": {
+              "language": 1
+            }
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"],
+            "options": {}
+          }
+        ],
+        [
+          {
+            "commandParts": ["a"]
+          },
+          "extra"
+        ]
+      ]
+    },
+    "runWineCommandForGame": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ appName: string (1..4096), runner: Runner, commandParts: string[] (1..256 of 0..4096), wait?: boolean, pendingInstall?: boolean }",
+          "strict": true
+        }
+      ],
+      "returns": "ExecResult",
+      "valid": [
+        [
+          {
+            "appName": "Quail",
+            "runner": "legendary",
+            "commandParts": ["reg", "query", "HKCU"]
+          }
+        ],
+        [
+          {
+            "appName": "sideloadapp1",
+            "runner": "sideload",
+            "commandParts": ["setup.exe"],
+            "wait": true,
+            "pendingInstall": true
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["text"],
+        [
+          {
+            "runner": "gog",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "runner": "gog",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "humble",
+            "commandParts": ["a"]
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": []
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "pendingInstall": 1
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "protonVerb": "run"
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"],
+            "startFolder": "/x"
+          }
+        ],
+        [
+          {
+            "appName": "1",
+            "runner": "gog",
+            "commandParts": ["a"]
+          },
+          "extra"
+        ]
+      ]
+    },
+    "callTool": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "call",
+          "type": "{ tool: 'winecfg' | 'runExe', exe?: string (0..4096) | null, appName: string (1..4096), runner: Runner }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "tool": "winecfg",
+            "appName": "Quail",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": "/games/setup.exe",
+            "appName": "1207658930",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": null,
+            "appName": "1",
+            "runner": "nile"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["winecfg"],
+        [
+          {
+            "tool": "rm",
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "epic"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": 1,
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "runExe",
+            "exe": "/x\u0000.exe",
+            "appName": "1",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "gog",
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "tool": "winecfg",
+            "appName": "1",
+            "runner": "gog"
+          },
+          "extra"
+        ]
+      ]
+    },
+    "toggleDXVK": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["1207658924"],
+        [{ "action": "backup" }],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": 1, "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "vkd3d" }],
+        [{ "appName": "a", "action": "backup" }, "extra"]
+      ]
+    },
+    "toggleDXVKNVAPI": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        ["1207658924"],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "dxvk" }]
+      ]
+    },
+    "toggleVKD3D": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "toggle",
+          "type": "{ appName: string (1..4096 UTF-16 units), action: 'backup' | 'restore' }",
+          "strict": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        [{ "appName": "1207658924", "action": "backup" }],
+        [{ "appName": "220", "action": "restore" }]
+      ],
+      "invalid": [
+        [],
+        ["1207658924"],
+        [{ "appName": "", "action": "backup" }],
+        [{ "appName": "a" }],
+        [{ "appName": "a", "action": "install" }],
+        [{ "appName": "a", "action": "backup", "tool": "dxvk" }]
+      ]
+    },
+    "winetricksApply": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" },
+        { "name": "verbs", "type": "string[] (1..1024 of 1..256 UTF-16 units)" }
+      ],
+      "returns": "WinetricksApplyResult",
+      "valid": [
+        ["gog", "1207658924", ["vcrun2019", "corefonts"]],
+        ["steam", "220", ["vcrun2019", "corefonts"]]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1", ["vcrun2019", "corefonts"]],
+        ["gog", "", ["vcrun2019", "corefonts"]],
+        ["gog", 1, ["vcrun2019", "corefonts"]],
+        ["gog", "1", ["vcrun2019", "corefonts"], "extra"],
+        ["gog", "1"],
+        ["gog", "1", "xact"],
+        ["gog", "1", []],
+        ["gog", "1", [""]],
+        ["gog", "1", [1]]
+      ]
+    },
+    "winetricksAvailable": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" }
+      ],
+      "returns": "WinetricksComponent[]",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "220"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", "1", "extra"]
+      ]
+    },
+    "winetricksInstalled": {
+      "kind": "invoke",
+      "slice": "wine",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "nile", "sideload", "steam"]
+        },
+        { "name": "appName", "type": "string" }
+      ],
+      "returns": "string[]",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "220"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["humble", "1"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", "1", "extra"]
+      ]
+    },
     "winetricksQueueState": {
       "kind": "invoke",
       "slice": "wine",
@@ -1995,6 +3897,32 @@
       "returns": "{ effectiveEngineId: string, engineSource: 'stored' | 'derived', legacyLabel: string | null }",
       "valid": [[]],
       "invalid": [["x"], [null], [{}], [1, 2]]
+    },
+    "getEngineState": {
+      "kind": "invoke",
+      "slice": "engine",
+      "args": [
+        {
+          "name": "game",
+          "type": "{ runner: string (1..64 UTF-16 units), appName: string (1..4096) }",
+          "strict": true
+        }
+      ],
+      "returns": "EngineState | null",
+      "valid": [
+        [{ "runner": "gog", "appName": "1207658924" }],
+        [{ "runner": "steam", "appName": "220" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["220"],
+        [{ "runner": "steam" }],
+        [{ "runner": "steam", "appName": "" }],
+        [{ "runner": "steam", "appName": 220 }],
+        [{ "runner": "steam", "appName": "220", "extra": true }],
+        [{ "runner": "steam", "appName": "220" }, null]
+      ]
     },
     "dismissEngineNotice": {
       "kind": "invoke",
@@ -2948,6 +4876,53 @@
         ["570", null, null]
       ]
     },
+    "launch": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "params",
+          "type": "{ appName: string (1..256 UTF-16 units), runner: string, launchArguments?: LaunchOption, skipVersionCheck?: boolean, args?: string[] (at most 1024 of at most 8192) }",
+          "strict": true
+        }
+      ],
+      "returns": "{ status: 'done' | 'error' | 'abort' }",
+      "valid": [
+        [{ "appName": "abc", "runner": "gog" }],
+        [
+          {
+            "appName": "abc",
+            "runner": "legendary",
+            "launchArguments": {
+              "type": "dlc",
+              "dlcAppName": "d",
+              "dlcTitle": "D"
+            },
+            "skipVersionCheck": true,
+            "args": ["-x"]
+          }
+        ],
+        [{ "appName": "abc", "runner": "steam", "args": [] }],
+        [{ "appName": "abc", "runner": "epic" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [{ "runner": "gog" }],
+        [{ "appName": "abc" }],
+        [{ "appName": "", "runner": "gog" }],
+        [{ "appName": 7, "runner": "gog" }],
+        [{ "appName": "abc", "runner": 7 }],
+        [{ "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "appName": "abc", "runner": "gog", "launchArguments": "-x" }],
+        [{ "appName": "abc", "runner": "gog", "launchArguments": {} }],
+        [{ "appName": "abc", "runner": "gog", "skipVersionCheck": "yes" }],
+        [{ "appName": "abc", "runner": "gog", "args": "-x" }],
+        [{ "appName": "abc", "runner": "gog", "args": [1] }],
+        [{ "appName": "abc", "runner": "gog" }, "extra"]
+      ]
+    },
     "steamAdoptionStatus": {
       "kind": "invoke",
       "slice": "steamlaunch",
@@ -3848,6 +5823,22 @@
       "valid": [[]],
       "invalid": [["extra"], [null], [true], [{}]]
     },
+    "clearAchievementCache": {
+      "kind": "send",
+      "slice": "gog",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["1207658924"]],
+      "invalid": [[], [""], [1], [null], ["1", "2"]]
+    },
     "getAmazonLoginData": {
       "kind": "invoke",
       "slice": "nile",
@@ -3995,6 +5986,193 @@
       "returns": "void",
       "valid": [[]],
       "invalid": [[1], ["x"], [null]]
+    },
+    "getPlaytimeFromRunner": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "number | undefined",
+      "valid": [
+        ["gog", "1207658924"],
+        ["steam", "480"]
+      ],
+      "invalid": [
+        [],
+        ["gog"],
+        ["epic", "abc"],
+        ["", "abc"],
+        [1, "abc"],
+        ["gog", ""],
+        ["gog", 1],
+        ["gog", null],
+        ["gog", "abc", "extra"]
+      ]
+    },
+    "getLegendaryVersion": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [],
+      "returns": "string",
+      "valid": [[]],
+      "invalid": [["x"], [null]]
+    },
+    "syncSaves": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "request",
+          "type": "{ arg?: '--skip-upload' | '--skip-download' | '--force-download' | '--force-upload' | null, path: string (0..4096 UTF-16 units, no NUL), appName: string (1..4096 UTF-16 units), runner: 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam' }",
+          "strict": true
+        }
+      ],
+      "returns": "string",
+      "valid": [
+        [
+          {
+            "arg": "--skip-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--skip-download",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "gog"
+          }
+        ],
+        [
+          {
+            "arg": "--force-download",
+            "path": "",
+            "appName": "abc",
+            "runner": "nile"
+          }
+        ],
+        [
+          {
+            "arg": "--force-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "sideload"
+          }
+        ],
+        [{ "arg": null, "path": "/s", "appName": "abc", "runner": "steam" }],
+        [{ "path": "/s", "appName": "abc", "runner": "gog" }]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc"],
+        [
+          {
+            "arg": "--force",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--save-path",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          { "arg": "-y", "path": "/s", "appName": "abc", "runner": "legendary" }
+        ],
+        [
+          {
+            "arg": "--skip-upload --skip-download",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "skip-upload",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [
+          {
+            "arg": "--accept-path",
+            "path": "/s",
+            "appName": "abc",
+            "runner": "legendary"
+          }
+        ],
+        [{ "arg": "", "path": "/s", "appName": "abc", "runner": "legendary" }],
+        [{ "path": "/s", "appName": "abc", "runner": "epic" }],
+        [{ "appName": "abc", "runner": "gog" }],
+        [{ "path": "/s", "runner": "gog" }],
+        [{ "path": "/s", "appName": "", "runner": "gog" }],
+        [{ "path": "/s", "appName": "abc", "runner": "gog", "extra": 1 }],
+        [{ "path": "/s\u0000", "appName": "abc", "runner": "gog" }]
+      ]
+    },
+    "getAchievements": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "lang",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "GameAchievement[]",
+      "valid": [
+        ["abc", "gog"],
+        ["abc", "gog", "en-US"],
+        ["abc", "legendary", null]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        ["abc", "epic"],
+        ["abc", "gog", 5],
+        ["abc", "gog", ""],
+        ["abc", "gog", "en-US", "extra"]
+      ]
     },
     "getDefaultSavePath": {
       "kind": "invoke",
@@ -4690,6 +6868,560 @@
           }
         ]
       ]
+    },
+    "setSetting": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "setting",
+          "type": "{ appName: string (1..4096 UTF-16 units), key: string, value?: JSON }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [
+          {
+            "appName": "default",
+            "key": "focusRow",
+            "value": null
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "trayIconVariant",
+            "value": "dark"
+          }
+        ],
+        [
+          {
+            "appName": "1234",
+            "key": "wineVersion",
+            "value": {
+              "bin": "/w",
+              "name": "W",
+              "type": "wine"
+            }
+          }
+        ],
+        [
+          {
+            "appName": "Fortnite",
+            "key": "engineOverride"
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["default", "focusRow", 1],
+        [
+          {
+            "key": "focusRow",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": "",
+            "key": "focusRow",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": 7,
+            "key": "focusRow"
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "value": 1
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": 7
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "focusRow",
+            "value": 1,
+            "extra": 1
+          }
+        ],
+        [
+          {
+            "appName": "default",
+            "key": "focusRow"
+          },
+          "extra"
+        ]
+      ]
+    },
+    "changeLanguage": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "language",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 35,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "void",
+      "valid": [["en"], ["pt_BR"], ["zh_Hans"]],
+      "invalid": [
+        [],
+        [""],
+        [1],
+        [null],
+        ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+        ["en", "fr"]
+      ]
+    },
+    "changeTrayColor": {
+      "kind": "send",
+      "slice": "settings",
+      "args": [],
+      "returns": "void",
+      "valid": [[]],
+      "invalid": [["x"], [null], ["dark"]]
+    },
+    "requestAppSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [],
+      "returns": "AppSettings",
+      "valid": [[]],
+      "invalid": [["x"], [null], [{}]]
+    },
+    "requestGameSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "GameSettings",
+      "valid": [["1245620"], ["abc"]],
+      "invalid": [[], [""], [1], [null], ["abc", "steam"]]
+    },
+    "getGameSettings": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "GameSettings | null",
+      "valid": [
+        ["1245620", "steam"],
+        ["abc", "legendary"],
+        ["abc", "gog"],
+        ["abc", "nile"],
+        ["abc", "sideload"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "writeConfig": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "write",
+          "type": "{ appName: string (1..4096 UTF-16 units), config: object }",
+          "strict": true
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        [{ "appName": "1245620", "config": {} }],
+        [
+          {
+            "appName": "abc",
+            "config": {
+              "winePrefix": "/p",
+              "wineVersion": { "bin": "/w", "name": "W", "type": "wine" }
+            }
+          }
+        ]
+      ],
+      "invalid": [
+        [],
+        [null],
+        ["abc", {}],
+        [{ "config": {} }],
+        [{ "appName": "", "config": {} }],
+        [{ "appName": 7, "config": {} }],
+        [{ "appName": "abc" }],
+        [{ "appName": "abc", "config": "nope" }],
+        [{ "appName": "abc", "config": null }],
+        [{ "appName": "abc", "config": {}, "extra": 1 }],
+        [{ "appName": "abc", "config": {} }, "extra"]
+      ]
+    },
+    "showUpdateSetting": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [],
+      "returns": "boolean",
+      "valid": [[]],
+      "invalid": [["extra"], [null], [1, 2]]
+    },
+    "hasExecutable": {
+      "kind": "invoke",
+      "slice": "settings",
+      "args": [
+        {
+          "name": "executable",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["wine"], ["/usr/bin/wine"]],
+      "invalid": [[], [""], [5], [null], ["wine", "extra"]]
+    },
+    "addShortcut": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "fromMenu",
+          "type": "boolean",
+          "optional": true,
+          "nullable": true
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary", true],
+        ["abc", "nile", false],
+        ["abc", "sideload", null],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "yes"],
+        ["abc", "gog", true, "extra"]
+      ]
+    },
+    "shortcutsExists": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "removeShortcut": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "addToSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "removeFromSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "void",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "isAddedToSteam": {
+      "kind": "invoke",
+      "slice": "shortcuts",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog"],
+        ["abc", "legendary"],
+        ["abc", "nile"],
+        ["abc", "sideload"],
+        ["220", "steam"]
+      ],
+      "invalid": [
+        [],
+        ["abc"],
+        ["", "gog"],
+        [1, "gog"],
+        ["abc", "epic"],
+        ["abc", 1],
+        ["abc", "gog", "extra"]
+      ]
+    },
+    "steamDirectLaunchVerdict": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers the error view and makes no call"
+        }
+      ],
+      "returns": "SteamDirectLaunchView",
+      "valid": [["570"], ["abc"], [""], ["12345678901"]],
+      "invalid": [[], [570], [null], ["570", null]]
+    },
+    "steamLaunchWithoutSteamOnce": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["570"], ["abc"], [""], ["12345678901"]],
+      "invalid": [[], [570], [null], ["570", null]]
+    },
+    "steamPlayHere": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; a string that is not 1 to 10 digits answers false and makes no call"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [["570"], ["abc"], [""], ["12345678901"]],
+      "invalid": [[], [570], [null], ["570", null]]
+    },
+    "getSteamInstallSize": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appId",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 10 digits answers '?? MB' and makes no call"
+        }
+      ],
+      "returns": "string",
+      "valid": [["abc"], [""], ["12345678901"], [570]],
+      "invalid": [[], ["570", null]]
+    },
+    "setSteamBridgeUserRoute": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "args",
+          "type": "{ appId: string (1 to 10 digits), userRoute: 'bottle' | 'bridge' | null, acknowledgeReason?: a notice reason }",
+          "strict": true,
+          "note": "a payload that is not exactly this answers { ok: false, error } and writes nothing"
+        }
+      ],
+      "returns": "{ ok: boolean, error?: string }",
+      "valid": [
+        [null],
+        ["bridge"],
+        [{ "appId": "abc", "userRoute": "bridge" }],
+        [{ "appId": "570", "userRoute": "both" }]
+      ],
+      "invalid": [[], [{ "appId": "570", "userRoute": null }, null]]
+    },
+    "steamRemoveAllCopies": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        }
+      ],
+      "returns": "{ removed: number, refused: number, error?: string }",
+      "valid": [["abc"], [""], ["../570"], [570]],
+      "invalid": [[], ["570", null]]
     }
   }
 }

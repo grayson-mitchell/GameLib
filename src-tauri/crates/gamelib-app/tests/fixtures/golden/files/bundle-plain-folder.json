@@ -1,0 +1,6 @@
+{
+  "kind": "is_launchable_bundle",
+  "description": "a folder with no extension is not a bundle",
+  "name": "/x/folder",
+  "bundle": false
+}

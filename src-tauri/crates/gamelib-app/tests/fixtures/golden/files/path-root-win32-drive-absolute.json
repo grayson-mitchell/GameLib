@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a drive path is rooted",
+  "flavour": "win32",
+  "path": "C:\\Games",
+  "valid": true
+}

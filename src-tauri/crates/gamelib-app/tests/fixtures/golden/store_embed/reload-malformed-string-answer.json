@@ -1,0 +1,19 @@
+{
+  "description": "a string is not a navigation state",
+  "channel": "storeEmbedReload",
+  "args": [],
+  "rust": {
+    "ok": "nope"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_reload",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_reload: malformed response (expected an object): \"nope\""
+  },
+  "failure": "store_embed_reload: malformed response (expected an object): \"nope\""
+}

@@ -32,7 +32,7 @@ use gamelib_sideload::launch::{GamelibLaunchSteps, LaunchHosts};
 
 use gamelib_log::{Level, Prefix};
 
-use crate::ipc_contract::{SideloadStopArgs, SideloadUninstallArgs};
+use crate::inprocess_args::{SideloadStopArgs, SideloadUninstallArgs};
 use crate::native_router::SendPayload;
 
 /// The one context, set once by [`install`].

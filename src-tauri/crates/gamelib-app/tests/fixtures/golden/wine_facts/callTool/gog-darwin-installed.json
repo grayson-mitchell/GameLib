@@ -1,0 +1,188 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "gog",
+  "host": "darwin",
+  "description": "an installed title with a Windows build",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "1207658930",
+      "runner": "gog"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      },
+      "engine_resolve_tool_settings": {
+        "answer": {
+          "kind": "engine",
+          "key": "gog:1207658930",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          }
+        }
+      }
+    },
+    "gog": [
+      {
+        "app_name": "1207658930",
+        "runner": "gog",
+        "title": "Oracle gog",
+        "folder_name": "Oracle gog",
+        "art_cover": "art",
+        "is_installed": true,
+        "install": {
+          "platform": "windows",
+          "install_path": "{root}/games/gog"
+        }
+      }
+    ],
+    "games": {
+      "1207658930": {
+        "winePrefix": "~/Games/Prefixes/title",
+        "wineCrossoverBottle": "TitleBottle",
+        "wineVersion": {
+          "bin": "/opt/oracle/title/wine",
+          "name": "title wine",
+          "type": "crossover"
+        },
+        "enviromentOptions": [
+          {
+            "key": "ORACLE",
+            "value": "1"
+          }
+        ]
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "engine_resolve_tool_settings",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "1207658930",
+          "platform": "windows",
+          "stored": {
+            "autoInstallDxvk": true,
+            "autoInstallDxvkNvapi": false,
+            "autoInstallVkd3d": false,
+            "preferSystemLibs": false,
+            "enableEsync": false,
+            "enableMsync": true,
+            "enableFsync": false,
+            "enableWineWayland": false,
+            "enableHDR": false,
+            "enableWoW64": false,
+            "nvidiaPrime": false,
+            "enviromentOptions": [
+              {
+                "key": "ORACLE",
+                "value": "1"
+              }
+            ],
+            "wrapperOptions": [],
+            "showFps": false,
+            "useGameMode": false,
+            "battlEyeRuntime": false,
+            "eacRuntime": false,
+            "language": "",
+            "beforeLaunchScriptPath": "",
+            "afterLaunchScriptPath": "",
+            "verboseLogs": true,
+            "advertiseAvxForRosetta": false,
+            "enableQuickSavesMenu": false,
+            "wineVersion": {
+              "bin": "/opt/oracle/title/wine",
+              "name": "title wine",
+              "type": "crossover"
+            },
+            "wineCrossoverBottle": "TitleBottle",
+            "winePrefix": "{root}/home/Games/Prefixes/title"
+          },
+          "ensureBottle": true
+        }
+      ]
+    },
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "gog",
+          "appName": "1207658930",
+          "settings": {
+            "winePrefix": "{root}/engine/prefix",
+            "wineCrossoverBottle": "EngineBottle",
+            "wineVersion": {
+              "bin": "/opt/oracle/engine/wine",
+              "name": "engine wine",
+              "type": "wine"
+            }
+          },
+          "steamEligible": true,
+          "isNative": false,
+          "folderName": "Oracle gog",
+          "installPath": "{root}/games/gog",
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "rust": "gog_check_offline_installer",
+      "args": [
+        "1207658930"
+      ]
+    },
+    {
+      "push": "pushGameToLibrary",
+      "args": [
+        {
+          "app_name": "1207658930",
+          "runner": "gog",
+          "title": "Oracle gog",
+          "folder_name": "Oracle gog",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "windows",
+            "install_path": "{root}/games/gog"
+          }
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "1207658930",
+          "runner": "gog",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "1207658930",
+        "runner": "gog",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": []
+}

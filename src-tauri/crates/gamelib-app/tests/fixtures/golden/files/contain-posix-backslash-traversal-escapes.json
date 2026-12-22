@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "backslashes are normalised before resolving, so ..\\..\\evil is outside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "..\\..\\evil.json",
+  "result": {
+    "refused": "escapes"
+  }
+}

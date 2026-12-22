@@ -1,0 +1,8 @@
+{
+  "kind": "parse_df",
+  "description": "an empty listing has no data line",
+  "stdout": "",
+  "result": {
+    "error": "df output has no data line"
+  }
+}

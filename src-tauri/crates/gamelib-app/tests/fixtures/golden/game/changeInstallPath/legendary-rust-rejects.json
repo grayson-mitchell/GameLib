@@ -1,0 +1,36 @@
+{
+  "kind": "game_channel",
+  "channel": "changeInstallPath",
+  "runner": "legendary",
+  "description": "a rejection rejects the invoke and writes no line",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "path": "{root}/moved",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_change_install_path": {
+        "error": "refused"
+      }
+    }
+  },
+  "reply": {
+    "threw": "refused"
+  },
+  "rust": [
+    {
+      "channel": "legendary_change_install_path",
+      "args": [
+        {
+          "appName": "LegendaryApp",
+          "newPath": "{root}/moved"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

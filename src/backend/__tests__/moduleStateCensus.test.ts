@@ -30,11 +30,9 @@ const ceilings = require('../../../meta/backendDiCeilings.cjs') as {
  * boot entry keeps its one-shot latch. Growth in a listed file fails the same as a new file.
  */
 const SANCTIONED: Readonly<Record<string, number>> = Object.freeze({
-  'src/backend/process/runner.ts': 0,
-  'src/backend/logger/index.ts': 2,
-  // 92.3-19: the Humble signed-in view (`humbleshortcuts/humbleSignIn.ts`, 94-29) is deleted with the TypeScript sign-in probe pass, so its
-  // one sanctioned process-lifetime boolean is gone and this list is two files.
-  'src/backend/sidecar/bootstrap.ts': 1
+  // 98.5-11 (2026-12-22): the runner and the sidecar boot entry are deleted with the sidecar backend; the logger is the one
+  // file left with process-lifetime state.
+  'src/backend/logger/index.ts': 2
 })
 
 /** Pure: every way `found` (file -> site count) departs from `sanctioned`. */
@@ -94,7 +92,48 @@ function violations(
 // 291 -> 282 at Phase 93 plan 93-21 (2026-12-17): the plan deleted nine production files (backend/downloadmanager/ downloadqueue.ts,
 // finishedList.ts, installStallWatchdog.ts, stores.ts and utils.ts, updateElement.ts moved, launchrust/knownFixes.ts and the three store flows.ts); measured 282.
 // 282 -> 278 at Phase 93 plan 93-22 (2026-12-17): the four progress listener modules are deleted; measured 278.
-const BACKEND_FILES_FLOOR = 278
+// 278 -> 276 at Phase 98 plan 98-01 (2026-12-18): clipboardFlowRegistration.ts and appshell/appManagement.ts deleted; measured 276.
+// 276 -> 274 at Phase 98 plan 98-05 (2026-12-18): `sidecar/devEpicCookieSweepRegistration.ts` and `constants/urls.ts` deleted; measured 274.
+// 274 -> 272 at Phase 98 plan 98-06 (2026-12-18): `sidecar/dialogFlowRegistration.ts` and `utils/openDialog.ts` deleted (`openDialog` is a native `app-shell` channel); measured 272.
+// 272 -> 271 at Phase 98 plan 98-06 (2026-12-18): `dialog/displayAck.ts` deleted; measured 271.
+// 271 -> 269 at Phase 98 plan 98-07 (2026-12-18): `sidecar/storeEmbedFlowRegistration.ts` and `store/storeEmbedSeam.ts` deleted (the ten store-embed channels are native `app-shell` channels); measured 269.
+// 269 -> 266 at Phase 98 plan 98-08 (2026-12-18): `utils/filesystem/{index,unix,windows}.ts` deleted (`checkDiskSpace` is a native `app-shell` invoke); measured 266.
+// 266 -> 265 at Phase 98 plan 98-09 (2026-12-18): `enginewine/engineOnline.ts` deleted (`setEngineOnline`; the Rust connectivity owner sets the engine's online flag itself); measured 265.
+// 265 -> 263 at Phase 98 plan 98-10 (2026-12-18): `gamedetails/overrides.ts` and `info/gameOverrides.ts` deleted (`getGameInfo` and `setGameMetadataOverride` are native `app-shell` channels); measured 263.
+// 263 -> 262 at Phase 98.1 plan 98.1-04 (2026-12-19): `settingsMirrorResync.ts` deleted (the boot's settings mirror resync is Rust's); measured 262.
+// 262 -> 261 at Phase 98.1 plan 98.1-05 (2026-12-19): `sidecar/gameSettingWrite.ts` deleted (`setSetting` writes through the Rust writer); measured 261.
+// 261 -> 260 at Phase 98.1 plan 98.1-06 (2026-12-19): `enginewine/wineDiscovery.ts` deleted (its one caller, `getAlternativeWine` in
+// `config.ts`, is gone); measured 260.
+// 260 -> 259 at Phase 98.1 plan 98.1-17 (2026-12-19): `sidecar/settingsFlowRegistration.ts` deleted (every settings channel is native); measured 259.
+// 259 -> 258 at Phase 98.1 plan 98.1-09 (2026-12-19): `appshell/language.ts` deleted (`changeLanguage` is a native `settings` send); measured 258.
+// 258 -> 254 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 254.
+// 254 -> 251 at 98.1-11 (2026-12-19): `sidecar/runnerMiscFlowRegistration.ts`, `utils/helperBinaries/index.ts` and `gogrust/presenceShims.ts` deleted (the four runner channels are native); measured 251.
+// 251 -> 247 at 98.1-14 (2026-12-19): `services/{gameCommandFacts,winetricksTarget}.ts`, `enginewine/toolSettings.ts` and `steam/bridgeWineTools.ts` deleted (the engine and Wine fact assembly has no TS caller); measured 247.
+// 247 -> 246 at 98.1-15 (2026-12-19): `sidecar/shortcutsResolvers.ts` is deleted; measured 246.
+// 98.2-01 (2026-12-19): 246 -> 245, `launchrust/funnelHooks.ts` is deleted with the launch hook channel; measured 245.
+// 98.2-04 (2026-12-19): 245 -> 244, `steam/bridge/directLaunchVerdictCore.ts` is deleted; measured 244.
+// 98.2-11 (2026-12-19): lowered to the measured count after the TS uninstall files were deleted.
+// 98.2-13 (2026-12-19): 241 -> 239, two TS modules deleted with the TS import (measured 239).
+// 98.2-16 (2026-12-20): 239 -> 237, two TS modules deleted with the TS refresh (measured 237).
+// 98.2-17 (2026-12-20): 237 -> 236, sidecar/steamFlowRegistration.ts deleted with the focus frame (measured 236).
+// 98.2-20 (2026-12-20): moveNative.ts, bridgeScan.ts, installReconcile.ts and their two recorders are deleted; 236 -> 233, measured 233.
+// 98.2-22 (2026-12-20): the TS update check (`utils/checkGameUpdates.ts`, `sidecar/installFlowRegistration.ts`) is deleted, with `downloads/updateElement.ts` (its last caller was `autoUpdate`), and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 233 -> 228, measured 228.
+// 228 -> 224 at 98.2-23 (2026-12-20): the TS Clear Cache, its cache shims, `info/wiki.ts`, the nile stores mirror and their tests are deleted; measured 224.
+// 224 -> 223 at 98.2-24 (2026-12-20): `shellFilesFlowRegistration.ts` is deleted; measured 223.
+// 98.3-03 (2026-12-21): 223 -> 219, `sidecar/steamAuthFlowRegistration.ts`, `gameRequirements.ts`, `bridge/bridgeInstallForm.ts` and `sweepInstallCopies.ts` are deleted (the three channels are native); measured 219.
+// 98.3-07 (2026-12-21): 219 -> 218, `downloadHandOff.ts` is deleted with the queue's hand-off; measured 218.
+// 98.3-08 (2026-12-21): 218 -> 217, `bridgeMaintenanceDriver.ts` is deleted (Verify is native); measured 217.
+// 98.3-10 (2026-12-21): 217 -> 209, the TS Stop surface and its recorder are deleted with their tests (`kill` is native); measured 209.
+// 98.3-12 (2026-12-21): 209 -> 202, the TS 32-bit recovery is deleted with its tests; measured 202.
+// 98.3-13 (2026-12-21): 202 -> 190, the TS bridge install route is deleted with its tests; measured 190.
+// 98.3-14 (2026-12-21): 190 -> 185, the session shim's lease side is deleted; measured 185.
+// 98.3-16 (2026-12-21): 185 -> 178, `bridgeVerdict.ts`, `bridgeRoute.ts`, `acfState.ts`, `bridgeBottleLifecycle.ts` and `enginewine/bottles.ts` are deleted; measured 178.
+// 98.4-06 (2026-12-21): 178 -> 175, `quitHandler.ts`, `bridgeShims.ts` and `bridgeReplies.ts` are deleted; measured 175.
+// 148 -> 144 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, `appshell/themes.ts`, `appshell/releases.ts` and `testShellState.ts` are deleted; measured 144.
+// 144 -> 139 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; measured 139.
+// 134 -> 9 at 98.5-11 (2026-12-22): the sidecar backend is deleted on purpose; the walk reads the logger's six files, the two
+// type and schema survivors and one fixture scanner (measured 10).
+const BACKEND_FILES_FLOOR = 9 // was 139 -> 134 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 134); 175 -> 148 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 148)
 
 describe('module-state census is zero outside the sanctioned list (D-66.4-02)', () => {
   const current = ceilings.census()
@@ -159,8 +198,7 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       throw new Error(`${bad.join('\n')}\nsites:\n${rows.join('\n')}`)
     }
     expect(current.moduleState).toEqual({
-      'src/backend/logger/index.ts': 2,
-      'src/backend/sidecar/bootstrap.ts': 1
+      'src/backend/logger/index.ts': 2
     })
   })
 
@@ -180,19 +218,16 @@ describe('module-state census is zero outside the sanctioned list (D-66.4-02)', 
       ),
       expect.stringContaining(
         'src/backend/x.ts: 1 site(s), not a sanctioned file'
-      ),
+      )
+    ])
+    // A sanctioned file with fewer sites than sanctioned is reported too, so the list cannot stay stale.
+    expect(violations({}, SANCTIONED)).toEqual([
       expect.stringContaining(
-        'src/backend/sidecar/bootstrap.ts: 0 sites < sanctioned 1'
+        'src/backend/logger/index.ts: 0 sites < sanctioned 2'
       )
     ])
     expect(
-      violations(
-        {
-          'src/backend/logger/index.ts': 2,
-          'src/backend/sidecar/bootstrap.ts': 1
-        },
-        SANCTIONED
-      )
+      violations({ 'src/backend/logger/index.ts': 2 }, SANCTIONED)
     ).toEqual([])
   })
 

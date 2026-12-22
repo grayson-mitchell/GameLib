@@ -185,6 +185,7 @@ async fn move_claimed(
     // the folder the user chose.
     let guard = RemovalGuard {
         self_key: format!("nile:{app}"),
+        same_game: Vec::new(),
         known_installs: known_installs(ctx, &inputs.known_installs),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,
@@ -206,6 +207,8 @@ async fn move_claimed(
         install_path: old_install_path.as_deref(),
         new_install_path,
         guard: &guard,
+        app_folder: &ctx.launch.engine.paths.app_folder,
+        putting_back: false,
     };
     let sink: Arc<dyn MoveSink> = Arc::new(CtxMoveSink { ctx: ctx.clone() });
     match run_mover(ctx, mover, &sink, &input).await? {

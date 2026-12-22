@@ -23,14 +23,13 @@ use gamelib_store::json::{Json, Obj};
 
 use super::load::{
     deep_equal, get_install_metadata, nile_install_fields, read_installed_file, record_id,
-    refresh_installed, refresh_installed_change, text, write_installed_file, InstalledFile,
+    refresh_installed, refresh_installed_inner, text, write_installed_file, InstalledFile,
     CORRUPT_INSTALLED,
 };
 use super::stores::{self, NileCache};
-use super::{log, Change};
+use super::{commit, log};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
-use crate::mirror::commit;
 use crate::parse::json::parse_install_info;
 use crate::runner::{run_nile, RunOptions};
 
@@ -177,17 +176,17 @@ pub async fn install_info(
     Ok(info)
 }
 
-/// `syncEntryInstallFields`: see [`sync_entry_change`]. One mirror frame.
+/// `syncEntryInstallFields`: see [`sync_entry_inner`]. One commit.
 pub fn sync_entry_install_fields(ctx: &NileCtx, app_name: &str) {
-    commit(ctx, sync_entry_change(ctx, app_name));
+    commit(ctx, sync_entry_inner(ctx, app_name));
 }
 
-/// [`sync_entry_install_fields`] without the frame: replaces the install fields of one game's in-memory entry and of its entry in the stored list.
+/// [`sync_entry_install_fields`] without the commit: replaces the install fields of one game's in-memory entry and of its entry in the stored list.
 /// The stored list is read, patched on a copy and written back only when the game is in it and its fields differ. The
 /// in-memory map is never written to the store: it is empty or partial until the first refresh ends, and writing it would
 /// shrink the stored list.
-pub(crate) fn sync_entry_change(ctx: &NileCtx, app_name: &str) -> Change {
-    let mut change = Change::default();
+pub(crate) fn sync_entry_inner(ctx: &NileCtx, app_name: &str) -> bool {
+    let mut changed = false;
     let (install, is_installed) = {
         let state = ctx.library().lock();
         nile_install_fields(state.installed.get(app_name))
@@ -200,7 +199,7 @@ pub(crate) fn sync_entry_change(ctx: &NileCtx, app_name: &str) -> Change {
             entry.insert_js("install", install.clone());
             entry.insert_js("is_installed", Json::Bool(is_installed));
             if *entry != before {
-                change.game(app_name);
+                changed = true;
             }
         }
     }
@@ -211,7 +210,7 @@ pub(crate) fn sync_entry_change(ctx: &NileCtx, app_name: &str) -> Change {
             .and_then(Json::as_str)
             .is_some_and(|name| name == app_name)
     }) else {
-        return change;
+        return changed;
     };
     let same = {
         let entry = &stored[index];
@@ -221,19 +220,19 @@ pub(crate) fn sync_entry_change(ctx: &NileCtx, app_name: &str) -> Change {
                 .is_some_and(|stored_install| deep_equal(stored_install, &install))
     };
     if same {
-        return change;
+        return changed;
     }
     if let Json::Obj(entry) = &mut stored[index] {
         entry.insert_js("install", install);
         entry.insert_js("is_installed", Json::Bool(is_installed));
     }
     let _ = stores::write_library(ctx, stored);
-    change
+    changed
 }
 
 /// `installState`: see the module comment. `state` is true once the game is installed, false once it is gone.
 pub fn install_state(ctx: &NileCtx, app_name: &str, state: bool) {
-    let mut change = Change::default();
+    let mut changed = false;
     if !state {
         if ctx
             .library()
@@ -242,13 +241,13 @@ pub fn install_state(ctx: &NileCtx, app_name: &str, state: bool) {
             .shift_remove(app_name)
             .is_some()
         {
-            change.removed_installed(app_name);
+            changed = true;
         }
         if let Ok(view) = stores::cache(ctx, NileCache::InstallInfo) {
             let _ = view.delete(app_name);
         }
-        change.merge(sync_entry_change(ctx, app_name));
-        commit(ctx, change);
+        changed |= sync_entry_inner(ctx, app_name);
+        commit(ctx, changed);
         return;
     }
 
@@ -263,17 +262,17 @@ pub fn install_state(ctx: &NileCtx, app_name: &str, state: bool) {
     {
         let mut inner = ctx.library().lock();
         if inner.installed.get(app_name) != Some(&metadata) {
-            change.installed(app_name);
+            changed = true;
         }
         inner.installed.insert(app_name.to_string(), metadata);
     }
-    change.merge(sync_entry_change(ctx, app_name));
-    commit(ctx, change);
+    changed |= sync_entry_inner(ctx, app_name);
+    commit(ctx, changed);
 }
 
 /// `changeGameInstallPath`: see the module comment.
 pub fn change_install_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) {
-    let mut change = Change::default();
+    let mut changed = false;
     {
         let mut inner = ctx.library().lock();
         match inner.library.get_mut(app_name) {
@@ -291,7 +290,7 @@ pub fn change_install_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) {
                     }
                 }
                 if *entry != before {
-                    change.game(app_name);
+                    changed = true;
                 }
             }
             _ => log(
@@ -301,8 +300,8 @@ pub fn change_install_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) {
             ),
         }
     }
-    change.merge(update_installed_path(ctx, app_name, new_app_path));
-    commit(ctx, change);
+    changed |= update_installed_path(ctx, app_name, new_app_path);
+    commit(ctx, changed);
 }
 
 /// `updateInstalledPathInJSON`: `installed.json` takes the game's new path.
@@ -314,15 +313,15 @@ pub fn change_install_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) {
 /// no string `id` and collapsing duplicate ids. Rust writes only when the file read as a list and holds the app's record,
 /// and then edits that record in the file as read (every other record kept byte for byte, in place). Differs on
 /// `change-install-path-unknown-game--*`: no write, so no `Updated install path` line.
-fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> Change {
+fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> bool {
     // Make sure we get the latest installed info.
-    let mut change = refresh_installed_change(ctx);
+    let mut changed = refresh_installed_inner(ctx);
     let found = {
         let mut inner = ctx.library().lock();
         match inner.installed.get_mut(app_name) {
             Some(Json::Obj(record)) => {
                 record.insert_js("path", text(new_app_path));
-                change.installed(app_name);
+                changed = true;
                 true
             }
             _ => {
@@ -344,16 +343,16 @@ fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> C
             Level::Error,
             &format!("Could not find installed.json in {}", path.display()),
         );
-        return change;
+        return changed;
     }
     if !found {
         // Nothing to move: the file is left as it is (an unreadable file reaches here too, its map being empty).
-        return change;
+        return changed;
     }
     // The file as it is now, edited in place: never a rewrite from memory, never over a file that did not read as a list.
     let InstalledFile::Records(mut records) = read_installed_file(path) else {
         log(ctx, Level::Error, CORRUPT_INSTALLED);
-        return change;
+        return changed;
     };
     for record in &mut records {
         if record_id(record) == Some(app_name) {
@@ -363,14 +362,14 @@ fn update_installed_path(ctx: &NileCtx, app_name: &str, new_app_path: &str) -> C
         }
     }
     if !write_installed_file(ctx, records) {
-        return change;
+        return changed;
     }
     log(
         ctx,
         Level::Info,
         &format!("Updated install path for {app_name} in {}", path.display()),
     );
-    change
+    changed
 }
 
 /// `changeVersionPinnedStatus`: not implemented for nile, as the TS says (under no log prefix).

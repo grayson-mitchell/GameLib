@@ -1,0 +1,93 @@
+{
+  "kind": "wine_facts",
+  "channel": "winetricksInstalled",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "Rust cannot answer the bridge bottle settings",
+  "args": [
+    "steam",
+    "220"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_winetricks_installed": {
+        "answer": [
+          "vcrun2019"
+        ]
+      },
+      "steambridge_bridge_bottle_settings": {
+        "error": "steambridge:not-ready"
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "steambridge_bridge_bottle_settings",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "rust": "wine_winetricks_installed",
+      "args": [
+        {
+          "runner": "steam",
+          "appName": "220",
+          "unavailable": "no-engine"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": [
+      "vcrun2019"
+    ]
+  },
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Steam",
+      "text": "steambridge_bridge_bottle_settings: rejected (steambridge:not-ready)"
+    },
+    {
+      "level": "error",
+      "prefix": "Steam",
+      "text": "Steam 220: the bridge bottle settings could not be read"
+    }
+  ]
+}

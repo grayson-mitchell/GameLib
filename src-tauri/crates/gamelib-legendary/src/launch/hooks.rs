@@ -5,8 +5,8 @@
 //! This type answers the five legendary takes from Rust: the launch composition of [`super::launch`], the facts and
 //! title reads of [`super::launch_facts`] and [`super::game_title`], and the two ops the 91 flows already ported
 //! (`legendary_force_uninstall`, `legendary_sync_saves`). Every other hook method keeps the trait default
-//! (`unavailable`): the shell's router never sends one here, and `wine_settings_write` stays with the TS settings
-//! stores until Phase 98 (D-16's write-back half, amended by the operator on 2026-12-08).
+//! (`unavailable`): the shell's router never sends one here; `wine_settings_write` is the router's own settings write
+//! (98.1-08).
 //!
 //! The crate reads no process fact of its own, so the shell supplies them through [`LaunchSource`], per call: the
 //! context (looked up late, because the hooks are installed on the launch context before the legendary one exists),

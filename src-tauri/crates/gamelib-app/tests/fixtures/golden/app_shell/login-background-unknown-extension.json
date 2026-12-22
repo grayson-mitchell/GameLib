@@ -1,0 +1,11 @@
+{
+  "case": "login-background-unknown-extension",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.bmp",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "",
+  "rejected": null
+}

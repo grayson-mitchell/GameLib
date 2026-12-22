@@ -1,0 +1,37 @@
+{
+  "description": "a Rust error string is the renderer error, with no wrapping",
+  "channel": "storeEmbedOpen",
+  "args": [
+    "https://store.steampowered.com/",
+    {
+      "x": 290.5,
+      "y": 96.5,
+      "w": 760.25,
+      "h": 560.75
+    },
+    "steam"
+  ],
+  "rust": {
+    "error": "store_embed_open:bad-url:relative URL without a base"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_open",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/",
+          "x": 290.5,
+          "y": 96.5,
+          "w": 760.25,
+          "h": 560.75,
+          "storeKey": "steam"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_open:bad-url:relative URL without a base"
+  },
+  "failure": "store_embed_open:bad-url:relative URL without a base"
+}

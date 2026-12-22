@@ -1,0 +1,13 @@
+{
+  "kind": "disk_reply",
+  "description": "no figures prints zero bytes",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 0 0 0 0% /",
+  "reply": {
+    "free": 0,
+    "diskSize": 0,
+    "validPath": true,
+    "validFlatpakPath": true,
+    "message": "0 B / 0 B"
+  },
+  "rejects": false
+}

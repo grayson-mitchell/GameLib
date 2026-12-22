@@ -1,0 +1,17 @@
+{
+  "case": "rosetta-linux-never-probes",
+  "input": {
+    "name": "rosetta-linux-never-probes",
+    "load": "linux",
+    "probe": {
+      "code": 1
+    },
+    "icon": "/fixture/icon.png"
+  },
+  "effects": [
+    {
+      "i18nReady": "resolved"
+    }
+  ],
+  "returned": null
+}

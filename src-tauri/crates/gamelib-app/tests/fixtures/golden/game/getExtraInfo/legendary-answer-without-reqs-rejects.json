@@ -1,0 +1,48 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "legendary",
+  "description": "an answer with no reqs array fails the reply check and rejects",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "legendary": {
+      "games": [
+        {
+          "runner": "legendary",
+          "app_name": "LegendaryApp",
+          "title": "The legendary game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {},
+          "is_installed": false,
+          "canRunOffline": true
+        }
+      ]
+    },
+    "rust": {
+      "legendary_extra_info": {
+        "answer": {
+          "about": {}
+        }
+      }
+    }
+  },
+  "reply": {
+    "threw": "[\n  {\n    \"expected\": \"array\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"reqs\"\n    ],\n    \"message\": \"Invalid input: expected array, received undefined\"\n  }\n]"
+  },
+  "rust": [
+    {
+      "channel": "legendary_extra_info",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

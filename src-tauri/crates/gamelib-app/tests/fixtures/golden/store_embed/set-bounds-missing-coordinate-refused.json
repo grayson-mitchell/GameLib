@@ -1,0 +1,17 @@
+{
+  "description": "a missing coordinate is refused before Rust is called, never substituted",
+  "channel": "storeEmbedSetBounds",
+  "args": [
+    {
+      "y": 0,
+      "w": 10,
+      "h": 10
+    }
+  ],
+  "rust": {
+    "ok": null
+  },
+  "rustCalls": [],
+  "reply": null,
+  "failure": "store_embed_set_bounds: bounds.x must be a finite number, received undefined"
+}

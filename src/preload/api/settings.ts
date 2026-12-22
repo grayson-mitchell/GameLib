@@ -35,7 +35,6 @@ export const setSetting = (...args: Parameters<typeof setSettingIpc>) => {
 }
 export const getLegendaryVersion = makeHandlerInvoker('getLegendaryVersion')
 export const getGogdlVersion = makeHandlerInvoker('getGogdlVersion')
-export const getCometVersion = makeHandlerInvoker('getCometVersion')
 export const getNileVersion = makeHandlerInvoker('getNileVersion')
 export const getEosOverlayStatus = makeHandlerInvoker('getEosOverlayStatus')
 export const getLatestEosOverlayVersion = makeHandlerInvoker('getLatestEosOverlayVersion')

@@ -3,7 +3,7 @@
  *
  * Each domain declares `export const <domain><Kind>Args = { channel: z.tuple([...]) }` (the
  * part name the census derives is the const name minus `Args`, first letter upper-cased:
- * `shellFilesSyncArgs` -> `ShellFilesSync`) and derives its function types with `SendFns` /
+ * `gameDetailsSyncArgs` -> `GameDetailsSync`) and derives its function types with `SendFns` /
  * `InvokeFns` / `PushFns` so the schema is the single source of truth for argument types.
  *
  * Every object schema a conversion writes is `z.strictObject` (D-06). The named loose
@@ -15,48 +15,8 @@ import { z } from 'zod'
 
 import type { Runner, WineInstallation } from '../../types'
 
-/**
- * A positional optional argument. JSON turns a positional `undefined` into `null` on the
- * wire, so the schema must accept both.
- */
-export function optionalArg<T extends z.ZodType>(schema: T) {
-  return schema.nullish()
-}
-
 export function nonEmptyString(max = 4096) {
   return z.string().min(1).max(max)
-}
-
-/**
- * Shape-only plain name: one directory entry's worth of text, with no `/`, no backslash, no NUL and
- * not `.` or `..`. Like `absolutePathArg` it is fs-free. It stops a renderer value from naming
- * another directory when a handler joins it into a file name. It is defence in depth: the Rust
- * guard's trust root (quick 261120-ux8) stays the containment check. It deliberately does not
- * reject `:` or dots inside a name, because Amazon ids (`amzn1.adg.product.<uuid>`) carry dots and
- * none of the five runners' ids contain a separator.
- */
-export function plainNameArg(max = 4096) {
-  return nonEmptyString(max)
-    .refine((n) => !/[/\\]/.test(n), 'path separator')
-    .refine((n) => !n.includes(String.fromCharCode(0)), 'NUL byte')
-    .refine((n) => n !== '.' && n !== '..', 'dot name')
-}
-
-/**
- * Shape-only absolute path (D-05): no fs access, no settings, no containment. Handler-level
- * `rendererPathGuard` calls remain the containment check.
- */
-export function absolutePathArg() {
-  return z
-    .string()
-    .min(1)
-    .max(4096)
-    .refine((p) => !p.includes(String.fromCharCode(0)), 'NUL byte')
-    .refine(
-      (p) =>
-        p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\'),
-      'not absolute'
-    )
 }
 
 const RUNNERS = ['legendary', 'gog', 'sideload', 'nile', 'steam'] as const

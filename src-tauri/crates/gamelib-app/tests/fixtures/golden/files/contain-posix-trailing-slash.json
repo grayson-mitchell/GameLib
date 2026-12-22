@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a trailing slash stays inside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "dir/",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/dir"
+  }
+}

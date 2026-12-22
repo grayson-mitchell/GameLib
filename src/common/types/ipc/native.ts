@@ -6,15 +6,33 @@
  * The keys below must equal the manifest's channels by kind (`ipcDomainCensus` test (e)): invoke
  * channels in `NativeAsync`, send channels in `NativeSync`.
  */
+import type { RunsForMeState } from '../../runsForMe'
 import type {
   AntiCheatInfo,
+  AppManagementStatus,
+  AppSettings,
+  GameSettings,
+  ImportGameArgs,
+  ConnectivitySnapshot,
+  ConnectivityStatus,
   DMQueueElement,
+  DiskSpaceData,
   DownloadManagerState,
+  ExtraInfo,
   GameInfo,
   GamelibFixStatus,
+  InstallInfo,
   InstallParams,
+  InstallPlatform,
   KnowFixesInfo,
+  LaunchOption,
+  LaunchParams,
+  MoveGameArgs,
+  Release,
   Runner,
+  ExecResult,
+  StatusPromise,
+  WineCommandArgs,
   RuntimeName,
   SyncDirection,
   UpdateParams,
@@ -23,9 +41,23 @@ import type {
   WikiInfo,
   WineInstallation,
   WineVersionInfo,
-  WinetricksQueueState
+  WinetricksQueueState,
+  WinetricksApplyResult,
+  WinetricksComponent
 } from '../../types'
-import type { EngineNoticeDismissal, EngineOption } from '../engine'
+import type { OpenDialogOptions } from '../hostTypes'
+import type { OAuthCaptureOutcome, OAuthRunner } from '../oauthLogin'
+import type {
+  StoreEmbedBounds,
+  StoreEmbedNavEvent,
+  StoreEmbedNavReply,
+  StoreEmbedStatusReply
+} from './storeEmbed'
+import type {
+  EngineNoticeDismissal,
+  EngineOption,
+  EngineState
+} from '../engine'
 import type {
   ClaimAnnotation,
   HumbleKey,
@@ -39,13 +71,19 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
+  SteamDirectLaunchView,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
 } from '../steam'
 import type { CatalogLocaleSettings, CatalogProduct } from '../discounts'
-import type { GOGCloudSavesLocation, UserData as GOGUserData } from '../gog'
+import type {
+  GameAchievement,
+  GOGCloudSavesLocation,
+  UserData as GOGUserData
+} from '../gog'
 import type { GameOverride, SelectiveDownload } from '../legendary'
 import type { NileLoginData, NileRegisterData, NileUserData } from '../nile'
 import type { SideloadGameInfo } from '../sideload'
@@ -96,7 +134,194 @@ interface SteamGridQuery {
 }
 
 export interface NativeAsync {
+  // Phase 98.1 (98.1-10): the "Runs for me" marks, read by the Rust router from the `store/runs-for-me` record; a stored value that
+  // is not one of the three states is left out.
+  getRunsForMeMap: () => Record<string, RunsForMeState>
+  // Phase 98.1 (98.1-10): the "Runs for me" toggle. A toggle writes the record, pushes `runsForMeChanged` once and answers the new
+  // map; a malformed payload answers the current map and writes nothing.
+  setRunsForMe: (payload: {
+    appName: string
+    runner: Runner
+    on: boolean
+  }) => Record<string, RunsForMeState>
+  // Phase 98.1 (98.1-10): the CrossOver rating badges over every store's games, `{}` off macOS. A number is a rating, `null` was
+  // looked up and not found, an absent app name was never looked up.
+  getCrossoverIndex: () => Record<string, number | null>
+  // Phase 98.1 (98.1-11): the total played on the store's servers, answered by the Rust `app-shell` slice. Only GOG has one;
+  // every other runner, and every runner while `disablePlaytimeSync` is set, answers no value.
+  getPlaytimeFromRunner: (runner: Runner, appName: string) => number | undefined
+  // Phase 98.1 (98.1-11): `legendary --version` as `<version> <codename>`, or `invalid`, bounded at 5 s, answered by the Rust
+  // `app-shell` slice.
+  getLegendaryVersion: () => string
+  // Phase 98.1 (98.1-11): one save sync, answering the runner's output, or why none was made (Epic or the app offline). Legendary
+  // and GOG sync; every other runner answers `''`.
+  syncSaves: (request: {
+    arg?:
+      | '--skip-upload'
+      | '--skip-download'
+      | '--force-download'
+      | '--force-upload'
+      | null
+    path: string
+    appName: string
+    runner: Runner
+  }) => string
+  // Phase 98.1 (98.1-11): a title's achievements (`en-US` unless a language is named). Only GOG has them; others answer `[]`.
+  getAchievements: (
+    appName: string,
+    runner: Runner,
+    lang?: string | null
+  ) => GameAchievement[]
+  // Phase 98.1 (98.1-07): the global settings, answered by the Rust `settings` slice after every `setSetting` sent before the call.
+  requestAppSettings: () => Promise<AppSettings>
+  requestGameSettings: (appName: string) => Promise<GameSettings>
+  getGameSettings: (
+    appName: string,
+    runner: Runner
+  ) => Promise<GameSettings | null>
+  // Phase 98.1 (98.1-17): the install dialogs' save of several of one game's settings (only the sent keys are merged),
+  // answered once it is written. A refused or failed write rejects and is pushed back as `gameSettingWriteFailed`.
+  writeConfig: (write: {
+    appName: string
+    config: Partial<AppSettings>
+  }) => Promise<void>
+  // Phase 98.1 (98.1-17): false only under Flatpak, where the store does the updating.
+  showUpdateSetting: () => Promise<boolean>
+  // Phase 98.1 (98.1-17): whether an executable of this name (or this absolute path) is found; the path is never answered.
+  hasExecutable: (executable: string) => Promise<boolean>
+  // Phase 98.1 (98.1-15): the shortcut buttons, answered by the Rust `shortcuts` slice, which builds the game and the shortcut
+  // settings itself. `addShortcut` resolves whether a shortcut GameLib wrote is on disk once the add has settled, never before;
+  // Rust raises the result notification.
+  addShortcut: (
+    appName: string,
+    runner: Runner,
+    fromMenu?: boolean
+  ) => Promise<boolean>
+  // `shortcutsExists` and `isAddedToSteam` are reads; `removeShortcut` resolves the same disk re-check as `addShortcut`.
+  shortcutsExists: (appName: string, runner: Runner) => boolean
+  removeShortcut: (appName: string, runner: Runner) => Promise<boolean>
+  addToSteam: (appName: string, runner: Runner) => Promise<boolean>
+  removeFromSteam: (appName: string, runner: Runner) => Promise<void>
+  isAddedToSteam: (appName: string, runner: Runner) => Promise<boolean>
   getHeroicVersion: () => string
+  // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
+  // `''` when the clipboard cannot be read and never rejects for a read failure (the sign-in dialog consumes the value directly).
+  clipboardReadText: () => string
+  // Phase 98 (98-01): the CPU count Settings offers as the ceiling for the Wine CPU limit (a positive integer), answered by the Rust
+  // `app-shell` slice from the parallelism the OS reports (1 when it cannot say).
+  getMaxCpus: () => number
+  // Phase 98 (98-01): the macOS App Management permission probe (quick 261026-b9r), run by the Rust `app-shell` slice only when asked:
+  // `not-needed` off macOS or with no CrossOver, `denied` for an EPERM probe write, `unknown` for any other write error, else `granted`.
+  getAppManagementStatus: () => Promise<AppManagementStatus>
+  // Phase 98.4 (98.4-09, D-08): the Manage Accounts background as a `data:` URL, or '' to mean "use the bundled default artwork" (the
+  // Rust `app-shell` slice reads the stored setting; the channel takes no path).
+  getLoginBackground: () => Promise<string>
+  // Phase 98.4 (98.4-09): the bundled `changelog.json` entry, or null when it cannot be read.
+  getCurrentChangelog: () => Promise<Release | null>
+  // Phase 98.4 (98.4-09): always an empty list: the update notice stays off until GameLib has its own release pipeline.
+  getLatestReleases: () => Promise<Release[]>
+  // Phase 98.4 (98.4-10, D-08): the Epic, GOG and Amazon sign-in capture, run by the Rust `app-shell` slice over `gamelib_app::oauth_capture`.
+  // It opens a visible login window on the https `url` and resolves a typed outcome (a captured redirect code, a closed window or an app
+  // shutdown as `cancelled`, a 300 s `timeout`, or an `error`); it never rejects for a failure of the sign-in itself. It captures a
+  // redirect, it does not authenticate. A native invoke has no transport bound, so the person's wait is the capture's own deadline.
+  oauthCaptureLogin: (params: {
+    runner: OAuthRunner
+    url: string
+  }) => Promise<OAuthCaptureOutcome>
+  // Phase 98 (98-06): the OS open dialog (a file or a folder by `properties`), shown by the Rust `app-shell` slice on the blocking pool and
+  // answering the first chosen path, or `false` when cancelled, empty or failed. A native invoke has no transport bound, so a picker left
+  // open for minutes is not dropped.
+  openDialog: (options: OpenDialogOptions) => Promise<string | false>
+  // Phase 98 (98-07): hides the in-app store embed without destroying it (its history survives). Answered by the Rust `app-shell` slice
+  // over the embed's own entry point: `{ status: 'ok' }`, or `{ status: 'error', error }` carrying the embed's own error string.
+  storeEmbedHide: () => Promise<StoreEmbedStatusReply>
+  // Phase 98 (98-07): the rest of the in-app store embed's invokes, the same slice. `storeEmbedOpen` opens (or re-points) the embed at a rect
+  // for a store key (`homeUrl` seeds the history beneath a first open); show and close take no argument; the four navigation calls answer the
+  // resulting nav state beside the status (the page-caused ones arrive through `storeEmbedTakeNavEvents`, which answers `[]` on any failure).
+  storeEmbedOpen: (
+    url: string,
+    bounds: StoreEmbedBounds,
+    storeKey: string,
+    homeUrl?: string | null
+  ) => Promise<StoreEmbedStatusReply>
+  storeEmbedShow: () => Promise<StoreEmbedStatusReply>
+  storeEmbedClose: () => Promise<StoreEmbedStatusReply>
+  storeEmbedTakeNavEvents: () => Promise<StoreEmbedNavEvent[]>
+  storeEmbedBack: () => Promise<StoreEmbedNavReply>
+  storeEmbedForward: () => Promise<StoreEmbedNavReply>
+  storeEmbedReload: () => Promise<StoreEmbedNavReply>
+  storeEmbedNavigate: (url: string) => Promise<StoreEmbedNavReply>
+  // Phase 98 (98-08): whether a path exists, answered by the Rust `app-shell` slice. The empty string and a path no filesystem can name
+  // answer `false`; a non-string or an over-long path is refused.
+  pathExists: (path: string) => Promise<boolean>
+  // Phase 98 (98-09): the renderer's connectivity pull: the last push the Rust connectivity owner made, `{ status, retryIn, epoch, seq }`.
+  // `seq` counts every publish and `epoch` names the shell process, so the renderer can tell a stale snapshot from a newer one.
+  'get-connectivity-status': () => ConnectivitySnapshot
+  // Phase 98 (98-08): the disk a path is on (free and total bytes, the dialog's message), whether the path can be written and whether a
+  // Flatpak sandbox can reach it, answered by the Rust `app-shell` slice. A path the platform cannot root is refused.
+  checkDiskSpace: (path: string) => Promise<DiskSpaceData>
+  // Phase 98 (98-10): a game's info for any runner with its metadata overrides attached, or `null` for a title the library does not hold,
+  // answered by the Rust `app-shell` slice over each runner's library (Steam: the library owner, which also starts the background metadata
+  // enrichment when the cover art or the platforms were never captured).
+  getGameInfo: (appName: string, runner: Runner) => Promise<GameInfo | null>
+  // Phase 98 (98-11): a game's description, requirements and store link for any runner (`null` for an Epic title the account does not
+  // hold; Steam answers its library entry's extra info and notes the game-page sign-in trigger), answered by the Rust `app-shell` slice.
+  getExtraInfo: (appName: string, runner: Runner) => Promise<ExtraInfo | null>
+  // Phase 98 (98-11): a runner's install size and manifest for a platform (`null` when the runner has none, as Steam and a sideloaded title,
+  // or the read failed), answered by the Rust `app-shell` slice. Build comes before branch; only GOG takes them.
+  getInstallInfo: (
+    appName: string,
+    runner: Runner,
+    installPlatform: InstallPlatform,
+    build?: string,
+    branch?: string
+  ) => Promise<InstallInfo | null>
+  // Phase 98 (98-11): the launch options the game page offers, answered by the Rust `app-shell` slice: Epic and GOG read them in their crate,
+  // the other runners have none; a basic Default option, named in the user's language, comes first when the list is non-empty and has none.
+  getLaunchOptions: (appName: string, runner: Runner) => Promise<LaunchOption[]>
+  // Phase 98 (98-12): whether a game runs as it is on this host, answered by the Rust `app-shell` slice: Steam from its platform metadata
+  // (a title with no metadata is native), every other runner from its install platform (Epic: Windows, or a Mac build on a Mac; Amazon:
+  // Windows; sideload: a browser game anywhere, anything on Windows, a Mac or Linux build on its own host, nothing with no platform; GOG:
+  // Windows, `osx` on a Mac, `linux` on Linux).
+  isNative: (game: { appName: string; runner: Runner }) => Promise<boolean>
+  // Phase 98 (98-12): whether a game is installed with its files on disk, answered by the Rust `app-shell` slice: GOG, Epic, Amazon and Steam
+  // need an install path that exists; a sideloaded game is available when it is a browser game, otherwise when its executable exists.
+  isGameAvailable: (game: {
+    appName: string
+    runner: Runner
+  }) => Promise<boolean>
+  // Phase 98 (98-12): records a game's new install path, answered by the Rust `app-shell` slice. Epic and Amazon record it through their crate;
+  // GOG, sideload and Steam change nothing and log that. A rejection is the crate's own fixed text.
+  changeInstallPath: (move: MoveGameArgs) => Promise<void>
+  // Phase 98.2 (98.2-16): refreshes one store's library, or every store's, answered by the Rust `app-shell` slice. An
+  // unknown store name rejects by naming it. `origin` is the label of what asked: observability and the Steam keyring
+  // deferral trigger only (quick-260817-d61), never user data.
+  refreshLibrary: (
+    library?: Runner | 'all' | null,
+    origin?: string | null
+  ) => Promise<void>
+  // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
+  // has run; a refused or failed removal sends its own notice and resolves too.
+  uninstall: (
+    appName: string,
+    runner: Runner,
+    shouldRemovePrefix: boolean,
+    shouldRemoveSetting: boolean
+  ) => Promise<void>
+  // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
+  kill: (appName: string, runner: Runner) => Promise<void>
+  // Phase 98.3 (98.3-08): verifies a game's files, answered by the Rust `app-shell` slice. It resolves once the whole
+  // verify has run; a failed one sends its own notification and resolves too.
+  repair: (appName: string, runner: Runner) => Promise<void>
+  // Phase 98.2 (98.2-22): checks every store for updates, answered by the Rust `app-shell` slice; it queues the
+  // unattended updates when `autoUpdateGames` is on and resolves with the app names that have one.
+  checkGameUpdates: () => Promise<string[]>
+  // Phase 98.2 (98.2-20): moves an installed game into another folder, answered by the Rust `app-shell` slice. It
+  // resolves once the whole move has run; a failed move shows its dialog and resolves, a rejected path rejects.
+  moveInstall: (args: MoveGameArgs) => Promise<void>
+  // Phase 98.2 (98.2-13): imports a game that is already on disk, answered by the Rust `app-shell` slice. A path that is
+  // not a full folder path, or an Epic status check that could not be made, rejects.
+  importGame: (args: ImportGameArgs) => StatusPromise
   getLogContent: (args: GetLogFileArgs) => string
   uploadLogFile: (
     name: string,
@@ -230,6 +455,52 @@ export interface NativeAsync {
   // else rejects with the invalid-args marker. Each answers the queue's snapshot with one new revision.
   // `cancelRemaining` cancels the verbs not yet started and lets the one running finish. The queue is the
   // Rust one that `winetricksApply` (a scheduled resolver) feeds, so the renderer reads what it applied.
+  // 98.1-13: a wine command, in the prefix the caller's `gameSettings` name (the global settings filling the rest),
+  // or on a game, in the game's own bottle. Rust gathers the game's facts and judges every guard.
+  runWineCommand: (
+    args: Omit<WineCommandArgs, 'options' | 'onSpawn' | 'gameSettings'> & {
+      gameSettings?: Partial<GameSettings>
+    }
+  ) => Promise<{ stdout: string; stderr: string }>
+  runWineCommandForGame: (args: {
+    appName: string
+    runner: Runner
+    commandParts: string[]
+    wait?: boolean
+    pendingInstall?: boolean
+  }) => Promise<ExecResult>
+  // 98.1-14: a Wine tool button (winecfg, Run EXE) on a game. Rust gathers the game's facts, runs the tool, then
+  // for a GOG title checks the install and pushes the refreshed entry, then sends the `done` status.
+  callTool: (args: {
+    tool: 'winecfg' | 'runExe'
+    exe?: string | null
+    appName: string
+    runner: Runner
+  }) => Promise<void>
+  // 98.1-12: the DXVK toggle. Rust reads the game's merged settings and runs the install or removal.
+  toggleDXVK: (args: {
+    appName: string
+    action: 'backup' | 'restore'
+  }) => Promise<boolean>
+  toggleDXVKNVAPI: (args: {
+    appName: string
+    action: 'backup' | 'restore'
+  }) => Promise<boolean>
+  toggleVKD3D: (args: {
+    appName: string
+    action: 'backup' | 'restore'
+  }) => Promise<boolean>
+  // 98.1-12: the Winetricks calls. Rust gathers the game's tool environment, then applies or reads.
+  winetricksApply: (
+    runner: Runner,
+    appName: string,
+    verbs: string[]
+  ) => Promise<WinetricksApplyResult>
+  winetricksAvailable: (
+    runner: Runner,
+    appName: string
+  ) => Promise<WinetricksComponent[]>
+  winetricksInstalled: (runner: Runner, appName: string) => Promise<string[]>
   winetricksQueueState: (
     runner: Runner,
     appName: string
@@ -263,6 +534,11 @@ export interface NativeAsync {
     engineSource: 'stored' | 'derived'
     legacyLabel: string | null
   }>
+  // 98.1-13: the per-title engine state, `null` for a game with none. Rust builds the request and reads only.
+  getEngineState: (args: {
+    runner: string
+    appName: string
+  }) => Promise<EngineState | null>
   // Phase 87 (87-49, D-14): records that the user dismissed an engine notice (the "no CrossOver" note, the
   // untested-CrossOver-build notice for one build, or the CrossOver trial notice for one trial, keyed by the
   // trial's estimated end day), answered by `engine_notice_dismiss`. The notices store is
@@ -532,6 +808,10 @@ export interface NativeAsync {
     appId: string,
     opts?: { windowsBuild?: boolean } | null
   ) => Promise<SteamOptInDlcInfo | null>
+  // Phase 98.2 (98.2-06): the renderer's Play, answered when the launch is over by the Rust launch body (the settings
+  // barrier, then the funnel or the Steam client's Play). The params are one strict object: `appName` 1 to 256 UTF-16
+  // units, `args` at most 1024 strings of at most 8192, `launchArguments` one of the three launch options.
+  launch: (params: LaunchParams) => StatusPromise
   // Phase 90.2 (90.2-22, D-06): the game page's pending-adoption read, answered by the Rust `steamlaunch` slice over
   // `gamelib-steamlaunch`; the reply is byte-equal to the TypeScript's, so the renderer is unchanged. `appId` is 1 to 10
   // digits (anything else is refused as invalid args, as the zod tuple did); any failure answers "not pending".
@@ -553,6 +833,26 @@ export interface NativeAsync {
     appId: string,
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
+  // Phase 98.3 (98.3-03): the three small Steam bridge channels, answered by the Rust shell (`steam_bridge_native`). A
+  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, a sweep's
+  // `invalid appId` or `sweep failed`.
+  getSteamInstallSize: (appId: string) => Promise<string>
+  setSteamBridgeUserRoute: (args: {
+    appId: string
+    userRoute: 'bottle' | 'bridge' | null
+    acknowledgeReason?: SteamBridgeRouteReason
+  }) => Promise<{ ok: boolean; error?: string }>
+  steamRemoveAllCopies: (
+    appName: string
+  ) => Promise<{ removed: number; refused: number; error?: string }>
+  // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is
+  // one string; anything but 1 to 10 digits makes no call and answers the closed value, as does any failure.
+  steamDirectLaunchVerdict: (appId: string) => Promise<SteamDirectLaunchView>
+  // The refused-restart notice's one-shot "Launch without Steam": the launch's boolean.
+  steamLaunchWithoutSteamOnce: (appId: string) => Promise<boolean>
+  // "Play here" on the Playing-on-another-device dialog: true when the other device's play claim is gone and the
+  // renderer may press Play again.
+  steamPlayHere: (appId: string) => Promise<boolean>
   // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup, answered by the Rust `steamlaunch` slice over the bottled
   // context (the setup runs on the session runtime and can outlast a minute). `options` is absent, `null` or strictly
   // `{ bottleName?, wineVersion? }` (the zod tuple it replaced); a failure is a `status: 'error'` answer, never a
@@ -620,10 +920,98 @@ export interface NativeAsync {
 }
 
 export interface NativeSync {
+  // Phase 98.1 (98.1-07): one setting's write (`appName` `default` is the global settings; an absent `value` removes the key), a send
+  // of the durable Rust `settings` slice. A game's refused or failed write is pushed back as `gameSettingWriteFailed`.
+  setSetting: (setting: {
+    appName: string
+    key: keyof AppSettings
+    value?: unknown
+  }) => void
+  // Phase 98.1 (98.1-09): apply the stored tray variant, a send of the same slice so it follows the `setSetting` before it.
+  changeTrayColor: () => void
+  // Phase 98.2 (98.2-23): empty the store caches and refresh the library, a send of the Rust `app-shell` slice.
+  // `showDialog` ends with the "Cache Cleared" dialog; `fromVersionChange` defers the clears until the app is online.
+  clearCache: (showDialog?: boolean, fromVersionChange?: boolean) => void
+  // Phase 98.1 (98.1-09): store the language and empty the Epic game info cache, a send of the same slice.
+  changeLanguage: (language: string) => void
   logError: (message: LogMessage) => void
   logInfo: (message: LogMessage) => void
   showLogFileInFolder: (args: GetLogFileArgs) => void
   openExternalUrl: (url: string) => void
+  // Phase 98 (98-01): the clipboard write and the macOS App Management settings link, sends of the Rust `app-shell` slice. Neither
+  // awaits anything or rejects; a non-string write is dropped, and the settings link opens one fixed URL on macOS and nothing elsewhere.
+  clipboardWriteText: (text: string) => void
+  openAppManagementSettings: () => void
+  // Phase 98 (98-05): the Ko-fi page link, a send of the Rust `app-shell` slice. It takes no argument (no URL comes from the renderer) and
+  // opens one fixed page.
+  openKofiPage: () => void
+  // Phase 98 (98-05): the other fixed-page links, sends of the Rust `app-shell` slice; each takes no argument and opens one fixed page
+  // (the Epic sign-in page, the Wine prefix FAQ, the alternative-login how-to).
+  openLoginPage: () => void
+  openWinePrefixFAQ: () => void
+  openSidInfoPage: () => void
+  // Phase 98 (98-05): opens a release-notes style link; the Rust `openExternalUrl` validator is its only URL policy (scheme allow-list,
+  // 8192 UTF-16 cap), so it opens what `openExternalUrl` opens and drops what it drops.
+  openWebviewPage: (url: string) => void
+  // Phase 98 (98-05): an OS notification, shown by the Rust `app-shell` slice (skipped in Steam Deck game mode). Both fields are
+  // required strings (title at most 512, body at most 8192 UTF-16 units); an unknown key is refused.
+  notify: (options: { title: string; body: string }) => void
+  // Phase 98 (98-05): the power-save locks the Rust shell holds for the renderer: `lock(false)` holds one prevent-app-suspension lock
+  // (a download), `lock(true)` one prevent-display-sleep lock (a running game), each only if none of its kind is held; `unlock`
+  // releases both.
+  lock: (playing: boolean) => void
+  unlock: () => void
+  // Phase 98.2 (98.2-04): cancels the Rust work that answers to `id` (a Wine-manager install version, or a runner run's abort
+  // id such as the EOS overlay's app name). An id nothing answers to is logged and ignored.
+  abort: (id: string) => void
+  // Phase 98 (98-05): restarts the app (the Rust `rpc_app_relaunch`); an exit requested while the relaunch is in flight is dropped.
+  relaunchApp: () => void
+  // Phase 98.4 (98.4-06): the in-app Quit button, console mode and Ctrl+Q; the Rust quit path (`quit_native`) asks about what is
+  // running and exits, the same one the tray, the window close and Cmd+Q run.
+  quit: () => void
+  // Phase 98.4 (98.4-09): the renderer's listeners are up. The Rust shell marks it ready (releasing held pushes and starting the
+  // download queue's resume timing), announces re-adopted games, shows the Snap warning, and once per process runs the Windows VC
+  // runtime check and raises the read-only stores notice.
+  frontendReady: () => void
+  // Phase 98.2 (98.2-24): Reset GameLib, a send of the Rust `app-shell` slice. It removes the per-game settings folder and
+  // config.json through the guard, then restarts the app; a refused removal sends `removalRefusedNotice` instead.
+  resetHeroic: () => void
+  // Phase 98 (98-09): the renderer's two connectivity sends, handed to the Rust connectivity owner. `connectivity-changed` reports one of the
+  // three status words (anything else is refused by the manifest) and `set-connectivity-online` says a request just worked. A claim is a
+  // hint the owner's next probe or offline watch corrects.
+  'connectivity-changed': (status: ConnectivityStatus) => void
+  'set-connectivity-online': () => void
+  // Phase 98 (98-08): opens an existing directory that is not a launchable bundle, and reveals any other existing path (a file, an
+  // executable, a bundle) without running it, a send of the Rust `app-shell` slice. A malformed, URL-shaped, UNC or missing path is
+  // refused with a fixed log line; the send never rejects.
+  openFolder: (path: string) => void
+  // Phase 98 (98-08): reveals an existing path in the OS file manager; a path that does not exist does nothing.
+  showItemInFolder: (path: string) => void
+  // Phase 98 (98-10): writes a game's metadata override (`title`, `art_cover`, `art_square`; an empty string clears a field and no field
+  // clears the entry) and pushes `metadataChanged` with the whole override map, a send of the Rust `app-shell` slice. A failed write logs one
+  // fixed line and pushes nothing.
+  // Phase 98 (98-12): a game's version-pinned flag, a send of the Rust `app-shell` slice: GOG and Amazon set it through their crate, Epic and
+  // sideload log that they have no pinning, Steam does nothing. A failure is one logged warning; the send never rejects.
+  changeGameVersionPinnedStatus: (
+    appName: string,
+    runner: Runner,
+    status: boolean
+  ) => void
+  setGameMetadataOverride: (override: {
+    appName: string
+    title?: string
+    art_cover?: string
+    art_square?: string
+  }) => void
+  // Phase 98 (98-08): reveals a game's config file in the OS file manager (`'default'` for the app's own config.json), a send of the Rust
+  // `app-shell` slice. It never opens the file; a name that resolves outside the GamesConfig folder reveals nothing.
+  showConfigFileInFolder: (appName: string) => void
+  // Phase 98 (98-07): the store embed's rect, fired on every ResizeObserver tick (a send: an invoke would pile up a pending promise per
+  // tick). The Rust `app-shell` slice carries it unchanged to the embed; a rect that is not four finite numbers is refused.
+  storeEmbedSetBounds: (bounds: StoreEmbedBounds) => void
+  // Phase 98 (98-06): the renderer's "this in-app dialog is on screen" echo of the ack id a Rust `showDialog` frame carried, routed in
+  // process by the Rust `app-shell` slice: an `engine:` id to the engine's handler, a `head:` id to the Steam bridge's, any other id dropped.
+  dialogDisplayed: (ackId: string) => void
   // Phase 85 (85-17): the renderer's store write, checked and applied by Rust through the StoreHost.
   storeSet: (storeName: string, keyPath: string, value: unknown) => void
   storeDelete: (storeName: string, keyPath: string) => void
@@ -640,6 +1028,8 @@ export interface NativeSync {
   // worker (a second sign-out waits for the first), run over the crate's `gog_logout`. It awaits nothing and never rejects; a sign-out
   // that left cookies or credentials behind is one fixed log line.
   logoutGOG: () => void
+  // Phase 98.2 (98.2-04): forgets one game's cached GOG achievements; the outcome is logged, not answered.
+  clearAchievementCache: (appName: string) => void
   // Phase 94 (94-29, G-30-01): Humble's sign-out and silent sign-in cancel, sends of the Rust `humble` slice: no
   // argument, queued on the slice's FIFO worker (a stop-login sent after a disconnect runs after the wipe). Neither
   // awaits anything or rejects. `humbleStopLogin` is fired when the sign-in route unmounts before a cookie is accepted.

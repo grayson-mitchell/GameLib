@@ -1,0 +1,123 @@
+{
+  "case": "gog--enqueue-throws",
+  "input": {
+    "runner": "gog",
+    "appName": "1207658930",
+    "title": "Old Game"
+  },
+  "effects": [
+    {
+      "installInfo": {
+        "appName": "1207658930",
+        "platform": "Windows"
+      },
+      "reply": {
+        "game": {
+          "buildId": "1"
+        }
+      }
+    },
+    {
+      "dialog": {
+        "title": {
+          "key": "gamelib:box.mac32Detected.title",
+          "default": "32-bit macOS build detected"
+        },
+        "message": {
+          "key": "gamelib:box.mac32Detected.message",
+          "default": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can remove it and install the Windows version instead, which runs through your Wine or CrossOver setup."
+        },
+        "detail": "Old Game",
+        "buttons": [
+          {
+            "key": "gamelib:box.mac32Detected.confirm",
+            "default": "Install Windows version"
+          },
+          {
+            "key": "gamelib:box.cancel",
+            "default": "Cancel"
+          }
+        ],
+        "cancelId": 1
+      },
+      "reply": 0
+    },
+    {
+      "gameInfo": {
+        "appName": "1207658930",
+        "refreshed": false
+      },
+      "reply": {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "Old Game",
+        "is_installed": true,
+        "install": {
+          "install_path": "/Users/x/Games/GameLib/Old Game",
+          "language": "en-US",
+          "installedDLCs": [
+            "dlc-1",
+            "dlc-2"
+          ]
+        }
+      }
+    },
+    {
+      "uninstall": {
+        "appName": "1207658930",
+        "runner": "gog",
+        "shouldRemovePrefix": false,
+        "shouldRemoveSetting": false
+      },
+      "channel": "app_uninstall",
+      "reply": null
+    },
+    {
+      "gameInfo": {
+        "appName": "1207658930",
+        "refreshed": true
+      },
+      "reply": {
+        "runner": "gog",
+        "app_name": "1207658930",
+        "title": "Old Game",
+        "is_installed": false,
+        "install": {}
+      }
+    },
+    {
+      "enqueue": {
+        "type": "install",
+        "addToQueueTime": 0,
+        "startTime": 0,
+        "endTime": 0,
+        "params": {
+          "appName": "1207658930",
+          "runner": "gog",
+          "gameInfo": {
+            "runner": "gog",
+            "app_name": "1207658930",
+            "title": "Old Game",
+            "is_installed": false,
+            "install": {}
+          },
+          "path": "/Users/x/Games/GameLib",
+          "platformToInstall": "Windows",
+          "installLanguage": "en-US",
+          "installDlcs": [
+            "dlc-1",
+            "dlc-2"
+          ]
+        }
+      },
+      "reject": "Error: downloads_enqueue:busy"
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "Gog",
+        "message": "macArch: Windows reinstall failed for 1207658930: Error: downloads_enqueue:busy"
+      }
+    }
+  ]
+}

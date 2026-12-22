@@ -1,0 +1,13 @@
+{
+  "channel": "steamLaunchWithoutSteamOnce",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": true
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": true
+}

@@ -1,30 +1,21 @@
 import { z } from 'zod'
 
 import type { EngineState } from '../engine'
-import { nonEmptyString, type InvokeFns, type PushFns } from './schemaTypes'
-
-// Runner here is a plain string, not the Runner union: the sidecar dispatches Steam to its
-// adapter and the module guards (engineKeyFor / asNonSteamIdentity) own the identity check.
-const gameIdentity = z.strictObject({
-  runner: nonEmptyString(64),
-  appName: nonEmptyString()
-})
+import type { InvokeFns, PushFns } from './schemaTypes'
 
 // Phase 61 Plan 13 (D-12): one store-agnostic engine domain. A game is identified by
-// runner + appName; Steam is dispatched to its adapter by the sidecar.
+// runner + appName. Every engine channel is native since 98.1-13 (`nativeChannels.json`), so this domain
+// declares no zod invoke: the strict identity decode lives in the Rust `parse_game_identity`.
 export const engineAsyncArgs = {
-  getEngineState: z.tuple([gameIdentity])
-  // Phase 87 (87-28, D-14): `listEngineOptions` and `getDefaultEngine` are native `engine` channels too
-  // (`nativeChannels.json`); the Rust decode accepts a game identity or `{ appName: 'default' }`, strict.
-  // Phase 87 (87-28, D-14): `getPerGameBottleName` is a native `engine` channel (`nativeChannels.json`);
-  // the strict identity decode lives in the Rust `parse_game_identity`.
+  // Phase 87 (87-28, D-14): `listEngineOptions` and `getDefaultEngine` are native `engine` channels;
+  // the Rust decode accepts a game identity or `{ appName: 'default' }`, strict.
+  // Phase 87 (87-28, D-14): so is `getPerGameBottleName`.
   // Phase 87 (87-49, D-14): `dismissEngineNotice` is a native `engine` channel too; its strict three-arm
   // decode lives in the Rust `parse_dismissal_args` and its vectors in `nativeChannels.json`.
+  // Phase 98.1 (98.1-13): so is `getEngineState`, whose request Rust builds.
 }
 
-interface EngineAsyncReturns {
-  getEngineState: Promise<EngineState | null>
-}
+type EngineAsyncReturns = Record<never, never>
 
 export type EngineAsync = InvokeFns<typeof engineAsyncArgs, EngineAsyncReturns>
 

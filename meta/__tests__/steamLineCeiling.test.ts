@@ -158,7 +158,11 @@ describe('steamLineCeiling parseArgs', () => {
     expect(parseArgs([])).toEqual({
       root: undefined,
       baseline: undefined,
-      minFiles: 72
+      // 98.3-14 (2026-12-21): 57 -> 53, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs`.
+      // 98.3-16 (2026-12-21): 53 -> 48, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs`.
+      // 98.4-08 (2026-12-21): 48 -> 35, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs` (the TS Steam router and its helpers are deleted).
+      // 98.5-11 (2026-12-22): 35 -> 1, with `DEFAULT_MIN_FILES` in `steamLineCeiling.cjs` (the sidecar backend is deleted).
+      minFiles: 1
     })
     expect(
       parseArgs(['--root', 'r', '--baseline', 'b.json', '--min-files', '3'])
@@ -209,7 +213,14 @@ describe('steamLineCeiling CLI', () => {
     const baseline = join(root, 'baseline.json')
     writeFileSync(baseline, '{}')
     try {
-      const r = run(['--root', root, '--baseline', baseline])
+      const r = run([
+        '--root',
+        root,
+        '--baseline',
+        baseline,
+        '--min-files',
+        '2'
+      ])
       expect(r.status).toBe(1)
       expect(r.stderr).toMatch(/floor/)
     } finally {

@@ -130,8 +130,8 @@ struct Answers {
 fn replay(case: &Value) -> Answers {
     let profile = Profile::new();
     // A case that seeded a global document (or called `setSetting`, which wrote one) is replayed over the
-    // document the TS flushed and read back (`stored`); a case that seeded none keeps none, the empty edge
-    // (91.1-03 quirk 3: the TS created one itself, which `stored` then shows).
+    // document the TS flushed and read back (`stored`); a case that seeded none keeps none, the empty edge.
+    // The TS creates none there either since 98.1-04: the boot writes a fresh profile's, in Rust.
     let seeded = !case["seed"]["globalDoc"].is_null() || !case["seed"]["setSetting"].is_null();
     let global_doc = if seeded {
         &case["stored"]["globalDoc"]

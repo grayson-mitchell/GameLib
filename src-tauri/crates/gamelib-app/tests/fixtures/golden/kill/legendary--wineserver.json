@@ -1,0 +1,68 @@
+{
+  "case": "legendary--wineserver",
+  "input": {
+    "appName": "Quail",
+    "runner": "legendary",
+    "host": "darwin",
+    "native": false,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "Quail",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for Quail - nothing to abort"
+      }
+    },
+    {
+      "rust": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "legendary",
+          "key": "Quail"
+        }
+      ],
+      "reply": null
+    },
+    {
+      "rust": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "legendary:Quail",
+          "stored": {}
+        }
+      ],
+      "reply": {
+        "wineCrossoverBottle": "",
+        "winePrefix": "/prefix",
+        "wineVersion": {
+          "type": "wine",
+          "name": "Wine",
+          "bin": "/w/wine",
+          "wineserver": "/w/wineserver"
+        }
+      }
+    },
+    {
+      "spawn": "/w/wineserver",
+      "args": [
+        "-k"
+      ],
+      "env": {
+        "WINEPREFIX": "/prefix"
+      },
+      "timeout": 15000,
+      "reply": {
+        "stdout": "",
+        "stderr": ""
+      }
+    }
+  ],
+  "settle": "resolved"
+}

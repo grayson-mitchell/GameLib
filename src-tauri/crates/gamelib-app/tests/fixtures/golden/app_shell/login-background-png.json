@@ -1,0 +1,11 @@
+{
+  "case": "login-background-png",
+  "input": {
+    "channel": "getLoginBackground",
+    "loginBackgroundPath": "tiny.png",
+    "made": "file"
+  },
+  "effects": [],
+  "returned": "data:image/png;base64,AQID",
+  "rejected": null
+}

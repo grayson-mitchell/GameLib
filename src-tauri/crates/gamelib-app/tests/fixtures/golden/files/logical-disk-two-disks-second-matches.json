@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "the matching disk is picked among several",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":10,\"Size\":100},{\"Caption\":\"D:\",\"FreeSpace\":20,\"Size\":200}]",
+  "path": "D:\\SteamLibrary",
+  "result": {
+    "free": 20,
+    "total": 200
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "channel": "getAchievements",
+  "args": [
+    "the.game",
+    "steam"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {},
+  "calls": [],
+  "reply": [],
+  "wire": "accepted"
+}

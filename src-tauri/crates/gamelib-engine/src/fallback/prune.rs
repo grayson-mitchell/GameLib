@@ -50,7 +50,7 @@ pub fn remove_guarded(env: &Env, path: &Path) -> Removal {
         // as "the list could not be read" and refuses everything).
         known_installs: Some(Vec::new()),
         self_key: None,
-        protected_roots: vec![env.user_home.to_string_lossy().into_owned()],
+        protected_roots: crate::config::protected_roots(&env.host, &env.user_home, &env.app_folder),
     };
     let reply = remove_tree(&request, CaseMode::Auto);
     match reply.outcome {
@@ -589,5 +589,24 @@ mod tests {
         .unwrap();
         assert_eq!(wait_for(&rx), ("panic", 0));
         assert!(shutdown.drain(Duration::from_secs(2)).is_empty());
+    }
+
+    /// The removal asks the same protected roots as the shell's: a folder the settings name is not removed.
+    #[test]
+    fn a_directory_named_by_the_default_install_path_setting_is_not_removed() {
+        let home = FakeHome::new("fallback-protected-");
+        let ctx = ctx(&home);
+        let env = Env::from_ctx(&ctx);
+        let named = env.root.join("wine-staging-9.0");
+        fs::create_dir_all(named.join("x")).unwrap();
+        fs::create_dir_all(&ctx.paths.app_folder).unwrap();
+        fs::write(
+            ctx.paths.app_folder.join("config.json"),
+            serde_json::json!({ "defaultSettings": { "defaultInstallPath": named } }).to_string(),
+        )
+        .unwrap();
+
+        assert_eq!(remove_guarded(&env, &named), Removal::Refused);
+        assert!(named.join("x").is_dir());
     }
 }

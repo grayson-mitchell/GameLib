@@ -377,7 +377,7 @@ impl EngineUi for Events {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, _channel: &str, _args: Vec<Value>) {}
+    fn send_shell_frame(&self, _channel: &str, _args: Vec<Value>) {}
 }
 
 /// Records `<METHOD> <url>` per request, as the oracle's recorder did, and gives the replay the

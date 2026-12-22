@@ -43,6 +43,7 @@ use gamelib_launch::runner::call_runner::{
 };
 use gamelib_launch::runner::error_handler::{did_not_start_dialog_due, HandlerVerdict};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -503,4 +504,58 @@ async fn launch_inner(
         }
     }
     Ok(result.error.is_none())
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Stop
+// ---------------------------------------------------------------------------------------------------------
+
+/// The shared shutdown ([`wine_shutdown`]) over this launch's steps.
+struct StepsShutdown<'a> {
+    ctx: &'a GogCtx,
+    steps: &'a dyn LaunchSteps,
+}
+
+impl WineShutdownSteps for StepsShutdown<'_> {
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        self.steps.kill_bottle_wineserver(bottle, wineserver)
+    }
+
+    fn spawn_wineserver<'a>(
+        &'a self,
+        wineserver: &'a str,
+        wine_prefix: &'a str,
+    ) -> ShutdownFuture<'a, bool> {
+        self.steps.spawn_wineserver(wineserver, wine_prefix)
+    }
+
+    fn run_wine_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> ShutdownFuture<'a, ()> {
+        self.steps
+            .run_shutdown_helper(settings, command_parts, proton_verb)
+    }
+
+    fn warn(&self, message: &str) {
+        self.ctx
+            .launch
+            .log_sink
+            .general(Prefix::Backend, Level::Warning, message);
+    }
+}
+
+/// The wine half of `GogGame.stop`: the shared shutdown over the game's launch settings (the stored settings with the
+/// running launch's engine overlaid). The caller asks it only for a game that is not native.
+pub async fn shutdown_game_wine(ctx: &GogCtx, steps: &dyn LaunchSteps, app_name: &str) {
+    let stored = steps.game_settings(app_name);
+    let key = engine_key_for("gog", app_name);
+    let settings = steps.launch_settings(key.as_deref(), &stored);
+    wine_shutdown::shutdown_wine(&StepsShutdown { ctx, steps }, &settings).await;
 }

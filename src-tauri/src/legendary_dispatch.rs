@@ -31,6 +31,7 @@ use super::*;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
+use gamelib_app::uninstall::Runner;
 use gamelib_engine::config::{self as engine_config, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_launch::ctx::LaunchCtx;
@@ -42,14 +43,13 @@ use gamelib_legendary::library as legendary_library;
 use gamelib_legendary::runner::SeamFuture;
 use gamelib_legendary::watch as legendary_watch;
 
-use crate::ipc_contract::{
-    LegendaryApplyMacArchArgs, LegendaryChangeInstallPathArgs, LegendaryClearCacheArgs,
-    LegendaryExtraInfoArgs, LegendaryForceUninstallArgs, LegendaryGameInfoArgs,
-    LegendaryGamesListArgs, LegendaryGetInstallInfoArgs, LegendaryImportArgs, LegendaryInstallArgs,
-    LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs, LegendaryLibraryInitArgs,
-    LegendaryLibrarySnapshotArgs, LegendaryListUpdateableArgs, LegendaryMoveInstallArgs,
-    LegendaryRefreshArgs, LegendaryRefreshInstalledArgs, LegendaryRepairArgs,
-    LegendarySyncSavesArgs, LegendaryUninstallArgs, LegendaryUpdateArgs,
+use crate::inprocess_args::{
+    LegendaryChangeInstallPathArgs, LegendaryCleanupArgs, LegendaryClearCacheArgs,
+    LegendaryExtraInfoArgs, LegendaryGameInfoArgs, LegendaryGetInstallInfoArgs,
+    LegendaryImportArgs, LegendaryIsLoggedInArgs, LegendaryLaunchOptionsArgs,
+    LegendaryListUpdateableArgs, LegendaryMoveInstallArgs, LegendaryRefreshArgs,
+    LegendaryRefreshInstalledArgs, LegendaryRepairArgs, LegendarySyncSavesArgs,
+    LegendaryUninstallArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -209,8 +209,8 @@ pub(crate) fn build_ctx(
 }
 
 /// The whole boot init and Mac arch sweep must end inside this (shutdown contract rule 4: boot work is bounded). It is the
-/// crate's one bound, [`legendary_library::LIBRARY_INIT_TIMEOUT`], shared with the sidecar-reachable
-/// `legendary_library_init` op so the two routes cannot drift (G-91.1-4), and it sits under the sidecar's 60 s cap. Both
+/// crate's one bound, [`legendary_library::LIBRARY_INIT_TIMEOUT`], shared with the crate's
+/// `legendary_library_init` op so the two routes cannot drift (G-91.1-4; its sidecar channel is retired, 98.2-02). Both
 /// halves read files; the sweep spawns `lipo` and `file` one at a time. It covers a library of twenty titles probed at
 /// their usual few milliseconds with room to spare, and a slower disk or a hung tool loses only the sweep, which starts
 /// over next boot (a title without a recorded verdict is probed again).
@@ -226,7 +226,7 @@ const BOOT_REGISTRANT: &str = "legendary-boot-init";
 /// asks the probe, which spawns only for an installed native Mac title.
 ///
 /// The TS watcher keeps running until 91.2 deletes it, so a change in 91.1 may refresh twice; a refresh of an
-/// unchanged state sends no frame.
+/// unchanged state writes nothing.
 async fn boot(ctx: Arc<LegendaryCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
     let _registrant = shutdown.register(BOOT_REGISTRANT);
     let _watcher = legendary_watch::start(Arc::clone(&ctx), shutdown.clone());
@@ -263,9 +263,7 @@ pub(crate) fn install(app: &AppHandle) {
             std::env::var_os("XDG_CONFIG_HOME"),
         ),
     )
-    .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))
-    // 91.2-36 (WR-30): the boot sweep runs before the sidecar exists, so its 32-bit verdict frames wait for READY.
-    .with_sidecar_frames_held();
+    .with_login_window(Arc::new(humble_login::ShellLoginWindow::new(app.clone())));
     let ctx = Arc::new(ctx);
     if LEGENDARY_CTX.set(Arc::clone(&ctx)).is_err() {
         // A second call keeps the first context, and its boot task.
@@ -273,43 +271,6 @@ pub(crate) fn install(app: &AppHandle) {
     }
     // 91.1-15 (D-17): the Rust library follows legendary's files from boot on. Returns at once; the work is bounded.
     drop(start_boot(ctx, gamelib_core::shutdown::global().clone()));
-}
-
-/// The ops that change the Epic library state, so queue a mirror frame when they do (91.2-05, research Pitfall 1). Each replies
-/// only after the mirror writer has handed its frames to the sidecar ([`wait_for_mirror_frames`]), so a reader that awaits one of
-/// these and then reads the mirror sees the library after the op, never before it.
-const LIBRARY_CHANGING_OPS: &[&str] = &[
-    "legendary_install",
-    "legendary_update",
-    "legendary_uninstall",
-    "legendary_force_uninstall",
-    "legendary_import",
-    "legendary_move_install",
-    "legendary_change_install_path",
-    "legendary_repair",
-    "legendary_refresh",
-    "legendary_refresh_installed",
-    "legendary_apply_mac_arch",
-    "legendary_default_save_path",
-];
-
-/// The longest a reply waits for the mirror writer to go idle. The writer sends to the sidecar's stdin; a stalled pipe must not
-/// withhold an op's own result, so past this the reply goes out and one fixed warning line says so.
-const MIRROR_REPLY_BOUND: Duration = Duration::from_secs(2);
-
-/// Before a library-changing op replies, waits (bounded by [`MIRROR_REPLY_BOUND`]) until every frame queued so far is out, so the
-/// frame reaches the sidecar ahead of the reply on the one ordered pipe. Reads and every other op do not wait. When the writer
-/// does not go idle in time the reply is still sent, with a fixed line: no title, path or argument.
-pub(crate) fn wait_for_mirror_frames(ctx: &LegendaryCtx, op: &str) {
-    if !LIBRARY_CHANGING_OPS.contains(&op) {
-        return;
-    }
-    if !gamelib_legendary::mirror::wait_idle(ctx, MIRROR_REPLY_BOUND) {
-        ctx.log(
-            gamelib_log::Level::Warning,
-            "legendary library mirror: reply sent before the writer went idle",
-        );
-    }
 }
 
 /// Runs one op over `[...leading, host]`: `leading` is the call object the sidecar sent (and the shell completed), none for
@@ -339,65 +300,7 @@ fn dispatch_over_with(
     let ctx = ctx.ok_or_else(|| not_ready.to_string())?;
     let mut args = leading();
     args.push(host());
-    let answer = gamelib_legendary::dispatch_sync(op, &args, ctx);
-    wait_for_mirror_frames(ctx, op);
-    answer
-}
-
-/// The body of the `legendary_install` arm over a given context and host: the generated decode (one object with the
-/// four fields) and an arity check first, so a bad call is rejected with the same fixed literal before and after the
-/// install and never echoes the sidecar's value, then the crate over `[call, host]`, which decodes the object strictly
-/// again and holds the values to what legendary may be handed.
-pub(crate) fn rpc_legendary_install_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LegendaryInstallArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("legendary_install:bad-args".to_string());
-    }
-    dispatch_over(
-        ctx,
-        "legendary_install",
-        "legendary_install:not-ready",
-        &args[..1],
-        host,
-    )
-}
-
-/// The body of the `legendary_update` arm over a given context and host, as [`rpc_legendary_install_over`].
-pub(crate) fn rpc_legendary_update_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-    host: impl FnOnce() -> Value,
-) -> Result<Value, String> {
-    LegendaryUpdateArgs::from_args(args)?;
-    if args.len() != 1 {
-        return Err("legendary_update:bad-args".to_string());
-    }
-    dispatch_over(
-        ctx,
-        "legendary_update",
-        "legendary_update:not-ready",
-        &args[..1],
-        host,
-    )
-}
-
-/// The `legendary_install` `rustInvoke` arm (91-19, D-12): `legendary install` for one Epic title, run to its end and
-/// answered as `{ status: 'done' | 'error' | 'abort', error? }`. Progress reaches the renderer as `progressUpdate` and
-/// the download queue's watchdog through the install observer. The shell appends the runner host. An install runs as long as
-/// its download, so the sidecar lists the channel as unbounded (`UNBOUNDED_RUST_CHANNELS`); the app name's abort id,
-/// `launch_runner_abort`, the crate's `guarded` registrant and the shutdown token end it.
-pub(crate) fn rpc_legendary_install(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_install_over(legendary_ctx(), args, launch_dispatch::runner_host)
-}
-
-/// The `legendary_update` `rustInvoke` arm (91-19, D-12): `legendary update` for one installed Epic title, answered as
-/// `{ status: 'done' | 'error' }`. Unbounded, ended and appended to as [`rpc_legendary_install`].
-pub(crate) fn rpc_legendary_update(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_update_over(legendary_ctx(), args, launch_dispatch::runner_host)
+    gamelib_legendary::dispatch_sync(op, &args, ctx)
 }
 
 /// The OS user name the stored Epic account carries (`os.userInfo().username`, which the TS read in `getUserInfo`): on Unix the
@@ -496,33 +399,11 @@ pub(crate) fn rpc_legendary_is_logged_in(args: &[Value]) -> Result<Value, String
     rpc_legendary_is_logged_in_over(legendary_ctx(), args)
 }
 
-/// The body of the `legendary_library_snapshot` arm: no argument (the generated decode and an arity check, so a stray argument is
-/// the fixed `legendary_library_snapshot:bad-args`, never echoed), then the crate. Answers `{ rev, allGames, games, installed }`, the
-/// whole Rust library state at one `rev`. A read of memory under the library lock: no runner, no network, no host.
-pub(crate) fn rpc_legendary_library_snapshot_over(
-    ctx: Option<&Arc<LegendaryCtx>>,
-    args: &[Value],
-) -> Result<Value, String> {
-    LegendaryLibrarySnapshotArgs::from_args(args)?;
-    if !args.is_empty() {
-        return Err("legendary_library_snapshot:bad-args".to_string());
-    }
-    let ctx = ctx.ok_or_else(|| "legendary_library_snapshot:not-ready".to_string())?;
-    gamelib_legendary::dispatch_sync("legendary_library_snapshot", &[], ctx)
-}
-
-/// The `legendary_library_snapshot` `rustInvoke` arm (91.1-17, D-23): the sidecar's boot pull of its read-only Epic library mirror.
-/// Bounded (it reads memory), and the sidecar races it against its own 5 s bound besides.
-pub(crate) fn rpc_legendary_library_snapshot(args: &[Value]) -> Result<Value, String> {
-    rpc_legendary_library_snapshot_over(legendary_ctx(), args)
-}
-
 /// The generated decode of the generic arms' own channels (the contract's strict zod tuples, read as the shell's `from_args`), by
 /// op: a bad call is the fixed `<op>:bad-args` before anything else happens, never echoing what was sent. An op with no generated
 /// decode here is not a generic arm and is refused the same way.
 fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     match op {
-        "legendary_games_list" => LegendaryGamesListArgs::from_args(args).map(|_| ()),
         "legendary_repair" => LegendaryRepairArgs::from_args(args).map(|_| ()),
         "legendary_uninstall" => LegendaryUninstallArgs::from_args(args).map(|_| ()),
         "legendary_move_install" => LegendaryMoveInstallArgs::from_args(args).map(|_| ()),
@@ -533,9 +414,6 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "legendary_change_install_path" => {
             LegendaryChangeInstallPathArgs::from_args(args).map(|_| ())
         }
-        "legendary_apply_mac_arch" => LegendaryApplyMacArchArgs::from_args(args).map(|_| ()),
-        "legendary_force_uninstall" => LegendaryForceUninstallArgs::from_args(args).map(|_| ()),
-        "legendary_library_init" => LegendaryLibraryInitArgs::from_args(args).map(|_| ()),
         "legendary_refresh" => LegendaryRefreshArgs::from_args(args).map(|_| ()),
         "legendary_refresh_installed" => LegendaryRefreshInstalledArgs::from_args(args).map(|_| ()),
         "legendary_game_info" => LegendaryGameInfoArgs::from_args(args).map(|_| ()),
@@ -564,9 +442,7 @@ pub(crate) fn rpc_legendary_op_over(
     if gamelib_legendary::RUNNER_HOST_OPS.contains(&op) {
         call.push(host());
     }
-    let answer = gamelib_legendary::dispatch_sync(op, &call, ctx);
-    wait_for_mirror_frames(ctx, op);
-    answer
+    gamelib_legendary::dispatch_sync(op, &call, ctx)
 }
 
 /// The generic legendary `rustInvoke` arms (91.1-23, RESEARCH Pattern 5): one shared body for every op the 91.2 thin stub calls,
@@ -576,21 +452,22 @@ pub(crate) fn rpc_legendary_op(op: &'static str, args: &[Value]) -> Result<Value
     rpc_legendary_op_over(legendary_ctx(), op, args, launch_dispatch::runner_host)
 }
 
-/// Sidecar READY (91.1-17, carry-forward from 91.1-14): queues one full mirror frame at the library's current `rev`, because every
-/// frame sent before the sidecar existed was dropped. Does nothing without a context. Never blocks: the mirror's writer thread sends
-/// it, through the context's `EngineUi` (the shell's `ShellEngineUi`, whose `send_to_sidecar` writes the sidecar's stdin).
-pub(crate) fn on_sidecar_ready_legendary() {
-    on_sidecar_ready_legendary_over(legendary_ctx());
+/// Takes the crate's 32-bit verdict frame (`[{ appName, verdict: "32" }]`) off the shell UI's way to the sidecar and
+/// offers the Windows version in this process (98.3-11); the offer waits for the frontend, so the boot sweep's verdicts
+/// need no sidecar. `false` for every other channel, which the caller sends on.
+pub(crate) fn route_verdict_frame(channel: &str, args: &[Value]) -> bool {
+    route_verdict_frame_to(channel, args, mac32_offers::offer)
 }
 
-/// [`on_sidecar_ready_legendary`] over a given context.
-pub(crate) fn on_sidecar_ready_legendary_over(ctx: Option<&Arc<LegendaryCtx>>) {
-    if let Some(ctx) = ctx {
-        gamelib_legendary::mirror::resend_full(ctx);
-        // 91.2-36 (WR-30): the frames the boot sweep held for the sidecar go out from their own thread (never this reader
-        // thread); nothing waits on it.
-        drop(gamelib_legendary::library::release_held_sidecar_frames(ctx));
+/// [`route_verdict_frame`] over a given offer.
+fn route_verdict_frame_to(channel: &str, args: &[Value], offer: fn(Runner, &str)) -> bool {
+    if channel != gamelib_legendary::library::MAC_ARCH_VERDICT_FRAME {
+        return false;
     }
+    for app_name in args.iter().filter_map(|one| one["appName"].as_str()) {
+        offer(Runner::Legendary, app_name);
+    }
+    true
 }
 
 #[cfg(test)]
@@ -617,7 +494,7 @@ pub(crate) mod tests {
     use gamelib_store::json;
     use gamelib_testutil::FakeHome;
     use gamelib_wine::ctx::WineCtx;
-    use serde_json::{json, Map};
+    use serde_json::json;
 
     /// The title of the committed `flows--install--capture-title-plain` golden (the tracer of 91-14).
     const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
@@ -638,12 +515,23 @@ pub(crate) mod tests {
         ui: Option<Arc<dyn EngineUi>>,
         emitter: Option<Arc<dyn gamelib_core::emitter::FrontendEmitter>>,
     ) -> Arc<LaunchCtx> {
+        launch_over_app_folder(root, root.to_path_buf(), ui, emitter)
+    }
+
+    /// [`launch_over_with_emitter`] with the engine's app folder somewhere other than `root`, which holds the home folder
+    /// (98.2-03: an app folder that is not an ancestor of the home folder, as on a real machine).
+    pub(crate) fn launch_over_app_folder(
+        root: &Path,
+        app_folder: PathBuf,
+        ui: Option<Arc<dyn EngineUi>>,
+        emitter: Option<Arc<dyn gamelib_core::emitter::FrontendEmitter>>,
+    ) -> Arc<LaunchCtx> {
         let mut engine = EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
             EnginePlatform::Mac,
             EnginePaths {
-                app_folder: root.to_path_buf(),
+                app_folder,
                 user_data: root.join("userData"),
                 tools_path: root.join("tools"),
                 user_home: root.join("home"),
@@ -753,14 +641,6 @@ pub(crate) mod tests {
         (Arc::new(ctx), recording)
     }
 
-    fn valid_install(home: &FakeHome) -> Value {
-        json!({
-            "appName": APP,
-            "path": home.root().join("home").join("Games").to_string_lossy(),
-            "platformToInstall": "Windows",
-        })
-    }
-
     fn host() -> Value {
         json!({ "env": { "GAMELIB_TEST": "1" }, "path": "/host/bin" })
     }
@@ -768,178 +648,6 @@ pub(crate) mod tests {
     /// A context that no op can run over: built over the fake home, scripted with nothing.
     pub(crate) fn bare_ctx(home: &FakeHome) -> Arc<LegendaryCtx> {
         Arc::new(build_ctx(launch_over(home.root()), Platform::Linux, None))
-    }
-
-    #[test]
-    fn legendary_dispatch_bad_args_answer_the_fixed_text_before_and_after_install_and_never_echo() {
-        let home = FakeHome::new("legendary-shell-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-app-name-9f3";
-        let cases: Vec<(&str, Vec<Value>)> = vec![
-            ("no argument", vec![]),
-            ("a string", vec![json!(secret)]),
-            (
-                "a missing field",
-                vec![json!({ "appName": secret, "path": "/x" })],
-            ),
-            (
-                "a mistyped field",
-                vec![json!({ "appName": secret, "path": 4, "platformToInstall": "Mac" })],
-            ),
-            (
-                "two arguments",
-                vec![
-                    json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" }),
-                    json!(secret),
-                ],
-            ),
-        ];
-        for (label, args) in &cases {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_install_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "legendary_install:bad-args", "{label}");
-                assert!(
-                    !err.contains(secret),
-                    "{label}: the answer echoed the input"
-                );
-            }
-        }
-        let update_cases: Vec<(&str, Vec<Value>)> = vec![
-            ("no argument", vec![]),
-            ("a number", vec![json!(secret.len())]),
-            (
-                "two arguments",
-                vec![json!({ "appName": secret }), json!(secret)],
-            ),
-        ];
-        for (label, args) in &update_cases {
-            for ctx in [None, Some(&installed)] {
-                let err = rpc_legendary_update_over(ctx, args, host).unwrap_err();
-                assert_eq!(err, "legendary_update:bad-args", "{label}");
-                assert!(
-                    !err.contains(secret),
-                    "{label}: the answer echoed the input"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn legendary_dispatch_a_value_the_crate_refuses_answers_the_crates_fixed_text_without_echo() {
-        let home = FakeHome::new("legendary-shell-crate-refusal-");
-        let ctx = bare_ctx(&home);
-        let secret = "-SECRET-option-looking";
-        // Well-formed for the generated decode, refused by the crate: an app name legendary would read as an option.
-        let err = rpc_legendary_install_over(
-            Some(&ctx),
-            &[json!({ "appName": secret, "path": "/x", "platformToInstall": "Mac" })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        let err = rpc_legendary_update_over(Some(&ctx), &[json!({ "appName": secret })], host)
-            .unwrap_err();
-        assert_eq!(err, "legendary_update:bad-args");
-        // An unknown key passes the generated decode (it checks the fields it reads) and is refused by the crate's strict
-        // decode, so it is `bad-args` once the context is there (before it, the call is not ready), and echoes nothing.
-        let err = rpc_legendary_install_over(
-            Some(&ctx),
-            &[json!({ "appName": "x", "path": "/x", "platformToInstall": "Mac", "extra": secret })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        let err = rpc_legendary_update_over(
-            Some(&ctx),
-            &[json!({ "appName": "x", "extra": secret })],
-            host,
-        )
-        .unwrap_err();
-        assert_eq!(err, "legendary_update:bad-args");
-    }
-
-    #[test]
-    fn legendary_dispatch_an_op_before_install_answers_not_ready() {
-        let valid_install = json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" });
-        assert_eq!(
-            rpc_legendary_install_over(None, std::slice::from_ref(&valid_install), host)
-                .unwrap_err(),
-            "legendary_install:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_update_over(None, &[json!({ "appName": APP })], host).unwrap_err(),
-            "legendary_update:not-ready"
-        );
-        // The real arms read the process-wide context, which no unit test installs.
-        assert!(legendary_ctx().is_none());
-        assert_eq!(
-            rpc_legendary_install(&[valid_install]).unwrap_err(),
-            "legendary_install:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_update(&[json!({ "appName": APP })]).unwrap_err(),
-            "legendary_update:not-ready"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_the_host_is_taken_only_once_the_context_is_there() {
-        let taken = std::cell::Cell::new(false);
-        let _ = rpc_legendary_install_over(
-            None,
-            &[json!({ "appName": APP, "path": "/x", "platformToInstall": "Windows" })],
-            || {
-                taken.set(true);
-                host()
-            },
-        );
-        assert!(
-            !taken.get(),
-            "the shell read its environment for a call that could not run"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_install_over_a_scripted_runner_answers_done_and_the_runner_saw_the_host()
-    {
-        let home = FakeHome::new("legendary-shell-install-");
-        let (ctx, recording) = scripted_ctx(&home);
-        let answer = rpc_legendary_install_over(Some(&ctx), &[valid_install(&home)], host).unwrap();
-        assert_eq!(answer, json!({ "status": "done" }));
-        let hosts = recording.hosts.lock().unwrap();
-        assert!(!hosts.is_empty(), "the install ran no legendary command");
-        for seen in hosts.iter() {
-            assert_eq!(seen.path, "/host/bin", "the shell's PATH was not appended");
-            assert_eq!(
-                seen.env.get("GAMELIB_TEST").map(String::as_str),
-                Some("1"),
-                "the shell's environment was not appended"
-            );
-        }
-        // The call that ran was the install, under the app name's abort id.
-        let calls = recording.inner.calls();
-        assert!(
-            calls.iter().any(|call| call["commandParts"]
-                .as_array()
-                .is_some_and(|parts| parts.first().is_some_and(|part| part == "install"))),
-            "no install call among {calls:?}"
-        );
-        assert!(recording.inner.misses().is_empty());
-    }
-
-    #[test]
-    fn legendary_dispatch_an_install_whose_values_the_crate_accepts_does_not_run_on_a_refused_platform(
-    ) {
-        let home = FakeHome::new("legendary-shell-platform-");
-        let (ctx, recording) = scripted_ctx(&home);
-        let mut call = valid_install(&home);
-        call["platformToInstall"] = json!("Android");
-        let err = rpc_legendary_install_over(Some(&ctx), &[call], host).unwrap_err();
-        assert_eq!(err, "legendary_install:bad-args");
-        assert!(
-            recording.hosts.lock().unwrap().is_empty(),
-            "a refused call ran a command"
-        );
     }
 
     #[test]
@@ -1141,37 +849,39 @@ pub(crate) mod tests {
     fn legendary_dispatch_generic_op_answers_not_ready_bad_args_and_its_own_op_without_a_host() {
         let home = FakeHome::new("legendary-shell-generic-op-");
         let (ctx, runner) = scripted_ctx(&home);
-        let host = || -> Value { panic!("legendary_games_list takes no runner host") };
+        let host = || -> Value { panic!("legendary_clear_cache takes no runner host") };
+        let all = [json!("all")];
         // No context yet.
         assert_eq!(
-            rpc_legendary_op_over(None, "legendary_games_list", &[], host).unwrap_err(),
-            "legendary_games_list:not-ready"
+            rpc_legendary_op_over(None, "legendary_clear_cache", &all, host).unwrap_err(),
+            "legendary_clear_cache:not-ready"
         );
         // A stray argument is the crate's fixed text and never echoes what was sent.
         let secret = "SECRET-generic-op-argument-47";
-        let err = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[json!(secret)], host)
-            .unwrap_err();
-        assert_eq!(err, "legendary_games_list:bad-args");
+        let err =
+            rpc_legendary_op_over(Some(&ctx), "legendary_clear_cache", &[json!(secret)], host)
+                .unwrap_err();
+        assert_eq!(err, "legendary_clear_cache:bad-args");
         assert!(!err.contains(secret));
         // An op with no generated decode here is refused, never reaching the crate.
         assert_eq!(
             rpc_legendary_op_over(Some(&ctx), "legendary_install", &[], host).unwrap_err(),
             "legendary_install:bad-args"
         );
-        // The op itself: the (empty) library as an array, with no runner call.
-        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_games_list", &[], host).unwrap();
-        assert_eq!(answer, json!([]));
+        // The op itself answers `null`, with no runner call.
+        let answer =
+            rpc_legendary_op_over(Some(&ctx), "legendary_clear_cache", &all, host).unwrap();
+        assert_eq!(answer, Value::Null);
         assert!(runner.hosts.lock().unwrap().is_empty());
         assert_eq!(
-            rpc_legendary_op("legendary_games_list", &[]).unwrap_err(),
-            "legendary_games_list:not-ready"
+            rpc_legendary_op("legendary_clear_cache", &all).unwrap_err(),
+            "legendary_clear_cache:not-ready"
         );
     }
 
     /// One valid-shape argument list per generic op this test runs (none that starts a legendary run of its own length).
     fn generic_op_calls() -> Vec<(&'static str, Vec<Value>)> {
         vec![
-            ("legendary_library_init", vec![]),
             ("legendary_refresh", vec![]),
             ("legendary_refresh_installed", vec![]),
             ("legendary_game_info", vec![json!({ "appName": "abc" })]),
@@ -1181,14 +891,6 @@ pub(crate) mod tests {
                 vec![json!({ "appName": "abc" })],
             ),
             ("legendary_extra_info", vec![json!({ "appName": "abc" })]),
-            (
-                "legendary_apply_mac_arch",
-                vec![json!({ "appName": "abc", "verdict": "64" })],
-            ),
-            (
-                "legendary_force_uninstall",
-                vec![json!({ "appName": "abc" })],
-            ),
             ("legendary_repair", vec![json!({ "appName": "abc" })]),
             ("legendary_uninstall", vec![json!({ "appName": "abc" })]),
             (
@@ -1499,62 +1201,11 @@ pub(crate) mod tests {
         }
     }
 
-    #[test]
-    fn legendary_dispatch_library_snapshot_bad_args_and_not_ready_answer_the_fixed_text() {
-        let home = FakeHome::new("legendary-shell-snapshot-badargs-");
-        let installed = bare_ctx(&home);
-        let secret = "SECRET-snapshot-argument-31";
-        for ctx in [None, Some(&installed)] {
-            for args in [vec![json!(secret)], vec![json!({ "x": secret })]] {
-                let err = rpc_legendary_library_snapshot_over(ctx, &args).unwrap_err();
-                assert_eq!(err, "legendary_library_snapshot:bad-args");
-                assert!(!err.contains(secret));
-            }
-        }
-        assert_eq!(
-            rpc_legendary_library_snapshot_over(None, &[]).unwrap_err(),
-            "legendary_library_snapshot:not-ready"
-        );
-        assert_eq!(
-            rpc_legendary_library_snapshot(&[]).unwrap_err(),
-            "legendary_library_snapshot:not-ready"
-        );
-    }
-
-    #[test]
-    fn legendary_dispatch_library_snapshot_answers_the_whole_state_at_its_rev() {
-        let home = FakeHome::new("legendary-shell-snapshot-");
-        let (ctx, _runner) = scripted_ctx(&home);
-        let answer = rpc_legendary_library_snapshot_over(Some(&ctx), &[]).unwrap();
-        let mut keys: Vec<&str> = answer
-            .as_object()
-            .expect("the snapshot is an object")
-            .keys()
-            .map(String::as_str)
-            .collect();
-        keys.sort_unstable();
-        assert_eq!(keys, ["allGames", "games", "installed", "rev"]);
-        assert!(answer["allGames"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|n| n == APP));
-        assert_eq!(answer, gamelib_legendary::mirror::snapshot(&ctx).to_value());
-    }
-
-    /// A UI whose sidecar sink keeps every frame, so the real `ShellEngineUi::send_to_sidecar` path (not a headless context) is
-    /// what a library write and the READY resend go through.
+    /// A UI that keeps every shell frame, so the real `ShellEngineUi::send_shell_frame` path (not a headless context) is what a
+    /// library write goes through.
     pub(crate) type SeenFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
 
     pub(crate) fn sidecar_recording_ui(seen: &SeenFrames) -> Arc<dyn EngineUi> {
-        sidecar_recording_ui_after(seen, || {})
-    }
-
-    /// [`sidecar_recording_ui`] whose sidecar sink runs `before` ahead of recording each frame (a slow or stalled pipe).
-    pub(crate) fn sidecar_recording_ui_after(
-        seen: &SeenFrames,
-        before: impl Fn() + Send + Sync + 'static,
-    ) -> Arc<dyn EngineUi> {
         struct NoEmit;
         impl gamelib_core::emitter::FrontendEmitter for NoEmit {
             fn emit(&self, _channel: &str, _args: Vec<Value>) {}
@@ -1565,7 +1216,6 @@ pub(crate) mod tests {
             Box::new(|_, _| {}),
             Box::new(|| {}),
             Box::new(move |channel, args| {
-                before();
                 sent.lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .push((channel.to_string(), args));
@@ -1573,299 +1223,59 @@ pub(crate) mod tests {
         ))
     }
 
+    /// The crate's verdict frame goes to the offer at once, one per verdict, with no sidecar and no READY; nothing else
+    /// the UI carries is taken.
     #[test]
-    fn legendary_dispatch_sidecar_ready_resends_one_full_mirror_frame_through_the_contexts_ui() {
-        let home = FakeHome::new("legendary-shell-ready-");
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let ctx = Arc::new(build_ctx(
-            launch_over_with(home.root(), Some(sidecar_recording_ui(&seen))),
+    fn legendary_dispatch_a_32_bit_verdict_reaches_the_offer_once_with_no_ready_hold() {
+        static OFFERED: Mutex<Vec<(Runner, String)>> = Mutex::new(Vec::new());
+        static SENT_ON: Mutex<Vec<String>> = Mutex::new(Vec::new());
+        fn offered(runner: Runner, app: &str) {
+            OFFERED.lock().unwrap().push((runner, app.to_string()));
+        }
+        struct NoEmit;
+        impl gamelib_core::emitter::FrontendEmitter for NoEmit {
+            fn emit(&self, _channel: &str, _args: Vec<Value>) {}
+        }
+        let ui: Arc<dyn EngineUi> = Arc::new(crate::engine_dispatch::ShellEngineUi::with_sinks(
+            Arc::new(NoEmit),
+            Box::new(|_, _| {}),
+            Box::new(|| {}),
+            Box::new(|channel, args| {
+                if !route_verdict_frame_to(channel, &args, offered) {
+                    SENT_ON.lock().unwrap().push(channel.to_string());
+                }
+            }),
+        ));
+        let home = FakeHome::new("legendary-shell-bits32-");
+        let ctx = build_ctx(
+            launch_over_with(home.root(), Some(ui)),
             Platform::Linux,
             None,
-        ));
-        // Before the sidecar existed a library write sent a frame that went nowhere; READY asks for the whole picture again.
-        library::init(&ctx);
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        let before = seen.lock().unwrap().len();
-
-        on_sidecar_ready_legendary_over(Some(&ctx));
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        let sent = seen.lock().unwrap();
-        assert_eq!(sent.len(), before + 1, "one frame, not one per entry");
-        let (channel, args) = sent.last().unwrap();
-        assert_eq!(channel, "legendaryLibraryChanged");
-        assert_eq!(args.len(), 1);
-        assert_eq!(args[0]["full"], json!(true));
-        assert!(args[0]["allGames"].is_array());
-        assert_eq!(
-            args[0]["rev"],
-            gamelib_legendary::mirror::snapshot(&ctx).to_value()["rev"],
-            "a full frame at the library's current rev"
-        );
-        // No context yet (a READY before `install`): nothing to resend and nothing to panic over.
-        on_sidecar_ready_legendary_over(None);
-    }
-
-    /// The `legendaryMacArchVerdict` frames a recording sink kept.
-    fn verdict_frames(seen: &SeenFrames) -> Vec<Value> {
-        seen.lock()
-            .unwrap()
-            .iter()
-            .filter(|(channel, _)| channel == gamelib_legendary::library::MAC_ARCH_VERDICT_FRAME)
-            .map(|(_, args)| args[0].clone())
-            .collect()
-    }
-
-    /// WR-30 (91.2-36): the boot sweep runs before the sidecar exists, so the shell's context holds the 32-bit verdict frame
-    /// and READY sends it, once, from its own thread.
-    #[test]
-    fn legendary_dispatch_sidecar_ready_releases_a_verdict_frame_held_since_boot() {
-        let home = FakeHome::new("legendary-shell-held-");
-        let seen = Arc::new(Mutex::new(Vec::new()));
-        let ctx = Arc::new(
-            build_ctx(
-                launch_over_with(home.root(), Some(sidecar_recording_ui(&seen))),
-                Platform::Linux,
-                None,
-            )
-            .with_sidecar_frames_held(),
         );
         library::apply_mac_arch(&ctx, APP, MacArchVerdict::Bits32);
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        assert!(
-            verdict_frames(&seen).is_empty(),
-            "no sidecar yet: the frame is held, not sent into nothing"
-        );
-
-        on_sidecar_ready_legendary_over(Some(&ctx));
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while verdict_frames(&seen).is_empty() && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
         assert_eq!(
-            verdict_frames(&seen),
-            vec![json!({ "appName": APP, "verdict": "32" })]
+            *OFFERED.lock().unwrap(),
+            [(Runner::Legendary, APP.to_string())]
         );
-
-        // A second READY sends nothing again; give a stray sender time to show itself.
-        on_sidecar_ready_legendary_over(Some(&ctx));
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            std::time::Duration::from_secs(5)
-        ));
-        std::thread::sleep(std::time::Duration::from_millis(100));
-        assert_eq!(verdict_frames(&seen).len(), 1);
-    }
-
-    /// A context over a fake home whose UI is the recording sidecar sink, with `installed.json` seeded with `apps` (so the first
-    /// `refresh_installed` gains them and queues one frame).
-    fn mirror_ctx_with_installed(
-        home: &FakeHome,
-        seen: &SeenFrames,
-        before: impl Fn() + Send + Sync + 'static,
-        apps: &[&str],
-    ) -> Arc<LegendaryCtx> {
-        let ctx = Arc::new(build_ctx(
-            launch_over_with(home.root(), Some(sidecar_recording_ui_after(seen, before))),
-            Platform::Linux,
-            None,
-        ));
-        let mut entries = Map::new();
-        for app in apps {
-            entries.insert(
-                (*app).to_string(),
-                json!({
-                    "app_name": app, "base_urls": [], "can_run_offline": true, "egl_guid": "guid",
-                    "executable": "game.exe", "install_path": "/Games/x", "install_size": 1,
-                    "install_tags": [], "is_dlc": false, "launch_parameters": "",
-                    "needs_verification": false, "platform": "Windows", "prereq_info": null,
-                    "requires_ot": false, "save_path": null, "title": app, "version": "1.0.0",
-                }),
-            );
-        }
-        std::fs::create_dir_all(&ctx.paths.config_dir).unwrap();
-        std::fs::write(
-            &ctx.paths.installed_json,
-            serde_json::to_string(&Value::Object(entries)).unwrap(),
-        )
-        .unwrap();
-        ctx
-    }
-
-    fn highest_rev_seen(seen: &SeenFrames) -> u64 {
-        seen.lock()
+        assert!(SENT_ON
+            .lock()
             .unwrap()
             .iter()
-            .filter(|(channel, _)| channel == "legendaryLibraryChanged")
-            .filter_map(|(_, args)| args[0]["rev"].as_u64())
-            .max()
-            .unwrap_or(0)
+            .all(|channel| channel != gamelib_legendary::library::MAC_ARCH_VERDICT_FRAME));
+        assert!(!route_verdict_frame_to("gogSignInChanged", &[], offered));
     }
 
-    /// 91.2-05 (research Pitfall 1): a library-changing op replies only after its frame is out. The sidecar sink is slow (100 ms a
-    /// frame), so a reply that did not wait would find the recording empty; the test never calls `wait_idle` itself.
+    /// The context's UI must be the shell's real sink, so its frames reach the sign-in owner and the 32-bit offer. A test cannot
+    /// build the shell's UI, so the wiring is pinned in the source.
     #[test]
-    fn legendary_dispatch_a_library_changing_op_replies_after_its_frame_was_handed_to_the_ui() {
-        let home = FakeHome::new("legendary-shell-reply-order-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            || std::thread::sleep(Duration::from_millis(100)),
-            &["Alpha"],
-        );
-        let host = || -> Value { panic!("legendary_refresh_installed takes no runner host") };
-        rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host).unwrap();
-        let frames = seen.lock().unwrap().clone();
-        assert_eq!(
-            frames.len(),
-            1,
-            "the frame was out before the reply: {frames:?}"
-        );
-        let (channel, args) = &frames[0];
-        assert_eq!(channel, "legendaryLibraryChanged");
-        assert_eq!(args[0]["rev"], json!(1));
-        assert_eq!(args[0]["installed"][0]["appName"], json!("Alpha"));
-    }
-
-    /// A read op does not wait: a writer held busy by the UI (a pipe that stalled) does not delay `legendary_game_info`.
-    #[test]
-    fn legendary_dispatch_a_read_op_does_not_wait_for_the_mirror_writer() {
-        let home = FakeHome::new("legendary-shell-read-nowait-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
-        let held = Arc::clone(&gate);
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            move || {
-                let mut open = held.0.lock().unwrap();
-                while !*open {
-                    open = held.1.wait(open).unwrap();
-                }
-            },
-            &["Alpha"],
-        );
-        // The write queues a frame and the writer blocks inside the sink on it.
-        legendary_library::refresh_installed(&ctx);
-        let host = || -> Value { panic!("legendary_game_info takes no runner host") };
-        let started = std::time::Instant::now();
-        let _ = rpc_legendary_op_over(
-            Some(&ctx),
-            "legendary_game_info",
-            &[json!({ "appName": "Alpha" })],
-            host,
-        );
-        let waited = started.elapsed();
-        assert!(
-            !gamelib_legendary::mirror::wait_idle(&ctx, Duration::from_millis(10)),
-            "the writer is still held, so the read really ran against a busy writer"
-        );
-        // Let the writer finish before the context goes away.
-        *gate.0.lock().unwrap() = true;
-        gate.1.notify_all();
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            Duration::from_secs(5)
-        ));
-        assert!(
-            waited < MIRROR_REPLY_BOUND / 2,
-            "a read waited {waited:?} for the writer"
-        );
-    }
-
-    /// A writer that never goes idle does not withhold the op's own answer: the reply goes out after [`MIRROR_REPLY_BOUND`].
-    #[test]
-    fn legendary_dispatch_a_stalled_writer_delays_the_reply_by_the_bound_and_no_more() {
-        let home = FakeHome::new("legendary-shell-stalled-writer-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
-        let held = Arc::clone(&gate);
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            move || {
-                let mut open = held.0.lock().unwrap();
-                while !*open {
-                    open = held.1.wait(open).unwrap();
-                }
-            },
-            &["Alpha"],
-        );
-        let host = || -> Value { panic!("legendary_refresh_installed takes no runner host") };
-        let started = std::time::Instant::now();
-        let answer = rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host);
-        let waited = started.elapsed();
-        *gate.0.lock().unwrap() = true;
-        gate.1.notify_all();
-        assert!(gamelib_legendary::mirror::wait_idle(
-            &ctx,
-            Duration::from_secs(5)
-        ));
-        assert!(
-            answer.is_ok(),
-            "the op's own result is never withheld: {answer:?}"
-        );
-        assert!(waited >= MIRROR_REPLY_BOUND, "waited only {waited:?}");
-        assert!(waited < MIRROR_REPLY_BOUND * 3, "waited {waited:?}");
-    }
-
-    /// Probe edge (concurrency): two library-changing ops replying at once each wait for the same writer. Reply order is not
-    /// asserted; each reply is sent only after every frame queued before it is out.
-    #[test]
-    fn legendary_dispatch_two_library_changing_ops_replying_together_each_find_their_frame_out() {
-        let home = FakeHome::new("legendary-shell-reply-race-");
-        let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
-        let ctx = mirror_ctx_with_installed(
-            &home,
-            &seen,
-            || std::thread::sleep(Duration::from_millis(100)),
-            &["Alpha", "Beta"],
-        );
-        let barrier = Arc::new(std::sync::Barrier::new(2));
-        let workers: Vec<_> = (0..2)
-            .map(|_| {
-                let ctx = Arc::clone(&ctx);
-                let seen = Arc::clone(&seen);
-                let barrier = Arc::clone(&barrier);
-                std::thread::spawn(move || {
-                    barrier.wait();
-                    let host = || -> Value { panic!("no runner host") };
-                    rpc_legendary_op_over(Some(&ctx), "legendary_refresh_installed", &[], host)
-                        .unwrap();
-                    // The library changed once before either reply, so the frame naming it is already out.
-                    highest_rev_seen(&seen)
-                })
-            })
-            .collect();
-        for worker in workers {
-            assert!(worker.join().unwrap() >= 1);
-        }
-    }
-
-    /// 91.1-17 (carry-forward from 91.1-14): the UI behind the mirror must be a real `send_to_sidecar`, because a headless context
-    /// only bumps `rev`. The shell's UI writes the sidecar's stdin, and the reader thread calls the READY resend. A test cannot spawn
-    /// the sidecar, so both facts are pinned in the source.
-    #[test]
-    fn legendary_dispatch_the_mirror_is_fed_by_the_shells_real_sidecar_sink_and_the_ready_line_resends(
-    ) {
+    fn legendary_dispatch_the_context_ui_is_the_shells_real_sink() {
         let engine = include_str!("engine_dispatch.rs");
-        assert!(engine.contains("sidecar: Box::new(send_frame_to_sidecar),"));
+        // The sink takes the Epic 32-bit verdict in process (98.3-11) and hands every other frame to the sign-in owner's tap.
+        assert!(engine.contains("if !legendary_dispatch::route_verdict_frame(channel, &args) {"));
+        assert!(engine.contains("observe_shell_frame(channel, args);"));
         assert!(engine
             .contains("let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));"));
         assert!(engine.contains(".with_ui(ui)"));
-        let sidecar = include_str!("sidecar.rs");
-        assert!(sidecar.contains("crate::legendary_dispatch::on_sidecar_ready_legendary();"));
-        let production = production_source();
-        assert!(production.contains("LegendaryLibrarySnapshotArgs::from_args(args)?;"));
     }
 
     #[test]
@@ -1911,15 +1321,14 @@ pub(crate) mod tests {
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
         // The arms append the shell's runner host, never one the sidecar sent.
-        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 4);
+        // 98.3-15: 4 -> 2, the install and update arms are retired (the queue runs them in process).
+        assert_eq!(source.matches("launch_dispatch::runner_host)").count(), 2);
         // The login and logout channels are native (`legendary_native.rs`, 92.3-15): this file has no OS-user arm left.
     }
 
     #[test]
     fn legendary_dispatch_each_arm_decodes_with_the_generated_args_before_it_runs() {
         let source = production_source();
-        assert!(source.contains("LegendaryInstallArgs::from_args(args)?;"));
-        assert!(source.contains("LegendaryUpdateArgs::from_args(args)?;"));
         assert!(source.contains("LegendaryIsLoggedInArgs::from_args(args)?;"));
     }
 

@@ -28,9 +28,7 @@ use crate::downloads_native;
 use crate::downloads_runners::ShellRunner;
 use crate::native_router::{self, NativeCtx, NativeFuture, SendPayload};
 
-use crate::ipc_contract::{
-    DownloadsEnqueueArgs, DownloadsInfoArgs, DownloadsIsRunningArgs, DownloadsMarkQuittingArgs,
-};
+use crate::inprocess_args::DownloadsIsRunningArgs;
 
 pub(crate) type Slot = OnceLock<DownloadsHandle>;
 
@@ -179,8 +177,10 @@ fn on_frontend_ready_in<F>(
 }
 
 /// The relay saw the renderer's `frontendReady` (which still goes on to the sidecar). The first one in this process starts
-/// the startup wait on the shell's runtime and returns at once; a later one does nothing.
+/// the startup wait on the shell's runtime and returns at once; a later one does nothing. The first one also releases the
+/// 32-bit offers held for the window (98.3-11).
 pub(crate) fn on_frontend_ready() {
+    crate::mac32_offers::on_frontend_ready();
     drop(on_frontend_ready_in(
         &STARTUP_LATCH,
         &HANDLE,
@@ -274,13 +274,6 @@ pub(crate) fn install_observer() -> Arc<dyn InstallObserver> {
     Arc::new(ShellInstallObserver::over(&HANDLE))
 }
 
-/// The sidecar's stdout ended. Nothing restarts it in this process (the dead-sidecar dialog offers Restart or Quit, both of
-/// which end the process), and the hooks that follow this call cancel Steam runs the queue may be waiting on. Marking the quit
-/// first keeps those runs in the persisted queue, to be resumed by the next launch, instead of recording them as cancelled.
-pub(crate) fn on_sidecar_eof() {
-    mark_quitting();
-}
-
 fn not_ready(op: &str) -> String {
     [op, ":not-ready"].concat()
 }
@@ -320,13 +313,16 @@ pub(crate) fn enqueue_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
         return Err([op, ":bad-args"].concat());
     }
     let handle = slot.get().ok_or_else(|| not_ready(op))?;
-    let element = Json::from(decoded.element);
+    let element = Json::from(decoded.element.clone());
     // A `rustInvoke` arm runs on a worker thread of its own, so it can drive the runtime.
     let sent = tauri::async_runtime::block_on(async {
         tokio::time::timeout(ENQUEUE_BOUND, handle.enqueue(element)).await
     });
     match sent {
-        Ok(Ok(())) => Ok(Value::Null),
+        Ok(Ok(())) => {
+            downloads_native::note_queued_update(&decoded.element);
+            Ok(Value::Null)
+        }
         Ok(Err(_)) => Err([op, ":closed"].concat()),
         Err(_) => Err([op, ":busy"].concat()),
     }
@@ -364,14 +360,6 @@ fn mark_quitting_in(slot: &Slot) -> bool {
     true
 }
 
-fn rpc_mark_quitting_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
-    DownloadsMarkQuittingArgs::from_args(args)?;
-    if !mark_quitting_in(slot) {
-        return Err(not_ready("downloads_mark_quitting"));
-    }
-    Ok(Value::Null)
-}
-
 /// The `downloads_enqueue` `rustInvoke` arm: hands one queue element to the actor, waiting at most [`ENQUEUE_BOUND`] for room.
 pub(crate) fn rpc_downloads_enqueue(args: &[Value]) -> Result<Value, String> {
     enqueue_in(&HANDLE, args)
@@ -385,11 +373,6 @@ pub(crate) fn rpc_downloads_info(args: &[Value]) -> Result<Value, String> {
 /// The `downloads_is_running` `rustInvoke` arm: whether the last published state is `running`.
 pub(crate) fn rpc_downloads_is_running(args: &[Value]) -> Result<Value, String> {
     is_running_in(&HANDLE, args)
-}
-
-/// The `downloads_mark_quitting` `rustInvoke` arm. The flag is stored before this answers.
-pub(crate) fn rpc_downloads_mark_quitting(args: &[Value]) -> Result<Value, String> {
-    rpc_mark_quitting_in(&HANDLE, args)
 }
 
 /// One of the renderer's four queue controls, decoded and carried to the `downloads` slice's FIFO worker.
@@ -543,9 +526,13 @@ async fn enqueue_call(
     let Some(params) = args.into_iter().next() else {
         return Err(native_router::invalid_args(channel, &[], &["too_small"]));
     };
-    let element = Json::from(queued_element(kind, params, now_ms()));
+    let queued = queued_element(kind, params, now_ms());
+    let element = Json::from(queued.clone());
     match tokio::time::timeout(ENQUEUE_BOUND, handle.enqueue(element)).await {
-        Ok(Ok(())) => Ok(Value::Null),
+        Ok(Ok(())) => {
+            downloads_native::note_queued_update(&queued);
+            Ok(Value::Null)
+        }
         Ok(Err(_)) => Err([channel, ":closed"].concat()),
         Err(_) => Err([channel, ":busy"].concat()),
     }
@@ -573,6 +560,35 @@ fn queue_information_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
 /// The native `getDMQueueInformation` handler: the last published queue and state with the persisted history.
 pub(crate) fn get_dm_queue_information(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { queue_information_in(&HANDLE, &args) })
+}
+
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[derive(Debug, Clone)]
+pub(crate) struct DownloadsEnqueueArgs {
+    pub(crate) element: Value,
+}
+
+impl DownloadsEnqueueArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let element = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "downloads_enqueue:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "downloads_enqueue:bad-args".to_string())?;
+        Ok(Self { element })
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DownloadsInfoArgs;
+
+impl DownloadsInfoArgs {
+    pub(crate) fn from_args(_args: &[Value]) -> Result<Self, String> {
+        Ok(Self)
+    }
 }
 
 #[cfg(test)]
@@ -718,14 +734,6 @@ mod tests {
     }
 
     #[test]
-    fn the_mark_quitting_arm_sets_the_flag_before_it_answers() {
-        let (slot, ends) = filled(1);
-        slot.get().unwrap().try_send(Command::Pause).unwrap();
-        assert_eq!(rpc_mark_quitting_in(slot, &[]).unwrap(), Value::Null);
-        assert!(ends.quitting.load(Ordering::SeqCst));
-    }
-
-    #[test]
     fn the_exit_marks_the_queue_before_any_drain() {
         let main = include_str!("main.rs");
         let body = &main[main.find("\nfn handle_exit(").expect("handle_exit")..];
@@ -824,10 +832,6 @@ mod tests {
         assert_eq!(
             is_running_in(&slot, &[]).unwrap_err(),
             "downloads_is_running:not-ready"
-        );
-        assert_eq!(
-            rpc_mark_quitting_in(&slot, &[]).unwrap_err(),
-            "downloads_mark_quitting:not-ready"
         );
     }
 
@@ -962,6 +966,37 @@ mod tests {
     }
 
     #[test]
+    fn an_attended_steam_update_clears_the_auto_update_attempt_on_both_paths() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = crate::updates_native::session_attempts();
+        let (slot, _ends) = filled(4);
+        let steam = |app: &str| {
+            let mut params = params();
+            params["appName"] = json!(app);
+            params["runner"] = json!("steam");
+            params["gameInfo"]["runner"] = json!("steam");
+            attempts.note(app, Some("123"));
+            params
+        };
+        // The renderer's `updateGame`.
+        call(slot, Enqueueing::Update, vec![steam("93101")]).unwrap();
+        assert!(!attempts.was_attempted("93101", Some("123")));
+        // The `downloads_enqueue` arm: the launch prompt's update is attended, the auto-update's is not.
+        for (app, unattended) in [("93102", false), ("93103", true)] {
+            let mut queued = self::element();
+            queued["type"] = json!("update");
+            queued["params"] = steam(app);
+            queued["params"]["unattended"] = json!(unattended);
+            enqueue_in(slot, &[queued]).unwrap();
+            assert_eq!(
+                attempts.was_attempted(app, Some("123")),
+                unattended,
+                "{app}"
+            );
+        }
+    }
+
+    #[test]
     fn an_invalid_install_or_update_queues_nothing() {
         let (slot, mut ends) = filled(4);
         let mut unknown = params();
@@ -1053,18 +1088,6 @@ mod tests {
         assert!(queue_information_in(slot, &[json!(1)])
             .unwrap_err()
             .contains("IPC_INVALID_ARGS"));
-    }
-
-    #[test]
-    fn the_sidecars_eof_marks_the_quit_before_any_run_is_cancelled() {
-        let sidecar = include_str!("sidecar.rs");
-        let mark = sidecar
-            .find("\n        crate::downloads_dispatch::on_sidecar_eof();")
-            .expect("the mark");
-        let first_cancel = sidecar
-            .find("\n        on_sidecar_eof_cancel_jobs();")
-            .expect("the first cancel hook");
-        assert!(mark < first_cancel);
     }
 
     #[test]

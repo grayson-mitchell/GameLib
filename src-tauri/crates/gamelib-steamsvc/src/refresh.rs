@@ -264,8 +264,9 @@ enum CmCall {
     Stopped,
 }
 
-/// Which reconcile a Refresh runs.
-enum ReconcileKind {
+/// Which reconcile runs: the two a Refresh takes, and the shell's window-focus pass (98.2-17).
+pub enum ReconcileKind {
+    Focus,
     RestoreLocal,
     AfterRefresh(Vec<String>),
 }
@@ -661,11 +662,18 @@ impl Run<'_> {
     // Reconcile
     // -----------------------------------------------------------------------------------------
 
-    /// `reconcileInstallState` / the after-refresh pass: the owner's reconcile for each call [`Run::reconcile_inputs`]
+    /// `reconcileInstallState` / the after-refresh pass: the owner's reconcile for each call [`reconcile_inputs`]
     /// names.
     async fn reconcile(&self, kind: ReconcileKind) {
         let mut flipped = Vec::new();
-        for input in self.reconcile_inputs(kind) {
+        let inputs = reconcile_inputs(
+            kind,
+            &self.call.roots,
+            &self.call.in_flight,
+            || self.svc.owner.game_ids(),
+            self.svc.host.is_mac,
+        );
+        for input in inputs {
             flipped.extend(self.svc.owner.reconcile(input).await.flipped_native);
         }
         // `verifyFlippedNative`: the arch check for the native installs the diff just found, on macOS only.
@@ -673,84 +681,86 @@ impl Run<'_> {
             self.svc.owner.verify_flipped_native(flipped).await;
         }
     }
+}
 
-    /// The calls one reconcile takes (`reconcileCalls`). One bridge root is one bottle, and a bridge title lives in
-    /// its own bottle, so the titles are grouped by the bridge root they resolve to and each call names only the
-    /// titles its root can hold. Without a bridge bottle (the usual case, and every non-Mac host) that is one call.
-    /// With several, the call that carries the mode's own work takes the first group and an `afterRefresh` call
-    /// takes each other.
-    fn reconcile_inputs(&self, kind: ReconcileKind) -> Vec<ReconcileInput> {
-        let roots = &self.call.roots;
-        let (after_refresh, listed) = match kind {
-            ReconcileKind::AfterRefresh(ids) => (true, ids),
-            ReconcileKind::RestoreLocal => (false, self.svc.owner.game_ids()),
-        };
-        let targets = listed.into_iter().filter(|id| {
-            id.len() <= 10 && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())
-        });
-        let is_mac = self.svc.host.is_mac;
-        let bottle = if is_mac {
-            roots.bottle_steamapps_root.clone()
+/// The calls one reconcile takes (`reconcileCalls`). One bridge root is one bottle, and a bridge title lives in its own
+/// bottle, so the titles are grouped by the bridge root they resolve to and each call names only the titles its root
+/// can hold. Without a bridge bottle (the usual case, and every non-Mac host) that is one call. With several, the call
+/// that carries the mode's own work takes the first group and an `afterRefresh` call takes each other. `library_ids`
+/// is read for every kind but `AfterRefresh`, which carries its own list.
+pub fn reconcile_inputs(
+    kind: ReconcileKind,
+    roots: &RefreshRoots,
+    in_flight: &[String],
+    library_ids: impl FnOnce() -> Vec<String>,
+    is_mac: bool,
+) -> Vec<ReconcileInput> {
+    let (after_refresh, listed, own_mode) = match kind {
+        ReconcileKind::AfterRefresh(ids) => (true, ids, None),
+        ReconcileKind::RestoreLocal => (false, library_ids(), Some(ReconcileMode::RestoreLocal)),
+        ReconcileKind::Focus => (false, library_ids(), Some(ReconcileMode::Focus)),
+    };
+    let targets = listed
+        .into_iter()
+        .filter(|id| id.len() <= 10 && !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()));
+    let bottle = if is_mac {
+        roots.bottle_steamapps_root.clone()
+    } else {
+        None
+    };
+    let bridge_ready = is_mac && !roots.bridge_bottles.is_empty();
+    let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();
+    for id in targets {
+        let root = if bridge_ready {
+            roots
+                .bridge_root_by_app
+                .as_ref()
+                .and_then(|owners| owners.get(&id))
+                .cloned()
+                .flatten()
         } else {
             None
         };
-        let bridge_ready = is_mac && !roots.bridge_bottles.is_empty();
-        let mut groups: Vec<(Option<String>, Vec<String>)> = Vec::new();
-        for id in targets {
-            let root = if bridge_ready {
-                roots
-                    .bridge_root_by_app
-                    .as_ref()
-                    .and_then(|owners| owners.get(&id))
-                    .cloned()
-                    .flatten()
-            } else {
-                None
-            };
-            match groups.iter_mut().find(|(group, _)| *group == root) {
-                Some((_, ids)) => ids.push(id),
-                None => groups.push((root, vec![id])),
-            }
+        match groups.iter_mut().find(|(group, _)| *group == root) {
+            Some((_, ids)) => ids.push(id),
+            None => groups.push((root, vec![id])),
         }
-        if groups.is_empty() {
-            groups.push((None, Vec::new()));
-        }
-        let scoped = groups.len() > 1 || after_refresh;
-        let allowlist = bridge_allowlist_seed_ids().unwrap_or_else(|_| {
-            log::warn!("Steam: the bundled bridge allowlist is malformed, reconciling with none");
-            Vec::new()
-        });
-        let mut inputs = Vec::new();
-        for (index, (root, ids)) in groups.into_iter().enumerate() {
-            // An afterRefresh call over no titles reads nothing: leave it out.
-            if after_refresh && ids.is_empty() {
-                continue;
-            }
-            let carries_mode = index == 0 && !after_refresh;
-            let mode = if carries_mode {
-                ReconcileMode::RestoreLocal
-            } else {
-                ReconcileMode::AfterRefresh {
-                    app_ids: ids.clone(),
-                }
-            };
-            let mut input = ReconcileInput::new(
-                PollRoots {
-                    steam_root: roots.steam_root.clone(),
-                    bottle_steamapps_root: bottle.clone(),
-                    bridge_steamapps_root: root,
-                },
-                mode,
-            );
-            input.in_flight = self.call.in_flight.clone();
-            input.bridge_allowlist = allowlist.clone();
-            if carries_mode && scoped {
-                input.only = Some(ids);
-            }
-            inputs.push(input);
-        }
-        inputs
     }
+    if groups.is_empty() {
+        groups.push((None, Vec::new()));
+    }
+    let scoped = groups.len() > 1 || after_refresh;
+    let allowlist = bridge_allowlist_seed_ids().unwrap_or_else(|_| {
+        log::warn!("Steam: the bundled bridge allowlist is malformed, reconciling with none");
+        Vec::new()
+    });
+    let mut inputs = Vec::new();
+    for (index, (root, ids)) in groups.into_iter().enumerate() {
+        // An afterRefresh call over no titles reads nothing: leave it out.
+        if after_refresh && ids.is_empty() {
+            continue;
+        }
+        let carried = own_mode.clone().filter(|_| index == 0);
+        let carries_mode = carried.is_some();
+        let mode = carried.unwrap_or_else(|| ReconcileMode::AfterRefresh {
+            app_ids: ids.clone(),
+        });
+        let mut input = ReconcileInput::new(
+            PollRoots {
+                steam_root: roots.steam_root.clone(),
+                bottle_steamapps_root: bottle.clone(),
+                bridge_steamapps_root: root,
+            },
+            mode,
+        );
+        input.in_flight = in_flight.to_vec();
+        input.bridge_allowlist = allowlist.clone();
+        if carries_mode && scoped {
+            input.only = Some(ids);
+        }
+        inputs.push(input);
+    }
+    inputs
 }
 
 fn done(exec: ExecResult) -> RefreshOutcome {
@@ -789,4 +799,67 @@ fn log_summary(result: &Value) {
         count(&e["budgetHit"]),
         e["notReached"].as_array().map_or(0, Vec::len),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::refresh_inputs::BridgeBottle;
+    use std::collections::BTreeMap;
+
+    fn roots(bridge: bool) -> RefreshRoots {
+        RefreshRoots {
+            steam_root: "/steam".to_string(),
+            bottle_steamapps_root: Some("/bottle".to_string()),
+            bridge_bottles: if bridge {
+                vec![BridgeBottle {
+                    name: "b".to_string(),
+                    steamapps_dir: "/bridge".to_string(),
+                }]
+            } else {
+                Vec::new()
+            },
+            bridge_root_by_app: bridge.then(|| {
+                BTreeMap::from([
+                    ("10".to_string(), Some("/bridge".to_string())),
+                    ("20".to_string(), None),
+                ])
+            }),
+        }
+    }
+
+    fn ids() -> Vec<String> {
+        vec!["10".to_string(), "20".to_string()]
+    }
+
+    /// Without a bridge bottle the focus pass is one unscoped call: the whole library.
+    #[test]
+    fn a_focus_pass_is_one_unscoped_call_without_a_bridge_bottle() {
+        let inputs = reconcile_inputs(ReconcileKind::Focus, &roots(false), &[], ids, true);
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0].mode, ReconcileMode::Focus);
+        assert_eq!(inputs[0].only, None);
+        assert!(!inputs[0].bridge_allowlist.is_empty());
+    }
+
+    /// A bridge title is decided against its own bottle alone: the first group keeps the focus mode, scoped, and the
+    /// other takes an `afterRefresh` call.
+    #[test]
+    fn a_focus_pass_over_a_bridge_bottle_scopes_each_call_to_its_root() {
+        let inputs = reconcile_inputs(ReconcileKind::Focus, &roots(true), &[], ids, true);
+        assert_eq!(inputs.len(), 2);
+        assert_eq!(inputs[0].mode, ReconcileMode::Focus);
+        assert_eq!(inputs[0].only, Some(vec!["10".to_string()]));
+        assert_eq!(
+            inputs[0].roots.bridge_steamapps_root.as_deref(),
+            Some("/bridge")
+        );
+        assert_eq!(
+            inputs[1].mode,
+            ReconcileMode::AfterRefresh {
+                app_ids: vec!["20".to_string()]
+            }
+        );
+        assert_eq!(inputs[1].roots.bridge_steamapps_root, None);
+    }
 }

@@ -43,11 +43,8 @@ impl Clock for FixedClock {
 /// An `OwnerHost` that records what it is given.
 pub struct Recording {
     pub emits: Mutex<Vec<(String, Vec<Value>)>>,
-    /// One-way frames to the sidecar, in order.
+    /// One-way frames for the host, in order.
     pub frames: Mutex<Vec<(String, Vec<Value>)>>,
-    /// `steamLibraryChanged` frames, in order. They are the mirror writer's, written on its own thread,
-    /// so they are kept apart from `frames` (the owner's ordered effects).
-    pub mirror_frames: Mutex<Vec<Value>>,
     /// Known-fix reports, in order.
     pub reports: Mutex<Vec<KnownFixReport>>,
     pub notes: Mutex<Vec<Notification>>,
@@ -60,7 +57,6 @@ impl Recording {
         Arc::new(Recording {
             emits: Mutex::new(Vec::new()),
             frames: Mutex::new(Vec::new()),
-            mirror_frames: Mutex::new(Vec::new()),
             reports: Mutex::new(Vec::new()),
             notes: Mutex::new(Vec::new()),
             logs: Mutex::new(Vec::new()),
@@ -72,9 +68,6 @@ impl Recording {
     }
     pub fn take_frames(&self) -> Vec<(String, Vec<Value>)> {
         std::mem::take(&mut *self.frames.lock().unwrap())
-    }
-    pub fn take_mirror_frames(&self) -> Vec<Value> {
-        std::mem::take(&mut *self.mirror_frames.lock().unwrap())
     }
     pub fn take_reports(&self) -> Vec<KnownFixReport> {
         std::mem::take(&mut *self.reports.lock().unwrap())
@@ -92,13 +85,6 @@ impl OwnerHost for Recording {
         self.notes.lock().unwrap().push(n);
     }
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
-        if channel == gamelib_steamlib::mirror::MIRROR_FRAME_CHANNEL {
-            self.mirror_frames
-                .lock()
-                .unwrap()
-                .extend(args.into_iter().take(1));
-            return;
-        }
         self.frames
             .lock()
             .unwrap()
@@ -388,10 +374,6 @@ impl OwnerHost for Timeline {
         ));
     }
     fn send_frame(&self, channel: &str, args: Vec<Value>) {
-        // The mirror writer's frames arrive on its own thread: not part of this ordered timeline.
-        if channel == gamelib_steamlib::mirror::MIRROR_FRAME_CHANNEL {
-            return;
-        }
         self.events
             .lock()
             .unwrap()

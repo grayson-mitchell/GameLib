@@ -171,8 +171,21 @@ pub(crate) enum RemoveFailure {
     Failed,
 }
 
+/// The protected roots of this crate's removals: the shell's list ([`gamelib_engine::config::protected_roots`]) and the
+/// tools directory.
+pub(crate) fn protected_roots(ctx: &WineCtx) -> Vec<String> {
+    let paths = &ctx.engine.paths;
+    let mut roots = gamelib_engine::config::protected_roots(
+        &ctx.engine.host,
+        &paths.user_home,
+        &paths.app_folder,
+    );
+    roots.push(paths.tools_path.to_string_lossy().into_owned());
+    roots
+}
+
 /// Removes `path` through `gamelib-safety` with `trust_root` as the folder it must lie strictly
-/// inside. The home, the app folder and the tools directory are protected roots, the known-installs
+/// inside. [`protected_roots`] are protected, the known-installs
 /// list is known and empty (no game owns a wine-manager install), and a link is unlinked and its
 /// referent left (D-15). Only `Removed` is `Ok`.
 pub(crate) fn remove_guarded(
@@ -194,14 +207,7 @@ pub(crate) fn remove_guarded(
         }],
         known_installs: Some(Vec::new()),
         self_key: None,
-        protected_roots: [
-            &ctx.engine.paths.user_home,
-            &ctx.engine.paths.app_folder,
-            &ctx.engine.paths.tools_path,
-        ]
-        .into_iter()
-        .filter_map(|p| text(p))
-        .collect(),
+        protected_roots: protected_roots(ctx),
     };
     match remove_tree(&request, CaseMode::Auto).outcome {
         Outcome::Removed => Ok(()),
@@ -244,5 +250,48 @@ mod tests {
         assert!(truthy(Some(&Json::Str("x".into()))));
         assert!(truthy(Some(&Json::Bool(true))));
         assert!(truthy(Some(&Json::Arr(Vec::new()))));
+    }
+
+    /// The removal asks the same protected roots as the shell's: a folder the settings name is not removed.
+    #[test]
+    fn a_wine_folder_named_by_the_default_install_path_setting_is_not_removed() {
+        use gamelib_core::clock::SystemClock;
+        use gamelib_core::shutdown::Shutdown;
+        use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+        use gamelib_store::host::StoreHost;
+
+        let home = gamelib_testutil::FakeHome::new("wine-manager-protected-");
+        let root = home.root().to_path_buf();
+        let engine = EngineCtx::new(
+            std::sync::Arc::new(StoreHost::new()),
+            std::sync::Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: root.clone(),
+                user_data: root.clone(),
+                tools_path: root.join("tools"),
+                user_home: root.join("home"),
+                temp: root.join("temp"),
+            },
+            Shutdown::new(),
+        );
+        let ctx = WineCtx::new(
+            std::sync::Arc::new(engine),
+            root.join("tools").join("runtimes"),
+        );
+        let wine = root.join("tools").join("wine");
+        let named = wine.join("GE-Proton");
+        std::fs::create_dir_all(&named).unwrap();
+        std::fs::write(
+            root.join("config.json"),
+            serde_json::json!({ "defaultSettings": { "defaultInstallPath": named } }).to_string(),
+        )
+        .unwrap();
+
+        assert!(matches!(
+            remove_guarded(&ctx, &named, &wine),
+            Err(RemoveFailure::Refused)
+        ));
+        assert!(named.is_dir());
     }
 }

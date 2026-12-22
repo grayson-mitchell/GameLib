@@ -1,0 +1,12 @@
+{
+  "kind": "df_target",
+  "description": "a path with .. is tested as given, then normalised on the way up",
+  "path": "{root}/games/x/../y",
+  "tree": [
+    {
+      "path": "games",
+      "type": "dir"
+    }
+  ],
+  "target": "{root}/games"
+}

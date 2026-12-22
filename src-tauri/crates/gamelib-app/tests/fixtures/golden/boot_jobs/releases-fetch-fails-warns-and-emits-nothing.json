@@ -1,0 +1,41 @@
+{
+  "case": "releases-fetch-fails-warns-and-emits-nothing",
+  "input": {
+    "name": "releases-fetch-fails-warns-and-emits-nothing",
+    "load": "linux",
+    "get": {
+      "reject": "getaddrinfo ENOTFOUND fixture.invalid"
+    },
+    "releasesFile": {
+      "anticheatFiles": {
+        "shaMac": "fixture-sha-mac",
+        "shaLinux": "fixture-sha-linux"
+      },
+      "wine": {
+        "fixture": true
+      }
+    }
+  },
+  "effects": [
+    {
+      "listeners": 2
+    },
+    {
+      "runOnceWhenOnline": "immediate"
+    },
+    {
+      "httpGet": {
+        "url": "https://raw.githubusercontent.com/Heroic-Games-Launcher/releases-info/refs/heads/main/release-data.json",
+        "config": null
+      }
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "Failed download of information about latest releases: Error: getaddrinfo ENOTFOUND fixture.invalid"
+      }
+    }
+  ],
+  "returned": null
+}

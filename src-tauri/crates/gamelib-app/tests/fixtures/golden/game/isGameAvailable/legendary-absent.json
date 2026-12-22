@@ -1,0 +1,23 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "legendary",
+  "description": "a title the mirror lacks is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "LegendaryApp",
+      "runner": "legendary"
+    }
+  ],
+  "scenario": {
+    "legendary": {
+      "games": []
+    }
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

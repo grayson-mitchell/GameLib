@@ -1,0 +1,14 @@
+{
+  "count": 140,
+  "floor": 130,
+  "channels": {
+    "getGameInfo": 21,
+    "getExtraInfo": 15,
+    "getInstallInfo": 11,
+    "getLaunchOptions": 13,
+    "isGameAvailable": 26,
+    "changeInstallPath": 7,
+    "changeGameVersionPinnedStatus": 8,
+    "isNative": 39
+  }
+}

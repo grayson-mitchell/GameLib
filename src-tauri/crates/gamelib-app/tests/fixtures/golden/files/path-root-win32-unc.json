@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a UNC path is rooted",
+  "flavour": "win32",
+  "path": "\\\\server\\share\\x",
+  "valid": true
+}

@@ -1,0 +1,43 @@
+{
+  "kind": "game_channel",
+  "channel": "getInstallInfo",
+  "runner": "gog",
+  "description": "the info passes through",
+  "host": "linux",
+  "args": [
+    "1207658930",
+    "gog",
+    "Windows"
+  ],
+  "scenario": {
+    "rust": {
+      "gog_install_info": {
+        "answer": {
+          "manifest": {
+            "download_size": 1,
+            "disk_size": 2
+          }
+        }
+      }
+    }
+  },
+  "reply": {
+    "value": {
+      "manifest": {
+        "download_size": 1,
+        "disk_size": 2
+      }
+    }
+  },
+  "rust": [
+    {
+      "channel": "gog_install_info",
+      "args": [
+        "1207658930",
+        "Windows",
+        null
+      ]
+    }
+  ],
+  "logs": []
+}

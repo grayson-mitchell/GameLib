@@ -1,0 +1,47 @@
+{
+  "kind": "game_channel",
+  "channel": "getLaunchOptions",
+  "runner": "legendary",
+  "description": "a Default is added in front when others exist and none is the default",
+  "host": "linux",
+  "args": [
+    "LegendaryApp",
+    "legendary"
+  ],
+  "scenario": {
+    "rust": {
+      "legendary_launch_options": {
+        "answer": [
+          {
+            "name": "Safe mode",
+            "parameters": "-safe"
+          }
+        ]
+      }
+    }
+  },
+  "reply": {
+    "value": [
+      {
+        "name": "Default",
+        "parameters": "",
+        "type": "basic"
+      },
+      {
+        "name": "Safe mode",
+        "parameters": "-safe"
+      }
+    ]
+  },
+  "rust": [
+    {
+      "channel": "legendary_launch_options",
+      "args": [
+        {
+          "appName": "LegendaryApp"
+        }
+      ]
+    }
+  ],
+  "logs": []
+}

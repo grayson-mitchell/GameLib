@@ -1,0 +1,39 @@
+{
+  "family": "small_channels",
+  "case": "size--non-numeric",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": null,
+    "library": null,
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "size",
+      "input": {
+        "appId": "abc",
+        "store": {
+          "reply": {
+            "ok": true,
+            "result": {
+              "storageBytes": 1
+            }
+          }
+        }
+      },
+      "result": "?? MB",
+      "rust": [],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

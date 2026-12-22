@@ -1,0 +1,21 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "sideload",
+  "description": "a title the library lacks is not available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": []
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

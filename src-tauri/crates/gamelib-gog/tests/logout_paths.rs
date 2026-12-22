@@ -258,7 +258,7 @@ fn signed_out_frames(env: &Env) -> usize {
         .events()
         .iter()
         .filter(|event| {
-            matches!(event, UiEvent::SendToSidecar { channel, args }
+            matches!(event, UiEvent::ShellFrame { channel, args }
                 if channel == "gogSignInChanged" && args == &[json!({ "kind": "signedOut" })])
         })
         .count()

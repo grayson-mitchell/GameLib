@@ -1,0 +1,16 @@
+{
+  "description": "a Rust error is logged and answered as []",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "error": "store_embed_take_nav_events:unsupported-platform"
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [],
+  "failure": "store_embed_take_nav_events:unsupported-platform"
+}

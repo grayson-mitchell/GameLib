@@ -407,86 +407,27 @@ describe('logSecretGate', () => {
     it('actually scanned the tree — a scan of nothing would also report zero', () => {
       const report = auditReport()
 
-      expect(report.scannedFiles).toBeGreaterThan(200)
+      // 200 -> 198 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the app-folder step, the wine manager and Epic sign-in shims are deleted; measured 199.
+      // 198 -> 20 at 98.5-11 (2026-12-22): the sidecar backend is deleted on purpose; measured 26.
+      expect(report.scannedFiles).toBeGreaterThan(20)
     })
 
-    // 13th added 2026-10-12: `wine --version` stdout in tools/index.ts's
-    // winetricks banner probe. A version string, not an auth command, and the
-    // raw value is what a parser fix for an unrecognised wine build needs.
-    // 14th added 2026-10-25 (quick-261025-kon): stderr of the fixed `reg add`
-    // DllOverrides write in steam/bridge/bottleDllOverrides.ts, logged
-    // (truncated) so a non-applied override is distinguishable in the log.
-    // Dropped to 13 by quick-261029-toq: a retired store manager's `games.ts` held one exemption and
-    // was deleted with it.
-    // Back to 14 by quick-261103-wjs: stderr of the Steam installer launch
-    // (powershell Start-Process -Verb RunAs / macOS open) in steam/clientSetup.ts.
-    // Its only input is the downloaded installer path, and the stderr is the one
-    // diagnostic for a cancelled UAC prompt.
-    // 15th added by Phase 61 (61-07): stderr of `cxbottle --create` in
-    // engine/perGameBottle.ts, the store-agnostic twin of the bottle.ts:882
-    // exemption. Its only inputs are the bottle name and template.
-    // Down to 14 by Phase 87 Plan 37 (D-06): the 13th, the `wine --version` probe in tools/index.ts, was
-    // deleted with the TS tools tree (Rust spawns that probe now). A deletion, not a loosened gate.
-    // Down to 13 by Phase 87 Plan 56c (D-06): the 15th above, `cxbottle --create` stderr in engine/perGameBottle.ts, was
-    // deleted with the engine directory (Rust creates the bottle now). A deletion, not a loosened gate.
-    // Down to 12 by Phase 88.2 Plan 24 (D-02): the stderr of `cmd /c winepath` (path translation) in
-    // commandRunner.ts was deleted with the runner (Rust writes the one redacted command line now). A deletion, not a
-    // loosened gate.
-    // Down to 11 by Phase 90 Plan 17 (D-08): the stderr of the Steam installer launch in steam/clientSetup.ts was deleted
-    // with that module (Rust's client setup launches the installer now). A deletion, not a loosened gate.
-    // Down to 10 by Phase 96.1 Plan 09: the stderr of `cxbottle --create` in steam/bridgeBottleLifecycle.ts was deleted with
-    // the TS provision (Rust creates the bridge bottle now). A deletion, not a loosened gate.
-    // Down to 9 on main by Phase 91.2 Plan 14 (D-42): the two stdout/stderr exemptions in storeManagers/legendary/library.ts
-    // were deleted with that file (Rust's Epic library runs legendary now). A deletion, not a loosened gate.
-    // 8 after the merge of main into phase/95 (2026-12-11): both deletions apply, 11 - 1 - 2 = 8.
-    // Down to 7 by Phase 96.3 Plan 15: the stderr of `cxbottle --create` in steam/provisionBottle.ts was deleted with that
-    // module (Rust's bottled setup creates the bottle now). A deletion, not a loosened gate.
-    // Down to 6 after the merge of main (2026-12-15): main's Phase 92.1 Plan 16 (D-19) deleted the REDmod deploy stdout exemption in
-    // storeManagers/gog/games.ts; 7 - 1 = 6. A deletion, not a loosened gate.
-    // Down to 5 by Phase 97.3 Plan 09: the stderr of the fixed `reg add` DllOverrides write in steam/bridge/bottleDllOverrides.ts
-    // was deleted with the TS bridge launch head that called it (Rust's head writes the overrides now). A deletion, not a loosened gate.
-    it('carries exactly 5 exemptions — adding a 6th must be a conscious act', () => {
+    // 98.5-11 (2026-12-22): the ratchet stood at 4 exemptions, all in `src/backend/utils.ts`; that file went with the
+    // sidecar backend, so it is now zero.
+    it('carries no exemption — adding one must be a conscious act', () => {
       const report = auditReport()
 
-      expect(report.exemptions).toHaveLength(5)
-    })
-
-    it('pins WHICH files hold them, so a silent swap at the same count still fails', () => {
-      const report = auditReport()
-      const files = [...new Set(report.exemptions.map((e) => e.file))].sort()
-
-      expect(files).toEqual(['src/backend/utils.ts'])
-    })
-
-    it('every exemption names the command whose output it is', () => {
-      const report = auditReport()
-
-      for (const exemption of report.exemptions) {
-        expect(exemption.reason.length).toBeGreaterThan(10)
-      }
-    })
-
-    it('every exemption is process output — no secret-named identifier is exempted anywhere', () => {
-      const report = auditReport()
-      const identifiers = [
-        ...new Set(report.exemptions.map((e) => e.identifier))
-      ].sort()
-
-      // 92.1-18: the one `stdout` exemption was GOG's REDmod deploy (deleted in 92.1-16); every one left is a `stderr`.
-      expect(identifiers.length).toBeGreaterThan(0)
-      for (const identifier of identifiers) {
-        expect(['stderr', 'stdout']).toContain(identifier)
-      }
+      expect(report.exemptions).toEqual([])
     })
 
     // Non-vacuity: prove the ratchet above can fail. If a sabotaged copy of a
     // real file scanned identically to the real one, the green run would be
     // measuring nothing.
-    it('non-vacuity: a scratch copy of utils.ts with the gog defect appended IS caught', () => {
+    it('non-vacuity: a scratch copy of logger/index.ts with the gog defect appended IS caught', () => {
       const dir = mkdtempSync(join(tmpdir(), 'log-secret-gate-sabotage-'))
       try {
-        const realPath = join(REPO_ROOT, 'src/backend/utils.ts')
-        const sabotaged = join(dir, 'utils.sabotaged.ts')
+        const realPath = join(REPO_ROOT, 'src/backend/logger/index.ts')
+        const sabotaged = join(dir, 'logger.sabotaged.ts')
         writeFileSync(
           sabotaged,
           `${readFileSync(realPath, 'utf-8')}\n${HISTORICAL_DEFECT}\n`

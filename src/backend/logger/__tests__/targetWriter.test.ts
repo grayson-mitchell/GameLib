@@ -501,17 +501,13 @@ describe('LogWriter facade over the forwarder', () => {
       expect(structuredFirst.rotationClaimed).toBe(false)
     })
 
-    it('a hand-off facade whose claimed rotation is lost reports it unclaimed and leaves none owed to the forwarder, so the file rotates once (WR-14)', async () => {
+    it('a writer owed the rotation whose claimed rotation is lost reports it unclaimed and leaves none owed to the forwarder, so the file rotates once (WR-14)', async () => {
       const { index, LogWriter, frames } = load()
-      const facade = index.gameLogWriterFromHandOff({
-        target: GAME,
-        disabled: false,
-        rotate: true
-      })
+      const facade = new LogWriter(GAME, false, { rotationOwed: true })
       await expect(
         facade.writeString(Promise.reject(new Error('lost')))
       ).rejects.toThrow('lost')
-      // What the `launch` hook reports to the funnel: not rotated here, so Rust rotates once.
+      // Reported unclaimed: not rotated here, so the next owner rotates once.
       expect(facade.rotationClaimed).toBe(false)
       // Another TS writer of the same target (the manager's other facade, the forwarder's own callers) writes next.
       const other = new LogWriter(GAME, false, { rotationOwed: false })
@@ -521,13 +517,9 @@ describe('LogWriter facade over the forwarder', () => {
       expect(rotates).toEqual([])
     })
 
-    it('a hand-off facade whose claimed rotation is lost still rotates once on its own next entry, and reports it claimed (WR-14)', async () => {
-      const { index, frames } = load()
-      const facade = index.gameLogWriterFromHandOff({
-        target: GAME,
-        disabled: false,
-        rotate: true
-      })
+    it('a writer owed the rotation whose claimed rotation is lost still rotates once on its own next entry, and reports it claimed (WR-14)', async () => {
+      const { index, LogWriter, frames } = load()
+      const facade = new LogWriter(GAME, false, { rotationOwed: true })
       await expect(
         facade.writeString(Promise.reject(new Error('lost')))
       ).rejects.toThrow('lost')
@@ -579,34 +571,6 @@ describe('LogWriter facade over the forwarder', () => {
       const general = new LogWriter({ kind: 'general' }, false)
       await general.logInfo('x')
       expect(general.rotationClaimed).toBe(false)
-    })
-
-    it('gameLogWriterFromHandOff takes the target and the switch from the hand-off and owes exactly its rotate', async () => {
-      const { index, frames } = load()
-      const owed = index.gameLogWriterFromHandOff({
-        target: GAME,
-        disabled: false,
-        rotate: true
-      })
-      const spent = index.gameLogWriterFromHandOff({
-        target: GAME,
-        disabled: false,
-        rotate: false
-      })
-      const off = index.gameLogWriterFromHandOff({
-        target: GAME,
-        disabled: true,
-        rotate: false
-      })
-      expect(owed.target).toEqual(GAME)
-      await spent.logInfo('spent')
-      await off.logInfo('off')
-      await index.flushLogForwarder()
-      expect(batchesFor(frames, 'game')).toHaveLength(1)
-      expect(batchesFor(frames, 'game')[0]?.rotate).toBe(false)
-      expect(spent.rotationClaimed).toBe(false)
-      await owed.logInfo('owed')
-      expect(owed.rotationClaimed).toBe(true)
     })
   })
 

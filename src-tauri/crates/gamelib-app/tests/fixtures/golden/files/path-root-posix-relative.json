@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a relative path has no root",
+  "flavour": "posix",
+  "path": "Games/x",
+  "valid": false
+}

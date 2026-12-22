@@ -1,0 +1,84 @@
+{
+  "description": "no native manifest names the game",
+  "input": {
+    "runner": "steam",
+    "appName": "999000111",
+    "path": "<HOME>/LibB",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "<HOME>/Steam/steamapps/common/Alpha",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [
+    {
+      "dir": "<HOME>/Steam/steamapps/common/Alpha"
+    },
+    {
+      "file": "<HOME>/Steam/steamapps/appmanifest_999000111.acf"
+    },
+    {
+      "dir": "<HOME>/LibB/steamapps/common"
+    }
+  ],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "steampoll_acf_read_update",
+      "args": [
+        {
+          "roots": "<pollRoots:native>",
+          "appId": "999000111",
+          "source": "native"
+        }
+      ],
+      "reply": null
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.error.move"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "message": "Error while moving 999000111 to <HOME>/LibB: Steam doesn't list Test Game as installed in one of its libraries, so GameLib can't ask Steam to move it. "
+      }
+    },
+    {
+      "frontend": "showDialog",
+      "title": "box.error.title",
+      "message": "box.error.moving {\"error\":\"Steam doesn't list Test Game as installed in one of its libraries, so GameLib can't ask Steam to move it.\"}",
+      "type": "ERROR"
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "999000111",
+        "runner": "steam",
+        "status": "done"
+      }
+    }
+  ],
+  "answer": null,
+  "texts": {
+    "notify.moving": "Moving Game",
+    "notify.error.move": "Error Moving Game",
+    "box.error.title": "Error",
+    "box.error.moving": "Error Moving Game {{error}}"
+  }
+}

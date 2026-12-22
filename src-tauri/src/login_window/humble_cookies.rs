@@ -513,8 +513,8 @@ pub(crate) fn rpc_humble_login_clear_cookies(
 // this closure must NEVER call wry's own blocking `WebviewWindow::cookies()`
 // getter. That getter blocks the calling closure inside
 // `wait_for_blocking_operation`'s reentrant `NSRunLoop` pump
-// (wry-0.55.1/src/wkwebview/mod.rs:1446), and when this arm's caller
-// (`dispatch_rust_channel`, always a `thread::spawn`'d worker thread) has its
+// (wry-0.55.1/src/wkwebview/mod.rs:1446), and when this function's caller
+// (a worker thread) has its
 // request serviced from INSIDE tao's `EventLoopHandler::with_callback`
 // (`app_state.rs:78`, which holds tao's own handler `Mutex` for the whole
 // user-event dispatch), that reentrant pump can let AppKit's redraw path
@@ -609,9 +609,8 @@ fn remove_window_cookies_macos(
     //
     // Threading (source-verified against tauri-runtime-wry-2.11.4's
     // `send_user_message`/`webview_getter!`, NOT assumed from spike 016's raw
-    // measurement -- see this plan's SUMMARY for the full reasoning): this arm
-    // always runs on a SPAWNED WORKER THREAD (`start_reader`'s `rustInvoke`
-    // dispatch does `thread::spawn` before calling `dispatch_rust_channel`),
+    // measurement -- see this plan's SUMMARY for the full reasoning): this function
+    // runs on a WORKER THREAD,
     // never the tao main thread `with_webview()`'s own doc comment describes.
     // Off the main thread, `Dispatcher::with_webview()` posts the closure via
     // `context.proxy.send_event(...)` and returns `Ok(())` IMMEDIATELY, BEFORE

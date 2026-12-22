@@ -21,7 +21,8 @@
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
 //! Nothing in this file deletes a path itself.
 //!
-//! Windows: `robocopy /E /NJH /NJS /NDL`, a copy with no move flag and no purge flag. The old folder is deleted only
+//! Windows: `robocopy /E /R:2 /W:5 /NJH /NJS /NDL`, a copy with no move flag and no purge flag, its retries bounded
+//! (98.2 review WR-01, `move-windows-robocopy-bounds-its-retries`). The old folder is deleted only
 //! after an exit below 8, through `gamelib-safety` exactly as the unix move does (WR-02,
 //! `move-windows-robocopy-copies-then-deletes-through-safety`): robocopy's move flag deletes each source file as it is
 //! copied and never passes the D-30 guard, so a failed move left the install split across both folders. A failure
@@ -33,12 +34,21 @@
 //!
 //! Before any file is moved, both movers ask `gamelib-safety` about the source (98.2-20,
 //! `move-refuses-a-protected-or-overlapping-source`): an install folder that is or holds a protected folder, or that the
-//! destination is or lies inside, is refused and nothing is probed, run or deleted. The TS asked nothing.
+//! destination is or lies inside, is refused and nothing is probed, run or deleted. The TS asked nothing. A source that
+//! holds another known install is refused the same way (98.2 security audit T-98.2-40,
+//! `move-refuses-a-source-holding-another-install`); a list of installs that could not be read refuses the delete only.
+//!
+//! **An occupied destination is refused** (98.2 review CR-01, `move-refuses-an-occupied-destination`): every mover merges
+//! into or over what is already there (rsync and robocopy write over same-named files, `mv` puts the folder inside it),
+//! so a destination that exists and is not an empty folder is refused before anything is probed or run. The one way in
+//! is [`MoveRecord`]: GameLib's own record, in the app data folder, that this same game's move from the same source to
+//! that destination was started and never completed. `mv -f` cannot go on into a folder (it would nest), so it refuses
+//! whatever is there, record or not. The TS asked nothing.
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
 use std::future::Future;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -59,6 +69,7 @@ pub use gamelib_safety::tri::Tri;
 pub use gamelib_safety::wire::{Known, Outcome, Reason};
 
 use crate::ctx::LaunchCtx;
+use crate::move_record::MoveRecord;
 use crate::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use crate::runner::stream::OutputSink;
 
@@ -72,6 +83,22 @@ pub const SOURCE_PROTECTED: &str =
 /// The answer to a move into the folder the game is already in, or into the game's own folder.
 pub const DESTINATION_OVERLAPS: &str =
     "GameLib won't move this game: the destination is the folder it is already in, or is inside it.";
+
+/// The answer to a move onto a destination that already holds something a mover would write over or into.
+pub const DESTINATION_OCCUPIED: &str =
+    "GameLib won't move this game: a folder or file with its name already exists at the destination.";
+
+/// The answer to a move whose record could not be written: without it an interrupted move could not be taken up again.
+pub const RECORD_UNWRITABLE: &str =
+    "GameLib won't move this game: it could not record the move in its data folder.";
+
+/// The answer to a Windows move whose copy does not hold every file of the install.
+pub const COPY_INCOMPLETE: &str =
+    "GameLib kept the old install folder: not every file arrived at the destination.";
+
+/// The answer to a move of an install folder another game's install is in.
+pub const SOURCE_HOLDS_INSTALL: &str =
+    "GameLib won't move this game: its install folder holds another game's install.";
 
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -131,6 +158,10 @@ pub trait MoveSpawner: Send + Sync {
         Box::pin(async { None })
     }
 
+    /// Whether every file under `source` is at `destination` with the same size ([`copy_is_complete`]), asked before the
+    /// Windows move removes what it copied (WR-02). `false` keeps the source.
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool>;
+
     /// `gamelib_safety::remove::check_removal`: read-only.
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply>;
 
@@ -152,6 +183,9 @@ pub trait MoveSink: Send + Sync {
 pub struct RemovalGuard {
     /// The title's own key among `known_installs` (its entry is not a sibling).
     pub self_key: String,
+    /// The keys of records that are part of this title (an Epic DLC installs into its base game's folder and is recorded
+    /// on its own): the check before a move does not read them as another game.
+    pub same_game: Vec<String>,
     /// Every install this runner knows (`None`: the list could not be read, and the delete refuses).
     pub known_installs: Option<Vec<Known>>,
     /// Folders no delete may take or contain (the user's home, a store's root).
@@ -172,6 +206,11 @@ pub struct MoveInput<'a> {
     /// The parent folder the user chose; the install's own folder name is appended.
     pub new_install_path: &'a str,
     pub guard: &'a RemovalGuard,
+    /// GameLib's app data folder, where the [`MoveRecord`] of a move in progress is kept.
+    pub app_folder: &'a Path,
+    /// This move puts back the files the call just moved out (the undo of a move whose new path could not be
+    /// recorded): its destination is the old folder, which may still hold what the delete left there.
+    pub putting_back: bool,
 }
 
 /// The TS `{ status: 'done', installPath } | { status: 'error', error }`.
@@ -398,6 +437,48 @@ pub fn walk_size(root: &Path, cap: u64, cancel: &AtomicBool) -> Option<u64> {
     Some(total)
 }
 
+/// Whether every file under `source` is at `destination` as a file of the same size, and every folder as a folder. A link
+/// in the source is not followed (the delete unlinks it and never reaches what it names), but where what it names can be
+/// reached something must stand at the destination. A link at the destination does not stand in for a file or a folder:
+/// it could name the source itself. `false` for anything that cannot be read, and for a walk `cancel` stopped.
+pub fn copy_is_complete(source: &Path, destination: &Path, cancel: &AtomicBool) -> bool {
+    let mut pending = vec![(source.to_path_buf(), destination.to_path_buf())];
+    while let Some((from, to)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&from) else {
+            return false;
+        };
+        for entry in entries {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            let Ok(entry) = entry else {
+                return false;
+            };
+            let Ok(kind) = entry.file_type() else {
+                return false;
+            };
+            let there = to.join(entry.file_name());
+            let arrived = std::fs::symlink_metadata(&there);
+            let present = if kind.is_dir() {
+                let folder = arrived.is_ok_and(|there| there.is_dir());
+                pending.push((entry.path(), there));
+                folder
+            } else if kind.is_file() {
+                let Ok(metadata) = entry.metadata() else {
+                    return false;
+                };
+                arrived.is_ok_and(|there| there.is_file() && there.len() == metadata.len())
+            } else {
+                arrived.is_ok() || std::fs::metadata(entry.path()).is_err()
+            };
+            if !present {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 /// Stops a [`walk_size`] when the future that started it is dropped (the op was aborted).
 struct CancelOnDrop(Arc<AtomicBool>);
 
@@ -462,6 +543,46 @@ fn on_current_drive(path: String) -> String {
     path
 }
 
+/// Whether another known install is `path` or lies inside it; this title's own records do not count. One question per
+/// install, so one that cannot be placed does not hide the rest, and a list that could not be read answers no. `anchor`
+/// is a folder `path` does not hold, so that the guard has a protected root to judge against.
+fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool {
+    let Some(known) = &guard.known_installs else {
+        return false;
+    };
+    let protected_roots: Vec<String> = guard
+        .protected_roots
+        .iter()
+        .map(String::as_str)
+        .chain([anchor])
+        .map(|root| on_current_drive(root.to_string()))
+        .collect();
+    known
+        .iter()
+        .filter(|other| other.key != guard.self_key && !guard.same_game.contains(&other.key))
+        .any(|other| {
+            let request = Request {
+                targets: vec![Target {
+                    id: guard.self_key.clone(),
+                    path: on_current_drive(path.to_string()),
+                    kind: TargetKind::GameInstall,
+                    trust_root: None,
+                    executable: None,
+                }],
+                known_installs: Some(vec![Known {
+                    key: other.key.clone(),
+                    path: on_current_drive(other.path.clone()),
+                }]),
+                self_key: Some(guard.self_key.clone()),
+                protected_roots: protected_roots.clone(),
+            };
+            check_removal(&request, CaseMode::Auto)
+                .items
+                .iter()
+                .any(|item| item.reason == Reason::NestedKnownInstall)
+        })
+}
+
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
 ///
 /// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
@@ -469,7 +590,8 @@ fn on_current_drive(path: String) -> String {
 /// over the recorded path and, when it is a link, the folder it names: is it a protected folder or does it hold one, and
 /// does it hold the destination or the folder the user chose. The second is data loss on its own: a destination that is
 /// the source holds every file already, and rsync then removes each one. A path the guard cannot read is refused too.
-/// The other installs are not asked about: the delete asks, and a list that could not be read refuses the delete only.
+/// Last, does it hold another known install ([`holds_another_install`]): its files would be moved with this game's. A
+/// list that could not be read is not a refusal here; the delete refuses it.
 fn source_refusal(
     windows: bool,
     guard: &RemovalGuard,
@@ -525,6 +647,12 @@ fn source_refusal(
             return Some((answer, reason_category(&reply.items)));
         }
     }
+    if sources
+        .iter()
+        .any(|source| holds_another_install(guard, source, new_install_path))
+    {
+        return Some((SOURCE_HOLDS_INSTALL, "nested-known-install".to_string()));
+    }
     None
 }
 
@@ -542,14 +670,86 @@ fn refuse_source(
         old_install_path,
         input.new_install_path,
     )?;
+    Some(refuse(sink, answer, &category))
+}
+
+/// Whether something other than an empty folder is at `path`. A folder that cannot be listed counts.
+fn occupied(path: &Path) -> bool {
+    match std::fs::read_dir(path) {
+        Ok(mut entries) => entries.next().is_some(),
+        Err(_) => std::fs::symlink_metadata(path).is_ok(),
+    }
+}
+
+/// The destination of one move as this host's filesystem reads it, and the move's record.
+struct Arrival<'a> {
+    host: PathBuf,
+    record: MoveRecord<'a>,
+}
+
+impl<'a> Arrival<'a> {
+    fn new(input: &MoveInput<'a>, install_path: &'a str, destination: &'a str) -> Arrival<'a> {
+        let host = destination_of(cfg!(windows), input.new_install_path, install_path)
+            .unwrap_or_else(|| destination.to_string());
+        Arrival {
+            host: PathBuf::from(host),
+            record: MoveRecord {
+                app_folder: input.app_folder,
+                runner: input.runner,
+                app_name: input.app_name,
+                from: install_path,
+                to: destination,
+            },
+        }
+    }
+
+    /// Whether the mover may write into what is already at the destination: the way back, or its own unfinished move.
+    /// A record outlives what it was written over, so another game recorded there since still refuses.
+    fn may_merge(&self, input: &MoveInput<'_>) -> bool {
+        input.putting_back
+            || (self.record.matches()
+                && !holds_another_install(
+                    input.guard,
+                    &self.host.to_string_lossy(),
+                    input.new_install_path,
+                ))
+    }
+
+    /// The check before anything is probed or run (CR-01).
+    fn refuse_occupied(&self, sink: &dyn MoveSink, input: &MoveInput<'_>) -> Option<MoveOutcome> {
+        if !occupied(&self.host) || self.may_merge(input) {
+            return None;
+        }
+        Some(refuse(sink, DESTINATION_OCCUPIED, "destination-occupied"))
+    }
+
+    /// Writes the record, before the first file moves. `Some` is the refusal of a move that cannot be recorded.
+    fn record_start(&self, sink: &dyn MoveSink) -> Option<MoveOutcome> {
+        match self.record.write() {
+            Ok(()) => None,
+            Err(_) => Some(refuse(sink, RECORD_UNWRITABLE, "record-unwritable")),
+        }
+    }
+
+    /// After a move that did not complete: with nothing at the destination there is nothing to take up again, and a
+    /// record left behind would later vouch for whatever else turned up there.
+    fn forget_if_nothing_arrived(&self) {
+        if !occupied(&self.host) {
+            self.record.clear();
+        }
+    }
+}
+
+/// A refusal made before any file moved: one warning with a fixed category, and the fixed error.
+fn refuse(sink: &dyn MoveSink, answer: &str, category: &str) -> MoveOutcome {
     sink.log(
         Level::Warning,
         Prefix::Backend,
         &format!("Refused to move the install folder: {category}"),
     );
-    Some(MoveOutcome::Error {
+    MoveOutcome::Error {
         error: answer.to_string(),
-    })
+    }
 }
 
 /// Removes the old install after a move that exited 0: `check_removal`, then `remove_tree`. Anything but a removal is
@@ -590,6 +790,10 @@ pub async fn move_on_unix(
         return Ok(no_install_path());
     };
     if let Some(refused) = refuse_source(sink.as_ref(), false, input, install_path) {
+        return Ok(refused);
+    }
+    let arrival = Arrival::new(input, install_path, &destination);
+    if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
         return Ok(refused);
     }
 
@@ -640,13 +844,32 @@ pub async fn move_on_unix(
             install_path.to_string(),
             destination.clone(),
         ];
-        let moved = spawner.spawn("mv", &mv_args, None).await?;
+        // `mv` cannot merge: into a folder that is there, even an empty one, it would nest the install.
+        if std::fs::symlink_metadata(&arrival.host).is_ok() {
+            return Ok(refuse(
+                sink.as_ref(),
+                DESTINATION_OCCUPIED,
+                "destination-exists",
+            ));
+        }
+        if let Some(refused) = arrival.record_start(sink.as_ref()) {
+            return Ok(refused);
+        }
+        let moved = match spawner.spawn("mv", &mv_args, None).await {
+            Ok(moved) => moved,
+            Err(failure) => {
+                arrival.forget_if_nothing_arrived();
+                return Err(failure);
+            }
+        };
         // D-35-19-08: any failure is a non-zero exit, not specifically 1.
         if moved.code == Some(0) {
+            arrival.record.clear();
             return Ok(MoveOutcome::Done {
                 install_path: destination,
             });
         }
+        arrival.forget_if_nothing_arrived();
         let paths = [install_path, destination.as_str(), input.new_install_path];
         sink.log(
             Level::Error,
@@ -709,11 +932,21 @@ pub async fn move_on_unix(
             }));
         })
     };
-    let ran = spawner.spawn("rsync", &rsync_args, Some(observer)).await?;
+    if let Some(refused) = arrival.record_start(sink.as_ref()) {
+        return Ok(refused);
+    }
+    let ran = match spawner.spawn("rsync", &rsync_args, Some(observer)).await {
+        Ok(ran) => ran,
+        Err(failure) => {
+            arrival.forget_if_nothing_arrived();
+            return Err(failure);
+        }
+    };
 
     // D-35-19-08: the old folder goes only on unambiguous success. A partial transfer (23) or a signal (null) is an
     // error and keeps the original.
     if ran.code != Some(0) {
+        arrival.forget_if_nothing_arrived();
         let paths = [
             origin.as_str(),
             install_path,
@@ -741,6 +974,7 @@ pub async fn move_on_unix(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
+    arrival.record.clear();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -769,11 +1003,19 @@ pub async fn move_on_windows(
     if let Some(refused) = refuse_source(sink.as_ref(), true, input, install_path) {
         return Ok(refused);
     }
+    let arrival = Arrival::new(input, install_path, &destination);
+    if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
+        return Ok(refused);
+    }
 
     let args: Vec<String> = [
         install_path,
         destination.as_str(),
         "/E",
+        // WR-01: robocopy's own defaults are 1,000,000 retries 30 s apart, so one file held open kept the move
+        // "moving" for good. A file that still fails gives an exit of 8 or more, which keeps the source.
+        "/R:2",
+        "/W:5",
         "/NJH",
         "/NJS",
         "/NDL",
@@ -804,10 +1046,20 @@ pub async fn move_on_windows(
             }));
         })
     };
-    let ran = spawner.spawn("robocopy", &args, Some(observer)).await?;
+    if let Some(refused) = arrival.record_start(sink.as_ref()) {
+        return Ok(refused);
+    }
+    let ran = match spawner.spawn("robocopy", &args, Some(observer)).await {
+        Ok(ran) => ran,
+        Err(failure) => {
+            arrival.forget_if_nothing_arrived();
+            return Err(failure);
+        }
+    };
     // D-48 D: robocopy's code is a bit set; below 8 is a move that worked (0 nothing to copy, 1 files copied, and the
     // combinations with extras and mismatches), 8 and up is a failure. A run with no code (a signal, an abort) failed.
     if !robocopy_succeeded(ran.code) {
+        arrival.forget_if_nothing_arrived();
         let error = format!(
             "robocopy exited with code {}",
             ran.code
@@ -815,6 +1067,21 @@ pub async fn move_on_windows(
         );
         sink.log(Level::Error, Prefix::Backend, &format!("Error: {error}"));
         return Ok(MoveOutcome::Error { error });
+    }
+    // WR-02: the exit code alone does not say every file arrived (bit 4 is a mismatch that was skipped, and a run ended
+    // from outside exits with whatever code its killer passed), so the source goes only when the copy holds it all.
+    if !spawner
+        .copy_complete(install_path, &arrival.host.to_string_lossy())
+        .await
+    {
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            "Error: the copy does not hold every file; the old folder is kept",
+        );
+        return Ok(MoveOutcome::Error {
+            error: COPY_INCOMPLETE.to_string(),
+        });
     }
     sink.log(
         Level::Info,
@@ -830,6 +1097,7 @@ pub async fn move_on_windows(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
+    arrival.record.clear();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -927,6 +1195,18 @@ impl MoveSpawner for LaunchMover {
                 .await
                 .ok()
                 .flatten()
+        })
+    }
+
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        Box::pin(async move {
+            let cancel = Arc::new(AtomicBool::new(false));
+            let _stop = CancelOnDrop(Arc::clone(&cancel));
+            let source = PathBuf::from(source);
+            let destination = PathBuf::from(destination);
+            tokio::task::spawn_blocking(move || copy_is_complete(&source, &destination, &cancel))
+                .await
+                .unwrap_or(false)
         })
     }
 
@@ -1063,6 +1343,8 @@ pub mod scripted {
         removal: ScriptedRemoval,
         /// What `tree_size` answers; the size walk is not a recorded call.
         source_size: Option<u64>,
+        /// What `copy_complete` answers; like the size walk, not a recorded call.
+        incomplete_copy: bool,
     }
 
     fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -1075,7 +1357,14 @@ pub mod scripted {
                 state: Mutex::new(State::default()),
                 removal: ScriptedRemoval::default(),
                 source_size: None,
+                incomplete_copy: false,
             }
+        }
+
+        /// The copy check finds a file missing at the destination (by default the copy holds everything).
+        pub fn with_incomplete_copy(mut self) -> ScriptedMover {
+            self.incomplete_copy = true;
+            self
         }
 
         /// The source tree's size, as the Windows move's progress sees it (none by default: the bytes stay blank).
@@ -1199,6 +1488,15 @@ pub mod scripted {
             Box::pin(async move { size })
         }
 
+        fn copy_complete<'a>(
+            &'a self,
+            _source: &'a str,
+            _destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            let complete = !self.incomplete_copy;
+            Box::pin(async move { complete })
+        }
+
         fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
             locked(&self.state).calls.push(MoveCall::Check(
                 serde_json::to_value(request).unwrap_or(Value::Null),
@@ -1277,13 +1575,22 @@ mod tests {
     fn guard() -> RemovalGuard {
         RemovalGuard {
             self_key: "legendary:app".to_string(),
+            same_game: Vec::new(),
             known_installs: Some(Vec::new()),
             protected_roots: Vec::new(),
             trust_root: None,
         }
     }
 
-    fn input<'a>(guard: &'a RemovalGuard, install_path: Option<&'a str>) -> MoveInput<'a> {
+    fn app_folder() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap()
+    }
+
+    fn input<'a>(
+        guard: &'a RemovalGuard,
+        install_path: Option<&'a str>,
+        app: &'a tempfile::TempDir,
+    ) -> MoveInput<'a> {
         MoveInput {
             app_name: "app",
             runner: "legendary",
@@ -1291,6 +1598,8 @@ mod tests {
             install_path,
             new_install_path: "/new",
             guard,
+            app_folder: app.path(),
+            putting_back: false,
         }
     }
 
@@ -1385,12 +1694,13 @@ mod tests {
     #[test]
     fn a_missing_install_path_or_a_folder_without_a_name_is_the_ts_error() {
         let guard = guard();
+        let app = app_folder();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
         let mover = ScriptedMover::new();
         for path in [None, Some(""), Some("/")] {
-            let got = block_on(move_on_unix(&mover, &sink, &input(&guard, path))).unwrap();
+            let got = block_on(move_on_unix(&mover, &sink, &input(&guard, path, &app))).unwrap();
             assert_eq!(got, no_install_path());
-            let got = block_on(move_on_windows(&mover, &sink, &input(&guard, path))).unwrap();
+            let got = block_on(move_on_windows(&mover, &sink, &input(&guard, path, &app))).unwrap();
             assert_eq!(got, no_install_path());
         }
         assert!(mover.calls().is_empty());
@@ -1400,6 +1710,7 @@ mod tests {
     #[test]
     fn the_destination_is_joined_for_the_target_platform_on_every_host() {
         let guard = guard();
+        let app = app_folder();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
         let with_base = |base: &'static str, install: &'static str| MoveInput {
             app_name: "app",
@@ -1408,6 +1719,8 @@ mod tests {
             install_path: Some(install),
             new_install_path: base,
             guard: &guard,
+            app_folder: app.path(),
+            putting_back: false,
         };
 
         // robocopy: win32 rules, a UNC root kept, forward slashes and a trailing separator accepted.
@@ -1475,6 +1788,7 @@ mod tests {
     #[test]
     fn a_good_rsync_removes_the_old_folder_through_the_safety_calls() {
         let guard = guard();
+        let app = app_folder();
         let recorded = Arc::new(Recorded::default());
         let sink: Arc<dyn MoveSink> = recorded.clone();
         let mover = ScriptedMover::new()
@@ -1489,7 +1803,7 @@ mod tests {
         let got = block_on(move_on_unix(
             &mover,
             &sink,
-            &input(&guard, Some("/old/app")),
+            &input(&guard, Some("/old/app"), &app),
         ))
         .unwrap();
         assert_eq!(
@@ -1524,6 +1838,7 @@ mod tests {
     #[test]
     fn a_refused_delete_leaves_the_old_folder_with_one_warning_and_the_move_is_done() {
         let guard = guard();
+        let app = app_folder();
         for (check, reason, text) in [
             (Tri::No, Reason::NestedKnownInstall, "nested-known-install"),
             (
@@ -1548,7 +1863,7 @@ mod tests {
             let got = block_on(move_on_unix(
                 &mover,
                 &sink,
-                &input(&guard, Some("/old/app")),
+                &input(&guard, Some("/old/app"), &app),
             ))
             .unwrap();
             assert_eq!(
@@ -1578,6 +1893,7 @@ mod tests {
     #[test]
     fn a_failed_rsync_never_reaches_the_delete() {
         let guard = guard();
+        let app = app_folder();
         let recorded = Arc::new(Recorded::default());
         let sink: Arc<dyn MoveSink> = recorded.clone();
         for code in [Some(23), None, Some(1)] {
@@ -1590,7 +1906,7 @@ mod tests {
             let got = block_on(move_on_unix(
                 &mover,
                 &sink,
-                &input(&guard, Some("/old/app")),
+                &input(&guard, Some("/old/app"), &app),
             ))
             .unwrap();
             assert_eq!(
@@ -1614,6 +1930,7 @@ mod tests {
     #[test]
     fn a_failing_probe_falls_back_to_mv() {
         let guard = guard();
+        let app = app_folder();
         let recorded = Arc::new(Recorded::default());
         let sink: Arc<dyn MoveSink> = recorded.clone();
         for probe in [
@@ -1627,7 +1944,7 @@ mod tests {
             let got = block_on(move_on_unix(
                 &mover,
                 &sink,
-                &input(&guard, Some("/old/app")),
+                &input(&guard, Some("/old/app"), &app),
             ))
             .unwrap();
             assert_eq!(
@@ -1649,6 +1966,7 @@ mod tests {
     #[test]
     fn a_robocopy_chunk_carries_bytes_and_an_eta_from_the_source_size() {
         let guard = guard();
+        let app = app_folder();
         let chunks = || {
             ScriptedRun::exiting(Some(1)).with_chunks(vec![
                 (Pipe::Stdout, "C:\\Games\\app\\pak0.bin".to_string()),
@@ -1663,7 +1981,7 @@ mod tests {
         block_on(move_on_windows(
             &mover,
             &sink,
-            &input(&guard, Some("/old/app")),
+            &input(&guard, Some("/old/app"), &app),
         ))
         .unwrap();
         let progress = recorded.progress.lock().unwrap();
@@ -1694,7 +2012,7 @@ mod tests {
         let got = block_on(move_on_windows(
             &mover,
             &sink,
-            &input(&guard, Some("/old/app")),
+            &input(&guard, Some("/old/app"), &app),
         ))
         .unwrap();
         assert!(matches!(got, MoveOutcome::Done { .. }));
@@ -1769,12 +2087,13 @@ mod tests {
     #[test]
     fn the_robocopy_argv_copies_with_e_and_never_purges() {
         let guard = guard();
+        let app = app_folder();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
         let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
         block_on(move_on_windows(
             &mover,
             &sink,
-            &input(&guard, Some("/old/app")),
+            &input(&guard, Some("/old/app"), &app),
         ))
         .unwrap();
         let calls = mover.calls();
@@ -1784,7 +2103,16 @@ mod tests {
         assert_eq!(command, "robocopy");
         assert_eq!(
             args,
-            &["/old/app", "\\new\\app", "/E", "/NJH", "/NJS", "/NDL"]
+            &[
+                "/old/app",
+                "\\new\\app",
+                "/E",
+                "/R:2",
+                "/W:5",
+                "/NJH",
+                "/NJS",
+                "/NDL"
+            ]
         );
         for purge in [concat!("/M", "IR"), "/PURGE", concat!("/MO", "VE")] {
             assert!(
@@ -1800,6 +2128,7 @@ mod tests {
     #[test]
     fn a_robocopy_exit_code_is_read_by_its_bits() {
         let guard = guard();
+        let app = app_folder();
         for code in [Some(0), Some(1), Some(2), Some(3), Some(7)] {
             let recorded = Arc::new(Recorded::default());
             let sink: Arc<dyn MoveSink> = recorded.clone();
@@ -1807,7 +2136,7 @@ mod tests {
             let got = block_on(move_on_windows(
                 &mover,
                 &sink,
-                &input(&guard, Some("/old/app")),
+                &input(&guard, Some("/old/app"), &app),
             ))
             .unwrap();
             // Node's `path.win32.join('/new', 'app')`, whatever host this runs on.
@@ -1848,6 +2177,7 @@ mod tests {
     #[test]
     fn a_robocopy_exit_of_eight_or_more_is_an_error_and_names_the_code() {
         let guard = guard();
+        let app = app_folder();
         for (code, text) in [
             (Some(8), "robocopy exited with code 8"),
             (Some(16), "robocopy exited with code 16"),
@@ -1860,7 +2190,7 @@ mod tests {
             let got = block_on(move_on_windows(
                 &mover,
                 &sink,
-                &input(&guard, Some("/old/app")),
+                &input(&guard, Some("/old/app"), &app),
             ))
             .unwrap();
             assert_eq!(
@@ -1889,6 +2219,7 @@ mod tests {
     #[test]
     fn a_refused_windows_delete_leaves_the_old_folder_with_one_warning_and_the_move_is_done() {
         let guard = guard();
+        let app = app_folder();
         let recorded = Arc::new(Recorded::default());
         let sink: Arc<dyn MoveSink> = recorded.clone();
         let mover = ScriptedMover::new()
@@ -1901,7 +2232,7 @@ mod tests {
         let got = block_on(move_on_windows(
             &mover,
             &sink,
-            &input(&guard, Some("/old/app")),
+            &input(&guard, Some("/old/app"), &app),
         ))
         .unwrap();
         assert_eq!(
@@ -1927,5 +2258,405 @@ mod tests {
             warnings,
             ["Left the old install folder in place: nested-known-install"]
         );
+    }
+
+    /// A temporary folder holding an install and a destination, with paths that are absolute on this host.
+    struct Folders {
+        root: tempfile::TempDir,
+        old: String,
+        base: String,
+    }
+
+    fn folders() -> Folders {
+        let root = tempfile::tempdir().unwrap();
+        let old = root.path().join("old").join("app");
+        let base = root.path().join("new");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("a.bin"), "a").unwrap();
+        std::fs::create_dir_all(&base).unwrap();
+        Folders {
+            old: old.to_str().unwrap().to_string(),
+            base: base.to_str().unwrap().to_string(),
+            root,
+        }
+    }
+
+    impl Folders {
+        fn input<'a>(&'a self, guard: &'a RemovalGuard) -> MoveInput<'a> {
+            MoveInput {
+                app_name: "app",
+                runner: "legendary",
+                title: "A Game",
+                install_path: Some(&self.old),
+                new_install_path: &self.base,
+                guard,
+                app_folder: self.root.path(),
+                putting_back: false,
+            }
+        }
+
+        fn destination(&self) -> PathBuf {
+            Path::new(&self.base).join("app")
+        }
+
+        fn records(&self) -> usize {
+            std::fs::read_dir(self.root.path().join(crate::move_record::MOVE_RECORDS_DIR))
+                .map(|entries| entries.count())
+                .unwrap_or(0)
+        }
+    }
+
+    fn rsync_found() -> ScriptedRun {
+        ScriptedRun::exiting(Some(0))
+            .with_chunks(vec![(Pipe::Stdout, "rsync  version 3.2.7\n".into())])
+    }
+
+    fn occupied_error() -> MoveOutcome {
+        MoveOutcome::Error {
+            error: DESTINATION_OCCUPIED.to_string(),
+        }
+    }
+
+    #[test]
+    fn a_destination_that_is_not_an_empty_folder_runs_nothing_on_either_mover() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        for what in ["a folder with a file", "a folder with a folder", "a file"] {
+            let folders = folders();
+            let destination = folders.destination();
+            match what {
+                "a file" => std::fs::write(&destination, "x").unwrap(),
+                "a folder with a file" => {
+                    std::fs::create_dir(&destination).unwrap();
+                    std::fs::write(destination.join("theirs.bin"), "theirs").unwrap();
+                }
+                _ => std::fs::create_dir_all(destination.join("sub")).unwrap(),
+            }
+            let mover = ScriptedMover::new();
+            let input = folders.input(&guard);
+            assert_eq!(
+                block_on(move_on_unix(&mover, &sink, &input)).unwrap(),
+                occupied_error(),
+                "{what}"
+            );
+            assert_eq!(
+                block_on(move_on_windows(&mover, &sink, &input)).unwrap(),
+                occupied_error(),
+                "{what}"
+            );
+            assert!(mover.calls().is_empty(), "{what}: {:?}", mover.calls());
+            assert_eq!(folders.records(), 0, "{what}");
+        }
+    }
+
+    /// `mv` nests into a folder that is there, so it takes no existing destination at all, a recorded one included.
+    #[test]
+    fn mv_refuses_a_folder_that_is_there_even_an_empty_or_recorded_one() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        std::fs::create_dir(folders.destination()).unwrap();
+        for recorded in [false, true] {
+            if recorded {
+                MoveRecord {
+                    app_folder: folders.root.path(),
+                    runner: "legendary",
+                    app_name: "app",
+                    from: &folders.old,
+                    to: folders.destination().to_str().unwrap(),
+                }
+                .write()
+                .unwrap();
+            }
+            let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+            let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(got, occupied_error(), "recorded: {recorded}");
+            assert_eq!(mover.calls().len(), 1, "the probe only");
+        }
+        // rsync copies into an empty folder.
+        let mover = ScriptedMover::new()
+            .probing(rsync_found())
+            .spawning(ScriptedRun::exiting(Some(0)));
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    }
+
+    /// A mover whose run writes into the destination and notes whether the record was there first.
+    struct Arriving<'a> {
+        inner: ScriptedMover,
+        folders: &'a Folders,
+        recorded_first: AtomicBool,
+    }
+
+    impl MoveSpawner for Arriving<'_> {
+        fn probe<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            timeout: Duration,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            self.inner.probe(command, args, timeout)
+        }
+
+        fn spawn<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            on_data: Option<OnData>,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            self.recorded_first
+                .store(self.folders.records() == 1, Ordering::Relaxed);
+            std::fs::create_dir_all(self.folders.destination()).unwrap();
+            std::fs::write(self.folders.destination().join("a.bin"), "a").unwrap();
+            self.inner.spawn(command, args, on_data)
+        }
+
+        fn copy_complete<'a>(
+            &'a self,
+            source: &'a str,
+            destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            self.inner.copy_complete(source, destination)
+        }
+
+        fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
+            self.inner.check_removal(request)
+        }
+
+        fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+            self.inner.remove_tree(request)
+        }
+    }
+
+    #[test]
+    fn the_record_is_written_before_the_first_file_and_cleared_only_when_the_move_completes() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let arriving = |code| Arriving {
+            inner: ScriptedMover::new()
+                .probing(rsync_found())
+                .spawning(ScriptedRun::exiting(Some(code))),
+            folders: &folders,
+            recorded_first: AtomicBool::new(false),
+        };
+
+        let failed = arriving(23);
+        let got = block_on(move_on_unix(&failed, &sink, &folders.input(&guard))).unwrap();
+        assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+        assert!(failed.recorded_first.load(Ordering::Relaxed));
+        assert_eq!(folders.records(), 1, "an unfinished move keeps its record");
+
+        let good = arriving(0);
+        let got = block_on(move_on_unix(&good, &sink, &folders.input(&guard))).unwrap();
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        assert_eq!(folders.records(), 0);
+    }
+
+    /// With nothing at the destination there is nothing to take up again: a record left behind would later vouch for
+    /// whatever else turned up there.
+    #[test]
+    fn a_move_that_failed_with_nothing_at_the_destination_leaves_no_record() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let mover = ScriptedMover::new()
+            .probing(rsync_found())
+            .spawning(ScriptedRun::exiting(Some(23)));
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+        assert_eq!(folders.records(), 0);
+
+        let mover = ScriptedMover::new().spawning(ScriptedRun::not_started());
+        assert_eq!(
+            block_on(move_on_windows(&mover, &sink, &folders.input(&guard))),
+            Err(StartFailure)
+        );
+        assert_eq!(folders.records(), 0);
+    }
+
+    /// The undo of a move goes back into the old folder, which may still hold what the delete left.
+    #[test]
+    fn putting_the_files_back_goes_into_the_old_folder() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        std::fs::create_dir_all(folders.destination().join("left-behind")).unwrap();
+        let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(1)));
+        let back = MoveInput {
+            putting_back: true,
+            ..folders.input(&guard)
+        };
+        let got = block_on(move_on_windows(&mover, &sink, &back)).unwrap();
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    }
+
+    #[test]
+    fn a_move_that_cannot_be_recorded_runs_nothing() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let not_a_folder = folders.root.path().join("file");
+        std::fs::write(&not_a_folder, "x").unwrap();
+        let input = MoveInput {
+            app_folder: &not_a_folder,
+            ..folders.input(&guard)
+        };
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let want = MoveOutcome::Error {
+            error: RECORD_UNWRITABLE.to_string(),
+        };
+        assert_eq!(block_on(move_on_unix(&mover, &sink, &input)).unwrap(), want);
+        assert_eq!(
+            block_on(move_on_windows(&mover, &sink, &input)).unwrap(),
+            want
+        );
+        assert_eq!(mover.calls().len(), 1, "the probe only");
+    }
+
+    /// WR-02: an exit below 8 with a file not at the destination keeps the source and records nothing.
+    #[test]
+    fn an_incomplete_copy_answers_an_error_and_never_reaches_the_delete() {
+        let guard = guard();
+        let folders = folders();
+        for code in [Some(1), Some(4), Some(5)] {
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new()
+                .spawning(ScriptedRun::exiting(code))
+                .with_incomplete_copy();
+            let got = block_on(move_on_windows(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(
+                got,
+                MoveOutcome::Error {
+                    error: COPY_INCOMPLETE.to_string()
+                },
+                "{code:?}"
+            );
+            assert_eq!(mover.calls().len(), 1, "{code:?}: nothing is deleted");
+            assert_eq!(
+                *recorded.logs.lock().unwrap(),
+                [(
+                    Level::Error,
+                    Prefix::Backend,
+                    "Error: the copy does not hold every file; the old folder is kept".to_string()
+                )]
+            );
+        }
+    }
+
+    #[test]
+    fn a_copy_is_complete_only_when_every_file_is_there_with_its_size() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        let destination = dir.path().join("destination");
+        for root in [&source, &destination] {
+            std::fs::create_dir_all(root.join("data").join("empty")).unwrap();
+            std::fs::write(root.join("game.bin"), "12345").unwrap();
+            std::fs::write(root.join("data").join("pak"), "123").unwrap();
+        }
+        // More at the destination than in the source is fine.
+        std::fs::write(destination.join("extra"), "x").unwrap();
+        let go = AtomicBool::new(false);
+        let complete = || copy_is_complete(&source, &destination, &go);
+        assert!(complete());
+
+        std::fs::write(destination.join("data").join("pak"), "12").unwrap();
+        assert!(!complete(), "a file of another size");
+        std::fs::remove_file(destination.join("data").join("pak")).unwrap();
+        assert!(!complete(), "a missing file");
+        std::fs::create_dir(destination.join("data").join("pak")).unwrap();
+        assert!(!complete(), "a folder where the file should be");
+        std::fs::remove_dir(destination.join("data").join("pak")).unwrap();
+        std::fs::write(destination.join("data").join("pak"), "123").unwrap();
+        std::fs::remove_dir(destination.join("data").join("empty")).unwrap();
+        assert!(!complete(), "a missing folder");
+        std::fs::create_dir(destination.join("data").join("empty")).unwrap();
+        assert!(complete());
+
+        #[cfg(unix)]
+        {
+            // A link at the destination is not a copy: this one names the source itself.
+            std::fs::remove_file(destination.join("game.bin")).unwrap();
+            std::os::unix::fs::symlink(source.join("game.bin"), destination.join("game.bin"))
+                .unwrap();
+            assert!(!complete(), "a link where the file should be");
+        }
+        assert!(!copy_is_complete(
+            &dir.path().join("absent"),
+            &destination,
+            &go
+        ));
+        assert!(!copy_is_complete(
+            &source,
+            &destination,
+            &AtomicBool::new(true)
+        ));
+    }
+
+    /// T-98.2-40: another install in the source refuses the move on both movers; this title's own DLC records and a
+    /// list that could not be read do not.
+    #[test]
+    fn another_install_in_the_source_runs_nothing() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let inner = Path::new(&folders.old).join("inner");
+        std::fs::create_dir(&inner).unwrap();
+        let known = |key: &str| Known {
+            key: key.to_string(),
+            path: inner.to_str().unwrap().to_string(),
+        };
+        let mut held = guard();
+        held.known_installs = Some(vec![known("gog:inner")]);
+        let want = MoveOutcome::Error {
+            error: SOURCE_HOLDS_INSTALL.to_string(),
+        };
+        let mover = ScriptedMover::new();
+        let input = folders.input(&held);
+        assert_eq!(block_on(move_on_unix(&mover, &sink, &input)).unwrap(), want);
+        assert_eq!(
+            block_on(move_on_windows(&mover, &sink, &input)).unwrap(),
+            want
+        );
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+
+        let mut dlc = guard();
+        dlc.known_installs = Some(vec![known("legendary:dlc")]);
+        dlc.same_game = vec!["legendary:dlc".to_string()];
+        let mut unreadable = guard();
+        unreadable.known_installs = None;
+        for allowed in [dlc, unreadable] {
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(8)));
+            let got = block_on(move_on_windows(&mover, &sink, &folders.input(&allowed))).unwrap();
+            assert_eq!(mover.calls().len(), 1, "robocopy ran: {got:?}");
+        }
+    }
+
+    /// A record left by a move that failed does not vouch for another game installed at the destination since.
+    #[test]
+    fn a_recorded_destination_another_game_now_holds_is_refused() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let destination = folders.destination();
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("theirs.bin"), "theirs").unwrap();
+        MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from: &folders.old,
+            to: destination.to_str().unwrap(),
+        }
+        .write()
+        .unwrap();
+        let mut taken = guard();
+        taken.known_installs = Some(vec![Known {
+            key: "gog:theirs".to_string(),
+            path: destination.to_str().unwrap().to_string(),
+        }]);
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&taken))).unwrap();
+        assert_eq!(got, occupied_error());
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
     }
 }

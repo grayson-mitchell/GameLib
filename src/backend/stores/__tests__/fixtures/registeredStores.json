@@ -3,30 +3,6 @@
     "registeredAs": null,
     "options": {
       "cwd": "store_cache",
-      "name": "nile_install_info",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "cache"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
-      "name": "nile_library",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
-    "registeredAs": null,
-    "options": {
-      "cwd": "store_cache",
       "name": "steam_direct_launch_verdict",
       "clearInvalidConfig": true,
       "schemaKeys": null
@@ -74,18 +50,6 @@
     "options": {
       "cwd": "<userData>/store",
       "name": "mac-arch",
-      "clearInvalidConfig": true,
-      "schemaKeys": null
-    },
-    "declaration": {
-      "kind": "user-state"
-    }
-  },
-  {
-    "registeredAs": "runsForMeStore",
-    "options": {
-      "cwd": "<userData>/store",
-      "name": "runs-for-me",
       "clearInvalidConfig": true,
       "schemaKeys": null
     },

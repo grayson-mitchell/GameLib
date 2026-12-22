@@ -1,0 +1,63 @@
+{
+  "case": "steam--abort-found",
+  "input": {
+    "appName": "730",
+    "runner": "steam",
+    "host": "darwin",
+    "native": null,
+    "abortFound": true
+  },
+  "effects": [
+    {
+      "rust": "steampoll_status",
+      "args": [],
+      "reply": {
+        "installs": []
+      }
+    },
+    {
+      "abort": "730",
+      "ifMissing": "info",
+      "found": true
+    },
+    {
+      "rust": "steamlaunch_stop",
+      "args": [
+        {
+          "appId": "730",
+          "phase": "before-bridge"
+        }
+      ],
+      "reply": {
+        "stopped": null
+      }
+    },
+    {
+      "rust": "steambridge_session_stop",
+      "args": [
+        {
+          "appId": "730"
+        }
+      ],
+      "reply": {
+        "stopped": false
+      }
+    },
+    {
+      "rust": "steamlaunch_stop",
+      "args": [
+        {
+          "appId": "730",
+          "phase": "after-bridge"
+        }
+      ],
+      "reply": {
+        "outcome": {
+          "kind": "no-folder"
+        },
+        "doneSent": false
+      }
+    }
+  ],
+  "settle": "resolved"
+}

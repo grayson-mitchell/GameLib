@@ -1,0 +1,19 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a symlink named .app to a plain directory is opened: the real path decides",
+  "flavour": "posix",
+  "path": "{root}/Link.app",
+  "tree": [
+    {
+      "path": "real",
+      "type": "dir"
+    },
+    {
+      "path": "Link.app",
+      "type": "symlink",
+      "target": "real"
+    }
+  ],
+  "unixOnly": true,
+  "outcome": "open"
+}

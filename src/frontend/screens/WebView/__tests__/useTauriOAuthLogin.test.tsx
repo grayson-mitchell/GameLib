@@ -689,13 +689,6 @@ describe('useTauriOAuthLogin — non-captured outcomes map to their own phases',
     expect(hook).toEqual({ phase: 'timeout' })
   })
 
-  it('{ status: "unsupported" } -> { phase: "error" }', async () => {
-    mockApi.oauthCaptureLogin.mockResolvedValue({ status: 'unsupported' })
-    mount('gog')
-    const hook = await settle('gog')
-    expect(hook.phase).toBe('error')
-  })
-
   it('{ status: "error", message } -> { phase: "error", message }', async () => {
     mockApi.oauthCaptureLogin.mockResolvedValue({
       status: 'error',
@@ -721,7 +714,6 @@ describe('useTauriOAuthLogin — onCancelled callback (quick task 260803-eee Tas
 
   it.each<[string, unknown]>([
     ['timeout', { status: 'timeout' }],
-    ['unsupported', { status: 'unsupported' }],
     ['error', { status: 'error', message: 'seam threw' }]
   ])(
     'a non-cancelled outcome (%s) never invokes onCancelled',
@@ -757,7 +749,7 @@ describe('useTauriOAuthLogin — onCancelled callback (quick task 260803-eee Tas
     expect(onCancelled).not.toHaveBeenCalled()
   })
 
-  it('a late { status: "cancelled" } resolution after real unmount does not invoke onCancelled (shares the pre-capture short-circuit with timeout/error/unsupported)', async () => {
+  it('a late { status: "cancelled" } resolution after real unmount does not invoke onCancelled (shares the pre-capture short-circuit with timeout/error)', async () => {
     let resolveCapture: (value: unknown) => void = () => {}
     mockApi.oauthCaptureLogin.mockImplementation(
       () =>
@@ -1106,7 +1098,6 @@ describe('useTauriOAuthLogin — finalizing (capture complete, exchange in fligh
   it.each<[string, unknown]>([
     ['cancelled', { status: 'cancelled' }],
     ['timeout', { status: 'timeout' }],
-    ['unsupported', { status: 'unsupported' }],
     ['error', { status: 'error', message: 'seam threw' }]
   ])(
     'a non-captured outcome (%s) never passes through finalizing and logs no phase=finalizing line',

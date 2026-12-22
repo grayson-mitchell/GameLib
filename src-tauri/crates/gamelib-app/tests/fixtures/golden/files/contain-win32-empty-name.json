@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "the empty name resolves to the root itself",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "",
+  "result": {
+    "ok": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig"
+  }
+}

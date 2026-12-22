@@ -1,0 +1,31 @@
+{
+  "input": {
+    "args": [
+      "legendary"
+    ],
+    "rejects": [],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "legendary",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "legendary"
+    },
+    {
+      "log": "info",
+      "prefix": "Legendary",
+      "message": "refreshLibrary complete runner=legendary managers=1"
+    }
+  ],
+  "answer": {
+    "resolved": true
+  }
+}

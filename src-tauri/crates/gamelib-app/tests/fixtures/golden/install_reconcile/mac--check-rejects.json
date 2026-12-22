@@ -1,0 +1,44 @@
+{
+  "kind": "focus",
+  "id": "mac--check-rejects",
+  "description": "a check the owner cannot answer is logged by kind",
+  "platform": "darwin",
+  "flipped": [
+    {
+      "appId": "440",
+      "installPath": "/steam/steamapps/common/Alpha",
+      "check": {
+        "error": "steamlib_mac_arch:no-owner"
+      }
+    }
+  ],
+  "calls": [
+    [
+      "steamlib_reconcile",
+      {
+        "mode": "focus"
+      }
+    ],
+    [
+      "steampoll_status"
+    ]
+  ],
+  "appCalls": {
+    "440": [
+      [
+        "steamlib_mac_arch",
+        {
+          "appId": "440",
+          "op": "check",
+          "source": "native"
+        }
+      ]
+    ]
+  },
+  "logs": [
+    {
+      "level": "warning",
+      "message": "Steam: verifyMacArchGroundTruth failed for appId 440 (Error)"
+    }
+  ]
+}

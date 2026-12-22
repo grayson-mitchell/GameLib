@@ -304,7 +304,7 @@ impl EngineUi for Recorder {
 
     fn raise_main_window(&self) {}
 
-    fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+    fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
         self.sidecar
             .lock()
             .unwrap()
@@ -832,6 +832,14 @@ impl MoveSpawner for LifecycleMover {
             }
             outcome
         })
+    }
+
+    fn copy_complete<'a>(
+        &'a self,
+        _source: &'a str,
+        _destination: &'a str,
+    ) -> MoveFuture<'a, bool> {
+        Box::pin(async { true })
     }
 
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, SafetyReply> {

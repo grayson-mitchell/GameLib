@@ -1,0 +1,9 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a path that does not exist is refused as missing",
+  "flavour": "posix",
+  "path": "{root}/nope",
+  "tree": [],
+  "unixOnly": false,
+  "outcome": "missing"
+}

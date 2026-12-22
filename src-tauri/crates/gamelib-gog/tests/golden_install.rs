@@ -1471,7 +1471,8 @@ fn expected_safety(case: &Value, destination: &Option<Destination>) -> Vec<Value
 }
 
 /// The mover's probe and spawn calls the replay expects, from the recording's: the rsync probe, each rsync, mv or robocopy run
-/// (robocopy copies with `/E`: no `/MOVE`, `/MIR` is `/E`), in the destination's built form.
+/// (robocopy copies with `/E`: no `/MOVE`, `/MIR` is `/E`, followed by the bounded retries `/R:2 /W:5`), in the
+/// destination's built form.
 fn expected_mover_calls(
     roots: &Roots,
     case: &Value,
@@ -1509,7 +1510,13 @@ fn expected_mover_calls(
             args = args
                 .into_iter()
                 .filter(|a| a != "/MOVE")
-                .map(|a| if a == "/MIR" { "/E".to_string() } else { a })
+                .flat_map(|a| {
+                    if a == "/MIR" {
+                        ["/E", "/R:2", "/W:5"].map(str::to_string).to_vec()
+                    } else {
+                        vec![a]
+                    }
+                })
                 .collect();
         }
         calls.push(MoveCall::Spawn {
@@ -2418,6 +2425,14 @@ impl MoveSpawner for RaceMover<'_> {
             }
             outcome
         })
+    }
+
+    fn copy_complete<'a>(
+        &'a self,
+        _source: &'a str,
+        _destination: &'a str,
+    ) -> MoveFuture<'a, bool> {
+        Box::pin(async { true })
     }
 
     fn check_removal<'a>(

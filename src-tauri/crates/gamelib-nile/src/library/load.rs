@@ -28,9 +28,8 @@ use gamelib_log::Level;
 use gamelib_store::atomic::{write_atomic, Durability};
 use gamelib_store::json::{parse, to_compact_bytes, Json, Num, Obj};
 
-use super::{log, Change, LibraryInner};
+use super::{commit, log, LibraryInner};
 use crate::ctx::NileCtx;
-use crate::mirror::commit;
 
 /// A [`Json`] string.
 pub(crate) fn text(value: &str) -> Json {
@@ -178,14 +177,14 @@ pub fn get_install_metadata(ctx: &NileCtx, app_name: &str) -> Option<Json> {
     }
 }
 
-/// `refreshInstalled`: the installed map is cleared and read from `installed.json` again. One mirror frame names what
-/// moved.
+/// `refreshInstalled`: the installed map is cleared and read from `installed.json` again.
 pub fn refresh_installed(ctx: &NileCtx) {
-    commit(ctx, refresh_installed_change(ctx));
+    commit(ctx, refresh_installed_inner(ctx));
 }
 
-/// [`refresh_installed`] without the frame: the caller commits (a write that does more than this commits once).
-pub(crate) fn refresh_installed_change(ctx: &NileCtx) -> Change {
+/// [`refresh_installed`] without the commit, answering whether the map moved: the caller commits (a write that does more
+/// than this commits once).
+pub(crate) fn refresh_installed_inner(ctx: &NileCtx) -> bool {
     let read = read_installed_file(&ctx.paths.installed_json);
     if matches!(read, InstalledFile::Corrupt) {
         log(ctx, Level::Error, CORRUPT_INSTALLED);
@@ -199,33 +198,8 @@ pub(crate) fn refresh_installed_change(ctx: &NileCtx) -> Change {
             }
         }
     }
-    installed_change(&before, &state.installed)
-}
-
-/// What moved between two installed maps.
-pub(crate) fn installed_change(
-    before: &indexmap::IndexMap<String, Json>,
-    after: &indexmap::IndexMap<String, Json>,
-) -> Change {
-    let mut change = Change::default();
-    for (id, record) in after {
-        if before.get(id) != Some(record) {
-            change.installed(id);
-        }
-    }
-    for id in before.keys() {
-        if !after.contains_key(id) {
-            change.removed_installed(id);
-        }
-    }
-    // Only a new order is more than an incremental frame can say: what is kept keeps its relative order and what is new
-    // comes after it, or applying the frame to the mirror's copy would not leave this map.
-    let mut expected: Vec<&String> = before.keys().filter(|k| after.contains_key(*k)).collect();
-    expected.extend(after.keys().filter(|k| !before.contains_key(*k)));
-    if expected != after.keys().collect::<Vec<_>>() {
-        change.full = true;
-    }
-    change
+    // In order: a map that only reordered has changed too, and `IndexMap`'s own equality ignores order.
+    !before.iter().eq(state.installed.iter())
 }
 
 /// One `library.json` entry as the library holds it: `loadGamesInAccount`'s object, key for key.
@@ -291,23 +265,23 @@ fn text_of(value: &Json) -> String {
 }
 
 /// `loadGamesInAccount`: every game of `library.json` is set in the library map (a game already there keeps its place and
-/// takes the new entry). No file is nothing to load. One mirror frame names what moved.
+/// takes the new entry). No file is nothing to load.
 pub fn load_games_in_account(ctx: &NileCtx) {
-    commit(ctx, load_games_change(ctx));
+    commit(ctx, load_games_inner(ctx));
 }
 
-/// [`load_games_in_account`] without the frame.
-pub(crate) fn load_games_change(ctx: &NileCtx) -> Change {
+/// [`load_games_in_account`] without the commit, answering whether an entry is new or differs.
+pub(crate) fn load_games_inner(ctx: &NileCtx) -> bool {
     let path = &ctx.paths.library_json;
     let Ok(bytes) = std::fs::read(path) else {
         if path.exists() {
             log(ctx, Level::Error, UNREADABLE_LIBRARY);
         }
-        return Change::default();
+        return false;
     };
     let Ok(Json::Arr(games)) = parse(&bytes) else {
         log(ctx, Level::Error, UNREADABLE_LIBRARY);
-        return Change::default();
+        return false;
     };
     let mut state = ctx.library().lock();
     set_games(&mut state, &games)
@@ -316,19 +290,19 @@ pub(crate) fn load_games_change(ctx: &NileCtx) -> Change {
 /// The line logged for a `library.json` that is not a JSON list (delta `nile-corrupt-library-json-is-logged-not-thrown`).
 pub(crate) const UNREADABLE_LIBRARY: &str = "Could not read library.json: it is not a JSON list";
 
-/// Sets the entries of `games` into the library map; the answer names the ones that are new or differ.
-pub(crate) fn set_games(state: &mut LibraryInner, games: &[Json]) -> Change {
-    let mut change = Change::default();
+/// Sets the entries of `games` into the library map; answers whether one is new or differs.
+pub(crate) fn set_games(state: &mut LibraryInner, games: &[Json]) -> bool {
+    let mut changed = false;
     for game in games {
         let Some((id, entry)) = library_entry(game, &state.installed) else {
             continue;
         };
         if state.library.get(&id) != Some(&entry) {
-            change.game(&id);
+            changed = true;
         }
         state.library.insert(id, entry);
     }
-    change
+    changed
 }
 
 /// `getGameInfo`: the entry in memory, or (with `force_reload`, or when it is not there) the installed map and the library
@@ -358,15 +332,12 @@ pub fn get_game_info(ctx: &NileCtx, app_name: &str, force_reload: bool) -> Optio
 
 /// `removeFromInstalledConfig`: the installed map is cleared and the game's record is dropped from `installed.json`.
 pub fn remove_from_installed_config(ctx: &NileCtx, app_name: &str) {
-    commit(ctx, remove_from_installed_config_change(ctx, app_name));
+    commit(ctx, remove_from_installed_config_inner(ctx, app_name));
 }
 
-fn remove_from_installed_config_change(ctx: &NileCtx, app_name: &str) -> Change {
+fn remove_from_installed_config_inner(ctx: &NileCtx, app_name: &str) -> bool {
     let before = std::mem::take(&mut ctx.library().lock().installed);
-    let mut change = Change::default();
-    for id in before.keys() {
-        change.removed_installed(id);
-    }
+    let changed = !before.is_empty();
     let path = &ctx.paths.installed_json;
     match read_installed_file(path) {
         InstalledFile::Missing => {}
@@ -379,5 +350,5 @@ fn remove_from_installed_config_change(ctx: &NileCtx, app_name: &str) -> Change 
             write_installed_file(ctx, kept);
         }
     }
-    change
+    changed
 }

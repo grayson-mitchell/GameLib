@@ -1,0 +1,49 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "steam",
+  "description": "installed with a path that exists is available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "220",
+      "runner": "steam"
+    }
+  ],
+  "scenario": {
+    "steam": {
+      "library": [
+        {
+          "runner": "steam",
+          "app_name": "220",
+          "title": "The steam game",
+          "art_cover": "https://example.invalid/cover.png",
+          "art_square": "https://example.invalid/square.png",
+          "install": {
+            "install_path": "{root}/game",
+            "platform": "windows"
+          },
+          "is_installed": true,
+          "canRunOffline": true
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "game",
+        "type": "dir"
+      }
+    ]
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

@@ -12,56 +12,11 @@ import {
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 
-const syncTable: FixtureTable<typeof appShellSyncArgs> = {
-  // Phase 94 Plan 22 (D-27): moved here from the shortcuts domain with its handler.
-  processShortcut: {
-    valid: [['ctrl+r'], ['ctrl+shift+i']],
-    invalid: [[''], [5], []]
-  },
-  changeLanguage: {
-    valid: [['en'], ['pt_BR']],
-    invalid: [[], [''], [1], ['x'.repeat(36)]]
-  },
-  notify: {
-    valid: [[{ title: 't', body: 'b' }], [{ title: '', body: '' }]],
-    invalid: [
-      [],
-      ['x'],
-      [{ title: 't' }],
-      [{ title: 't', body: 'b', extra: 1 }],
-      [{ title: 't', body: 'b'.repeat(9000) }]
-    ]
-  },
-  dialogDisplayed: { valid: [['ack-1']], invalid: [[], [''], [1]] },
-  frontendReady: noArgs,
-  lock: { valid: [[true], [false]], invalid: [[], ['yes']] },
-  unlock: noArgs,
-  quit: noArgs,
-  openWebviewPage: {
-    valid: [['https://example.com/a'], ['file:///tmp/x']],
-    invalid: [[], [''], ['not a url'], [1]]
-  },
-  openAppManagementSettings: noArgs,
-  relaunchApp: noArgs,
-  abort: { valid: [['game-1']], invalid: [[], [''], [1]] },
-  changeTrayColor: noArgs,
-  setTitleBarOverlay: {
-    valid: [
-      [{}],
-      [{ color: '#fff', symbolColor: '#000', height: '32px' }],
-      [{ height: 32 }]
-    ],
-    invalid: [[], [{ bogus: 1 }], [{ color: 1 }], ['x']]
-  }
-}
+// Every app-shell send and invoke is native since 98.4-09: the vectors are pinned in `nativeChannels.json` and the decode is the Rust
+// parser's, so these tables are empty and the coverage check proves no channel came back without one.
+const syncTable: FixtureTable<typeof appShellSyncArgs> = {}
 
-const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {
-  getAppManagementStatus: noArgs,
-  getLatestReleases: noArgs,
-  getCurrentChangelog: noArgs,
-  getWebviewPreloadPath: noArgs,
-  getLoginBackground: noArgs
-}
+const asyncTable: FixtureTable<typeof appShellAsyncArgs> = {}
 
 // `message` is variadic and accepts any argument list, so it has no invalid fixture; it is
 // covered by its own case below.

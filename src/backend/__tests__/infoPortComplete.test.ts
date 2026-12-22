@@ -200,8 +200,6 @@ const STEAMGRID: SliceSpec = {
     'src/backend/steamgrid/utils.ts',
     'src/backend/steamgrid/secretStore.ts',
     'src/backend/steamgrid/secureKey.ts',
-    'src/backend/sidecar/steamgridSecretStore.ts',
-    'src/backend/sidecar/__tests__/steamgridSecretStore.test.ts',
     'src/backend/info/__tests__/oracle/steamgrid.oracle.test.ts'
   ],
   kept: [
@@ -231,18 +229,8 @@ const STEAMGRID_CHANNELS = [
 ]
 
 /**
- * `steamGridSecrets` is gone from every owner and consumer. Three files still name an inert
- * `steamGridSecrets?: undefined` member, because `sidecar/handlers.ts` (a file another session had
- * uncommitted edits in when 86-15 ran) still passes it on. The exception is exactly those three paths
- * and can only shrink: delete the member, the handlers.ts line and the enrichment deps member, then
- * empty this list.
+ * `steamGridSecrets` is gone from every owner and consumer (the last inert members went with the sidecar backend).
  */
-const STEAMGRID_SECRETS_EXEMPT = [
-  'src/backend/services/types.ts',
-  'src/backend/sidecar/enrichmentFlowRegistration.ts',
-  'src/backend/sidecar/handlers.ts'
-]
-
 describe('steamgridPortComplete', () => {
   runSlice(STEAMGRID)
 
@@ -271,22 +259,12 @@ describe('steamgridPortComplete', () => {
     expect(hits).toEqual([])
   })
 
-  it('steamGridSecrets is named only in the three files that still carry the inert member', () => {
+  it('no file under src/backend names steamGridSecrets', () => {
     const hits = findIdentifiers(
       tsWalk.files.filter((f) => f.path.startsWith('src/backend/')),
       ['steamGridSecrets']
     ).map((h) => h.slice(0, h.indexOf(': ')))
-    expect(hits.filter((p) => !STEAMGRID_SECRETS_EXEMPT.includes(p))).toEqual(
-      []
-    )
-  })
-
-  it("the dev vault's TS slot set no longer holds steamGridDbApiKey (Rust owns that slot)", () => {
-    const vault = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/devSecretVault.ts'
-    )
-    expect(vault).toBeDefined()
-    expect(vault?.code).not.toContain('steamGridDbApiKey')
+    expect(hits).toEqual([])
   })
 
   it('the migration is wired in Rust at boot and the TS one is gone', () => {
@@ -320,7 +298,6 @@ const STORE_SEARCH: SliceSpec = {
     'src/backend/storeSearch/handlers.ts',
     'src/backend/storeSearch/stores.ts',
     'src/backend/storeSearch',
-    'src/backend/sidecar/itadSecretStore.ts',
     'src/backend/info/__tests__/oracle/storeSearch.oracle.test.ts'
   ],
   kept: [
@@ -350,18 +327,8 @@ const STORE_SEARCH_CHANNELS = [
 ]
 
 /**
- * `itadSecrets` is gone from every owner and consumer. Three files still name an inert
- * `itadSecrets?: undefined` member, because `sidecar/handlers.ts` (a file another session had uncommitted
- * edits in when 86-17 ran) still passes it on. The exception is exactly those three paths and can only
- * shrink: delete the member, the handlers.ts line and the enrichment deps member, then empty this list
- * (together with `STEAMGRID_SECRETS_EXEMPT`; OWED once handlers.ts is clean).
+ * `itadSecrets` is gone from every owner and consumer (the last inert members went with the sidecar backend).
  */
-const ITAD_SECRETS_EXEMPT = [
-  'src/backend/services/types.ts',
-  'src/backend/sidecar/enrichmentFlowRegistration.ts',
-  'src/backend/sidecar/handlers.ts'
-]
-
 describe('storeSearchPortComplete', () => {
   runSlice(STORE_SEARCH)
 
@@ -381,20 +348,12 @@ describe('storeSearchPortComplete', () => {
     expect(findIdentifiers(tsWalk.files, ['__ITAD_API_KEY__'])).toEqual([])
   })
 
-  it('itadSecrets is named only in the three files that still carry the inert member', () => {
+  it('no file under src/backend names itadSecrets', () => {
     const hits = findIdentifiers(
       tsWalk.files.filter((f) => f.path.startsWith('src/backend/')),
       ['itadSecrets']
     ).map((h) => h.slice(0, h.indexOf(': ')))
-    expect(hits.filter((p) => !ITAD_SECRETS_EXEMPT.includes(p))).toEqual([])
-  })
-
-  it("the dev vault's TS slot set no longer holds itadApiKey (Rust owns that slot)", () => {
-    const vault = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/devSecretVault.ts'
-    )
-    expect(vault).toBeDefined()
-    expect(vault?.code).not.toContain('itadApiKey')
+    expect(hits).toEqual([])
   })
 
   it('the two cache rows keep their cache kind and renderer names after the TS stores went (EXTRA_ROWS)', () => {
@@ -525,11 +484,8 @@ describe('discountsPortComplete', () => {
   })
 
   it('the sidecar registers no getGogDiscounts: the channel is native (92.1-04, one owner)', () => {
-    const registration = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/enrichmentFlowRegistration.ts'
-    )
-    expect(registration).toBeDefined()
-    expect(registration?.code).not.toContain("'getGogDiscounts'")
+    // 98.1-10: `enrichmentFlowRegistration.ts`, the module that registered it, is deleted; the whole walk is checked.
+    expect(findTsRegistrations(tsWalk.files, ['getGogDiscounts'])).toEqual([])
     expect(
       findRustInfoCalls(tsWalk.files).filter(
         (c) => c.constant === 'RUST_INFO_GOG_DISCOUNTS'
@@ -594,8 +550,7 @@ describe('discountsPortComplete', () => {
  * 86-24 (SC4, D-13, D-18 and D-29 row 5): the wiki game info slice, umu included, is Rust. The CodeWeavers,
  * PCGamingWiki, AppleGamingWiki, GamesDB, ProtonDB, Steam Deck, HowLongToBeat and umu lookups and the
  * `wikigameinfo` cache are `gamelib-info` `wiki`; the TS module, its HLTB credentials and its store family
- * are deleted. The three callers that remain (the non-Steam shortcut, the GOG/Epic/Amazon launch GAMEID and
- * the sign-out clear) are the scheduled shims and resolver in `info/wiki.ts` (infoShimSchedule). The goldens,
+ * are deleted. The last TS shim, the cache clear in `info/wiki.ts`, went with the TS Clear Cache (98.2-23). The goldens,
  * recordings and starting profiles stay for the Rust golden tests.
  */
 const WIKI: SliceSpec = {
@@ -612,13 +567,14 @@ const WIKI: SliceSpec = {
     'src/backend/wiki_game_info/gamesdb/utils.ts',
     'src/backend/wiki_game_info/protondb/utils.ts',
     'src/backend/wiki_game_info/steamdeck/utils.ts',
-    'src/backend/info/__tests__/oracle/wiki.oracle.test.ts'
+    'src/backend/info/__tests__/oracle/wiki.oracle.test.ts',
+    'src/backend/info/wiki.ts',
+    'src/backend/info/__tests__/wiki.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-info/tests/fixtures/golden/wiki',
     'src-tauri/crates/gamelib-info/tests/fixtures/recorded/wiki',
-    'src-tauri/crates/gamelib-info/tests/fixtures/state/wiki',
-    'src/backend/info/wiki.ts'
+    'src-tauri/crates/gamelib-info/tests/fixtures/state/wiki'
   ],
   forbiddenIdentifiers: [
     'createWikiGameInfoStores',
@@ -696,17 +652,14 @@ describe('wikiPortComplete', () => {
     expect(generator?.code).toContain("'umu'")
   })
 
-  // Phase 94 plan 24: the `getWikiGameInfo` resolver (RUST_INFO_WIKI_GET) is deleted; the Rust shortcuts crate reaches the
-  // wiki lookup in-process through the shell's `WikiLookup`, so only the one shim remains (`getUmuId` went in 92.3-20).
-  it('info/wiki.ts holds the one shim and reaches Rust only through the wiki-cache constant (getUmuId went in 92.3-20)', () => {
-    const calls = findRustInfoCalls(tsWalk.files).filter((c) =>
-      c.path.endsWith('src/backend/info/wiki.ts')
-    )
-    expect(calls.map((c) => c.constant).sort()).toEqual([
-      'RUST_INFO_WIKI_CACHE_CLEAR'
-    ])
-    const wiki = tsWalk.files.find((f) => f.path === 'src/backend/info/wiki.ts')
-    expect(wiki?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
+  // Phase 94 plan 24 deleted the `getWikiGameInfo` resolver and 98.2-23 the last shim (the cache clear), so no TypeScript asks Rust
+  // for anything of the wiki any more.
+  it('no TS shim reaches the wiki slice (98.2-23: the cache clear runs in the shell)', () => {
+    expect(
+      findRustInfoCalls(tsWalk.files)
+        .filter((c) => c.constant.startsWith('RUST_INFO_WIKI'))
+        .map((c) => c.path)
+    ).toEqual([])
   })
 
   it('no registration holds an inert infoCaches or appRuntime member', () => {
@@ -721,9 +674,9 @@ describe('wikiPortComplete', () => {
  * 86-24 (SC4, D-13, D-18, D-24): the CrossOver index is Rust. The index fetch, schema, cache, back-off, the
  * bundled snapshot, the title normalisation and the rating map are `gamelib-info` `crossover`; the TS module,
  * its fetcher, its store family and the `crossoverIndex` app-runtime slots are deleted, and the goldens stay.
- * `getCrossoverIndex` keeps its sidecar registration as a resolver (D-24: the games come from the library
- * managers' in-memory lists, which stay TS until the library managers port): the registration is allowed,
- * but it may hold nothing beyond the one call to the resolver in `info/crossover.ts`.
+ * `getCrossoverIndex` kept a sidecar registration as a resolver (D-24: the games came from the library managers'
+ * in-memory lists) until 98.1-10, which made the channel native (`compat_native.rs` gathers the lists in Rust) and
+ * deleted the registration and `info/crossover.ts`.
  * `meta/measureCrossoverMatching.ts`, a Phase 19 one-off measurement harness, is deleted because its only
  * import target (`crossover_index/normalize`) is gone; its result is recorded in Phase 19.
  */
@@ -737,13 +690,14 @@ const CROSSOVER: SliceSpec = {
     'src/backend/crossover_index/schema.ts',
     'src/backend/crossover_index/stores.ts',
     'src/backend/info/__tests__/oracle/crossover.oracle.test.ts',
-    'meta/measureCrossoverMatching.ts'
+    'meta/measureCrossoverMatching.ts',
+    'src/backend/info/crossover.ts',
+    'src/backend/info/__tests__/crossover.test.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-info/tests/fixtures/golden/crossover',
     'src-tauri/crates/gamelib-info/tests/fixtures/recorded/crossover',
-    'src-tauri/crates/gamelib-info/tests/fixtures/state/crossover',
-    'src/backend/info/crossover.ts'
+    'src-tauri/crates/gamelib-info/tests/fixtures/state/crossover'
   ],
   forbiddenIdentifiers: [
     'createCrossoverIndex',
@@ -764,59 +718,17 @@ const CROSSOVER: SliceSpec = {
 describe('crossoverPortComplete', () => {
   runSlice(CROSSOVER)
 
-  it('the rating map and lookups are Rust: getCrossoverIndex is not a native channel and keeps exactly one TS registration', () => {
-    expect(channelsOf('info')).not.toContain('getCrossoverIndex')
-    expect(findTsRegistrations(tsWalk.files, ['getCrossoverIndex'])).toEqual([
-      'src/backend/sidecar/enrichmentFlowRegistration.ts: getCrossoverIndex'
-    ])
-  })
-
-  it('the getCrossoverIndex registration holds only the forward to the resolver', () => {
-    const registration = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/enrichmentFlowRegistration.ts'
-    )
-    expect(registration).toBeDefined()
-    expect(
-      forwardRegistrationProblems(
-        registration?.raw ?? '',
-        'getCrossoverIndex',
-        'getCrossoverIndex'
-      )
-    ).toEqual([])
-  })
-
-  it('the resolver is the one place that names the rating-map channel, with the D-24 shape and no HTTP client', () => {
-    const resolver = tsWalk.files.find(
-      (f) => f.path === 'src/backend/info/crossover.ts'
-    )
-    expect(resolver).toBeDefined()
-    expect(resolver?.code).not.toMatch(/axios|fetch\(|URLSearchParams/)
+  it('the rating map and lookups are Rust: getCrossoverIndex is a native channel with no TS registration or caller of the rating-map op', () => {
+    expect(channelsOf('info')).toContain('getCrossoverIndex')
+    expect(findTsRegistrations(tsWalk.files, ['getCrossoverIndex'])).toEqual([])
     expect(
       findRustInfoCalls(tsWalk.files).filter(
         (c) => c.constant === 'RUST_INFO_CROSSOVER_RATING_MAP'
       )
-    ).toEqual([
-      {
-        path: 'src/backend/info/crossover.ts',
-        constant: 'RUST_INFO_CROSSOVER_RATING_MAP',
-        fn: 'getCrossoverIndex'
-      }
-    ])
-    expect(
-      checkShimShape(
-        readFileSync(join(REPO_ROOT, 'src/backend/info/crossover.ts'), 'utf8'),
-        'getCrossoverIndex',
-        { shape: 'resolver', inputs: ['games'] }
-      )
     ).toEqual([])
   })
 
-  it('the AppRuntime carries no crossover member and the store table keeps the cache row', () => {
-    const runtime = tsWalk.files.find(
-      (f) => f.path === 'src/backend/appRuntime.ts'
-    )
-    expect(runtime).toBeDefined()
-    expect(runtime?.code).not.toMatch(/crossover/i)
+  it('the store table keeps the crossover cache row', () => {
     const row = storeTable.rows.find(
       (r) => r.key === 'store_cache/crossover_index'
     )
@@ -825,22 +737,6 @@ describe('crossoverPortComplete', () => {
       (f) => f.path === 'meta/genStoreTable.ts'
     )
     expect(generator?.code).toContain("'crossover_index'")
-  })
-
-  it('self-test: the registration check passes a plain forward for this channel and names a block or a wrong callee', () => {
-    const plain =
-      "deps.ipc.handle('getCrossoverIndex', async () => getCrossoverIndex({ a: deps.a }))"
-    const block =
-      "deps.ipc.handle('getCrossoverIndex', async () => { await load(); return 1 })"
-    const wrong =
-      "deps.ipc.handle('getCrossoverIndex', async () => buildCrossoverRatingMap(deps))"
-    const check = (src: string): string[] =>
-      forwardRegistrationProblems(src, 'getCrossoverIndex', 'getCrossoverIndex')
-    expect(check(plain)).toEqual([])
-    expect(check(block)).toEqual([expect.stringContaining('block body')])
-    expect(check(wrong)).toEqual([
-      expect.stringContaining('not a call of getCrossoverIndex')
-    ])
   })
 })
 

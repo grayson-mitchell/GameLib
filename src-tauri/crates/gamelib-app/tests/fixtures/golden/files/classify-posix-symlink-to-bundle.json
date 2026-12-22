@@ -1,0 +1,19 @@
+{
+  "kind": "classify_folder_target",
+  "description": "a symlink to a bundle is revealed: the real path decides",
+  "flavour": "posix",
+  "path": "{root}/link",
+  "tree": [
+    {
+      "path": "Real.app",
+      "type": "dir"
+    },
+    {
+      "path": "link",
+      "type": "symlink",
+      "target": "Real.app"
+    }
+  ],
+  "unixOnly": true,
+  "outcome": "reveal"
+}

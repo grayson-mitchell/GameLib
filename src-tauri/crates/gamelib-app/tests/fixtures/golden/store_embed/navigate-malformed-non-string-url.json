@@ -1,0 +1,30 @@
+{
+  "description": "a state whose url is not a string is a malformed response",
+  "channel": "storeEmbedNavigate",
+  "args": [
+    "https://store.steampowered.com/app/220"
+  ],
+  "rust": {
+    "ok": {
+      "canGoBack": false,
+      "canGoForward": false,
+      "host": "x.test",
+      "url": 5
+    }
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_navigate",
+      "args": [
+        {
+          "url": "https://store.steampowered.com/app/220"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_navigate: malformed response (url must be a string): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"url\":5}"
+  },
+  "failure": "store_embed_navigate: malformed response (url must be a string): {\"canGoBack\":false,\"canGoForward\":false,\"host\":\"x.test\",\"url\":5}"
+}

@@ -49,8 +49,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Sync:setZoomFactor': 'window',
   'Sync:createNewWindow': 'testStubs',
   'Sync:clearDMFinished': 'testStubs',
-  'Sync:connectivity-changed': 'testStubs',
-  'Sync:set-connectivity-online': 'mainProcess',
   'Sync:minimizeWindow': 'window',
   'Sync:maximizeWindow': 'window',
   'Sync:unmaximizeWindow': 'window',
@@ -63,33 +61,11 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Async:isMinimized': 'window',
   // Phase 87 Plan 34 (D-23): the three DXVK toggles are scheduled resolvers (`engineWineResolvers.ts`), not
   // `*FlowRegistration.ts` handles.
-  'Async:toggleDXVK': 'wineTools',
-  'Async:toggleDXVKNVAPI': 'wineTools',
-  'Async:toggleVKD3D': 'wineTools',
   // Phase 87 Plan 35 (D-23): the Winetricks apply and catalog reads are scheduled resolvers.
-  'Async:winetricksApply': 'wineTools',
-  'Async:winetricksAvailable': 'wineTools',
-  'Async:winetricksInstalled': 'wineTools',
-  // Phase 87 Plan 36 (D-23): the wine command on a game is a scheduled resolver.
-  'Async:runWineCommandForGame': 'wineTools',
-  // Phase 87 Plan 36 (D-23): `runWineCommand` and `callTool` are scheduled resolvers too.
-  'Async:runWineCommand': 'wineTools',
-  'Async:callTool': 'runnerMisc',
-  // Phase 87 Plan 52 (D-23): `getEngineState` is a scheduled resolver (`engineWineResolvers.ts`); `engineFlowRegistration.ts`
-  // is gone (87-53).
-  'Async:getEngineState': 'engine',
-  // Phase 94 Plan 11 (86 D-24): `shortcutsExists` is a scheduled resolver (`shortcutsResolvers.ts`), answered by Rust,
-  // not a `*FlowRegistration.ts` handle.
-  'Async:shortcutsExists': 'shortcuts',
-  // Phase 94 Plan 22 (86 D-24): `addShortcut`, `removeShortcut`, `addToSteam`, `removeFromSteam` and `isAddedToSteam` are
-  // scheduled resolvers (`humbleshortcuts/shortcuts.ts`), answered by Rust.
-  'Async:addShortcut': 'shortcuts',
-  'Async:removeShortcut': 'shortcuts',
-  'Async:addToSteam': 'shortcuts',
-  'Async:removeFromSteam': 'shortcuts',
-  'Async:isAddedToSteam': 'shortcuts',
+  // Phase 87 Plan 36 (D-23) listed `callTool` here as a scheduled resolver; it is a native channel since 98.1-14.
+  // 98.1-15: the six shortcut channels left this list with the `shortcuts` IPC domain file: they are declared in
+  // `ipc/native.ts` and answered by the Rust `shortcuts` slice (`shortcuts_native.rs`).
   'Async:gamepadAction': 'testStubs',
-  'Async:get-connectivity-status': 'mainProcess',
   'FrontendMessages:gameStatusUpdate': 'appShell',
   'FrontendMessages:wineVersionsUpdated': 'wineTools',
   'FrontendMessages:showDialog': 'appShell',
@@ -98,7 +74,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'FrontendMessages:unmaximized': 'appShell',
   'FrontendMessages:fullscreen': 'appShell',
   'FrontendMessages:openScreen': 'humble',
-  'FrontendMessages:connectivity-changed': 'appShell',
   'FrontendMessages:launchGame': 'appShell',
   'FrontendMessages:installGame': 'appShell',
   'FrontendMessages:recentGamesChanged': 'appShell',
@@ -252,8 +227,38 @@ function ownerlessChannels(
  * Phase 92.3 Plan 15 (2026-12-17): FILES_FLOOR 15 -> 14. The drop is the deliberate deletion of `runnerAuthFlowRegistration.ts` (a measured
  * file, not a parse miss): its last five channels are native `nile` and `legendary` channels (nativeChannels.json), so its registration and
  * its `ipc/runnerAuth.ts` declaration file are gone. The scan reads 14 `*FlowRegistration.ts` files, the same count as the on-disk listing.
+ *
+ * Phase 98 Plan 01 (2026-12-18): FILES_FLOOR 13 -> 12. The drop is the deliberate deletion of `clipboardFlowRegistration.ts` (a measured file,
+ * not a parse miss): its last two channels, `clipboardReadText` and `clipboardWriteText`, are native `app-shell` channels (nativeChannels.json),
+ * so its registration and its `ipc/clipboard.ts` declaration file are gone. The scan reads 12 `*FlowRegistration.ts` files, the same count as
+ * the on-disk listing. The declaration total stays 294: the five channels this plan moved (those two, `getMaxCpus`, `getAppManagementStatus`
+ * and `openAppManagementSettings`) moved into native.ts, net 0.
+ *
+ * Phase 98 Plan 06 (2026-12-18): FILES_FLOOR 12 -> 11. The drop is the deliberate deletion of `dialogFlowRegistration.ts` (a measured file, not a
+ * parse miss): its one channel, `openDialog`, is a native `app-shell` channel (nativeChannels.json), so its registration and its
+ * `ipc/dialog.ts` declaration file are gone. The scan reads 11 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
+ * declaration total stays 290: `openDialog` moved into native.ts (NativeAsync), net 0.
+ *
+ * Phase 98 Plan 07 (2026-12-18): FILES_FLOOR 11 -> 10. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts` (a measured file, not a
+ * parse miss): its ten channels are native `app-shell` channels (nativeChannels.json), so its registration and its `ipc/storeEmbed.ts`
+ * declaration file are gone. The scan reads 10 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total
+ * stays 290: `ipc/storeEmbed.ts` declared none (its zod tables were not declarations), net 0.
+ *
+ * Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): FILES_FLOOR 10 -> 9. The drop is the deliberate deletion of `settingsFlowRegistration.ts` (a
+ * measured file, not a parse miss): its channels are native `settings` channels (nativeChannels.json), so its registration and its
+ * `ipc/settings.ts` declaration file are gone. The scan reads 9 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
+ * declaration total stays 290: `writeConfig`, `showUpdateSetting` and `hasExecutable` moved into native.ts (NativeAsync), net 0.
  */
-const FILES_FLOOR = 13
+// 9 -> 8 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 8.
+// 8 -> 7 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 7.
+// 7 -> 6 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 6.
+// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 6 -> 3, measured 3.
+// 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` and `ipc/gameDetails.ts`'s declarations are deleted (`kill` moved to
+// `native.ts`, net 0); 3 -> 2, measured 2.
+// 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its channels are native, `frontendReady` and the three invokes into native.ts,
+// net 0); 2 -> 1, measured 1 (`oauthLoginFlowRegistration.ts`).
+// 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `ipc/oauthLogin.ts` are deleted (`oauthCaptureLogin` moved to native.ts, net 0);
+// 1 -> 0. The files floor is retired with the family: `assertAtOrAboveFloor` refuses a zero floor, so the scan asserts the family is empty.
 
 const DECLARATIONS_FLOOR = 284
 
@@ -268,8 +273,7 @@ function declarationTotal(domains: Record<string, DomainPart[]>): number {
  * The vacuous-scan guard shared by the real run and the negative cases below, so the negative
  * cases exercise the same code the census does.
  */
-function checkCensusNotVacuous(scan: { files: number; total: number }): void {
-  assertAtOrAboveFloor('ipcDomainCensus files', scan.files, FILES_FLOOR)
+function checkCensusNotVacuous(scan: { total: number }): void {
   assertAtOrAboveFloor(
     'ipcDomainCensus declarations',
     scan.total,
@@ -282,29 +286,12 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   const domains = parsedDomains()
 
   it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
-    const files = registrationFiles()
-    assertAtOrAboveFloor('ipcDomainCensus files', files.length, FILES_FLOOR)
-    expect(files.length).toBe(13) // 14 before 93-17 deleted downloadQueueFlowRegistration.ts, 15 before 92.3-15 deleted runnerAuthFlowRegistration.ts, 16 before 91.1-22 deleted eosOverlayFlowRegistration.ts, 18 before 94-29 deleted humbleFlowRegistration.ts and humbleLoginFlowRegistration.ts, 22 before 84-06 deleted loggerFlowRegistration.ts, 21 before 87-36 deleted wineToolsFlowRegistration.ts, 20 before 87-53 deleted engineFlowRegistration.ts, 19 before 94-22 deleted shortcutsFlowRegistration.ts
-    for (const f of files) {
-      const domain = f.replace('FlowRegistration.ts', '')
-      expect(Object.keys(domains)).toContain(domain)
-      const source = readFileSync(join(SIDECAR_DIR, f), 'utf-8')
-      const registered = registeredChannels(source, constants)
-      expect(registered.length).toBeGreaterThan(0)
-      // Shared-transport constants that are not part of the typed IPC contract are exempt
-      // only when no domain declares them at all.
-      const allDeclared = new Set(
-        Object.values(domains).flatMap((ps) => ps.flatMap((p) => p.keys))
-      )
-      const mustPair = registered.filter((c) => allDeclared.has(c))
-      expect(
-        undeclaredChannels(
-          source,
-          defined(domains[domain], 'domain'),
-          constants
-        ).filter((c) => mustPair.includes(c))
-      ).toEqual([])
-    }
+    // 98.4-10 (2026-12-21): the sidecar holds no `*FlowRegistration.ts` (the last, `oauthLoginFlowRegistration.ts`, is deleted with
+    // `oauthCaptureLogin` going native), so no registration is left to pair. A module that appears again fails here first; the
+    // near-miss tests below keep the pairing logic itself honest. History of the count: 1 before 98.4-10, 2 before 98.4-09, 3 before
+    // 98.3-10, 4 before 98.3-03, 5 before 98.2-24, 6 before 98.2-22, 7 before 98.2-17, 8 before 98.1-11, 9 before 98.1-10, 10 before
+    // 98.1-17, 11 before 98-07, 12 before 98-06, 13 before 98-01, 14 before 93-17, 15 before 92.3-15, 16 before 91.1-22.
+    expect(registrationFiles()).toEqual([])
   })
 
   it('(b) per umbrella kind, a channel is declared in exactly one domain file', () => {
@@ -384,14 +371,34 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // (NativeAsync 15, NativeSync 2) and humbleRunValidation was deleted (D-28), net -1.
     // Phase 96.3 Plan 09 (2026-12-12): steamBottleProvision, steamBottleStatus and persistBottleWineVersion (steamAuth.ts)
     // moved to native.ts (NativeAsync), net 0; isSteamBottleProvisioned (steamAuth.ts) was retired, net -1.
+    // Phase 98 Plan 01 (2026-12-18): clipboardReadText and clipboardWriteText (clipboard.ts, deleted), getMaxCpus (settings.ts),
+    // getAppManagementStatus and openAppManagementSettings (appShell.ts) moved to native.ts (NativeAsync 3, NativeSync 2), net 0.
+    // Phase 98 Plan 05 (2026-12-18, D-10): `getWebviewPreloadPath` (appShell.ts), `setTitleBarOverlay` (appShell.ts), `getShellPath` (shellFiles.ts) and
+    // `getCometVersion` (runnerMisc.ts) are deleted outright (no caller), net -4: 294 -> 290.
+    // Phase 98.2 Plan 04 / 98.2-04 (2026-12-19): steamDirectLaunchVerdict (steam.ts) moved to native.ts (NativeAsync), net 0.
+    // Phase 98.2 Plan 04: steamLaunchWithoutSteamOnce and steamPlayHere (steam.ts) moved to native.ts too, net 0.
+    // Phase 98.2 Plan 04: abort (appShell.ts) and clearAchievementCache (shellFiles.ts) moved to native.ts, net 0.
+    // Phase 98.2 Plan 06 / 98.2-06 (2026-12-19): launch (steam.ts) moved to native.ts, net 0.
+    // Phase 98.2 Plan 16 / 98.2-16 (2026-12-20): refreshLibrary (steam.ts, the last SteamAsync member; the part is deleted)
+    // moved to native.ts, net 0.
+    // Phase 98.2 Plan 20 / 98.2-20 (2026-12-20): moveInstall (install.ts) moved to native.ts, net 0.
+    // Phase 98.2 Plan 22 / 98.2-22 (2026-12-20): checkGameUpdates (install.ts, the last InstallAsync member; the part is
+    // deleted) moved to native.ts, net 0.
+    // Phase 98.2 Plan 24 / 98.2-24 (2026-12-20): resetHeroic (shellFiles.ts, the last ShellFilesSync member; the file is
+    // deleted) moved to native.ts, net 0.
+
     // Quick 261220-gt0 (2026-12-20): +1 NativeAsync (getInstallFolderSize, a new native `app-shell` channel).
-    expect(total).toBe(295)
+    // Phase 98.3 Plan 03 / 98.3-03 (2026-12-21): getSteamInstallSize, setSteamBridgeUserRoute and steamRemoveAllCopies
+    // (steamAuth.ts, its last three members; the file is deleted) moved to native.ts (NativeAsync), net 0.
+    // Phase 98.4 Plan 06 / 98.4-06 (2026-12-21): `quit` (appShell.ts) moved to native.ts (NativeSend), net 0; `processShortcut` is
+    // deleted, net -1.
+    expect(total).toBe(290)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.
     // A parse miss in either declaration form (interface or const-args) turns this red instead of
     // silently shrinking the census.
-    checkCensusNotVacuous({ files: registrationFiles().length, total })
+    checkCensusNotVacuous({ total })
     expect(total).toBeGreaterThanOrEqual(DECLARATIONS_FLOOR)
   })
 
@@ -419,7 +426,15 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // Phase 94 Plan 22 (86 D-24): +5 Async (addShortcut, removeShortcut, addToSteam, removeFromSteam, isAddedToSteam, now
     // scheduled resolvers); 72 -> 77.
     // Phase 92.3 Plan 14: 77 -> 76, `getSignInProbeOutcomes` is a native `signin` channel (the manifest owns it), net 0 in the declarations.
-    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(76)
+    // Phase 98 Plan 09 (2026-12-18): 76 -> 72. `connectivity-changed` (Sync), `set-connectivity-online` (Sync) and `get-connectivity-status` (Async) are native
+    // `app-shell` channels (the manifest owns them), so the computed table drops them (-3). The `FrontendMessages` `connectivity-changed` push entry drops out
+    // with them (-1): the computed set excludes every manifest name, whichever direction declares it. The plan expected 73 (it kept the push entry in the table).
+    // Phase 98.1 Plan 12 (2026-12-19): 72 -> 66. The three DXVK toggles and the three Winetricks channels are native `wine` channels.
+    // Phase 98.1 Plan 13 (2026-12-19): 66 -> 65. `getEngineState` is a native `engine` channel. 65 -> 63 at the same plan:
+    // `runWineCommand` and `runWineCommandForGame` are native `wine` channels.
+    // Phase 98.1 Plan 14 (2026-12-19): 63 -> 62. `callTool` is a native `wine` channel.
+    // Phase 98.1 Plan 15 (2026-12-19): 62 -> 56. The six shortcut channels are native on the `shortcuts` slice.
+    expect(Object.keys(NO_REGISTRATION_OWNER)).toHaveLength(56)
   })
 
   it('(d) near-miss: a manifest-owned channel leaves the computed owner-less set', () => {
@@ -510,65 +525,41 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   })
 
   describe('cannot pass vacuously (D-05)', () => {
-    it('the real tree clears both floors', () => {
+    it('the real tree clears the declarations floor', () => {
       expect(() =>
-        checkCensusNotVacuous({
-          files: registrationFiles().length,
-          total: declarationTotal(domains)
-        })
+        checkCensusNotVacuous({ total: declarationTotal(domains) })
       ).not.toThrow()
     })
 
-    it('fails on empty input: zero registration files and zero declarations', () => {
-      expect(() => checkCensusNotVacuous({ files: 0, total: 0 })).toThrow(
-        /ipcDomainCensus files/
-      )
+    it('fails on empty input: zero declarations', () => {
       expect(declarationTotal({})).toBe(0)
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: declarationTotal({})
-        })
+        checkCensusNotVacuous({ total: declarationTotal({}) })
       ).toThrow(/ipcDomainCensus declarations/)
-    })
-
-    it('fails on a single-file scan', () => {
-      const [first] = Object.entries(domains)
-      expect(first).toBeDefined()
-      const one = Object.fromEntries([defined(first, 'first domain')])
-      expect(() =>
-        checkCensusNotVacuous({ files: 1, total: declarationTotal(one) })
-      ).toThrow(/ipcDomainCensus files/)
     })
 
     it('fails on truncated input: all but the first domain dropped', () => {
       const [first] = Object.entries(domains)
       const truncated = Object.fromEntries([defined(first, 'first domain')])
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: declarationTotal(truncated)
-        })
+        checkCensusNotVacuous({ total: declarationTotal(truncated) })
       ).toThrow(/ipcDomainCensus declarations/)
     })
 
     it('fails on truncated input: about two thirds of the declarations survive', () => {
       const keep = Math.floor((declarationTotal(domains) * 2) / 3)
       expect(keep).toBeLessThan(DECLARATIONS_FLOOR)
-      expect(() =>
-        checkCensusNotVacuous({ files: FILES_FLOOR, total: keep })
-      ).toThrow(/ipcDomainCensus declarations/)
+      expect(() => checkCensusNotVacuous({ total: keep })).toThrow(
+        /ipcDomainCensus declarations/
+      )
     })
 
     it('fails when one declaration short of the floor (the adjacent boundary)', () => {
       expect(() =>
-        checkCensusNotVacuous({
-          files: FILES_FLOOR,
-          total: DECLARATIONS_FLOOR - 1
-        })
+        checkCensusNotVacuous({ total: DECLARATIONS_FLOOR - 1 })
       ).toThrow(/ipcDomainCensus declarations/)
       expect(() =>
-        checkCensusNotVacuous({ files: FILES_FLOOR, total: DECLARATIONS_FLOOR })
+        checkCensusNotVacuous({ total: DECLARATIONS_FLOOR })
       ).not.toThrow()
     })
   })

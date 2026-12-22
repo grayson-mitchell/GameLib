@@ -33,7 +33,7 @@ use serde_json::{json, Value};
 use crate::cache_view::{CacheView, ITAD_PRICES, ITAD_STEAM_GIDS};
 use crate::ctx::InfoCtx;
 use crate::http::{axios_query, Request};
-use crate::secrets::{KeySource, ResolvedKey};
+use crate::secrets::{KeyPresence, KeySource, ResolvedKey, Slot};
 use gamelib_store::json::{Json, Obj};
 
 use cache::{
@@ -786,10 +786,11 @@ impl std::fmt::Debug for SetKeyArgs {
 /// a slot the Keychain cannot read is the same as no key (the TS owner was total). `rejected` is the
 /// session memory of ITAD refusing the user key.
 pub async fn key_status(ctx: &InfoCtx, _args: KeyStatusArgs) -> Result<Value, String> {
-    let has_key = matches!(
-        ctx.itad_key.get_async(ctx, "info_itad_key_status").await,
-        Ok(Some(key)) if !key.is_empty()
-    );
+    // The marker answers when it knows, so opening Advanced settings reads no Keychain item (98.5-22).
+    let has_key = KeyPresence::confirm(ctx, Slot::Itad, || {
+        ctx.itad_key.get_async(ctx, "info_itad_key_status")
+    })
+    .await;
     Ok(json!({ "hasKey": has_key, "rejected": ctx.itad_key.is_rejected() }))
 }
 

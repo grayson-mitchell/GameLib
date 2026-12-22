@@ -1,0 +1,44 @@
+{
+  "description": "events come back oldest first, each rebuilt field for field",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "canGoBack": true,
+        "canGoForward": false,
+        "host": "store.steampowered.com",
+        "url": "https://store.steampowered.com/app/220"
+      },
+      {
+        "canGoBack": false,
+        "canGoForward": false,
+        "host": "store.steampowered.com",
+        "loadTimedOut": true,
+        "url": "https://store.steampowered.com/app/220"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [
+    {
+      "url": "https://store.steampowered.com/app/220",
+      "host": "store.steampowered.com",
+      "canGoBack": true,
+      "canGoForward": false
+    },
+    {
+      "url": "https://store.steampowered.com/app/220",
+      "host": "store.steampowered.com",
+      "canGoBack": false,
+      "canGoForward": false,
+      "loadTimedOut": true
+    }
+  ],
+  "failure": null
+}

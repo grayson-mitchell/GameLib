@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a nested name stays inside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "sub/Game.json",
+  "result": {
+    "ok": "/Users/u/Library/Application Support/GameLib/GamesConfig/sub/Game.json"
+  }
+}

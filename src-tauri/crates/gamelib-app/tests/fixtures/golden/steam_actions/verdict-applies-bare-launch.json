@@ -1,0 +1,27 @@
+{
+  "channel": "steamDirectLaunchVerdict",
+  "args": [
+    "206060"
+  ],
+  "crate": {
+    "reply": {
+      "kind": "answered",
+      "verdict": {
+        "applies": true,
+        "kind": "mac-native",
+        "warning": "none",
+        "launch": {
+          "args": []
+        }
+      }
+    }
+  },
+  "calls": [
+    "206060"
+  ],
+  "answer": {
+    "applies": true,
+    "kind": "mac-native",
+    "warning": "none"
+  }
+}

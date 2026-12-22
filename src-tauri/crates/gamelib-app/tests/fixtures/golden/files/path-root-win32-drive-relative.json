@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a drive-relative path is rooted by its drive",
+  "flavour": "win32",
+  "path": "C:Games",
+  "valid": true
+}

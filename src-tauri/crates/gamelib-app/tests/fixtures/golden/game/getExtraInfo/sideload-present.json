@@ -1,0 +1,43 @@
+{
+  "kind": "game_channel",
+  "channel": "getExtraInfo",
+  "runner": "sideload",
+  "description": "the canned info and one warning",
+  "host": "linux",
+  "args": [
+    "SideloadApp",
+    "sideload"
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": false,
+        "canRunOffline": true
+      }
+    ]
+  },
+  "reply": {
+    "value": {
+      "about": {
+        "description": "",
+        "shortDescription": ""
+      },
+      "reqs": [],
+      "storeUrl": ""
+    }
+  },
+  "rust": [],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "",
+      "text": "getExtraInfo not implemented on Sideload Game Manager. called for ID = SideloadApp"
+    }
+  ]
+}

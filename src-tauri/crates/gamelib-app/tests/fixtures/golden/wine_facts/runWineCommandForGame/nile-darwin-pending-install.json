@@ -1,0 +1,59 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "nile",
+  "host": "darwin",
+  "description": "a pending install of a runner that is not sideload",
+  "args": [
+    {
+      "appName": "amzn1.adg.product.abc123",
+      "runner": "nile",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ],
+      "pendingInstall": true,
+      "wait": true
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command_for_game",
+      "args": [
+        {
+          "runner": "nile",
+          "appName": "amzn1.adg.product.abc123",
+          "unavailable": "not-sideload",
+          "steamEligible": true,
+          "isNative": false,
+          "pendingInstall": true,
+          "commandParts": [
+            "reg",
+            "query",
+            "HKCU"
+          ],
+          "wait": true,
+          "protonVerb": "runinprefix"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

@@ -1,0 +1,106 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommandForGame",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "the engine answer is neither an engine nor null",
+  "args": [
+    {
+      "appName": "220",
+      "runner": "steam",
+      "commandParts": [
+        "reg",
+        "query",
+        "HKCU"
+      ]
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command_for_game": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      },
+      "steambridge_bridge_bottle_settings": {
+        "answer": {
+          "live": false,
+          "settings": {
+            "wineCrossoverBottle": "GameLibSteamBridge-220",
+            "wineVersion": {
+              "bin": "/opt/oracle/crossover/wine",
+              "name": "CrossOver",
+              "type": "crossover"
+            }
+          }
+        }
+      },
+      "engine_non_crossover_engine": {
+        "answer": {
+          "wineBin": 1
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      }
+    ],
+    "games": {
+      "220": {
+        "engineOverride": "wine-manager:Wine-Staging-9.0"
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "steambridge_bridge_bottle_settings",
+      "args": [
+        {
+          "appId": "220"
+        }
+      ]
+    },
+    {
+      "rust": "engine_non_crossover_engine",
+      "args": [
+        {
+          "engineId": "wine-manager:Wine-Staging-9.0"
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "threw": "engine_non_crossover_engine:unexpected-reply"
+  },
+  "logs": []
+}

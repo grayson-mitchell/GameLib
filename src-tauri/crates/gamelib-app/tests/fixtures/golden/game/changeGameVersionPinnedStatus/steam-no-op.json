@@ -1,0 +1,20 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "steam",
+  "description": "the Steam manager does nothing",
+  "host": "linux",
+  "args": [
+    "220",
+    "steam",
+    true
+  ],
+  "scenario": {
+    "rust": {}
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [],
+  "logs": []
+}

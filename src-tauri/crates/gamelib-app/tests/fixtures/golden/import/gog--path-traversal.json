@@ -1,0 +1,35 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/../own",
+    "runner": "gog",
+    "platform": "Windows",
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "showDialog",
+      "args": [
+        "gamelib:installFlows.pathRejectedTitle",
+        "gamelib:installFlows.pathRejectedBodyImport",
+        "ERROR",
+        null,
+        null
+      ]
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "gog",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "rejected": true
+  }
+}

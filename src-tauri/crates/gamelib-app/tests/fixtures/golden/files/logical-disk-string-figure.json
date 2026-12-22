@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a text figure fails the whole parse: zero",
+  "stdout": "[{\"Caption\":\"C:\",\"FreeSpace\":\"10\",\"Size\":100}]",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

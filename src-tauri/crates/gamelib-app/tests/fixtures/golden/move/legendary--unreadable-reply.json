@@ -1,0 +1,46 @@
+{
+  "description": "the move op answered something unreadable",
+  "input": {
+    "runner": "legendary",
+    "appName": "own-app",
+    "path": "/gamelib-golden/new-place",
+    "title": "Test Game",
+    "platform": "darwin",
+    "installPath": "/gamelib-golden/games/own",
+    "userHome": "<HOME>/home",
+    "steamRoot": "<HOME>/Steam"
+  },
+  "tree": [],
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "payload": {
+        "appName": "own-app",
+        "runner": "legendary",
+        "status": "moving"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.moving"
+      }
+    },
+    {
+      "rust": "legendary_move_install",
+      "args": [
+        {
+          "appName": "own-app",
+          "newInstallPath": "/gamelib-golden/new-place"
+        }
+      ],
+      "reply": null
+    }
+  ],
+  "answer": {
+    "rejected": "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received null\"\n  }\n]"
+  },
+  "texts": {
+    "notify.moving": "Moving Game"
+  }
+}

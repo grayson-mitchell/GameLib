@@ -2,7 +2,8 @@
  * Phase 90.2 deletion gate (SC4, D-07, D-08), extended by 96-21 with the native bridge helper's process, spawn,
  * registry and wire-codec files (SC4, D-02): Steam launch, Mac Steam adoption, the install and uninstall route shells
  * and the TS route verdict live only in Rust (`crates/gamelib-steamlaunch`, driven through the `steamlaunch_*` shims),
- * and `LibraryManager.getGame` answers the thin router (`router/steamRouter.ts`, 90.2-24).
+ * and, until 98.4-08, `LibraryManager.getGame` answered the thin router (`router/steamRouter.ts`, 90.2-24); the router, the
+ * Steam library manager and the bottle-settings overlay went with the TS link path.
  *
  * Fails if a TS source 90.2 deleted comes back, if its paired test or its golden recorder comes back, or if any
  * surviving file under `src/` or `meta/` (tests included) imports a deleted path. Every import, `import type`, re-export,
@@ -11,13 +12,9 @@
  * counts, and a same-named module elsewhere does not. The goldens the recorders wrote stay: the Rust replays under
  * `gamelib-steamlaunch/tests/golden_*.rs` read them.
  *
- * The deletion list and the scan floor refuse to be empty (82 D-05), and an ordering guard holds the router in place:
- * the deletion can never land before 90.2-24 made `getGame` answer `SteamRouterGame`.
+ * The deletion list and the scan floor refuse to be empty (82 D-05).
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createTestManagerDeps } from 'backend/testUtils/testServices'
-import SteamLibraryManager from 'backend/storeManagers/steam/library'
-import { SteamRouterGame } from 'backend/storeManagers/steam/router/steamRouter'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join, relative, resolve } from 'path'
@@ -62,6 +59,29 @@ const DELETED: readonly Deleted[] = [
     tests: [`${STEAM_TESTS}/steamClientProcess.test.ts`]
   },
   { source: `${STEAM}/gameProtocolUrl.ts`, tests: [] },
+  // 98.4-08: the thin router `getGame` answered, the Steam library manager that built it, the router's two helpers and the
+  // bottle-settings overlay only the TS link launch read; the links are Rust's (98.4-07). The Rust twin of the overlay,
+  // `gamelib-steambridge` `bottled/facts.rs`, stays.
+  {
+    source: `${STEAM}/router`,
+    tests: [
+      `${STEAM}/router/__tests__/steamRouter.test.ts`,
+      `${STEAM}/router/__tests__/memberReads.test.ts`
+    ]
+  },
+  { source: `${STEAM}/library/index.ts`, tests: [] },
+  { source: `${STEAM}/gameMaintenance.ts`, tests: [] },
+  {
+    source: `${STEAM}/bridge/bottleGameSettings.ts`,
+    tests: [
+      `${STEAM}/bridge/__tests__/bottleGameSettingsOverlayOverride.test.ts`,
+      'src/backend/testUtils/settingsOracle/__tests__/bottleGameSettingsOracle.test.ts'
+    ]
+  },
+  {
+    source: `${STEAM}/engine/steamEngineDeps.ts`,
+    tests: [`${STEAM_TESTS}/steamEngineDeps.test.ts`]
+  },
   // The install and uninstall route shells: the router's members call Rust's `steamlaunch_install`/`_uninstall`.
   {
     source: `${STEAM}/installRouteShell.ts`,
@@ -163,10 +183,6 @@ const DELETED: readonly Deleted[] = [
   {
     source: 'src/backend/enginewine/tools.ts',
     tests: ['src/backend/enginewine/__tests__/winetricksShim.test.ts']
-  },
-  {
-    source: 'src/backend/launchrust/flights.ts',
-    tests: ['src/backend/launchrust/__tests__/flights.shims.test.ts']
   },
   {
     source: 'src/backend/scanners/rustScan.ts',
@@ -399,7 +415,13 @@ const SELF = join(__dirname, 'steamLaunchPortComplete.test.ts')
  * Floor on files scanned (D-05): every .ts/.tsx/.cjs/.js file under src and meta, tests included, measured at 2,449
  * at 90.2-25 (2026-12-05) and rounded well down. Never lower.
  */
-const SCANNED_FILES_FLOOR = 2000
+// 98.3-14 (2026-12-21): 2000 -> 1998, the lease side of the session shim and the two Steam sign-in listeners are deleted with their tests; measured 1998.
+// 98.3-16 (2026-12-21): 1998 -> 1982, the five dead bridge and ACF files and six of their tests are deleted; measured 1982.
+// 1935 -> 1923 at 98.4-09 (2026-12-21): `appShellFlowRegistration.ts`, the app-shell helpers only it kept alive (`appshell/`, `testShellState.ts`, `appShellOracle/`, `launchrust/funnel.ts`) and their tests are deleted; measured 1923.
+// 1923 -> 1910 at 98.4-10 (2026-12-21): the OAuth capture, its registration, the login seam and its install, the user agent helper, the capture oracle and their tests are deleted; `testUtils/ipcViews.ts`, the helper only the deleted capture test imported, goes too; measured 1910.
+// 1895 -> 1400 (98.5-11, 2026-12-22): 98.5-09 and 98.5-10 deleted the sidecar backend and the rustInvoke contract with
+// their tests; the walk read 1504 afterwards.
+const SCANNED_FILES_FLOOR = 1400 // 1896 -> 1895 (98.4-11, 2026-12-21: `pathsBootOrder.test.ts` is deleted too; measured 1895); 1910 -> 1896 (98.4-11, 2026-12-21: the boot-step modules (releases, the wine releases listener, the app-folder step), the wine manager and Epic sign-in shims and the boot jobs recorder are deleted; measured 1896); // 1982 -> 1935 (98.4-08, 2026-12-21: protocol.ts, the TS store routers, the Steam router and launch shims, the save and library shims and the schedules they fed are deleted; measured 1935)
 
 /** Throws unless the deletion list names at least one source, each with a path (an empty list proves nothing). */
 function assertDeletionList(list: readonly Deleted[]): void {
@@ -521,23 +543,16 @@ describe('steam launch port complete (Phase 90.2 SC4, D-07, D-08)', () => {
     expect(hits).toEqual([])
   })
 
-  it('ordering guard: libraryManagers.steam.getGame answers the router (90.2-24 landed first)', () => {
-    const deps = createTestManagerDeps()
-    const libraryManagers = {
-      ...deps.libraryManagers,
-      steam: new SteamLibraryManager(deps)
-    }
-    expect(libraryManagers.steam.getGame('70')).toBeInstanceOf(SteamRouterGame)
-  })
-
   it('anti-vacuity: the walk scanned a real tree, tests included', () => {
     assertAtOrAboveFloor(
       'steamLaunchPortComplete files',
       scanned.length,
       SCANNED_FILES_FLOOR
     )
-    expect(scanned.some((f) => f.endsWith('steamRouter.ts'))).toBe(true)
-    expect(scanned.some((f) => f.endsWith('steamRouter.test.ts'))).toBe(true)
+    // 98.5-11 (2026-12-22): the runtime and the schedule that anchored the walk are deleted; a kept backend module and
+    // this gate anchor it now.
+    expect(scanned.some((f) => f.endsWith('steamFilesTypes.ts'))).toBe(true)
+    expect(files).toContain(SELF)
   })
 })
 
@@ -632,556 +647,6 @@ describe('steam launch port complete: the detectors can fail (82 D-05)', () => {
       ).toThrow(/steamLaunchPortComplete files/)
     } finally {
       rmSync(dir, { recursive: true, force: true })
-    }
-  })
-})
-
-/**
- * 90.2-25 (SC4, D-07): the row census. No shim schedule (and no launch glue row) is still deleted by 90.2: a row whose
- * callers died went with them, and a row with a live caller was rescheduled with an ownership row. What 90.2 relocated
- * is still scheduled: the router's rows, the launch shims and replies, and the bridge rows. A row literal is a line
- * `deletedBy: 90.2` on its own (the schedules' self-tests plant theirs inline, `row({ deletedBy: 90.2 })`, which this
- * does not match); the relocation rows are counted in the launch schedule's row tables, the text above its first
- * `describe(`. The 96.4 census at the end of this file is the 96 family's last row census (96.4-07).
- */
-const ROW_CENSUS_FILES: readonly string[] = [
-  'src/backend/__tests__/engineWineShimSchedule.test.ts',
-  'src/backend/__tests__/humbleShortcutsShimSchedule.test.ts',
-  'src/backend/__tests__/infoShimSchedule.test.ts',
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts',
-  'src/backend/__tests__/steamLibShimSchedule.test.ts',
-  'src/backend/__tests__/steamServicesShimSchedule.test.ts',
-  'src/backend/__tests__/launchPortComplete.test.ts'
-]
-
-const PHASE_90_2_ROW = /^\s+deletedBy: 90\.2,?\s*$/gm
-
-/** The 90.2 row literals in a schedule's text. */
-function phase902Rows(text: string): number {
-  return (text.match(PHASE_90_2_ROW) ?? []).length
-}
-
-const RELOCATION_ROWS = {
-  router: /^\s+file: (?:ROUTER|MEMBER_READS|`\$\{STEAM_DIR\}\/router\/)/gm,
-  shims: /^\s+file: (?:LAUNCH_SHIMS|LAUNCH_REPLIES)\b/gm,
-  bridge: /^\s+file: `\$\{BRIDGE_DIR\}\//gm
-} as const
-
-/** The router, shim and bridge rows in the launch schedule's row tables (the text above its first `describe(`). */
-function relocationRows(
-  text: string
-): Record<keyof typeof RELOCATION_ROWS, number> {
-  const end = text.indexOf('\ndescribe(')
-  const tables = end < 0 ? '' : text.slice(0, end)
-  const count = (re: RegExp) => (tables.match(re) ?? []).length
-  return {
-    router: count(RELOCATION_ROWS.router),
-    shims: count(RELOCATION_ROWS.shims),
-    bridge: count(RELOCATION_ROWS.bridge)
-  }
-}
-
-describe('steam launch port complete: the 90.2 row census (90.2-25, SC4, D-07)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-  })
-
-  it('no schedule row and no launch glue row is deleted by 90.2', () => {
-    expect(
-      texts
-        .map(({ f, text }) => ({ f, n: phase902Rows(text) }))
-        .filter((c) => c.n > 0)
-    ).toEqual([])
-  })
-
-  it('the router, launch shim and bridge relocation rows are still scheduled (5, 2 and 20 on 2026-12-05)', () => {
-    const launch = texts.find((t) =>
-      t.f.endsWith('steamLaunchShimSchedule.test.ts')
-    )
-    const rows = relocationRows(launch?.text ?? '')
-    assertAtOrAboveFloor('router rows', rows.router, 5)
-    assertAtOrAboveFloor('launch shim rows', rows.shims, 2)
-    // 95.3-17 (2026-12-10): 20 -> 19. The update's two rows (bridgeUpdateRoute.ts, in the schedule and in ROUTER_BRANCHES) left
-    // with the deleted route; driveBridgeUpdate's rows name bridgeMaintenanceDriver.ts (STEAM_DIR), as the uninstall's do.
-    // 97.3-09: 19 -> 9. The TS bridge head's schedule rows (23 before, 13 after, 4 over the floor each time) are deleted with the
-    // head; the floor follows by exactly the 10 rows deleted, not to turn a run green.
-    // 97.3-13 (2026-12-15): 9 -> 8. The session-reactions rows (the notice, the direct-launch outcome pair and the residue rows) are
-    // deleted with bridgeSessionReactions.ts; the census reads 8 after, and the floor follows the measured count.
-    // 93-19 (2026-12-17): 8 -> 6. The update gate's two rows (the schedule row and its ROUTER_BRANCHES row) are deleted with
-    // bridgeLaunchUpdateGate.ts; the floor follows by exactly those two.
-    assertAtOrAboveFloor('bridge rows', rows.bridge, 6)
-  })
-
-  it('self-test: a planted 90.2 row literal is found, an inline self-test row is not, and an empty census is refused', () => {
-    expect(
-      phase902Rows("  {\n    name: 'x',\n    deletedBy: 90.2\n  },\n")
-    ).toBe(1)
-    expect(phase902Rows('    deletedBy: 90.2,\n')).toBe(1)
-    expect(
-      phase902Rows('[row({ deletedBy: 96 }), row({ deletedBy: 90.2 })]')
-    ).toBe(0)
-    expect(phase902Rows('    deletedBy: 97\n')).toBe(0)
-    const empty = relocationRows('')
-    expect(empty).toEqual({ router: 0, shims: 0, bridge: 0 })
-    expect(() => assertAtOrAboveFloor('router rows', empty.router, 5)).toThrow(
-      /router rows/
-    )
-    expect(
-      relocationRows(
-        "const R = [\n  {\n    file: ROUTER,\n  },\n  {\n    file: `${BRIDGE_DIR}/x.ts`,\n  }\n]\ndescribe('x', () => {\n    file: LAUNCH_SHIMS,\n"
-      )
-    ).toEqual({ router: 1, shims: 0, bridge: 1 })
-  })
-})
-
-/**
- * 96-26 (D-01, D-05, the ROADMAP split rule): the 96 row census. Sub-phase 96 is complete, so no real schedule row is
- * still `deletedBy: 96`: a row whose callers outlive 96 carries the sub-phase that deletes it, 96.4 as the upper bound
- * (96.1 to 96.3 pull a row forward when they delete it), and a row whose callers died went with them. What stays
- * `deletedBy: 96` is each file's planted detector fixture, a row literal inside a test body that a detector's self-test
- * feeds to itself; `PHASE_96_FIXTURES` is that allowance, one line of reason per planted literal. A row literal is a line
- * `deletedBy: 96` on its own (an inline `row({ deletedBy: 96 })` is not one, nor is `deletedBy: 96.4`).
- */
-const PHASE_96_ROW = /^\s+deletedBy: 96,?\s*$/gm
-
-/** The 96 row literals in a schedule's text. */
-function phase96Rows(text: string): number {
-  return (text.match(PHASE_96_ROW) ?? []).length
-}
-
-/** Each census file's planted `deletedBy: 96` literals; a file not named here allows none. */
-const PHASE_96_FIXTURES: Readonly<Record<string, number>> = {
-  // `row()`'s default in the detector describe, and the router-branch self-test's planted branch.
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 2,
-  // the `TWIN` fixture of the twin-row detector's self-tests.
-  'src/backend/__tests__/engineWineShimSchedule.test.ts': 1,
-  // the `RELOCATED` fixture of the relocated-row detector's self-tests.
-  'src/backend/__tests__/humbleShortcutsShimSchedule.test.ts': 1
-}
-
-describe('steam launch port complete: the 96 row census (96-26, D-01)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read, holds rows, and every allowance names a census file', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-    for (const f of Object.keys(PHASE_96_FIXTURES))
-      expect({ f, listed: ROW_CENSUS_FILES.includes(f) }).toEqual({
-        f,
-        listed: true
-      })
-  })
-
-  it('no real schedule row is deleted by 96: each file holds its planted fixtures and nothing more', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase96Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: PHASE_96_FIXTURES[f] ?? 0 })))
-  })
-
-  it('self-test: a planted 96 row literal is counted, 96.4 and an inline row are not, and a planted extra row is caught', () => {
-    expect(phase96Rows("  {\n    name: 'x',\n    deletedBy: 96\n  },\n")).toBe(
-      1
-    )
-    expect(phase96Rows('    deletedBy: 96,\n')).toBe(1)
-    expect(phase96Rows('    deletedBy: 96.4,\n    deletedBy: 96.4\n')).toBe(0)
-    expect(
-      phase96Rows('[row({ deletedBy: 96 }), row({ deletedBy: 90.2 })]')
-    ).toBe(0)
-    expect(phase96Rows('    deletedBy: 97\n    deletedBy: 960\n')).toBe(0)
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96\n  },\n`
-    expect(phase96Rows(planted)).toBe(phase96Rows(real) + 1)
-    expect(phase96Rows(planted)).not.toBe(
-      PHASE_96_FIXTURES[services?.f ?? ''] ?? 0
-    )
-  })
-})
-
-/**
- * 96.1-10 (D-03, the 96-26 shape): the 96.1 row census. Sub-phase 96.1 is complete, so no real schedule row is still
- * `deletedBy: 96.1`: its ports deleted their rows, and a row whose caller outlives 96.1 carries that caller's phase
- * (96.2, 96.3, 96.4, 97 or 98). No planted fixture is needed: no census file plants a `deletedBy: 96.1` literal for a
- * detector self-test, so every file allows zero. A row literal is a line `deletedBy: 96.1` on its own (an inline
- * `row({ deletedBy: 96.1 })` is not one, nor is `deletedBy: 96.2` or `deletedBy: 96.10`).
- */
-const PHASE_961_ROW = /^\s+deletedBy: 96\.1,?\s*$/gm
-
-/** The 96.1 row literals in a schedule's text. */
-function phase961Rows(text: string): number {
-  return (text.match(PHASE_961_ROW) ?? []).length
-}
-
-describe('steam launch port complete: the 96.1 row census (96.1-10, D-03)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-  })
-
-  it('no real schedule row is deleted by 96.1: every census file holds none', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase961Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
-  })
-
-  it('self-test: a planted 96.1 row literal is counted, 96.2, 96.10 and an inline row are not, and a planted extra row is caught', () => {
-    expect(
-      phase961Rows("  {\n    name: 'x',\n    deletedBy: 96.1\n  },\n")
-    ).toBe(1)
-    expect(phase961Rows('    deletedBy: 96.1,\n')).toBe(1)
-    expect(phase961Rows('    deletedBy: 96.2,\n    deletedBy: 96.10\n')).toBe(0)
-    expect(
-      phase961Rows('[row({ deletedBy: 96.1 }), row({ deletedBy: 96.2 })]')
-    ).toBe(0)
-    expect(phase961Rows('    deletedBy: 96\n    deletedBy: 96.1x\n')).toBe(0)
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.1\n  },\n`
-    expect(phase961Rows(planted)).toBe(phase961Rows(real) + 1)
-    expect(phase961Rows(planted)).not.toBe(0)
-  })
-})
-
-/**
- * 96.2-23 (D-03, the 96.1-10 shape): the 96.2 row census. Sub-phase 96.2 is complete: it deleted the TS session table, the
- * settle schedule and the bridge deadline, so no real schedule row is still `deletedBy: 96.2`. A row whose caller outlives
- * 96.2 carries the sub-phase that deletes it (96.3, 96.4, 97 or 98). No planted fixture is needed: no census file plants a
- * `deletedBy: 96.2` literal for a detector self-test, so every file allows zero. A row literal is a line `deletedBy: 96.2`
- * on its own (an inline `row({ deletedBy: 96.2 })` is not one, nor is `deletedBy: 96.20` or `deletedBy: 96.21`).
- */
-const PHASE_962_ROW = /^\s+deletedBy: 96\.2,?\s*$/gm
-
-/** The 96.2 row literals in a schedule's text. */
-function phase962Rows(text: string): number {
-  return (text.match(PHASE_962_ROW) ?? []).length
-}
-
-describe('steam launch port complete: the 96.2 row census (96.2-23, D-03)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-  })
-
-  it('no real schedule row is deleted by 96.2: every census file holds none', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase962Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
-  })
-
-  it('self-test: a planted 96.2 row literal is counted, 96.20, 96.21, 96 and an inline row are not, and a planted extra row is caught', () => {
-    expect(
-      phase962Rows("  {\n    name: 'x',\n    deletedBy: 96.2\n  },\n")
-    ).toBe(1)
-    expect(phase962Rows('    deletedBy: 96.2,\n')).toBe(1)
-    expect(phase962Rows('    deletedBy: 96.20,\n    deletedBy: 96.21\n')).toBe(
-      0
-    )
-    expect(phase962Rows('    deletedBy: 96,\n    deletedBy: 96\n')).toBe(0)
-    expect(
-      phase962Rows('[row({ deletedBy: 96.2 }), row({ deletedBy: 96.3 })]')
-    ).toBe(0)
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.2\n  },\n`
-    expect(phase962Rows(planted)).toBe(phase962Rows(real) + 1)
-    expect(phase962Rows(planted)).not.toBe(0)
-  })
-})
-
-/**
- * 96.3-19 (D-03, the 96.2-23 shape): the 96.3 row census. Sub-phase 96.3 is complete: it deleted the bottled launch,
- * monitor, setup, uninstall, install terminal and sweep TypeScript (the two `deletedBy: 96.3` rows went in 96.3-15), and
- * `bottle.ts` is now a pure-read twin whose surviving rows are dated by their last caller. So no real schedule row is
- * still `deletedBy: 96.3`; a row whose caller outlives 96.3 carries the sub-phase that deletes it (96.4, 97 or 98). No
- * planted fixture is needed: no census file plants a `deletedBy: 96.3` literal for a detector self-test, so every file
- * allows zero. A row literal is a line `deletedBy: 96.3` on its own (an inline `row({ deletedBy: 96.3 })` is not one,
- * nor is `deletedBy: 96.30` or `deletedBy: 96.31`).
- */
-const PHASE_963_ROW = /^\s+deletedBy: 96\.3,?\s*$/gm
-
-/** The 96.3 row literals in a schedule's text. */
-function phase963Rows(text: string): number {
-  return (text.match(PHASE_963_ROW) ?? []).length
-}
-
-describe('steam launch port complete: the 96.3 row census (96.3-19, D-03)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-  })
-
-  it('no real schedule row is deleted by 96.3: every census file holds none', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase963Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
-  })
-
-  it('self-test: a planted 96.3 row literal is counted, 96.30, 96.31, 96 and an inline row are not, and a planted extra row is caught', () => {
-    expect(
-      phase963Rows("  {\n    name: 'x',\n    deletedBy: 96.3\n  },\n")
-    ).toBe(1)
-    expect(phase963Rows('    deletedBy: 96.3,\n')).toBe(1)
-    expect(phase963Rows('    deletedBy: 96.30,\n    deletedBy: 96.31\n')).toBe(
-      0
-    )
-    expect(phase963Rows('    deletedBy: 96,\n    deletedBy: 96\n')).toBe(0)
-    expect(
-      phase963Rows('[row({ deletedBy: 96.3 }), row({ deletedBy: 96.4 })]')
-    ).toBe(0)
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    const planted = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.3\n  },\n`
-    expect(phase963Rows(planted)).toBe(phase963Rows(real) + 1)
-    expect(phase963Rows(planted)).not.toBe(0)
-  })
-})
-
-/**
- * 96.4-07 (D-964-02, RESEARCH Pitfall 3): the 96.4 row census, the 96 family's last. Sub-phase 96.4 deleted the bridge
- * launch and bottle TypeScript that had no caller left and re-dated every surviving row by its last caller (97 or 98), so
- * no schedule row is still `deletedBy: 96.4`. The line-anchored `PHASE_963_ROW` shape misses the inline forms 96.4's
- * rows took (`deletedBy: NOTICE_DELETED_BY[name] ?? 96.4`, `steamlibBridgeFailed: 96.4,`, `acquireAuthenticated: 96.4,`
- * map entries, and the schedules' own `row({ deletedBy: 96.4 })` self-test style), so this census counts any property
- * whose value is 96.4, directly or as a `??` default. Comment lines (`//`, `*`, `/*`) are skipped, `96.40`, `96.41`
- * and `96` are not 96.4, and a why-string that mentions 96.4 is a quoted value, not a property value. This file is not a
- * census file, so its own self-test fixtures below do not count.
- */
-const PHASE_964_ROW = /(?:^|[\s{(,])[\w$]+['"]?: (?:[^\n]*?\?\? )?96\.4(?!\d)/
-
-/** The 96.4 rows in a schedule's text, own-line or inline, comment lines excluded. */
-function phase964Rows(text: string): number {
-  return text.split('\n').filter((line) => {
-    const t = line.trimStart()
-    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) {
-      return false
-    }
-    return PHASE_964_ROW.test(line)
-  }).length
-}
-
-describe('steam launch port complete: the 96.4 row census (96.4-07, D-964-02)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-
-  it('anti-vacuity: every census file is read and holds rows', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: /^\s+deletedBy: \d/m.test(text) }).toEqual({
-        f,
-        rows: true
-      })
-    }
-  })
-
-  it('no schedule row is dated 96.4 in any form: every census file holds none', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase964Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: 0 })))
-  })
-
-  it('self-test: every row form is counted; 96.40, 96.41, 96, 97, comments and why-strings are not; planted rows are caught', () => {
-    expect(
-      phase964Rows("  {\n    name: 'x',\n    deletedBy: 96.4\n  },\n")
-    ).toBe(1)
-    expect(phase964Rows('    deletedBy: 96.4,\n')).toBe(1)
-    expect(
-      phase964Rows('      deletedBy: NOTICE_DELETED_BY[name] ?? 96.4\n')
-    ).toBe(1)
-    expect(phase964Rows('      steamlibBridgeFailed: 96.4,\n')).toBe(1)
-    expect(phase964Rows('      acquireAuthenticated: 96.4,\n')).toBe(1)
-    expect(phase964Rows('[row({ deletedBy: 96.4 })]')).toBe(1)
-    expect(phase964Rows('    deletedBy: 96.40,\n    deletedBy: 96.41\n')).toBe(
-      0
-    )
-    expect(phase964Rows('    deletedBy: 96,\n    deletedBy: 97\n')).toBe(0)
-    expect(
-      phase964Rows('    deletedBy: 95.1 | 95.2 | 95.3 | 96 | 97 | 98\n')
-    ).toBe(0)
-    expect(phase964Rows('    // re-dated 96.4 -> 98\n')).toBe(0)
-    expect(phase964Rows(' * moved to 96.4\n')).toBe(0)
-    expect(phase964Rows("    why: 'reads it until 96.4',\n")).toBe(0)
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    const ownLine = `${real}\n  {\n    name: 'late',\n    deletedBy: 96.4\n  },\n`
-    const inline = `${real}\nconst late = [row({ deletedBy: 96.4 })]\n`
-    expect(phase964Rows(ownLine)).toBe(phase964Rows(real) + 1)
-    expect(phase964Rows(inline)).toBe(phase964Rows(real) + 1)
-    expect(phase964Rows(ownLine)).not.toBe(0)
-  })
-})
-
-/**
- * 97.3-18 (SC4, T-97.3-41): the 97 row census, the 96.4 shape. Phase 97 and its last sub-phase 97.3 deleted the rest of the
- * bridge TypeScript and re-dated every surviving row by its last caller, so no schedule row is dated `97` or `97.3`. A row is
- * counted as the 96.4 census counts one: any property whose value is 97 or 97.3, directly or as a `??` default, own-line or
- * inline. `97.1`, `97.2`, `97.30`, `970` and `98` are not. Comment lines are skipped. What stays is each file's planted
- * detector fixture; `PHASE_97_FIXTURES` is that allowance.
- */
-const PHASE_97_ROW =
-  /(?:^|[\s{(,])[\w$]+['"]?: (?:[^\n]*?\?\? )?97(?:\.3)?(?![\d.])/
-
-/** The 97 and 97.3 rows in a schedule's text, own-line or inline, comment lines excluded. */
-function phase97Rows(text: string): number {
-  return text.split('\n').filter((line) => {
-    const t = line.trimStart()
-    if (t.startsWith('//') || t.startsWith('*') || t.startsWith('/*')) {
-      return false
-    }
-    return PHASE_97_ROW.test(line)
-  }).length
-}
-
-/** Each census file's planted `deletedBy: 97` literals; a file not named here allows none. */
-const PHASE_97_FIXTURES: Readonly<Record<string, number>> = {
-  // the router-branch detector's planted schedule row, dated off its branch on purpose.
-  'src/backend/__tests__/steamLaunchShimSchedule.test.ts': 1,
-  // the planted row the `rowsDueIn(due, 88.1)` self-test must not report.
-  'src/backend/__tests__/launchPortComplete.test.ts': 1
-}
-
-/**
- * The own-line `deletedBy` rows the census files held when the census landed (97.3-18). A moved or emptied schedule reads
- * fewer and fails; a plan that deletes rows lowers this by exactly the rows it deletes.
- *
- * 254 -> 244 at the merge of main into 97.3 (2026-12-18): main's Phase 93 plans (93-19, 93-21, 93-22) deleted ten own-line
- * `deletedBy` rows from the census files (the update gate's row among them, with bridgeLaunchUpdateGate.ts); measured, the
- * merged tree reads 244.
- */
-const PHASE_97_ROWS_FLOOR = 244
-
-describe('steam launch port complete: the 97 row census (97.3-18, SC4)', () => {
-  const texts = ROW_CENSUS_FILES.map((f) => ({
-    f,
-    text: readFileSync(join(ROOT, f), 'utf8')
-  }))
-  const rowsIn = (text: string): number =>
-    (text.match(/^\s+deletedBy: \d/gm) ?? []).length
-
-  it('anti-vacuity: every census file is read, holds rows, the total meets the measured floor, and every allowance names a census file', () => {
-    assertAtOrAboveFloor('row census files', texts.length, 7)
-    for (const { f, text } of texts) {
-      expect({ f, rows: rowsIn(text) > 0 }).toEqual({ f, rows: true })
-    }
-    const total = texts.reduce((n, { text }) => n + rowsIn(text), 0)
-    expect(PHASE_97_ROWS_FLOOR).toBeGreaterThan(0)
-    assertAtOrAboveFloor('97 census rows', total, PHASE_97_ROWS_FLOOR)
-    expect(() =>
-      assertAtOrAboveFloor('97 census rows', 0, PHASE_97_ROWS_FLOOR)
-    ).toThrow(/97 census rows/)
-    for (const f of Object.keys(PHASE_97_FIXTURES))
-      expect({ f, listed: ROW_CENSUS_FILES.includes(f) }).toEqual({
-        f,
-        listed: true
-      })
-  })
-
-  it('no schedule row is dated 97 or 97.3 in any form: each file holds its planted fixtures and nothing more', () => {
-    expect(
-      texts.map(({ f, text }) => ({ f, rows: phase97Rows(text) }))
-    ).toEqual(texts.map(({ f }) => ({ f, rows: PHASE_97_FIXTURES[f] ?? 0 })))
-  })
-
-  it('self-test: every row form of 97 and 97.3 is counted', () => {
-    expect(phase97Rows('    deletedBy: 97.3\n')).toBe(1)
-    expect(phase97Rows('    deletedBy: 97\n')).toBe(1)
-    expect(phase97Rows('    deletedBy: 97,\n    deletedBy: 97.3,\n')).toBe(2)
-    expect(
-      phase97Rows('      deletedBy: NOTICE_DELETED_BY[name] ?? 97.3\n')
-    ).toBe(1)
-    expect(phase97Rows('      acquireAuthenticated: 97,\n')).toBe(1)
-    expect(phase97Rows('[row({ deletedBy: 97 })]')).toBe(1)
-  })
-
-  it('self-test: other phases, comments and why-strings are not counted', () => {
-    expect(
-      phase97Rows(
-        '    deletedBy: 97.1,\n    deletedBy: 97.2\n    deletedBy: 98\n'
-      )
-    ).toBe(0)
-    expect(
-      phase97Rows(
-        '    deletedBy: 97.30,\n    deletedBy: 970\n    deletedBy: 96.4\n'
-      )
-    ).toBe(0)
-    expect(
-      phase97Rows('    deletedBy: 93 | 95.1 | 95.2 | 95.3 | 96 | 97 | 98\n')
-    ).toBe(0)
-    expect(phase97Rows('    // re-dated 97 -> 98\n')).toBe(0)
-    expect(phase97Rows(' * moved to 97.3\n')).toBe(0)
-    expect(phase97Rows("    why: 'reads it until 97',\n")).toBe(0)
-  })
-
-  it('self-test: a planted 97 or 97.3 row in a real schedule is caught', () => {
-    const services = texts.find((t) =>
-      t.f.endsWith('steamServicesShimSchedule.test.ts')
-    )
-    const real = services?.text ?? ''
-    for (const date of ['97', '97.3']) {
-      const ownLine = `${real}\n  {\n    name: 'late',\n    deletedBy: ${date}\n  },\n`
-      const inline = `${real}\nconst late = [row({ deletedBy: ${date} })]\n`
-      expect(phase97Rows(ownLine)).toBe(phase97Rows(real) + 1)
-      expect(phase97Rows(inline)).toBe(phase97Rows(real) + 1)
     }
   })
 })

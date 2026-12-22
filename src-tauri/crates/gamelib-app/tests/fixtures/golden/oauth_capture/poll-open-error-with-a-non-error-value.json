@@ -1,0 +1,48 @@
+{
+  "case": "poll-open-error-with-a-non-error-value",
+  "input": {
+    "runner": "gog",
+    "url": "https://auth.gog.example/auth",
+    "platform": "linux",
+    "env": {},
+    "options": null,
+    "open": {
+      "reject": "plain open failure",
+      "plain": true
+    },
+    "takes": [],
+    "close": null,
+    "advance": [
+      500
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "open": {
+        "url": "https://auth.gog.example/auth",
+        "visible": true,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/200.0"
+      }
+    },
+    {
+      "log": {
+        "level": "info",
+        "message": "[oauthLoginCapture] runner=gog status=error",
+        "at": 0
+      }
+    },
+    {
+      "at": 0,
+      "settled": {
+        "status": "error",
+        "message": "plain open failure"
+      }
+    }
+  ],
+  "returned": {
+    "status": "error",
+    "message": "plain open failure"
+  },
+  "timersLeft": 0
+}

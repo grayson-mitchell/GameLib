@@ -1,0 +1,87 @@
+{
+  "kind": "wine_facts",
+  "channel": "getEngineState",
+  "runner": "steam",
+  "host": "darwin",
+  "description": "a title in DRM mode",
+  "args": [
+    {
+      "runner": "steam",
+      "appName": "220"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "engine_state_get": {
+        "answer": {
+          "engine": "crossover",
+          "preflight": "ok"
+        }
+      }
+    },
+    "steam": {
+      "library": [
+        {
+          "app_name": "220",
+          "runner": "steam",
+          "title": "Oracle steam",
+          "folder_name": "Oracle steam",
+          "art_cover": "art",
+          "is_installed": true,
+          "install": {
+            "platform": "Windows",
+            "install_path": "{root}/games/steam"
+          }
+        }
+      ],
+      "metadata": {
+        "220": {
+          "platformsCaptured": true,
+          "is_windows_native": true,
+          "is_mac_native": false,
+          "bridge": {
+            "mode": "steamclient-layer"
+          }
+        }
+      }
+    },
+    "tree": [
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/cxbottle.conf",
+        "type": "file"
+      },
+      {
+        "path": "{root}/home/Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-220/drive_c/Program Files (x86)/Steam/steamapps/appmanifest_220.acf",
+        "type": "file"
+      }
+    ]
+  },
+  "effects": [
+    {
+      "rust": "engine_state_get",
+      "args": [
+        {
+          "identity": {
+            "runner": "steam",
+            "appName": "220"
+          },
+          "facts": {
+            "bottle": "GameLibSteamBridge-220",
+            "overrideEligible": false,
+            "overlayEligible": true,
+            "wineToolsEligible": true,
+            "prefixKind": "bottle",
+            "perGameBottleName": "GameLibSteamBridge-220"
+          }
+        }
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "engine": "crossover",
+      "preflight": "ok"
+    }
+  },
+  "logs": []
+}

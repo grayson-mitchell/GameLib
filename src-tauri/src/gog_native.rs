@@ -32,7 +32,7 @@ use serde_json::{json, Value};
 use crate::gog_dispatch::gog_ctx;
 use crate::info_dispatch::{info_ctx, run_info_op};
 use crate::launch_dispatch::runner_host;
-use crate::native_router::{invalid_args, NativeCtx, NativeFuture};
+use crate::native_router::{invalid_args, NativeCtx, NativeFuture, SendPayload};
 
 /// D-53: the line logged, once per boot, the first time a channel answers on the native path, so the app log shows the answer came
 /// from Rust and not the sidecar. The text is fixed: the channel name and nothing the answer holds.
@@ -50,6 +50,7 @@ const GET_AVAILABLE_CYBERPUNK_MODS_NOTE: &str =
 const SET_CYBERPUNK_MOD_CONFIG_NOTE: &str = "setCyberpunkModConfig answered on the native path";
 const AUTH_GOG_NOTE: &str = "authGOG answered on the native path";
 const LOGOUT_GOG_NOTE: &str = "logoutGOG answered on the native path";
+const CLEAR_ACHIEVEMENT_CACHE_NOTE: &str = "clearAchievementCache answered on the native path";
 
 /// Whether each channel has logged its note line in this process.
 static GET_GOGDL_VERSION_NOTED: AtomicBool = AtomicBool::new(false);
@@ -62,6 +63,7 @@ static GET_AVAILABLE_CYBERPUNK_MODS_NOTED: AtomicBool = AtomicBool::new(false);
 static SET_CYBERPUNK_MOD_CONFIG_NOTED: AtomicBool = AtomicBool::new(false);
 static AUTH_GOG_NOTED: AtomicBool = AtomicBool::new(false);
 static LOGOUT_GOG_NOTED: AtomicBool = AtomicBool::new(false);
+static CLEAR_ACHIEVEMENT_CACHE_NOTED: AtomicBool = AtomicBool::new(false);
 
 /// The most UTF-16 units a renderer text argument may hold (`nonEmptyString()`'s default bound).
 const TEXT_MAX_UTF16: usize = 4096;
@@ -813,6 +815,60 @@ fn logout_gog_over(ctx: Option<Arc<GogCtx>>, noted: &AtomicBool) -> Result<(), S
 /// The native `logoutGOG` send (slice `gog`, D-21; G-30-01: a send, never an invoke): signs out of GOG on the slice's FIFO worker.
 pub(crate) fn logout_gog() -> Result<(), String> {
     logout_gog_over(gog_ctx().cloned(), &LOGOUT_GOG_NOTED)
+}
+
+/// The longest app name a `clearAchievementCache` send takes, in UTF-16 units (the TS schema's bound).
+const APP_NAME_MAX_UTF16: usize = 4096;
+
+/// Validate the args of a `clearAchievementCache` send: exactly one non-empty app name.
+pub(crate) fn parse_clear_achievement_cache(args: &[Value]) -> Result<SendPayload, &'static str> {
+    match args {
+        [Value::String(app)] if app.is_empty() => Err("too_small"),
+        [Value::String(app)] if app.encode_utf16().count() > APP_NAME_MAX_UTF16 => Err("too_big"),
+        [Value::String(app)] => Ok(SendPayload::GogClearAchievements(app.clone())),
+        _ => Err("bad-args"),
+    }
+}
+
+/// The body of the native `clearAchievementCache` send over a given context: the crate's `gog_achievements_clear` for one
+/// app, run to the end on the gog slice's worker. A send has no reply, so the outcome is one fixed log line (the app name is
+/// the renderer's argument, so no line holds it). A call before the context is installed is a failure like any other.
+fn clear_achievement_cache_over(
+    ctx: Option<Arc<GogCtx>>,
+    noted: &AtomicBool,
+    app: &str,
+    log: impl FnOnce(Level, &'static str),
+) {
+    let answer = ctx
+        .ok_or_else(|| "gog_achievements_clear:not-ready".to_string())
+        .and_then(|ctx| {
+            tauri::async_runtime::block_on(gamelib_gog::dispatch(
+                "gog_achievements_clear",
+                &[json!(app)],
+                &ctx,
+            ))?;
+            if !noted.swap(true, Ordering::SeqCst) {
+                ctx.launch
+                    .log_sink
+                    .general(Prefix::Gog, Level::Info, CLEAR_ACHIEVEMENT_CACHE_NOTE);
+            }
+            Ok(())
+        });
+    match answer {
+        Ok(()) => log(Level::Info, "Achievement cache was cleared"),
+        Err(_) => log(Level::Warning, "Could not clear the GOG achievement cache"),
+    }
+}
+
+/// The native `clearAchievementCache` send (slice `gog`).
+pub(crate) fn clear_achievement_cache(app: &str) -> Result<(), String> {
+    clear_achievement_cache_over(
+        gog_ctx().cloned(),
+        &CLEAR_ACHIEVEMENT_CACHE_NOTED,
+        app,
+        |level, line| gamelib_log::log(Prefix::Backend, level, line),
+    );
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1855,6 +1911,56 @@ mod tests {
             Err("gog_logout:not-ready".to_string())
         );
         assert!(sink.lines.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn parse_clear_achievement_cache_takes_exactly_one_non_empty_app_name() {
+        assert_eq!(
+            parse_clear_achievement_cache(&[json!("1207658924")]),
+            Ok(SendPayload::GogClearAchievements("1207658924".to_string()))
+        );
+        for args in [
+            vec![],
+            vec![json!("")],
+            vec![json!("a".repeat(APP_NAME_MAX_UTF16 + 1))],
+            vec![json!(1)],
+            vec![Value::Null],
+            vec![json!("1"), json!("2")],
+        ] {
+            assert!(parse_clear_achievement_cache(&args).is_err(), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn clear_achievement_cache_logs_one_fixed_line_for_each_outcome() {
+        let home = FakeHome::new("gog-native-clear-achievements-");
+        let sink = Arc::new(RecordingLogSink::default());
+        let ctx = test_ctx(&home, &sink, runner(""), http(""));
+        let lines = Mutex::new(Vec::new());
+        let log = |level: Level, line: &'static str| lines.lock().unwrap().push((level, line));
+        let noted = AtomicBool::new(false);
+        for _ in 0..2 {
+            clear_achievement_cache_over(Some(Arc::clone(&ctx)), &noted, "123", log);
+        }
+        clear_achievement_cache_over(None, &noted, "123", log);
+        assert_eq!(
+            sink.lines
+                .lock()
+                .unwrap()
+                .iter()
+                .filter(|line| line.as_str() == CLEAR_ACHIEVEMENT_CACHE_NOTE)
+                .count(),
+            1,
+            "once per boot, not once per clear"
+        );
+        assert_eq!(
+            lines.into_inner().unwrap(),
+            vec![
+                (Level::Info, "Achievement cache was cleared"),
+                (Level::Info, "Achievement cache was cleared"),
+                (Level::Warning, "Could not clear the GOG achievement cache"),
+            ]
+        );
     }
 
     #[test]

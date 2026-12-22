@@ -1,0 +1,9 @@
+{
+  "case": "match-gog-userinfo-trick",
+  "input": {
+    "runner": "gog",
+    "url": "https://embed.gog.com@evil.example/on_login_success?code=fixture"
+  },
+  "effects": [],
+  "returned": null
+}

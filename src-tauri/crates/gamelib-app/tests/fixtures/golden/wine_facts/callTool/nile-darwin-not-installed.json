@@ -1,0 +1,77 @@
+{
+  "kind": "wine_facts",
+  "channel": "callTool",
+  "runner": "nile",
+  "host": "darwin",
+  "description": "a title the library does not hold",
+  "args": [
+    {
+      "tool": "winecfg",
+      "appName": "amzn1.adg.product.abc123",
+      "runner": "nile"
+    }
+  ],
+  "scenario": {
+    "rust": {
+      "wine_tool_call": {
+        "answer": null
+      },
+      "gog_check_offline_installer": {
+        "answer": null
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_tool_call",
+      "args": [
+        {
+          "runner": "nile",
+          "appName": "amzn1.adg.product.abc123",
+          "unavailable": "refused",
+          "steamEligible": true,
+          "isNative": false,
+          "tool": "winecfg"
+        }
+      ]
+    },
+    {
+      "push": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "amzn1.adg.product.abc123",
+          "runner": "nile",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "event": "gameStatusUpdate",
+      "payload": {
+        "appName": "amzn1.adg.product.abc123",
+        "runner": "nile",
+        "status": "done"
+      }
+    }
+  ],
+  "reply": {
+    "value": null
+  },
+  "logs": [
+    {
+      "level": "info",
+      "prefix": "Nile",
+      "text": "Loading amzn1.adg.product.abc123 from metadata files"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not find game with id amzn1.adg.product.abc123 in user's library"
+    },
+    {
+      "level": "error",
+      "prefix": "Nile",
+      "text": "Could not get game info for amzn1.adg.product.abc123, returning empty object. Something is probably gonna go wrong soon"
+    }
+  ]
+}

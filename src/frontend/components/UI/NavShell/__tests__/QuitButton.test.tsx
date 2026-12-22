@@ -56,6 +56,7 @@ jest.mock('frontend/helpers', () => ({
 import 'frontend/testUtils/tauriWindow'
 import useUiState from 'frontend/state/uiState'
 import { resetAllStores } from 'frontend/state/storeKit'
+import { handleQuit } from 'frontend/helpers'
 import QuitButton from '../components/QuitButton'
 
 afterEach(() => resetAllStores())
@@ -90,16 +91,25 @@ describe('QuitButton', () => {
     expect(element.props.className).toBe('NavItem')
   })
 
-  it('invoking onClick calls showDialogModal once with the resolved Quit title', () => {
+  it('invoking onClick calls handleQuit once and opens no modal', () => {
     const showDialogModal = jest.fn()
     setContext(makeContextValue({ showDialogModal }))
 
     const element = QuitButton() as AnyElement
     ;(element.props.onClick as () => void)()
 
-    expect(showDialogModal).toHaveBeenCalledTimes(1)
-    expect(showDialogModal).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Quit' })
-    )
+    expect(handleQuit).toHaveBeenCalledTimes(1)
+    expect(showDialogModal).not.toHaveBeenCalled()
+  })
+
+  it('still renders the icon and the Quit label', () => {
+    const element = QuitButton() as AnyElement
+    const [iconWrapper, label] = element.props.children as [
+      AnyElement,
+      AnyElement
+    ]
+    expect(iconWrapper.props.className).toBe('NavItem__icon')
+    expect(label.type).toBe('span')
+    expect(label.props.children).toBe('Quit')
   })
 })

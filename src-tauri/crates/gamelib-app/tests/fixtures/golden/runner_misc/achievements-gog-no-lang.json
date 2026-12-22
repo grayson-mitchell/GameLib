@@ -1,0 +1,31 @@
+{
+  "channel": "getAchievements",
+  "args": [
+    "the.game",
+    "gog"
+  ],
+  "settings": {},
+  "online": true,
+  "answers": {
+    "gog_achievements": [
+      {
+        "achievement_id": "1",
+        "name": "First"
+      }
+    ]
+  },
+  "calls": [
+    [
+      "gog_achievements",
+      "the.game",
+      "en-US"
+    ]
+  ],
+  "reply": [
+    {
+      "achievement_id": "1",
+      "name": "First"
+    }
+  ],
+  "wire": "accepted"
+}

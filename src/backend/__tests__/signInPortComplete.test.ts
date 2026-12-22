@@ -68,7 +68,6 @@ const SPEC: SliceSpec = {
   kept: [
     GOLDEN,
     ...FAMILIES.map((family) => `${GOLDEN}/${family}/MANIFEST.json`),
-    'src/backend/testUtils/goldenIo.ts',
     'src/common/signInState.ts',
     'src-tauri/src/signin_dispatch.rs'
   ],

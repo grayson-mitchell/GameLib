@@ -1,0 +1,28 @@
+{
+  "channel": "setRunsForMe",
+  "args": [
+    {
+      "appName": "the.game",
+      "runner": "nile",
+      "on": true
+    }
+  ],
+  "seed": {},
+  "reply": {
+    "the.game_nile": "user-on"
+  },
+  "after": {
+    "games": {
+      "the.game_nile": "user-on"
+    }
+  },
+  "pushes": [
+    [
+      "runsForMeChanged",
+      {
+        "the.game_nile": "user-on"
+      }
+    ]
+  ],
+  "wire": "accepted"
+}

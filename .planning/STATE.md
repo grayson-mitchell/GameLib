@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "98.1"
-current_phase_name: "Shell cutover — settings, engine facts and shortcuts"
-status: planning
-stopped_at: Phase 90.5 complete, ready to plan Phase 98.1
-last_updated: "2026-12-21T07:24:35.626Z"
+current_phase: "98.5"
+current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
+status: executing
+stopped_at: Completed 98.4-13-PLAN.md; phase 98.4 verified (passed)
+last_updated: "2026-12-21T10:39:07.853Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 90.5 complete (UAT and verification passed)
-state_head: 4ac5159e523a18efcf4f0e29eae7675275d3b822
+last_activity_desc: Phase 98.5 execution started
+state_head: cfd054c1160f1686c703f6bf6c499cff6e304a26
 progress:
   total_phases: 48
   completed_phases: 33
-  total_plans: 966
-  completed_plans: 946
-  percent: 67
+  total_plans: 1053
+  completed_plans: 1030
+  percent: 69
 ---
 
 # Project State
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 90.5 — Steam quirk fixes
+**Current focus:** Phase 98.5 — Shell cutover — sidecar off, TS deletion and live gate
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,13 +76,15 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.1 (Shell cutover — settings, engine facts and shortcuts)
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-21 — Phase 90.5 complete (20/20 plans, UAT and verification passed). Phase 93 (UAT partial) and the Phase 98 live gate (run at 98.5) are still open.
+Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — EXECUTING
+Plan: 1 of 16
+Status: Executing Phase 98.5
+Last activity: 2026-12-21 — Phase 98.5 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
-Progress: [███████████████████░] 334/344 plans ([███████░░░] 67%)
+Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
+
+Phase 92.3 (Amazon and sideload cut-over, ManagerHooks deletion and the gate): COMPLETE 2026-12-20, verification passed (STO-03 Complete), merged from main
 
 ## Native-Install Arc Phase Map (21–25)
 
@@ -1026,6 +1028,55 @@ History: the v0.1 velocity summary, the v0.1 By-Phase table, the v0.1 detail log
 | Phase 97.3 P18 | 38 min | 3 tasks | 26 files |
 | Phase 97.3 P19 | 61min | 2 tasks | 22 files |
 | Phase 92.2 P37 | 6min | 3 tasks | 3 files |
+| Phase 98 P02 | 55 min | 3 tasks | 9 files |
+| Phase 98 P03 | 20 min | 3 tasks | 8 files |
+| Phase 98 P04 | 7 min | 2 tasks | 36 files |
+| Phase 98 P01 | 35min | 3 tasks | 54 files |
+| Phase 98 P05 | 5h | 3 tasks | 67 files |
+| Phase 98 P06 | 60min | 3 tasks | 70 files |
+| Phase 98 P07 | 3h | 3 tasks | 115 files |
+| Phase 98.1 P01 | 26min | 3 tasks | 42 files |
+| Phase 98.1 P02 | 21 min | 2 tasks | 463 files |
+| Phase 98.1 P03 | 19min | 2 tasks | 215 files |
+| Phase 98.1 P04 | 31min | 3 tasks | 27 files |
+| Phase 98.1 P05 | 39min | 2 tasks | 52 files |
+| Phase 98.1 P06 | 27 min | 2 tasks | 53 files |
+| Phase 98.1 P07 | 45min | 2 tasks | 77 files |
+| Phase 98.1 P17 | 27min | 2 tasks | 35 files |
+| Phase 98.1 P08 | 35min | 3 tasks | 40 files |
+| Phase 98.1 P09 | 35min | 2 tasks | 58 files |
+| Phase 98.1 P10 | 35min | 2 tasks | 89 files |
+| Phase 98.1 P11 | 75min | 2 tasks | 121 files |
+| Phase 98.1 P12 | 29min | 2 tasks | 33 files |
+| Phase 98.1 P13 | 45min | 2 tasks | 34 files |
+| Phase 98.1 P14 | 50min | 2 tasks | 70 files |
+| Phase 98.1 P15 | 32min | 2 tasks | 57 files |
+| Phase 98.1 P16 | 56 min | 2 tasks | 15 files |
+| Phase 98.2 P01 | 37min | 2 tasks | 51 files |
+| Phase 98.2 P02 | 52min | 2 tasks | 31 files |
+| Phase 98.2 P03 | 28min | 2 tasks | 21 files |
+| Phase 98.2 P04 | 63min | 3 tasks | 138 files |
+| Phase 98.2 P05 | 50min | 2 tasks | 14 files |
+| Phase 98.2 P06 | 30min | 2 tasks | 23 files |
+| Phase 98.2 P07 | 10min | 2 tasks | 13 files |
+| Phase 98.2 P08 | 25min | 2 tasks | 7 files |
+| Phase 98.2 P09 | 28min | 2 tasks | 4 files |
+| Phase 98.2 P10 | 80min | 2 tasks | 21 files |
+| Phase 98.2 P11 | 125min | 2 tasks | 108 files |
+| Phase 98.2 P12 | 45min | 2 tasks | 59 files |
+| Phase 98.2 P13 | 100min | 2 tasks | 93 files |
+| Phase 98.2 P14 | 28min | 2 tasks | 23 files |
+| Phase 98.2 P15 | 40min | 2 tasks | 45 files |
+| Phase 98.2 P16 | 60min | 2 tasks | 86 files |
+| Phase 98.2 P17 | 50min | 2 tasks | 49 files |
+| Phase 98.2 P18 | 20min | 2 tasks | 95 files |
+| Phase 98.2 P19 | 25min | 2 tasks | 12 files |
+| Phase 98.2 P20 | 111min | 2 tasks | 103 files |
+| Phase 98.2 P21 | 53min | 2 tasks | 40 files |
+| Phase 98.2 P22 | 81min | 2 tasks | 114 files |
+| Phase 98.2 P23 | 100min | 3 tasks | 104 files |
+| Phase 98.2 P24 | 45min | 2 tasks | 75 files |
+| Phase 98.2 P25 | about 4h over two sessions | 2 tasks | 7 files |
 | Phase 90.5 P20 | 15 min | 3 tasks | 8 files |
 
 ## Accumulated Context
@@ -2472,8 +2523,100 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - [Phase 97.3]: battery_head for the live gate is 6fa711666e; only the named known-noise tests failed on it
 - [Phase 97.3]: 97.3-19 ran pnpm test with a scratch lsof wrapper: an unscoped lsof never returns on this machine while processes are wedged (deferred-items.md)
 - [Phase 92.2]: Plan 37: G-92.2-CI-2 fixed in the tests only (gog rig plain root, nile install_stub cut-independent); three-OS CI proof is owed to a human-gated push of main
-- [Phase 90.5]: 90.5-20: D-12 case (b) reads as 'the launch failed': Steam attaching to the spawn pid drops the offer to play; the attach is still never a claim (D-11)
-- [Phase 90.5]: 90.5-20: the spawn pid reaches the follow only through SteamLaunchLog::set_launch_pid; no new field on Handoff, DirectExit or FollowHooks
+- [Phase 98]: 98-02: schedule rows are dated by the function that reaches them; the router stop() (kill channel) is 98.3, quit-handler wiring 98.4, generic boot wiring and mirrors 98.5; three rows stay 98 (98-05, 98-06, 98-09)
+- [Phase 98]: 98-03: router Game classes are 98.4 (protocol.ts and the quit handler read getGame().getGameInfo()), Epic and GOG library routers 98.5 (mirror frames), stop/repair and the bridge, bottle and lease rows 98.3; the Steam session shim object waits for the quit handler's releaseForShutdown (98.4); 11 rows stay 98 for 98-06, 98-10, 98-11, 98-12
+- [Phase 98]: 98-04: connectivity lives in gamelib-app as a pure Event/Effect machine; the shell arms the 15 s watch and one-second countdown itself, and the machine issues the round and timer ids that events echo back
+- [Phase 98]: 98-04: the TS backoff resets only on a status other than check-online, so a renderer check-online echo keeps the wait (recorded as goldens); an unknown renderer status string is refused by the closed enum (delta renderer-unknown-status-string)
+- [Phase 98]: 98-01: native app-shell handlers reach the app only through NativeHost::app_call(AppOp), a closed enum of existing rpc bodies; a host call runs off the main thread (spawn_blocking for the clipboard, a plain thread for the engine-backed App Management probe)
+- [Phase 98]: 98-01: walk floors are now 350 (non-test src/backend), 276 (census walk and DEFAULT_MIN_BACKEND_FILES); cargo fmt --all --check fails at HEAD on generated and unrelated files, so plans check their own Rust files with rustfmt --check (deferred-items.md)
+- [Phase 98]: RelaunchLatch lives in app_lifecycle.rs and rpc_app_exit returns Ok(null) while a relaunch is in flight (D-06 latch moved from TS appState to Rust)
+- [Phase 98]: notify and relaunchApp run on their own short-lived threads holding a shutdown Registrant, never on the app-shell slice worker
+- [Phase 98]: The notify log no longer echoes the renderer-supplied title or body; denial is logged once per boot
+- [Phase 98]: Five dead channels deleted (getWebviewPreloadPath, setTitleBarOverlay, devSweepEpicCookieDomain, getCometVersion, getShellPath); no live caller found
+- [Phase 98]: 98-06: The Rust open dialog answers the first path or false and never rejects once the args are valid; the picker holds no shutdown registrant
+- [Phase 98]: 98-06: openDialog keeps the sidecar's required single options object (the plan text said optional)
+- [Phase 98]: 98-06: Engine and download-manager dialogs keep their own unconditional raise (service called with RaisePolicy::Never); only the Steam bridge head's raise became IfHiddenByGameLib
+- [Phase 98]: 98-06: The hidden-by-GameLib flag is set only when the hide worked and cleared at the start of every raise
+- [Phase 98]: 98-07: StoreEmbedOp is an alias of gamelib_app::store_embed::Channel, the ten store-embed channels are served by Rust and pinned by 58 goldens recorded from the TS before it was deleted; the ten RUST_STORE_EMBED_* shell arms and constants stay for 98-13
+- [Phase 98.1]: 98.1-01: the Rust settings writer refuses a whole call on any refused app name, key, value or engineOverride; nothing is written
+- [Phase 98.1]: 98.1-01: a global write replaces config.json before the store/config.json mirror, so a refused document never shows as saved
+- [Phase 98.1]: [98.1-02] The engine facts oracle runs the real global and per-game configs over a temp profile, so the recorded Rust requests carry the merged settings the TS sends
+- [Phase 98.1]: [98.1-02] A test under testUtils registers scheduled resolver shims itself and passes them to its recorder helper, which stays out of the shim importer census
+- [Phase 98.1]: 98.1-03: the shortcut oracle lives in testUtils/shortcutInputsOracle (shortcutsPortComplete pins testUtils/shortcutsOracle deleted)
+- [Phase 98.1]: 98.1-03: the TS describes a game no library holds with an empty or missing appName/runner; 98.1-15 builds from the renderer's args as a deliberate delta
+- [Phase 98.1]: 98.1-04: the boot's SettingsFacts carry the discovered Steam root (discover_default), as the sidecar's GAMELIB_STEAM_ROOT_DEFAULT did; settings_facts alone would write the wrong defaultSteamPath
+- [Phase 98.1]: 98.1-04: boot writes (fresh config.json, settings mirror resync) are Rust's (settings_native::boot_settings, before the sidecar); TS load() writes nothing
+- [Phase 98.1]: 98.1-05: setSetting and writeConfig share one write chain in the sidecar, because the shell answers each rustInvoke on its own thread
+- [Phase 98.1]: 98.1-05: A refused writeConfig also pushes gameSettingWriteFailed; importGame answers status error when its settings write is refused
+- [Phase 98.1]: 98.1-05: Do not live-test settings or installs between 98.1-05 and 98.1-06: the TS settings caches are stale after a Rust write
+- [Phase 98.1]: 98.1-06: TS settings config is read only and uncached; GlobalConfigDeps lost requestRustInvoke; the six set-global game_settings goldens are Rust-replay-only
+- [Phase 98.1]: 98.1-07: getGameSettings with runner steam asks only bottle eligibility, not library presence, as the TS SteamRouterGame did; requestGameSettings asks both (D-09)
+- [Phase 98.1]: 98.1-07: a native settings read awaits a barrier job on the durable settings slice, so a send followed by an invoke observes the write; 98.1-17 writeConfig must await it too
+- [Phase 98.1]: 98.1-07: the bottle composition a settings read uses stores no engine correction: a read writes nothing
+- [Phase 98.1]: 98.1-17: a refused or failed native writeConfig rejects the invoke and still pushes gameSettingWriteFailed for a game; the install dialogs do not catch it
+- [Phase 98.1]: 98.1-17: every settings channel is native; the 98.2 native launch must await settings_native::settings_barrier (pending todo)
+- [Phase 98.1]: 98.1-08: per-game writes from the install dialogs and the launch store only set keys; a failed dialog save stops the install and says so
+- [Phase 98.1]: 98.1-09: tray colour and language are native settings sends; the sidecar is no longer told of a language change, so its own strings keep the old language until relaunch
+- [Phase 98.1]: 98.1-10: getCrossoverIndex left LONG_RUNNING_CHANNELS (a native invoke has no sidecar transport bound)
+- [Phase 98.1]: 98.1-10: a malformed setRunsForMe answers the current map and writes nothing; the old wire refused it at the zod check before the handler
+- [Phase 98.1]: 98.1-11: getLegendaryVersion, syncSaves, getAchievements and getPlaytimeFromRunner are native (runner_misc_native.rs); 98.1-12 can reuse its RunnerOps settings and online reads
+- [Phase 98.1]: 98.1-11: a Steam save sync answers an empty string (named delta) and syncSaves left LONG_RUNNING_CHANNELS
+- [Phase 98.1]: 98.1-12: tool_target and WineFactReads are synchronous and run on a plain thread, because the rpc op bodies use dispatch_sync
+- [Phase 98.1]: 98.1-12: a wine facts recorder channel that goes native leaves the recorder; its goldens and manifest entry stay frozen (count and floor remain 460, recorder CASE_FLOOR 181)
+- [Phase 98.1]: [98.1-13]: getEngineState, runWineCommand and runWineCommandForGame are native; wine_facts::game_command_facts(reads, runner, app_name, pending_install, tool) is what 98.1-14 reuses for callTool
+- [Phase 98.1]: [98.1-13]: a non-native sideload title with no install_path takes its absolute executable's folder; callTool gets this when 98.1-14 moves it onto game_command_facts
+- [Phase 98.1]: callTool sends gameStatusUpdate done even when the GOG offline-installer check fails, then returns the error and pushes nothing (plan prohibition over the recorded golden)
+- [Phase 98.1]: resolveNonCrossoverEngine left early at 98.1-14; steamEngineFacts and steamPrepareFacts stay for the bridge install driver until 98.3 SC1
+- [Phase 98.1]: 98.1-15: the six shortcut channels are native; shortcuts_native::shortcut_inputs builds the op inputs in Rust, and addShortcuts/removeShortcuts/removeNonSteamGame plus shortcutInputs stay TypeScript until 98.2 (gogExecutable and gogProductApi re-dated 98.2)
+- [Phase 98.1]: 98.1-15: an absent title is left out of shortcutsExists and the request is built from the renderer's app name and runner; isAddedToSteam on an absent title answers false instead of bad-args
+- [Phase 98.1]: getDefaultWineBinary is dated 98.4: its one caller is config.ts getFactoryDefaults, and GlobalConfig keeps readers until 98.4
+- [Phase 98.1]: 98.1 SC2 has one named exclusion, the Steam bridge install driver's steamEngineFacts and steamPrepareFacts, owned by 98.3 SC1
+- [Phase 98.1]: settings_write_config and apply_write_config retire in 98.2 with importGame, the one TS caller left; the native launch awaits settings_barrier
+- [Phase 98.2]: 98.2-01: the launch_run arm answers launch_run:steam-not-in-funnel for a Steam game before any hook; Steam Play is steamlaunch_play only
+- [Phase 98.2]: 98.2-01: RoutedHooks has no sidecar side; presence outside GOG and persist_bottle_wine_version answer unavailable in the router, and launchManagerCall is deleted on both sides
+- [Phase 98.2]: 98.2-02: the Wine check before a launch keeps its Rust body for the Steam bridge; its argument type lives in inprocess_args.rs
+- [Phase 98.2]: 98.2-02: the runner-call path is deleted; the runner output listener stays for wine commands and spawnAsync (runnerKill row, 98.3)
+- [Phase 98.2]: 98.2-02: legendary games_list, apply_mac_arch and library_init crate ops stay, listed in-process only; no orphaned channel has a 98.2 owner
+- [Phase 98.2]: 98.2-03: protected_roots_now takes &EngineCtx; every renderer-triggered removal awaits the settings barrier before calling it
+- [Phase 98.2]: 98.2-03: trust-rooted removals of GameLib's own data keep short root lists for now (deferred-items.md)
+- [Phase 98.2]: The three Steam game-page actions refuse only wrong type or arity in the contract; a bad appId answers the closed value with no crate call (98.2-04)
+- [Phase 98.2]: EOS overlay runs already register under the overlay app name, so abort needed no registration change (98.2-04)
+- [Phase 98.2]: run_launch takes its outside calls as LaunchDeps and launch_in_process takes the NativeCtx, so both Play entry points are tested with fakes
+- [Phase 98.2]: The native launch refuses every shape the sidecar schema refused except the runner; the body's guard answers error for one outside the five (98.2-06)
+- [Phase 98.2]: A valid native launch request is always answered a status, never a rejected invoke (98.2-06)
+- [Phase 98.2]: 98.2-07: the tray reads only recent entries with a known runner (D-982-02); trayResolveRunner is deleted on both sides
+- [Phase 98.2]: 98.2-08: only a clean store answer goes on to any removal in the Rust uninstall (the TS deleted prefix and settings after a legendary or nile error or abort; that stays live until 98.2-10 moves the channel)
+- [Phase 98.2]: A failed Steam uninstall route or bridge observation sends the one done status (TS left the tile at uninstalling)
+- [Phase 98.2]: A route answer that is neither exactly {result} nor exactly {route: bridge, bottle} fails the uninstall and never reaches a bridge removal
+- [Phase 98.2]: 98.2-10: no deleteFiles is sent for a sideload uninstall (the renderer offers no such choice)
+- [Phase 98.2]: 98.2-10: the sidecar mirror drops a shell-removed settings document by the storeMirrorEvent op dropped
+- [Phase 98.2]: 98.2-10: the TS uninstall handler stays until 98.2-11 deletes it with the native channel flip
+- [Phase 98.2]: uninstall, forceUninstall and removeShortcuts left the Game interface; the Steam router keeps forceUninstall for macArch.ts (98.2-11)
+- [Phase 98.2]: The orphan census counts an op name repeated in a TS ops mirror as a sender, so steampoll_next_notice_seq was retired by hand (98.2-11)
+- [Phase 98.2]: Import: the path guard is the shape half of plausible_folder_shape, so network and URL-like folder paths still import
+- [Phase 98.2]: Import: an aborted legendary import adds no shortcuts, a third named delta from the TS
+- [Phase 98.2]: 98.2-13: the native importGame accepts runner steam as the TS did, though no renderer path offers Import for a Steam game
+- [Phase 98.2]: 98.2-13: a retired wire whose Rust body is still called in process keeps its decoder struct in inprocess_args.rs
+- [Phase 98.2]: 98.2-14: steamsvc_refresh takes no argument; the Refresh's folders and in-flight apps are Rust-derived (steam_refresh_facts), in-flight being the union of the download queue, the native install table and the bridge flight table
+- [Phase 98.2]: 98.2-15: the Steam library's boot refresh is dead (initAll has no production caller), so no boot step or run_once_when_online was added
+- [Phase 98.2]: 98.2-16: refreshLibrary is native; the refresh wires are retired and their Rust bodies stay for refresh_native
+- [Phase 98.2]: 98.2-16: boot refresh call deleted; nothing calls init, so the boot install-state reconcile does not run today
+- [Phase 98.2]: reconcileCalls is one Rust body (gamelib_steamsvc::refresh::reconcile_inputs), shared by the Refresh and the focus pass
+- [Phase 98.2]: steamFlowRegistration.ts is deleted with the focus frame; installReconcile.ts's non-move users are SteamLibraryManager methods production does not call (98.2-20 decides)
+- [Phase 98.2]: 98.2-18: a move op that never answers or answers unreadably is a failed move with a terminal done (named delta); the TS rejected and left the game on Moving
+- [Phase 98.2]: 98.2-18: the move recorder drives the real router games, so goldens hold each store op's real arguments
+- [Phase 98.2]: The shell, not gamelib-app, puts Epic protected roots into the move op beside the census, so no legendary golden changes (98.2-19)
+- [Phase 98.2]: installReconcile.ts is deleted whole: production called neither init() nor refreshInstallState once the move went to Rust
+- [Phase 98.2]: A runner move refuses a protected source or an overlapping destination before any file moves (rsync into its own folder deleted the install)
+- [Phase 98.2]: The auto-update attempt map is Rust session state, recorded when an unattended Steam update is queued and cleared by any attended Steam update enqueue
+- [Phase 98.2]: The Rust update check queues nothing for a game whose settings, entry, availability or queue read fails
+- [Phase 98.2]: 98.2-22: downloads/updateElement.ts and steam/mirror/updateShims.ts are deleted; the update check's removal took their last production caller
+- [Phase 98.2]: 98.2-22: the four update-list crate ops stay, listed as in-process-only in the channel parity tests; updates_native is their one caller
+- [Phase 98.2]: 98.2-23: the version-change cache clear waits at most 24 h for a connection (run_once_when_online), holding a shutdown registrant
+- [Phase 98.2]: 98.2-23: a failed Amazon clear is logged and Clear Cache continues; nile_library and nile_install_info are Rust-only stores
+- [Phase 98.2]: 98.2-24: resetHeroic is the Rust router's send; it removes config.json and GamesConfig/ behind the safety guard, sends the sidecar a dropped event per document and restarts. dropAllSettingsDocs did not survive.
+- [Phase 98.2]: both 98.2 census survivors had lost their subject, so they were deleted and none re-dated; isGameAvailable left the Game interface and all five routers
+- [Phase 98.2]: gamelib-depot's two 200 ms outage-window fetch tests fail when the folder holding the test binary is large; recorded in deferred-items, not fixed
 
 ### Pending Todos
 
@@ -2517,8 +2660,11 @@ Phase 48 and Phase 49 decisions (51 entries, both phases closed with v0.8 on 202
 - 58-09 launch 1: preconditions PC1/PC2/PC6/PC7/PC10/PC11 all recorded met (2026-10-31); awaiting operator to run launch 1 (no blocker)
 - Phase 90.2 live gate failed 3/6 (D-12 not passed): gap closure for todos 2026-12-06-steam-* (helper-spawn false failure blocks uninstall and Restart Steam now; update hand-off; stale update state; launch watch hand-off; Refresh not refreshing UI; pending-adoption record dropped), then a signed re-run of items 1, 2, 4.
 - [Phase 95] Open after re-verification: 7 Info review findings (95-REVIEW IN-01..IN-07, ledger in 95-REVIEW-DISPOSITION.md); TS bottle writers (originalRestore.ts, bridgeConfig.ts) are atomic and contained but cannot take the Rust per-bottle PlacementLock (WR-07 residue; moving the `.gamelib-orig` write behind a Rust channel is the full fix); a PICS read already in flight at quit can outlive the 1.5 s backfill grace (WR-02 residue, bounded by the bulk timeout).
-- 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
+- [Phase 90.5]: 90.5-20: D-12 case (b) reads as 'the launch failed': Steam attaching to the spawn pid drops the offer to play; the attach is still never a claim (D-11)
+- [Phase 90.5]: 90.5-20: the spawn pid reaches the follow only through SteamLaunchLog::set_launch_pid; no new field on Handoff, DirectExit or FollowHooks
 - 90.5-20 phase gate: gamelib-shell red outside the plan (1 steamlaunch_dispatch test, clippy too_many_arguments on build_ctx, cargo fmt in ipc_contract.rs and main.rs); see 90.5 deferred-items.md
+- 92.2-22: pre-push scan hit 1 (home path, 92.3 planner commit a6cdac2e3a); push and three-OS CI not run. Operator decision needed: accept, redact or rewrite.
+- RESOLVED (98.1-11, 2026-12-19): pnpm backend-di-ceilings is green; the two suites from 98.1-05 and 98.1-08 no longer use jest.mock
 
 ### Quick Tasks Completed
 
@@ -2959,8 +3105,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-21T07:24:07.918Z
-Stopped at: Phase 90.5 complete, ready to plan Phase 98.1
+Last session: 2026-12-20T03:01:19.618Z
+Stopped at: Completed 98.2-25-PLAN.md
 Resume file: None
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

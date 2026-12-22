@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "a lone \"..\" is outside",
+  "flavour": "posix",
+  "root": "/Users/u/Library/Application Support/GameLib/GamesConfig",
+  "candidate": "..",
+  "result": {
+    "refused": "escapes"
+  }
+}

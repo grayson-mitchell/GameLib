@@ -1,0 +1,15 @@
+{
+  "channel": "getPlaytimeFromRunner",
+  "args": [
+    "legendary",
+    "the.game"
+  ],
+  "settings": {
+    "disablePlaytimeSync": true
+  },
+  "online": true,
+  "answers": {},
+  "calls": [],
+  "reply": null,
+  "wire": "accepted"
+}

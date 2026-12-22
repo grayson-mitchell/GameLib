@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a posix path is rooted by its leading slash",
+  "flavour": "win32",
+  "path": "/home/user",
+  "valid": true
+}

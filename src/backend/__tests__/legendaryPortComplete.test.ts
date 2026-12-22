@@ -41,8 +41,8 @@ const FORBIDDEN_FLAG = 'GAMELIB_LEGENDARY_TS'
 
 const SPEC: SliceSpec = {
   deleted: [
-    'src/backend/sidecar/__tests__/installedJsonWatcher.test.ts',
-    'src/backend/sidecar/installedJsonWatcher.ts',
+    'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
+    'src/backend/storeManagers/legendary/router/legendaryRouterLibrary.ts',
     'src/backend/storeManagers/legendary/__tests__/epicCookieCensus.test.ts',
     'src/backend/storeManagers/legendary/__tests__/epicLogoutDomains.test.ts',
     'src/backend/storeManagers/legendary/__tests__/expiryProbe.test.ts',
@@ -114,12 +114,7 @@ const SPEC: SliceSpec = {
     'src-tauri/crates/gamelib-legendary/tests/fixtures/golden/user/MANIFEST.json',
     'src-tauri/crates/gamelib-legendary/tests/fixtures/golden/user/deltas.json',
     'src-tauri/crates/gamelib-legendary/tests/fixtures/transcripts/MANIFEST.json',
-    'src/backend/__tests__/legendaryFixtureRedaction.test.ts',
-    'src/backend/storeManagers/legendary/mirror/LegendaryLibraryMirror.ts',
-    'src/backend/storeManagers/legendary/router/legendaryRouterLibrary.ts',
-    'src/backend/storeManagers/legendary/router/legendaryRouterGame.ts',
-    'src/backend/legendaryrust',
-    'src/backend/storeManagers/legendary/legendaryRuntime.ts'
+    'src/backend/__tests__/legendaryFixtureRedaction.test.ts'
   ],
   forbiddenIdentifiers: [
     'LegendaryLibraryManager',

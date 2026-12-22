@@ -11,11 +11,14 @@
 //! `gamelib-info` and `gamelib-info-cli` have no `keyring` dependency (D-19): this file is where the
 //! Keychain meets the crate.
 //!
-//! D-26: [`DevVaultSecretSource`] is the Rust port of the TS dev vault (`devSecretVault.ts`) for the
-//! two slots this file owns. It exists so `pnpm tauri:dev` keeps its no-Keychain-prompt property, and
-//! it is used only when `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true
-//! ([`use_dev_vault`]): a packaged build can never reach it (T-86-28). It shares
-//! `<temp>/gamelib-dev-secret-vault.json` with the sidecar's vault and keeps every other slot in it.
+//! D-26: [`DevVaultSecretSource`] is the plaintext dev vault for the two slots this file owns. It exists
+//! so `pnpm tauri:dev` keeps its no-Keychain-prompt property, and it is used only when
+//! `GAMELIB_DEV_SECRET_VAULT` is exactly `1` AND `tauri::is_dev()` is true ([`use_dev_vault`]). The vault
+//! file, `<temp>/gamelib-dev-secret-vault.json`, is the Rust vault's own: the info, Steam and Humble
+//! sources all keep their slots in it.
+//!
+//! The vault exists only in a `tauri dev` build (`cfg(all(dev, debug_assertions))`, emitted by
+//! tauri-build), so a release or packaged binary has no vault code (T-86-28, RET-04).
 //!
 //! The file holds plaintext credentials in a directory other users can share, so it is never followed
 //! through a link and never written in place (WR-21): a read opens it with `O_NOFOLLOW`, a write goes to
@@ -23,15 +26,12 @@
 //! at the vault path is replaced and not followed, and a crash or a concurrent reader never sees a
 //! half-written file. A vault that does not parse is not treated as empty by a write (that would erase
 //! the Steam and Humble slots that live in the same file): the write refuses with `corrupt`.
-//!
-//! Known limit: the in-process `rmw` mutex serialises only this process. The TS vault makes an unlocked
-//! read-modify-write on the same file, so a Rust save racing a sidecar Steam token save can still lose
-//! one of them. There is no lock the TS side would honour; the two writers must not save at the same
-//! moment. This is dev-only (`GAMELIB_DEV_SECRET_VAULT=1`).
 
 use super::*;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(all(dev, debug_assertions))]
+use std::path::PathBuf;
 
 use gamelib_info::secrets::{SecretSource, Slot};
 
@@ -133,7 +133,7 @@ pub(crate) fn keyring_write_account(
 }
 
 /// One Keychain delete of `account`, the shared core of the info and Humble sources. Deleting an empty
-/// slot is success, as in `rpc_keyring_delete`.
+/// slot is success.
 pub(crate) fn keyring_delete_account(channel: &str, account: &'static str) -> Result<(), String> {
     match Entry::new(KEYRING_SERVICE, account).and_then(|entry| entry.delete_credential()) {
         Ok(()) => {
@@ -182,19 +182,23 @@ impl SecretSource for KeyringSecretSource {
 
 // ---- The dev vault (D-26) ----
 
+#[cfg(all(dev, debug_assertions))]
 /// The exact-match environment variable that opts a dev run into the vault.
 pub(crate) const DEV_SECRET_VAULT_ENV: &str = "GAMELIB_DEV_SECRET_VAULT";
 
-/// The vault file name, shared with `devSecretVault.ts`; it sits under the temp directory, never
-/// in the profile.
+#[cfg(all(dev, debug_assertions))]
+/// The vault file name, the Rust vault's own; it sits under the temp directory, never in the
+/// profile.
 const VAULT_FILE_NAME: &str = "gamelib-dev-secret-vault.json";
 
+#[cfg(all(dev, debug_assertions))]
 /// The vault is used only for the exact value `1` in a dev build. `true`, `yes`, an unset variable
 /// or a packaged build all use the keyring: a stray value must never switch plaintext storage on.
 pub(crate) fn use_dev_vault(env: Option<&str>, is_dev: bool) -> bool {
     env == Some("1") && is_dev
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// The key each slot has in the vault file (the TS `VaultSlot` names).
 fn vault_key(slot: Slot) -> &'static str {
     match slot {
@@ -204,37 +208,42 @@ fn vault_key(slot: Slot) -> &'static str {
 }
 
 /// `[dev-secret-vault] read key=<slot>`: the slot identifier only, never a value.
-#[cfg(test)]
+#[cfg(all(test, dev, debug_assertions))]
 fn vault_read_line(slot: Slot) -> String {
     vault_read_line_for(vault_key(slot))
 }
 
+#[cfg(all(dev, debug_assertions))]
 fn vault_read_line_for(key: &str) -> String {
     format!("[dev-secret-vault] read key={key}")
 }
 
 /// `[dev-secret-vault] write key=<slot> op=<store|wipe>`: the direction is chosen by the call site,
 /// never derived from the value.
-#[cfg(test)]
+#[cfg(all(test, dev, debug_assertions))]
 fn vault_write_line(slot: Slot, wipe: bool) -> String {
     vault_write_line_for(vault_key(slot), wipe)
 }
 
+#[cfg(all(dev, debug_assertions))]
 fn vault_write_line_for(key: &str, wipe: bool) -> String {
     let op = if wipe { "wipe" } else { "store" };
     format!("[dev-secret-vault] write key={key} op={op}")
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// One read-modify-write at a time in this process, across every source over the file (the info and
 /// the Humble source share one vault, and two mutexes would let their writes interleave).
 static VAULT_RMW: Mutex<()> = Mutex::new(());
 
+#[cfg(all(dev, debug_assertions))]
 /// The plaintext dev vault: the ITAD and SteamGridDB slots here, the Humble slots through
 /// `humble_secrets.rs` (Phase 94, D-18), all in the one file.
 pub(crate) struct DevVaultSecretSource {
     path: PathBuf,
 }
 
+#[cfg(all(dev, debug_assertions))]
 impl DevVaultSecretSource {
     /// Creates the vault file (an empty object) if it is missing and asserts mode `0600` either way.
     /// An error means the vault must not be used. A path that is a symlink is refused: the temp
@@ -310,6 +319,7 @@ impl DevVaultSecretSource {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 impl SecretSource for DevVaultSecretSource {
     fn get(&self, slot: Slot) -> Result<Option<String>, String> {
         Ok(self.read_key(vault_key(slot)))
@@ -325,6 +335,7 @@ impl SecretSource for DevVaultSecretSource {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// `O_NOFOLLOW` on Unix, so a link at the path fails the open instead of being followed. A no-op
 /// elsewhere.
 fn no_follow(options: &mut std::fs::OpenOptions) {
@@ -337,6 +348,7 @@ fn no_follow(options: &mut std::fs::OpenOptions) {
     let _ = options;
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// Writes `bytes` to `path` atomically: a sibling file is created exclusively (never through a link)
 /// with owner-only permissions on Unix, filled, synced, and `rename`d over `path`. A link at `path` is
 /// replaced by the rename and never written through, and a reader sees the old file or the new one,
@@ -376,6 +388,7 @@ fn write_owner_only(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// Re-asserts `0600` after every write: a mode set once can be widened later by another tool, and
 /// `mode` on `open` only applies at creation. The file is opened with `O_NOFOLLOW` and the mode is set
 /// and read through that handle, so a link swapped in at the path is not chmod'ed. A no-op off Unix.
@@ -401,6 +414,7 @@ fn assert_owner_only(path: &Path) -> Result<(), String> {
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 #[cfg(not(unix))]
 fn assert_owner_only(_path: &Path) -> Result<(), String> {
     Ok(())
@@ -410,6 +424,7 @@ fn assert_owner_only(_path: &Path) -> Result<(), String> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SourceKind {
     Keyring,
+    #[cfg(all(dev, debug_assertions))]
     DevVault,
 }
 
@@ -417,11 +432,13 @@ impl SourceKind {
     pub(crate) fn word(self) -> &'static str {
         match self {
             SourceKind::Keyring => "keyring",
+            #[cfg(all(dev, debug_assertions))]
             SourceKind::DevVault => "dev-vault",
         }
     }
 }
 
+#[cfg(all(dev, debug_assertions))]
 /// The vault when [`use_dev_vault`] allows it and the file can be made owner-only; `None` otherwise (a
 /// vault that cannot be made safe is refused, never degraded). `what` names whose secrets the vault now
 /// holds in the one install line ("info", "humble").
@@ -456,21 +473,28 @@ pub(crate) fn open_vault(
     }
 }
 
-/// The source for these inputs: the vault when [`open_vault`] allows it, the keyring otherwise.
+/// The source for these inputs: the vault when this is a `tauri dev` build and `open_vault` allows
+/// it, the keyring otherwise.
 pub(crate) fn choose_source(
     env: Option<&str>,
     is_dev: bool,
     temp: &Path,
 ) -> (Arc<dyn SecretSource>, SourceKind) {
-    match open_vault(env, is_dev, temp, "info") {
-        Some(vault) => (Arc::new(vault), SourceKind::DevVault),
-        None => (Arc::new(KeyringSecretSource), SourceKind::Keyring),
+    #[cfg(all(dev, debug_assertions))]
+    if let Some(vault) = open_vault(env, is_dev, temp, "info") {
+        return (Arc::new(vault), SourceKind::DevVault);
     }
+    #[cfg(not(all(dev, debug_assertions)))]
+    let _ = (env, is_dev, temp);
+    (Arc::new(KeyringSecretSource), SourceKind::Keyring)
 }
 
 /// The source `install` hands the crate. Reads the variable once, here.
 pub(crate) fn secret_source() -> Arc<dyn SecretSource> {
+    #[cfg(all(dev, debug_assertions))]
     let env = std::env::var(DEV_SECRET_VAULT_ENV).ok();
+    #[cfg(not(all(dev, debug_assertions)))]
+    let env: Option<String> = None;
     let (source, kind) = choose_source(env.as_deref(), tauri::is_dev(), &std::env::temp_dir());
     shell_log(&format!("info secret source: {}", kind.word()));
     source
@@ -529,8 +553,26 @@ mod tests {
         );
     }
 
+    #[test]
+    #[allow(clippy::assertions_on_constants)] // the constant is the thing under test
+    fn the_vault_is_compiled_in_only_for_dev_debug_builds() {
+        // `cargo test` is a dev build with debug assertions, so the gate must hold here: otherwise the
+        // vault (and every test of it below) has silently dropped out of `pnpm tauri:dev` too.
+        assert!(cfg!(all(dev, debug_assertions)));
+    }
+
+    #[test]
+    fn choose_source_without_the_variable_returns_the_keyring_in_every_build() {
+        let home = gamelib_testutil::FakeHome::new("info-vault-");
+        for is_dev in [true, false] {
+            let (_, kind) = choose_source(None, is_dev, home.root());
+            assert_eq!(kind, SourceKind::Keyring, "dev={is_dev}");
+        }
+    }
+
     // ---- the dev vault ----
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_is_used_only_for_the_exact_value_one_in_a_dev_build() {
         assert!(use_dev_vault(Some("1"), true));
@@ -544,12 +586,14 @@ mod tests {
         assert!(!use_dev_vault(None, false));
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_slot_names_are_the_ts_vault_slot_names() {
         assert_eq!(vault_key(Slot::Itad), "itadApiKey");
         assert_eq!(vault_key(Slot::SteamGridDb), "steamGridDbApiKey");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn the_vault_log_lines_name_the_slot_and_direction_only() {
         assert_eq!(
@@ -566,10 +610,12 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     fn vault_in(home: &gamelib_testutil::FakeHome) -> DevVaultSecretSource {
         DevVaultSecretSource::create(home.root().join(VAULT_FILE_NAME)).unwrap()
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn a_vault_round_trips_the_two_slots_and_a_wipe_reads_as_empty() {
         let home = gamelib_testutil::FakeHome::new("info-vault-");
@@ -594,6 +640,7 @@ mod tests {
         assert_eq!(file["itadApiKey"], "");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn a_vault_write_keeps_every_other_slot_in_the_file() {
         let home = gamelib_testutil::FakeHome::new("info-vault-");
@@ -612,6 +659,7 @@ mod tests {
         assert_eq!(file["itadApiKey"], "itad-1");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// WR-21: a vault that does not parse reads as empty, but a write refuses instead of rebuilding
     /// the file from one slot, which would erase the Steam and Humble slots the sidecar keeps in it.
     #[test]
@@ -626,6 +674,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "not json {");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// WR-21: a write goes to a sibling file and is renamed over the vault, so nothing is left behind
     /// and the vault is never open for truncation.
     #[test]
@@ -643,6 +692,7 @@ mod tests {
         assert_eq!(names, vec![VAULT_FILE_NAME.to_string()]);
     }
 
+    #[cfg(all(dev, debug_assertions))]
     /// WR-21: a link planted at the vault path after `create` is never read or written through.
     #[cfg(unix)]
     #[test]
@@ -664,6 +714,7 @@ mod tests {
         );
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[cfg(unix)]
     #[test]
     fn the_vault_file_is_owner_only_after_creation_and_after_every_write() {
@@ -683,6 +734,7 @@ mod tests {
         assert_eq!(mode(&path), 0o600);
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[cfg(unix)]
     #[test]
     fn a_vault_path_that_is_a_symlink_is_refused() {
@@ -695,6 +747,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "{}");
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn choose_source_picks_the_vault_only_for_one_in_a_dev_build() {
         let home = gamelib_testutil::FakeHome::new("info-vault-");
@@ -719,6 +772,7 @@ mod tests {
         assert_eq!(source.get(Slot::Itad).unwrap().as_deref(), Some("itad-1"));
     }
 
+    #[cfg(all(dev, debug_assertions))]
     #[test]
     fn a_vault_that_cannot_be_created_falls_back_to_the_keyring() {
         let home = gamelib_testutil::FakeHome::new("info-vault-");

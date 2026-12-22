@@ -2486,10 +2486,10 @@ fn a_refresh_skips_the_titles_with_missing_keys_and_loads_the_rest() {
 }
 
 /// 91.1-19, `force-reload-keeps-the-old-entry-and-merges-stale-install-fields`: the entry a forced reload drops is dropped from
-/// the mirror too (the snapshot the renderer's mirror pulls), and an `installed.json` that cannot be read at the reload leaves
+/// the snapshot too, and an `installed.json` that cannot be read at the reload leaves
 /// the installed set as it was, where a plain refresh would empty it.
 #[test]
-fn a_forced_reload_drops_the_entry_from_the_mirror_and_keeps_the_installed_set_when_the_file_is_unreadable(
+fn a_forced_reload_drops_the_entry_from_the_snapshot_and_keeps_the_installed_set_when_the_file_is_unreadable(
 ) {
     let rig = rig("normal-game");
     op(&rig, "legendary_library_init", &[]).unwrap();
@@ -2527,7 +2527,7 @@ fn a_forced_reload_drops_the_entry_from_the_mirror_and_keeps_the_installed_set_w
         rig.recorder.lines.lock().unwrap()
     );
 
-    // The file is gone: the entry goes from the library and from the mirror.
+    // The file is gone: the entry goes from the library and from the snapshot.
     std::fs::remove_file(rig.ctx.paths.metadata_dir.join("OracleNormal.json")).unwrap();
     assert_eq!(info(true), Value::Null);
     assert!(rig.ctx.library().library.is_empty());

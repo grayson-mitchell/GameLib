@@ -1,0 +1,31 @@
+{
+  "description": "a field the shape does not name is dropped from the rebuilt event",
+  "channel": "storeEmbedTakeNavEvents",
+  "args": [],
+  "rust": {
+    "ok": [
+      {
+        "canGoBack": true,
+        "canGoForward": false,
+        "host": "store.steampowered.com",
+        "junk": 1,
+        "url": "https://store.steampowered.com/app/220"
+      }
+    ]
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_take_nav_events",
+      "args": []
+    }
+  ],
+  "reply": [
+    {
+      "url": "https://store.steampowered.com/app/220",
+      "host": "store.steampowered.com",
+      "canGoBack": true,
+      "canGoForward": false
+    }
+  ],
+  "failure": null
+}

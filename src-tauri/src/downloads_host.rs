@@ -36,7 +36,9 @@ use gamelib_safety::wire::{Known, Outcome, Request, Target, TargetKind};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
+use crate::in_app_dialog;
 use crate::native_router::on_plain_thread;
+use crate::safety_native::protected_roots_now;
 use crate::{
     gog_dispatch, knownfix_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
     safety_dispatch, sideload_dispatch, steaminstall_dispatch,
@@ -372,34 +374,6 @@ async fn steam_size_text(
     UNKNOWN_SIZE.to_owned()
 }
 
-/// The protected roots a Steam removal is given: the home folders, GameLib's own folders and Wine prefixes, and the two
-/// folders the settings name. Built from settings and app paths only, never from the download being removed.
-fn steam_protected_roots(home: &Path, app_folder: &Path, settings: &Value) -> Vec<String> {
-    let games = home.join("Games").join("GameLib");
-    let prefixes = games.join("Prefixes");
-    let text = |path: &Path| path.to_string_lossy().into_owned();
-    let setting = |key: &str| settings[key].as_str().unwrap_or_default().to_owned();
-    let candidates = [
-        text(home),
-        text(app_folder),
-        text(&games),
-        text(&prefixes),
-        text(&prefixes.join("default")),
-        text(&prefixes.join("shared")),
-        setting("defaultInstallPath"),
-        setting("sharedWinePrefix"),
-    ]
-    .into_iter()
-    .chain(protected_roots(home));
-    let mut roots: Vec<String> = Vec::new();
-    for root in candidates {
-        if !root.is_empty() && !roots.contains(&root) {
-            roots.push(root);
-        }
-    }
-    roots
-}
-
 /// What a `steaminstall_delete_cancelled` answer came to. Anything that is not a delete is a refusal.
 fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
     match reply["status"].as_str() {
@@ -409,20 +383,6 @@ fn steam_cancel_delete_of(reply: &Value) -> CancelDelete {
         Some("deleted") => CancelDelete::Done,
         _ => CancelDelete::Refused,
     }
-}
-
-/// The folders no removal may take out, whatever the census says: the user's home and the folders people keep their own
-/// files in.
-fn protected_roots(home: &Path) -> Vec<String> {
-    std::iter::once(home.to_path_buf())
-        .chain(
-            ["Desktop", "Documents", "Downloads", "Applications"]
-                .iter()
-                .map(|name| home.join(name)),
-        )
-        .map(|root| root.to_string_lossy().into_owned())
-        .filter(|root| !root.is_empty())
-        .collect()
 }
 
 type LogFn = Arc<dyn Fn(Level, &str) + Send + Sync>;
@@ -485,12 +445,10 @@ impl ShellHost {
                 })
                 .collect::<Vec<_>>()
         });
-        let paths = &self.launch.engine.paths;
-        let settings = Value::Object(gamelib_engine::config::global_settings(&self.launch.engine));
         let request = json!({
             "appId": app,
             "knownInstalls": known,
-            "protectedRoots": steam_protected_roots(&paths.user_home, &paths.app_folder, &settings),
+            "protectedRoots": protected_roots_now(&self.launch.engine),
         });
         match self
             .stores
@@ -558,7 +516,7 @@ impl ShellHost {
             }],
             known_installs: self.stores.known_installs(runner, app),
             self_key: Some(known_install_key(runner, app)),
-            protected_roots: protected_roots(&self.launch.engine.paths.user_home),
+            protected_roots: protected_roots_now(&self.launch.engine),
         };
         let token = self.shutdown.token();
         let mut retries = 0;
@@ -823,28 +781,22 @@ impl Host for ShellHost {
         if let Some(ui) = &self.launch.engine.ui {
             ui.raise_main_window();
         }
-        let buttons = if dialog.buttons.is_empty() {
-            Value::Null
-        } else {
-            Value::Array(
-                dialog
-                    .buttons
-                    .into_iter()
-                    .map(|button| match button.action {
-                        Some(action) => json!({ "text": button.text, "action": action }),
-                        None => json!({ "text": button.text }),
-                    })
-                    .collect(),
-            )
-        };
-        self.launch.engine.emitter.emit(
-            "showDialog",
-            vec![
-                json!(dialog.title),
-                json!(dialog.message),
-                json!("ERROR"),
-                buttons,
-            ],
+        // The shared in-app dialog service builds the frame. The raise above is this host's own choice (it always brings the window
+        // back, as the TS download manager did), so the service raises nothing.
+        let buttons = dialog
+            .buttons
+            .into_iter()
+            .map(|button| in_app_dialog::DialogButton {
+                text: button.text,
+                action: button.action,
+            })
+            .collect();
+        in_app_dialog::show(
+            self.launch.engine.emitter.as_ref(),
+            &in_app_dialog::DialogFrame::new(&dialog.title, &dialog.message, "ERROR")
+                .with_buttons(buttons),
+            in_app_dialog::RaisePolicy::Never,
+            &|| {},
         );
     }
 
@@ -889,7 +841,7 @@ impl Emitter for ShellEmitter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::legendary_dispatch::tests::launch_over_with_emitter;
+    use crate::legendary_dispatch::tests::{launch_over_app_folder, launch_over_with_emitter};
     use gamelib_downloads::ports::DialogButton;
     use gamelib_engine::sinks::EngineUi;
     use gamelib_testutil::FakeHome;
@@ -921,7 +873,7 @@ mod tests {
         fn raise_main_window(&self) {
             self.0.push("raise".to_owned());
         }
-        fn send_to_sidecar(&self, channel: &str, _args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, _args: Vec<Value>) {
             self.0.push(format!("sidecar {channel}"));
         }
     }
@@ -1190,6 +1142,53 @@ mod tests {
         let element = element("gog", &games.to_string_lossy(), "Windows");
         assert_eq!(block(guarded.cancel_delete(element)), CancelDelete::Refused);
         assert!(games.join("Game").join("data.bin").exists());
+    }
+
+    #[test]
+    fn a_cancel_delete_of_a_folder_the_app_or_a_setting_names_is_refused() {
+        let mut rig = rig(FakeStores::default());
+        let root = rig.home.root().to_path_buf();
+        let app_folder = root.join("appdata");
+        rig.host.launch = launch_over_app_folder(&root, app_folder.clone(), None, None);
+        let install = root.join("elsewhere").join("installs");
+        let prefix = root.join("elsewhere").join("wineprefix");
+        std::fs::create_dir_all(&app_folder).unwrap();
+        std::fs::write(
+            app_folder.join("config.json"),
+            json!({ "version": "v0", "defaultSettings": {
+                "defaultInstallPath": install.to_string_lossy(),
+                "sharedWinePrefix": prefix.to_string_lossy(),
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let game_folder = root.join("home").join("Games").join("GameLib");
+        let shared = game_folder.join("Prefixes").join("shared");
+        // Deepest first, so a delete that wrongly succeeds cannot take a later case's folder with it.
+        for protected in [app_folder, shared, game_folder, install, prefix] {
+            std::fs::create_dir_all(&protected).unwrap();
+            std::fs::write(protected.join("keep.bin"), b"k").unwrap();
+            let name = protected.file_name().unwrap().to_string_lossy();
+            let host = ShellHost {
+                stores: Arc::new(FakeStores {
+                    game_info: Some(json!({ "folder_name": name })),
+                    known: Some(Vec::new()),
+                    ..FakeStores::default()
+                }),
+                ..rig.host.clone()
+            };
+            let parent = protected.parent().unwrap().to_string_lossy().into_owned();
+            assert_eq!(
+                block(host.cancel_delete(element("gog", &parent, "Windows"))),
+                CancelDelete::Refused,
+                "{protected:?}"
+            );
+            assert!(protected.join("keep.bin").exists(), "{protected:?}");
+        }
+        assert_eq!(
+            rig.seen.lines(),
+            vec!["Warning removeFolder: refused to delete the folder (IsProtectedRoot)"; 5]
+        );
     }
 
     #[test]
@@ -1570,22 +1569,26 @@ mod tests {
             .map(|root| root.as_str().unwrap())
             .collect();
         let home = &rig.host.launch.engine.paths.user_home;
-        for root in [
+        let game_folder = home.join("Games").join("GameLib");
+        let prefixes = game_folder.join("Prefixes");
+        // The whole list, in order, as the builder this replaced sent it.
+        let expected: Vec<String> = [
             home.clone(),
             rig.host.launch.engine.paths.app_folder.clone(),
-            home.join("Games").join("GameLib"),
-            home.join("Games")
-                .join("GameLib")
-                .join("Prefixes")
-                .join("shared"),
-            home.join("Downloads"),
+            game_folder,
+            prefixes.clone(),
+            prefixes.join("default"),
+            prefixes.join("shared"),
             games,
-        ] {
-            assert!(
-                roots.contains(&root.to_string_lossy().as_ref()),
-                "{root:?} is not in {roots:?}"
-            );
-        }
+            home.join("Desktop"),
+            home.join("Documents"),
+            home.join("Downloads"),
+            home.join("Applications"),
+        ]
+        .iter()
+        .map(|root| root.to_string_lossy().into_owned())
+        .collect();
+        assert_eq!(roots, expected);
     }
 
     #[test]

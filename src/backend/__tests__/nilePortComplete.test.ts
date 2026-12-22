@@ -17,7 +17,7 @@
  * What stays: every golden of the eleven families (facade included: the router test replays it), every `MANIFEST.json` and
  * `deltas.json` (their provenance is the TS that wrote them, so a golden is never re-recorded from a deleted file), the
  * transcripts MANIFEST, `meta/nileRedact.ts`, the `router/` and `mirror/` modules, `nileRuntime.ts` (`{ mirror }` only),
- * `stores.ts` (the nile cache and config stores `utils.ts` clears and the sign-in verdict reads until 98), and `nilerust/`.
+ * and `nilerust/`. (`stores.ts`, kept until `utils.ts` `clearCache` went, is deleted since 98.2-23.)
  *
  * Never lower a floor or widen an allow-list to turn a red run green.
  */
@@ -58,6 +58,8 @@ const FAMILIES_MANIFEST_ONLY = ['classify', 'parsers', 'runner'] as const
 
 const SPEC: SliceSpec = {
   deleted: [
+    'src/backend/storeManagers/nile/router/nileRouterGame.ts',
+    'src/backend/storeManagers/nile/router/nileRouterLibrary.ts',
     'src/backend/storeManagers/__tests__/runnerLaunchArgv.test.ts',
     'src/backend/storeManagers/nile/__tests__/expiryProbe.test.ts',
     'src/backend/storeManagers/nile/__tests__/getUserData.test.ts',
@@ -88,6 +90,7 @@ const SPEC: SliceSpec = {
     'src/backend/storeManagers/nile/games.ts',
     'src/backend/storeManagers/nile/library.ts',
     'src/backend/storeManagers/nile/setup.ts',
+    'src/backend/storeManagers/nile/stores.ts',
     'src/backend/storeManagers/nile/user.ts',
     'src/backend/storeManagers/nile/windowsPostInstall.ts',
     'src/backend/storeManagers/runnerLaunchArgv.ts',
@@ -111,13 +114,7 @@ const SPEC: SliceSpec = {
     `${CRATE}/tests/login_stub.rs`,
     'src/backend/__tests__/nileFixtureRedaction.test.ts',
     'meta/nileRedact.ts',
-    'meta/captureNileTranscripts.ts',
-    'src/backend/storeManagers/nile/mirror/NileLibraryMirror.ts',
-    'src/backend/storeManagers/nile/router/nileRouterLibrary.ts',
-    'src/backend/storeManagers/nile/router/nileRouterGame.ts',
-    'src/backend/storeManagers/nile/stores.ts',
-    'src/backend/nilerust',
-    'src/backend/storeManagers/nile/nileRuntime.ts'
+    'meta/captureNileTranscripts.ts'
   ],
   forbiddenIdentifiers: [
     'NileGameManager',

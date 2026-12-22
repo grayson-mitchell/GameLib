@@ -1,0 +1,7 @@
+{
+  "kind": "path_has_root",
+  "description": "a lone dot has no root",
+  "flavour": "posix",
+  "path": ".",
+  "valid": false
+}

@@ -1,15 +1,12 @@
-//! Handlers for the two `safety_*` rustInvoke channels (Phase 82 D-07). Each validates through its
-//! generated Args struct then passes straight to the Tauri-free `gamelib-safety` crate. No logging
+//! Handlers for the two `safety_*` ops (Phase 82 D-07). Each validates through its
+//! Args struct then passes straight to the Tauri-free `gamelib-safety` crate. No logging
 //! of paths or titles (T-28-04): the crate's replies carry closed-set reasons and caller ids only.
 //!
 //! Phase 85 plan 15 (T-85-38): a removal can delete store files the shell owns (a reset deletes
-//! `GamesConfig/` and `config.json`; an uninstall deletes `GamesConfig/<app>.json`). The store frame
-//! worker is paused across the delete, and when the reply's outcome is `removed` or `failed` (a
+//! `GamesConfig/` and `config.json`; an uninstall deletes `GamesConfig/<app>.json`). When the reply's outcome is `removed` or `failed` (a
 //! failed removal may already have deleted an earlier target) every `app-data` target is evicted:
 //! open stores at or under it take no more writes
-//! (`StoreHost::evict_path`) and frames already queued for them are refused `evicted`
-//! (`store_dispatch::evict_queued`), so neither the queue nor the exit drain recreates a deleted
-//! settings file. A refused removal deleted nothing and evicts nothing.
+//! (`StoreHost::evict_path`), so nothing recreates a deleted settings file. A refused removal deleted nothing and evicts nothing.
 
 use super::*;
 use gamelib_gog::census::GogCensus;
@@ -26,6 +23,7 @@ use gamelib_sideload::ctx::SideloadCtx;
 use gamelib_sideload::library::SideloadCensus;
 use gamelib_steamlib::census::SteamCensus;
 use gamelib_steamlib::owner::Owner;
+use serde::Deserialize;
 use std::path::PathBuf;
 
 /// The five stores' own contexts a census reads (92.3-13). Each is `None` until its store's context is installed; a census over a
@@ -68,6 +66,12 @@ pub(crate) fn census_over(
     .flatten()
 }
 
+/// Every installed game over `stores`, none left out: what a Steam route's removal facts carry (the Steam crate drops the
+/// game's own entry). `None` is "a source could not be read", as [`census_over`].
+pub(crate) fn census_all(stores: &CensusStores<'_>) -> Option<Vec<Known>> {
+    with_sources(stores, |sources| collect_known_installs(sources, None)).flatten()
+}
+
 /// The title of the game each key of `known` names, for the refusal notice (`knownTitles`): the key-to-title object. A key whose
 /// title cannot be placed is left out, as the TypeScript left it.
 pub(crate) fn titles_over(stores: &CensusStores<'_>, known: &[Known]) -> Value {
@@ -93,7 +97,7 @@ pub(crate) fn titles_for(known: &[Known]) -> Value {
 }
 
 /// Runs `f` over the process's installed contexts; a store with no context yet is a `None` field of the set.
-fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -> R {
+pub(crate) fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -> R {
     let owner = gamelib_steamlib::dispatch::facade::current();
     let stores = CensusStores {
         legendary: crate::legendary_dispatch::legendary_ctx().map(|c| &**c),
@@ -159,16 +163,11 @@ fn app_name_of(args: &[Value]) -> Option<&str> {
         .or_else(|| first.get("appName").and_then(Value::as_str))
 }
 
-/// The injection (92.3-13, T-92.3-38): for a removal or move op, the arguments the sidecar sent with the census the shell built
-/// from all five stores. Any `knownInstalls` or `knownTitles` the sidecar sent is dropped first, so a removal never runs on a census
-/// the sidecar supplied; a call whose app name cannot be read gets `knownInstalls: null` (refused). `None` only for an op that
-/// takes no census. An argument that is not the shape the op reads is left for the op's own decode, which refuses it with the fixed
-/// `<op>:bad-args`. `protectedRoots` stay the sidecar's, passed through (82 FND-02 D-08).
-pub(crate) fn inject_census(op: &str, args: &[Value]) -> Option<Vec<Value>> {
-    with_installed_stores(|stores| inject_census_over(stores, op, args))
-}
-
-/// [`inject_census`] over given contexts.
+/// The census injection (92.3-13, T-92.3-38) over given contexts: for a removal or move op, the
+/// arguments with the census the shell built from all five stores. Any `knownInstalls` or
+/// `knownTitles` already there is dropped first, so a removal never runs on a census its caller
+/// supplied; a call whose app name cannot be read gets `knownInstalls: null` (refused). `None` only
+/// for an op that takes no census.
 pub(crate) fn inject_census_over(
     stores: &CensusStores<'_>,
     op: &str,
@@ -206,29 +205,11 @@ pub(crate) fn rpc_safety_check_removal(args: &[Value]) -> Result<Value, String> 
 
 pub(crate) fn rpc_safety_remove_tree(args: &[Value]) -> Result<Value, String> {
     SafetyRemoveTreeArgs::from_args(args)?;
-    // Held until the eviction below is done: no queued store write lands between the two. Only a
-    // removal that holds an `app-data` target can delete a store file, so any other removal (a game
-    // install or a Wine prefix, possibly many GB) must not stop every store from persisting for the
-    // length of the delete (B-WR-04).
-    let _paused = has_app_data_target(args).then(crate::store_dispatch::pause_for_removal);
     let reply = gamelib_safety::dispatch("safety_remove_tree", args)?;
     for target in removed_app_data_targets(args, &reply) {
         crate::store_boot::host().evict_path(&target);
-        crate::store_dispatch::evict_queued(&target);
     }
     Ok(reply)
-}
-
-/// Whether the request names an `app-data` target, the only kind that can delete a store file.
-fn has_app_data_target(args: &[Value]) -> bool {
-    args.first()
-        .and_then(|req| req.get("targets"))
-        .and_then(Value::as_array)
-        .is_some_and(|targets| {
-            targets
-                .iter()
-                .any(|t| t.get("kind").and_then(Value::as_str) == Some("app-data"))
-        })
 }
 
 /// The `app-data` target paths of a removal whose outcome is `removed` or `failed`; none for a
@@ -257,10 +238,129 @@ fn removed_app_data_targets(args: &[Value], reply: &Value) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
+// shared them is gone and this handler still calls the same op in process.
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgs {
+    pub(crate) targets: Vec<SafetyCheckRemovalArgsTargetsItem>,
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<SafetyCheckRemovalArgsKnownInstallsItem>>,
+    #[serde(rename = "selfKey")]
+    #[serde(default)]
+    pub(crate) self_key: Option<String>,
+    #[serde(rename = "protectedRoots")]
+    pub(crate) protected_roots: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SafetyCheckRemovalArgsTargetsItemKind {
+    #[serde(rename = "game-install")]
+    GameInstall,
+    #[serde(rename = "game-support")]
+    GameSupport,
+    #[serde(rename = "prefix")]
+    Prefix,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "sideload-folder")]
+    SideloadFolder,
+    #[serde(rename = "app-data")]
+    AppData,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgsTargetsItem {
+    pub(crate) id: String,
+    pub(crate) path: String,
+    pub(crate) kind: SafetyCheckRemovalArgsTargetsItemKind,
+    #[serde(rename = "trustRoot")]
+    #[serde(default)]
+    pub(crate) trust_root: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyCheckRemovalArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+impl SafetyCheckRemovalArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "safety_check_removal:bad-args".to_string())?;
+        serde_json::from_value(first.clone())
+            .map_err(|_| "safety_check_removal:bad-args".to_string())
+    }
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgs {
+    pub(crate) targets: Vec<SafetyRemoveTreeArgsTargetsItem>,
+    #[serde(rename = "knownInstalls")]
+    pub(crate) known_installs: Option<Vec<SafetyRemoveTreeArgsKnownInstallsItem>>,
+    #[serde(rename = "selfKey")]
+    #[serde(default)]
+    pub(crate) self_key: Option<String>,
+    #[serde(rename = "protectedRoots")]
+    pub(crate) protected_roots: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) enum SafetyRemoveTreeArgsTargetsItemKind {
+    #[serde(rename = "game-install")]
+    GameInstall,
+    #[serde(rename = "game-support")]
+    GameSupport,
+    #[serde(rename = "prefix")]
+    Prefix,
+    #[serde(rename = "bottle")]
+    Bottle,
+    #[serde(rename = "sideload-folder")]
+    SideloadFolder,
+    #[serde(rename = "app-data")]
+    AppData,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgsTargetsItem {
+    pub(crate) id: String,
+    pub(crate) path: String,
+    pub(crate) kind: SafetyRemoveTreeArgsTargetsItemKind,
+    #[serde(rename = "trustRoot")]
+    #[serde(default)]
+    pub(crate) trust_root: Option<String>,
+    #[serde(default)]
+    pub(crate) executable: Option<String>,
+}
+
+#[allow(dead_code)] // the decode validates every member; the caller reads only what it needs
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct SafetyRemoveTreeArgsKnownInstallsItem {
+    pub(crate) key: String,
+    pub(crate) path: String,
+}
+
+impl SafetyRemoveTreeArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let first = args
+            .first()
+            .ok_or_else(|| "safety_remove_tree:bad-args".to_string())?;
+        serde_json::from_value(first.clone()).map_err(|_| "safety_remove_tree:bad-args".to_string())
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::store_dispatch::{Config, Dispatcher, EventSink, LogSink};
     use gamelib_core::shutdown::Shutdown;
     use gamelib_store::host::{Origin, StoreHost};
     use gamelib_store::json::{parse, Json};
@@ -302,60 +402,6 @@ mod tests {
         assert!(removed_app_data_targets(&[], &json!({ "outcome": "removed" })).is_empty());
     }
 
-    #[test]
-    fn safety_only_a_request_with_an_app_data_target_pauses_the_store_worker() {
-        let with = request(json!([
-            { "id": "a", "path": "/x/pfx", "kind": "prefix" },
-            { "id": "b", "path": "/x/GamesConfig", "kind": "app-data", "trustRoot": "/x" }
-        ]));
-        assert!(has_app_data_target(&with));
-        let without = request(json!([
-            { "id": "a", "path": "/x/pfx", "kind": "prefix" },
-            { "id": "b", "path": "/x/game", "kind": "install" }
-        ]));
-        assert!(!has_app_data_target(&without));
-        assert!(!has_app_data_target(&[]));
-        assert!(!has_app_data_target(&[json!({})]));
-    }
-
-    /// A dispatcher over `home` (every family is Rust's, 85-21), and the events it answered.
-    fn rig(home: &FakeHome, host: &Arc<StoreHost>) -> (Arc<Dispatcher>, Arc<Mutex<Vec<Value>>>) {
-        let events = Arc::new(Mutex::new(Vec::new()));
-        let e = Arc::clone(&events);
-        let sink: EventSink = Arc::new(move |v| e.lock().unwrap().push(v));
-        let log: LogSink = Arc::new(|_| {});
-        let dispatcher = Dispatcher::new(
-            Arc::clone(host),
-            Config {
-                user_data: home.root().to_path_buf(),
-            },
-            Shutdown::new(),
-            sink,
-            log,
-        );
-        (dispatcher, events)
-    }
-
-    fn replace_frame(seq: u64, store: &str, body: &str) -> Value {
-        json!({ "kind": "store", "seq": seq, "store": store, "op": "replace", "valueJson": body })
-    }
-
-    fn send(d: &Arc<Dispatcher>, v: Value) {
-        let len = serde_json::to_string(&v).unwrap().len();
-        d.enqueue(len, v);
-    }
-
-    /// Waits until the host's event queue has run everything queued so far. The dispatcher posts
-    /// each answer through `host.post`, so `wait_idle` alone can return before it reaches `events`.
-    fn delivered(host: &StoreHost) {
-        let (tx, rx) = std::sync::mpsc::channel();
-        host.post(Box::new(move || {
-            let _ = tx.send(());
-        }));
-        rx.recv_timeout(Duration::from_secs(10))
-            .expect("the host's event queue drained");
-    }
-
     fn obj(text: &str) -> gamelib_store::json::Obj {
         match parse(text.as_bytes()).unwrap() {
             Json::Obj(o) => o,
@@ -363,30 +409,19 @@ mod tests {
         }
     }
 
-    /// T-85-38 end to end on one dispatcher and host: an open document and a queued write for
-    /// it, a real `remove_tree` of its directory under the pause, then the eviction. The queued
-    /// write is refused `evicted`, the open store refuses writes, the drain recreates nothing, and a
-    /// write sent after the eviction (a new game config) is applied.
+    /// T-85-38 end to end on one host: an open document, a real `remove_tree` of its directory, then
+    /// the eviction. The open store refuses writes and nothing is recreated.
     #[test]
-    fn safety_a_removed_app_data_target_evicts_open_and_queued_stores_and_nothing_is_recreated() {
+    fn safety_a_removed_app_data_target_evicts_the_open_store_and_nothing_is_recreated() {
         let home = FakeHome::new("gamelib-safety-evict-");
         let host = Arc::new(StoreHost::new());
-        let (dispatcher, events) = rig(&home, &host);
         let games = home.root().join("GamesConfig");
+        fs::create_dir_all(&games).unwrap();
         let doc = games.join("480.json");
         let body = r#"{"480":{"maxSharpness":1},"version":"v2","explicit":true}"#;
-        send(&dispatcher, replace_frame(1, "GamesConfig/480", body));
-        assert!(dispatcher.wait_idle(Duration::from_secs(10)));
-        assert!(doc.is_file());
+        fs::write(&doc, body).unwrap();
         let open = host.open_doc("GamesConfig/480", doc.clone()).unwrap();
 
-        // Paused: a write queued now is not applied before the removal and the eviction.
-        let pause = dispatcher.pause(Duration::from_secs(5));
-        send(&dispatcher, replace_frame(2, "GamesConfig/480", body));
-        send(
-            &dispatcher,
-            replace_frame(3, "settings/global", r#"{"version":"v2"}"#),
-        );
         let args = request(json!([app_data("settings", &games, home.root())]));
         let reply = gamelib_safety::dispatch("safety_remove_tree", &args).unwrap();
         assert_eq!(reply["outcome"], "removed");
@@ -394,85 +429,27 @@ mod tests {
         assert_eq!(targets, vec![games.clone()]);
         for t in &targets {
             assert_eq!(host.evict_path(t), 1);
-            assert_eq!(
-                dispatcher.evict_queued(t),
-                1,
-                "only the GamesConfig frame is doomed"
-            );
         }
-        drop(pause);
-        assert!(dispatcher.wait_idle(Duration::from_secs(10)));
 
-        assert!(
-            !doc.exists(),
-            "the queued write did not recreate the deleted document"
-        );
-        assert!(
-            home.root().join("config.json").is_file(),
-            "an unrelated store still writes"
-        );
-        delivered(&host);
-        let answers: Vec<(u64, String, Option<String>)> = events
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|e| {
-                (
-                    e["originSeq"].as_u64().unwrap(),
-                    e["op"].as_str().unwrap().to_string(),
-                    e["reason"].as_str().map(str::to_string),
-                )
-            })
-            .collect();
-        assert_eq!(
-            answers,
-            vec![
-                (1, "applied".to_string(), None),
-                (2, "refused".to_string(), Some("evicted".to_string())),
-                (3, "applied".to_string(), None),
-            ]
-        );
-        // The store that was open refuses writes and creates nothing.
         assert!(open.apply(Op::Replace(obj(body)), Origin::Rust).is_err());
         assert!(!doc.exists());
-
-        // A write sent after the eviction is a new document: it is applied.
-        send(&dispatcher, replace_frame(4, "GamesConfig/480", body));
-        assert!(dispatcher.wait_idle(Duration::from_secs(10)));
-        assert!(doc.is_file());
     }
 
     #[test]
     fn safety_a_refused_removal_evicts_nothing() {
         let home = FakeHome::new("gamelib-safety-evict-");
-        let host = Arc::new(StoreHost::new());
-        let (dispatcher, events) = rig(&home, &host);
         let config = home.root().join("config.json");
-        send(
-            &dispatcher,
-            replace_frame(1, "settings/global", r#"{"version":"v2"}"#),
-        );
-        assert!(dispatcher.wait_idle(Duration::from_secs(10)));
+        fs::write(&config, r#"{"version":"v2"}"#).unwrap();
         // The trust root itself is refused (`is-trust-root`): nothing is deleted.
         let args = request(json!([app_data("config", home.root(), home.root())]));
         let reply = gamelib_safety::dispatch("safety_remove_tree", &args).unwrap();
         assert_eq!(reply["outcome"], "refused");
         assert!(removed_app_data_targets(&args, &reply).is_empty());
         assert!(config.is_file());
-        send(
-            &dispatcher,
-            replace_frame(2, "settings/global", r#"{"version":"v2","a":1}"#),
-        );
-        assert!(dispatcher.wait_idle(Duration::from_secs(10)));
-        delivered(&host);
-        let last = events.lock().unwrap().last().cloned().unwrap();
-        assert_eq!(last["op"], "applied");
     }
 
-    /// The production entry with no host installed and no dispatcher configured (a unit test of
-    /// this module): the removal still runs and nothing panics.
     #[test]
-    fn safety_rpc_remove_tree_without_a_configured_dispatcher_still_removes() {
+    fn safety_rpc_remove_tree_removes_an_app_data_target() {
         let home = FakeHome::new("gamelib-safety-evict-");
         let target = home.root().join("GamesConfig");
         fs::create_dir_all(&target).unwrap();
@@ -522,17 +499,17 @@ mod tests {
     }
 
     /// The five stores over one fake home, each holding one synthetic install; `sideload_exe` is the sideloaded game's executable.
-    struct Stores {
-        legendary: Arc<LegendaryCtx>,
-        gog: Arc<GogCtx>,
-        nile: Arc<NileCtx>,
-        sideload: Arc<SideloadCtx>,
-        steam: Owner,
+    pub(crate) struct Stores {
+        pub(crate) legendary: Arc<LegendaryCtx>,
+        pub(crate) gog: Arc<GogCtx>,
+        pub(crate) nile: Arc<NileCtx>,
+        pub(crate) sideload: Arc<SideloadCtx>,
+        pub(crate) steam: Owner,
         seen: SeenFrames,
     }
 
     impl Stores {
-        fn borrowed(&self) -> CensusStores<'_> {
+        pub(crate) fn borrowed(&self) -> CensusStores<'_> {
             CensusStores {
                 legendary: Some(&self.legendary),
                 gog: Some(&self.gog),
@@ -545,7 +522,7 @@ mod tests {
 
     /// One install in every store: Epic `legendary:l1`, GOG `gog:g1`, Amazon `nile:n1`, Steam `steam:440` and the sideloaded
     /// `sideload:s1`, whose executable is `sideload_exe`.
-    fn five_stores(home: &FakeHome, gog_folder: &str, sideload_exe: &str) -> Stores {
+    pub(crate) fn five_stores(home: &FakeHome, gog_folder: &str, sideload_exe: &str) -> Stores {
         let seen: SeenFrames = Arc::new(Mutex::new(Vec::new()));
         let root = home.root();
         let legendary = crate::legendary_dispatch::tests::bare_ctx(home);
@@ -916,9 +893,5 @@ mod tests {
         // The process-wide contexts are unset in a unit test: the production composer fails closed.
         assert!(census_for("gog", "g1").is_none());
         assert_eq!(titles_for(&[]), json!({}));
-        let (op, args) = &sidecar_calls()[0];
-        let out = inject_census(op, args).expect("a census op");
-        assert!(out[2]["knownInstalls"].is_null());
-        assert!(inject_census("gog_repair", &[json!("g1")]).is_none());
     }
 }

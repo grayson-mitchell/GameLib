@@ -1,0 +1,34 @@
+{
+  "input": {
+    "args": [
+      "steam"
+    ],
+    "rejects": [
+      "steam"
+    ],
+    "humbleRejects": false
+  },
+  "effects": [
+    {
+      "rust": "steamsvc_note_refresh_trigger",
+      "args": [
+        {
+          "runner": "steam",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "refresh": "steam"
+    },
+    {
+      "log": "warning",
+      "prefix": "Steam",
+      "message": "refreshLibrary failed runner=steam:",
+      "error": "steam refresh failed"
+    }
+  ],
+  "answer": {
+    "rejected": "steam refresh failed"
+  }
+}

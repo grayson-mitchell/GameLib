@@ -1,9 +1,9 @@
 //! The Humble sign-in state, with one owner (D-24): the epoch, the `humbleSignInChanged` frame to the
-//! sidecar and the Humble verdict.
+//! shell's sign-in owner and the Humble verdict.
 //!
 //! Rust is the only writer of the `expired` flag, `userData` and the epoch. The epoch is bumped on a
 //! completed sign-in and on a disconnect (the TypeScript's `noteSignInSucceeded` and `noteSignedOut`),
-//! and each bump sends one frame so the TypeScript pass, which still owns the other four stores, hears
+//! and each bump sends one frame so the sign-in owner, which also holds the other stores' outcomes, hears
 //! that Humble's state moved. A probe captures the epoch before it starts and applies its verdict only
 //! while the epoch is the same: a probe that began before a sign-in finished must not re-latch `expired`
 //! on the fresh session (T-49-10).
@@ -20,7 +20,7 @@ use super::probe::{latch_expired, probe_session, ProbeOutcome, ProbeTrigger};
 use crate::ctx::HumbleCtx;
 use crate::stores::{clear_config_flag, load_config, ConfigFlag};
 
-/// The channel the frame travels on to the sidecar.
+/// The channel the frame travels on to the shell.
 pub const SIGN_IN_FRAME_CHANNEL: &str = "humbleSignInChanged";
 
 /// The channel the display-safe state is pushed to the renderer on.
@@ -48,7 +48,7 @@ impl HumbleSignIn {
     }
 }
 
-/// What a bump tells the sidecar's outcome owner.
+/// What a bump tells the shell's outcome owner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SignInNote {
     SignedIn,
@@ -75,7 +75,7 @@ pub fn frame_args(is_logged_in: bool, note: Option<SignInNote>) -> Value {
 
 fn send_frame(ctx: &HumbleCtx, is_logged_in: bool, note: Option<SignInNote>) {
     if let Some(ui) = &ctx.ui {
-        ui.send_to_sidecar(SIGN_IN_FRAME_CHANNEL, vec![frame_args(is_logged_in, note)]);
+        ui.send_shell_frame(SIGN_IN_FRAME_CHANNEL, vec![frame_args(is_logged_in, note)]);
     }
 }
 

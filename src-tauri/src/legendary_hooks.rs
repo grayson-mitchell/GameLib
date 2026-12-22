@@ -1,38 +1,36 @@
 //! The router the launch funnel's manager hooks go through (91.1-16, D-16; the gog arm 92.1-08).
 //!
-//! The funnel and the runner's error handler ask the TS library managers for a few things (`ManagerHooks`). Legendary's
-//! five are answered in Rust now (`gamelib_legendary::launch::LegendaryHooks`), and so are GOG's five (92.1-08,
-//! `gamelib_gog::launch::GogHooks` over the GOG context the ops use) and sideload's (92.3-10, `gamelib_sideload::launch::
+//! The funnel and the runner's error handler ask the store libraries for a few things (`ManagerHooks`). Legendary's
+//! five are answered in Rust (`gamelib_legendary::launch::LegendaryHooks`), and so are GOG's five (92.1-08,
+//! `gamelib_gog::launch::GogHooks` over the GOG context the ops use), sideload's (92.3-10, `gamelib_sideload::launch::
 //! SideloadHooks` over the sideload context `sideload_dispatch` installs) and nile's (92.3-12, `gamelib_nile::launch::NileHooks`,
-//! whose launch steps run nile's prefix setup; routed to in the commit the Rust nile library boots, so no nile launch ever reaches
-//! a library that has not loaded). Every other runner, and every hook a Rust side does not take, still reaches the sidecar.
+//! whose launch steps run nile's prefix setup). Nothing here crosses to the sidecar: the channel the funnel asked the TS
+//! managers through was retired in 98.2-01.
 //! [`RoutedHooks`] sits in front of all of them and is the only place that decides. It overrides
-//! every trait method on purpose: a method left to the trait default would answer `unavailable` for a runner whose TS manager
+//! every trait method on purpose: a method left to the trait default would answer `unavailable` for a runner whose crate
 //! really implements it, and nothing else would notice (RESEARCH Pitfall 9). The static test below calls each method for each
 //! runner and pins the side that answered; a method added to the trait without a row in that table fails it.
 //!
-//! The five a Rust side takes are `game_title`, `force_uninstall`, `launch_facts`, `launch` and `sync_saves`. GOG's crate also
-//! answers the presence pair and the playtime post, and from 92.1-10 they are GOG's: `set_presence` and `clear_presence` for the
-//! gog runner (every other runner's presence stays on the sidecar, which still holds their TS managers) and `update_gog_playtime`
-//! for every call, because it carries no runner and only GOG posts a playtime session. They moved in the commit the TS presence
-//! and playtime boot legs went off, so each has exactly one owner at every commit.
+//! The five a store side takes are `game_title`, `force_uninstall`, `launch_facts`, `launch` and `sync_saves`. Steam's side is
+//! [`SteamNotInFunnel`]: Steam Play is `steamlaunch_play`, and the funnel refuses a Steam game at its entry
+//! (`launch_dispatch::launch_run_over`), so no hook is ever asked about one. `set_presence` and `clear_presence` are GOG's for
+//! the gog runner; no other store has a presence hook, so the router answers `unavailable` itself, which the funnel reads as
+//! "the store defines none". `update_gog_playtime` is GOG's for every call, because it carries no runner and only GOG posts a
+//! playtime session.
 //!
 //! A gog hook that fails answers a fixed category word (`unavailable`, `failed`) and the shell only logs it: nothing here
 //! branches on the word (92-26), so no routing or retry decision hangs on an error's spelling.
 //!
-//! `wine_settings_write` and `persist_bottle_wine_version` go to the sidecar for every runner, legendary, GOG and sideload
-//! included (so the sideload and nile sources leave `set_wine_version` at the crates' `unavailable` default, as GOG's does: no
-//! Rust write of the setting exists, and a Rust one would land behind the TS config objects' copies).
-//! D-16 listed the settings write-back among the legendary ops that become Rust; the operator amended that half on 2026-12-08,
-//! at plan time (91.1-16, RESEARCH Open Question 4, option a), and 91.1-01 recorded it in COVERAGE.md. A Rust write lands
-//! behind the TS config objects' in-memory copies (`GlobalConfigV0` answers from `this.config`, `GameConfig` writes its whole
-//! cached document), so the next TS settings write could put the old `wineVersion` back; the TS stores stay the one writer until
-//! Phase 98 moves them. That is also where `check_wine`'s persisted Wine write lands for a GOG launch (92-16): the live first
-//! run is the 92.2 gate's item 2 on the Mac and Phase 99 on Windows.
+//! `wine_settings_write` is Rust's for every runner (98.1-08): the router records the Wine the launch's check chose with
+//! the settings writer ([`record_wine_versions`]), which stores only `wineVersion` for the game (D-981-01). The op carries
+//! no runner, so no runner's side is asked. The nile and sideload sources write the same way through their
+//! `set_wine_version` seam. No store carries a `persist_bottle_wine_version` hook (96.3-09), so the router answers
+//! `unavailable` for every runner.
 
 use std::sync::Arc;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_engine::settings_write::write_wine_versions;
 use gamelib_gog::ctx::GogCtx;
 use gamelib_gog::launch::{
     GogHooks, LaunchHosts as GogLaunchHosts, LaunchSource as GogLaunchSource,
@@ -49,30 +47,82 @@ use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::launch::{
     GamelibLaunchSteps as NileLaunchSteps, LaunchError as NileLaunchError,
     LaunchHosts as NileLaunchHosts, LaunchSource as NileLaunchSource, LaunchSteps as NileSteps,
-    NileHooks, PrefixHook,
+    NileHooks, PrefixHook, WineScope as NileWineScope,
 };
 use gamelib_nile::runner::SeamFuture;
 use gamelib_sideload::ctx::SideloadCtx;
 use gamelib_sideload::launch::{
     LaunchHosts as SideloadLaunchHosts, LaunchSource as SideloadLaunchSource, SideloadHooks,
+    WineScope as SideloadWineScope,
 };
 use serde_json::Value;
 
 use crate::{
-    gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch, sideload_dispatch,
-    single_instance, wine_dispatch,
+    engine_dispatch, gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
+    settings_native, shell_log, sideload_dispatch, single_instance, wine_dispatch,
 };
 
-/// The hooks a launch context carries: legendary's, GOG's, sideload's and nile's in Rust, Steam's (and the wine write-back for every
-/// runner) over the sidecar. The nile arm
-/// was held behind a `NILE_ON_RUST` switch (92.3-10) until the Rust nile library booted; 92.3-12 turned the switch on in the commit
-/// that starts the boot and the switch is gone, so `side()` routes `RunnerName::Nile` outright.
+/// Records the Wine a launch's check chose: [`record_wine_versions`] in the shell, a recorder in a test.
+type WineWrite = Arc<
+    dyn Fn(&str, Option<&Value>, Option<&Value>) -> Result<(), HookError> + Send + Sync + 'static,
+>;
+
+/// The wine write-back over the running shell: the engine's writer with the boot's facts, so a global write fills a missing
+/// member with the same default the boot wrote. It registers with the shutdown token for as long as it writes. The log line
+/// carries the refusal's word only.
+fn record_wine_versions(
+    app_name: &str,
+    global: Option<&Value>,
+    game: Option<&Value>,
+) -> Result<(), HookError> {
+    let ctx = engine_dispatch::engine_ctx().ok_or(HookError("unavailable"))?;
+    let _writing = gamelib_core::shutdown::global().register("launch-wine-write");
+    write_wine_versions(ctx, &settings_native::boot_facts(), app_name, global, game).map_err(
+        |refusal| {
+            shell_log(&format!("launch wine write failed: {refusal:?}"));
+            HookError("failed")
+        },
+    )
+}
+
+/// The answer of a hook no store defines. The funnel reads it as "nothing to do".
+fn undefined_hook() -> BoxFuture<Result<(), HookError>> {
+    Box::pin(async { Err(HookError("unavailable")) })
+}
+
+/// Steam's side of the router: a Steam game never enters the launch funnel (Steam Play is `steamlaunch_play`), so it answers
+/// `unavailable` to everything (the trait's defaults cover the other ops).
+struct SteamNotInFunnel;
+
+impl ManagerHooks for SteamNotInFunnel {
+    fn game_title(
+        &self,
+        _runner: RunnerName,
+        _app_name: &str,
+    ) -> BoxFuture<Result<String, HookError>> {
+        Box::pin(async { Err(HookError("unavailable")) })
+    }
+
+    fn force_uninstall(
+        &self,
+        _runner: RunnerName,
+        _app_name: &str,
+    ) -> BoxFuture<Result<(), HookError>> {
+        undefined_hook()
+    }
+}
+
+/// The hooks a launch context carries: legendary's, GOG's, sideload's and nile's in Rust, [`SteamNotInFunnel`] for Steam, and
+/// the wine write-back for every runner. The nile arm was held behind a `NILE_ON_RUST` switch (92.3-10) until the Rust nile
+/// library booted; 92.3-12 turned the switch on in the commit that starts the boot and the switch is gone, so `side()` routes
+/// `RunnerName::Nile` outright.
 pub(crate) struct RoutedHooks {
     legendary: Arc<dyn ManagerHooks>,
     gog: Arc<dyn ManagerHooks>,
     nile: Arc<dyn ManagerHooks>,
     sideload: Arc<dyn ManagerHooks>,
-    sidecar: Arc<dyn ManagerHooks>,
+    steam: Arc<dyn ManagerHooks>,
+    wine_write: WineWrite,
 }
 
 impl RoutedHooks {
@@ -81,40 +131,51 @@ impl RoutedHooks {
         gog: Arc<dyn ManagerHooks>,
         nile: Arc<dyn ManagerHooks>,
         sideload: Arc<dyn ManagerHooks>,
-        sidecar: Arc<dyn ManagerHooks>,
     ) -> RoutedHooks {
         RoutedHooks {
             legendary,
             gog,
             nile,
             sideload,
-            sidecar,
+            steam: Arc::new(SteamNotInFunnel),
+            wine_write: Arc::new(record_wine_versions),
         }
     }
 
-    /// The side that answers one of the five ops a Rust side takes (`game_title`, `force_uninstall`, `launch_facts`,
-    /// `launch`, `sync_saves`): each runner's own for legendary, GOG, sideload and nile (92.3-12), the sidecar for steam only.
-    /// Every runner is named, so a runner added to [`RunnerName`] fails to compile here until someone chooses its side: none can
-    /// fall through to the sidecar by default (92.3-18, 92.2-HANDOFF item 5). The sidecar's schema refuses a game op for any other
-    /// runner, so a wrongly routed call would also be refused over there.
+    /// The router with another wine write-back.
+    #[cfg(test)]
+    fn with_wine_write(mut self, wine_write: WineWrite) -> RoutedHooks {
+        self.wine_write = wine_write;
+        self
+    }
+
+    /// The router with another Steam side.
+    #[cfg(test)]
+    fn with_steam(mut self, steam: Arc<dyn ManagerHooks>) -> RoutedHooks {
+        self.steam = steam;
+        self
+    }
+
+    /// The side that answers one of the five ops a store side takes (`game_title`, `force_uninstall`, `launch_facts`,
+    /// `launch`, `sync_saves`): each runner's own. Every runner is named, so a runner added to [`RunnerName`] fails to
+    /// compile here until someone chooses its side (92.3-18, 92.2-HANDOFF item 5).
     fn side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
         match runner {
             RunnerName::Legendary => &self.legendary,
             RunnerName::Gog => &self.gog,
             RunnerName::Sideload => &self.sideload,
             RunnerName::Nile => &self.nile,
-            RunnerName::Steam => &self.sidecar,
+            RunnerName::Steam => &self.steam,
         }
     }
 
-    /// The side that answers `set_presence` and `clear_presence`: GOG's for the gog runner, the sidecar for every other runner
-    /// (the legendary, sideload and nile crates define no presence hook: they answer `unavailable`, which the TS wire answered
-    /// `false`; the sidecar's schema takes presence for those runners and Steam, not for GOG). Every runner is named (92.3-18).
-    fn presence_side(&self, runner: RunnerName) -> &Arc<dyn ManagerHooks> {
+    /// The side that has a presence hook: GOG's, for the gog runner. No other store defines one. Every runner is named
+    /// (92.3-18).
+    fn presence_side(&self, runner: RunnerName) -> Option<&Arc<dyn ManagerHooks>> {
         match runner {
-            RunnerName::Gog => &self.gog,
+            RunnerName::Gog => Some(&self.gog),
             RunnerName::Legendary | RunnerName::Nile | RunnerName::Sideload | RunnerName::Steam => {
-                &self.sidecar
+                None
             }
         }
     }
@@ -163,25 +224,30 @@ impl ManagerHooks for RoutedHooks {
         self.side(runner).sync_saves(runner, app_name, args)
     }
 
-    // Presence and the playtime post (92.1-10): GOG's for the gog runner and the runner-less playtime post; legendary defines
-    // none of them, and every other runner's presence is still its TS manager's.
+    // Presence and the playtime post (92.1-10): GOG's for the gog runner and the runner-less playtime post; no other store
+    // defines any of them.
 
     fn set_presence(&self, runner: RunnerName, app_name: &str) -> BoxFuture<Result<(), HookError>> {
-        self.presence_side(runner).set_presence(runner, app_name)
+        match self.presence_side(runner) {
+            Some(side) => side.set_presence(runner, app_name),
+            None => undefined_hook(),
+        }
     }
 
     fn clear_presence(&self, runner: RunnerName) -> BoxFuture<Result<(), HookError>> {
-        self.presence_side(runner).clear_presence(runner)
+        match self.presence_side(runner) {
+            Some(side) => side.clear_presence(runner),
+            None => undefined_hook(),
+        }
     }
 
     fn persist_bottle_wine_version(
         &self,
-        runner: RunnerName,
-        app_name: &str,
-        wine: Value,
+        _runner: RunnerName,
+        _app_name: &str,
+        _wine: Value,
     ) -> BoxFuture<Result<(), HookError>> {
-        self.sidecar
-            .persist_bottle_wine_version(runner, app_name, wine)
+        undefined_hook()
     }
 
     fn update_gog_playtime(
@@ -194,15 +260,15 @@ impl ManagerHooks for RoutedHooks {
         self.gog.update_gog_playtime(app_name, start_iso, end_iso)
     }
 
-    /// Sidecar-answered for every runner, legendary and GOG included, until Phase 98: D-16's write-back half, amended by the
-    /// operator on 2026-12-08 at plan time (see the module comment). The op carries no runner, so nothing here could
-    /// route it by one.
+    /// Rust's for every runner (98.1-08, the write-back half of D-16). The op carries no runner and asks no side.
     fn wine_settings_write(
         &self,
         app_name: &str,
         write: WineSettingsWrite,
     ) -> BoxFuture<Result<(), HookError>> {
-        self.sidecar.wine_settings_write(app_name, write)
+        let wine_write = Arc::clone(&self.wine_write);
+        let app_name = app_name.to_string();
+        Box::pin(async move { wine_write(&app_name, write.global.as_ref(), write.game.as_ref()) })
     }
 }
 
@@ -236,8 +302,7 @@ impl LaunchSource for ShellLaunchSource {
     }
 }
 
-/// `isCLINoGui`: the sidecar's is `process.argv.includes('--no-gui')`, and the sidecar receives the flag from this process's own
-/// arguments (`single_instance::sidecar_forward_args`), so this process's arguments say the same.
+/// The TS `isCLINoGui`: whether this process was started with `--no-gui`.
 fn process_cli_no_gui() -> bool {
     let args: Vec<String> = std::env::args().skip(1).collect();
     single_instance::cli_no_gui(&args)
@@ -279,8 +344,7 @@ pub(crate) fn gog_hooks() -> Arc<dyn ManagerHooks> {
 
 /// What the sideload hooks read from the running shell, per call: the sideload context `sideload_dispatch` installed (looked up
 /// late, because the launch context carries the hooks before the sideload one is built), and the same process facts and
-/// `--no-gui` flag [`ShellLaunchSource`] reads. `set_wine_version` stays the crate's `unavailable` default: the router sends
-/// `wine_settings_write` to the sidecar for every runner (see the module comment), so nothing reaches the seam.
+/// `--no-gui` flag [`ShellLaunchSource`] reads. `set_wine_version` writes through [`record_wine_versions`].
 struct SideloadShellSource;
 
 impl SideloadLaunchSource for SideloadShellSource {
@@ -298,6 +362,17 @@ impl SideloadLaunchSource for SideloadShellSource {
 
     fn cli_no_gui(&self) -> bool {
         process_cli_no_gui()
+    }
+
+    fn set_wine_version(
+        &self,
+        scope: SideloadWineScope<'_>,
+        value: &Value,
+    ) -> Result<(), HookError> {
+        match scope {
+            SideloadWineScope::Global => record_wine_versions("default", Some(value), None),
+            SideloadWineScope::Game(app_name) => record_wine_versions(app_name, None, Some(value)),
+        }
     }
 }
 
@@ -398,7 +473,7 @@ fn nile_steps(
 
 /// What the nile hooks read from the running shell, per call: the nile context (looked up late), the process facts and
 /// `--no-gui` flag [`ShellLaunchSource`] reads, and launch steps whose prefix hook runs nile's setup (92.2-19 carry-forward).
-/// `set_wine_version` stays the crate's `unavailable` default, as sideload's does.
+/// `set_wine_version` writes through [`record_wine_versions`], as sideload's does.
 struct NileShellSource;
 
 impl NileLaunchSource for NileShellSource {
@@ -421,6 +496,13 @@ impl NileLaunchSource for NileShellSource {
     fn steps(&self, ctx: &Arc<NileCtx>, hosts: NileLaunchHosts) -> Arc<dyn NileSteps> {
         nile_steps(ctx, hosts, Arc::new(NilePrefixHook::shell()))
     }
+
+    fn set_wine_version(&self, scope: NileWineScope<'_>, value: &Value) -> Result<(), HookError> {
+        match scope {
+            NileWineScope::Global => record_wine_versions("default", Some(value), None),
+            NileWineScope::Game(app_name) => record_wine_versions(app_name, None, Some(value)),
+        }
+    }
 }
 
 /// Nile's launch hooks over the running shell. Built into the router (92.3-12 routes the nile runner to it).
@@ -431,7 +513,7 @@ pub(crate) fn nile_hooks() -> Arc<dyn ManagerHooks> {
 #[cfg(test)]
 mod tests {
     use std::future::Future;
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
 
     use gamelib_launch::funnel::log::{LogHandOffWire, LogTargetWire};
     use gamelib_launch::hooks::testing::{HookCall, RecordingHooks};
@@ -468,9 +550,14 @@ mod tests {
         gog: Arc<RecordingHooks>,
         nile: Arc<RecordingHooks>,
         sideload: Arc<RecordingHooks>,
-        sidecar: Arc<RecordingHooks>,
+        steam: Arc<RecordingHooks>,
+        /// The shell's own wine write-backs.
+        shell: ShellWrites,
         routed: RoutedHooks,
     }
+
+    /// Every `(app name, global, game)` the router handed the shell's writer.
+    type ShellWrites = Arc<Mutex<Vec<(String, Option<Value>, Option<Value>)>>>;
 
     impl Sides {
         fn new() -> Sides {
@@ -478,57 +565,72 @@ mod tests {
             let gog = Arc::new(RecordingHooks::new());
             let nile = Arc::new(RecordingHooks::new());
             let sideload = Arc::new(RecordingHooks::new());
-            let sidecar = Arc::new(RecordingHooks::new());
+            let steam = Arc::new(RecordingHooks::new());
+            let shell = ShellWrites::default();
+            let writes = Arc::clone(&shell);
             let routed = RoutedHooks::new(
                 legendary.clone(),
                 gog.clone(),
                 nile.clone(),
                 sideload.clone(),
-                sidecar.clone(),
-            );
+            )
+            .with_steam(steam.clone())
+            .with_wine_write(Arc::new(move |app_name, global, game| {
+                writes
+                    .lock()
+                    .unwrap()
+                    .push((app_name.to_string(), global.cloned(), game.cloned()));
+                Ok(())
+            }));
             Sides {
                 legendary,
                 gog,
                 nile,
                 sideload,
-                sidecar,
+                steam,
+                shell,
                 routed,
             }
         }
 
-        /// The side that answers `runner`'s call of a method routed as `takes`.
-        fn answering(&self, runner: RunnerName, takes: Takes) -> &Arc<RecordingHooks> {
+        /// The side that answers `runner`'s call of a method routed as `takes`, or `None` when the router answers itself.
+        fn answering(&self, runner: RunnerName, takes: Takes) -> Option<&Arc<RecordingHooks>> {
             match (takes, runner) {
-                (Takes::Funnel, RunnerName::Legendary) => &self.legendary,
+                (Takes::Funnel, RunnerName::Legendary) => Some(&self.legendary),
                 (Takes::Funnel | Takes::GogOnly, RunnerName::Gog) | (Takes::GogAlways, _) => {
-                    &self.gog
+                    Some(&self.gog)
                 }
-                (Takes::Funnel, RunnerName::Sideload) => &self.sideload,
-                (Takes::Funnel, RunnerName::Nile) => &self.nile,
-                (Takes::Funnel, RunnerName::Steam)
-                | (
+                (Takes::Funnel, RunnerName::Sideload) => Some(&self.sideload),
+                (Takes::Funnel, RunnerName::Nile) => Some(&self.nile),
+                (Takes::Funnel, RunnerName::Steam) => Some(&self.steam),
+                (
                     Takes::GogOnly,
                     RunnerName::Legendary
                     | RunnerName::Nile
                     | RunnerName::Sideload
                     | RunnerName::Steam,
                 )
-                | (Takes::Sidecar, _) => &self.sidecar,
+                | (Takes::Nobody, _) => None,
+                (Takes::Shell, _) => panic!("no side answers a shell method"),
             }
         }
 
         /// Every side that did not answer.
-        fn others(&self, answering: &Arc<RecordingHooks>) -> Vec<&Arc<RecordingHooks>> {
+        fn others(&self, answering: Option<&Arc<RecordingHooks>>) -> Vec<&Arc<RecordingHooks>> {
+            self.all()
+                .into_iter()
+                .filter(|side| !answering.is_some_and(|answering| Arc::ptr_eq(side, answering)))
+                .collect()
+        }
+
+        fn all(&self) -> [&Arc<RecordingHooks>; 5] {
             [
                 &self.legendary,
                 &self.gog,
                 &self.nile,
                 &self.sideload,
-                &self.sidecar,
+                &self.steam,
             ]
-            .into_iter()
-            .filter(|side| !Arc::ptr_eq(side, answering))
-            .collect()
         }
     }
 
@@ -596,48 +698,64 @@ mod tests {
             "a nile launch reaches the nile side only (92.3-12)"
         );
         assert_eq!(
-            sides.sidecar.calls(),
+            sides.steam.calls(),
             [call("steam-app", RunnerName::Steam)],
-            "steam reaches the sidecar"
+            "steam reaches the steam side only"
         );
     }
 
-    /// 92.3-18: the sidecar answers a game op for Steam only. A nile or sideload `launch_facts` is answered by its own Rust hooks and
-    /// never sent over `launchManagerCall`; a Steam one crosses to the sidecar and nowhere else. The same for the other four game
-    /// ops, for every runner.
+    /// 98.2-01: the production router asks no store about a Steam game and answers every one of its ops `unavailable`; the
+    /// one runner-less op (the playtime post) stays GOG's.
     #[test]
-    fn the_sidecar_is_asked_for_a_game_op_only_when_the_runner_is_steam() {
-        for runner in RUNNERS {
-            for method in [
-                "game_title",
-                "force_uninstall",
-                "launch_facts",
-                "launch",
-                "sync_saves",
-            ] {
-                let sides = Sides::new();
-                call(&sides.routed, method, runner);
-                assert_eq!(
-                    sides.sidecar.calls().len(),
-                    usize::from(runner == RunnerName::Steam),
-                    "{method} for {}: the sidecar is asked for Steam and for no other runner",
-                    runner.as_str()
-                );
-            }
-        }
+    fn steam_is_answered_unavailable_and_nothing_else_is_asked() {
+        let recorder = Arc::new(RecordingHooks::new());
+        let routed = RoutedHooks::new(
+            recorder.clone(),
+            recorder.clone(),
+            recorder.clone(),
+            recorder.clone(),
+        );
+        let steam = RunnerName::Steam;
+        let gone = Err(HookError("unavailable"));
+        assert_eq!(
+            ready(routed.game_title(steam, "app")),
+            Err(HookError("unavailable"))
+        );
+        assert_eq!(ready(routed.force_uninstall(steam, "app")), gone);
+        assert!(matches!(
+            ready(routed.launch_facts(steam, "app")),
+            Err(HookError("unavailable"))
+        ));
+        assert!(matches!(
+            ready(routed.launch(steam, "app", hand_off("app"))),
+            Err(HookError("unavailable"))
+        ));
+        assert_eq!(ready(routed.sync_saves(steam, "app", sync_args())), gone);
+        assert_eq!(ready(routed.set_presence(steam, "app")), gone);
+        assert_eq!(ready(routed.clear_presence(steam)), gone);
+        assert_eq!(
+            ready(routed.persist_bottle_wine_version(steam, "app", json!({}))),
+            gone
+        );
+        assert!(
+            recorder.calls().is_empty(),
+            "no store was asked about Steam"
+        );
     }
 
     /// Who answers a method.
     #[derive(Clone, Copy)]
     enum Takes {
-        /// Each Rust runner's own side (legendary, GOG, sideload, nile); the sidecar for Steam.
+        /// Each runner's own side (legendary, GOG, sideload, nile, Steam's).
         Funnel,
-        /// GOG's side for the gog runner; the sidecar for every other runner, legendary, nile and sideload included.
+        /// GOG's side for the gog runner; no side for any other runner (the router answers `unavailable`).
         GogOnly,
         /// GOG's side for every call (the op carries no runner).
         GogAlways,
-        /// The sidecar for every runner.
-        Sidecar,
+        /// No side for any runner: the router answers `unavailable`.
+        Nobody,
+        /// The shell's own settings write, for every runner: no side is asked.
+        Shell,
     }
 
     /// One row per `ManagerHooks` method: its name, and who answers it. The count below is the trait's;
@@ -649,14 +767,13 @@ mod tests {
         ("launch_facts", Takes::Funnel),
         ("launch", Takes::Funnel),
         ("sync_saves", Takes::Funnel),
-        // 92.1-10: GOG's presence pair and playtime post moved with the TS boot legs. Another runner's presence is its TS manager's.
+        // 92.1-10: GOG's presence pair and playtime post. No other store has a presence hook (98.2-01).
         ("set_presence", Takes::GogOnly),
         ("clear_presence", Takes::GogOnly),
-        ("persist_bottle_wine_version", Takes::Sidecar),
+        ("persist_bottle_wine_version", Takes::Nobody),
         ("update_gog_playtime", Takes::GogAlways),
-        // D-16's write-back half, amended by the operator on 2026-12-08 at plan time (91.1-16): sidecar for every runner,
-        // legendary and GOG included, until Phase 98 moves the settings stores. The op carries no runner.
-        ("wine_settings_write", Takes::Sidecar),
+        // 98.1-08: the settings writer is Rust's. The op carries no runner.
+        ("wine_settings_write", Takes::Shell),
     ];
 
     /// Calls one method of the router for `runner` (a method with no runner argument is called the same for each).
@@ -719,14 +836,25 @@ mod tests {
             for (method, takes) in ROUTES {
                 let sides = Sides::new();
                 call(&sides.routed, method, runner);
+                if matches!(takes, Takes::Shell) {
+                    assert_eq!(sides.shell.lock().unwrap().len(), 1, "{method}");
+                    for side in sides.all() {
+                        assert!(side.calls().is_empty(), "{method} {}", runner.as_str());
+                    }
+                    cases += 1;
+                    continue;
+                }
+                assert!(sides.shell.lock().unwrap().is_empty(), "{method}");
                 let answering = sides.answering(runner, takes);
-                let seen: Vec<&str> = answering.calls().iter().map(method_of).collect();
-                assert_eq!(
-                    seen,
-                    [method],
-                    "{method} for {} reached the wrong side",
-                    runner.as_str()
-                );
+                if let Some(answering) = answering {
+                    let seen: Vec<&str> = answering.calls().iter().map(method_of).collect();
+                    assert_eq!(
+                        seen,
+                        [method],
+                        "{method} for {} reached the wrong side",
+                        runner.as_str()
+                    );
+                }
                 for other in sides.others(answering) {
                     assert!(
                         other.calls().is_empty(),
@@ -744,7 +872,7 @@ mod tests {
     fn the_gog_side_answers_exactly_the_eight_rust_methods_for_the_gog_runner() {
         let rust: Vec<&str> = ROUTES
             .iter()
-            .filter(|(_, takes)| !matches!(takes, Takes::Sidecar))
+            .filter(|(_, takes)| !matches!(takes, Takes::Nobody | Takes::Shell))
             .map(|(method, _)| *method)
             .collect();
         assert_eq!(
@@ -765,49 +893,58 @@ mod tests {
             call(&sides.routed, method, RunnerName::Gog);
             assert_eq!(sides.gog.calls().len(), 1, "{method}");
             assert!(sides.legendary.calls().is_empty(), "{method}");
-            assert!(sides.sidecar.calls().is_empty(), "{method}");
+            assert!(sides.steam.calls().is_empty(), "{method}");
         }
     }
 
-    /// 92.1-10: another runner's presence is still its TS manager's, legendary's included, and a playtime post reaches GOG whichever
-    /// runner the router is asked about (the op has none).
+    /// 98.2-01: no store but GOG has a presence hook, so the router answers `unavailable` for every other runner and asks no
+    /// side; a playtime post reaches GOG whichever runner the router is asked about (the op has none).
     #[test]
-    fn presence_stays_on_the_sidecar_for_every_runner_but_gog_and_the_playtime_post_is_always_gogs()
-    {
+    fn presence_is_unavailable_for_every_runner_but_gog_and_the_playtime_post_is_always_gogs() {
         for runner in RUNNERS.into_iter().filter(|r| *r != RunnerName::Gog) {
-            for method in ["set_presence", "clear_presence"] {
-                let sides = Sides::new();
-                call(&sides.routed, method, runner);
-                assert_eq!(
-                    sides.sidecar.calls().len(),
-                    1,
-                    "{method} {}",
-                    runner.as_str()
-                );
-                assert!(sides.gog.calls().is_empty(), "{method} {}", runner.as_str());
+            let sides = Sides::new();
+            assert_eq!(
+                ready(sides.routed.set_presence(runner, "app")),
+                Err(HookError("unavailable")),
+                "{}",
+                runner.as_str()
+            );
+            assert_eq!(
+                ready(sides.routed.clear_presence(runner)),
+                Err(HookError("unavailable")),
+                "{}",
+                runner.as_str()
+            );
+            for side in sides.all() {
+                assert!(side.calls().is_empty(), "{}", runner.as_str());
             }
         }
         for runner in RUNNERS {
             let sides = Sides::new();
             call(&sides.routed, "update_gog_playtime", runner);
             assert_eq!(sides.gog.calls().len(), 1, "{}", runner.as_str());
-            assert!(sides.sidecar.calls().is_empty(), "{}", runner.as_str());
+            assert!(sides.steam.calls().is_empty(), "{}", runner.as_str());
         }
     }
 
     #[test]
-    fn wine_settings_write_stays_on_the_sidecar_for_every_runner_legendary_and_gog_included() {
-        // The one row of the table that differs from D-16 as locked (the amendment is in the module comment).
-        assert!(ROUTES
-            .iter()
-            .any(|(method, takes)| *method == "wine_settings_write"
-                && matches!(takes, Takes::Sidecar)));
-        for runner in RUNNERS {
-            let sides = Sides::new();
-            call(&sides.routed, "wine_settings_write", runner);
-            assert!(sides.legendary.calls().is_empty(), "{}", runner.as_str());
-            assert!(sides.gog.calls().is_empty(), "{}", runner.as_str());
-            assert_eq!(sides.sidecar.calls().len(), 1, "{}", runner.as_str());
+    fn wine_settings_write_is_the_shells_for_every_runner_and_reaches_no_side() {
+        let (global, game) = (json!({"name": "global"}), json!({"name": "game"}));
+        let sides = Sides::new();
+        let write = WineSettingsWrite {
+            global: Some(global.clone()),
+            game: Some(game.clone()),
+        };
+        assert_eq!(
+            ready(sides.routed.wine_settings_write("app", write)),
+            Ok(())
+        );
+        assert_eq!(
+            *sides.shell.lock().unwrap(),
+            [("app".to_string(), Some(global), Some(game))]
+        );
+        for side in sides.all() {
+            assert!(side.calls().is_empty());
         }
     }
 
@@ -903,8 +1040,7 @@ mod tests {
         ))
     }
 
-    /// The tracer: a sideload hook asked through the router is answered by `SideloadHooks` over the sideload context, and the
-    /// sidecar is never asked.
+    /// The tracer: a sideload hook asked through the router is answered by `SideloadHooks` over the sideload context.
     #[test]
     fn a_sideload_launch_facts_through_the_router_is_answered_by_the_sideload_hooks_over_the_sideload_context(
     ) {
@@ -912,13 +1048,11 @@ mod tests {
         let source = TestSideloadSource {
             ctx: Some(seeded_sideload_ctx(&home)),
         };
-        let sidecar = Arc::new(RecordingHooks::new());
         let routed = RoutedHooks::new(
             Arc::new(RecordingHooks::new()),
             Arc::new(RecordingHooks::new()),
             Arc::new(RecordingHooks::new()),
             Arc::new(SideloadHooks::new(Arc::new(source))),
-            sidecar.clone(),
         );
         let sideload = RunnerName::Sideload;
         let title = ready(routed.game_title(sideload, SIDELOAD_APP)).unwrap();
@@ -928,12 +1062,11 @@ mod tests {
         // A hook the sideload crate answers with the TS warning and success (it has no force-uninstall or save sync).
         assert!(ready(routed.force_uninstall(sideload, SIDELOAD_APP)).is_ok());
         assert!(ready(routed.sync_saves(sideload, SIDELOAD_APP, sync_args())).is_ok());
-        // An app the library lacks is refused with the fixed word, by the crate (not an unreachable sidecar).
+        // An app the library lacks is refused with the fixed word, by the crate.
         assert!(matches!(
             ready(routed.launch_facts(sideload, "not-in-the-library")),
             Err(HookError("failed"))
         ));
-        assert!(sidecar.calls().is_empty(), "the sidecar was never asked");
     }
 
     /// Before `sideload_dispatch::install` the source has no context, so every sideload hook answers the fixed word `unavailable`.
@@ -1107,7 +1240,7 @@ mod tests {
     }
 
     /// The nile arm answers from the crate over its context, and the router sends the nile runner's five funnel ops to it (92.3-12:
-    /// the Rust nile library boots in the same commit), never to the sidecar.
+    /// the Rust nile library boots in the same commit).
     #[test]
     fn the_nile_arm_answers_from_the_crate_over_its_context_and_the_router_routes_nile_to_it() {
         let home = gamelib_testutil::FakeHome::new("hooks-nile-arm");
@@ -1124,23 +1257,17 @@ mod tests {
             ready(nile.launch_facts(RunnerName::Sideload, "app")),
             Err(HookError("unavailable"))
         ));
-        let sidecar = Arc::new(RecordingHooks::new());
         let routed = RoutedHooks::new(
             Arc::new(RecordingHooks::new()),
             Arc::new(RecordingHooks::new()),
             nile,
             Arc::new(RecordingHooks::new()),
-            sidecar.clone(),
         );
-        // The router reaches the nile arm: the crate's fixed refusal comes back, and the sidecar was never asked.
+        // The router reaches the nile arm: the crate's fixed refusal comes back.
         assert!(matches!(
             ready(routed.launch_facts(RunnerName::Nile, "amzn1.adg.product.0001")),
             Err(HookError("failed"))
         ));
-        assert!(
-            sidecar.calls().is_empty(),
-            "nile no longer answers from the sidecar"
-        );
     }
 
     /// A nile source with no context installed answers `unavailable` for every hook (the shell installs the context after the
@@ -1167,7 +1294,10 @@ mod tests {
         Gog,
         Nile,
         Sideload,
-        Sidecar,
+        Steam,
+        /// The router itself: no store side was asked.
+        Router,
+        Shell,
     }
 
     /// The side that answered `method` for `runner` on a fresh router: the one recorder that was asked, and only that one.
@@ -1179,15 +1309,22 @@ mod tests {
             (Side::Gog, &sides.gog),
             (Side::Nile, &sides.nile),
             (Side::Sideload, &sides.sideload),
-            (Side::Sidecar, &sides.sidecar),
+            (Side::Steam, &sides.steam),
         ]
         .into_iter()
         .filter(|(_, side)| !side.calls().is_empty())
         .collect();
+        if !sides.shell.lock().unwrap().is_empty() {
+            assert!(asked.is_empty(), "{method} {}", runner.as_str());
+            return Side::Shell;
+        }
+        if asked.is_empty() {
+            return Side::Router;
+        }
         assert_eq!(
             asked.len(),
             1,
-            "{method} for {} was not answered by exactly one side",
+            "{method} for {} was answered by more than one side",
             runner.as_str()
         );
         assert_eq!(asked[0].1.calls().len(), 1, "{method} {}", runner.as_str());
@@ -1198,13 +1335,16 @@ mod tests {
     /// launch answered by the wrong manager, and nothing else would notice. The columns are the hooks in the trait's order.
     ///
     /// - Nile's five funnel ops are the nile arm's (92.3-12, in the commit the Rust nile library boots, so no nile launch reaches a
-    ///   library that has not loaded); its presence, `persist_bottle_wine_version` and `wine_settings_write` stay the sidecar's.
-    /// - Steam is the sidecar's in every cell (90.x/98: no Rust steam manager hooks yet).
+    ///   library that has not loaded).
+    /// - Steam's five funnel ops are [`SteamNotInFunnel`]'s: the funnel refuses a Steam game at its entry.
     /// - `update_gog_playtime` carries no runner, and only GOG posts a playtime session, so it is GOG's in every row.
-    /// - `wine_settings_write` and `persist_bottle_wine_version` are the sidecar's in every row (Phase 98 moves the stores).
+    /// - Presence outside GOG and `persist_bottle_wine_version` in every row are the router's own `unavailable` (98.2-01).
+    /// - `wine_settings_write` is the shell's own settings write in every row (98.1-08).
     #[test]
     fn side_table_is_pinned() {
-        use Side::{Gog as G, Legendary as L, Nile as N, Sidecar as S, Sideload as D};
+        use Side::{
+            Gog as G, Legendary as L, Nile as N, Router as R, Shell as H, Sideload as D, Steam as S,
+        };
         const HOOKS: [&str; 10] = [
             "game_title",
             "force_uninstall",
@@ -1218,12 +1358,11 @@ mod tests {
             "wine_settings_write",
         ];
         let table: [(RunnerName, [Side; 10]); 5] = [
-            (RunnerName::Legendary, [L, L, L, L, L, S, S, S, G, S]),
-            (RunnerName::Gog, [G, G, G, G, G, G, G, S, G, S]),
-            (RunnerName::Nile, [N, N, N, N, N, S, S, S, G, S]),
-            (RunnerName::Sideload, [D, D, D, D, D, S, S, S, G, S]),
-            // 90.x/98.
-            (RunnerName::Steam, [S, S, S, S, S, S, S, S, G, S]),
+            (RunnerName::Legendary, [L, L, L, L, L, R, R, R, G, H]),
+            (RunnerName::Gog, [G, G, G, G, G, G, G, R, G, H]),
+            (RunnerName::Nile, [N, N, N, N, N, R, R, R, G, H]),
+            (RunnerName::Sideload, [D, D, D, D, D, R, R, R, G, H]),
+            (RunnerName::Steam, [S, S, S, S, S, R, R, R, G, H]),
         ];
         assert_eq!(
             table.iter().map(|(runner, _)| *runner).collect::<Vec<_>>(),

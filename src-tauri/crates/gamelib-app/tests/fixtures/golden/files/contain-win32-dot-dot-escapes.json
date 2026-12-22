@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "../x.json is outside",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "../x.json",
+  "result": {
+    "refused": "escapes"
+  }
+}

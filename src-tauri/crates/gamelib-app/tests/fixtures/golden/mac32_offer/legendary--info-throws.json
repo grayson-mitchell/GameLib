@@ -1,0 +1,24 @@
+{
+  "case": "legendary--info-throws",
+  "input": {
+    "runner": "legendary",
+    "appName": "Quail",
+    "title": "Old Game"
+  },
+  "effects": [
+    {
+      "installInfo": {
+        "appName": "Quail",
+        "platform": "Windows"
+      },
+      "reject": "Error: offline"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Legendary",
+        "message": "macArch: no Windows build available for Quail; native 32-bit install kept"
+      }
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "kind": "game_channel",
+  "channel": "isGameAvailable",
+  "runner": "sideload",
+  "description": "an executable that exists is available",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {
+          "executable": "{root}/game/run.sh",
+          "platform": "linux"
+        },
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "tree": [
+      {
+        "path": "game",
+        "type": "dir"
+      },
+      {
+        "path": "game/run.sh",
+        "type": "file"
+      }
+    ]
+  },
+  "reply": {
+    "value": true
+  },
+  "rust": [],
+  "logs": []
+}

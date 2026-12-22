@@ -1,0 +1,19 @@
+{
+  "description": "an array is an object to the TypeScript, so the first missing field is named",
+  "channel": "storeEmbedBack",
+  "args": [],
+  "rust": {
+    "ok": []
+  },
+  "rustCalls": [
+    {
+      "channel": "store_embed_back",
+      "args": []
+    }
+  ],
+  "reply": {
+    "status": "error",
+    "error": "store_embed_back: malformed response (url must be a string): []"
+  },
+  "failure": "store_embed_back: malformed response (url must be a string): []"
+}

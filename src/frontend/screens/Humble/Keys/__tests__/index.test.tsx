@@ -292,6 +292,7 @@ import { at } from '../../../__tests__/fixtures/indexed'
 import useAuthState from 'frontend/state/authState'
 import useUiState from 'frontend/state/uiState'
 import { resetAllStores } from 'frontend/state/storeKit'
+import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
 
 // The screen reads its accounts from the stores; contextValue stays the
 // per-test fixture holder and is pushed into them before every render.
@@ -1686,6 +1687,115 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       expect(
         collectElements(tree).filter((el) => el.type === WarningMessageStub)
       ).toHaveLength(1)
+    })
+  })
+
+  // 98.5-25 (gap `test: 50`): a failed Humble refresh reads properly in the banner and raises one
+  // dismissible notice, but only for a Refresh the person pressed.
+  describe('98.5-25: a failed refresh', () => {
+    const FOURTEEN_DAYS = 14 * 24 * 60 * 60_000 + 60_000
+
+    beforeEach(() => {
+      useHumbleRefreshFailedNotice.setState({ visible: false, seq: 0 })
+    })
+
+    function pressRefresh(tree: ReactElement) {
+      const button = findByClassName(tree, 'humbleKeysRefreshButton') as
+        | ReactElement<{ onClick: () => void }>
+        | undefined
+      expect(button).toBeDefined()
+      button?.props.onClick()
+    }
+    const noticeSeq = () => useHumbleRefreshFailedNotice.getState().seq
+
+    it('the banner ends with "ago" after the time', () => {
+      contextValue.humble.syncError = 'network'
+      contextValue.humble.syncedAt = Date.now() - FOURTEEN_DAYS
+      const banner = findByClassName(mount(), 'humbleSyncBanner')
+      expect(textContent(banner)).toBe(
+        "Couldn't refresh — showing data from 14 days ago"
+      )
+    })
+
+    it('partial keeps its own sentence, and a denial cooldown shows no notice', () => {
+      contextValue.humble.syncError = 'partial'
+      expect(textContent(findByClassName(mount(), 'humbleSyncBanner'))).toBe(
+        "Couldn't finish refresh — showing the latest data available"
+      )
+
+      contextValue.humble.syncError = 'none'
+      contextValue.humble.syncing = false
+      const first = mount()
+      pressRefresh(first)
+      contextValue.humble.syncing = true
+      rerender()
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'denied'
+      rerender()
+      expect(noticeSeq()).toBe(0)
+    })
+
+    it('raises the notice once when a pressed Refresh ends in a network failure', () => {
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'none'
+      const first = mount()
+      pressRefresh(first)
+      expect(noticeSeq()).toBe(0)
+      contextValue.humble.syncing = true
+      rerender()
+      expect(noticeSeq()).toBe(0)
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'network'
+      rerender()
+      expect(noticeSeq()).toBe(1)
+      expect(useHumbleRefreshFailedNotice.getState().visible).toBe(true)
+      // A later render of the same state does not raise it again.
+      rerender()
+      expect(noticeSeq()).toBe(1)
+    })
+
+    it('raises it for a partial end too, and again for a second pressed failure', () => {
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'none'
+      pressRefresh(mount())
+      contextValue.humble.syncing = true
+      rerender()
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'partial'
+      rerender()
+      expect(noticeSeq()).toBe(1)
+
+      pressRefresh(rerender())
+      contextValue.humble.syncing = true
+      rerender()
+      contextValue.humble.syncing = false
+      rerender()
+      expect(noticeSeq()).toBe(2)
+    })
+
+    it('raises nothing when the pressed Refresh succeeds', () => {
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'network'
+      pressRefresh(mount())
+      contextValue.humble.syncing = true
+      rerender()
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'none'
+      rerender()
+      expect(noticeSeq()).toBe(0)
+    })
+
+    it('raises nothing for a failure that was there at mount or came from a background sync', () => {
+      contextValue.humble.syncing = false
+      contextValue.humble.syncError = 'network'
+      mount()
+      expect(noticeSeq()).toBe(0)
+      // A background sync (no press) that ends in a failure.
+      contextValue.humble.syncing = true
+      rerender()
+      contextValue.humble.syncing = false
+      rerender()
+      expect(noticeSeq()).toBe(0)
     })
   })
 })

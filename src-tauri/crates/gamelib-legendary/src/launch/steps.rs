@@ -19,6 +19,7 @@ use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, Prepar
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::wine_path::{wine_path, VariantArg, WinePathArgs};
+use gamelib_launch::wine_shutdown::{kill_crossover_bottle_wineserver, spawn_wineserver_kill};
 use gamelib_log::{Level, Prefix};
 use gamelib_store::table::row_for_key;
 use gamelib_wine::tools::ToolsHost;
@@ -406,6 +407,44 @@ impl LaunchSteps for GamelibLaunchSteps {
             .await
             .unwrap_or(false)
         })
+    }
+
+    fn run_shutdown_helper<'a>(
+        &'a self,
+        settings: &'a Value,
+        command_parts: Vec<String>,
+        proton_verb: &'static str,
+    ) -> SeamFuture<'a, ()> {
+        Box::pin(async move {
+            // Settings the wine crate cannot read run nothing: the shutdown is best effort.
+            let Ok(view) = settings_view(settings) else {
+                return;
+            };
+            let args = WineCommandArgs {
+                game_settings: Some(view),
+                command_parts,
+                wait: true,
+                proton_verb: Some(proton_verb.to_string()),
+                ..WineCommandArgs::default()
+            };
+            run_wine_command(&self.ctx.launch.wine, args, self.wine_host()).await;
+        })
+    }
+
+    fn spawn_wineserver<'a>(&'a self, bin: &'a str, wine_prefix: &'a str) -> SeamFuture<'a, bool> {
+        Box::pin(spawn_wineserver_kill(&self.ctx.launch, bin, wine_prefix))
+    }
+
+    fn kill_bottle_wineserver<'a>(
+        &'a self,
+        bottle: &'a str,
+        wineserver: &'a str,
+    ) -> SeamFuture<'a, bool> {
+        Box::pin(kill_crossover_bottle_wineserver(
+            &self.ctx.launch,
+            bottle,
+            wineserver,
+        ))
     }
 
     fn run_wine_command<'a>(

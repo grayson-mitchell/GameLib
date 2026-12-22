@@ -1,0 +1,243 @@
+{
+  "family": "oauth_capture",
+  "deltas": [
+    {
+      "name": "shutdown-arm-at-299999",
+      "decision": "98.4-04",
+      "reason": "The TypeScript had no shutdown arm because the sidecar died with the app. The Rust run is told by its ports that the app is shutting down: it closes the window once, logs the status with reason=shutdown and settles cancelled. The recording stopped its clock at this reading while the run was still waiting, which is where the shutdown lands.",
+      "cases": [
+        "poll-default-deadline-is-not-reached-early"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "at": 299999,
+              "close": "oauth-capture-0"
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=cancelled reason=shutdown",
+                "at": 299999
+              }
+            },
+            {
+              "at": 299999,
+              "settled": {
+                "status": "cancelled"
+              }
+            }
+          ]
+        },
+        {
+          "op": "set_returned",
+          "returned": {
+            "status": "cancelled"
+          }
+        }
+      ]
+    },
+    {
+      "name": "shutdown-arm-at-2000",
+      "decision": "98.4-04",
+      "reason": "The TypeScript had no shutdown arm because the sidecar died with the app. The Rust run is told by its ports that the app is shutting down: it closes the window once, logs the status with reason=shutdown and settles cancelled. The recording stopped its clock at this reading while the run was still waiting, which is where the shutdown lands.",
+      "cases": [
+        "poll-nav-host-logged-once-per-host"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "at": 2000,
+              "close": "oauth-capture-0"
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=cancelled reason=shutdown",
+                "at": 2000
+              }
+            },
+            {
+              "at": 2000,
+              "settled": {
+                "status": "cancelled"
+              }
+            }
+          ]
+        },
+        {
+          "op": "set_returned",
+          "returned": {
+            "status": "cancelled"
+          }
+        }
+      ]
+    },
+    {
+      "name": "shutdown-arm-at-1000",
+      "decision": "98.4-04",
+      "reason": "The TypeScript had no shutdown arm because the sidecar died with the app. The Rust run is told by its ports that the app is shutting down: it closes the window once, logs the status with reason=shutdown and settles cancelled. The recording stopped its clock at this reading while the run was still waiting, which is where the shutdown lands.",
+      "cases": [
+        "poll-non-matching-events-keep-the-capture-open"
+      ],
+      "ops": [
+        {
+          "op": "append",
+          "effects": [
+            {
+              "at": 1000,
+              "close": "oauth-capture-0"
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=cancelled reason=shutdown",
+                "at": 1000
+              }
+            },
+            {
+              "at": 1000,
+              "settled": {
+                "status": "cancelled"
+              }
+            }
+          ]
+        },
+        {
+          "op": "set_returned",
+          "returned": {
+            "status": "cancelled"
+          }
+        }
+      ]
+    },
+    {
+      "name": "deadline-before-open-settles-when-open-returns",
+      "decision": "98.4-04",
+      "reason": "The TypeScript settled `timeout` at the deadline while the window was still opening and closed the window when open resolved. The Rust run waits for the open call to return: a window that opened after the deadline is closed first (a close failure only warns), then the run logs and settles `timeout`, at the time the open returned.",
+      "cases": [
+        "poll-deadline-before-open-resolves-closes-the-orphan"
+      ],
+      "ops": [
+        {
+          "op": "set_effects",
+          "effects": [
+            {
+              "at": 0,
+              "open": {
+                "url": "https://login.example.test/start",
+                "visible": true,
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+              }
+            },
+            {
+              "at": 2000,
+              "close": "oauth-capture-late"
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=timeout",
+                "at": 2000
+              }
+            },
+            {
+              "at": 2000,
+              "settled": {
+                "status": "timeout"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "deadline-before-open-settles-when-open-returns-close-fails",
+      "decision": "98.4-04",
+      "reason": "As deadline-before-open-settles-when-open-returns, with the orphan window's close failing: the failure is logged as a warning and the outcome stays `timeout`.",
+      "cases": [
+        "poll-deadline-before-open-resolves-orphan-close-fails"
+      ],
+      "ops": [
+        {
+          "op": "set_effects",
+          "effects": [
+            {
+              "at": 0,
+              "open": {
+                "url": "https://login.example.test/start",
+                "visible": true,
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+              }
+            },
+            {
+              "at": 2000,
+              "close": "oauth-capture-late"
+            },
+            {
+              "log": {
+                "level": "warning",
+                "message": "[oauthLoginCapture] runner=legendary close failed (non-fatal): Error: window gone",
+                "at": 2000
+              }
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=timeout",
+                "at": 2000
+              }
+            },
+            {
+              "at": 2000,
+              "settled": {
+                "status": "timeout"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no-seam-slot",
+      "decision": "98.4-04",
+      "reason": "The TypeScript read the login-window seam from a slot that could be empty and resolved an error saying no seam is installed. Rust has no slot: the shell opens the window, and an open that fails settles an `error` through the one open-error path, after the open call.",
+      "cases": [
+        "validate-no-seam-installed-resolves-an-error"
+      ],
+      "ops": [
+        {
+          "op": "set_effects",
+          "effects": [
+            {
+              "at": 0,
+              "open": {
+                "url": "https://login.example.test/start",
+                "visible": true,
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) EpicGamesLauncher"
+              }
+            },
+            {
+              "log": {
+                "level": "info",
+                "message": "[oauthLoginCapture] runner=legendary status=error",
+                "at": 0
+              }
+            },
+            {
+              "at": 0,
+              "settled": {
+                "status": "error",
+                "message": "no login-window seam is installed"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

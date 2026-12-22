@@ -18,7 +18,6 @@ use gamelib_launch::prepare::installed_games::FailedSetups;
 use crate::auth::AuthState;
 use crate::http::Http;
 use crate::library::LibraryState;
-use crate::mirror::MirrorState;
 use crate::runner::{CallRunnerSeam, NileRunner};
 
 /// The host operating system, handed in by the caller (no `cfg!` of this crate's own decides behaviour).
@@ -71,7 +70,7 @@ impl NilePaths {
 }
 
 /// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context, the
-/// port slots and the state cells: the sign-in, the library, the library mirror (one library per boot, like the TS runtime
+/// port slots and the state cells: the sign-in, the library (one library per boot, like the TS runtime
 /// state) and the setups that failed this session.
 #[derive(Clone)]
 pub struct NileCtx {
@@ -92,7 +91,6 @@ pub struct NileCtx {
     login_window_installed: bool,
     auth: Arc<AuthState>,
     library: Arc<LibraryState>,
-    mirror: Arc<MirrorState>,
     failed_setups: Arc<FailedSetups>,
 }
 
@@ -109,7 +107,6 @@ impl NileCtx {
             login_window_installed: false,
             auth: Arc::default(),
             library: Arc::default(),
-            mirror: Arc::default(),
             failed_setups: Arc::default(),
         }
     }
@@ -161,11 +158,6 @@ impl NileCtx {
     /// The in-memory library state.
     pub fn library(&self) -> &LibraryState {
         &self.library
-    }
-
-    /// The library mirror's state.
-    pub fn mirror(&self) -> &MirrorState {
-        &self.mirror
     }
 
     /// The setups that failed this session with an error a retry can cure: the launch hook's one-retry bound.

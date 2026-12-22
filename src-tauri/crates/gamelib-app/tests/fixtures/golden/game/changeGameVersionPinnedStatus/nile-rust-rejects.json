@@ -1,0 +1,38 @@
+{
+  "kind": "game_channel",
+  "channel": "changeGameVersionPinnedStatus",
+  "runner": "nile",
+  "description": "a rejection is one warning, never a thrown error",
+  "host": "linux",
+  "args": [
+    "amzn1.adg.product.OracleApp",
+    "nile",
+    false
+  ],
+  "scenario": {
+    "rust": {
+      "nile_change_version_pinned_status": {
+        "error": "refused"
+      }
+    }
+  },
+  "reply": {
+    "value": null
+  },
+  "rust": [
+    {
+      "channel": "nile_change_version_pinned_status",
+      "args": [
+        "amzn1.adg.product.OracleApp",
+        false
+      ]
+    }
+  ],
+  "logs": [
+    {
+      "level": "warning",
+      "prefix": "Nile",
+      "text": "Could not change the pinned status of amzn1.adg.product.OracleApp refused"
+    }
+  ]
+}

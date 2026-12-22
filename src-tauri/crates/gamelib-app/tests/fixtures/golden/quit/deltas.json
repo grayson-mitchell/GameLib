@@ -1,0 +1,169 @@
+{
+  "family": "quit",
+  "deltas": [
+    {
+      "name": "texts-ride-in-the-prompt",
+      "decision": "98.4-03",
+      "reason": "The TypeScript called t() while building the dialog and the recorder listed each call as an effect; the port hands the shell the same keys, defaults and values inside the prompt, which the replay compares as tokens, so the separate calls are not effects.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "t"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-read-dropped",
+      "decision": "D-09",
+      "reason": "The legacy GamesConfig lock file has no writer left and no live consumer, so the port never reads it.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "isLocked"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-alone-no-longer-asks",
+      "decision": "D-09",
+      "reason": "A lock file with nothing else running used to open the download prompt; with the read dropped nothing is busy, so the quit goes straight to exit.",
+      "cases": [
+        "lock-file-only-dismiss",
+        "lock-file-only-no",
+        "lock-file-only-yes"
+      ],
+      "ops": [
+        {
+          "op": "drop_from_call",
+          "call": "showMessageBox"
+        },
+        {
+          "op": "append",
+          "effects": [
+            {
+              "call": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "lock-file-download-sentence-dropped",
+      "decision": "D-09",
+      "reason": "The lock file used to add the download sentence beside a running game; with the read dropped only a running download adds it.",
+      "cases": [
+        "lock-file-and-game-no"
+      ],
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": " [[t gamelib:box.quit.download | A download is in progress. Quitting GameLib stops it. | null]]",
+          "to": ""
+        }
+      ]
+    },
+    {
+      "name": "ts-teardown-calls-dropped",
+      "decision": "98.4-03",
+      "reason": "No TS-run process or TS download is left to tear down (teardownAll, killAllTracked, abortAll); the shell's exit drain ends the Rust ones.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "teardownAll",
+            "killAllTracked",
+            "abortAll"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "steam-release-dropped",
+      "decision": "98.4-03",
+      "reason": "releaseSteam has been a no-op since 98.3-14: the Rust logon owns the session and the Mac Steam restore is an exit drain.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "drop_calls",
+          "calls": [
+            "releaseSteam"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "steam-release-failure-no-longer-blocks-the-exit",
+      "decision": "98.4-03",
+      "reason": "A failing releaseSteam used to reject the quit before exit; with the call gone the quit exits.",
+      "cases": [
+        "nothing-running-release-steam-fails",
+        "yes-release-steam-fails-never-exits"
+      ],
+      "ops": [
+        {
+          "op": "set_settle",
+          "settle": "resolved"
+        },
+        {
+          "op": "append",
+          "effects": [
+            {
+              "call": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "d01-download-text",
+      "decision": "D-01",
+      "reason": "A download the quit ends is now resumable, so the prompt says it picks up where it left off, not that quitting stops it. The recorded default is the old sentence; the port's is the new one.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": "A download is in progress. Quitting GameLib stops it.",
+          "to": "A download is in progress. It will pick up where it left off next time."
+        }
+      ]
+    },
+    {
+      "name": "bridge-beside-a-game-says-several",
+      "decision": "98.5-UAT #46",
+      "reason": "The TypeScript named the one registered game (or said a game is running) and ignored the hosting bridge helper, which is a second running game; with a bridge answering hosting beside a running game the box now says several games are running.",
+      "cases": [
+        "everything-running-dismiss",
+        "everything-running-no",
+        "everything-running-yes",
+        "game-and-bridge-yes"
+      ],
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": "[[t gamelib:box.quit.gameRunning | A game is running. Quitting GameLib closes it. | null]]",
+          "to": "[[t gamelib:box.quit.gamesRunning | Several games are running. Quitting GameLib closes them. | null]]"
+        }
+      ]
+    },
+    {
+      "name": "quit-stops-each-game-first",
+      "decision": "98.5-UAT #46",
+      "reason": "The TypeScript quit called only the tracked kill, which ends each leader's process group and never runs the wine shutdown Stop runs for a Windows game, so a game in a bottle survived the quit. Before the tracked kill, after the queue's mark, the port reads the running list afresh (the box may have been open a while) and stops each game through the Stop path before the tracked kill, which stays as the sweeper. The stops themselves are held to the replay's STOPS table, not to the recorded effects.",
+      "cases": "all",
+      "ops": [
+        {
+          "op": "copy_call_before",
+          "call": "runningGames",
+          "before": "killTrackedRust"
+        }
+      ]
+    }
+  ]
+}

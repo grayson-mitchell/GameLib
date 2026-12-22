@@ -12,8 +12,8 @@
  * runSlice(SPEC))` here RED first (the files and identifiers still exist), then deletes the TS and
  * watches it go green. Never lower a floor or widen an allow-list to turn a red run green.
  *
- * 87-57 adds `describe('engineWineSurvivors')` at the bottom: the explicit survivor table compared with the schedule in both
- * directions (D-21, D-22, D-23, D-24).
+ * 98.5-11 (2026-12-22): every TS shim, twin and view of the engine and wine ports is deleted, so the shim schedule
+ * (`engineWineShimSchedule`) and the `engineWineSurvivors` table that 87-57 compared with it went with their subject.
  *
  * D-06 no rollback: neither `GAMELIB_ENGINE` nor `GAMELIB_WINE` may appear anywhere under src/ or
  * src-tauri/src, from the first commit. There is no flag, no dual path and no fallback window; the
@@ -25,15 +25,7 @@
  * files it read, and the self-tests at the bottom plant a violation and watch each scan fail.
  */
 import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { noIntraPhaseRowsLeft, SCHEDULE } from './engineWineShimSchedule.test'
-import {
-  findExportedValues,
-  findRollbackFlag,
-  findRustCalls,
-  REPO_ROOT,
-  walkStripped
-} from 'backend/testUtils/infoPortGate'
-import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import { findRollbackFlag, walkStripped } from 'backend/testUtils/infoPortGate'
 import type { SliceSpec } from 'backend/testUtils/portSliceGate'
 import {
   BACKEND_FILES_FLOOR,
@@ -44,7 +36,7 @@ import {
   SCANNED_FILES_FLOOR,
   tsWalk
 } from 'backend/testUtils/portSliceGate'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 
@@ -57,7 +49,7 @@ const FORBIDDEN_FLAGS = ['GAMELIB_ENGINE', 'GAMELIB_WINE'] as const
  * goldens and the recordings stay for the Rust replay (`golden_runtimes.rs`), and so does the
  * `test_data` archive the wine-manager oracle still serves until its own port. The renderer's
  * `isRuntimeInstalled` and `downloadRuntime` are native `wine` channels, and the launcher reaches the
- * same ops through two scheduled shims (`engineWineShimSchedule`).
+ * same ops through two shims, deleted since with the TS launcher.
  */
 const RUNTIMES: SliceSpec = {
   deleted: [
@@ -157,35 +149,12 @@ const WINE_CORE: SliceSpec = {
 
 describe('wineCorePortComplete', () => {
   runSlice(WINE_CORE)
-
-  it('launcher.ts is deleted (88.3-17), the boot launcher module carries no validWine, and enginewine/wineCore.ts is deleted (88.2-24)', () => {
-    expect(tsWalk.files.some((f) => f.path === 'src/backend/launcher.ts')).toBe(
-      false
-    )
-    const launcher = tsWalk.files.find(
-      (f) => f.path === 'src/backend/launchrust/launcher.ts'
-    )
-    expect(launcher).toBeDefined()
-    expect(launcher?.code ?? '').not.toMatch(/\bvalidWine\b/)
-    expect(
-      tsWalk.files.some((f) => f.path === 'src/backend/enginewine/wineCore.ts')
-    ).toBe(false)
-  })
-
-  it('the renderer wine.isValidVersion is native: the sidecar registers no handle for it', () => {
-    const registered = tsWalk.files.filter(
-      (f) =>
-        f.path.startsWith('src/backend/sidecar/') &&
-        /ipc\.handle\(\s*'wine\.isValidVersion'/.test(f.code)
-    )
-    expect(registered.map((f) => f.path)).toEqual([])
-  })
 })
 
 /**
  * 87-26, D-06, D-14, D-15 and D-22: wine discovery is Rust's (87-23 ported it, 87-26 switched its callers).
- * The renderer's `getAlternativeWine` is a native `wine` channel; `config.ts`'s `getAlternativeWine` is one
- * scheduled shim (`enginewine/wineDiscovery.ts`, `discoverAlternativeWine`); the still-TS engine's CrossOver
+ * The renderer's `getAlternativeWine` is a native `wine` channel; `config.ts`'s `getAlternativeWine` and its
+ * shim (`enginewine/wineDiscovery.ts`) are deleted (98.1-06); the still-TS engine's CrossOver
  * locator reaches `wine_discover_crossover` through one intra-phase shim (`enginewine/intraPhase.ts`,
  * `discoverCrossover`, removed with the engine TS in 87-56). The TS discovery functions in
  * `utils/compatibility_layers.ts` and the discovery oracle test are deleted; the goldens and vectors stay for
@@ -193,11 +162,14 @@ describe('wineCorePortComplete', () => {
  * `default_wine.json` (`enginewine/__tests__/defaultWineTwin.test.ts`), so it is not a forbidden identifier.
  */
 const WINE_DISCOVERY: SliceSpec = {
-  deleted: ['src/backend/wine/__tests__/oracle/wineDiscovery.oracle.test.ts'],
+  deleted: [
+    'src/backend/wine/__tests__/oracle/wineDiscovery.oracle.test.ts',
+    // 98.1-06: the `discoverAlternativeWine` shim left with `config.ts`'s `getAlternativeWine`.
+    'src/backend/enginewine/wineDiscovery.ts'
+  ],
   kept: [
     'src-tauri/crates/gamelib-wine/tests/fixtures/golden/discovery',
-    'src-tauri/crates/gamelib-wine/tests/fixtures/vectors/default_wine.json',
-    'src/backend/enginewine/__tests__/defaultWineTwin.test.ts'
+    'src-tauri/crates/gamelib-wine/tests/fixtures/vectors/default_wine.json'
   ],
   forbiddenIdentifiers: [
     'getLinuxWineSet',
@@ -221,32 +193,6 @@ const WINE_DISCOVERY: SliceSpec = {
 
 describe('wineDiscoveryPortComplete', () => {
   runSlice(WINE_DISCOVERY)
-
-  const exportsOf = (path: string): string[] => {
-    const file = tsWalk.files.find((f) => f.path === path)
-    expect(file).toBeDefined()
-    return findExportedValues(file?.path ?? '', file?.code ?? '')
-  }
-
-  it('the discovery shims exist and the default-wine twin survives next to the deleted functions', () => {
-    expect(exportsOf('src/backend/enginewine/wineDiscovery.ts')).toContain(
-      'discoverAlternativeWine'
-    )
-    // 87-56c: `enginewine/intraPhase.ts` (the `discoverCrossover` shim) is deleted with the engine TS that used it; the
-    // enginePortComplete deleted list holds that.
-    const layers = exportsOf('src/backend/utils/compatibility_layers.ts')
-    expect(layers).toContain('getDefaultWineBinary')
-    expect(layers).toContain('getWineExecs')
-  })
-
-  it('the renderer getAlternativeWine is native: the sidecar registers no handle for it', () => {
-    const registered = tsWalk.files.filter(
-      (f) =>
-        f.path.startsWith('src/backend/sidecar/') &&
-        /ipc\.handle\(\s*'getAlternativeWine'/.test(f.code)
-    )
-    expect(registered.map((f) => f.path)).toEqual([])
-  })
 })
 
 /**
@@ -273,7 +219,6 @@ const TOOLS: SliceSpec = {
     'src/backend/tools/__tests__/oracle/dxvk.oracle.test.ts',
     'src/backend/tools/__tests__/oracle/dxmt.oracle.test.ts',
     'src/backend/tools/__tests__/oracle/winetricks.oracle.test.ts',
-    'src/backend/services/toolsFrom.ts',
     'src/backend/testUtils/testToolsState.ts'
   ],
   kept: [
@@ -303,14 +248,6 @@ const TOOLS: SliceSpec = {
 
 describe('toolsPortComplete', () => {
   runSlice(TOOLS)
-
-  it('the tools directory and the tools-state and winetricks-queue boot steps are gone', () => {
-    const bootstrap = tsWalk.files.find(
-      (f) => f.path === 'src/backend/sidecar/bootstrap.ts'
-    )
-    expect(bootstrap).toBeDefined()
-    expect(bootstrap?.code).not.toMatch(/'tools-state'|'winetricks-queue'/)
-  })
 })
 
 /**
@@ -366,15 +303,8 @@ const BOTTLES: SliceSpec = {
 describe('bottlesPortComplete', () => {
   runSlice(BOTTLES)
 
-  // 87-56c: the engine runtime (`engine/engineRuntime.ts`) this test also read is deleted, so its "builds no switcher" half
-  // goes with its subject; enginePortComplete holds the deletion.
-  it('the bottle fake runs no TS reference', () => {
-    const fake = tsWalk.files.find(
-      (f) => f.path === 'src/backend/testUtils/fakeBottleRust.ts'
-    )
-    expect(fake).toBeDefined()
-    expect(fake?.code).not.toMatch(/bottlePrimitives/)
-  })
+  // 98.3-16 (2026-12-21): the bottle fake (`testUtils/fakeBottleRust.ts`) is deleted with its last user, so its "runs no TS
+  // reference" check goes with its subject.
 })
 
 /**
@@ -393,17 +323,12 @@ describe('bottlesPortComplete', () => {
  * `oracle/fixtureBottles.ts`, as do `services/engineServices.ts`, `testUtils/testEngineRuntime.ts`,
  * `testUtils/testEngineState.ts` and `enginewine/intraPhase.ts`. The two census tests that guarded live code
  * (`launcherOverlayCensus` for `launcher.ts`, T-61-43, and `managerOverlayCensus` for the store managers, T-61-45) moved to
- * `src/backend/__tests__` unchanged in what they assert, and are `kept` below. The measured-importer map
+ * `src/backend/__tests__` unchanged in what they assert; both went later with their subjects (92.3-20, 98.3-10). The measured-importer map
  * (`describe('engineOutsideImporters')`) that 87-56a added to drive the switches is gone with the directory it mapped:
  * the deleted list below supersedes it, and the TS factories and builders that died are forbidden identifiers. The
  * `engineRuntime` and `engineState` boot steps and deps members, the `steam_engine_notices` TS registration (its
  * `storeTable.json` row stays for the Rust host, `storeRowKeys`) and the "engine runtime builds no launch deadlines"
- * check (its subject is gone) went in the same plan. `noIntraPhaseRowsLeft(SCHEDULE)` is called below over the
- * schedule `engineWineShimSchedule.test.ts` exports (importing that file registers its own tests here too). The identifiers
- * below are the ones the deleted files owned and no scheduled shim or Steam caller reuses (`armEngineLaunchDeadline` and
- * `showEngineDialog` are names the launch shims and the Steam files carry too, so they cannot be forbidden). 96.2-20 deleted
- * the TS bridge deadline (`enginewine/deadline.ts`, which held the shims, the callback map and the fired-frame listener, and the
- * Steam arm over it), so `bindDeadlineToMonitor` is forbidden now too.
+ * check (its subject is gone) went in the same plan.
  */
 const ENGINE: SliceSpec = {
   deleted: [
@@ -471,7 +396,6 @@ const ENGINE: SliceSpec = {
     'src/backend/engine/testedCrossoverVersions.ts',
     'src/backend/engine/toolSettings.ts',
     'src/backend/engine/wineManagerReleases.ts',
-    'src/backend/services/engineServices.ts',
     'src/backend/testUtils/testEngineRuntime.ts',
     'src/backend/testUtils/testEngineState.ts',
     'src/backend/enginewine/intraPhase.ts',
@@ -483,7 +407,9 @@ const ENGINE: SliceSpec = {
     'src/backend/enginewine/deadline.ts',
     'src/backend/enginewine/__tests__/deadline.test.ts',
     'src/backend/storeManagers/steam/engine/bridgeDeadline.ts',
-    'src/backend/storeManagers/steam/__tests__/bridgeDeadline.test.ts'
+    'src/backend/storeManagers/steam/__tests__/bridgeDeadline.test.ts',
+    // 98.3-13 (2026-12-21): the TS bridge install route is deleted; the bottle preparation is Rust's (`orchestrate`).
+    'src/backend/storeManagers/steam/engine/prepareBottle.ts'
   ],
   kept: [
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/launch',
@@ -497,10 +423,10 @@ const ENGINE: SliceSpec = {
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/fallback',
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/state',
     'src-tauri/crates/gamelib-engine/tests/fixtures/golden/switch',
-    'src-tauri/crates/gamelib-engine/tests/fixtures/vectors',
-    'src/backend/storeManagers/steam/engine/prepareBottle.ts',
+    'src-tauri/crates/gamelib-engine/tests/fixtures/vectors'
+    // 98.3-13 (2026-12-21): `steam/engine/prepareBottle.ts` moved to the deleted list above.
     // 92.3-20: `launcherOverlayCensus.test.ts` left this list; it read only `launchAdapters.ts`, which is deleted.
-    'src/backend/__tests__/managerOverlayCensus.test.ts'
+    // 98.3-10: `managerOverlayCensus.test.ts` left it too; it read only the Epic router's stop(), which is deleted.
   ],
   forbiddenIdentifiers: [
     'createLaunchEngineState',
@@ -551,10 +477,6 @@ const ENGINE: SliceSpec = {
 
 describe('enginePortComplete', () => {
   runSlice(ENGINE)
-
-  it('no schedule row has deletedBy 87: every intra-phase shim is gone with the engine TS (87-56c, D-21)', () => {
-    expect(() => noIntraPhaseRowsLeft(SCHEDULE)).not.toThrow()
-  })
 })
 
 describe('noRollbackFlag', () => {
@@ -659,445 +581,6 @@ describe('noRollbackFlag', () => {
       } finally {
         rmSync(dir, { recursive: true, force: true })
       }
-    })
-  })
-})
-
-/**
- * 87-57 (D-21, D-22, D-23, D-24; T-87-88): the phase's last code plan compares the final schedule with the survivor list
- * item by item, in both directions. `EXPECTED_SURVIVORS` is written out by hand, one name per row, and is never derived
- * from `SCHEDULE`: a schedule row nobody wrote down here fails as an extra, a row written down here that the schedule lost
- * fails as missing, and a row whose shape or wiring helper changed fails as both. The comparison key is (file, name,
- * shape, wiring); `deletedBy` is held to 88..98 for every row but is not part of the key, because a later plan may move a
- * deleting phase to the latest phase among a row's callers without changing what survives.
- *
- * 59 rows (78 until 88.1-15, 73 until 88.1-17, 69 until 88.1-19, 68 until 88.2-24, 63 from 96.1-09, 60 from 96.2-20, 59 from 96.3-15, 57 from 96.4-03) and two wiring helpers. The plan's table named 70; the 87-56a and 87-56b splits added five rows the plan was
- * written before (`resolveEngineToolSettings`, `resolveNonCrossoverEngine`, `ensureFallbackEngine`, `crossoverBinDirSync`,
- * `parseEngineOverride`), and two rows were created by plans 87-42 (`cancelFallbackBottle`, a bottles shim) and 87-54
- * (`bridgeDeadlines`, the D-24 view over the bridge deadline callbacks) that the plan's table did not list. Plan 87-70
- * added the 78th, `removeGameBottle`, on the user's 2026-11-24 gap decision 5. Plan 88.1-15 deleted five launcher-only rows
- * (`isRuntimeInstalled`, `downloadRuntime`, `dxvkInstallRemove`, `winetricksListInstalled`, `armEngineLaunchDeadline`), 78 to 73.
- * Plan 88.1-17 deleted four more: the two launcher env builder twins (`setupEnvVars`, `setupWineEnvVars`) and the two wine
- * manager shims `downloadDefaultWine` called (`installWineVersion`, `listWineReleases`), 73 to 69. Plan 88.1-19 deleted `updateWineVersionInfos`, a wine manager shim
- * with no TS caller left, with its channel, 69 to 68. Plan 88.2-24 deleted the last two rows 88.2 owned, the `validWine`
- * shim (`enginewine/wineCore.ts`) and the `createCommandRunner` twin (`commandRunner.ts`), 68 to 66. Debug
- * orphan-winedevice-stale-claim (2026-12-06) added `requestBottleReap`, the one-call shim of the bottle reap op, 66 to 67. Plan 95.1-15 added
- * `removeBridgeBottle`, the one-call shim of the bridge bottle removal op (`deletedBy: 96`), 67 to 68. Plan 96.1-09 (OD-2)
- * deleted the five bottle shims that existed only for the TS bridge provision (the fallback creation and its cancel, the
- * created-bottle removal and the two creation markers), 68 to 63. Plan 96.3-15 deleted `requestBottleReap` with its last
- * caller (`bridgeBottleReap.ts`), 60 to 59. Plan 96.4-03 deleted `markGameRunning` and `markGameStopped`, the dead engine-ledger
- * recorders (their only caller was `recordGameRunning` and `recordGameStopped`, which had none; the crate op stays for the
- * launch op's in-process ledger mark), 59 to 57.
- */
-type ScheduleShape = (typeof SCHEDULE)[number]['shape']
-
-interface Survivor {
-  file: string
-  name: string
-  shape: ScheduleShape
-  wiring?: readonly string[]
-}
-
-const ENGINEWINE = 'src/backend/enginewine'
-const RESOLVERS_FILE = 'src/backend/sidecar/engineWineResolvers.ts'
-
-/** One survivor row per name in `names`, all in `file` with `shape`; each name is written out, never matched. */
-const rowsOf = (
-  file: string,
-  shape: ScheduleShape,
-  names: readonly string[]
-): Survivor[] => names.map((name) => ({ file, name, shape }))
-
-const EXPECTED_SURVIVORS: readonly Survivor[] = [
-  ...rowsOf(`${ENGINEWINE}/wineManager.ts`, 'shim', ['wineReleasesInfoReady']),
-  ...rowsOf(`${ENGINEWINE}/wineDiscovery.ts`, 'shim', [
-    'discoverAlternativeWine'
-  ]),
-  ...rowsOf('src/backend/utils/compatibility_layers.ts', 'twin', [
-    'getDefaultWineBinary'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/engineOnline.ts`, 'shim', ['setEngineOnline']),
-  {
-    file: RESOLVERS_FILE,
-    name: 'toggleDXVK',
-    shape: 'resolver',
-    wiring: ['registerEngineWineResolvers']
-  },
-  ...rowsOf(RESOLVERS_FILE, 'resolver', [
-    'toggleDXVKNVAPI',
-    'toggleVKD3D',
-    'winetricksApply',
-    'winetricksAvailable',
-    'winetricksInstalled',
-    'runWineCommand',
-    'runWineCommandForGame',
-    'callTool',
-    'getEngineState'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/twin.ts`, 'twin', [
-    'engineKeyFor',
-    'isWritableEngineOverride',
-    'importEngineSettings',
-    'getPerGameBottleNameFor',
-    'getBottleDir',
-    'sanitizeBottleName',
-    'isBottleProvisioned',
-    'buildFallbackGameSettings',
-    'readBottleEngineMarkerKind',
-    'readBottleEngineMarkerSummary',
-    'isPinnedEngineInstalled',
-    'ENGINE_PINS',
-    'pinById',
-    'isNonCrossover',
-    'crossoverBinDirSync',
-    'parseEngineOverride'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/bottles.ts`, 'shim', [
-    'prepareBottleForEngine',
-    'killBottleWineServerWith',
-    // 87-70 (F5): the per-game bottle removal. The user's 2026-11-24 gap decision 5 is the authority that extends the
-    // D-22/D-23/D-24 survivor list by this one row: `utils/uninstaller.ts` `removePrefix` is its only caller.
-    'removeGameBottle',
-    // 95.1-15: the one-call shim of the bridge bottle removal op (`RUST_ENGINE_BOTTLE_REMOVE_BRIDGE`); its caller is
-    // `steam/bridgeBottleLifecycle.ts`. Scheduled with `deletedBy: 96`.
-    'removeBridgeBottle'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/launch.ts`, 'shim', [
-    'getLaunchSettings',
-    'engineDialogDisplayed'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/decision.ts`, 'shim', [
-    'decideLaunchEngine',
-    'decideCreationEngine',
-    'resolveCrossoverBinDir'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/runTool.ts`, 'shim', ['cancelRunTool']),
-  ...rowsOf(`${ENGINEWINE}/toolSettings.ts`, 'shim', [
-    'resolveEngineToolSettings',
-    'resolveNonCrossoverEngine'
-  ]),
-  ...rowsOf(`${ENGINEWINE}/fallback.ts`, 'shim', ['ensureFallbackEngine'])
-]
-
-/** D-23: the ten resolvers, no others. */
-const D23_RESOLVERS: readonly string[] = [
-  'getEngineState',
-  'winetricksApply',
-  'winetricksAvailable',
-  'winetricksInstalled',
-  'toggleDXVK',
-  'toggleDXVKNVAPI',
-  'toggleVKD3D',
-  'runWineCommand',
-  'runWineCommandForGame',
-  'callTool'
-]
-
-/** D-22: the wine command core's twins that live outside `enginewine/twin.ts`. */
-const D22_TWINS: readonly string[] = ['getDefaultWineBinary']
-
-/** D-24: the bridge's sync `bottlePrimitives` helpers, the pin table and its lookup. */
-const D24_BRIDGE_HELPERS: readonly string[] = [
-  'getBottleDir',
-  'sanitizeBottleName',
-  'isBottleProvisioned',
-  'buildFallbackGameSettings',
-  'readBottleEngineMarkerKind',
-  'readBottleEngineMarkerSummary',
-  'isPinnedEngineInstalled',
-  'ENGINE_PINS',
-  'pinById'
-]
-
-/** D-24: the write-through view (the selection read; the bridge deadline callbacks view left in 96.2-20). */
-const D24_VIEWS: readonly string[] = []
-
-/** D-24 extensions, each flagged by the plan that added it (87-28, 87-55, 87-56a, 87-56b). */
-const D24_EXTENSIONS: readonly string[] = [
-  'engineKeyFor',
-  'isWritableEngineOverride',
-  'importEngineSettings',
-  'getPerGameBottleNameFor',
-  'isNonCrossover',
-  'crossoverBinDirSync',
-  'parseEngineOverride'
-]
-
-/**
- * Non-test `src/backend` files outside the survivor files that may name a `RUST_ENGINE_` or `RUST_WINE_` constant: the
- * sidecar's one typed channel list, which carries every Rust channel the sidecar may invoke. Nothing else; the
- * `testUtils` fakes that answer those channels are test support and are not walked.
- */
-const CHANNEL_NAMING_ALLOWED: readonly string[] = [
-  'src/backend/sidecar/sidecarRpc.ts'
-]
-
-const CHANNEL_CONSTANT = /\bRUST_(?:ENGINE|WINE)_[A-Z0-9_]+\b/
-const CHANNEL_PREFIXES = ['RUST_ENGINE_', 'RUST_WINE_'] as const
-
-/** The comparison key: file, name, shape and the wiring helpers a row names. */
-const survivorKey = (r: Survivor): string =>
-  `${r.file}#${r.name} (${r.shape}${
-    r.wiring && r.wiring.length > 0
-      ? `, wiring ${[...r.wiring].sort().join('+')}`
-      : ''
-  })`
-
-/** `expected` against `actual` in both directions, by key; duplicates on either side are reported too. */
-function compareSurvivors(
-  expected: readonly Survivor[],
-  actual: readonly Survivor[]
-): { missing: string[]; extra: string[]; duplicates: string[] } {
-  const exp = expected.map(survivorKey)
-  const act = actual.map(survivorKey)
-  const dupes = (keys: string[]): string[] =>
-    keys.filter((k, i) => keys.indexOf(k) !== i)
-  return {
-    missing: exp.filter((k) => !act.includes(k)),
-    extra: act.filter((k) => !exp.includes(k)),
-    duplicates: [...dupes(exp), ...dupes(act)]
-  }
-}
-
-/** Files in `files` that name a channel constant and are neither a survivor file nor explicitly allowed. */
-function unscheduledChannelFiles(
-  files: readonly StrippedFile[],
-  survivorFiles: readonly string[],
-  allowed: readonly string[]
-): string[] {
-  return files
-    .filter((f) => CHANNEL_CONSTANT.test(f.code))
-    .map((f) => f.path)
-    .filter((p) => !survivorFiles.includes(p) && !allowed.includes(p))
-}
-
-describe('engineWineSurvivors', () => {
-  const asSurvivor = (r: (typeof SCHEDULE)[number]): Survivor => ({
-    file: r.file,
-    name: r.name,
-    shape: r.shape,
-    ...(r.wiring ? { wiring: r.wiring } : {})
-  })
-  // Phase 88 schedules its own shims under `src/backend/launchrust/` in the same SCHEDULE (88-12). This table is Phase
-  // 87's final survivor list, so it compares the rows outside that directory; the launch rows are pinned by
-  // `engineWineShimSchedule.test.ts` (shape, channel, callers, `deletedBy`) and by 88's own port-complete gates.
-  const actual: Survivor[] = SCHEDULE.filter(
-    (r) => !r.file.startsWith('src/backend/launchrust/')
-  ).map(asSurvivor)
-  const survivorFiles = [...new Set(EXPECTED_SURVIVORS.map((r) => r.file))]
-  const names = (rows: readonly Survivor[]): string[] =>
-    rows.map((r) => r.name).sort()
-  const sorted = (list: readonly string[]): string[] => [...list].sort()
-
-  /** Non-test src/backend TypeScript, with the test-support directory left out. */
-  const productionBackend = tsWalk.files.filter(
-    (f) =>
-      /\.tsx?$/.test(f.path) &&
-      f.path.startsWith('src/backend/') &&
-      !f.path.startsWith('src/backend/testUtils/')
-  )
-
-  // 97.3-09: 57 -> 55 rows (`winetricksInstallVerbs` and `rustRunTool` are deleted with the TS bridge head that called them).
-  // 97.3-13: 55 -> 52 rows (`enginewine/state.ts` and its three shims are deleted with the session reactions).
-  // 97.3-16: 52 -> 45 rows (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`,
-  // `engineLogLabel`, `restoreNeedsAbsentPin` and the `engineSelectionView` row are deleted).
-  // 92.3-20: 45 -> 43 rows (`selectEngineForLaunch` and `endEngineLaunch` are deleted with `runLaunchEngineStep`, their one caller's chain).
-  it('the table holds 43 rows, two of them naming a wiring helper (anti-vacuity)', () => {
-    assertAtOrAboveFloor(
-      'EXPECTED_SURVIVORS rows',
-      EXPECTED_SURVIVORS.length,
-      43
-    )
-    expect(EXPECTED_SURVIVORS).toHaveLength(43)
-    expect(
-      EXPECTED_SURVIVORS.filter((r) => r.wiring).map((r) => r.name)
-    ).toEqual(['toggleDXVK'])
-  })
-
-  it('SCHEDULE equals EXPECTED_SURVIVORS by (file, name, shape, wiring), in both directions', () => {
-    expect(compareSurvivors(EXPECTED_SURVIVORS, actual)).toEqual({
-      missing: [],
-      extra: [],
-      duplicates: []
-    })
-  })
-
-  it('every survivor file exists, so no row outlives its module', () => {
-    for (const file of survivorFiles) {
-      expect(existsSync(join(REPO_ROOT, file))).toBe(true)
-    }
-  })
-
-  it('every row is scheduled for deletion in a phase from 88 to 98 (D-15; none left in 87)', () => {
-    expect(
-      SCHEDULE.filter((r) => r.deletedBy < 88 || r.deletedBy > 98).map(
-        (r) => `${r.file}#${r.name}: ${r.deletedBy}`
-      )
-    ).toEqual([])
-  })
-
-  it('D-23: the resolver rows are exactly the ten resolvers, all in engineWineResolvers.ts', () => {
-    const resolvers = actual.filter((r) => r.shape === 'resolver')
-    expect(names(resolvers)).toEqual(sorted(D23_RESOLVERS))
-    expect(resolvers.every((r) => r.file === RESOLVERS_FILE)).toBe(true)
-    expect(D23_RESOLVERS).toHaveLength(10)
-  })
-
-  it('D-22: the twins outside enginewine/twin.ts are exactly getDefaultWineBinary (88.1-17 deleted the two env builders, 88.2-24 createCommandRunner)', () => {
-    const outside = actual.filter(
-      (r) => r.shape === 'twin' && r.file !== `${ENGINEWINE}/twin.ts`
-    )
-    expect(names(outside)).toEqual(sorted(D22_TWINS))
-  })
-
-  it('D-24: the twin.ts rows and the view rows are exactly the bridge helpers, the one view and the flagged extensions', () => {
-    const d24 = actual.filter(
-      (r) => r.file === `${ENGINEWINE}/twin.ts` || r.shape === 'view'
-    )
-    expect(names(d24)).toEqual(
-      sorted([...D24_BRIDGE_HELPERS, ...D24_VIEWS, ...D24_EXTENSIONS])
-    )
-    expect(names(actual.filter((r) => r.shape === 'view')).join()).toEqual(
-      sorted(D24_VIEWS).join()
-    )
-  })
-
-  it('src/backend/engine, src/backend/tools and src/backend/wine/manager do not exist', () => {
-    for (const dir of [
-      'src/backend/engine',
-      'src/backend/tools',
-      'src/backend/wine/manager'
-    ]) {
-      expect(existsSync(join(REPO_ROOT, dir))).toBe(false)
-    }
-  })
-
-  it('only the survivor files and the sidecar channel list name a RUST_ENGINE_ or RUST_WINE_ constant', () => {
-    assertAtOrAboveFloor(
-      'engineWineSurvivors production src/backend files',
-      productionBackend.length,
-      BACKEND_FILES_FLOOR
-    )
-    const naming = productionBackend.filter((f) =>
-      CHANNEL_CONSTANT.test(f.code)
-    )
-    // A walk that finds no naming file proves nothing; the survivor files and the channel list name them today.
-    assertAtOrAboveFloor(
-      // 97.3-13: 12 -> 11 (`enginewine/state.ts` is deleted with the session reactions).
-      'engineWineSurvivors files naming a channel constant',
-      naming.length,
-      11
-    )
-    expect(
-      unscheduledChannelFiles(
-        productionBackend,
-        survivorFiles,
-        CHANNEL_NAMING_ALLOWED
-      )
-    ).toEqual([])
-  })
-
-  it('every requestRustInvoke call on a RUST_ENGINE_ or RUST_WINE_ channel sits in a survivor file', () => {
-    const calls = findRustCalls(productionBackend, CHANNEL_PREFIXES)
-    // 40 until 96.3-15 deleted `requestBottleReap`, whose one call this walk counted (39 measured then). A floor follows a
-    // deletion, never a gate that would pass without it. 37 from 96.4-03, which deleted `markGameRunning` and
-    // `markGameStopped`, one call each (37 measured then).
-    assertAtOrAboveFloor(
-      // 97.3-09: 37 -> 35 calls (the winetricks install and the tool run each lost their one TS caller and their shim).
-      // 97.3-13: 35 -> 32 calls (the three `enginewine/state.ts` shims; measured 32).
-      // 97.3-16: 32 -> 28 calls (`reconcileBottleEngineMarker`, `clearEngineSelection`, `preflightCrossover`, `isCrossoverMissing`).
-      // 92.3-20: 28 -> 26 calls (`selectEngineForLaunch` and `endEngineLaunch`; measured 26).
-      'engineWineSurvivors engine and wine channel calls',
-      calls.length,
-      26
-    )
-    expect(
-      calls.filter((c) => !survivorFiles.includes(c.path)).map((c) => c.path)
-    ).toEqual([])
-  })
-
-  describe('planted violations', () => {
-    const planted = (path: string, code: string): StrippedFile => ({
-      path,
-      raw: code,
-      code
-    })
-    const base: readonly Survivor[] = EXPECTED_SURVIVORS
-    const row = (over: Partial<Survivor> = {}): Survivor => ({
-      file: `${ENGINEWINE}/wineDiscovery.ts`,
-      name: 'planted',
-      shape: 'shim',
-      ...over
-    })
-
-    it('self-test: a schedule row the table does not name fails as extra', () => {
-      const result = compareSurvivors(EXPECTED_SURVIVORS, [...base, row()])
-      expect(result.extra).toEqual([survivorKey(row())])
-      expect(result.missing).toEqual([])
-    })
-
-    it('self-test: a table row the schedule lost fails as missing', () => {
-      const result = compareSurvivors(EXPECTED_SURVIVORS, base.slice(1))
-      expect(result.missing).toEqual([survivorKey(EXPECTED_SURVIVORS[0]!)])
-      expect(result.extra).toEqual([])
-    })
-
-    it('self-test: a changed shape, a changed wiring helper and a duplicated row each fail', () => {
-      const first = base[0]!
-      const shapeChanged = compareSurvivors(EXPECTED_SURVIVORS, [
-        { ...first, shape: 'twin' },
-        ...base.slice(1)
-      ])
-      expect(shapeChanged.missing).toHaveLength(1)
-      expect(shapeChanged.extra).toHaveLength(1)
-
-      const wired = base.findIndex((r) => r.name === 'toggleDXVK')
-      const wiringChanged = compareSurvivors(EXPECTED_SURVIVORS, [
-        ...base.slice(0, wired),
-        { ...base[wired]!, wiring: ['registerSomethingElse'] },
-        ...base.slice(wired + 1)
-      ])
-      expect(wiringChanged.missing).toHaveLength(1)
-      expect(wiringChanged.extra).toHaveLength(1)
-
-      const duplicated = compareSurvivors(EXPECTED_SURVIVORS, [...base, first])
-      expect(duplicated.duplicates).toEqual([survivorKey(first)])
-    })
-
-    it('self-test: a planted file naming a channel constant outside the table and the channel list is caught', () => {
-      const files = [
-        planted(
-          'src/backend/enginewine/wineDiscovery.ts',
-          'requestRustInvoke(RUST_WINE_RUNTIME_DOWNLOAD)'
-        ),
-        planted(
-          'src/backend/sidecar/sidecarRpc.ts',
-          'RUST_ENGINE_BOTTLE_PREPARE'
-        ),
-        planted(
-          'src/backend/storeManagers/steam/stray.ts',
-          'requestRustInvoke(RUST_ENGINE_FALLBACK_ENSURE, {})'
-        ),
-        planted('src/backend/clean.ts', 'export const clean = 1')
-      ]
-      expect(
-        unscheduledChannelFiles(files, survivorFiles, CHANNEL_NAMING_ALLOWED)
-      ).toEqual(['src/backend/storeManagers/steam/stray.ts'])
-      expect(
-        findRustCalls(files, CHANNEL_PREFIXES)
-          .filter((c) => !survivorFiles.includes(c.path))
-          .map((c) => c.path)
-      ).toEqual(['src/backend/storeManagers/steam/stray.ts'])
-    })
-
-    it('self-test: an empty walk fails the production-files floor', () => {
-      expect(() =>
-        assertAtOrAboveFloor(
-          'engineWineSurvivors production src/backend files',
-          0,
-          BACKEND_FILES_FLOOR
-        )
-      ).toThrow(/engineWineSurvivors production src\/backend files/)
     })
   })
 })

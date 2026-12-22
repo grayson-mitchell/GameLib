@@ -9,13 +9,11 @@
 //!
 //! Every op is tracked by an [`OpRegistry`] for as long as it runs: it holds a registrant on the app's
 //! shutdown (so exit waits for it, within `ExitBudget::DEFAULT`) and runs against a ctx bound to the
-//! registry's current session ([`crate::ctx::Installed::bind`]), whose token its sleeps, process runs and
-//! watches race. [`OpRegistry::cancel_all`] (sidecar EOF) cancels that session and opens a fresh one for
-//! the next sidecar; [`OpRegistry::exit_drain`] (exit) closes the registry, cancels the session and joins
+//! registry's session ([`crate::ctx::Installed::bind`]), whose token its sleeps, process runs and
+//! watches race. [`OpRegistry::exit_drain`] (exit) closes the registry, cancels the session and joins
 //! what is left within the bound it is handed. Nothing here starts a thread or waits at load.
 //!
-//! The shell's sidecar-EOF hook empties the owner's `bridge_running` set (90.2-07). No flight is handed to
-//! the sidecar since 97.3-10: every Play's flight is Rust's own.
+//! No flight is handed to the sidecar since 97.3-10: every Play's flight is Rust's own.
 //!
 //! Secret hygiene (T-28-04): nothing here logs an argument; errors are fixed codes.
 
@@ -39,7 +37,7 @@ use crate::stop::{self, StopPhase};
 use crate::uninstall_route::{self, RemovalFacts};
 use crate::update_route;
 
-/// The ops, sorted. Equal to the TS `RUST_STEAMLAUNCH_CHANNELS` (a shell test holds the two equal).
+/// The ops, sorted. No op has a `rustInvoke` channel since 98.4-12: the shell calls every one in process (a shell test holds that).
 pub const OPS: [&str; 9] = [
     "steamlaunch_direct_launch_verdict",
     "steamlaunch_enrich",
@@ -176,22 +174,6 @@ impl OpRegistry {
     /// The current session (what an op begun now would run against).
     pub fn session(&self) -> Shutdown {
         locked(&self.state).session.clone()
-    }
-
-    /// Sidecar EOF: cancels the current session (every op, watch, sleep and helper run in flight against it
-    /// ends at its next check) and, unless exit began, opens a fresh session for the next sidecar. A cancel
-    /// and no wait. Answers how many ops were in flight.
-    pub fn cancel_all(&self) -> usize {
-        let mut st = locked(&self.state);
-        let old = if st.closed {
-            st.session.clone()
-        } else {
-            std::mem::replace(&mut st.session, Shutdown::new())
-        };
-        let n = st.in_flight.len();
-        drop(st);
-        old.token().cancel();
-        n
     }
 
     /// Exit: closes the registry (no op begins from here), cancels the session and waits, within `bound`,
@@ -867,19 +849,6 @@ mod tests {
             registry.begin("steamlaunch_play").err().as_deref(),
             Some(SHUTTING_DOWN)
         );
-    }
-
-    #[test]
-    fn cancel_all_cancels_the_session_and_opens_a_fresh_one() {
-        let registry = OpRegistry::new(Shutdown::new());
-        let tracked = registry.begin("steamlaunch_play").unwrap();
-        let session = tracked.session().clone();
-        assert_eq!(registry.cancel_all(), 1);
-        assert!(session.token().is_cancelled());
-        assert!(!registry.session().token().is_cancelled());
-        drop(tracked);
-        let next = registry.begin("steamlaunch_stop").unwrap();
-        assert!(!next.session().token().is_cancelled());
     }
 
     #[test]

@@ -1,0 +1,13 @@
+{
+  "kind": "disk_reply",
+  "description": "gibibyte figures with a fraction",
+  "stdout": "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 976490576 563872264 394618312 59% /",
+  "reply": {
+    "free": 404089151488,
+    "diskSize": 999926349824,
+    "validPath": true,
+    "validFlatpakPath": true,
+    "message": "376.34 GiB / 931.25 GiB"
+  },
+  "rejects": false
+}

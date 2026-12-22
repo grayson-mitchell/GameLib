@@ -121,8 +121,7 @@ describe('renderer channel allow-list', () => {
     const l = new Set(rustList())
     for (const n of [
       'health',
-      'trayResolveRunner',
-      'shellWindowFocused',
+      // 98.4-08 (T-98.4-22): the channel is gone and must stay unreachable.
       'handleProtocolUrl',
       'minimizeWindow',
       // 87-42 (T-87-41), retired in 97.3-16: the channel is gone and must stay unreachable.
@@ -134,12 +133,11 @@ describe('renderer channel allow-list', () => {
       'runnerSpawned',
       // 91.1-14 (T-91.1-31): Rust to sidecar only; the renderer cannot forge an Epic library change.
       'legendaryLibraryChanged',
-      // 92.3-14 (T-92.3-43): Rust to sidecar only; the renderer cannot forge Steam's `credentialsMissing` flag.
+      // 92.3-14 (T-92.3-43): the renderer cannot forge Steam's `credentialsMissing` flag. 98.3-14: the frame is deleted; the
+      // flag is written by the shell, and the name must stay unreachable.
       'steamCredentialsMissingChanged',
       // 92.1-06 (T-92.1-14): Rust to sidecar only; the renderer cannot forge a GOG library change.
       'gogLibraryChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
-      'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): Rust to sidecar only; the renderer cannot forge an Amazon library change.
       'nileLibraryChanged'
     ]) {
@@ -157,6 +155,29 @@ describe('renderer channel allow-list', () => {
     expect(channelSchemas['steamBridgeSessionEvent']).toBeUndefined()
     expect(allowed.has('steamBridgeSessionEvent')).toBe(false)
     expect(preloadChannels().has('steamBridgeSessionEvent')).toBe(false)
+  })
+
+  test('the two Steam sign-in frames are retired (98.3-14): no schema, and the renderer cannot reach them', () => {
+    for (const name of [
+      'steamSignInChanged',
+      'steamCredentialsMissingChanged'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
+  })
+
+  test('the three Mac arch verdict frames are retired (98.3-12): no schema, and the renderer cannot reach them', () => {
+    for (const name of [
+      'steamMacArchVerdict',
+      'legendaryMacArchVerdict',
+      'gogMacArchVerdict'
+    ]) {
+      expect(channelSchemas[name]).toBeUndefined()
+      expect(allowed.has(name)).toBe(false)
+      expect(preloadChannels().has(name)).toBe(false)
+    }
   })
 
   test('runnerOutput and runnerSpawned are shell-originated send channels the renderer cannot reach (T-88.2-23)', () => {
@@ -180,9 +201,6 @@ describe('renderer channel allow-list', () => {
   test('the GOG and Amazon frames are shell-originated send channels the renderer cannot reach (T-92.1-14, T-92.3-04)', () => {
     for (const name of [
       'gogLibraryChanged',
-      'steamCredentialsMissingChanged',
-      // 92.1-11 (T-92.1-28): the renderer cannot forge a GOG 32-bit verdict.
-      'gogMacArchVerdict',
       // 92.3-01 (T-92.3-04): the renderer cannot forge an Amazon library change.
       'nileLibraryChanged'
     ]) {
@@ -210,8 +228,13 @@ describe('renderer channel allow-list', () => {
   })
 
   test('a push-only name never opens the renderer direction', () => {
+    const native = nativeChannelNames()
     for (const [n, e] of Object.entries(channelSchemas)) {
-      if (e.kind === 'push') expect(allowed.has(n)).toBe(false)
+      // 98-09 (2026-12-18): a push that shares its name with a Rust-owned renderer channel is allowed through that channel, not through the
+      // push: `connectivity-changed` is the renderer's native send and the Rust owner's push to it, and only the send opens the direction.
+      if (e.kind === 'push' && !native.has(n)) {
+        expect(allowed.has(n)).toBe(false)
+      }
     }
   })
 })

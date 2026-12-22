@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "a timed-out probe prints nothing: zero",
+  "stdout": "",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

@@ -19,7 +19,7 @@ pub(crate) use windows_protocol::*;
 //
 // Gate 3's own recorded invocation (`gamelib-shell --no-gui --no-sandbox
 // "gamelib://launch?appName=1207659037&runner=gog"`) is the input shape every helper below is
-// built against. Like `shell_exe_env_value`/`app_root_env_value` immediately above, these are
+// built against. Like `app_root_env_value` below, these are
 // pure and `AppHandle`-free specifically so a `#[cfg(test)] fn` can drive them -- neither a
 // live `UnixListener` nor a spawned child process can be constructed from a plain `#[test]`.
 
@@ -94,7 +94,7 @@ pub(crate) enum DeepLinkDecision {
 }
 
 /// The THIRD source of a `gamelib://` URL into this process -- after argv
-/// (`sidecar_forward_args`) and the single-instance socket accept loop in `main()` -- and, like
+/// (`dispatch_cold_start_link`) and the single-instance socket accept loop in `main()` -- and, like
 /// the socket, NOT trusted for being "internal". Defence in depth (T-34.5-G6-20): it re-validates
 /// through `protocol_url_arg`, the same allow-list the other two use, which is this file's single
 /// input-validation choke point (ASVS V5). A FOURTH source belongs here too; the validation does
@@ -102,8 +102,8 @@ pub(crate) enum DeepLinkDecision {
 ///
 /// Unlike argv and the socket, the candidate here arrives as an ALREADY-PARSED `url::Url` from
 /// the plugin, so there is no original byte string left to preserve -- the caller re-serialises
-/// it and this function validates that. `protocol.ts`'s own `new URL()` remains the sole
-/// authority on interpretation either way.
+/// it and this function validates that. `gamelib_app::links::parse` is the sole authority on
+/// interpretation either way.
 pub(crate) fn deep_link_decision(candidate: &str) -> DeepLinkDecision {
     match protocol_url_arg(&[candidate.to_string()]) {
         Some(url) => DeepLinkDecision::Dispatch(url),
@@ -119,27 +119,6 @@ pub(crate) fn deep_link_decision(candidate: &str) -> DeepLinkDecision {
 /// `--no-gui-really` and `--not-no-gui`.
 pub(crate) fn cli_no_gui(args: &[String]) -> bool {
     args.iter().any(|a| a == NO_GUI_FLAG)
-}
-
-/// The ALLOW-LIST deciding what the sidecar child's own `process.argv` receives
-/// (T-34.5-G6-22) -- emits, in order, `NO_GUI_FLAG` (if present) then a validated deep-link
-/// URL (if present), and NOTHING else, ever. Every other token -- `--no-sandbox`,
-/// `--fullscreen`, `--console`, macOS's `-psn_0_...`, an unknown flag, a bare path -- is
-/// silently dropped. `--no-sandbox` in particular is an Electron-only flag the Steam VDF's
-/// `LaunchOptions` string carries verbatim; it has no meaning for this shell and must never
-/// reach the sidecar.
-///
-/// Widening this list is a deliberate FUTURE decision, not something an executor may do
-/// opportunistically -- see this plan's own decision record (D-44-A/T-34.5-G6-22).
-pub(crate) fn sidecar_forward_args(args: &[String]) -> Vec<String> {
-    let mut forwarded = Vec::new();
-    if cli_no_gui(args) {
-        forwarded.push(NO_GUI_FLAG.to_string());
-    }
-    if let Some(url) = protocol_url_arg(args) {
-        forwarded.push(url);
-    }
-    forwarded
 }
 
 /// Pure path join, no I/O -- the single-instance guard's Unix socket file, always named
@@ -324,18 +303,30 @@ pub(crate) fn single_instance_payload(argv: &[String]) -> (String, &'static str)
     }
 }
 
+/// Formats a resolved app-root `PathBuf` for the app-root handoff (Phase 34.5 Plan 16, Task 2,
+/// G-1; the root `info_dispatch::bundled_public_dir` joins the asset folder onto). Pure and
+/// `AppHandle`-free so `#[cfg(test)] mod tests` below can prove it:
+///
+/// - `Ok(path)` returns the path's `display()` form, UNQUOTED and UNTRIMMED.
+/// - `Err(_)` returns the EMPTY STRING, deliberately never panicking — the shell must still
+///   start even if app-root resolution fails, and an empty value reads as "no bundled directory".
+///
+/// The error type is a plain `String`, not the caller's own error type — the dev path's failure
+/// (`CARGO_MANIFEST_DIR` has no parent; unreachable in practice) and the packaged path's failure
+/// (a `tauri::Error` from `resource_dir()`) are unrelated types with nothing in common. Both
+/// callers map their own error to a string before calling this.
+pub(crate) fn app_root_env_value(app_root: Result<std::path::PathBuf, String>) -> String {
+    app_root
+        .map(|p| p.display().to_string())
+        .unwrap_or_else(|_| String::new())
+}
+
 /// Resolves the DEV-mode `GAMELIB_APP_ROOT` value: the repository root, i.e. the parent of
-/// `CARGO_MANIFEST_DIR` (`src-tauri/..`) — baked at compile time exactly as
-/// `resolve_sidecar_entry()` above bakes its own path, and for the identical reason:
-/// `std::env::current_dir()`'s unreliability under `tauri dev` is what that function's own doc
-/// comment already records. Honours a pre-set `GAMELIB_APP_ROOT` in the shell's own environment
-/// as an override before falling back to the computed value, mirroring
-/// `resolve_sidecar_entry()`'s `GAMELIB_SIDECAR_ENTRY` override shape one function up — that
-/// override read is untested at the Rust unit level for the same reason this one is: neither
-/// this file's existing `#[cfg(test)] mod tests` nor this plan mutates process-global env vars
-/// inside a parallel `cargo test` run. `src/backend/__tests__/tauriShellSource.test.ts`'s sibling
-/// suite `appRootResolution.test.ts` (Task 3) proves the DEV/PACKAGED spawn-path wiring
-/// structurally instead, against the real source text.
+/// `CARGO_MANIFEST_DIR` (`src-tauri/..`), baked at compile time because
+/// `std::env::current_dir()` is unreliable under `tauri dev`. Honours a pre-set `GAMELIB_APP_ROOT`
+/// in the shell's own environment as an override before falling back to the computed value; that
+/// override read is untested at the Rust unit level, since no test here mutates process-global env
+/// vars inside a parallel `cargo test` run.
 pub(crate) fn resolve_dev_app_root() -> String {
     if let Ok(root) = std::env::var("GAMELIB_APP_ROOT") {
         return root;
@@ -349,13 +340,11 @@ pub(crate) fn resolve_dev_app_root() -> String {
 }
 
 /// Resolves the PACKAGED-mode `GAMELIB_APP_ROOT` value from `app.path().resource_dir()`
-/// (`Manager` is already imported at line 43, so no new import is needed). A failure there
+/// (`Manager` is already imported in `main.rs`). A failure there
 /// yields the empty string via `app_root_env_value`'s `Err` arm, never a panic — see
-/// `app_root_env_value`'s own doc comment for why an empty value is safe here (the JS side
-/// treats it as unset). The asset folder under this root is not this function's: the sidecar picks
-/// `build` when it runs as the packaged SEA (`isPackagedSidecar()`), and the shell's own
-/// `info_dispatch::bundled_public_dir` picks the same folder by the same build-profile gate
-/// (91.2-32: it joined `public` in every build until then).
+/// `app_root_env_value`'s own doc comment for why an empty value is safe here. The asset folder
+/// under this root is not this function's: `info_dispatch::bundled_public_dir` picks `build` or
+/// `public` by build profile (91.2-32: it joined `public` in every build until then).
 pub(crate) fn resolve_packaged_app_root(app: &AppHandle) -> String {
     app_root_env_value(app.path().resource_dir().map_err(|e| e.to_string()))
 }
@@ -367,10 +356,10 @@ pub(crate) fn resolve_packaged_app_root(app: &AppHandle) -> String {
 // (`CreateMutexW`/`CreateNamedPipeW`), since std has no cross-platform single-instance primitive.
 // No plugin crate is added for either target (`tauri-plugin-single-instance` is rejected -- see
 // the plan's own decision record D-44-A): a plugin-based guard cannot run before
-// `tauri::Builder::default()`, so a secondary process would still reach `.setup()` and spawn its
-// own sidecar before the plugin could ever tell it "you are secondary". This guard runs at the
+// `tauri::Builder::default()`, so a secondary process would still reach `.setup()` and start its
+// own app before the plugin could ever tell it "you are secondary". This guard runs at the
 // very top of `main()`, before the builder is even constructed, so a secondary process's
-// `std::process::exit(0)` fires before `spawn_sidecar` can ever be called.
+// `std::process::exit(0)` fires before anything else starts.
 
 // `std::os::unix::net` has no non-unix equivalent, so `acquire_single_instance` (in `unix_socket.rs`) is never
 // called on a non-unix target -- Windows gets its own guard below (`acquire_single_instance_windows`,
@@ -382,6 +371,37 @@ pub(crate) fn resolve_packaged_app_root(app: &AppHandle) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // ---- app_root_env_value (Phase 34.5 Plan 16, Task 2, G-1) ----
+    //
+    // RED direction: an implementation that panics or `.unwrap()`s on `Err` would fail
+    // `the_app_root_env_value_err_yields_empty_string_never_panics`; one that trims or quotes the
+    // path would fail `the_app_root_env_value_ok_yields_the_paths_display_string_untrimmed`.
+
+    #[test]
+    fn the_app_root_env_value_ok_yields_the_paths_display_string_untrimmed() {
+        let path = std::path::PathBuf::from("/Users/dev/GameLib");
+        assert_eq!(
+            app_root_env_value(Ok(path.clone())),
+            path.display().to_string()
+        );
+    }
+
+    #[test]
+    fn the_app_root_env_value_err_yields_empty_string_never_panics() {
+        let err = "resource_dir() failed".to_string();
+        assert_eq!(app_root_env_value(Err(err)), String::new());
+    }
+
+    #[test]
+    fn the_app_root_env_value_path_with_space_survives_unquoted() {
+        // This helper must never pre-empt a consumer's own quoting/escaping.
+        let path = std::path::PathBuf::from("/Users/dev/Game Lib");
+        let value = app_root_env_value(Ok(path));
+        assert_eq!(value, "/Users/dev/Game Lib");
+        assert!(!value.starts_with('"'));
+        assert!(!value.ends_with('"'));
+    }
 
     #[test]
     fn resolve_dev_app_root_resolves_to_the_parent_of_cargo_manifest_dir_when_unset() {
@@ -596,47 +616,6 @@ mod tests {
         assert!(!cli_no_gui(&["--nogui".to_string()]));
         assert!(!cli_no_gui(&["--no-sandbox".to_string()]));
         assert!(!cli_no_gui(&[]));
-    }
-
-    #[test]
-    fn sidecar_forward_args_drops_no_sandbox() {
-        let args = vec![
-            "--no-gui".to_string(),
-            "--no-sandbox".to_string(),
-            "gamelib://launch?appName=1207659037&runner=gog".to_string(),
-        ];
-        let forwarded = sidecar_forward_args(&args);
-        assert_eq!(
-            forwarded,
-            vec![
-                "--no-gui".to_string(),
-                "gamelib://launch?appName=1207659037&runner=gog".to_string()
-            ]
-        );
-        assert!(!forwarded.iter().any(|a| a == "--no-sandbox"));
-    }
-
-    #[test]
-    fn sidecar_forward_args_drops_unknown_flags() {
-        let args = vec![
-            "--fullscreen".to_string(),
-            "--console".to_string(),
-            "-psn_0_12345".to_string(),
-            "/some/path".to_string(),
-        ];
-        assert_eq!(sidecar_forward_args(&args), Vec::<String>::new());
-    }
-
-    #[test]
-    fn sidecar_forward_args_forwards_a_url_without_no_gui() {
-        let url = "gamelib://launch?appName=1207659037".to_string();
-        assert_eq!(sidecar_forward_args(std::slice::from_ref(&url)), vec![url]);
-    }
-
-    #[test]
-    fn sidecar_forward_args_forwards_no_gui_without_a_url() {
-        let args = vec!["--no-gui".to_string()];
-        assert_eq!(sidecar_forward_args(&args), vec!["--no-gui".to_string()]);
     }
 
     #[test]

@@ -11,8 +11,10 @@
  * dual path and no fallback window; this file names the flag to forbid it and lives under `__tests__`, which the walk skips.
  *
  * What stays: every golden of the four families with its `MANIFEST.json` and `deltas.json` (their provenance is the TS that
- * wrote them, so a golden is never re-recorded from a deleted file, D-11), the sidecar's client of the Rust queue, and
- * `downloads/updateElement.ts`, which the TypeScript auto-update caller still builds its element with.
+ * wrote them, so a golden is never re-recorded from a deleted file, D-11). The sidecar's client of the Rust queue
+ * (`downloads/queueClient.ts`) went with the sidecar backend (98.5-09).
+ * `downloads/updateElement.ts` stayed for the TypeScript auto-update caller until 98.2-22 (2026-12-20) deleted that
+ * caller with the update check; the Rust queue's `element::build_update_element` builds the element.
  *
  * Never lower a floor or widen an allow-list to turn a red run green.
  */
@@ -67,7 +69,9 @@ const SPEC: SliceSpec = {
     `${ORACLE}/__tests__/store.oracle.test.ts`,
     `${ORACLE}/__tests__/watchdog.oracle.test.ts`,
     `${ORACLE}/harness.ts`,
-    'src/backend/sidecar/downloadQueueFlowRegistration.ts',
+    // 98.2-22: the update element's TS builder and its test, unused once the TS auto-update was deleted.
+    'src/backend/downloads/__tests__/updateElement.test.ts',
+    'src/backend/downloads/updateElement.ts',
     // 93-22: the modules that only re-emitted a Rust run's progress frames for the TS stall watchdog.
     'src/backend/gogrust/progressFrames.ts',
     'src/backend/legendaryrust/progressFrames.ts',
@@ -80,8 +84,6 @@ const SPEC: SliceSpec = {
       `${GOLDEN}/${family}/MANIFEST.json`,
       `${GOLDEN}/${family}/deltas.json`
     ]),
-    'src/backend/downloads/queueClient.ts',
-    'src/backend/downloads/updateElement.ts',
     'src-tauri/src/downloads_dispatch.rs',
     `${CRATE}/src/lib.rs`
   ],
@@ -139,8 +141,8 @@ describe('noRollbackFlag', () => {
 
     it('self-test: a planted deleted path is caught', () => {
       expect(() =>
-        assertDeleted(['src/backend/downloads/queueClient.ts'])
-      ).toThrow(/queueClient\.ts/)
+        assertDeleted(['src-tauri/src/downloads_dispatch.rs'])
+      ).toThrow(/downloads_dispatch\.rs/)
     })
 
     it.each(SPEC.forbiddenIdentifiers)(

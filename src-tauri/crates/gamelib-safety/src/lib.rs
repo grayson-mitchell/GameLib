@@ -11,10 +11,13 @@
 //! ids and keys, never a path or a user name.
 
 pub mod census;
+pub mod protected_roots;
 pub mod remove;
 pub mod safe_path;
 pub mod tri;
 pub mod wire;
+
+pub use protected_roots::{protected_roots_for, RootInputs};
 
 use safe_path::CaseMode;
 use serde::Deserialize;

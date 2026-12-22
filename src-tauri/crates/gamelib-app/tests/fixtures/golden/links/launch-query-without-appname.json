@@ -1,0 +1,29 @@
+{
+  "case": "launch-query-without-appname",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?runner=legendary"
+    ]
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?runner=legendary"
+      }
+    },
+    {
+      "log": {
+        "level": "error",
+        "prefix": "ProtocolHandler",
+        "message": "No appName in protocol URL"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": null
+}

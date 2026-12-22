@@ -1,0 +1,13 @@
+{
+  "channel": "getRunsForMeMap",
+  "args": [],
+  "seed": {
+    "games": 7
+  },
+  "reply": {},
+  "after": {
+    "games": 7
+  },
+  "pushes": [],
+  "wire": "accepted"
+}

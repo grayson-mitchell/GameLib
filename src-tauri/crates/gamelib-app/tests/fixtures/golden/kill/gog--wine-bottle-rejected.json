@@ -1,0 +1,76 @@
+{
+  "case": "gog--wine-bottle-rejected",
+  "input": {
+    "appName": "1207658930",
+    "runner": "gog",
+    "host": "darwin",
+    "native": false,
+    "abortFound": false
+  },
+  "effects": [
+    {
+      "abort": "1207658930",
+      "ifMissing": "info",
+      "found": false
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "Backend",
+        "message": "No abort controller for 1207658930 - nothing to abort"
+      }
+    },
+    {
+      "rust": "launch_tracked_kill",
+      "args": [
+        {
+          "runner": "gog",
+          "key": "1207658930"
+        }
+      ],
+      "reply": null
+    },
+    {
+      "rust": "engine_launch_settings_get",
+      "args": [
+        {
+          "key": "gog:1207658930",
+          "stored": {}
+        }
+      ],
+      "reply": {
+        "wineCrossoverBottle": "Oracle Bottle",
+        "winePrefix": "/prefix",
+        "wineVersion": {
+          "type": "crossover",
+          "name": "CrossOver",
+          "bin": "/cx/bin/wine",
+          "wineserver": "/cx/bin/wineserver"
+        }
+      }
+    },
+    {
+      "rust": "engine_bottle_kill_wineserver",
+      "args": [
+        {
+          "bottleName": "Oracle Bottle",
+          "wineserverBin": "/cx/bin/wineserver",
+          "extraEnv": {
+            "CX_ROOT": "/cx",
+            "CX_BOTTLE": "Oracle Bottle"
+          },
+          "timeoutMs": 15000
+        }
+      ],
+      "reject": "engine_bottle_kill_wineserver:bad-args"
+    },
+    {
+      "log": {
+        "level": "warning",
+        "prefix": "Backend",
+        "message": "The CrossOver bottle wineserver kill did not run to an exit"
+      }
+    }
+  ],
+  "settle": "resolved"
+}

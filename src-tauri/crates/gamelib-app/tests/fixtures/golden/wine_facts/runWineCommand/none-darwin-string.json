@@ -1,0 +1,35 @@
+{
+  "kind": "wine_facts",
+  "channel": "runWineCommand",
+  "runner": "none",
+  "host": "darwin",
+  "description": "a string argument",
+  "args": [
+    "text"
+  ],
+  "scenario": {
+    "rust": {
+      "wine_run_command": {
+        "answer": {
+          "stdout": "out",
+          "stderr": ""
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "rust": "wine_run_command",
+      "args": [
+        "text"
+      ]
+    }
+  ],
+  "reply": {
+    "value": {
+      "stdout": "out",
+      "stderr": ""
+    }
+  },
+  "logs": []
+}

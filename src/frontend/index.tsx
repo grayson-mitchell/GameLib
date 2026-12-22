@@ -302,23 +302,9 @@ window.setTheme = async (themeKey: string) => {
   const customs = parseCustomThemes(configStore.get('customThemes', []))
   applyTheme(document.body, themeKey, customs, DEFAULT_THEME_KEY)
 
-  // `navigator.windowControlsOverlay` is undefined in the Tauri WKWebView (it is a
-  // Chromium/Electron-only surface), so guard the access — mirrors App.tsx's
-  // `navigator['windowControlsOverlay']?.visible`. Without the `?.` this throws an
-  // unhandled "undefined is not an object" rejection at startup under `tauri:dev`.
-  if (navigator.windowControlsOverlay?.visible) {
-    const titlebarOverlay = Object.fromEntries(
-      ['height', 'color', 'symbol-color']
-        .map((item) => [
-          item === 'symbol-color' ? 'symbolColor' : item,
-          getComputedStyle(document.body)
-            .getPropertyValue(`--titlebar-${item}`)
-            .trim()
-        ])
-        .filter(([, val]) => !!val)
-    )
-    window.api.setTitleBarOverlay(titlebarOverlay)
-  }
+  // Phase 98 (98-05, D-10): the `setTitleBarOverlay` call that followed here is gone with its channel. Under Tauri there is no native
+  // title-bar overlay to restyle (`navigator.windowControlsOverlay` is a Chromium-only surface and the sidecar handler was a logged
+  // no-op), and GameLib draws its own title-bar buttons.
 }
 
 // Quick task 261004-bz3: a stored `theme` value may still be one of the

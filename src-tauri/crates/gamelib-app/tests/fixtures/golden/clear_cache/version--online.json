@@ -1,0 +1,49 @@
+{
+  "input": {
+    "args": [
+      false,
+      true
+    ],
+    "online": true,
+    "rejects": []
+  },
+  "effects": [
+    {
+      "waitOnline": true
+    },
+    {
+      "clear": "wiki",
+      "args": [
+        {}
+      ]
+    },
+    {
+      "clear": "gog",
+      "args": [
+        {
+          "keepInstalled": false
+        }
+      ]
+    },
+    {
+      "clear": "epic",
+      "args": [
+        "all"
+      ]
+    },
+    {
+      "clear": "amazon-install-info"
+    },
+    {
+      "clear": "amazon-library"
+    },
+    {
+      "cleanup": true
+    },
+    {
+      "push": "refreshLibrary",
+      "args": []
+    }
+  ],
+  "logs": []
+}

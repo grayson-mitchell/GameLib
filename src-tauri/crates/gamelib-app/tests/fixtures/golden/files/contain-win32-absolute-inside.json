@@ -1,0 +1,10 @@
+{
+  "kind": "contained_path",
+  "description": "an absolute path under the root is inside",
+  "flavour": "win32",
+  "root": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig",
+  "candidate": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig\\x.json",
+  "result": {
+    "ok": "C:\\Users\\u\\AppData\\Roaming\\GameLib\\GamesConfig\\x.json"
+  }
+}

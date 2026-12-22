@@ -1,0 +1,89 @@
+{
+  "case": "gog-all-dash-args-launch-without-confirm",
+  "input": {
+    "noGui": false,
+    "frontendReady": true,
+    "uptime": 600,
+    "argv": [
+      "gamelib://launch?appName=1207658924&runner=gog&arg=--a&arg=-b"
+    ],
+    "library": {
+      "legendary": {
+        "Quail": {
+          "title": "Quail",
+          "installed": true,
+          "installPath": "/games/Quail"
+        }
+      },
+      "gog": {
+        "1207658924": {
+          "title": "Oracle GOG",
+          "installed": true,
+          "installPath": "/games/gog/Oracle GOG"
+        }
+      },
+      "nile": {
+        "amzn1.adg.product.oracle": {
+          "title": "Oracle Nile",
+          "installed": true,
+          "installPath": "/games/nile/Oracle Nile"
+        }
+      },
+      "sideload": {
+        "sideload-app": {
+          "title": "Oracle Sideload",
+          "installed": true,
+          "installPath": "/games/sideload/Oracle Sideload"
+        }
+      },
+      "steam": {
+        "730": {
+          "title": "Oracle Steam",
+          "installed": true,
+          "installPath": "/games/steam/Oracle Steam"
+        }
+      }
+    }
+  },
+  "effects": [
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Received gamelib://launch?appName=1207658924&runner=gog&arg=--a&arg=-b"
+      }
+    },
+    {
+      "lookup": "getGameInfo",
+      "runner": "gog",
+      "appName": "1207658924"
+    },
+    {
+      "lookup": "getSettings",
+      "runner": "gog",
+      "appName": "1207658924"
+    },
+    {
+      "log": {
+        "level": "info",
+        "prefix": "ProtocolHandler",
+        "message": "Ignoring option-like protocol args for gog: --a -b"
+      }
+    },
+    {
+      "launch": {
+        "appName": "1207658924",
+        "runner": "gog",
+        "skipVersionCheck": false,
+        "args": []
+      },
+      "reply": {
+        "status": "done"
+      }
+    }
+  ],
+  "settle": "resolved",
+  "returned": {
+    "status": "done"
+  }
+}

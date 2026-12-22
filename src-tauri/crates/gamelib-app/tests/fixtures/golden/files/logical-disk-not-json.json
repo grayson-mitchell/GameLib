@@ -1,0 +1,10 @@
+{
+  "kind": "parse_logical_disk",
+  "description": "output that is not JSON reads as no disks",
+  "stdout": "Get-CimInstance : error",
+  "path": "C:\\x",
+  "result": {
+    "free": 0,
+    "total": 0
+  }
+}

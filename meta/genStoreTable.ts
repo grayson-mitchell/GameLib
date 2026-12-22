@@ -3,8 +3,8 @@
  *
  * One table names every persisted store, for both sides: `src/common/types/ipc/storeTable.json` is read
  * by the Rust `gamelib-store` crate (`include_str!`) and by the TS drift test. It is built from the
- * registrations the TS stack makes (`registeredStores.json`, the fixture `storeKinds.test.ts` keeps
- * current) plus the rows no TS construction reaches, so a store added on either side without the other
+ * registrations the TS stack made (`registeredStores.json`) plus the rows no TS construction reached, and
+ * `storeKinds.test.ts` holds every renderer mirror to a row, so a mirror added without a row
  * fails a test instead of silently missing its migration or its read-only handling.
  *
  * The file is `{ generatedBy, chainVersions, rows }`. `chainVersions` maps every chain key that moves a
@@ -116,6 +116,8 @@ const ACCOUNT_CONFIG_DIRS = new Set([
  * renderer's own store resolves to this row. `store_cache/itad_prices` and `store_cache/itad_steam_gids`
  * lost their TS stores in 86-17 the same way (the ITAD store search is Rust's: `gamelib-info` `itad`); both
  * stay cache rows and keep their `tsNames`. Each later 86 delete (86-24) adds its store here.
+ * `store/runs-for-me` lost its TS store in 98.1-10: the "Runs for me" record is Rust's (`gamelib-launch` `funnel::playtime`), and
+ * the row stays user-state for the Rust host.
  */
 const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 90.2-25: `steam_pending_adoption` lost its TS store with the Mac Steam adoption TS (the watch list is Rust's,
@@ -134,6 +136,16 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     dotPaths: true,
     flavour: 'store' as const
   })),
+  {
+    key: 'store/runs-for-me',
+    dir: 'store',
+    name: 'runs-for-me',
+    tsNames: ['runsForMeStore'],
+    kind: 'user-state',
+    tokenBearing: false,
+    dotPaths: true,
+    flavour: 'store'
+  },
   {
     key: 'store/migrations',
     dir: 'store',
@@ -249,7 +261,6 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   // 92.3-20 (D-22, D-29 row 5): the four account config files lost their last TS reader and their TS registration (the
   // sign-in probe pass that read them synchronously went with 92.3-19; the renderer reads them from the Rust host, Rust
   // is their sole writer), so the rows live here with the kinds unchanged and each keeps its renderer-facing `tsNames`.
-  // `nile_library` and `nile_install_info` keep their TS registrations (`utils.ts` `clearCache`, until 98).
   ...(
     [
       ['gog_store', 'gogConfigStore', false],
@@ -264,6 +275,24 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     tsNames: [tsName],
     kind: 'user-state' as const,
     tokenBearing,
+    dotPaths: true,
+    flavour: 'store' as const
+  })),
+  // 98.2-23 (D-22, D-29 row 5): the two Amazon caches lost their last TS reader and their TS registration (`utils.ts`
+  // `clearCache`; the Rust Clear Cache of `gamelib-app` empties them through `gamelib-nile`), so the rows live here with the
+  // kinds unchanged and each keeps its renderer-facing `tsNames`.
+  ...(
+    [
+      ['nile_install_info', 'cache'],
+      ['nile_library', 'user-state']
+    ] as const
+  ).map(([name, kind]) => ({
+    key: `store_cache/${name}`,
+    dir: 'store_cache',
+    name,
+    tsNames: [name],
+    kind,
+    tokenBearing: false,
     dotPaths: true,
     flavour: 'store' as const
   })),

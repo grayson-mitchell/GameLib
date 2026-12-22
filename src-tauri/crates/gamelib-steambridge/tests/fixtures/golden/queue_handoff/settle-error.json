@@ -1,0 +1,101 @@
+{
+  "family": "queue_handoff",
+  "case": "settle-error",
+  "tag": "none",
+  "platform": "darwin",
+  "seed": {
+    "config": {
+      "appId": "730"
+    },
+    "library": {
+      "gog": [
+        {
+          "app_name": "other-title",
+          "runner": "gog",
+          "is_installed": true,
+          "install": {
+            "install_path": "<HOME>/Games/Other Title"
+          }
+        }
+      ]
+    },
+    "stores": {},
+    "files": {}
+  },
+  "steps": [
+    {
+      "op": "settle",
+      "input": {
+        "frame": {
+          "runToken": "run-1",
+          "mode": "settle",
+          "element": {
+            "params": {
+              "appName": "730",
+              "runner": "steam",
+              "path": "/Applications/Steam's",
+              "platformToInstall": "Windows",
+              "installLanguage": "en-US",
+              "sdlList": [
+                ""
+              ],
+              "installDlcs": []
+            }
+          },
+          "answer": {
+            "result": {
+              "status": "error"
+            }
+          }
+        },
+        "cancel": null
+      },
+      "result": {
+        "settled": {
+          "status": "error"
+        },
+        "warnings": []
+      },
+      "rust": [
+        {
+          "channel": "settle_install_answer",
+          "args": [
+            {
+              "result": {
+                "status": "error"
+              },
+              "nativeOrphan": true
+            }
+          ]
+        },
+        {
+          "channel": "router_stop",
+          "args": [
+            false
+          ]
+        },
+        {
+          "channel": "downloads_run_settled",
+          "args": [
+            {
+              "runToken": "run-1",
+              "result": {
+                "status": "error"
+              }
+            }
+          ],
+          "reply": true
+        }
+      ],
+      "emits": [],
+      "bus": [],
+      "opens": [],
+      "spawns": [],
+      "files": {
+        "created": [],
+        "removed": []
+      },
+      "atMs": 0
+    }
+  ]
+}

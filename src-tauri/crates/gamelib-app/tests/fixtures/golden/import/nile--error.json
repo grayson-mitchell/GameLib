@@ -1,0 +1,59 @@
+{
+  "input": {
+    "appName": "own-app",
+    "path": "/gamelib-golden/games/own",
+    "runner": "nile",
+    "platform": "Windows",
+    "winePrefix": "/gamelib-golden/prefixes/own",
+    "wineVersion": {
+      "bin": "/gamelib-golden/wine/bin/wine64",
+      "name": "Golden Wine",
+      "type": "wine"
+    },
+    "title": "Test Game",
+    "engineSettings": null
+  },
+  "effects": [
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "nile",
+          "status": "importing"
+        }
+      ]
+    },
+    {
+      "rust": "nile_import",
+      "args": [
+        "own-app",
+        "/gamelib-golden/games/own"
+      ],
+      "reply": {
+        "stdout": "",
+        "stderr": "ERROR: nope",
+        "error": "ERROR: nope"
+      }
+    },
+    {
+      "notify": {
+        "title": "Test Game",
+        "body": "notify.import.failed"
+      }
+    },
+    {
+      "frontend": "gameStatusUpdate",
+      "args": [
+        {
+          "appName": "own-app",
+          "runner": "nile",
+          "status": "done"
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

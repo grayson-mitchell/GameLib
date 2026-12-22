@@ -1,0 +1,47 @@
+{
+  "args": [
+    {
+      "appName": "Alpha",
+      "runner": "nile",
+      "launchArguments": {
+        "type": "dlc",
+        "releaseInfo": [],
+        "app_name": "Extra",
+        "title": "Extra"
+      },
+      "args": [],
+      "skipVersionCheck": false
+    }
+  ],
+  "settings": {
+    "minimizeOnLaunch": false,
+    "noTrayIcon": false
+  },
+  "crate": {
+    "reply": {
+      "status": "done"
+    }
+  },
+  "calls": [
+    {
+      "channel": "launch_run",
+      "args": [
+        {
+          "appName": "Alpha",
+          "runner": "nile",
+          "args": [],
+          "skipVersionCheck": false,
+          "launchArguments": {
+            "type": "dlc",
+            "releaseInfo": [],
+            "app_name": "Extra",
+            "title": "Extra"
+          }
+        }
+      ]
+    }
+  ],
+  "answer": {
+    "status": "done"
+  }
+}

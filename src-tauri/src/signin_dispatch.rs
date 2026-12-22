@@ -4,22 +4,22 @@
 //! `gamelib-signin` holds the logic (epochs, the verdict table, the outcome map, the single-flight pass); this file is its
 //! composition root in the shell:
 //!
-//! - [`ShellFlagStore`] reads and writes the persisted `expired` flag of Epic, GOG and Amazon through `gamelib-store` (a latch is
-//!   `true`, a clear deletes the key, as the TypeScript did), and for Steam writes `credentialsMissing` by the one-way frame
-//!   `steamCredentialsMissingChanged` (Decision D: `steamConfigStore` stays TypeScript until 98, so its listener landed in
-//!   92.3-14 and is scheduled for deletion then). Humble is not a verdict store: Rust's Humble owner applies its own verdict.
+//! - [`ShellFlagStore`] reads and writes the persisted `expired` flag of Epic, GOG and Amazon, and Steam's `credentialsMissing`,
+//!   through `gamelib-store` (a latch is `true`, a clear deletes the key, as the TypeScript did; 98.3-14 moved Steam's write here
+//!   from the `steamCredentialsMissingChanged` frame, whose TypeScript listener is deleted). Humble is not a verdict store: Rust's
+//!   Humble owner applies its own verdict.
 //! - [`LegendarySource`], [`GogSource`], [`NileSource`], [`HumbleSource`] and [`SteamSource`] are the five `VerdictSource`s. Each
 //!   calls its op in process through the dispatcher that owns it, on a short-lived thread of its own (the crates' synchronous
 //!   entry points refuse a thread inside a runtime), and ends its run by the abort id `gamelib-signin` names (Humble and Steam
 //!   run no abortable child).
-//! - [`observe_frame`] is the tap in `engine_dispatch::send_frame_to_sidecar`: every sign-in frame Rust sends passes it. The GOG,
-//!   Amazon and Humble frames are always consumed (the sidecar has no schema or listener for them since 92.3-14, so a forwarded one
-//!   was refused as `no_schema`, 92.3 WR-01); only the Steam frame goes on, whose TypeScript listener drops the leases and does
-//!   nothing else. While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
-//!   state. Once [`activate`] ran (at the sidecar's READY line, `sidecar.rs`) it notes `signedIn` and `signedOut` and applies a
+//! - [`observe_frame`] is the tap in `engine_dispatch::observe_shell_frame`: every sign-in frame Rust sends passes it. The GOG,
+//!   Amazon, Humble and Steam frames are always consumed (the sidecar has no schema or listener for them: since 92.3-14 for the
+//!   first three, since 98.3-14 for Steam's, whose only listener dropped TypeScript leases that no TypeScript takes any more; a
+//!   forwarded one would be refused as `no_schema`, 92.3 WR-01). While the owner is inactive (or not built) nothing is recorded: the first pass at [`activate`] re-derives the
+//!   state. Once [`activate`] ran (from `run_setup`, after the connectivity owner starts, 98.4-11) it notes `signedIn` and `signedOut` and applies a
 //!   `verdict` (the Amazon library refresh's included) with the epoch captured at receipt.
-//! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the sidecar's `connectivity-changed`
-//!   message (the online monitor stays TypeScript) feeds the pass's non-online to online edge, and the native
+//! - [`observe_connectivity`] and [`get_sign_in_probe_outcomes`] are the other two doors: the shell's connectivity owner
+//!   (`connectivity_native.rs`, Phase 98 plan 09) feeds the pass's non-online to online edge, and the native
 //!   `getSignInProbeOutcomes` invoke answers the outcome map.
 //!
 //! Shutdown contract: a pass holds one `gamelib_core::shutdown::global()` Registrant for exactly its in-flight time
@@ -46,9 +46,6 @@ use gamelib_signin::{
 use gamelib_store::host::Store;
 use gamelib_store::json::Json;
 
-/// The one-way frame that carries Steam's `credentialsMissing` flag to the TypeScript Steam config store (Decision D).
-const STEAM_FLAG_FRAME: &str = "steamCredentialsMissingChanged";
-
 /// The Steam config document's row and the keys the owner reads from it.
 const STEAM_CONFIG_ROW: &str = "steam_store/config";
 const IS_LOGGED_IN_KEY: &str = "isLoggedIn";
@@ -65,31 +62,24 @@ type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
 /// Where a store's config document is opened from (the contexts in production, a temp store in a test).
 type StoreOpen = Arc<dyn Fn(VerdictStore) -> Option<Arc<Store>> + Send + Sync>;
 
-/// Where a one-way frame to the sidecar goes (`engine_dispatch::send_frame_to_sidecar` in production).
-type FrameSink = Arc<dyn Fn(&str, Vec<Value>) + Send + Sync>;
-
 // ---------------------------------------------------------------------------------------------------------------------
 // The flag store
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// The real `FlagStore`: `expired` in the legendary, GOG and nile config stores (`true` latches, `false` deletes the key), and
-/// for Steam a read of `credentialsMissing` from the TypeScript config store plus a one-way frame for the write.
+/// The real `FlagStore`: `expired` in the legendary, GOG and nile config stores and `credentialsMissing` in the Steam config
+/// store (`true` latches, `false` deletes the key; never a stored `false`).
 pub(crate) struct ShellFlagStore {
     open: StoreOpen,
-    frames: FrameSink,
 }
 
 impl ShellFlagStore {
-    fn new(open: StoreOpen, frames: FrameSink) -> ShellFlagStore {
-        ShellFlagStore { open, frames }
+    fn new(open: StoreOpen) -> ShellFlagStore {
+        ShellFlagStore { open }
     }
 
-    /// The shell's own: stores opened through the installed contexts, the frame through the sidecar pipe.
+    /// The shell's own: stores opened through the installed contexts.
     fn production() -> ShellFlagStore {
-        ShellFlagStore::new(
-            Arc::new(open_flag_store),
-            Arc::new(engine_dispatch::send_frame_to_sidecar),
-        )
+        ShellFlagStore::new(Arc::new(open_flag_store))
     }
 }
 
@@ -102,14 +92,6 @@ impl FlagStore for ShellFlagStore {
     }
 
     fn set_expired(&self, store: VerdictStore, expired: bool) {
-        if store == VerdictStore::Steam {
-            // The TypeScript Steam config store is the one file; the write goes by its listener (92.3-14), never from here.
-            (self.frames)(
-                STEAM_FLAG_FRAME,
-                vec![serde_json::json!({ "credentialsMissing": expired })],
-            );
-            return;
-        }
         let Some(config) = (self.open)(store) else {
             return;
         };
@@ -149,7 +131,7 @@ fn open_flag_store(store: VerdictStore) -> Option<Arc<Store>> {
     }
 }
 
-/// The TypeScript Steam config store, read only from here.
+/// The Steam config store (`steam_store/config`), the one document the frontend reads `credentialsMissing` from.
 fn open_steam_config() -> Option<Arc<Store>> {
     let launch = launch_dispatch::launch_ctx()?;
     steaminstall_dispatch::open_steam_store(&launch.engine.paths.user_data, STEAM_CONFIG_ROW)
@@ -584,7 +566,7 @@ impl VerdictSource for SteamSource {
 // The owner
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// Whether the frame that was tapped still goes on to the sidecar.
+/// Whether the owner leaves a tapped frame unconsumed. An unconsumed frame is dropped (98.5-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Forward {
     Yes,
@@ -599,12 +581,13 @@ enum Change {
     Verdict(SignInProbeOutcome),
 }
 
-/// The store a tapped channel belongs to, and whether the frame still goes on to the sidecar (active or not, 92.3 WR-01).
+/// The store a tapped channel belongs to, and whether the owner consumes the frame (active or not, 92.3 WR-01).
 fn tapped(channel: &str) -> Option<(SignInStore, Forward)> {
     match channel {
         "gogSignInChanged" => Some((SignInStore::Gog, Forward::No)),
         "nileSignInChanged" => Some((SignInStore::Nile, Forward::No)),
-        "steamSignInChanged" => Some((SignInStore::Steam, Forward::Yes)),
+        // 98.3-14: the sidecar's lease-drop listener is deleted (no TypeScript takes a Steam lease), so the owner consumes it.
+        "steamSignInChanged" => Some((SignInStore::Steam, Forward::No)),
         // 92.3-14: no TypeScript consumer of the Humble frame remains (the view and its seed are gone), so the owner consumes it.
         "humbleSignInChanged" => Some((SignInStore::Humble, Forward::No)),
         _ => None,
@@ -765,8 +748,7 @@ impl SignInOwner {
         }
     }
 
-    /// The tap. The GOG, Amazon and Humble frames are consumed and the Steam frame still goes on (its TypeScript listener drops
-    /// the leases on `signedOut`), active or not. Inactive: nothing is recorded (92.3 WR-01: a frame before READY, such as the
+    /// The tap. The GOG, Amazon, Humble and Steam frames are consumed, active or not. Inactive: nothing is recorded (92.3 WR-01: a frame before READY, such as the
     /// boot refresh's Amazon verdict, has no sidecar consumer and nothing to fence; the first pass re-derives the state). Active:
     /// `signedIn` and `signedOut` are noted and a `verdict` is applied with the epoch captured now. A malformed frame is dropped
     /// with one fixed line.
@@ -843,8 +825,9 @@ pub(crate) fn install(app: &AppHandle) {
 }
 
 /// Switches the owner on: the tap starts acting and the pass starts with the last connectivity status the shell saw (online when
-/// it saw none). Called from the one place, the sidecar's READY line (`sidecar.rs`), in the same commit that retired the
-/// TypeScript owner, so two owners never probe or write flags at once. A second READY switches nothing on again.
+/// it saw none). Called from the one place, `run_setup` (`main.rs`), after the connectivity owner starts and before the sidecar is
+/// spawned (98.4-11; before that it was the sidecar's READY line), so the owner never waits for the sidecar. A second call
+/// switches nothing on again.
 pub(crate) fn activate() {
     let Some(owner) = SIGNIN.get() else {
         return;
@@ -852,17 +835,17 @@ pub(crate) fn activate() {
     owner.activate(owner.last_online());
 }
 
-/// Hands the owner a `connectivity-changed` status from the sidecar (`sidecar.rs`, where the shell forwards the message, which it
-/// forwards unchanged). A non-online to online edge, once the owner is on, runs one more pass.
+/// Hands the owner a status change from the shell's connectivity owner (`connectivity_native.rs`, once per change; before Phase 98 plan 09
+/// it was the sidecar's `connectivity-changed` message). A non-online to online edge, once the owner is on, runs one more pass.
 pub(crate) fn observe_connectivity(status: &str) {
     if let Some(owner) = SIGNIN.get() {
         owner.on_connectivity(status);
     }
 }
 
-/// The tap `engine_dispatch::send_frame_to_sidecar` calls before it forwards a frame. Answers whether the frame still goes to the
-/// sidecar. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon and Humble frames are consumed all
-/// the same (the sidecar has no consumer for them); every other frame goes on.
+/// The tap `engine_dispatch::observe_shell_frame` hands every frame to. Answers whether the owner left the frame unconsumed, and
+/// an unconsumed frame is dropped. With no owner yet, as with an inactive one, nothing is recorded and the GOG, Amazon, Humble and
+/// Steam frames are consumed all the same.
 pub(crate) fn observe_frame(channel: &str, args: &[Value]) -> Forward {
     match SIGNIN.get() {
         Some(owner) => owner.observe(channel, args),
@@ -993,20 +976,6 @@ pub(crate) mod tests {
         })
     }
 
-    /// The frames a recording sink was sent, each its channel and its arguments.
-    type SentFrames = Arc<Mutex<Vec<(String, Vec<Value>)>>>;
-
-    fn recording_frames() -> (FrameSink, SentFrames) {
-        let sent: SentFrames = Arc::default();
-        let sink = sent.clone();
-        (
-            Arc::new(move |channel, args| {
-                sink.lock().unwrap().push((channel.to_string(), args));
-            }),
-            sent,
-        )
-    }
-
     fn stub_calls(
         logged_in: bool,
         probe: Result<Value, String>,
@@ -1023,25 +992,18 @@ pub(crate) mod tests {
     fn owner_over(
         sources: Vec<Arc<dyn VerdictSource>>,
         home: &FakeHome,
-    ) -> (
-        SignInOwner,
-        Arc<Recording>,
-        Arc<Lines>,
-        SentFrames,
-        Shutdown,
-    ) {
+    ) -> (SignInOwner, Arc<Recording>, Arc<Lines>, Shutdown) {
         let emitter = Arc::new(Recording::default());
         let lines = Arc::new(Lines::default());
-        let (frames, sent) = recording_frames();
         let shutdown = Shutdown::new();
         let owner = SignInOwner::new(
             sources,
-            Arc::new(ShellFlagStore::new(temp_open(home), frames)),
+            Arc::new(ShellFlagStore::new(temp_open(home))),
             emitter.clone(),
             shutdown.clone(),
             lines.sink(),
         );
-        (owner, emitter, lines, sent, shutdown)
+        (owner, emitter, lines, shutdown)
     }
 
     fn legendary_stub(probe: Value) -> Arc<dyn VerdictSource> {
@@ -1053,7 +1015,7 @@ pub(crate) mod tests {
     }
 
     fn read_flag(home: &FakeHome, store: VerdictStore) -> Option<bool> {
-        ShellFlagStore::new(temp_open(home), recording_frames().0).expired(store)
+        ShellFlagStore::new(temp_open(home)).expired(store)
     }
 
     // ----- Task 1: the tracer ---------------------------------------------------------------------------------------
@@ -1062,7 +1024,7 @@ pub(crate) mod tests {
     #[test]
     fn signin_dispatch_a_built_owner_starts_no_pass_and_is_inactive() {
         let home = FakeHome::new("signin-shell-built-");
-        let (owner, emitter, _, _, shutdown) =
+        let (owner, emitter, _, shutdown) =
             owner_over(vec![legendary_stub(json!("expired"))], &home);
         assert!(!owner.is_active());
         assert!(owner.outcomes.snapshot().is_empty());
@@ -1081,8 +1043,7 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn signin_dispatch_a_pass_over_the_epic_source_latches_and_then_clears_the_flag() {
         let home = FakeHome::new("signin-shell-tracer-");
-        let (owner, emitter, lines, _, _) =
-            owner_over(vec![legendary_stub(json!("expired"))], &home);
+        let (owner, emitter, lines, _) = owner_over(vec![legendary_stub(json!("expired"))], &home);
         let labels = run_pass(&owner.deps).await;
         assert_eq!(labels, vec!["legendary:expired".to_string()]);
         assert_eq!(read_flag(&home, VerdictStore::Legendary), Some(true));
@@ -1105,7 +1066,7 @@ pub(crate) mod tests {
         );
 
         // The same store, now answering healthy: the flag is deleted.
-        let (healthy, _, _, _, _) = owner_over(vec![legendary_stub(json!("healthy"))], &home);
+        let (healthy, _, _, _) = owner_over(vec![legendary_stub(json!("healthy"))], &home);
         let labels = run_pass(&healthy.deps).await;
         assert_eq!(labels, vec!["legendary:healthy".to_string()]);
         assert_eq!(read_flag(&home, VerdictStore::Legendary), None);
@@ -1232,47 +1193,77 @@ pub(crate) mod tests {
         assert_eq!(bool_answer(Ok(json!(true))), Ok(true));
     }
 
-    /// The Steam flag write sends exactly one `steamCredentialsMissingChanged` frame and touches no file; the read is the
-    /// TypeScript store's own `credentialsMissing`.
+    /// The Steam flag reads the stored `credentialsMissing`: `true` is set, an absent key or anything else is not, and the
+    /// write lands in the same document the read opens.
     #[test]
-    fn signin_dispatch_the_steam_flag_write_is_one_frame_and_no_file() {
-        let home = FakeHome::new("signin-shell-steam-flag-");
-        let (frames, sent) = recording_frames();
-        let flags = ShellFlagStore::new(temp_open(&home), frames);
+    fn signin_dispatch_the_steam_flag_reads_what_it_writes() {
+        let home = FakeHome::new("signin-shell-steam-flag-read-");
+        let flags = ShellFlagStore::new(temp_open(&home));
+        assert_eq!(flags.expired(VerdictStore::Steam), None);
         flags.set_expired(VerdictStore::Steam, true);
-        flags.set_expired(VerdictStore::Steam, false);
-        assert_eq!(
-            sent.lock().unwrap().clone(),
-            vec![
-                (
-                    "steamCredentialsMissingChanged".to_string(),
-                    vec![json!({ "credentialsMissing": true })]
-                ),
-                (
-                    "steamCredentialsMissingChanged".to_string(),
-                    vec![json!({ "credentialsMissing": false })]
-                ),
-            ]
-        );
-        assert!(
-            !home.root().join("steam_store").exists(),
-            "the owner opened and wrote no Steam file"
-        );
-
-        // The read comes from the TypeScript store: a stored `credentialsMissing: true` is set, anything else is not.
-        let open = temp_open(&home);
-        open(VerdictStore::Steam)
-            .unwrap()
-            .set("credentialsMissing", Json::Bool(true))
-            .unwrap();
         assert_eq!(flags.expired(VerdictStore::Steam), Some(true));
+        assert!(home.root().join("steam_store/config.json").exists());
+        flags.set_expired(VerdictStore::Steam, false);
+        assert_eq!(flags.expired(VerdictStore::Steam), None);
+    }
+
+    /// A Steam store that cannot be opened, or cannot be written, keeps the flag it had: no panic and nothing written.
+    #[test]
+    fn signin_dispatch_a_steam_store_that_cannot_be_written_keeps_its_flag() {
+        let unopenable = ShellFlagStore::new(Arc::new(|_| None));
+        unopenable.set_expired(VerdictStore::Steam, true);
+        unopenable.set_expired(VerdictStore::Steam, false);
+        assert_eq!(unopenable.expired(VerdictStore::Steam), None);
+
+        // A file that is not a store: it opens read-only, so the write is refused and the bytes stay.
+        let home = FakeHome::new("signin-shell-steam-flag-unwritable-");
+        let file = home.root().join("steam_store/config.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "not json at all").unwrap();
+        let flags = ShellFlagStore::new(temp_open(&home));
+        flags.set_expired(VerdictStore::Steam, true);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json at all");
+        assert_eq!(flags.expired(VerdictStore::Steam), None);
+    }
+
+    /// 98.3-14: every file the TypeScript flag listener left (`steam_credentials_flag`, recorded from it before it was deleted)
+    /// is what the flag store leaves over the same seed: `true` sets the key, `false` removes it, every other key stays.
+    #[test]
+    fn signin_dispatch_the_steam_flag_write_replays_every_recorded_file() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("crates/gamelib-signin/tests/fixtures/golden/steam_credentials_flag");
+        let read = |path: &std::path::Path| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+        };
+        let manifest = read(&dir.join("MANIFEST.json"));
+        let mut compared = 0;
+        for entry in std::fs::read_dir(&dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.file_name().is_some_and(|name| name == "MANIFEST.json") {
+                continue;
+            }
+            let case = read(&path);
+            let home = FakeHome::new("signin-shell-steam-flag-");
+            let file = home.root().join("steam_store/config.json");
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, serde_json::to_string(&case["seed"]).unwrap()).unwrap();
+            let flags = ShellFlagStore::new(temp_open(&home));
+            flags.set_expired(
+                VerdictStore::Steam,
+                case["credentialsMissing"].as_bool().unwrap(),
+            );
+            assert_eq!(read(&file), case["config"], "{}", path.display());
+            compared += 1;
+        }
+        assert_eq!(compared, manifest["count"].as_u64().unwrap());
+        assert!(compared >= 4, "below the floor: {compared}");
     }
 
     /// GOG's and Amazon's flags live in their own config stores and latch and clear independently.
     #[test]
     fn signin_dispatch_the_flag_store_latches_and_clears_each_store_on_its_own() {
         let home = FakeHome::new("signin-shell-flags-");
-        let flags = ShellFlagStore::new(temp_open(&home), recording_frames().0);
+        let flags = ShellFlagStore::new(temp_open(&home));
         assert_eq!(flags.expired(VerdictStore::Gog), None);
         flags.set_expired(VerdictStore::Gog, true);
         flags.set_expired(VerdictStore::Nile, true);
@@ -1314,7 +1305,7 @@ pub(crate) mod tests {
             store: SignInStore::Nile,
             aborts: aborts.clone(),
         });
-        let (owner, _, _, _, _) = owner_over(vec![hung], &home);
+        let (owner, _, _, _) = owner_over(vec![hung], &home);
         let labels = run_pass(&owner.deps).await;
         assert_eq!(labels, vec!["nile:unknown".to_string()]);
         assert_eq!(*aborts.lock().unwrap(), 1);
@@ -1330,7 +1321,7 @@ pub(crate) mod tests {
             store: SignInStore::Legendary,
             aborts: aborts.clone(),
         });
-        let (owner, _, _, _, shutdown) = owner_over(vec![hung], &home);
+        let (owner, _, _, shutdown) = owner_over(vec![hung], &home);
         let observer = async {
             tokio::time::sleep(Duration::from_millis(50)).await;
             // Cancels the token and reports who still holds a registrant at the (short) deadline.
@@ -1353,13 +1344,12 @@ pub(crate) mod tests {
     // ----- Task 3: the tap -------------------------------------------------------------------------------------------
 
     fn tap_owner(home: &FakeHome) -> (SignInOwner, Arc<Recording>, Arc<Lines>) {
-        let (owner, emitter, lines, _, _) =
-            owner_over(vec![legendary_stub(json!("healthy"))], home);
+        let (owner, emitter, lines, _) = owner_over(vec![legendary_stub(json!("healthy"))], home);
         (owner, emitter, lines)
     }
 
     /// An owner switched on without a pass (92.3-15): the proof seam for a test that drives a real Rust op into the tap, as
-    /// `engine_dispatch::send_frame_to_sidecar` does, and reads what `getSignInProbeOutcomes` answers.
+    /// `engine_dispatch::observe_shell_frame` does, and reads what `getSignInProbeOutcomes` answers.
     pub(crate) struct ActiveTap {
         owner: SignInOwner,
     }
@@ -1385,7 +1375,7 @@ pub(crate) mod tests {
             });
             let owner = SignInOwner::new(
                 vec![legendary_stub(json!("healthy"))],
-                Arc::new(ShellFlagStore::new(open, recording_frames().0)),
+                Arc::new(ShellFlagStore::new(open)),
                 Arc::new(Recording::default()),
                 Shutdown::new(),
                 Arc::new(Lines::default()).sink(),
@@ -1424,24 +1414,23 @@ pub(crate) mod tests {
 
     /// Inactive (before READY): nothing is recorded or logged, malformed frames included. 92.3 WR-01: the GOG, Amazon and Humble
     /// frames are consumed all the same, because the sidecar has no schema or listener for them (a forwarded one was refused as
-    /// `no_schema`); only the Steam frame and non-sign-in frames go on. An early Amazon verdict (the boot refresh can finish before
+    /// `no_schema`; the Steam frame joined them in 98.3-14); only non-sign-in frames go on. An early Amazon verdict (the boot refresh can finish before
     /// READY) touches no flag and no outcome.
     #[test]
     fn signin_dispatch_an_inactive_tap_consumes_gog_nile_and_humble_and_records_nothing() {
         let home = FakeHome::new("signin-shell-inactive-");
         let (owner, emitter, lines) = tap_owner(&home);
         for channel in CHANNELS {
-            let want = if channel == "steamSignInChanged" {
-                Forward::Yes
-            } else {
-                Forward::No
-            };
             assert_eq!(
                 owner.observe(channel, &[json!({ "kind": "signedIn" })]),
-                want,
+                Forward::No,
                 "{channel}"
             );
-            assert_eq!(owner.observe(channel, &[json!("junk")]), want, "{channel}");
+            assert_eq!(
+                owner.observe(channel, &[json!("junk")]),
+                Forward::No,
+                "{channel}"
+            );
         }
         let verdict = json!({ "kind": "verdict", "outcome": "expired" });
         assert_eq!(owner.observe("nileSignInChanged", &[verdict]), Forward::No);
@@ -1454,7 +1443,7 @@ pub(crate) mod tests {
         assert_eq!(observe_frame("gogSignInChanged", &[]), Forward::No);
         assert_eq!(observe_frame("nileSignInChanged", &[]), Forward::No);
         assert_eq!(observe_frame("humbleSignInChanged", &[]), Forward::No);
-        assert_eq!(observe_frame("steamSignInChanged", &[]), Forward::Yes);
+        assert_eq!(observe_frame("steamSignInChanged", &[]), Forward::No);
         assert_eq!(observe_frame("showDialog", &[]), Forward::Yes);
     }
 
@@ -1491,7 +1480,7 @@ pub(crate) mod tests {
         note_signed_out(SignInStore::Legendary);
     }
 
-    /// Active: GOG, Amazon and Humble frames are noted and consumed; the Steam frame is noted and forwarded (its lease drop).
+    /// Active: GOG, Amazon and Humble frames are noted and consumed; the Steam frame is noted and consumed too (98.3-14).
     #[test]
     fn signin_dispatch_an_active_tap_notes_signed_in_and_out_and_consumes_gog_nile_and_humble() {
         let home = FakeHome::new("signin-shell-notes-");
@@ -1521,7 +1510,7 @@ pub(crate) mod tests {
 
         assert_eq!(
             owner.observe("steamSignInChanged", &[json!({ "kind": "signedIn" })]),
-            Forward::Yes
+            Forward::No
         );
         assert_eq!(
             owner.observe(
@@ -1663,24 +1652,19 @@ pub(crate) mod tests {
         assert_eq!(emitter.0.lock().unwrap().len(), published);
     }
 
-    /// Active: a Steam verdict latches by the one-way frame, not a file, and the Steam frame still goes on.
+    /// Active: a Steam verdict latches `credentialsMissing` in the Steam config file itself, and the frame is consumed (the
+    /// sidecar has no listener for it since 98.3-14).
     #[test]
-    fn signin_dispatch_an_active_steam_verdict_goes_out_as_the_flag_frame() {
+    fn signin_dispatch_an_active_steam_verdict_writes_the_flag_and_is_consumed() {
         let home = FakeHome::new("signin-shell-steam-verdict-");
-        let (owner, _, _, sent, _) = owner_over(vec![legendary_stub(json!("healthy"))], &home);
+        let (owner, _, _, _) = owner_over(vec![legendary_stub(json!("healthy"))], &home);
         owner.active.store(true, Ordering::SeqCst);
         let verdict = json!({ "kind": "verdict", "outcome": "expired" });
-        assert_eq!(
-            owner.observe("steamSignInChanged", &[verdict]),
-            Forward::Yes
-        );
-        assert_eq!(
-            sent.lock().unwrap().clone(),
-            vec![(
-                "steamCredentialsMissingChanged".to_string(),
-                vec![json!({ "credentialsMissing": true })]
-            )]
-        );
+        assert_eq!(owner.observe("steamSignInChanged", &[verdict]), Forward::No);
+        assert_eq!(owner.flags.expired(VerdictStore::Steam), Some(true));
+        let healthy = json!({ "kind": "verdict", "outcome": "healthy" });
+        assert_eq!(owner.observe("steamSignInChanged", &[healthy]), Forward::No);
+        assert_eq!(owner.flags.expired(VerdictStore::Steam), None);
     }
 
     /// A malformed frame is dropped with one fixed line that holds nothing from it.
@@ -1753,38 +1737,53 @@ pub(crate) mod tests {
         assert!(owner.outcomes.snapshot().is_empty(), "offline: no pass ran");
     }
 
-    /// The owner is switched on from one place only: `sidecar.rs` calls `signin_dispatch::activate` once, at the READY line, and no
-    /// other shell file does; the tap is called from the one place every frame passes, and the connectivity hand-off from the
-    /// one place the shell forwards the sidecar's frontend messages.
+    /// The owner is switched on from one place only: `run_setup` (`main.rs`) calls `signin_dispatch::activate` once, after the
+    /// connectivity owner starts (98.4-11); no other shell file calls it. The tap is called from the one place every frame passes,
+    /// and the connectivity hand-off from the connectivity owner.
     #[test]
-    fn signin_dispatch_nothing_but_the_ready_line_activates_the_owner() {
+    fn signin_dispatch_run_setup_activates_the_owner_after_connectivity() {
         let here = include_str!("signin_dispatch.rs");
         assert!(here.contains("pub(crate) fn activate()"));
         let needle = ["signin_dispatch", "::activate"].concat();
-        let sidecar = include_str!("sidecar.rs");
-        assert_eq!(sidecar.matches(&needle).count(), 1);
-        let ready = sidecar.find(&needle).expect("activator");
-        let ready_line = sidecar.find("if trimmed == READY_SENTINEL").expect("READY");
-        let next_continue =
-            ready_line + sidecar[ready_line..].find("continue;").expect("end of arm");
+        let main = include_str!("main.rs");
+        assert_eq!(main.matches(&needle).count(), 1);
+        let activate = main
+            .find(&[needle.as_str(), "()"].concat())
+            .expect("activator");
+        let connectivity = main
+            .find("connectivity_native::start_connectivity(")
+            .expect("start_connectivity");
+        let boot_jobs = main
+            .find(&["boot_native", "::start("].concat())
+            .expect("the boot jobs");
         assert!(
-            (ready_line..next_continue).contains(&ready),
-            "the activator is inside the READY arm"
+            connectivity < activate,
+            "activation is after the connectivity owner"
+        );
+        assert!(
+            connectivity < boot_jobs,
+            "the boot jobs start after the connectivity owner"
         );
         for (name, source) in [
-            ("main.rs", include_str!("main.rs")),
             ("engine_dispatch.rs", include_str!("engine_dispatch.rs")),
             ("nile_dispatch.rs", include_str!("nile_dispatch.rs")),
             ("gog_dispatch.rs", include_str!("gog_dispatch.rs")),
             ("native_router.rs", include_str!("native_router.rs")),
+            ("boot_native.rs", include_str!("boot_native.rs")),
         ] {
             assert!(!source.contains(&needle), "{name} calls the activator");
         }
         let engine = include_str!("engine_dispatch.rs");
         let tap = ["signin_dispatch", "::observe_frame"].concat();
         assert!(engine.contains(&tap));
+        // Phase 98 plan 09: the connectivity owner calls it, once.
         let connectivity = ["signin_dispatch", "::observe_connectivity"].concat();
-        assert_eq!(sidecar.matches(&connectivity).count(), 1);
+        assert_eq!(
+            include_str!("connectivity_native.rs")
+                .matches(&connectivity)
+                .count(),
+            1
+        );
     }
 
     /// The pass starts from the last status the shell saw: online when it saw none, and what the monitor said otherwise.
@@ -1829,7 +1828,7 @@ pub(crate) mod tests {
     fn signin_dispatch_a_connectivity_edge_runs_one_more_pass_and_a_repeat_runs_none() {
         let home = FakeHome::new("signin-shell-edge-");
         let probes = Arc::new(Mutex::new(0));
-        let (owner, _, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
+        let (owner, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
         // Offline at READY: no pass yet.
         owner.on_connectivity("offline");
         owner.activate(owner.last_online());
@@ -1856,7 +1855,7 @@ pub(crate) mod tests {
     fn signin_dispatch_an_online_start_runs_one_pass_and_a_second_activation_adds_none() {
         let home = FakeHome::new("signin-shell-online-start-");
         let probes = Arc::new(Mutex::new(0));
-        let (owner, _, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
+        let (owner, _, _, _) = owner_over(vec![counting_stub(probes.clone())], &home);
         owner.activate(owner.last_online());
         assert!(wait_for_probes(&probes, 1));
         owner.activate(true);

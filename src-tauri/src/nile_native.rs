@@ -813,7 +813,7 @@ mod tests {
         assert_eq!(failing, json!("invalid"));
     }
 
-    /// What the crate sends the sidecar, through the sign-in owner's tap exactly as `engine_dispatch::send_frame_to_sidecar` does: a frame
+    /// What the crate's frames meet in the shell, the sign-in owner's tap exactly as `engine_dispatch::observe_shell_frame` does: a frame
     /// the owner consumes goes no further, the rest is recorded as forwarded.
     struct TapUi {
         tap: Arc<ActiveTap>,
@@ -826,7 +826,7 @@ mod tests {
             false
         }
         fn raise_main_window(&self) {}
-        fn send_to_sidecar(&self, channel: &str, args: Vec<Value>) {
+        fn send_shell_frame(&self, channel: &str, args: Vec<Value>) {
             if self.tap.observe(channel, &args) == Forward::Yes {
                 self.forwarded.lock().unwrap().push(channel.to_string());
             }

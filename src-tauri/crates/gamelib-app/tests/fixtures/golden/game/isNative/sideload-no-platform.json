@@ -1,0 +1,33 @@
+{
+  "kind": "game_channel",
+  "channel": "isNative",
+  "runner": "sideload",
+  "description": "an install with no platform is not native",
+  "host": "linux",
+  "args": [
+    {
+      "appName": "SideloadApp",
+      "runner": "sideload"
+    }
+  ],
+  "scenario": {
+    "sideload": [
+      {
+        "runner": "sideload",
+        "app_name": "SideloadApp",
+        "title": "The sideload game",
+        "art_cover": "https://example.invalid/cover.png",
+        "art_square": "https://example.invalid/square.png",
+        "install": {},
+        "is_installed": true,
+        "canRunOffline": true
+      }
+    ],
+    "host": "linux"
+  },
+  "reply": {
+    "value": false
+  },
+  "rust": [],
+  "logs": []
+}

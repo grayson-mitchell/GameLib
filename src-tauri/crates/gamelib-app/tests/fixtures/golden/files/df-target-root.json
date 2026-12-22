@@ -1,0 +1,7 @@
+{
+  "kind": "df_target",
+  "description": "the filesystem root exists",
+  "path": "/",
+  "tree": [],
+  "target": "/"
+}

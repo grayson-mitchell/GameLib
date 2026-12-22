@@ -3,27 +3,15 @@ import type {
   AppShellAsync,
   AppShellFrontendMessages
 } from './appShell'
-import type { ClipboardSync, ClipboardAsync } from './clipboard'
-import type { DialogAsync } from './dialog'
 import type { DownloadQueueFrontendMessages } from './downloadQueue'
 import type { EngineAsync, EngineFrontendMessages } from './engine'
-import type { EnrichmentAsync } from './enrichment'
-import type { GameDetailsSync, GameDetailsAsync } from './gameDetails'
 import type { GogFrontendMessages } from './gog'
 import type { HumbleFrontendMessages } from './humble'
-import type { InstallAsync } from './install'
 import type { LegendaryFrontendMessages } from './legendary'
 import type { LoggerFrontendMessages } from './logger'
-import type { MainProcessSync, MainProcessAsync } from './mainProcess'
 import type { NativeAsync, NativeSync } from './native'
-import type { OauthLoginAsync } from './oauthLogin'
 import type { RunnerMiscAsync } from './runnerMisc'
-import type { SettingsSync, SettingsAsync } from './settings'
-import type { ShellFilesSync, ShellFilesAsync } from './shellFiles'
-import type { ShortcutsAsync } from './shortcuts'
-import type { SteamAsync, SteamFrontendMessages } from './steam'
-import type { SteamAuthAsync } from './steamAuth'
-import type { StoreEmbedSync, StoreEmbedAsync } from './storeEmbed'
+import type { SteamFrontendMessages } from './steam'
 import type { TestStubsSync, TestStubsAsync } from './testStubs'
 import type { WindowSync, WindowAsync } from './window'
 import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
@@ -31,33 +19,14 @@ import type { WineToolsAsync, WineToolsFrontendMessages } from './wineTools'
 export type { SteamSyncStatus } from './steam'
 
 export type SyncIPCFunctions = AppShellSync &
-  ClipboardSync &
-  GameDetailsSync &
-  MainProcessSync &
   NativeSync &
-  SettingsSync &
-  ShellFilesSync &
-  StoreEmbedSync &
   TestStubsSync &
   WindowSync
 
 export type AsyncIPCFunctions = AppShellAsync &
-  ClipboardAsync &
-  DialogAsync &
   EngineAsync &
-  EnrichmentAsync &
-  GameDetailsAsync &
-  InstallAsync &
-  MainProcessAsync &
   NativeAsync &
-  OauthLoginAsync &
   RunnerMiscAsync &
-  SettingsAsync &
-  ShellFilesAsync &
-  ShortcutsAsync &
-  SteamAsync &
-  SteamAuthAsync &
-  StoreEmbedAsync &
   TestStubsAsync &
   WindowAsync &
   WineToolsAsync

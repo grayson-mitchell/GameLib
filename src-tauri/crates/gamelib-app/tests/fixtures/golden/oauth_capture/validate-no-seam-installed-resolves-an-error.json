@@ -1,0 +1,34 @@
+{
+  "case": "validate-no-seam-installed-resolves-an-error",
+  "input": {
+    "channels": [
+      "oauthCaptureLogin"
+    ],
+    "args": [
+      {
+        "runner": "legendary",
+        "url": "https://login.example.test/start"
+      }
+    ],
+    "seamThrows": "no login-window seam is installed",
+    "takes": [],
+    "advance": [
+      0
+    ]
+  },
+  "effects": [
+    {
+      "at": 0,
+      "settled": {
+        "status": "error",
+        "message": "no login-window seam is installed"
+      }
+    }
+  ],
+  "returned": {
+    "status": "error",
+    "message": "no login-window seam is installed"
+  },
+  "rejected": null,
+  "timersLeft": 0
+}
