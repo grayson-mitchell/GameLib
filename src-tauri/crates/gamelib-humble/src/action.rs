@@ -112,6 +112,8 @@ pub enum ActionError {
     Shutdown,
     /// No transport is wired in this context.
     Unavailable,
+    /// The computer has no network, so no page was opened.
+    Offline,
     /// The shell refused the request as malformed (a fixed reason word).
     Refused(&'static str),
 }

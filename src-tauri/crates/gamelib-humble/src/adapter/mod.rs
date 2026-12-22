@@ -116,6 +116,7 @@ pub fn action_error_word(error: &ActionError) -> &'static str {
         ActionError::Closed => "closed",
         ActionError::Shutdown => "shutdown",
         ActionError::Unavailable => "unavailable",
+        ActionError::Offline => "offline",
         ActionError::Refused(_) => "refused",
     }
 }
@@ -298,6 +299,7 @@ mod tests {
             (ActionError::Closed, "closed"),
             (ActionError::Shutdown, "shutdown"),
             (ActionError::Unavailable, "unavailable"),
+            (ActionError::Offline, "offline"),
             (ActionError::Refused("bad-args"), "refused"),
         ];
         for (error, word) in &all {

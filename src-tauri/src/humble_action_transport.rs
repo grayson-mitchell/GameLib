@@ -25,6 +25,9 @@
 
 use super::*;
 
+use std::future::Future;
+use std::pin::Pin;
+
 use gamelib_humble::action::{
     ActionBody, ActionError, ActionFuture, ActionOpened, ActionPost, ActionRedirect, ActionReply,
     ActionReplyKind, HumbleActionTransport,
@@ -43,6 +46,51 @@ pub(crate) struct ShellActionTransport {
 impl ShellActionTransport {
     pub(crate) fn new(app: AppHandle) -> ShellActionTransport {
         ShellActionTransport { app }
+    }
+}
+
+/// What the offline check answers: `true` when the computer has no network right now.
+pub(crate) type OfflineFuture = Pin<Box<dyn Future<Output = bool> + Send>>;
+
+/// The injected check behind [`OfflineGate`].
+pub(crate) type OfflineCheck = Arc<dyn Fn() -> OfflineFuture + Send + Sync>;
+
+/// A gate in front of the hidden Humble page: with the network off, an open answers
+/// [`ActionError::Offline`] without a window ever existing.
+///
+/// Why it exists: a page load with no network raises no load event at all (`started=0 finished=0
+/// last-host=none`), so the open's page bound always runs out in full, 20 s, before the sync can fail.
+/// The machine knows at once, so the check is asked first. `ACTION_PAGE_TIMEOUT` is left alone: it is the
+/// bound for a network that is there but slow. The check is asked once per open and never at construction.
+/// `post` and `close` go straight to the inner transport, whatever the check says. The gate logs nothing
+/// of its own: the sync names the class from the error's fixed word.
+pub(crate) struct OfflineGate {
+    inner: Arc<dyn HumbleActionTransport>,
+    offline: OfflineCheck,
+}
+
+impl OfflineGate {
+    pub(crate) fn new(inner: Arc<dyn HumbleActionTransport>, offline: OfflineCheck) -> OfflineGate {
+        OfflineGate { inner, offline }
+    }
+}
+
+impl HumbleActionTransport for OfflineGate {
+    fn open(&self, page_url: String) -> ActionFuture<'_, ActionOpened> {
+        Box::pin(async move {
+            if (self.offline)().await {
+                return Err(ActionError::Offline);
+            }
+            self.inner.open(page_url).await
+        })
+    }
+
+    fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        self.inner.post(post)
+    }
+
+    fn close(&self, session_id: &str) -> bool {
+        self.inner.close(session_id)
     }
 }
 
@@ -573,5 +621,68 @@ mod tests {
                 _ => panic!("{bad} must be refused as a bad payload"),
             }
         }
+    }
+
+    /// A transport that counts what reaches it.
+    #[derive(Default)]
+    struct Counting {
+        opens: std::sync::atomic::AtomicUsize,
+        posts: std::sync::atomic::AtomicUsize,
+        closes: std::sync::atomic::AtomicUsize,
+    }
+
+    impl HumbleActionTransport for Counting {
+        fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+            self.opens.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async {
+                Ok(ActionOpened {
+                    session_id: "s".to_string(),
+                })
+            })
+        }
+        fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+            self.posts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async { Err(ActionError::Timeout) })
+        }
+        fn close(&self, _session_id: &str) -> bool {
+            self.closes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        }
+    }
+
+    #[test]
+    fn the_offline_gate_passes_post_and_close_through_whatever_the_check_says() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let inner = Arc::new(Counting::default());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let check: OfflineCheck = {
+            let asked = Arc::clone(&asked);
+            Arc::new(move || {
+                asked.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async { true }) as OfflineFuture
+            })
+        };
+        let gate = OfflineGate::new(inner.clone(), check);
+        // Built, not asked: nothing runs at construction.
+        assert_eq!(asked.load(Ordering::SeqCst), 0);
+        let reply = tauri::async_runtime::block_on(
+            gate.post(post_with(&[], ActionBody::Text("x".to_string()))),
+        );
+        is_error!(reply.err().expect("the inner answer"), ActionError::Timeout);
+        assert!(gate.close("s"));
+        assert_eq!(inner.posts.load(Ordering::SeqCst), 1);
+        assert_eq!(inner.closes.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            asked.load(Ordering::SeqCst),
+            0,
+            "post and close ask nothing"
+        );
+        // An open asks once, and offline never reaches the inner transport.
+        let opened =
+            tauri::async_runtime::block_on(gate.open("https://www.humblebundle.com/".to_string()));
+        is_error!(opened.err().expect("offline"), ActionError::Offline);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        assert_eq!(inner.opens.load(Ordering::SeqCst), 0);
     }
 }

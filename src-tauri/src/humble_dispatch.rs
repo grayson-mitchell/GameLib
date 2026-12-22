@@ -200,9 +200,13 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     )
     .with_ui(Arc::new(ShellHumbleUi::for_app(app)))
     // D-26 (94-26): every server-action post goes through the hidden Humble webview.
-    .with_action(Arc::new(
-        humble_action_transport::ShellActionTransport::new(app.clone()),
-    ))
+    // 98.5-35: behind a gate that answers `Offline` at once, because an offline page load raises no event.
+    .with_action(Arc::new(humble_action_transport::OfflineGate::new(
+        Arc::new(humble_action_transport::ShellActionTransport::new(
+            app.clone(),
+        )),
+        connectivity_native::humble_offline_check(),
+    )))
     // D-24: the sign-in watch, the CSRF backfill and the disconnect wipe drive the Humble login webview.
     .with_login(Arc::new(humble_login::ShellLoginWindow::new(app.clone())))
     // D-18: the Keychain (or the dev vault, in a dev run that asks for it) behind the secret owner.
@@ -1088,6 +1092,137 @@ mod tests {
         ))
         .expect("the keys read");
         assert_eq!(keys, json!([]), "no partial library was committed");
+    }
+
+    /// 98.5-35 (gap G-98.5-18): the transport the hidden Humble page opens through, a counting fake that
+    /// would serve a one-page library, behind the offline gate with a scripted check. With the check saying
+    /// offline the sync answers `failed` at once, the fake is never opened, and the log names the class.
+    #[test]
+    fn a_refresh_with_the_network_off_fails_at_once_and_never_opens_the_page() {
+        use crate::humble_action_transport::OfflineGate;
+        use gamelib_humble::action::{
+            ActionBody, ActionError, ActionFuture, ActionOpened, ActionPost, ActionReply,
+            ActionReplyKind, HumbleActionTransport,
+        };
+        use gamelib_humble::adapter::action_ids::{ActionIdEntry, ServerAction};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        #[derive(Default)]
+        struct Counting {
+            opens: AtomicUsize,
+            posts: AtomicUsize,
+            closes: AtomicUsize,
+        }
+        impl HumbleActionTransport for Counting {
+            fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+                self.opens.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async {
+                    Ok(ActionOpened {
+                        session_id: "counting".to_string(),
+                    })
+                })
+            }
+            fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+                self.posts.fetch_add(1, Ordering::SeqCst);
+                let page = match &post.body {
+                    ActionBody::Multipart(parts) => parts
+                        .iter()
+                        .find(|(n, _)| n == "_1_page")
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or_default(),
+                    ActionBody::Text(_) => String::new(),
+                };
+                Box::pin(async move {
+                    if page.is_empty() {
+                        return Err(ActionError::FetchFailed);
+                    }
+                    Ok(ActionReply {
+                        status: 200,
+                        body: "1:{\"results\":[],\"pagination\":{\"page\":1,\"totalPages\":1,\"totalDocs\":0},\"success\":true,\"requestId\":\"1\"}\n".to_string(),
+                        content_type: Some("text/x-component".to_string()),
+                        redirected: false,
+                        kind: ActionReplyKind::Basic,
+                    })
+                })
+            }
+            fn close(&self, _session_id: &str) -> bool {
+                self.closes.fetch_add(1, Ordering::SeqCst);
+                true
+            }
+        }
+
+        // A context over a fresh home whose transport is the gate around `inner` and whose log is kept.
+        let build = |offline: bool, inner: &Arc<Counting>, asked: &Arc<AtomicUsize>| {
+            let home = FakeHome::new("humble-dispatch-offline-");
+            let log = Arc::new(RecordingLog::default());
+            let ctx = build_ctx(
+                Arc::new(StoreHost::new()),
+                home.root(),
+                Platform::Linux,
+                Arc::new(RecordingEmitter::default()),
+                log.clone(),
+                Shutdown::new(),
+            );
+            ctx.action_ids.set(
+                ServerAction::Library,
+                Some(ActionIdEntry {
+                    id: "a".repeat(42),
+                    chunk: "/_next/static/chunks/bbb.js".to_string(),
+                }),
+            );
+            let asked = Arc::clone(asked);
+            let gate = OfflineGate::new(
+                inner.clone(),
+                Arc::new(move || {
+                    asked.fetch_add(1, Ordering::SeqCst);
+                    Box::pin(async move { offline })
+                        as crate::humble_action_transport::OfflineFuture
+                }),
+            );
+            let ctx = Arc::new(
+                ctx.with_action(Arc::new(gate))
+                    .with_secrets(Arc::new(CookieSource)),
+            );
+            (home, log, ctx)
+        };
+        let sync = |ctx: &Arc<HumbleCtx>| {
+            tauri::async_runtime::block_on(humble_channel(
+                Some(Arc::clone(ctx)),
+                "humbleSync",
+                vec![],
+            ))
+        };
+
+        // Offline: failed, class `network`, the fake never opened, the cause named in the log.
+        let inner = Arc::new(Counting::default());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let (_home, log, ctx) = build(true, &inner, &asked);
+        assert_eq!(sync(&ctx), Ok(json!({ "status": "failed" })));
+        let state = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleGetSyncState",
+            vec![],
+        ))
+        .expect("the state read");
+        assert_eq!(state["syncError"], json!("network"), "{state}");
+        assert_eq!(inner.opens.load(Ordering::SeqCst), 0, "no page was opened");
+        assert_eq!(inner.posts.load(Ordering::SeqCst), 0);
+        assert_eq!(asked.load(Ordering::SeqCst), 1, "one check per open");
+        let lines = log.0.lock().unwrap().clone();
+        assert!(
+            lines.iter().any(|l| l.contains(
+                "Humble sync: library fetch threw (transient), cache untouched: action failed: offline"
+            )),
+            "{lines:?}"
+        );
+
+        // Online: the fake is opened as it was without the gate.
+        let inner = Arc::new(Counting::default());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let (_home, _log, ctx) = build(false, &inner, &asked);
+        assert_eq!(sync(&ctx), Ok(json!({ "status": "ok" })));
+        assert_eq!(inner.opens.load(Ordering::SeqCst), 1);
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
     }
 
     #[test]
