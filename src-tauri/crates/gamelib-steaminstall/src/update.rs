@@ -464,6 +464,11 @@ fn pics_outcome(c: &Candidate, asked: bool, pics: Option<&Pics>) -> Value {
 /// and no bridge bottle holding it, or whose owner reply does not match, is left out; a bridge app
 /// whose ACF cannot be read is observed with no candidate and comes back unknown (quick 261203-qaq).
 /// Any owner refusal ends the pass with the states answered so far, as the TS `catch` did.
+///
+/// The summary log line names one outcome word, `pics=`: `ok` (the batched PICS read answered, or none
+/// was needed), `timeout` and `failed` (the Steam side: the PICS read did not answer in time, or did not
+/// answer usably) and `owner-failed` (our side: the library owner refused `needs_pics` or the
+/// observation, with a warning holding its refusal text; 89 IN-05).
 pub fn detect_updates(ctx: &InstallCtx, settings: &UpdateSettings, args: &DetectArgs) -> Value {
     let mut results: Vec<Value> = Vec::new();
     let outcome = run_pass(ctx, settings, args, &mut results);
@@ -482,7 +487,8 @@ pub fn detect_updates(ctx: &InstallCtx, settings: &UpdateSettings, args: &Detect
     Value::Array(results)
 }
 
-/// The body of [`detect_updates`]; answers the PICS outcome word the log line names.
+/// The body of [`detect_updates`]; answers the outcome word the log line names: `ok`, `timeout` or
+/// `failed` for the PICS read, `owner-failed` when the library owner refused.
 fn run_pass(
     ctx: &InstallCtx,
     settings: &UpdateSettings,
@@ -548,7 +554,9 @@ fn run_pass(
         // app only has its answer dropped, so PICS is never read for it.
         match needs_pics(ctx, observation(c, &pass, json!({ "outcome": "notAsked" }))) {
             Ok(ask) => asked.push(ask && !*led),
-            Err(_) => return "failed",
+            Err(refusal) => {
+                return owner_refused("steamlib_update_needs_pics", &c.app_id, &refusal)
+            }
         }
     }
     let needed: Vec<&Candidate> = candidates
@@ -563,7 +571,7 @@ fn run_pass(
             args.timeout_ms.unwrap_or(STEAM_UPDATE_REFRESH_TIMEOUT_MS),
         )
     });
-    let outcome = match &pics {
+    let mut outcome = match &pics {
         None | Some(Pics::Answer(_)) => "ok",
         Some(Pics::Timeout) => "timeout",
         Some(Pics::Failed) => "failed",
@@ -584,7 +592,10 @@ fn run_pass(
         };
         let reply = match ctx.owner.op("steamlib_update_observe", obs) {
             Ok(reply) => reply,
-            Err(_) => break,
+            Err(refusal) => {
+                outcome = owner_refused("steamlib_update_observe", &c.app_id, &refusal);
+                break;
+            }
         };
         match update_reply_state(&reply) {
             Some(Value::Null) => {}
@@ -595,6 +606,13 @@ fn run_pass(
         }
     }
     outcome
+}
+
+/// Logs the owner refusal that ends a detection pass and answers its outcome word. The refusal text is
+/// the owner's own short `op:kind` code.
+fn owner_refused(op: &str, app_id: &str, refusal: &str) -> &'static str {
+    log::warn!("Steam: update check stopped, {op} refused for appId {app_id}: {refusal}");
+    "owner-failed"
 }
 
 /// One owner op that answers `{ rev, appId, state }`: the state it left (`None` when it holds none, its
