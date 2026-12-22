@@ -224,7 +224,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
 - [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
-- [ ] **Phase 98.2: Shell cutover — Play, refresh and game management** — planned (25 plans)
+- [x] **Phase 98.2: Shell cutover — Play, refresh and game management** — complete 2026-12-23 (25 plans; verification passed, Play/Stop gap G-98.2-1 accepted open as todos, Windows checks moved to Phase 99)
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — complete 2026-12-23 (40 plans; verification passed, 12 live-gate gaps accepted open as todos)
