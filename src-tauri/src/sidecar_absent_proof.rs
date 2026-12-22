@@ -137,8 +137,8 @@ mod tests {
 
     // ---- Pin 3: every link source dispatches in Rust. ----
 
-    fn check_link_sources(main: &str, pipe: &str) -> Result<(), String> {
-        let (main, pipe) = (code(main), code(pipe));
+    fn check_link_sources(main: &str, intake: &str, pipe: &str) -> Result<(), String> {
+        let (main, intake, pipe) = (code(main), code(intake), code(pipe));
         let call = "links_native::dispatch_from_app(";
         for (name, haystack, source) in [
             (
@@ -146,7 +146,7 @@ mod tests {
                 &main,
                 "\"second instance\"",
             ),
-            ("OS deep link worker", &main, "\"OS deep link\""),
+            ("OS deep link worker", &intake, "\"OS deep link\""),
             ("cold start argv", &main, "\"cold start\""),
             ("Windows pipe", &pipe, "\"windows pipe\""),
         ] {
@@ -446,6 +446,7 @@ mod tests {
     const VETO: &str = include_str!("terminate_veto.rs");
     const ROUTER: &str = include_str!("native_router.rs");
     const QUIT: &str = include_str!("quit_native.rs");
+    const INTAKE: &str = include_str!("deep_link_intake.rs");
     const PIPE: &str = include_str!("single_instance/windows_pipe.rs");
 
     #[test]
@@ -501,17 +502,23 @@ mod tests {
 
     #[test]
     fn every_link_source_dispatches_in_rust() {
-        check_link_sources(MAIN, PIPE).expect("a link source stopped dispatching in Rust");
+        check_link_sources(MAIN, INTAKE, PIPE).expect("a link source stopped dispatching in Rust");
     }
 
     #[test]
     fn the_link_pin_fails_on_a_renamed_or_relabelled_source() {
         let renamed = PIPE.replace("links_native::dispatch_from_app(", "legacy_forward(");
         assert_ne!(renamed, PIPE);
-        assert!(check_link_sources(MAIN, &renamed).is_err());
+        assert!(check_link_sources(MAIN, INTAKE, &renamed).is_err());
         let relabelled = MAIN.replace("\"cold start\"", "\"startup\"");
         assert_ne!(relabelled, MAIN);
-        assert!(check_link_sources(&relabelled, PIPE).is_err());
+        assert!(check_link_sources(&relabelled, INTAKE, PIPE).is_err());
+        let relabelled_intake = INTAKE.replace("\"OS deep link\"", "\"deep link\"");
+        assert_ne!(relabelled_intake, INTAKE);
+        assert!(check_link_sources(MAIN, &relabelled_intake, PIPE).is_err());
+        let renamed_intake = INTAKE.replace("links_native::dispatch_from_app(", "legacy_forward(");
+        assert_ne!(renamed_intake, INTAKE);
+        assert!(check_link_sources(MAIN, &renamed_intake, PIPE).is_err());
     }
 
     #[test]
