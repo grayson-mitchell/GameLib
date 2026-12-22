@@ -1,8 +1,8 @@
 ---
 phase: 90-steam-services-and-typescript-depot-path
 verified: 2026-12-03T05:00:00Z
-status: human_needed
-score: 3/4 must-haves verified
+status: passed
+score: 4/4 must-haves verified
 covered_files:
   - .github/workflows/rust-test.yml
   - .planning/phases/90-steam-services-and-typescript-depot-path/90-01-PLAN.md
@@ -94,7 +94,7 @@ deferred:
 
 **Phase Goal:** The Steam CM session, sign-in, redeem and Refresh are served in-process by Rust, with no TypeScript session or sign-in services left.
 **Verified:** 2026-12-03
-**Status:** human_needed (goal achieved; the Keychain-prompt clause and the live checks are carried to 90.2's gate by D-03)
+**Status:** passed (updated 2026-12-23: the live checks were closed at 90.2's gate, see 90-UAT.md; originally human_needed, goal achieved; the Keychain-prompt clause and the live checks are carried to 90.2's gate by D-03)
 **Re-verification:** Yes (third pass). Initial run: gaps_found; c7c323087 closed the SC4 gap; this pass re-checks after 4756460f2 (WR-01 fix in `session.rs`, new test `session_signout_during_token_read.rs`), which made the prior fingerprint stale.
 **Requirement:** STM-02 (part 1 of 3). Coverage reported only; not marked complete.
 
