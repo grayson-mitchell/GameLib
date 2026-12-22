@@ -26,3 +26,9 @@ Preferred: delete the script, after confirming nothing references it. Otherwise 
 ## Done when
 
 No reference to the deleted `presence.ts` path remains in `scripts/`, or the script is gone.
+
+## Resolution (2026-12-23)
+
+Deleted `scripts/verify-branding.cjs`. A grep of the repo (outside `.planning/`, `node_modules` and worktrees) found no reference to it in
+`package.json`, workflows, scripts or knip config, and the script already failed on other deleted files. The `application_type: "GameLib"`
+fact it meant to guard lives in `src-tauri/crates/gamelib-gog/src/http.rs` and is covered by the gamelib-gog tests.
