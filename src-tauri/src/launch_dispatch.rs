@@ -602,7 +602,7 @@ impl LaunchRunnerAbortArgs {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// `launch_tracked_kill` over a given context, as the crate's own strict decode takes it (98.3-15: its `rustInvoke` channel is
@@ -630,7 +630,7 @@ mod tests {
     }
 
     /// [`ctx_over`] as a value, with an engine log when one is given (a hook failure's fixed line lands there).
-    fn ctx_built(
+    pub(crate) fn ctx_built(
         home: &FakeHome,
         log: Option<Arc<dyn gamelib_engine::sinks::EngineLog>>,
     ) -> LaunchCtx {

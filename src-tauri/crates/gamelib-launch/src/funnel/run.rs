@@ -926,8 +926,10 @@ async fn lead(
 
     send_status(ctx, &app_name, runner, "done");
 
-    // Exit if we've been launched without UI.
-    if facts.cli_no_gui {
+    // Exit if we've been launched without UI, and the game ran. A launch whose game never ran leaves the exit to the
+    // link rule (`gamelib-app` links, `launch_ending_no_gui`): it runs after the failure box has been dismissed and
+    // stays open under an in-app dialog, where this exit would close GameLib under a box nobody has read (D-07).
+    if facts.cli_no_gui && launched {
         if let Some(shell) = &ctx.shell {
             shell.exit_app();
         }

@@ -638,6 +638,8 @@ mod tests {
         log: Log,
         boxes: Mutex<Vec<Value>>,
         answers: Mutex<Vec<Value>>,
+        /// How many exits were already in the log when each box opened (the box is open until its call returns).
+        exits_at_box: Mutex<Vec<usize>>,
     }
 
     impl FakeHost {
@@ -646,6 +648,7 @@ mod tests {
                 log: Arc::clone(log),
                 boxes: Mutex::new(Vec::new()),
                 answers: Mutex::new(answers),
+                exits_at_box: Mutex::new(Vec::new()),
             })
         }
     }
@@ -656,6 +659,11 @@ mod tests {
         fn app_call(&self, op: AppOp, args: Vec<Value>) -> Result<Value, String> {
             match op {
                 AppOp::DialogMessage => {
+                    let exits = lines(&self.log)
+                        .iter()
+                        .filter(|line| *line == "exit")
+                        .count();
+                    self.exits_at_box.lock().unwrap().push(exits);
                     note(&self.log, "box");
                     self.boxes.lock().unwrap().push(args[0].clone());
                     let mut answers = self.answers.lock().unwrap();
@@ -1165,6 +1173,183 @@ mod tests {
         }
         // The failed-launch line names nothing the link authored, so it is in the set and reaches the log file.
         assert!(SAFE_LINES.contains(&links::LAUNCH_FAILED_LOG));
+    }
+
+    // ---- the link rule over the real launch funnel (98.5-28, G-98.5-23) ----------------------------------------------
+
+    /// The funnel's shell over the test log: only the exit is noted, as the link rule's own exit is, so the two are counted
+    /// together.
+    struct NotingFunnelShell(Log);
+
+    impl gamelib_launch::funnel::shell::FunnelShell for NotingFunnelShell {
+        fn hide_main_window(&self) {}
+        fn wake_lock_start(&self, _kind: &str) -> Option<u32> {
+            None
+        }
+        fn wake_lock_stop(&self, _id: u32) {}
+        fn exit_app(&self) {
+            note(&self.0, "exit");
+        }
+    }
+
+    /// A link host whose launch is the real funnel (`launch_run_over`) over a launch context whose hooks answer a game that
+    /// does or does not start, and whose funnel shell notes its exit into the same log as the box and the app's exit.
+    struct FunnelLinkHost {
+        log: Log,
+        launch_ctx: Arc<gamelib_launch::ctx::LaunchCtx>,
+        game: LinkGame,
+        /// A failed launch leaves an engine error dialog on screen (counted as `ShellEngineUi::show_dialog` counts it).
+        leaves_dialog: bool,
+        dialogs: AtomicUsize,
+    }
+
+    impl LinkHost for FunnelLinkHost {
+        fn refresh_installed(&self, _runner: Runner) -> Result<(), String> {
+            Ok(())
+        }
+        fn find_game(&self, _runner: Runner, _app_name: &str) -> Option<LinkGame> {
+            Some(self.game.clone())
+        }
+        fn ignores_game_updates(&self, _runner: Runner, _app_name: &str) -> bool {
+            false
+        }
+        fn hide_window_on_protocol_launch(&self) -> bool {
+            false
+        }
+        fn launch_link(
+            &self,
+            _ctx: &Arc<NativeCtx>,
+            request: &LaunchRequest,
+        ) -> Result<Option<String>, String> {
+            note(&self.log, "launch");
+            let params = json!({ "appName": request.app_name, "runner": request.runner.as_str() });
+            let answer =
+                crate::launch_dispatch::launch_run_over(Some(&self.launch_ctx), &[params], || {
+                    json!({})
+                })?;
+            let status = answer
+                .get("status")
+                .and_then(Value::as_str)
+                .map(str::to_string);
+            if self.leaves_dialog && status.as_deref() == Some("error") {
+                self.dialogs.fetch_add(1, Ordering::SeqCst);
+            }
+            Ok(status)
+        }
+        fn dialogs_left_on_screen(&self) -> u64 {
+            self.dialogs.load(Ordering::SeqCst) as u64
+        }
+        fn launch_steam(&self, _app_id: &str) -> Result<bool, String> {
+            Err("no Steam launch in this rig".to_string())
+        }
+    }
+
+    /// What one `--no-gui` link did over the real funnel: the log in order, and how many exits were logged when its box opened.
+    struct Joined {
+        log: Vec<String>,
+        exits_at_box: Vec<usize>,
+    }
+
+    /// Runs `gamelib://launch/legendary/Alpha` as a `--no-gui` link over the real funnel for an installed game whose process
+    /// `starts` or does not.
+    fn joined_no_gui_link(starts: bool, leaves_dialog: bool) -> Joined {
+        use gamelib_launch::hooks::testing::RecordingHooks;
+        use gamelib_launch::hooks::{LaunchFacts, LaunchHookReply};
+
+        let home = gamelib_testutil::FakeHome::new("link-funnel-");
+        let install = home.root().join("games").join("alpha");
+        std::fs::create_dir_all(&install).unwrap();
+        let install_path = install.to_string_lossy().into_owned();
+        let facts: LaunchFacts = serde_json::from_value(json!({
+            "gameInfo": {
+                "title": "Alpha Title",
+                "install": { "install_path": install_path, "platform": "linux" }
+            },
+            "settings": {},
+            "isNative": true,
+            "cliNoGui": true,
+        }))
+        .unwrap();
+        let hooks = Arc::new(
+            RecordingHooks::new()
+                .with_launch_facts(Ok(facts))
+                .with_launch(Ok(LaunchHookReply {
+                    launched: starts,
+                    rotated: false,
+                })),
+        );
+        let log = Log::default();
+        let launch_ctx = Arc::new(
+            crate::launch_dispatch::tests::ctx_built(&home, None)
+                .with_hooks(hooks)
+                .with_shell(Arc::new(NotingFunnelShell(Arc::clone(&log)))),
+        );
+        let link_host = Arc::new(FunnelLinkHost {
+            log: Arc::clone(&log),
+            launch_ctx,
+            game: game("Alpha", Runner::Legendary, true, Some(&install_path)),
+            leaves_dialog,
+            dialogs: AtomicUsize::new(0),
+        });
+        let host = FakeHost::new(&log, vec![]);
+        let base = NativeCtx::for_tests(host.clone(), None);
+        let ctx = Arc::new(NativeCtx {
+            emitter: Arc::new(RecordingEmitter(Mutex::new(Vec::new()))),
+            link_host,
+            ..base
+        });
+        let env = LinkEnv {
+            ready: Arc::new(FrontendReady::new()),
+            catalog: Arc::new(|| Arc::new(Catalog::default())),
+            cli_no_gui: true,
+            count: Arc::new(AtomicUsize::new(0)),
+        };
+        dispatch_over(
+            &ctx,
+            "gamelib://launch/legendary/Alpha".to_string(),
+            "test",
+            true,
+            env,
+        )
+        .expect("the link thread starts")
+        .join()
+        .expect("the link thread ends");
+        let exits_at_box = host.exits_at_box.lock().unwrap().clone();
+        Joined {
+            log: lines(&log),
+            exits_at_box,
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_gui_failed_launch_exits_only_after_the_box() {
+        // The game never starts: the funnel answers `error`, the link rule shows its box and exits once the box is gone.
+        let joined = joined_no_gui_link(false, false);
+        assert_eq!(
+            joined.log,
+            vec!["launch", "box", "exit"],
+            "{:?}",
+            joined.log
+        );
+        // No exit was recorded while the box was open.
+        assert_eq!(joined.exits_at_box, vec![0], "{:?}", joined.log);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_gui_game_that_ran_exits_once_from_the_funnel_and_the_link_rule_adds_none() {
+        let joined = joined_no_gui_link(true, false);
+        assert_eq!(joined.log, vec!["launch", "exit"], "{:?}", joined.log);
+        assert!(joined.exits_at_box.is_empty(), "no box for a game that ran");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn no_gui_failed_launch_under_an_in_app_error_dialog_exits_nowhere() {
+        // The failure left the engine's own error dialog on screen: no generic box, and no exit from either place.
+        let joined = joined_no_gui_link(false, true);
+        assert_eq!(joined.log, vec!["launch"], "{:?}", joined.log);
     }
 
     #[test]
