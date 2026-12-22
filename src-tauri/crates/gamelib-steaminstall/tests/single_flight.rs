@@ -151,6 +151,8 @@ struct World {
     breadcrumb: AtomicBool,
     /// Every signed-in PICS read panics (WR-03: a panic inside a leased op).
     panic_pics: AtomicBool,
+    /// `safety_check_removal` answers an overall `yes` with no items (IN-12).
+    drop_items: AtomicBool,
 }
 
 impl World {
@@ -170,6 +172,7 @@ impl World {
             remove: Latch::default(),
             breadcrumb: AtomicBool::new(false),
             panic_pics: AtomicBool::new(false),
+            drop_items: AtomicBool::new(false),
         };
         let steamapps = world.steam_root().join("steamapps");
         fs::create_dir_all(&steamapps).expect("steamapps");
@@ -452,6 +455,9 @@ impl SafetyOps for World {
         // 90.3-05: the cancel-delete asks the guard about the partial tree once the conflict scan is
         // clean, so the stub answers an all-clear for every target it is asked about.
         if op == "safety_check_removal" {
+            if self.drop_items.load(Ordering::SeqCst) {
+                return Ok(json!({ "overall": "yes", "items": [] }));
+            }
             let items: Vec<Value> = args["targets"]
                 .as_array()
                 .map(|t| {
@@ -816,6 +822,31 @@ fn an_install_during_a_cancel_delete_waits_for_the_removal_to_end() {
     assert_eq!(world.pushes(), ["begin", "end"]);
     assert!(run_info(&world.app).is_none());
     assert!(!cancel(&world.app));
+}
+
+/// IN-12: a `yes` verdict that carries no item for the install root gives the delete nothing to
+/// re-assert against, so it refuses and removes nothing. (`check_removal` rejects the reply as a
+/// bad one first; the explicit refusal behind it keeps the delete closed if that check changes.)
+#[test]
+fn a_cancel_delete_refuses_a_yes_verdict_that_carries_no_item_for_the_install_root() {
+    let _serial = serial();
+    let world = World::new(9191, JobCancel::Honour);
+    world.breadcrumb.store(true, Ordering::SeqCst);
+    world.drop_items.store(true, Ordering::SeqCst);
+    let ctx = world.ctx();
+    let args = CancelDeleteArgs {
+        app_id: world.app.clone(),
+        known_installs: Some(Vec::new()),
+        protected_roots: Vec::new(),
+    };
+    let answer = delete_cancelled_install(&ctx, &world.settings(), &args);
+    assert_eq!(answer["status"], "refused", "{answer}");
+    assert_eq!(
+        world.count("safety_remove_tree"),
+        0,
+        "nothing was removed: {:?}",
+        world.log()
+    );
 }
 
 /// CR-01: a delete that finds a run already registered is refused and leaves the run alone.

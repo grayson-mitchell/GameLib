@@ -51,8 +51,8 @@ adversarial rows for `_CommonRedist/vcredist_x64.exe`, `DirectX/DXSETUP.exe`, `S
 `Launcher/CrashHandler.exe` (removable) and, on Unix, exec-bit `lib/libfoo.so` and `tools/helper.sh` (removable).
 The existing rows for `Other/other.exe` and `Other/Thing.app` still refuse.
 Judgement call: an unreadable sibling directory still answers `unknown`, and the reviewer's "no override" point is not
-addressed (a force option is a product decision outside this fix). Status: fixed, requires human verification (the
-boundary is a heuristic; a fragment list is a judgement).
+addressed (a force option is a product decision outside this fix). Status: fixed, human-verified 2026-12-23 (accepted as is; the
+fragment list is a judgement the owner accepted).
 
 ### IN-12: the WR-09 re-assertions are weaker than their comments, and one fails open on a missing item
 
@@ -63,9 +63,10 @@ boundary is a heuristic; a fragment list is a judgement).
 `changed_since_check` returns `false` for `None`, so the delete ran with no re-assertion. The `Ok(reply)` arm now
 refuses with `safety verdict carried no item for the install root` when the item is missing, and otherwise sets
 `checked = Some((absent, is_link))`. Parts (a) and (c) are comment rewording and a post-delete outcome relabel in TS
-that no longer exists; not applied. Status: fixed, requires human verification (a logic change on a delete path; the
-existing `gamelib-steaminstall` suites pass but none drives a `yes` reply without the item, so the new refusal has no
-dedicated test).
+that no longer exists; not applied. Status: fixed, human-verified 2026-12-23. Test added in `tests/single_flight.rs`
+(`a_cancel_delete_refuses_a_yes_verdict_that_carries_no_item_for_the_install_root`). Note: `check_removal`'s `answers()`
+already rejects an itemless reply as `bad-reply`, so the new refusal is a second guard behind it and the test covers
+the pair.
 
 ## Skipped Issues
 
