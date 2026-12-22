@@ -32,7 +32,7 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_humble::action::{
     split_recorded, ActionError, ActionFuture, ActionOpened, ActionPost, ActionReplay, ActionReply,
-    HumbleActionTransport,
+    ActionReplyKind, HumbleActionTransport,
 };
 use gamelib_humble::ctx::{HumbleCtx, HumbleLog, Platform};
 use gamelib_humble::dispatch;
@@ -1414,4 +1414,157 @@ async fn the_reveal_ops_refuse_a_bad_argument_with_a_fixed_word() {
     }
     assert!(rig.emitter.take().is_empty());
     assert!(rig.humble_files().is_empty());
+}
+
+// ------------------------------------------------------------------------------------------------
+// The cause class of a failed library fetch reaches the log (98.5-20, gap `test: 50`)
+// ------------------------------------------------------------------------------------------------
+
+/// A transport that opens through the recording but answers every post with a fixed reply.
+struct FixedReply {
+    inner: Arc<ActionReplay>,
+    status: u16,
+    body: &'static str,
+}
+
+impl HumbleActionTransport for FixedReply {
+    fn open(&self, page_url: String) -> ActionFuture<'_, ActionOpened> {
+        self.inner.open(page_url)
+    }
+    fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+        let reply = ActionReply {
+            status: self.status,
+            body: self.body.to_string(),
+            content_type: Some("text/html".to_string()),
+            redirected: false,
+            kind: ActionReplyKind::Basic,
+        };
+        Box::pin(async move { Ok(reply) })
+    }
+    fn close(&self, session_id: &str) -> bool {
+        self.inner.close(session_id)
+    }
+}
+
+/// A rig whose library post answers `status` with `body`, over the discovery GETs of a recorded case.
+fn rig_answering(status: u16, body: &'static str) -> Rig {
+    let dir = fixtures()
+        .join("recorded/library")
+        .join("sync-fresh-single-page-with-the-steam-session-signed-out");
+    let (replay, action) = split_recorded(&dir).expect("the recording loads");
+    let action = Arc::new(action);
+    let transport = Arc::new(FixedReply {
+        inner: action.clone(),
+        status,
+        body,
+    });
+    Rig::build(Arc::new(replay), action, Some(transport), true)
+}
+
+fn logged(rig: &Rig) -> Vec<String> {
+    rig.log.0.lock().unwrap().clone()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_500_on_page_one_names_its_class_page_and_masked_head_and_changes_nothing_else() {
+    let mut rig = rig_answering(500, "Internal error, ref ABCDEFGHIJKLMNOP1234 try again");
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    let lines = logged(&rig);
+    let has = |needle: &str| lines.iter().any(|l| l.contains(needle));
+    assert!(
+        has("warn Humble sync: library fetch threw (transient), cache untouched: library action 500"),
+        "{lines:?}"
+    );
+    assert!(
+        has("warn Humble library: page 1 failed: library action 500"),
+        "{lines:?}"
+    );
+    assert!(
+        has("server error diagnostic status=500 bodyBytes=50 head=\"Internal error, ref <masked> try again\""),
+        "{lines:?}"
+    );
+    assert!(!has("ABCDEFGHIJKLMNOP"), "{lines:?}");
+    // The sync's own state is what it was before the log lines existed.
+    assert_eq!(get_sync_state(&rig.ctx)["syncError"], "network");
+    assert!(rig.humble_files().iter().all(|f| !f.contains("library")));
+    assert_no_secret_in(&rig, "500-on-page-one");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_403_still_logs_no_body_and_a_page_timeout_and_a_transport_word_name_themselves() {
+    let mut rig = rig_answering(403, "<html>KEYLIKEVALUE0123456789</html>");
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    let lines = logged(&rig);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("HTTP failure diagnostic status=403")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|l| !l.contains("head=") && !l.contains("KEYLIKEVALUE")),
+        "{lines:?}"
+    );
+
+    // The hidden window never reported a loaded page.
+    let mut rig = Rig::over(
+        "sync-fresh-single-page-with-the-steam-session-signed-out",
+        true,
+        &[],
+    );
+    rig.action.script_open(ActionError::PageTimeout);
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    let lines = logged(&rig);
+    assert!(
+        lines.iter().any(|l| l.contains(
+            "library fetch threw (transient), cache untouched: action failed: page-timeout"
+        )),
+        "{lines:?}"
+    );
+    assert_eq!(get_sync_state(&rig.ctx)["syncError"], "network");
+
+    // A transport word reads the same way.
+    let mut rig = Rig::over(
+        "sync-fresh-single-page-with-the-steam-session-signed-out",
+        true,
+        &[],
+    );
+    rig.action.script_open(ActionError::Timeout);
+    assert_eq!(rig.sync().await, SyncStatus::Failed);
+    assert!(
+        logged(&rig).iter().any(|l| l
+            .contains("library fetch threw (transient), cache untouched: action failed: timeout")),
+        "{:?}",
+        logged(&rig)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_redeem_5xx_logs_counts_and_never_a_head() {
+    use gamelib_humble::adapter::library_action::gate;
+    use gamelib_humble::adapter::ServerCall;
+    let rig = rig_answering(502, "AAAAA-BBBBB-CCCCC");
+    let reply = ActionReply {
+        status: 502,
+        body: "AAAAA-BBBBB-CCCCC".to_string(),
+        content_type: None,
+        redirected: false,
+        kind: ActionReplyKind::Basic,
+    };
+    assert!(gate(&rig.ctx, "redeem", ServerCall::RedeemAction, &reply).is_err());
+    let lines = logged(&rig);
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("redeem server error diagnostic status=502 bodyBytes=17")),
+        "{lines:?}"
+    );
+    assert!(
+        lines
+            .iter()
+            .all(|l| !l.contains("head=") && !l.contains("AAAAA")),
+        "{lines:?}"
+    );
 }

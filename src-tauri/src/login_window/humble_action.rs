@@ -766,6 +766,50 @@ pub(crate) fn redirect_log_line(landed_url: &str) -> String {
     )
 }
 
+/// What the hidden window's page-load callback saw before a timeout: how many `Started` and `Finished`
+/// events, and the host (never a path or query: Humble's pages carry order ids in paths) of the last one.
+/// It separates a window that never navigated from one that navigated to the wrong place. Written by the
+/// callback the window already runs; no thread or timer is added.
+#[derive(Default)]
+struct PageLoadTally {
+    started: std::sync::atomic::AtomicU32,
+    finished: std::sync::atomic::AtomicU32,
+    last_host: Mutex<Option<String>>,
+}
+
+impl PageLoadTally {
+    fn note(&self, finished: bool, url: &str) {
+        use std::sync::atomic::Ordering::Relaxed;
+        let counter = if finished {
+            &self.finished
+        } else {
+            &self.started
+        };
+        counter.fetch_add(1, Relaxed);
+        *self.last_host.lock().unwrap_or_else(|e| e.into_inner()) = Some(landed_host_of(url));
+    }
+
+    fn timeout_line(&self) -> String {
+        use std::sync::atomic::Ordering::Relaxed;
+        let last = self.last_host.lock().unwrap_or_else(|e| e.into_inner());
+        page_timeout_line(
+            self.started.load(Relaxed),
+            self.finished.load(Relaxed),
+            last.as_deref(),
+        )
+    }
+}
+
+/// The shell-log line for a hidden window that never reported a loaded page: the counts and the host of
+/// the last event, `none` when the window never navigated.
+pub(crate) fn page_timeout_line(started: u32, finished: u32, last_host: Option<&str>) -> String {
+    format!(
+        "humble_action_open: page-timeout after {} s, started={started} finished={finished} last-host={}",
+        ACTION_PAGE_TIMEOUT.as_secs(),
+        last_host.unwrap_or("none")
+    )
+}
+
 /// Opens the hidden window on `req.page_url`, waits for its main frame's page-load-finished event
 /// and registers the session. The window is closed on every failure path.
 pub(crate) fn open_action_session(
@@ -782,6 +826,8 @@ pub(crate) fn open_action_session(
     let label = next_login_window_label();
     let (result_tx, result_rx) = mpsc_channel::<String>();
     let (load_tx, load_rx) = mpsc_channel::<String>();
+    let tally = Arc::new(PageLoadTally::default());
+    let callback_tally = tally.clone();
     let mut builder = tauri::WebviewWindowBuilder::new(
         app,
         &label,
@@ -799,7 +845,9 @@ pub(crate) fn open_action_session(
         true
     })
     .on_page_load(move |_window, payload| {
-        if matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
+        let finished = matches!(payload.event(), tauri::webview::PageLoadEvent::Finished);
+        callback_tally.note(finished, payload.url().as_str());
+        if finished {
             let _ = load_tx.send(payload.url().to_string());
         }
     });
@@ -822,6 +870,7 @@ pub(crate) fn open_action_session(
     let first_url = match outcome {
         WaitOutcome::Done(url) => url,
         WaitOutcome::TimedOut => {
+            crate::shell_log(&tally.timeout_line());
             close_action_window(&window);
             return Err("humble_action_open:page-timeout".to_string());
         }
@@ -2041,6 +2090,36 @@ mod tests {
         assert_eq!(
             err_of(check_landed_origin(origin, "not a url")),
             "humble_action_open:redirected:unknown"
+        );
+    }
+
+    #[test]
+    fn the_page_timeout_line_is_two_counts_and_a_host_and_nothing_more() {
+        assert_eq!(
+            page_timeout_line(0, 0, None),
+            "humble_action_open: page-timeout after 20 s, started=0 finished=0 last-host=none"
+        );
+        let tally = PageLoadTally::default();
+        assert!(tally
+            .timeout_line()
+            .ends_with("started=0 finished=0 last-host=none"));
+        tally.note(false, "https://www.humblebundle.com/home/library?page=2#x");
+        tally.note(
+            false,
+            "https://auth.humblebundle.com/login/ORDER-ID-1234?next=/secret",
+        );
+        tally.note(
+            true,
+            "https://auth.humblebundle.com/login/ORDER-ID-1234?next=/secret",
+        );
+        let line = tally.timeout_line();
+        assert!(
+            line.ends_with("started=2 finished=1 last-host=auth.humblebundle.com"),
+            "{line}"
+        );
+        assert!(
+            !line.contains("ORDER-ID") && !line.contains("secret"),
+            "{line}"
         );
     }
 

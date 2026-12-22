@@ -258,9 +258,13 @@ async fn run_sync(
     let fetched = match get_library_orders(ctx, &cookie).await {
         Ok(fetched) => fetched,
         Err(AdapterError::Shutdown) => return Err(Abort::Shutdown),
-        Err(_) => {
-            // Transient class (T-11-08, D-31): cache untouched, no cooldown (Humble did not deny us).
-            ctx.warn("Humble sync: library fetch threw (transient), cache untouched");
+        Err(error) => {
+            // Transient class (T-11-08, D-31): cache untouched, no cooldown (Humble did not deny us). The
+            // words are the adapter error's fixed categories (no URL, header or body), so the cause class
+            // of a failed sync reaches `gamelib.log` (gap `test: 50`).
+            ctx.warn(&format!(
+                "Humble sync: library fetch threw (transient), cache untouched: {error}"
+            ));
             if !is_stale() {
                 set_sync_state(ctx, &SyncPatch::new().sync_error("network"))?;
             }
