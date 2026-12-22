@@ -190,6 +190,10 @@ impl Rig {
     fn over_dir(dir: &Path, cookie: bool, ts_only: &[&str]) -> Rig {
         let (replay, action) =
             split_recorded(dir).unwrap_or_else(|e| panic!("recording {}: {e}", dir.display()));
+        // 98.5-31: the recordings' later pages carry the previous page's result row in part `0`; this
+        // app posts the initial state on every page (`98.5-HUMBLE-EVIDENCE-2.md`, class `state`).
+        let action = action
+            .with_library_part_zero(&gamelib_humble::adapter::library_action::library_part_zero());
         let action = if ts_only.is_empty() {
             action
         } else {

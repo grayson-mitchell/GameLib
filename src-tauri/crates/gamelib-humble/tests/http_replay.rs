@@ -18,8 +18,7 @@ use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_humble::action::{split_recorded, ActionPost, ActionReplay, ActionSessionGuard};
 use gamelib_humble::adapter::action_ids::{ActionIdEntry, ServerAction};
-use gamelib_humble::adapter::flight::initial_library_state;
-use gamelib_humble::adapter::library_action::{library_page, PageOutcome};
+use gamelib_humble::adapter::library_action::{library_page, library_part_zero, PageOutcome};
 use gamelib_humble::adapter::session::{
     session_status, session_status_of, SessionStatus, ACCEPT_ENCODING,
 };
@@ -161,7 +160,7 @@ impl Rig {
     fn adapter_case(case: &str) -> Rig {
         let (replay, action) = split_recorded(&fixtures().join("recorded/adapter").join(case))
             .unwrap_or_else(|e| panic!("case {case}: {e}"));
-        Rig::over(replay, action)
+        Rig::over(replay, action.with_library_part_zero(&library_part_zero()))
     }
 
     /// The requests that reached `Http`, with the invariant checked: no POST and no `next-action`.
@@ -457,7 +456,7 @@ async fn action_seam_posts_page_one_through_the_replay_and_closes_its_session() 
     .await
     .ok()
     .expect("the open succeeds");
-    let outcome = library_page(&rig.ctx, &guard, id, 1, &initial_library_state())
+    let outcome = library_page(&rig.ctx, &guard, id, 1, 1)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     let PageOutcome::Ok(page) = outcome else {
@@ -509,7 +508,7 @@ async fn action_seam_refuses_a_post_the_shell_would_refuse() {
         guard.session_id(),
         &"a".repeat(42),
         1,
-        &initial_library_state(),
+        1,
     );
     post.headers.push(("cookie".to_string(), "x".to_string()));
     let outcome = guard.post(post).await;
@@ -628,7 +627,12 @@ impl Rig {
         let (replay, action) = split_recorded(&fixtures().join("recorded/adapter").join(case))
             .unwrap_or_else(|e| panic!("case {case}: {e}"));
         let refs: Vec<&str> = ids.iter().map(String::as_str).collect();
-        Rig::over(replay.with_ts_only(&refs), action.with_ts_only(&refs))
+        Rig::over(
+            replay.with_ts_only(&refs),
+            action
+                .with_ts_only(&refs)
+                .with_library_part_zero(&library_part_zero()),
+        )
     }
 
     /// A rig with nothing recorded (the item mapping reads only the host zone).
@@ -832,7 +836,7 @@ async fn page_one_over(transport: Arc<Scripted>) -> (PageOutcome, Arc<Scripted>)
     .await
     .ok()
     .expect("open");
-    let outcome = library_page(&ctx, &guard, &"a".repeat(42), 1, &initial_library_state())
+    let outcome = library_page(&ctx, &guard, &"a".repeat(42), 1, 1)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
     drop(guard);
@@ -969,10 +973,10 @@ async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
     .await
     .ok()
     .expect("open");
-    let mut state = initial_library_state();
     let mut counts = Vec::new();
-    for page in [1u32, 1, 2, 3] {
-        let outcome = library_page(&rig.ctx, &guard, &action_id, page, &state)
+    for (index, page) in [1u32, 1, 2, 3].into_iter().enumerate() {
+        let request_id = index as u32 + 1;
+        let outcome = library_page(&rig.ctx, &guard, &action_id, page, request_id)
             .await
             .unwrap_or_else(|e| panic!("page {page}: {e}"));
         let PageOutcome::Ok(parsed) = outcome else {
@@ -982,7 +986,6 @@ async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
         assert_eq!(parsed.total_docs, Some(47.0));
         assert_eq!(parsed.page, Some(f64::from(page)));
         counts.push(parsed.results.len());
-        state = parsed.raw_row;
     }
     assert_eq!(counts, [5, 5, 5, 5]);
     drop(guard);
@@ -998,26 +1001,22 @@ async fn the_hars_library_posts_replay_and_parse_to_the_recorded_pagination() {
 }
 
 /// 98.5-25 (gap `test: 50`, evidence class S: every live sync answered page 1 with 200 and page 2 with a
-/// 93-byte 500). The page requests this app builds from the HAR's own page replies are compared with the
-/// browser's recorded posts, field by field: the address and referrer, the three caller headers, and
-/// every multipart part including part `0` (the previous state), which the replay above only reports.
-/// The recorded page 2 carries page 2's previous state, the reply to the second page-1 post. This pins
-/// that the request the app builds equals the recording, so the recording cannot be the cause of a live
-/// 500 (the recording is of an older site build; see the plan's SUMMARY).
+/// 93-byte 500). The page requests this app builds are compared with the browser's recorded posts, field
+/// by field: the address and referrer, the three caller headers, the request id and every multipart
+/// part. EQUAL EXCEPT FOR part `0` of the recorded pages 2 on (98.5-31, `98.5-HUMBLE-EVIDENCE-2.md`,
+/// class `state`, variant `initial-state`): the browser of 2026-12-07 posted the previous page's result
+/// row there, and live, in 2026-12, Humble answers that echo with a 500 and the client's initial state
+/// with a 200. Every page this app posts carries the initial state in part `0`; the recorded part `0`
+/// of a later page is checked to be the previous state the evidence says is rejected, so the difference
+/// stays the one the evidence names.
 #[test]
-fn the_page_requests_equal_the_hars_recorded_posts_field_for_field() {
-    use gamelib_humble::adapter::flight::parse_library_flight;
+fn the_page_requests_equal_the_hars_recorded_posts_except_for_the_previous_state() {
     use gamelib_humble::adapter::library_action::library_post;
 
     let har = fixtures().join("recorded/real/har");
     let exchanges: Value =
         serde_json::from_str(&std::fs::read_to_string(har.join("exchanges.json")).expect("read"))
             .expect("JSON");
-    let state_of = |body: &str| {
-        parse_library_flight(&std::fs::read_to_string(har.join(body)).expect("read"))
-            .expect("a page")
-            .raw_row
-    };
     let header = |request: &Value, name: &str| -> String {
         request["headers"]
             .as_array()
@@ -1028,16 +1027,13 @@ fn the_page_requests_equal_the_hars_recorded_posts_field_for_field() {
             .unwrap_or_else(|| panic!("the recording has {name}"))
             .to_string()
     };
-    // (exchange, page, previous state): the HAR's pages 1, 1 again, 2.
-    let cases = [
-        (0usize, 1u32, initial_library_state()),
-        (1, 1, state_of("body-1.txt")),
-        (2, 2, state_of("body-2.txt")),
-    ];
-    for (index, page, previous) in cases {
+    let initial_root = library_part_zero();
+    // (exchange, page, request id): the HAR's pages 1, 1 again, 2.
+    let cases = [(0usize, 1u32, 1u32), (1, 1, 2), (2, 2, 3)];
+    for (index, page, request_id) in cases {
         let recorded = &exchanges[index]["request"];
         let action_id = header(recorded, "next-action");
-        let post = library_post("session", &action_id, page, &previous);
+        let post = library_post("session", &action_id, page, request_id);
 
         let target = recorded["target"].as_str().expect("target");
         assert_eq!(post.path, target, "exchange {index}: the address");
@@ -1069,11 +1065,21 @@ fn the_page_requests_equal_the_hars_recorded_posts_field_for_field() {
                 rec_parts[i]["name"].as_str(),
                 "exchange {index} part {i}"
             );
-            assert_eq!(
-                Some(value.as_str()),
-                rec_parts[i]["value"].as_str(),
-                "exchange {index} part {i} ({name})"
-            );
+            let recorded_value = rec_parts[i]["value"].as_str().expect("a value");
+            if name == "0" {
+                // The one named difference: ours is the initial state on every page.
+                assert_eq!(value, &initial_root, "exchange {index}: part 0 is initial");
+                if index == 0 {
+                    assert_eq!(recorded_value, initial_root, "exchange 0 posted it too");
+                } else {
+                    assert_ne!(
+                        recorded_value, initial_root,
+                        "exchange {index}: the browser echoed the previous state"
+                    );
+                }
+            } else {
+                assert_eq!(value, recorded_value, "exchange {index} part {i} ({name})");
+            }
         }
     }
 }
@@ -1437,16 +1443,123 @@ fn the_three_families_of_goldens_are_the_whole_manifest() {
     assert_eq!(total as u64, manifest["count"].as_u64().expect("count"));
 }
 
-// ---- 98.5-30: the temporary page probe is off unless asked for -------------------------------
+// ---- 98.5-31: pages after the first post the initial state (HUMBLE-EVIDENCE-2, class `state`) ----
 
-/// Page 1 answers a page, page 2 answers 500: with `GAMELIB_HUMBLE_PROBE` unset the run posts exactly
-/// twice, logs no probe line, and returns the server error it always returned. (The probe-on case is in
-/// `page_probe.rs`, its own process.)
+/// 98.5-31, from `98.5-HUMBLE-EVIDENCE-2.md` (class `state`, variant `initial-state`): on the live site
+/// page 1 answered 200, page 2 answered a 93-byte 500 to page 1's result row posted back as the previous
+/// state, and 200 to the client's initial state, as did page 3. This Humble does the same, with made-up
+/// values: a page from 2 on answers 500 to any part `0` that is not the initial state. The whole run
+/// must complete, post the initial state on every page, and keep the request ids counting up.
 #[tokio::test(start_paused = true)]
-async fn page_probe_off_a_failed_page_two_posts_nothing_extra_and_logs_no_probe_line() {
-    if std::env::var("GAMELIB_HUMBLE_PROBE").is_ok() {
-        return; // an operator's shell has the probe on: this case does not apply
+async fn pages_after_the_first_post_the_initial_state_and_the_run_completes() {
+    struct InitialOnly {
+        posts: Mutex<Vec<(u32, String, String)>>,
     }
+    impl HumbleActionTransport for InitialOnly {
+        fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+            Box::pin(async {
+                Ok(ActionOpened {
+                    session_id: "initial-only".to_string(),
+                })
+            })
+        }
+        fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+            let gamelib_humble::action::ActionBody::Multipart(parts) = &post.body else {
+                panic!("a multipart post");
+            };
+            let part = |name: &str| {
+                parts
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map(|(_, v)| v.clone())
+                    .unwrap_or_default()
+            };
+            let page: u32 = part("_1_page").parse().expect("a page number");
+            let root = part("0");
+            self.posts
+                .lock()
+                .unwrap()
+                .push((page, part("_1_requestId"), root.clone()));
+            let accepted = page == 1 || root == library_part_zero();
+            Box::pin(async move {
+                if !accepted {
+                    return Ok(ActionReply {
+                        status: 500,
+                        body: "x".repeat(93),
+                        content_type: Some("text/x-component".to_string()),
+                        redirected: false,
+                        kind: ActionReplyKind::Basic,
+                    });
+                }
+                let first = (page - 1) * 5;
+                let count = if page == 3 { 2 } else { 5 };
+                let items: Vec<String> = (first..first + count)
+                    .map(|n| format!("{{\"id\":\"made-up-{n}\",\"note\":\"$undefined\"}}"))
+                    .collect();
+                Ok(ActionReply {
+                    status: 200,
+                    body: format!(
+                        "1:{{\"results\":[{}],\"pagination\":{{\"page\":{page},\"totalPages\":3,\"totalDocs\":12}},\"success\":true,\"requestId\":\"{page}\"}}\n",
+                        items.join(",")
+                    ),
+                    content_type: Some("text/x-component".to_string()),
+                    redirected: false,
+                    kind: ActionReplyKind::Basic,
+                })
+            })
+        }
+        fn close(&self, _session_id: &str) -> bool {
+            true
+        }
+    }
+    let transport = Arc::new(InitialOnly {
+        posts: Mutex::new(Vec::new()),
+    });
+    let rig = Rig::bare();
+    let ctx = rig.ctx.with_action(transport.clone());
+    ctx.action_ids.set(
+        ServerAction::Library,
+        Some(ActionIdEntry {
+            id: "a".repeat(42),
+            chunk: "/_next/static/chunks/bbb.js".to_string(),
+        }),
+    );
+    let got = get_library_orders(&ctx, "cookie").await;
+    assert!(
+        matches!(got, Ok(Fetched::Ok(_))),
+        "the run completes, got {:?}",
+        got.as_ref().err()
+    );
+    let posts = transport.posts.lock().unwrap().clone();
+    let initial_root = library_part_zero();
+    assert_eq!(
+        posts.iter().map(|(p, _, _)| *p).collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert_eq!(
+        posts
+            .iter()
+            .map(|(_, id, _)| id.as_str())
+            .collect::<Vec<_>>(),
+        ["1", "2", "3"],
+        "the request ids keep counting up"
+    );
+    for (page, _, root) in &posts {
+        assert_eq!(root, &initial_root, "page {page} posts the initial state");
+    }
+    let lines = rig.log.0.lock().unwrap().clone();
+    assert!(
+        lines.iter().any(|l| l.contains("pagesFetched=3")),
+        "{lines:?}"
+    );
+}
+
+// ---- 98.5-31: a failed later page ends the refresh with no partial library ----
+
+/// 98.5-31: a page after the first that still answers 500 ends the refresh as it did, with the server
+/// error and nothing committed (page 1's items are not returned as a library).
+#[tokio::test(start_paused = true)]
+async fn a_later_page_that_still_answers_500_fails_the_run_and_returns_no_partial_library() {
     struct Twice {
         posts: Mutex<usize>,
     }
@@ -1507,9 +1620,4 @@ async fn page_probe_off_a_failed_page_two_posts_nothing_extra_and_logs_no_probe_
         })
     ));
     assert_eq!(*transport.posts.lock().unwrap(), 2);
-    let lines = rig.log.0.lock().unwrap().clone();
-    assert!(
-        !lines.iter().any(|l| l.contains("Humble probe")),
-        "{lines:?}"
-    );
 }

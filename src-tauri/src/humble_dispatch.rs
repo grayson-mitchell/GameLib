@@ -720,6 +720,7 @@ mod tests {
     // ---- 94-28: the handlers for the remaining Humble channels (registered by 94-29) ----
 
     use gamelib_humble::action::split_recorded;
+    use gamelib_humble::adapter::library_action::library_part_zero;
     use gamelib_humble::secrets::{HumbleSecretSource, HumbleSlot};
 
     /// A secret source holding one session cookie, so a sync passes its signed-in check.
@@ -871,6 +872,9 @@ mod tests {
         let case = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("crates/gamelib-humble/tests/fixtures/recorded/library/sync-fresh-three-pages");
         let (replay, action) = split_recorded(&case).expect("the recording loads");
+        // 98.5-31: the recording's later pages carry the previous page's row in part `0`; this app
+        // posts the initial state on every page.
+        let action = action.with_library_part_zero(&library_part_zero());
         let (replay, action) = (Arc::new(replay), Arc::new(action));
         let home = FakeHome::new("humble-dispatch-sync-");
         let mut ctx = fresh_ctx(&home);
@@ -956,6 +960,7 @@ mod tests {
                 .join("crates/gamelib-humble/tests/fixtures/recorded/library")
                 .join(case);
             let (replay, action) = split_recorded(&dir).expect("the recording loads");
+            let action = action.with_library_part_zero(&library_part_zero());
             let (replay, action) = (Arc::new(replay), Arc::new(action));
             let home = FakeHome::new("humble-dispatch-sync-fail-");
             let mut ctx = fresh_ctx(&home);
@@ -983,6 +988,106 @@ mod tests {
             .expect("the state read");
             assert_eq!(state["syncError"], json!(sync_error), "{case}: {state}");
         }
+    }
+
+    /// 98.5-31 (gap G-98.5-17): a library page after the first that still answers 500 ends the refresh as
+    /// `failed`, with no key committed, as 98.5-29's table gives for every failing end. Page 1 answers a
+    /// page and page 2 the 93-byte 500 the live site gave to the previous state echoed back. Both posts
+    /// carry the initial state in part `0`, the request that 98.5-31 made for the page 2 failure
+    /// (`98.5-HUMBLE-EVIDENCE-2.md`, class `state`): the answer stays `failed` when page 2 still fails.
+    #[test]
+    fn a_library_page_two_that_answers_500_leaves_the_refresh_failed_and_the_list_empty() {
+        use gamelib_humble::action::{
+            ActionBody, ActionError, ActionFuture, ActionOpened, ActionPost, ActionReply,
+            ActionReplyKind, HumbleActionTransport,
+        };
+        use gamelib_humble::adapter::action_ids::{ActionIdEntry, ServerAction};
+        use std::sync::Mutex;
+
+        struct PageTwoFails {
+            posts: Mutex<Vec<(String, String)>>,
+        }
+        impl HumbleActionTransport for PageTwoFails {
+            fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+                Box::pin(async {
+                    Ok(ActionOpened {
+                        session_id: "page-two-fails".to_string(),
+                    })
+                })
+            }
+            fn post(&self, post: ActionPost) -> ActionFuture<'_, ActionReply> {
+                let ActionBody::Multipart(parts) = &post.body else {
+                    return Box::pin(async { Err(ActionError::FetchFailed) });
+                };
+                let part = |name: &str| {
+                    parts
+                        .iter()
+                        .find(|(n, _)| n == name)
+                        .map(|(_, v)| v.clone())
+                        .unwrap_or_default()
+                };
+                let page = part("_1_page");
+                self.posts.lock().unwrap().push((page.clone(), part("0")));
+                Box::pin(async move {
+                    let (status, body) = if page == "1" {
+                        (
+                            200,
+                            "1:{\"results\":[{\"id\":\"made-up-1\"}],\"pagination\":{\"page\":1,\"totalPages\":2,\"totalDocs\":6},\"success\":true,\"requestId\":\"1\"}\n".to_string(),
+                        )
+                    } else {
+                        (500, "x".repeat(93))
+                    };
+                    Ok(ActionReply {
+                        status,
+                        body,
+                        content_type: Some("text/x-component".to_string()),
+                        redirected: false,
+                        kind: ActionReplyKind::Basic,
+                    })
+                })
+            }
+            fn close(&self, _session_id: &str) -> bool {
+                true
+            }
+        }
+
+        let transport = Arc::new(PageTwoFails {
+            posts: Mutex::new(Vec::new()),
+        });
+        let home = FakeHome::new("humble-dispatch-sync-page-two-");
+        let ctx = fresh_ctx(&home);
+        ctx.action_ids.set(
+            ServerAction::Library,
+            Some(ActionIdEntry {
+                id: "a".repeat(42),
+                chunk: "/_next/static/chunks/bbb.js".to_string(),
+            }),
+        );
+        let ctx = Arc::new(
+            ctx.with_action(transport.clone())
+                .with_secrets(Arc::new(CookieSource)),
+        );
+        let answer = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleSync",
+            vec![],
+        ));
+        assert_eq!(answer, Ok(json!({ "status": "failed" })));
+        let posts = transport.posts.lock().unwrap().clone();
+        assert_eq!(
+            posts,
+            [
+                ("1".to_string(), library_part_zero()),
+                ("2".to_string(), library_part_zero()),
+            ]
+        );
+        let keys = tauri::async_runtime::block_on(humble_channel(
+            Some(Arc::clone(&ctx)),
+            "humbleGetKeys",
+            vec![],
+        ))
+        .expect("the keys read");
+        assert_eq!(keys, json!([]), "no partial library was committed");
     }
 
     #[test]

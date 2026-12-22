@@ -38,8 +38,6 @@ pub struct FlightPage {
     pub total_docs: Option<f64>,
     /// Row `0`'s `q`: the request URL's query as the server saw it.
     pub echoed_query: Option<String>,
-    /// The result row exactly as the server serialised it, threaded back as the next previous state.
-    pub raw_row: JsValue,
     /// `Some` when the row says `success: false`; such a row is never read as a page.
     pub failure: Option<RowFailure>,
 }
@@ -117,7 +115,6 @@ fn read_page(row: &JsValue) -> Option<FlightPage> {
         page: finite(page),
         total_docs: finite(total_docs),
         echoed_query: None,
-        raw_row: row.clone(),
         failure,
     })
 }
@@ -206,7 +203,7 @@ pub fn parse_redeem_flight(text: &str) -> Option<RedeemRow> {
 }
 
 // ------------------------------------------------------------------------------------------------
-// The previous state posted back, and JSON.stringify
+// The initial state every page posts, and JSON.stringify
 // ------------------------------------------------------------------------------------------------
 
 /// The client's initial `useActionState` value (`INITIAL_LIBRARY_STATE`).
@@ -223,51 +220,6 @@ pub fn initial_library_state() -> JsValue {
         ),
         ("success", JsValue::Bool(true)),
     ])
-}
-
-/// What the browser's re-encode of a result row looks like: keys whose value is the flight marker
-/// `"$undefined"` are dropped (React omits undefined props). Keys come out in JavaScript's order.
-pub fn mirror_prev_state(value: &JsValue) -> JsValue {
-    match value {
-        JsValue::Array(items) => JsValue::Array(items.iter().map(mirror_prev_state).collect()),
-        JsValue::Object(_) => {
-            let mut entries: Vec<(String, JsValue)> = Vec::new();
-            for key in value.keys() {
-                let Some(v) = value.get(&key) else { continue };
-                if matches!(v, JsValue::String(s) if s == "$undefined") {
-                    continue;
-                }
-                entries.push((key, mirror_prev_state(v)));
-            }
-            JsValue::Object(entries)
-        }
-        other => other.clone(),
-    }
-}
-
-/// `Number(value)` for the values a result row's `requestId` can take; `NaN` for anything else (the
-/// caller treats a non-finite number as `0`).
-pub fn js_to_number(value: Option<&JsValue>) -> f64 {
-    match value {
-        Some(JsValue::Number(n)) => *n,
-        Some(JsValue::Bool(true)) => 1.0,
-        Some(JsValue::Bool(false)) | Some(JsValue::Null) => 0.0,
-        Some(JsValue::String(s)) => {
-            let trimmed = s.trim_matches(crate::js_date::is_js_whitespace);
-            if trimmed.is_empty() {
-                return 0.0;
-            }
-            // A decimal literal only: no `inf` or `nan`, which Rust parses and JavaScript does not.
-            if trimmed
-                .bytes()
-                .any(|b| b.is_ascii_alphabetic() && b != b'e' && b != b'E')
-            {
-                return f64::NAN;
-            }
-            trimmed.parse::<f64>().unwrap_or(f64::NAN)
-        }
-        _ => f64::NAN,
-    }
 }
 
 fn json_string(text: &str, out: &mut String) {
@@ -525,10 +477,6 @@ mod tests {
         assert_eq!(page.total_docs, Some(11.0));
         assert_eq!(page.echoed_query.as_deref(), Some("?page=2"));
         assert_eq!(page.failure, None);
-        assert_eq!(
-            page.raw_row.get("requestId"),
-            Some(&JsValue::String("2".to_string()))
-        );
     }
 
     #[test]
@@ -601,17 +549,6 @@ mod tests {
     }
 
     #[test]
-    fn the_previous_state_drops_the_undefined_marker_at_every_depth_and_keeps_the_rest() {
-        let state = parse(
-            r#"{"results":[{"id":"a","preOrder":"$undefined","keys":[{"gameKey":null,"releaseDate":"$undefined"}]}],"success":true,"requestId":"1"}"#,
-        );
-        assert_eq!(
-            to_json(&mirror_prev_state(&state)),
-            r#"{"results":[{"id":"a","keys":[{"gameKey":null}]}],"success":true,"requestId":"1"}"#
-        );
-    }
-
-    #[test]
     fn json_stringify_orders_integer_keys_first_and_escapes_as_javascript_does() {
         let value = parse(r#"{"b":1,"2":"x","a":[true,null,1.5,-0.0],"1":"\u0001\"\\\n é"}"#);
         assert_eq!(
@@ -619,18 +556,6 @@ mod tests {
             "{\"1\":\"\\u0001\\\"\\\\\\n é\",\"2\":\"x\",\"b\":1,\"a\":[true,null,1.5,0]}"
         );
         assert_eq!(to_json_strings(&["k\"1", "steam"]), r#"["k\"1","steam"]"#);
-    }
-
-    #[test]
-    fn number_of_a_request_id_follows_javascript_for_the_values_a_row_holds() {
-        assert_eq!(js_to_number(Some(&JsValue::String("2".to_string()))), 2.0);
-        assert_eq!(js_to_number(Some(&JsValue::String(" 7 ".to_string()))), 7.0);
-        assert_eq!(js_to_number(Some(&JsValue::String(String::new()))), 0.0);
-        assert!(js_to_number(Some(&JsValue::String("inf".to_string()))).is_nan());
-        assert!(js_to_number(Some(&JsValue::String("abc".to_string()))).is_nan());
-        assert!(js_to_number(None).is_nan());
-        assert_eq!(js_to_number(Some(&JsValue::Null)), 0.0);
-        assert_eq!(js_to_number(Some(&JsValue::Number(4.0))), 4.0);
     }
 
     #[test]
