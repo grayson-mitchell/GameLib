@@ -13,6 +13,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
@@ -1620,4 +1621,213 @@ async fn a_later_page_that_still_answers_500_fails_the_run_and_returns_no_partia
         })
     ));
     assert_eq!(*transport.posts.lock().unwrap(), 2);
+}
+
+// ---- 98.5-39: a hung library page is asked for once more in a fresh session (G-98.5-18) ----
+
+/// The recorded three page run, with its primed action id and cookie, as `run_library` sets them up.
+fn three_page_rig() -> (Rig, String) {
+    let id = "library-three-pages-threads-prev-state-and-request-id";
+    let case = golden(id);
+    let rig = Rig::adapter_case(id);
+    let input = case.get("input").expect("input");
+    if let Some(entry) = entry_of(input.get("primedLibraryAction")) {
+        rig.ctx.action_ids.set(ServerAction::Library, Some(entry));
+    }
+    let cookie = live_cookie(
+        input
+            .get("cookie")
+            .and_then(JsValue::as_str)
+            .expect("cookie"),
+    );
+    (rig, cookie)
+}
+
+/// One page that never answers, then answers on the second try: the refresh ends with every page, two
+/// sessions were opened and both closed, and only that page was posted twice.
+#[tokio::test(start_paused = true)]
+async fn a_hung_page_answered_on_the_second_try_completes_the_refresh() {
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(2, 1);
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    let (view, data) = library_view(&got);
+    let id = "library-three-pages-threads-prev-state-and-request-id";
+    let (golden_result, golden_data) = golden_view(id);
+    assert_eq!(view, golden_result, "the full library comes back");
+    assert_eq!(data, golden_data);
+    assert_eq!(rig.action.opens(), 2, "a fresh session was opened");
+    assert_eq!(rig.action.closes(), 2, "and both were closed");
+    assert_eq!(rig.action.posts_of_page(1), 1);
+    assert_eq!(rig.action.posts_of_page(2), 2, "the hung page twice");
+    assert_eq!(rig.action.posts_of_page(3), 1);
+    let lines = rig.log.0.lock().unwrap().clone();
+    assert!(
+        lines.iter().any(|l| l.contains(
+            "Humble library: page 2 got no answer after 8 s, asking again in a fresh page"
+        )),
+        "{lines:?}"
+    );
+    rig.assert_finished(id);
+}
+
+/// A page that never answers twice fails the run with the timeout class the caller shows as the network
+/// banner, at most 20 seconds after that page was first asked for, with nothing partial returned.
+#[tokio::test(start_paused = true)]
+async fn a_page_that_hangs_twice_fails_the_run_within_twenty_seconds_and_returns_nothing() {
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(1, 2);
+    let started = tokio::time::Instant::now();
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    let elapsed = started.elapsed();
+    assert_eq!(got.as_ref().err(), Some(&AdapterError::Action("timeout")));
+    assert!(
+        elapsed <= Duration::from_secs(20),
+        "gave up after {elapsed:?}"
+    );
+    assert!(elapsed >= Duration::from_secs(8), "waited {elapsed:?}");
+    assert_eq!(rig.action.posts_of_page(1), 2);
+    assert_eq!(rig.action.posts_of_page(2), 0, "no page after the hang");
+    assert_eq!(
+        rig.action.opens(),
+        rig.action.closes(),
+        "opens equal closes"
+    );
+    assert_eq!(rig.action.opens(), 2);
+    let lines = rig.log.0.lock().unwrap().clone();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.contains("Humble library: page 1 failed: action failed: timeout")),
+        "{lines:?}"
+    );
+}
+
+/// A second page that hangs later in the run is retried too; a third hung page in one run is not.
+#[tokio::test(start_paused = true)]
+async fn two_hung_pages_in_one_run_are_retried_and_a_third_is_not() {
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(1, 1);
+    rig.action.script_hang(2, 1);
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    assert!(matches!(got, Ok(Fetched::Ok(_))), "two hangs recover");
+    assert_eq!(rig.action.opens(), 3);
+    assert_eq!(rig.action.opens(), rig.action.closes());
+    assert_eq!(rig.action.posts_of_page(1), 2);
+    assert_eq!(rig.action.posts_of_page(2), 2);
+    assert_eq!(rig.action.posts_of_page(3), 1);
+
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(1, 1);
+    rig.action.script_hang(2, 1);
+    rig.action.script_hang(3, 1);
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    assert_eq!(got.as_ref().err(), Some(&AdapterError::Action("timeout")));
+    assert_eq!(
+        rig.action.posts_of_page(3),
+        1,
+        "the third hung page is not retried"
+    );
+    assert_eq!(rig.action.opens(), 3);
+    assert_eq!(
+        rig.action.opens(),
+        rig.action.closes(),
+        "opens equal closes"
+    );
+}
+
+/// A shutdown during the wait for a hung page ends the run as Shutdown at once and closes the session.
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_during_a_hung_page_ends_the_run_and_closes_the_session() {
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(1, 2);
+    let token = rig.ctx.shutdown.token();
+    let canceller = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        token.cancel();
+    });
+    let started = tokio::time::Instant::now();
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    canceller.await.expect("the canceller runs");
+    assert_eq!(got.as_ref().err(), Some(&AdapterError::Shutdown));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(rig.action.opens(), rig.action.closes());
+    assert_eq!(rig.action.opens(), 1, "no second session after shutdown");
+}
+
+/// A shutdown during the reopen (the second wait) also ends the run as Shutdown.
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_during_the_second_wait_ends_the_run_as_shutdown() {
+    let (rig, cookie) = three_page_rig();
+    rig.action.script_hang(1, 2);
+    let token = rig.ctx.shutdown.token();
+    let canceller = tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        token.cancel();
+    });
+    let got = get_library_orders(&rig.ctx, &cookie).await;
+    canceller.await.expect("the canceller runs");
+    assert_eq!(got.as_ref().err(), Some(&AdapterError::Shutdown));
+    assert_eq!(rig.action.opens(), 2);
+    assert_eq!(rig.action.opens(), rig.action.closes());
+}
+
+/// A page answered with an error that is not a missing answer is not retried: the offline answer and a
+/// server error each post once and open one session.
+#[tokio::test(start_paused = true)]
+async fn an_offline_answer_and_a_server_error_are_not_retried() {
+    struct Failing {
+        posts: Mutex<usize>,
+        opens: Mutex<usize>,
+        answer: fn() -> Result<ActionReply, ActionError>,
+    }
+    impl HumbleActionTransport for Failing {
+        fn open(&self, _page_url: String) -> ActionFuture<'_, ActionOpened> {
+            *self.opens.lock().unwrap() += 1;
+            Box::pin(async {
+                Ok(ActionOpened {
+                    session_id: "failing".to_string(),
+                })
+            })
+        }
+        fn post(&self, _post: ActionPost) -> ActionFuture<'_, ActionReply> {
+            *self.posts.lock().unwrap() += 1;
+            let answer = self.answer;
+            Box::pin(async move { answer() })
+        }
+        fn close(&self, _session_id: &str) -> bool {
+            true
+        }
+    }
+    let answers: [fn() -> Result<ActionReply, ActionError>; 2] = [
+        || Err(ActionError::Offline),
+        || {
+            Ok(ActionReply {
+                status: 500,
+                body: "x".repeat(93),
+                content_type: Some("text/x-component".to_string()),
+                redirected: false,
+                kind: ActionReplyKind::Basic,
+            })
+        },
+    ];
+    for answer in answers {
+        let transport = Arc::new(Failing {
+            posts: Mutex::new(0),
+            opens: Mutex::new(0),
+            answer,
+        });
+        let rig = Rig::bare();
+        let ctx = rig.ctx.with_action(transport.clone());
+        ctx.action_ids.set(
+            ServerAction::Library,
+            Some(ActionIdEntry {
+                id: "a".repeat(42),
+                chunk: "/_next/static/chunks/bbb.js".to_string(),
+            }),
+        );
+        let got = get_library_orders(&ctx, "cookie").await;
+        assert!(got.is_err());
+        assert_eq!(*transport.posts.lock().unwrap(), 1, "posted once");
+        assert_eq!(*transport.opens.lock().unwrap(), 1, "one session");
+    }
 }

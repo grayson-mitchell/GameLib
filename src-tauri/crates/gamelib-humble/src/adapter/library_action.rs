@@ -20,6 +20,7 @@
 //! TypeScript would have parsed it as an empty library.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use super::action_ids::{discover_action_id, ActionIdEntry, Discovery, ServerAction};
 use super::flight::{
@@ -40,6 +41,17 @@ pub const LIBRARY_PAGE_SIZE: u32 = 5;
 /// Runaway guard: more pages than this is drift, not a library.
 pub const HUMBLE_LIBRARY_MAX_PAGES: u32 = 200;
 pub const LIBRARY_PAGE_GAP_MS: u64 = 300;
+/// How long one library page post may wait for its answer before the page is asked for again in a fresh
+/// session. The archived good runs never took a page longer than 3 seconds (98.5-RECHECK3-UAT #1, the log
+/// of the sitting where page 8 never answered and the shell's 30 second limit threw away seven good
+/// pages). Only the library loop uses it: the reveal and redeem posts keep the shell's own limit.
+pub const LIBRARY_POST_TIMEOUT_MS: u64 = 8_000;
+/// The whole recovery of a hung page: reopening the Humble page and the second post together, so a slow
+/// page open cannot add a limit of its own on top of the first wait (8 s + 12 s = 20 s at most).
+pub const LIBRARY_RETRY_TOTAL_MS: u64 = 12_000;
+/// How many hung pages one run recovers from. A third one in the same run fails it: a site that hangs
+/// that often is not worth hammering, and a partial library is never returned.
+pub const LIBRARY_RETRIES_PER_RUN: u32 = 2;
 
 /// The exact tree the browser sends for `/home/library` (captured 2026-11-13; byte-equal in the real
 /// capture's four POSTs, `recorded/real/NOTES.md` item 15).
@@ -213,25 +225,8 @@ pub fn gate(
     Ok(None)
 }
 
-/// [`library_page`], with a failed page named in the log before its error is returned unchanged: the
-/// page number and the adapter error's fixed words (a shutdown is not a failure and logs nothing).
-async fn library_page_logged(
-    ctx: &HumbleCtx,
-    session: &ActionSessionGuard,
-    action_id: &str,
-    page: u32,
-    request_id: u32,
-) -> Result<PageOutcome, AdapterError> {
-    match library_page(ctx, session, action_id, page, request_id).await {
-        Err(error) if error != AdapterError::Shutdown => {
-            ctx.warn(&format!("Humble library: page {page} failed: {error}"));
-            Err(error)
-        }
-        other => other,
-    }
-}
-
-/// One library page through the action session (`postLibraryAction`).
+/// One library page through the action session (`postLibraryAction`), with no limit of its own on the
+/// wait for the answer.
 pub async fn library_page(
     ctx: &HumbleCtx,
     session: &ActionSessionGuard,
@@ -239,8 +234,27 @@ pub async fn library_page(
     page: u32,
     request_id: u32,
 ) -> Result<PageOutcome, AdapterError> {
+    library_page_within(ctx, session, action_id, page, request_id, None).await
+}
+
+/// [`library_page`], with the wait for the answer cut off after `limit` as [`ActionError::Timeout`].
+async fn library_page_within(
+    ctx: &HumbleCtx,
+    session: &ActionSessionGuard,
+    action_id: &str,
+    page: u32,
+    request_id: u32,
+    limit: Option<Duration>,
+) -> Result<PageOutcome, AdapterError> {
     let post = library_post(session.session_id(), action_id, page, request_id);
-    let reply = match post_in(ctx, session, post).await {
+    let sent = match limit {
+        Some(limit) => match tokio::time::timeout(limit, post_in(ctx, session, post)).await {
+            Ok(sent) => sent,
+            Err(_) => Err(ActionError::Timeout),
+        },
+        None => post_in(ctx, session, post).await,
+    };
+    let reply = match sent {
         Ok(reply) => reply,
         Err(e) if is_signed_out(&e) => return Ok(PageOutcome::SessionExpired),
         Err(e) => return Err(action_error(&e)),
@@ -261,6 +275,87 @@ pub async fn library_page(
         Some(RowFailure::NotAuthenticated) => Ok(PageOutcome::SessionExpired),
         Some(RowFailure::Other) => Ok(PageOutcome::SchemaError("action error".to_string())),
         None => Ok(PageOutcome::Ok(parsed)),
+    }
+}
+
+/// Whether a failed post is a page that gave no answer (as opposed to an answer that was an error): the
+/// only failures a fresh page can cure.
+fn is_no_answer(error: &AdapterError) -> bool {
+    matches!(
+        error,
+        AdapterError::Action("timeout" | "fetch-failed" | "closed" | "no-session")
+    )
+}
+
+/// One library page, bounded by [`LIBRARY_POST_TIMEOUT_MS`]. A page that gave no answer is asked for
+/// once more in a fresh session while `retries_left` lasts: the hung session's guard is dropped first
+/// (which closes it and gives its lock back), then a new one is opened and the same page is posted with
+/// the same request id, the two together inside [`LIBRARY_RETRY_TOTAL_MS`]. If that fails too, the error
+/// of the first attempt is returned, so the caller classes it as before. A failed page is named in the
+/// log (a shutdown is not a failure and logs nothing).
+async fn library_page_recovering(
+    ctx: &HumbleCtx,
+    session: &mut Option<ActionSessionGuard>,
+    action_id: &str,
+    page: u32,
+    request_id: u32,
+    retries_left: &mut u32,
+) -> Result<PageOutcome, AdapterError> {
+    let limit = Duration::from_millis(LIBRARY_POST_TIMEOUT_MS);
+    let started = tokio::time::Instant::now();
+    let first = match session.as_ref() {
+        Some(current) => {
+            library_page_within(ctx, current, action_id, page, request_id, Some(limit)).await
+        }
+        None => Err(AdapterError::Action("no-session")),
+    };
+    let error = match first {
+        Err(error) if is_no_answer(&error) && *retries_left > 0 => error,
+        other => return log_failed_page(ctx, page, other),
+    };
+    *retries_left -= 1;
+    ctx.info(&format!(
+        "Humble library: page {page} got no answer after {} s, asking again in a fresh page",
+        started.elapsed().as_secs()
+    ));
+    // The hung session closes before the next one opens.
+    drop(session.take());
+    let recovery = tokio::time::timeout(Duration::from_millis(LIBRARY_RETRY_TOTAL_MS), async {
+        let fresh = match open_session(ctx, LIBRARY_PATH).await {
+            Ok(fresh) => fresh,
+            Err(ActionError::Shutdown) => return Err(AdapterError::Shutdown),
+            Err(_) => return Ok(None),
+        };
+        match library_page_within(ctx, &fresh, action_id, page, request_id, Some(limit)).await {
+            Ok(outcome) => Ok(Some((fresh, outcome))),
+            Err(AdapterError::Shutdown) => Err(AdapterError::Shutdown),
+            Err(_) => Ok(None),
+        }
+    })
+    .await;
+    match recovery {
+        Ok(Ok(Some((fresh, outcome)))) => {
+            *session = Some(fresh);
+            Ok(outcome)
+        }
+        Ok(Err(shutdown)) => Err(shutdown),
+        Ok(Ok(None)) | Err(_) => log_failed_page(ctx, page, Err(error)),
+    }
+}
+
+/// A failed page named in the log before its error is returned unchanged: the page number and the
+/// adapter error's fixed words (a shutdown is not a failure and logs nothing).
+fn log_failed_page(
+    ctx: &HumbleCtx,
+    page: u32,
+    result: Result<PageOutcome, AdapterError>,
+) -> Result<PageOutcome, AdapterError> {
+    match result {
+        Err(error) if error != AdapterError::Shutdown => {
+            ctx.warn(&format!("Humble library: page {page} failed: {error}"));
+            Err(error)
+        }
+        other => other,
     }
 }
 
@@ -310,8 +405,8 @@ pub async fn get_library_orders(
     };
 
     // The one session of the run: after any discovery, before the first post.
-    let session = match open_session(ctx, LIBRARY_PATH).await {
-        Ok(session) => session,
+    let mut session = match open_session(ctx, LIBRARY_PATH).await {
+        Ok(session) => Some(session),
         Err(e) if is_signed_out(&e) => return Ok(Fetched::SessionExpired),
         Err(e) => return Err(action_error(&e)),
     };
@@ -324,6 +419,7 @@ pub async fn get_library_orders(
     let mut total_docs: Option<f64> = None;
     let mut rediscovered = !reused_cached;
     let mut pages_fetched = 0u32;
+    let mut retries_left = LIBRARY_RETRIES_PER_RUN;
 
     let mut page: u32 = 1;
     while f64::from(page) <= total_pages {
@@ -343,7 +439,15 @@ pub async fn get_library_orders(
         // state (98.5-31), so nothing of the page before is carried forward.
         let request_id = page;
 
-        let mut outcome = library_page_logged(ctx, &session, &action.id, page, request_id).await?;
+        let mut outcome = library_page_recovering(
+            ctx,
+            &mut session,
+            &action.id,
+            page,
+            request_id,
+            &mut retries_left,
+        )
+        .await?;
         if matches!(outcome, PageOutcome::Stale) && !rediscovered {
             // The id changed (a deploy) or the cache was wrong: re-scrape once, in the same session.
             rediscovered = true;
@@ -366,7 +470,15 @@ pub async fn get_library_orders(
                     return Ok(not_found(other).unwrap_or(Fetched::SessionExpired));
                 }
             }
-            outcome = library_page_logged(ctx, &session, &action.id, page, request_id).await?;
+            outcome = library_page_recovering(
+                ctx,
+                &mut session,
+                &action.id,
+                page,
+                request_id,
+                &mut retries_left,
+            )
+            .await?;
         }
         let parsed = match outcome {
             PageOutcome::Ok(parsed) => parsed,
