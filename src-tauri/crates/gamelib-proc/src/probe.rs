@@ -43,6 +43,64 @@ pub fn pgid_of(pid: u32) -> Option<u32> {
     imp::pgid_of(pid)
 }
 
+/// Every live descendant of `pid` by the parent chain (children, their children and so on), in no particular order,
+/// from one read of the process table. A launcher that starts the game through a framework (an `NSTask` on macOS) puts
+/// it in another process group, so the group alone does not name it; the parent chain still does while the chain is
+/// intact. Empty off unix and when the table cannot be read. The read is a short synchronous probe (`ps` with fixed
+/// arguments and no shell), which is how this crate's callers keep probes off the spawners.
+pub fn descendants(pid: u32) -> Vec<u32> {
+    #[cfg(unix)]
+    {
+        for ps in ["/bin/ps", "/usr/bin/ps"] {
+            let output = std::process::Command::new(ps)
+                .args(["-A", "-o", "pid=,ppid="])
+                .stdin(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .output();
+            if let Ok(output) = output {
+                if output.status.success() {
+                    return descendants_from_table(&String::from_utf8_lossy(&output.stdout), pid);
+                }
+            }
+        }
+        Vec::new()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = pid;
+        Vec::new()
+    }
+}
+
+/// The descendants of `root` in a `pid ppid` table (one pair per line, as `ps -o pid=,ppid=` prints it): a breadth-first
+/// walk over the parent-to-child edges with a visited set, so any depth is followed and a cycle ends. Numbers only: a
+/// line that does not parse as exactly two unsigned numbers is skipped. `root` itself is never in the answer.
+pub fn descendants_from_table(table: &str, root: u32) -> Vec<u32> {
+    let mut children: std::collections::HashMap<u32, Vec<u32>> = std::collections::HashMap::new();
+    for line in table.lines() {
+        let mut words = line.split_whitespace();
+        let (Some(pid), Some(ppid), None) = (words.next(), words.next(), words.next()) else {
+            continue;
+        };
+        let (Ok(pid), Ok(ppid)) = (pid.parse::<u32>(), ppid.parse::<u32>()) else {
+            continue;
+        };
+        children.entry(ppid).or_default().push(pid);
+    }
+    let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::from([root]);
+    let mut found = Vec::new();
+    let mut queue = std::collections::VecDeque::from([root]);
+    while let Some(parent) = queue.pop_front() {
+        for child in children.get(&parent).into_iter().flatten() {
+            if seen.insert(*child) {
+                found.push(*child);
+                queue.push_back(*child);
+            }
+        }
+    }
+    found
+}
+
 /// The pid of the wineserver serving the Wine prefix directory `prefix`, `None` when none is (and off
 /// unix). Wine keeps a prefix's server in `/tmp/.wine-<uid>/server-<dev>-<ino>`, named from the prefix
 /// directory's device and inode, and the server holds a write lock on the `lock` file there for as long
@@ -384,6 +442,37 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_table_walk_follows_any_depth_skips_bad_lines_and_survives_a_cycle() {
+        let table =
+            "  10   1\n 11 10\n  12 11 \n13 12\nnot a line\n14\n15 x\n16 10 extra\n20 99\n 21 20\n";
+        let mut found = descendants_from_table(table, 10);
+        found.sort();
+        assert_eq!(found, [11, 12, 13]);
+        // A cycle (a corrupt table) ends, and the root is never its own descendant.
+        let mut cycle = descendants_from_table("2 1\n3 2\n1 3\n", 1);
+        cycle.sort();
+        assert_eq!(cycle, [2, 3]);
+        assert!(descendants_from_table("", 5).is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_live_table_names_a_child_this_test_started() {
+        let home = gamelib_testutil::FakeHome::new("gamelib-proc-probe-");
+        let mut cmd = std::process::Command::new("/bin/sleep");
+        cmd.arg("30")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        home.apply(&mut cmd);
+        let mut child = cmd.spawn().expect("spawn sleep");
+        let found = descendants(std::process::id());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert!(found.contains(&child.id()), "{found:?}");
+    }
 
     #[test]
     fn this_process_is_alive() {
