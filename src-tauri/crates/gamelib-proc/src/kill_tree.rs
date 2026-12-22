@@ -1162,10 +1162,79 @@ mod unix {
             assert_eq!(probe::pgid_of(member), probe::pgid_of(pid));
             assert!(escapers_of(pid, pid as i32).is_empty());
             let stamp = probe::start_time(pid).expect("a stamp");
+            let started = Instant::now();
             let outcome = kill_game_tree(pid, stamp, Duration::from_secs(2));
+            let elapsed = started.elapsed();
             let _ = leader.wait();
             assert_eq!(outcome, KillOutcome::Killed);
             assert!(!probe::group_alive(pid));
+            // Nothing outside the group: no escaper grace is spent on top of the group's own.
+            assert!(
+                elapsed < ESCAPER_GRACE + Duration::from_millis(500),
+                "{elapsed:?}"
+            );
+        }
+
+        #[test]
+        fn a_leader_that_is_a_zombie_or_gone_ends_nothing_outside_its_group() {
+            let home = FakeHome::new("gamelib-proc-kill-");
+            let mut bystander = spawn_bystander(&home);
+            // An exited leader that has not been reaped: a zombie, no longer a live process.
+            let mut zombie = piped_sh(&home, "exit 0").spawn().expect("spawn /bin/sh");
+            let zombie_pid = zombie.id();
+            for _ in 0..50 {
+                if !probe::is_alive(zombie_pid) {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            assert!(
+                !probe::is_alive(zombie_pid),
+                "the premise: the leader has exited"
+            );
+            assert_eq!(
+                end_game_tree(zombie_pid, zombie_pid as i32, Duration::from_millis(200)),
+                KillOutcome::Gone
+            );
+            // And once it is reaped too.
+            zombie.wait().expect("reap");
+            assert_eq!(
+                end_game_tree(zombie_pid, zombie_pid as i32, Duration::from_millis(200)),
+                KillOutcome::Gone
+            );
+            // The pids and groups that are never a game's.
+            for (pid, pgid) in [(0, 0), (1, 1), (zombie_pid, 1), (1, zombie_pid as i32)] {
+                assert_eq!(
+                    end_game_tree(pid, pgid, Duration::from_millis(50)),
+                    KillOutcome::Gone,
+                    "pid {pid} group {pgid}"
+                );
+            }
+            let alive = probe::is_alive(bystander.id());
+            let _ = bystander.kill();
+            let _ = bystander.wait();
+            assert!(alive, "a process that is no descendant was signalled");
+        }
+
+        #[test]
+        fn end_game_tree_with_an_escaper_counts_it_and_reads_killed() {
+            let home = FakeHome::new("gamelib-proc-kill-");
+            let (mut leader, grandchild, _pipe) = spawn_tree_with_an_escaper(&home);
+            let pid = leader.id();
+            assert_eq!(probe::pgid_of(pid), Some(pid));
+            let outside = escapers_of(pid, pid as i32);
+            assert_eq!(outside.len(), 1, "the count the diagnostic line states");
+            assert_eq!(outside[0].pid, grandchild);
+            let outcome = end_game_tree(pid, pid as i32, Duration::from_secs(2));
+            let _ = leader.wait();
+            assert_eq!(outcome, KillOutcome::Killed);
+            for _ in 0..50 {
+                if !probe::is_alive(grandchild) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            panic!("the grandchild outside the group is still alive");
         }
 
         #[test]

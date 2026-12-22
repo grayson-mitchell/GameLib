@@ -801,6 +801,23 @@ fn register_stub(home: &FakeHome, args: &[&str], strays: &mut Strays) -> GameEnt
     registry.entry(id).expect("the entry just registered")
 }
 
+/// What `gamelib_proc::diag` was told in this test binary (the sink is set once per process, first call wins).
+#[cfg(unix)]
+static DIAG: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+#[cfg(unix)]
+fn capture_diag(msg: &str) {
+    lock(&DIAG).push(msg.to_string());
+}
+
+/// Whether a diagnostic line was written that names `leader`'s game tree with `outside` descendants, `ended` ended.
+#[cfg(unix)]
+fn diag_names_the_tree(leader: u32, outside: usize, ended: usize) -> bool {
+    let want =
+        format!("game tree {leader}: {outside} descendant(s) outside its group, {ended} ended");
+    lock(&DIAG).contains(&want)
+}
+
 /// 98.5-27: a game whose launcher started the real game in a process group of its own (Balrum: gogdl, then GOGLauncher,
 /// then a `/bin/sh` script in a group of its own, then the game). The leader is a job-control shell, so the `sleep` it
 /// backgrounds sits outside the leader's group. Registered in a registry of its own as a run is, with the leader in
@@ -866,6 +883,7 @@ fn spawn_bystander(home: &FakeHome) -> std::process::Child {
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_abort_ends_the_escaper_its_launcher_started_and_spares_a_bystander() {
+    gamelib_proc::set_diag_sink(capture_diag);
     let home = FakeHome::new("stub-game-escaper-abort-");
     let mut strays = Strays(Vec::new());
     let registry = TrackedRegistry::new();
@@ -892,6 +910,75 @@ async fn an_abort_ends_the_escaper_its_launcher_started_and_spares_a_bystander()
         "the abort outlasted its bound: {elapsed:?}"
     );
     assert!(bystander_alive, "a process that is no descendant was ended");
+    assert!(
+        diag_names_the_tree(leader, 1, 1),
+        "gamelib.log must name the count: {:?}",
+        lock(&DIAG)
+    );
+}
+
+/// 98.5-27: the tracked kill (`launch_tracked_kill`, what `kill_tracked` runs) ends the escaper of the game it
+/// names and leaves the escaper of a second registered game alone.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_filtered_kill_ends_the_escaper_of_the_game_it_names_only() {
+    gamelib_proc::set_diag_sink(capture_diag);
+    let home = FakeHome::new("stub-game-escaper-filter-");
+    let mut strays = Strays(Vec::new());
+    let registry = TrackedRegistry::new();
+    let shutdown = Shutdown::new();
+    let (_, first, first_escaper) =
+        register_escaper_game(&home, &registry, "escaper-first", &mut strays);
+    let (_, second, second_escaper) =
+        register_escaper_game(&home, &registry, "escaper-second", &mut strays);
+
+    assert_eq!(
+        registry
+            .kill_tracked(&shutdown, Some("sideload"), Some("escaper-first"))
+            .await,
+        1
+    );
+    wait_async("the first game and its escaped child to be gone", || {
+        !probe::is_alive(first) && !probe::is_alive(first_escaper)
+    })
+    .await;
+    assert!(
+        probe::is_alive(second) && probe::is_alive(second_escaper),
+        "a filtered kill that named the first game touched the second"
+    );
+    assert!(diag_names_the_tree(first, 1, 1));
+    assert!(!diag_names_the_tree(second, 1, 1));
+}
+
+/// 98.5-27 (D-02): the quit's kill of every run (`kill_all`) ends the escaper of each.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_kill_of_all_runs_ends_every_escaper() {
+    gamelib_proc::set_diag_sink(capture_diag);
+    let home = FakeHome::new("stub-game-escaper-all-");
+    let mut strays = Strays(Vec::new());
+    let registry = TrackedRegistry::new();
+    let shutdown = Shutdown::new();
+    let (_, first, first_escaper) =
+        register_escaper_game(&home, &registry, "escaper-all-first", &mut strays);
+    let (_, second, second_escaper) =
+        register_escaper_game(&home, &registry, "escaper-all-second", &mut strays);
+
+    let started = Instant::now();
+    assert_eq!(registry.kill_all(&shutdown).await, 2);
+    let elapsed = started.elapsed();
+    wait_async("both games and their escaped children to be gone", || {
+        [first, first_escaper, second, second_escaper]
+            .iter()
+            .all(|&pid| !probe::is_alive(pid))
+    })
+    .await;
+    eprintln!("escaper kill_all took {elapsed:?}");
+    assert!(
+        elapsed < Duration::from_secs(4),
+        "the quit's kill outlasted its bound: {elapsed:?}"
+    );
+    assert!(diag_names_the_tree(first, 1, 1) && diag_names_the_tree(second, 1, 1));
 }
 
 /// WR-07: a game that exits with 259 (`STILL_ACTIVE`, which is also a legal exit code) is over. On Windows
