@@ -1,7 +1,7 @@
 //! Replays the op cases of `golden/resume` against the owner: the entry, the pushes and the bytes of the
 //! files the TS left, for the four writers of the resume group (D-10): `markNativeInstallStarted`
-//! (`ResumeOp::MarkStarted`, written before it returns), `clearSteamResumeBreadcrumb` (`Clear`),
-//! `markSteamInstallIncomplete` (`MarkIncomplete`) and the up-front clear of
+//! (`ResumeOp::MarkStarted`), `clearSteamResumeBreadcrumb` (`Clear`), `markSteamInstallIncomplete`
+//! (`MarkIncomplete`), all three written before they return (89 WR-05), and the up-front clear of
 //! `resumeInterruptedSteamInstall` (`ClearPending`, pushed and, since quick 261203-chy, written on the
 //! coalescing schedule: the named delta `resume--interrupted-clear-pushes-without-persist`).
 //!
@@ -93,7 +93,11 @@ async fn golden_resume_replays_the_op_cases_entry_pushes_and_bytes() {
         for (n, step) in jarr(case, "steps").iter().enumerate() {
             let input = step.get("input").expect("input");
             let op = op_of(input);
-            let immediate = matches!(op, ResumeOp::MarkStarted { .. });
+            let immediate = matches!(
+                op,
+                ResumeOp::MarkStarted { .. } | ResumeOp::Clear | ResumeOp::MarkIncomplete
+            );
+            let (rev_before, writes_before) = (owner.rev(), owner.persist_writes());
             let reply = owner.resume(jstr(input, "appId"), op);
             let golden_sha = step.get("fileSha256").expect("fileSha256");
             let recorded_lib = jopt_str(golden_sha, "steam_library").map(str::to_string);
@@ -123,18 +127,24 @@ async fn golden_resume_replays_the_op_cases_entry_pushes_and_bytes() {
                 recorded_lib
             };
 
-            if immediate && reply.entry.is_some() {
-                // The breadcrumb is on disk before the op returns, with nothing flushed.
+            if immediate && reply.rev != rev_before {
+                // The change is on disk before the op returns, with nothing flushed.
                 assert_eq!(
                     owner.persist_writes(),
-                    1,
-                    "{id}: written before the op returned"
+                    writes_before + 1,
+                    "{id}: step {n}: written before the op returned"
                 );
                 assert!(!owner.is_dirty(), "{id}");
                 assert_eq!(
                     fx.file_text("steam_library").map(|t| sha256_hex(&t)),
                     want_lib,
                     "{id}: step {n}: bytes right after an Immediate op"
+                );
+            } else if immediate {
+                assert_eq!(
+                    owner.persist_writes(),
+                    writes_before,
+                    "{id}: step {n}: a no-op writes nothing"
                 );
             }
             assert!(
@@ -227,6 +237,95 @@ async fn a_kill_after_mark_started_still_finds_the_breadcrumb_on_disk() {
         "/fake/steam/steamapps"
     );
     assert_eq!(jstr(install, "steamResumeInstalldir"), "TestGame");
+}
+
+/// An entry as the library holds it while a cancel is on its way: installed, with an install object.
+fn seeded(install: &str) -> gamelib_store::json::Json {
+    parse_text(&format!(
+        r#"{{"runner":"steam","app_name":"{APP}","title":"Test Game","art_cover":"","art_square":"","is_installed":true,"install":{install},"canRunOffline":false}}"#
+    ))
+}
+
+/// The one entry of the `steam_library.json` on disk.
+fn entry_on_disk(fx: &Fixture) -> gamelib_store::json::Json {
+    let text = fx.file_text("steam_library").expect("steam_library.json");
+    jarr(&parse_text(&text), "games")[0].clone()
+}
+
+/// 89 WR-05: a restart in the middle of a cancel must not read a stale installed flag. The mark is on
+/// disk with the coalescer never having run: the owner is dropped without a flush.
+#[tokio::test]
+async fn a_kill_after_mark_incomplete_does_not_leave_the_entry_installed_on_disk() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(
+        &[seeded(
+            r#"{"install_path":"/fake/steam/steamapps/common/TestGame"}"#,
+        )],
+        Some(PINNED_NOW_MS),
+    );
+    let owner = fx.open_with_shutdown(Handle::current(), Shutdown::new());
+    owner.resume(APP, ResumeOp::MarkIncomplete);
+    assert!(!owner.is_dirty(), "an Immediate op leaves nothing pending");
+    drop(owner);
+
+    let entry = entry_on_disk(&fx);
+    assert_eq!(
+        entry.get("is_installed"),
+        Some(&gamelib_store::json::Json::Bool(false))
+    );
+    assert_eq!(
+        entry
+            .get("install")
+            .and_then(|i| i.get("steamResumePending")),
+        Some(&gamelib_store::json::Json::Bool(true))
+    );
+}
+
+/// 89 WR-05: the cleared breadcrumb is on disk before the op returns, so a kill cannot bring it back.
+#[tokio::test]
+async fn a_kill_after_clear_does_not_bring_the_breadcrumb_back() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(
+        &[seeded(
+            r#"{"steamResumePending":true,"steamResumeTargetSteamappsDir":"/fake/steam/steamapps","steamResumeInstalldir":"TestGame","steamResumeInstalledAtStart":true}"#,
+        )],
+        Some(PINNED_NOW_MS),
+    );
+    let owner = fx.open_with_shutdown(Handle::current(), Shutdown::new());
+    owner.resume(APP, ResumeOp::Clear);
+    assert!(!owner.is_dirty(), "an Immediate op leaves nothing pending");
+    drop(owner);
+
+    let entry = entry_on_disk(&fx);
+    let install = entry.get("install").expect("install");
+    assert_eq!(
+        install.get("steamResumePending"),
+        Some(&gamelib_store::json::Json::Bool(false))
+    );
+    for key in [
+        "steamResumeTargetSteamappsDir",
+        "steamResumeInstalldir",
+        "steamResumeInstalledAtStart",
+    ] {
+        assert_eq!(install.get(key), None, "{key} is gone");
+    }
+}
+
+/// The boot surface and the up-front clear stay on the coalescing schedule.
+#[tokio::test]
+async fn surface_and_clear_pending_still_join_the_coalescing_window() {
+    for op in [ResumeOp::Surface, ResumeOp::ClearPending] {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(
+            &[seeded(r#"{"steamResumePending":true}"#)],
+            Some(PINNED_NOW_MS),
+        );
+        let owner = fx.open_with_shutdown(Handle::current(), Shutdown::new());
+        owner.resume(APP, op.clone());
+        assert!(owner.is_dirty(), "{op:?} leaves the write pending");
+        assert_eq!(owner.persist_writes(), 0, "{op:?} wrote before returning");
+        assert!(owner.flush(Duration::from_secs(10)), "{op:?}: flush");
+    }
 }
 
 #[tokio::test]

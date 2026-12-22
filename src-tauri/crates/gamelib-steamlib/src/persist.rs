@@ -71,7 +71,9 @@ pub const STEAM_SYNC: CacheParams = CacheParams {
 /// How an op reaches the disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PersistClass {
-    /// Written before the op returns (the resume breadcrumb start: a `kill -9` leaves no ACF).
+    /// Written before the op returns: `ResumeOp::MarkStarted` (a `kill -9` leaves no ACF), and
+    /// `ResumeOp::Clear` and `ResumeOp::MarkIncomplete` (a restart in the middle of a cancel must not
+    /// read a stale installed flag or breadcrumb).
     Immediate,
     /// Marks the store dirty; the coalescer writes it once the window closes.
     Coalesced,

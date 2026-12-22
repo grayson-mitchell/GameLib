@@ -268,9 +268,12 @@ pub enum ResumeOp {
         installed_at_start: bool,
     },
     /// `clearSteamResumeBreadcrumb`: drops the three breadcrumb keys and sets `steamResumePending: false`.
-    /// A no-op (no push, no write) when the entry carries none of the four.
+    /// A no-op (no push, no write) when the entry carries none of the four. [`PersistClass::Immediate`]: a
+    /// restart in the middle of a cancel must not read a stale breadcrumb (89 WR-05).
     Clear,
     /// `markSteamInstallIncomplete`: `is_installed: false` and `steamResumePending: true`.
+    /// [`PersistClass::Immediate`]: a restart in the middle of a cancel must not read a stale installed
+    /// flag (89 WR-05).
     MarkIncomplete,
     /// The up-front clear of `resumeInterruptedSteamInstall`: `steamResumePending: false`, pushed and
     /// written to the library on the coalescing schedule, so a window reload or a restart reads what the
@@ -296,12 +299,12 @@ impl ResumeOp {
     /// How the op reaches the disk.
     fn persist_class(&self) -> PersistClass {
         match self {
-            ResumeOp::MarkStarted { .. } => PersistClass::Immediate,
-            ResumeOp::Clear
-            | ResumeOp::MarkIncomplete
-            | ResumeOp::ClearUnbacked
-            | ResumeOp::ClearPending
-            | ResumeOp::Surface => PersistClass::Coalesced,
+            ResumeOp::MarkStarted { .. } | ResumeOp::Clear | ResumeOp::MarkIncomplete => {
+                PersistClass::Immediate
+            }
+            ResumeOp::ClearUnbacked | ResumeOp::ClearPending | ResumeOp::Surface => {
+                PersistClass::Coalesced
+            }
         }
     }
 }
