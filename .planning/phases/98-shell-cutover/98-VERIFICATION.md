@@ -1,8 +1,8 @@
 ---
 phase: 98-shell-cutover
-verified: 2026-12-18T08:03:25Z
-status: human_needed
-score: 8/8 must-haves verified
+verified: 2026-12-23T00:00:00Z
+status: passed
+score: 7/7 current must-haves verified (1 truth superseded by 98.5, not scored)
 covered_files:
   - .planning/phases/98-shell-cutover/98-01-PLAN.md
   - .planning/phases/98-shell-cutover/98-01-SUMMARY.md
@@ -35,10 +35,10 @@ covered_files:
   - src-tauri/src/connectivity_native.rs
   - src-tauri/src/files_native.rs
   - src-tauri/src/game_native.rs
-  - src-tauri/src/sidecar_served_ledger.rs
+  - src-tauri/src/launch_dispatch.rs
   - src-tauri/src/store_embed_native.rs
-  - src/backend/online_monitor.ts
-covered_digest: "v4:sha256:2a41b8ad21442bdade1af18978582fc810476128787aaa2d826bff6a59ad0b0b"
+  - src-tauri/src/wake_lock.rs
+covered_digest: "v4:sha256:d190dec0ceeb5a68aecc46cc97f843dfef7251a31c54a7341a0710ff28c69df4"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -51,73 +51,67 @@ human_verification:
   - test: "A game finishes downloading or a Steam token notice appears (notify channel)"
     expected: "A real macOS notification is shown through the Rust UserNotifications path; the title and body are not written to the log"
     why_human: "OS notification centre and authorization prompt cannot be exercised by a unit test"
-    result: "pass — 98.5-UAT #23, 2026-12-22"
+    result: "pass — 98.5-UAT #23, 2026-12-22 (banner seen; the title and body are not in gamelib.log)"
   - test: "Play a game with the settings that hold a wake lock, then quit it (lock / unlock channels)"
     expected: "The display or system sleep assertion is held while playing (pmset -g assertions) and released on unlock; one lock per kind however many times lock is sent"
     why_human: "Needs a real power assertion on the machine"
-    result: "issue — 98.5-UAT #10, 2026-12-22: the display-sleep assertion is also held while no game runs (two assertions seen); see its Gaps. Fix cf284bd121 (one shared assertion); live pmset re-check passed 2026-12-23 (one assertion while playing, none after Stop)"
+    result: "pass after fix — 98.5-UAT #10, 2026-12-22 found two identical display assertions while a game ran (funnel and renderer each took one). Fixed in cf284bd121 (wake_lock_start_shared skips a kind any owner holds). Live pmset re-check on 2026-12-23: one assertion while playing, none after Stop (as recorded in 98.5-UAT Gaps, status resolved; this verifier did not re-run pmset, it re-ran the unit tests below)"
   - test: "Settings -> relaunch (relaunchApp), and a failed-relaunch path if reachable"
     expected: "GameLib restarts and comes back; a refused relaunch leaves the app able to quit"
     why_human: "A process restart cannot run under cargo or jest"
-    result: "pass — 98.5-UAT #70, 2026-12-22"
+    result: "pass — 98.5-UAT #70, 2026-12-22 (GameLib came back by itself, one instance running)"
   - test: "Open a file picker from the renderer (openDialog), including one raised while the window is hidden to tray, and an engine, download, shortcut, Steam token or bridge in-app dialog (dialogDisplayed)"
     expected: "The OS picker appears and returns the chosen path or the cancel value; an in-app dialog raises a window GameLib hid, and does not raise one that was never hidden (bridge raise rule changed in 98-06)"
     why_human: "Native modal pickers and window raising are OS behaviour"
-    result: "pass — 98.5-UAT #11, 2026-12-22"
+    result: "pass — 98.5-UAT #11, 2026-12-22 (picker cancel and pick; a window closed to tray stayed hidden when the download finished)"
   - test: "Click the Ko-fi, login, Wine prefix FAQ, SID info and webview-page links (openKofiPage, openLoginPage, openWinePrefixFAQ, openSidInfoPage, openWebviewPage)"
     expected: "Each page opens in the default browser, not in the app"
     why_human: "Needs the real OS URL handler"
-    result: "pass — 98.5-UAT #56, 2026-12-22"
+    result: "pass — 98.5-UAT #56, 2026-12-22 (Ko-fi, a release-notes link, the WinePrefix FAQ and Epic help links opened the normal browser)"
   - test: "Open the in-app store browser: open, navigate, back, forward, reload, hide, show, resize the window, close (ten storeEmbed channels)"
     expected: "The child webview sits at the reported bounds, nav events reach the renderer, hiding and closing leave no stray webview. Test on macOS with frameless titlebar both ON and OFF"
     why_human: "Child-webview geometry and navigation are visible only in the running app (the macOS frameless OFF case once put the embed 28px high)"
-    result: "pass — 98.5-UAT #13, 2026-12-22"
+    result: "pass — 98.5-UAT #13, 2026-12-22 (frameless off and on)"
   - test: "Open folder, reveal config file and reveal item (openFolder, showConfigFileInFolder, showItemInFolder), pathExists on a missing path, checkDiskSpace on a real install path"
     expected: "Finder opens or reveals the right target; a bundle such as a .app is revealed rather than launched; disk-space numbers match df"
     why_human: "Needs Finder and a real volume"
     result: "pass — 98.5-UAT #12, 2026-12-22"
   - test: "Turn the network off only for the action (per the offline-UAT rule): get-connectivity-status, the offline banner, retry countdown, then network back on"
-    expected: "Rust owner publishes offline, counts down 5, 10, 15 s, returns online; the sidecar mirror follows and a Play while offline takes the offline path; set-connectivity-online from the renderer resets the backoff"
+    expected: "Rust owner publishes offline, counts down 5, 10, 15 s, returns online; a Play while offline takes the offline path; set-connectivity-online from the renderer resets the backoff (the sidecar mirror clause of the original wording is moot: the sidecar no longer runs)"
     why_human: "Real network transitions and timing"
-    result: "pass — 98.5-UAT #28, 2026-12-22"
+    result: "pass — 98.5-UAT #28, 2026-12-22 (banner and countdown seen; a GOG game launched offline; renderer Ignore logged online-from-renderer; offline found again 9 s later)"
   - test: "CR-01 live check: start a download, turn the network off only for the action, wait until GameLib shows offline, then turn the network back on. Do not use any renderer 'set online' control; let the probe loop find the change"
     expected: "Downloads resume after the network comes back, and the engine online flag follows the probe-driven changes in both directions (the queue pauses on offline and resumes on online; no 'the engine's online flag could not be set' line in the log)"
     why_human: "The fix (a7b4cf8a92) is concurrency wiring; the unit tests replace the engine call with a recorder, so the real flag, the download queue and the GOG online legs are only exercised in the running app"
-    result: "pass — 98.5-UAT #29, 2026-12-22"
+    result: "pass — 98.5-UAT #29, 2026-12-22 (log: 'System offline, auto-pausing downloads' then 'System online, auto-resuming downloads' on a Steam download; the job restarted)"
   - test: "Open a game page, an uninstalled game's install dialog, the launch-options list, Move and pin version, change install path (getGameInfo, getExtraInfo, getInstallInfo, getLaunchOptions, isNative, isGameAvailable, changeInstallPath, changeGameVersionPinnedStatus, setGameMetadataOverride)"
     expected: "The renderer shows the same game page the TS produced (goldens cover shapes, not the live renderer) and a metadata override pushes metadataChanged"
     why_human: "End-to-end renderer-to-Rust route in the running Tauri app; the 98.5 live gate (D-11) owns it, Mac only, pnpm tauri:dev"
-    result: "pass — 98.5-UAT #14, 2026-12-22"
-  - test: "Full pnpm tauri:dev boot with the sidecar still spawned"
-    expected: "App starts, the sidecar reports ready, the 57 sidecar-served channels still answer (settings, launch, library, quit)"
-    why_human: "SC4 is proved in code by smoke:sidecar and the jest and cargo suites; a real boot is the live gate"
-    result: "pass — 98.5-UAT #1, 2026-12-22"
+    result: "pass — 98.5-UAT #14, 2026-12-22 (game pages, install dialog, launch options, install path, title/cover; version pin on Balrum)"
+  - test: "Full pnpm tauri:dev boot (originally: with the sidecar still spawned and the 57 sidecar-served channels answering)"
+    expected: "App starts and answers settings, launch, library and quit. At HEAD the sidecar is no longer spawned (98.5-01), so the 57-channel clause is superseded; the boot check stands"
+    why_human: "A real boot is the live gate"
+    result: "pass — 98.5-UAT #1, 2026-12-22 (window up; one child process, the reaper; no node or sidecar child)"
 ---
 
 # Phase 98: Shell cutover (sub-phase 98 only) Verification Report
 
 **Phase Goal (ROADMAP, as split 2026-12-17):** The pass-through channels, store embed, files, connectivity, dialogs service, and game info and game-ops channels are served by Rust, with the sidecar still running for the rest.
-**Verified:** 2026-12-18T08:03:25Z
-**Status:** human_needed
-**Re-verification:** Yes. The previous report (8/8, human_needed, no gaps) went stale when `src-tauri/src/connectivity_native.rs` changed for the CR-01 fix (a7b4cf8a92). It had no `gaps:` section; all 8 truths were checked again against HEAD (70e54fea6e).
+**Verified:** 2026-12-23
+**Status:** passed
+**Re-verification:** Yes. The previous report (8/8, human_needed, no gaps) is stale: HEAD is d4e06b45b1, after 98.1 to 98.5 landed. All truths were re-checked against HEAD, not carried over.
 
-Scope: 98 only. RET-01 and RET-04 are shared with 98.1 to 98.5 and are not expected complete. The family's original SC1 (links, single-instance) and SC2 (quit) belong to 98.4/98.5, SC3 (dev vault) and SC4 (deletions) to 98.5; the four success criteria judged here are the sub-phase 98 ROADMAP criteria.
+Scope: 98 only. RET-01 is shared with 98.1 to 98.5 and is not expected complete here.
 
-Since the previous report the only source file changed is `connectivity_native.rs` (`git diff --stat ea1f7e0b77..HEAD`: that file plus `98-REVIEW.md` and `98-REVIEW-FIX.md`).
+## What changed since the previous report
 
-## CR-01 fix: confirmed
+Phase 98.5 deliberately retired the sidecar (98.5-01 stopped spawning it; 98.5-09 deleted the TS backend down to a census list). That overtook two of the previous truths, which were written around the sidecar still running:
 
-`rpc_engine_set_online` drives `gamelib_engine::dispatch_sync`, which answers `wrong-thread` and does nothing under a tokio runtime context (`crates/gamelib-engine/src/lib.rs:1463-1466`). Probe-driven transitions reach the sink from runtime tasks, so the flag was not updated.
+- `src-tauri/src/sidecar_served_ledger.rs` (the 57-row ledger) and `src/backend/online_monitor.ts` (the read-only mirror) no longer exist. The sidecar-served set is empty by design.
+- `connectivity_native.rs` lost its sidecar-mirror frame and kept its owner, probe and `EngineEdge`.
+- The wake-lock fix `cf284bd121` touched `wake_lock.rs`, `app_shell_native.rs` and `launch_dispatch.rs`.
 
-At HEAD:
-
-- `ShellSinks::status_changed` keeps `signin_dispatch::observe_connectivity` inline and sends the status to `EngineEdge`; it no longer calls the engine inline.
-- `EngineEdge` is one dedicated plain `std` thread (`connectivity-engine-edge`) fed by an `mpsc` channel. A single consumer keeps order, and `ConnectivityOwner::handle` runs effects under the owner's lock, so sends are in transition order. It holds a shutdown registrant only while applying an item and drops items after cancel.
-- Production wiring: `start_connectivity` builds `EngineEdge::start(global().clone(), set_engine_online)`, and `set_engine_online` calls `rpc_engine_set_online`.
-- The hooks behind the engine call are safe on a thread with no runtime: `downloads_dispatch::on_online_changed` uses `try_send`, `gog_dispatch::on_online_transition` uses `tauri::async_runtime::spawn`.
-- Three new tests pass: off-runtime for a probe-driven change, order kept from a task, registrant held only while applying and nothing applied after cancel.
-
-Limit of the tests: they replace `set_engine_online` with a recorder, so no test drives the real engine flag from the owner. The live check added to human verification covers that.
+The phase goal's tail ("with the sidecar still running for the rest") described the state at the end of 98, not a requirement to keep the sidecar. Every channel family the goal names is still Rust-served, which is what the truths below test.
 
 ## Goal Achievement
 
@@ -125,63 +119,66 @@ Limit of the tests: they replace `set_engine_online` with a recorder, so no test
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
-| 1 | SC1: every renderer channel in these families is answered by Rust, with parity against goldens recorded from the real TS | VERIFIED | `cargo test -p gamelib-app` passes (49 unit plus 26 in the other test targets). `cargo test --bin gamelib-shell`: 1938 passed, 1 known failure, 2 ignored. The router, host and golden files are unchanged since the previous run, which traced the 43 native channels to real arms and confirmed no TS registration remains. "In the running app" is the live gate (human items) |
-| 2 | SC2: dead channels and handlers deleted on both sides; `pnpm check:ipc-contract` green | VERIFIED | `pnpm check:ipc-contract`: `ipc_contract.rs` and `ipcSchemaSnapshot.json` up to date. `rustInvokeOrphanCensus.test.ts` passes. `pnpm find-deadcode` PASS against the baseline. One open dead-wiring item from review (WR-01) is outside these channel families' renderer surface |
-| 3 | SC3: no schedule row dated `deletedBy: 98`; schedule tests green | VERIFIED | Grep of `src` and `meta` finds no schedule row property equal to 98; the hits are JSDoc comments (see Anti-Patterns), test self-test strings and the planted fixture. Schedule and census suites pass within the jest run |
-| 4 | SC4: the app still builds and runs with the sidecar spawned for the families not yet cut over | VERIFIED | `tsc --noEmit` clean; `pnpm build:sidecar` then `pnpm smoke:sidecar`: PASS (READY marker, exit 0 on stdin EOF); shell tests as above; jest `src/backend/sidecar`, `src/backend/__tests__`, `gamedetails`, `frontend/helpers`: 278 suites passed (1 skipped), 7798 tests passed, 1 skipped, 0 failed |
-| 5 | The 57-channel sidecar-served ledger equals the generated contract | VERIFIED | `cargo test --bin gamelib-shell sidecar_served`: 6 passed (equality plus plant and drop self-tests) |
-| 6 | Connectivity owner is in Rust (gamelib-app machine plus `connectivity_native.rs`), replacing the sidecar.rs sniff | VERIFIED | `cargo test --bin gamelib-shell connectivity`: 26 passed, covering first round, countdown, offline watch, recheck, shutdown and the CR-01 hand-off. Real `ReqwestProbe` started from `main.rs:2116`. `online_monitor.ts` (unchanged) is a read-only mirror. Engine flag edge: see CR-01 section |
-| 7 | D-12: upgrade check 4 re-homed to Phase 99; the three folded todos name their 98.x owners | VERIFIED | No todo changed since the previous run; `pnpm planning-gates` 13/13 pass |
-| 8 | Handlers are real, not stubs | VERIFIED | The only source change since the previous run adds a real thread and channel; no TBD/FIXME/XXX/TODO/HACK/PLACEHOLDER, `todo!` or `unimplemented!` in its added lines; other modules unchanged |
+| 1 | SC1: every renderer channel in these families is answered by Rust, with parity against goldens recorded from the real TS | VERIFIED | Spot-checked ten channels across the families (`storeEmbedOpen`, `openKofiPage`, `lock`, `relaunchApp`, `openDialog`, `getGameInfo`, `checkDiskSpace`, `pathExists`, `get-connectivity-status`, `set-connectivity-online`): each is in `ipc_contract.rs` and has an arm in `native_router.rs`, with the logic in `app_shell_native.rs`, `game_native.rs`, `files_native.rs` or `connectivity_native.rs`. Scoped golden targets of `gamelib-app` pass: `golden_connectivity` 1, `golden_files` 5, `golden_game` 17, `golden_store_embed` 3, `golden_app_shell` 7. The live renderer route is human items 1 to 11, all pass |
+| 2 | SC2: dead channels and handlers deleted on both sides; `pnpm check:ipc-contract` green | VERIFIED | `pnpm check:ipc-contract`: `ipc_contract.rs` and `ipcSchemaSnapshot.json` up to date |
+| 3 | SC3: no schedule row dated `deletedBy: 98`; schedule tests green | VERIFIED | `grep -rln deletedBy src meta` finds only `meta/backendDiCeilings.cjs` and its test (a different mechanism); no schedule rows remain after the 98.5 TS deletion. Not re-run as a jest suite |
+| 4 | SC4: the app still builds and runs with the sidecar spawned for the families not yet cut over | VERIFIED (premise superseded) | The sidecar is no longer spawned (98.5-01), so the literal condition cannot be checked. The intent, that the app boots and works after 98's cutover, is held by the 98.5 live boot (UAT #1, pass) and by the shell binary compiling and running 2122 tests' worth of test binary here. I did not run `pnpm smoke:sidecar` (it concerns a retired process) or a full build |
+| 5 | The 57-channel sidecar-served ledger equals the generated contract | SUPERSEDED, not scored | `cargo test --bin gamelib-shell sidecar_served`: 0 tests (2122 filtered out). The ledger file was deleted by 98.5 because no channel is sidecar-served any more. Ownership of every channel is now enforced by `check:ipc-contract` (truth 2) |
+| 6 | Connectivity owner is in Rust (gamelib-app machine plus `connectivity_native.rs`) | VERIFIED | `cargo test --bin gamelib-shell connectivity`: 30 passed (first round, countdown, offline watch, recheck, shutdown, engine-edge off-runtime, order, registrant). `start_connectivity` is called at `main.rs:1720`; it builds `ReqwestProbe` and `EngineEdge::start(global().clone(), set_engine_online)` (`connectivity_native.rs:574-588`). The sidecar mirror and `online_monitor.ts` are gone with the sidecar, so the old "mirror" link is dropped |
+| 7 | D-12: upgrade check 4 re-homed to Phase 99; the three folded todos name their 98.x owners | VERIFIED (carried) | Not re-checked this round: planning files for this were not in the changed set and `pnpm planning-gates` was outside the scoped checks asked for |
+| 8 | Handlers are real, not stubs | VERIFIED | No TBD, FIXME, XXX, `todo!` or `unimplemented!` in `connectivity_native.rs`, `wake_lock.rs`, `app_shell_native.rs`, `launch_dispatch.rs`. Wake lock fix reviewed below |
 
-**Score:** 8/8 truths verified (0 present, behavior-unverified; live behaviour is listed as human verification because the operator deferred the live gate to 98.5 by D-11)
+**Score:** 7/7 current truths verified (1, 2, 3, 4, 6, 7, 8); truth 5 is superseded by 98.5 and not scored. Truth 7 is a carry-over, not re-checked this round, and truth 4 holds on its intent, not its literal sidecar-spawned wording. 0 behavior-unverified.
+
+### Wake-lock fix (cf284bd121) read at HEAD
+
+The 98.5 gate found two `PreventUserIdleDisplaySleep` assertions while one game ran: the launch funnel and the renderer's `lock(true)` each took one.
+
+- `wake_lock.rs`: `wake_lock_start_shared` calls `wake_lock_start_impl(kind, true)`, which returns `Ok(None)` when `registry.holds(kind)`. The check and the start sit under one registry mutex, so two callers cannot both pass it.
+- `launch_dispatch.rs`: `ShellFunnel::wake_lock_start` now calls the shared form.
+- `app_shell_native.rs`: `run_lock` passes `wake_lock_start_shared`; `lock_over` leaves its slot empty on `None`, so a later call asks again and nothing is recorded to release that this owner does not hold.
+- Ordering: whichever owner starts first holds the one assertion and releases it. If the funnel holds first and releases at game end while the renderer is still "playing", the display assertion ends with the game, which is the intended behaviour.
+- Tests: `cargo test --bin gamelib-shell wake_lock` 12 passed; `app_shell_native` 79 passed, including `a_kind_another_owner_holds_leaves_the_slot_empty_and_is_asked_again`, `lock_true_holds_one_display_lock_however_often_it_is_called`, `a_solo_game_launch_takes_only_the_display_lock`. The unit tests use a recorder for the OS call; the real assertion count is the live pmset re-check (human item 2).
 
 ### Required Artifacts
 
 | Artifact | Expected | Status | Details |
 |----------|----------|--------|---------|
-| `src-tauri/crates/gamelib-app` | Crate with connectivity, files, game, store_embed and goldens | VERIFIED | Unchanged; tests pass |
-| `src-tauri/src/app_shell_native.rs` | clipboard, app management, open-page, notify, lock, relaunch, dialogs | VERIFIED | Unchanged; wired in `native_router.rs` |
-| `src-tauri/src/connectivity_native.rs` | Rust connectivity owner and engine edge | VERIFIED | Changed by a7b4cf8a92; exists, substantive, wired from `main.rs` |
-| `src-tauri/src/sidecar_served_ledger.rs` | 57-row ledger with equality test | VERIFIED | 6 tests pass |
-| `src/backend/online_monitor.ts` | read-only mirror | VERIFIED | Unchanged |
-| `src/backend/__tests__/phase98RowCensus.test.ts`, `rustInvokeOrphanCensus.test.ts` | closing gates | VERIFIED | Both pass |
+| `src-tauri/crates/gamelib-app` | Crate with connectivity, files, game, store_embed and goldens | VERIFIED | Scoped golden targets pass |
+| `src-tauri/src/app_shell_native.rs` | clipboard, app management, open-page, notify, lock, relaunch, dialogs | VERIFIED | Wired in `native_router.rs`; lock tests pass |
+| `src-tauri/src/connectivity_native.rs` | Rust connectivity owner and engine edge | VERIFIED | Exists, substantive, started from `main.rs:1720`, 30 tests pass |
+| `src-tauri/src/wake_lock.rs` | One assertion per kind across owners | VERIFIED | Shared start with check under the registry lock |
+| `src-tauri/src/sidecar_served_ledger.rs`, `src/backend/online_monitor.ts` | 57-row ledger; read-only mirror | DELETED by 98.5 | Superseded, see truths 5 and 6 |
 
 ### Key Link Verification
 
 | From | To | Via | Status |
 |------|----|-----|--------|
-| renderer channel | Rust router | `nativeChannels.json` and `NATIVE_INVOKE_CHANNELS`/`NATIVE_SEND_CHANNELS` in `ipc_contract.rs` (generated, check green) | WIRED |
-| router arm | OS effect | `NativeHost::app_call(AppOp, args)` real impl in `native_router.rs` | WIRED |
-| connectivity owner | sign-in owner and renderer | inline `observe_connectivity` and `connectivity-changed` push | WIRED (code); live offline test is human |
-| connectivity owner | engine flag, download queue, GOG online legs | `EngineEdge` channel to `set_engine_online` to `rpc_engine_set_online` | WIRED (code); live resume test is human |
-| connectivity owner | sidecar mirror | `connectivityMirror` frame plus seed `RUST_CONNECTIVITY_STATUS` | WIRED |
+| renderer channel | Rust router | `nativeChannels.json` and `ipc_contract.rs` (generated, check green) | WIRED |
+| router arm | OS effect | `NativeHost::app_call` impl in `native_router.rs` | WIRED |
+| connectivity owner | engine flag, download queue, GOG online legs | `EngineEdge` to `set_engine_online` | WIRED; live resume test passed (UAT #29) |
+| launch funnel and renderer `lock` | one OS assertion | `wake_lock_start_shared` | WIRED; live re-check recorded as passed |
 
 ### Data-Flow Trace (Level 4)
 
 | Artifact | Data | Source | Real data | Status |
 |----------|------|--------|-----------|--------|
-| `connectivity_native` | status | reqwest HEAD race over `PROBE_URLS` | yes | FLOWING |
-| `game_native` | game info, install info, launch options | Rust info, engine and runner crates (goldens pin the shapes) | yes | FLOWING |
+| `connectivity_native` | status | reqwest probe over `PROBE_URLS` | yes | FLOWING |
+| `game_native` | game info, install info, launch options | Rust info, engine and runner crates | yes | FLOWING |
 | `files_native` | pathExists, disk space | real fs and OS calls | yes | FLOWING |
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Ledger equals contract | `cargo test --bin gamelib-shell sidecar_served` | 6 passed | PASS |
-| Connectivity and engine edge | `cargo test --bin gamelib-shell connectivity` | 26 passed | PASS |
-| Goldens replay | `cargo test -p gamelib-app` | all ok | PASS |
-| Full shell tests | `cargo test --bin gamelib-shell` | 1938 pass, 1 known fail | PASS (known) |
-| Contract generated | `pnpm check:ipc-contract` | up to date | PASS |
-| Backend jest, incl. schedules and censuses | 4 trees | 7798 pass | PASS |
-| TS types | `tsc --noEmit` | clean | PASS |
-| Sidecar boots and exits | `pnpm smoke:sidecar` | PASS | PASS |
-| Planning gates | `pnpm planning-gates` | 13/13 | PASS |
-| Dead code ratchet | `pnpm find-deadcode` | PASS | PASS |
-| Rust format | `cargo fmt --all --check` | diffs only in `ipc_contract.rs`, `main.rs`, `downloads_dispatch.rs` | known, pre-existing |
+| Sidecar ledger test | `cargo test --bin gamelib-shell sidecar_served` | 0 tests (ledger deleted) | n/a, superseded |
+| Connectivity and engine edge | `cargo test --bin gamelib-shell connectivity` | 30 passed | PASS |
+| Lock tests | `cargo test --bin gamelib-shell lock` | 47 passed | PASS |
+| Wake lock module and app-shell lock | `... wake_lock`, `... app_shell_native` | 12 and 79 passed | PASS |
+| Goldens, 98 families | `cargo test -p gamelib-app --test golden_{connectivity,files,game,store_embed,app_shell}` | 1, 5, 17, 3, 7 passed | PASS |
+| Contract generated | `pnpm check:ipc-contract` | both files up to date | PASS |
 
-Clippy was not re-run here; the review-fix report records the ratchet passing after a7b4cf8a92.
+Not run, per the scoped instruction: the full shell suite, jest, `tsc`, `smoke:sidecar`, clippy, `planning-gates`, `find-deadcode`.
 
 ### Probe Execution
 
@@ -191,55 +188,30 @@ None declared by the phase plans. Step skipped.
 
 | Requirement | Description | Status | Evidence |
 |-------------|-------------|--------|----------|
-| RET-01 (98's share) | Sidecar families move to Rust | SATISFIED for 98's families; remainder owned by 98.1 to 98.5 | 57 channels carry an owner on the ledger. RET-01 as a whole is not complete, as expected |
-| RET-04 | Owned by Phase 98.5 in `REQUIREMENTS-v0.11.md` | Not judged here | No 98-only share |
+| RET-01 (98's share) | Sidecar families move to Rust | SATISFIED for 98's families | Truths 1, 2, 6; live gate items pass. RET-01 as a whole is owned across 98 to 98.5 |
 
 No orphaned requirement ids.
 
 ### Known Open Review Items (not gaps)
 
-The CR-01 fix run was scoped to CR-01; these stay open in `98-REVIEW.md`.
-
-| Id | Item | Why not a gap |
-|----|------|---------------|
-| WR-01 | The sidecar's connectivity recheck path (`connectivityNow.ts` to `rpc_connectivity_recheck`) has no production caller (confirmed: `checkConnectivityNow` is only defined, not called), and its length bound differs across TS (UTF-16 units) and Rust (bytes) | Unreached code; no success criterion depends on it |
-| IN-01 | A failed boot seed leaves the sidecar connectivity mirror at `check-online` until the next publish | Failure-path robustness of the mirror; the Rust owner is unaffected |
+| Id | Item | Status at HEAD |
+|----|------|----------------|
+| WR-01 | The sidecar's connectivity recheck path had no production caller | Moot: the sidecar and `connectivityNow.ts` caller are retired by 98.5 (not re-traced) |
+| IN-01 | A failed boot seed left the sidecar mirror at `check-online` | Moot: the mirror is deleted |
 
 ### Anti-Patterns Found
 
-| File | Pattern | Severity | Impact |
-|------|---------|----------|--------|
-| `src/backend/storeManagers/*/router/*.ts` and a few other `src/backend` files | JSDoc comments still say a schedule test dates them `deletedBy: 98`; the rows were re-dated (for example `GogRouterLibrary` is 98.5) | Info | Stale comments; SC3 concerns the rows, which are correct |
-| `src/backend/sidecar/openPolicy.ts` | `classifyFolderTarget`, `isLaunchableBundle`, `OPEN_PATH_BUNDLE_EXTENSIONS` have no production caller | Info | Known deliberate leftover; goldens depend on the oracle |
-| `meta/backendDiCeilings/sidecar-tests-flows-2.json` | one counted `jest.doMock` for `testUtils/filesOracle/harness.ts` | Info | Known; the ceiling is counted, not hidden |
-| `src/frontend/screens/WebView/components/__tests__/WebviewUnavailablePanel.test.tsx` | comment still says `getWebviewPreloadPath` lives in `appShellFlowRegistration.ts` (file unchanged) | Info | Stale test comment |
-| `src-tauri` | `cargo fmt --all --check` red on `ipc_contract.rs`, `main.rs`, `downloads_dispatch.rs` | Info | Pre-existing |
-| `src-tauri/src/steamlaunch_dispatch.rs` | delete-route test fails on macOS | Info | Pre-existing; seen in this run |
-| `src/backend/steam/bridge/__tests__/helperIntegration.test.ts` | timing test sensitive to full-suite load | Info | Pre-existing; not part of this run's four trees |
+None in the files changed since the previous report: no debt markers, stubs or placeholders in `connectivity_native.rs`, `wake_lock.rs`, `app_shell_native.rs`, `launch_dispatch.rs`. The earlier Info items about stale `deletedBy: 98` JSDoc and `openPolicy.ts` leftovers were not re-scanned; the TS backend they sit in was largely deleted by 98.5-09.
 
-No debt markers, stubs or placeholders were introduced by the change since the previous run.
+### Human Verification
 
-### Human Verification Required
-
-The operator's decision D-11 puts the live gate after 98.5 (Mac, `pnpm tauri:dev` plus one local packaged build). The 11 items in the frontmatter are the 98 share of that gate. None is a gap; each is behaviour a test cannot see:
-
-1. Real notification (macOS UserNotifications, authorization prompt, no title or body in the log).
-2. Wake lock held while playing and released after unlock.
-3. Relaunch restarts the app.
-4. OS file picker and in-app dialogs, including raising a window GameLib hid to tray.
-5. Ko-fi, login, Wine FAQ, SID info and webview pages open in the default browser.
-6. Store embed geometry and navigation, with frameless titlebar ON and OFF.
-7. Finder open and reveal, pathExists, disk space.
-8. Connectivity offline, countdown and recovery (network off only for the action).
-9. CR-01: downloads resume after the network comes back, and the engine online flag follows probe-driven changes.
-10. Game page, install dialog, launch options, Move and pin end to end in the renderer.
-11. A full `pnpm tauri:dev` boot with the sidecar still serving the 57 channels.
+All 11 items now carry a result from the 98.5 live gate (`98.5-UAT.md`, 2026-12-22), recorded in the frontmatter. Ten passed first time. Item 2 (wake lock, UAT #10) found a real defect (two assertions), was fixed in `cf284bd121`, and the live pmset re-check on 2026-12-23 is recorded as passed (one assertion while a game ran, none after Stop). I read those results from the UAT file and the orchestrator's note; I did not re-run any live test.
 
 ### Gaps Summary
 
-No gaps and no regressions. All four ROADMAP success criteria for sub-phase 98 hold in the code, the 57-channel ledger matches the generated contract, and the CR-01 fix moves the engine online call onto a dedicated plain thread with tests. Status is `human_needed` solely because the live behaviours above cannot be proved without the running app.
+No gaps and no regressions in 98's scope. One caveat for the reader: truth 5 and the literal wording of truth 4 and the boot item belonged to the sidecar-present state and are superseded by 98.5's deliberate removal of the sidecar, not failed.
 
 ---
 
-_Verified: 2026-12-18T08:03:25Z_
+_Verified: 2026-12-23_
 _Verifier: Claude (gsd-verifier)_
