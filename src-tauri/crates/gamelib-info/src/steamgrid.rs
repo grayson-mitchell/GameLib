@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 use crate::ctx::InfoCtx;
 use crate::http::{axios_query, HttpError, Request};
 use crate::js::{encode_uri_component, truthy};
+use crate::secrets::{KeyPresence, Slot};
 
 /// The SteamGridDB v2 API root.
 pub const API_URL: &str = "https://www.steamgriddb.com/api/v2";
@@ -120,11 +121,14 @@ async fn stored_key(ctx: &InfoCtx, op: &str) -> Option<String> {
         .filter(|key| !key.is_empty())
 }
 
-/// `{ hasKey }` as the renderer's boolean: whether a key is stored.
+/// `{ hasKey }` as the renderer's boolean: whether a key is stored. Answered from the non-secret
+/// presence marker, so opening Advanced settings reads no Keychain item; a slot with no marker is
+/// read once and the answer recorded (98.5-22).
 pub async fn has_api_key(ctx: &InfoCtx, _args: HasKeyArgs) -> Result<Value, String> {
-    Ok(Value::Bool(
-        stored_key(ctx, "info_steamgrid_has_key").await.is_some(),
-    ))
+    const OP: &str = "info_steamgrid_has_key";
+    let present =
+        KeyPresence::confirm(ctx, Slot::SteamGridDb, || ctx.sgdb_key.get_async(ctx, OP)).await;
+    Ok(Value::Bool(present))
 }
 
 /// Stores the key trimmed; a value that is empty after trimming clears the slot. A failed keyring
