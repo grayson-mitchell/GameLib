@@ -2,18 +2,18 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: "98.5"
-current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
+current_phase: 99
+current_phase_name: Sidecar deletion
 status: executing
-stopped_at: Phase 99 context gathered
-last_updated: "2026-12-22T23:12:33.246Z"
+stopped_at: Phase 99 planned
+last_updated: "2026-12-22T23:17:02.135Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: ce93d0cbc2c37775be51f339a7181d60a88f5229
+state_head: 500a800f94f78071beed12f32dc8626022d374e5
 progress:
   total_phases: 48
   completed_phases: 33
-  total_plans: 1077
+  total_plans: 1104
   completed_plans: 1070
   percent: 69
 ---
@@ -76,9 +76,9 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — COMPLETE 2026-12-23
-Plan: 40 of 40
-Status: Verified (passed); next Phase 99
+Phase: 99 (Sidecar deletion) — READY TO EXECUTE
+Plan: 0 of 27
+Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
 Last activity: 2026-12-23 - Completed quick task 261223-g2n: Phase 89 code review close-out
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main

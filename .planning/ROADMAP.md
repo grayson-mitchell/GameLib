@@ -3342,7 +3342,6 @@ Plans:
 **Plans:** 27 plans
 
 Plans:
-
 **Wave 1**
 - [ ] 99-01-PLAN.md — Local push gates, operator decisions (push, machines, accounts), first CI round
 - [ ] 99-02-PLAN.md — Test baseline; retire the ratchets that count files under `src/backend`
