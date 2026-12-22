@@ -665,7 +665,17 @@ fn hand_off_to_running_instance_unix(path: &std::path::Path, argv: &[String]) ->
     // sentinel below -- which is the correct UX and matches what a plugin-based
     // guard would do. Never logs the URL itself here (T-34.5-G6-25): the running
     // instance's link path (`links_native`) logs it authoritatively one line later.
-    let (payload, kind) = match protocol_url_arg(argv) {
+    //
+    // On macOS a link that started this process is not in `argv`: the OS gives it as an Apple Event
+    // after launch (98.5-33, G-98.5-20). Ask for it before choosing the payload, and pass it
+    // through the same `protocol_url_arg` as every other source.
+    let mut link = protocol_url_arg(argv);
+    #[cfg(target_os = "macos")]
+    if link.is_none() {
+        link = single_instance::macos_launch_url::wait_for_launch_url()
+            .and_then(|text| protocol_url_arg(&[text]));
+    }
+    let (payload, kind) = match link {
         Some(url) => (url, "deep-link"),
         None => ("__GAMELIB_FOCUS__".to_string(), "focus sentinel"),
     };
@@ -926,10 +936,13 @@ fn start_single_instance_accept_loop(app: &tauri::App, primary_listener: Option<
                                 let unminimize_result = render(window.unminimize());
                                 let show_result = render(window.show());
                                 let set_focus_result = render(window.set_focus());
-                                shell_eprintln!(
-                                    "[shell] focus sentinel raise: unminimize={}, show={}, set_focus={}",
+                                // `shell_log`, not only stderr: a packaged app's stderr goes nowhere,
+                                // so `gamelib.log` could not tell a lost link from a click that never
+                                // arrived (98.5-33).
+                                shell_log(&format!(
+                                    "focus sentinel raise: unminimize={}, show={}, set_focus={}",
                                     unminimize_result, show_result, set_focus_result
-                                );
+                                ));
                             }
                             None => {
                                 shell_eprintln!(
@@ -2265,6 +2278,7 @@ mod tests {
         "sideload_dispatch.rs",
         "signin_dispatch.rs",
         "single_instance.rs",
+        "single_instance/macos_launch_url.rs",
         "single_instance/unix_socket.rs",
         "single_instance/windows_pipe.rs",
         "single_instance/windows_protocol.rs",
@@ -2387,6 +2401,7 @@ mod tests {
         include_str!("sideload_dispatch.rs"),
         include_str!("signin_dispatch.rs"),
         include_str!("single_instance.rs"),
+        include_str!("single_instance/macos_launch_url.rs"),
         include_str!("single_instance/unix_socket.rs"),
         include_str!("single_instance/windows_pipe.rs"),
         include_str!("single_instance/windows_protocol.rs"),

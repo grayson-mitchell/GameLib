@@ -158,6 +158,7 @@ try:
         if not line:
             continue
         kind = "focus" if line == "__GAMELIB_FOCUS__" else ("deep-link" if line.startswith("gamelib://") else "nothing")
+        open(out_path + ".t", "w").write(repr(time.time()))
         open(out_path + ".raw", "w").write(repr(buf[:80]))
         open(out_path, "w").write(kind)
         break
@@ -181,6 +182,7 @@ if [ "${FALLBACK:-0}" = 1 ]; then
   "$LSREGISTER" -f "$APP" >/dev/null 2>&1 || true
 fi
 
+T_START=$(python3 -I -c 'import time; print(repr(time.time()))')
 if [ "$MODE" = link ]; then
   open -n -a "$APP" --env HOME="$HOME_T" "$LINK" || echo "gate-second-copy: open returned non-zero" >&2
 else
@@ -194,6 +196,9 @@ while [ ! -s "$OUT" ] && [ "$waited" -lt $((WAIT_SECONDS * 10)) ]; do
 done
 RESULT=nothing
 [ -s "$OUT" ] && RESULT=$(cat "$OUT")
+if [ -s "$OUT.t" ]; then
+  echo "arrived after $(python3 -I -c 'import sys; print(int((float(sys.argv[2]) - float(sys.argv[1])) * 1000))' "$T_START" "$(cat "$OUT.t")") ms" >&2
+fi
 [ -z "${GATE_DEBUG:-}" ] || echo "raw first bytes: $(cat "$OUT.raw" 2>/dev/null || echo none)" >&2
 
 cleanup
