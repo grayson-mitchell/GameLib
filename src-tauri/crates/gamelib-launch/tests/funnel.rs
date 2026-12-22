@@ -1332,6 +1332,68 @@ fn a_rejected_gog_playtime_post_still_uploads_the_saves() {
     assert_eq!(got.plays, vec![json!({ "status": "done" })]);
 }
 
+const NO_GUI_CASE: &str = "funnel--cli-no-gui-exits";
+
+/// The app exits the funnel asked for, as the recording shell noted them on the tape.
+fn exit_calls(events: &[Value]) -> Vec<usize> {
+    events
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e["kind"] == "appState" && e["member"] == "exit")
+        .map(|(at, _)| at)
+        .collect()
+}
+
+#[test]
+fn no_gui_launch_whose_game_did_not_run_asks_for_no_exit() {
+    // 98.5-28: the link rule owns the exit after a launch that left no game session, once the failure box is gone; the
+    // funnel's own exit would close GameLib under it. The recorded case, with only the launch hook's answer changed.
+    let mut case = case_named(NO_GUI_CASE);
+    assert_eq!(case["scenario"]["isCLINoGui"], json!(true));
+    case["scenario"]["hooks"]["launch"] = json!({ "resolves": false });
+    let got = replay(&case, &Arc::default());
+    assert_eq!(
+        exit_calls(&got.events),
+        Vec::<usize>::new(),
+        "{}",
+        pretty(&got.events)
+    );
+    // `done` is still the launch's last status, and the Play answers `error`.
+    let last_status = got
+        .events
+        .iter()
+        .rev()
+        .find(|e| e["kind"] == "frontend")
+        .expect("the launch sent a status");
+    assert_eq!(
+        last_status["args"][0]["status"],
+        "done",
+        "{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "status": "error" })]);
+}
+
+#[test]
+fn no_gui_launch_whose_game_ran_exits_once_after_done() {
+    // The recorded case, unchanged: the golden's own exit stays.
+    let case = case_named(NO_GUI_CASE);
+    let got = replay(&case, &Arc::default());
+    let exits = exit_calls(&got.events);
+    assert_eq!(exits.len(), 1, "{}", pretty(&got.events));
+    let done = got
+        .events
+        .iter()
+        .rposition(|e| e["kind"] == "frontend" && e["args"][0]["status"] == "done")
+        .expect("the launch sent done");
+    assert!(
+        done < exits[0],
+        "the exit comes after done in\n{}",
+        pretty(&got.events)
+    );
+    assert_eq!(got.plays, vec![json!({ "status": "done" })]);
+}
+
 #[test]
 fn a_cloud_saves_upload_sends_syncing_saves_without_a_done_first() {
     let id = "funnel--saves-download-rejects-logs-and-goes-on";
