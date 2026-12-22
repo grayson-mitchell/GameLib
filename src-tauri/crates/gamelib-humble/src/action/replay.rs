@@ -101,6 +101,10 @@ struct State {
     /// A capture a browser recorded: its own router-state tree, part `0` and extra headers are
     /// reported, not failed.
     browser_capture: bool,
+    /// The part `0` every library page post must carry (98.5-31: the initial state), when set. The
+    /// TypeScript's recordings carry the previous page's result row there for page 2 on; the post's own
+    /// part `0` is pinned to this text instead, and every other part still to its recording.
+    library_part_zero: Option<String>,
     open_sessions: Vec<String>,
     opened_urls: Vec<String>,
     scripted_opens: VecDeque<ActionError>,
@@ -147,6 +151,15 @@ impl ActionReplay {
     /// [`ActionReplay::reports`] instead of failing the post.
     pub fn browser_capture(self) -> ActionReplay {
         lock(&self.state).browser_capture = true;
+        self
+    }
+
+    /// For the recordings of the TypeScript's library syncs (98.5-31, `98.5-HUMBLE-EVIDENCE-2.md`, class
+    /// `state`): a library page post (one with a `_1_page` part) must carry `root` as its part `0`, whatever
+    /// the recording carried there (the previous page's result row, which the live site answers with a
+    /// 500). Every other part, header and the address stay pinned to the recording.
+    pub fn with_library_part_zero(self, root: &str) -> ActionReplay {
+        lock(&self.state).library_part_zero = Some(root.to_string());
         self
     }
 
@@ -238,8 +251,13 @@ impl ActionReplay {
                 return fail(&mut st, format!("replay: post {name} is {why}"));
             }
         }
-        let (diffs, reports) =
-            differences(&st.exchanges[index], &post, &wanted, st.browser_capture);
+        let (diffs, reports) = differences(
+            &st.exchanges[index],
+            &post,
+            &wanted,
+            st.browser_capture,
+            st.library_part_zero.as_deref(),
+        );
         st.reports.extend(reports);
         if !diffs.is_empty() {
             let message = format!(
@@ -342,6 +360,7 @@ fn differences(
     post: &ActionPost,
     wanted: &[(String, String)],
     browser_capture: bool,
+    library_part_zero: Option<&str>,
 ) -> (Vec<String>, Vec<String>) {
     let mut diffs = Vec::new();
     let mut reports = Vec::new();
@@ -443,6 +462,34 @@ fn differences(
                 if !same_root {
                     reports.push("part 0 differs from the browser's".to_string());
                 }
+            } else if let (Some(root), true) =
+                (library_part_zero, got.iter().any(|p| p.name == "_1_page"))
+            {
+                // Part `0` is pinned below; the request id is not: the recordings' replies carry no
+                // `requestId`, so the TypeScript posted `1` on every page, where this app counts up
+                // as the browser's HAR does (`recorded/real/har`).
+                let mask = |list: &[Part]| -> Vec<Part> {
+                    list.iter()
+                        .map(|p| Part {
+                            value: if p.name == "0" || p.name == "_1_requestId" {
+                                None
+                            } else {
+                                p.value.clone()
+                            },
+                            ..p.clone()
+                        })
+                        .collect()
+                };
+                if let Err(why) = parts_match(&mask(recorded), &mask(&got)) {
+                    diffs.push(why);
+                }
+                let ours = got
+                    .iter()
+                    .find(|p| p.name == "0")
+                    .and_then(|p| p.value.as_deref());
+                if ours != Some(root) {
+                    diffs.push("part 0 is not the initial state".to_string());
+                }
             } else if let Err(why) = parts_match(recorded, &got) {
                 diffs.push(why);
             }
@@ -513,6 +560,34 @@ mod tests {
             ),
             referrer: Some("/home/library?page=2".to_string()),
             redirect,
+        }
+    }
+
+    /// 98.5-31: with the library part `0` pinned, a page post carrying it matches a recording that
+    /// holds the previous page's row there (and any request id), one carrying anything else does not.
+    #[tokio::test]
+    async fn a_pinned_library_part_zero_replaces_the_recorded_previous_state() {
+        for (root, request_id, fails) in [("[\"INITIAL\"]", "9", false), ("[\"GK\"]", "1", true)] {
+            let dir = tempfile::tempdir().unwrap();
+            let text = CASE
+                .replacen("\"id\":1,", "\"id\":1,\"tsOnly\":true,", 1)
+                .replacen(
+                    "{\"name\":\"_1_page\"",
+                    "{\"name\":\"_1_requestId\",\"value\":\"1\"},{\"name\":\"_1_page\"",
+                    1,
+                );
+            let (_gets, action) = case(dir.path(), &text);
+            let action = action.with_library_part_zero("[\"INITIAL\"]");
+            let opened = action.open("https://www.humblebundle.com/home/library".to_string());
+            let session = opened.await.ok().expect("opens").session_id;
+            let reply = action
+                .post(post(
+                    &session,
+                    vec![("_1_requestId", request_id), ("_1_page", "2"), ("0", root)],
+                    ActionRedirect::Manual,
+                ))
+                .await;
+            assert_eq!(reply.is_err(), fails, "part 0 {root}");
         }
     }
 

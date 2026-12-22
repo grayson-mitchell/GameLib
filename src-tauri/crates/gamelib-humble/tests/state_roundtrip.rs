@@ -831,6 +831,8 @@ async fn a_whole_rust_sync_over_the_recorded_state_moves_only_what_the_typescrip
         let state = last_sync_state(&case);
         let (dir, action_id) = final_sync_recording(case_name);
         let (replay, action) = split_recorded(dir.path()).expect("the recording loads");
+        let action = action
+            .with_library_part_zero(&gamelib_humble::adapter::library_action::library_part_zero());
         let (replay, action) = (Arc::new(replay), Arc::new(action));
         let ctx = HumbleCtx::new(
             Arc::new(StoreHost::new()),

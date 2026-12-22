@@ -23,8 +23,8 @@ use std::collections::HashSet;
 
 use super::action_ids::{discover_action_id, ActionIdEntry, Discovery, ServerAction};
 use super::flight::{
-    initial_library_state, item_to_order_detail, js_to_number, mirror_prev_state,
-    parse_library_flight, to_json, FlightPage, RowFailure,
+    initial_library_state, item_to_order_detail, parse_library_flight, to_json, FlightPage,
+    RowFailure,
 };
 use super::session::HUMBLE_BASE_URL;
 use super::{action_error, gap, js_length, AdapterError, Fetched, ServerCall};
@@ -59,13 +59,13 @@ pub enum PageOutcome {
 
 /// The action's multipart parts for `page`, in the load-bearing order: the `_1_*` entries first and the
 /// root part `0` LAST (with `0` first the server decodes an empty form and silently answers with its
-/// defaults, measured live). Part `0` is the action's args `[prevState, "$K1"]`: page 1 passes the
-/// client's initial `useActionState` value, page N passes page N-1's result.
-pub fn library_parts(page: u32, prev_state: &JsValue) -> Vec<(String, String)> {
-    let previous = js_to_number(prev_state.get("requestId"));
-    let request_id = if previous.is_finite() { previous } else { 0.0 } + 1.0;
+/// defaults, measured live). Part `0` is the action's args `[prevState, "$K1"]`, and every page passes
+/// the client's initial `useActionState` value: the live site answered page 2 with a 93-byte 500 to page
+/// 1's result row posted back and with 200 to the initial state (98.5-31, `98.5-HUMBLE-EVIDENCE-2.md`,
+/// class `state`). `request_id` is the run's count of posts, one per page, so it keeps counting up.
+pub fn library_parts(page: u32, request_id: u32) -> Vec<(String, String)> {
     let fields: [(&str, String); 9] = [
-        ("requestId", js_number_to_string(request_id)),
+        ("requestId", request_id.to_string()),
         ("query", String::new()),
         ("sort", "mostRecent".to_string()),
         ("cursor", (LIBRARY_PAGE_SIZE * page).to_string()),
@@ -75,16 +75,21 @@ pub fn library_parts(page: u32, prev_state: &JsValue) -> Vec<(String, String)> {
         ("hideExpired", "false".to_string()),
         ("dateExpires", String::new()),
     ];
-    let root = to_json(&JsValue::Array(vec![
-        mirror_prev_state(prev_state),
-        JsValue::String("$K1".to_string()),
-    ]));
+    let root = library_part_zero();
     let mut parts: Vec<(String, String)> = fields
         .into_iter()
         .map(|(name, value)| (format!("_1_{name}"), value))
         .collect();
     parts.push(("0".to_string(), root));
     parts
+}
+
+/// Part `0` of every library page post: `[initialState, "$K1"]`.
+pub fn library_part_zero() -> String {
+    to_json(&JsValue::Array(vec![
+        initial_library_state(),
+        JsValue::String("$K1".to_string()),
+    ]))
 }
 
 /// The page's own address: the server takes the page from the request URL's query string (it echoes it
@@ -98,12 +103,7 @@ pub fn page_path(page: u32) -> String {
 }
 
 /// The post for one library page (the `postLibraryAction` request, minus what the webview owns).
-pub fn library_post(
-    session_id: &str,
-    action_id: &str,
-    page: u32,
-    prev_state: &JsValue,
-) -> ActionPost {
+pub fn library_post(session_id: &str, action_id: &str, page: u32, request_id: u32) -> ActionPost {
     let path = page_path(page);
     ActionPost {
         session_id: session_id.to_string(),
@@ -117,7 +117,7 @@ pub fn library_post(
                 ROUTER_STATE_TREE.to_string(),
             ),
         ],
-        body: ActionBody::Multipart(library_parts(page, prev_state)),
+        body: ActionBody::Multipart(library_parts(page, request_id)),
         redirect: ActionRedirect::Manual,
     }
 }
@@ -220,9 +220,9 @@ async fn library_page_logged(
     session: &ActionSessionGuard,
     action_id: &str,
     page: u32,
-    prev_state: &JsValue,
+    request_id: u32,
 ) -> Result<PageOutcome, AdapterError> {
-    match library_page(ctx, session, action_id, page, prev_state).await {
+    match library_page(ctx, session, action_id, page, request_id).await {
         Err(error) if error != AdapterError::Shutdown => {
             ctx.warn(&format!("Humble library: page {page} failed: {error}"));
             Err(error)
@@ -237,9 +237,9 @@ pub async fn library_page(
     session: &ActionSessionGuard,
     action_id: &str,
     page: u32,
-    prev_state: &JsValue,
+    request_id: u32,
 ) -> Result<PageOutcome, AdapterError> {
-    let post = library_post(session.session_id(), action_id, page, prev_state);
+    let post = library_post(session.session_id(), action_id, page, request_id);
     let reply = match post_in(ctx, session, post).await {
         Ok(reply) => reply,
         Err(e) if is_signed_out(&e) => return Ok(PageOutcome::SessionExpired),
@@ -324,7 +324,6 @@ pub async fn get_library_orders(
     let mut total_docs: Option<f64> = None;
     let mut rediscovered = !reused_cached;
     let mut pages_fetched = 0u32;
-    let mut prev_state = initial_library_state();
 
     let mut page: u32 = 1;
     while f64::from(page) <= total_pages {
@@ -340,8 +339,11 @@ pub async fn get_library_orders(
         if page > 1 {
             gap(ctx, LIBRARY_PAGE_GAP_MS).await?;
         }
+        // One post per page, so the request id counts up with the page; every page posts the initial
+        // state (98.5-31), so nothing of the page before is carried forward.
+        let request_id = page;
 
-        let mut outcome = library_page_logged(ctx, &session, &action.id, page, &prev_state).await?;
+        let mut outcome = library_page_logged(ctx, &session, &action.id, page, request_id).await?;
         if matches!(outcome, PageOutcome::Stale) && !rediscovered {
             // The id changed (a deploy) or the cache was wrong: re-scrape once, in the same session.
             rediscovered = true;
@@ -364,7 +366,7 @@ pub async fn get_library_orders(
                     return Ok(not_found(other).unwrap_or(Fetched::SessionExpired));
                 }
             }
-            outcome = library_page_logged(ctx, &session, &action.id, page, &prev_state).await?;
+            outcome = library_page_logged(ctx, &session, &action.id, page, request_id).await?;
         }
         let parsed = match outcome {
             PageOutcome::Ok(parsed) => parsed,
@@ -409,7 +411,6 @@ pub async fn get_library_orders(
             return Ok(Fetched::SchemaError(Some("paging not honored".to_string())));
         }
         let empty = parsed.results.is_empty();
-        prev_state = parsed.raw_row;
         if empty {
             break;
         }
@@ -440,13 +441,9 @@ pub async fn get_library_orders(
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> JsValue {
-        serde_json::from_str(text).expect("valid JSON")
-    }
-
     #[test]
     fn the_parts_are_the_underscore_one_fields_then_the_root_part_last() {
-        let parts = library_parts(2, &parse(r#"{"results":[],"requestId":"1"}"#));
+        let parts = library_parts(2, 2);
         let names: Vec<&str> = parts.iter().map(|(n, _)| n.as_str()).collect();
         assert_eq!(
             names,
@@ -468,15 +465,18 @@ mod tests {
         assert_eq!(value("_1_cursor"), Some("10"));
         assert_eq!(value("_1_page"), Some("2"));
         assert_eq!(value("_1_limit"), Some("5"));
+        // 98.5-31: page 2 posts the initial state, not page 1's result row.
         assert_eq!(
             value("0"),
-            Some(r#"[{"results":[],"requestId":"1"},"$K1"]"#)
+            Some(
+                r#"[{"results":[],"pagination":{"page":1,"totalPages":1,"totalDocs":0},"success":true},"$K1"]"#
+            )
         );
     }
 
     #[test]
-    fn page_one_posts_the_initial_state_and_counts_the_request_id_from_zero() {
-        let parts = library_parts(1, &initial_library_state());
+    fn page_one_posts_the_initial_state_and_counts_the_request_id_from_one() {
+        let parts = library_parts(1, 1);
         let value = |n: &str| parts.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str());
         assert_eq!(value("_1_requestId"), Some("1"));
         assert_eq!(
@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn a_page_is_posted_from_its_own_address_with_only_the_allowlisted_headers() {
-        let post = library_post("s", "abc", 3, &initial_library_state());
+        let post = library_post("s", "abc", 3, 3);
         assert_eq!(post.path, "/home/library?page=3");
         assert_eq!(post.referrer.as_deref(), Some("/home/library?page=3"));
         assert!(post.redirect == ActionRedirect::Manual);
