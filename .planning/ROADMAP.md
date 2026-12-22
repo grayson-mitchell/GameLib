@@ -222,7 +222,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 97.1: Steam bridge clone core and DRM mode in Rust**
 - [x] **Phase 97.2: Steam bridge overlay and session reactions in Rust**
 - [x] **Phase 97.3: Steam bridge cutover, TS deletion and live gate** (completed 2026-12-18)
-- [ ] **Phase 98: Shell cutover** — split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
+- [x] **Phase 98: Shell cutover** — complete 2026-12-23 (13 plans; verification passed, live gate run at 98.5; wake-lock gap fixed in cf284bd121). Split 2026-12-17 into 98 / 98.1 / 98.2 / 98.3 / 98.4 / 98.5 (operator-approved; the sub-phases share `98-CONTEXT.md`, the sidecar keeps running until 98.5, and 98.5 runs the live gate)
 - [ ] **Phase 98.1: Shell cutover — settings, engine facts and shortcuts** — planned (17 plans)
 - [x] **Phase 98.2: Shell cutover — Play, refresh and game management** — complete 2026-12-23 (25 plans; verification passed, Play/Stop gap G-98.2-1 accepted open as todos, Windows checks moved to Phase 99)
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
@@ -2976,7 +2976,7 @@ Plans:
   3. Schedule rows dated `deletedBy: 98` carry the sub-phase that actually deletes them, and the schedule tests are green
   4. The app still builds and runs with the sidecar spawned for the families not yet cut over
 
-**Plans:** 13/13 plans executed
+**Plans:** 13/13 plans complete
 
 Plans:
 **Wave 1**
