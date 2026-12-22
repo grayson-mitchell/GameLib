@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: "98.5"
 current_phase_name: Shell cutover — sidecar off, TS deletion and live gate
 status: executing
-stopped_at: Completed 98.4-13-PLAN.md; phase 98.4 verified (passed)
+stopped_at: Phase 98.5 complete (verification passed 2026-12-23); next Phase 99
 last_updated: "2026-12-21T10:39:07.853Z"
-last_activity: 2026-12-21
-last_activity_desc: Phase 98.5 execution started
+last_activity: 2026-12-23
+last_activity_desc: Phase 98.5 complete
 state_head: cfd054c1160f1686c703f6bf6c499cff6e304a26
 progress:
   total_phases: 48
   completed_phases: 33
-  total_plans: 1053
-  completed_plans: 1030
+  total_plans: 1077
+  completed_plans: 1070
   percent: 69
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — EXECUTING
-Plan: 1 of 16
-Status: Executing Phase 98.5
-Last activity: 2026-12-21 — Phase 98.5 execution started
+Phase: 98.5 (Shell cutover — sidecar off, TS deletion and live gate) — COMPLETE 2026-12-23
+Plan: 40 of 40
+Status: Verified (passed); next Phase 99
+Last activity: 2026-12-23 — Phase 98.5 complete
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
