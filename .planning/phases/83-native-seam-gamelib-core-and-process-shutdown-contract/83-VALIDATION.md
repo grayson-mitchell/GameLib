@@ -3,8 +3,8 @@ phase: "83"
 slug: "native-seam-gamelib-core-and-process-shutdown-contract"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-11-20"
 ---
@@ -91,20 +91,20 @@ Per-plan map (every plan's own verification, as measured at P; commit lists are 
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| Force Quit during a download with a game running leaves no helper, game survives | FND-04 | The 80 nettop orphan was only found on the real app; CI stand-ins cannot reproduce the full live helper set | `pnpm tauri:dev`; start a Steam download; launch a game via `steam://` or a Rust-spawned stand-in (D-15, not a TS-launched Wine game); record `ps -axo pid,ppid,pgid,comm`; Force Quit; within 5 s `ps` shows no sidecar, nettop, reaper, comet, legendary/gogdl/nile or wine tools, and the game is still present; no Dock icon for the reaper; no `[shell] reaper unavailable` in the diag log |
+| Force Quit during a download with a game running leaves no helper, game survives (RESOLVED: passed live on macOS, operator, 2026-11-21: `83-HUMAN-UAT.md` items 1/2/4, re-observed in `83-UAT.md`) | FND-04 | The 80 nettop orphan was only found on the real app; CI stand-ins cannot reproduce the full live helper set | `pnpm tauri:dev`; start a Steam download; launch a game via `steam://` or a Rust-spawned stand-in (D-15, not a TS-launched Wine game); record `ps -axo pid,ppid,pgid,comm`; Force Quit; within 5 s `ps` shows no sidecar, nettop, reaper, comet, legendary/gogdl/nile or wine tools, and the game is still present; no Dock icon for the reaper; no `[shell] reaper unavailable` in the diag log |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 180s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 180s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** approved 2026-12-23 (validate-phase audit)
 
 ---
 
@@ -246,3 +246,11 @@ three-OS claim for criterion 3 therefore holds at `90ca09d02`.
   Test at `bd150a0c7` and `90ca09d02` passed, so it did not reproduce.
 - **Windows-local reds** (85 suites in `pnpm test`, 6 steampoll cargo tests) are the operator-box environment set in
   "## Phase proof" and `deferred-items.md`; CI runs Linux/mac/win cargo and ubuntu jest and is green.
+
+## Validation Audit 2026-12-22
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
