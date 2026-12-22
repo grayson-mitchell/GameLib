@@ -134,6 +134,7 @@ mod downloads_native;
 mod downloads_runners;
 mod downloads_steam;
 mod game_control_native;
+mod game_in_flight;
 mod game_native;
 mod gog_dispatch;
 mod gog_native;

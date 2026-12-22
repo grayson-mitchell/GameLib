@@ -1,10 +1,11 @@
 //! The production Rust move (98.2-19, ROADMAP 98.2 SC3): `gamelib_app::move_game` over the shell's ports.
 //!
-//! One body, [`move_with`], runs the whole move for every runner: the settings barrier, then one plain thread holding a
-//! `Shutdown` registrant, which pushes the statuses, the dialog and the notifications itself. Every input a destructive
-//! step reads comes in through [`MoveEnv`] (the app folder, the user home, the census, the settings context), and every
-//! call into the rest of the shell goes through [`MoveShell`], so a test runs the whole thing over a temporary directory.
-//! [`move_in_process`] builds the env from the running app.
+//! One body, [`move_with`], runs the whole move for every runner: the claim of the game in the shell's in-flight set
+//! (shared with the uninstall; a game already taken answers `BUSY`), the settings barrier, then one plain thread holding
+//! the claim and a `Shutdown` registrant until the body returns, which pushes the statuses, the dialog and the
+//! notifications itself. Every input a destructive step reads comes in through [`MoveEnv`] (the app folder, the user
+//! home, the census, the settings context), and every call into the rest of the shell goes through [`MoveShell`], so a
+//! test runs the whole thing over a temporary directory. [`move_in_process`] builds the env from the running app.
 //!
 //! - A store's move op gets the census `safety_dispatch::inject_census_over` builds, before the
 //!   crate reads it, and the protected roots of the env's app paths and settings. The op's crate copies and deletes.
@@ -31,6 +32,7 @@ use gamelib_engine::ctx::EngineCtx;
 use gamelib_log::Prefix;
 use serde_json::{json, Map, Value};
 
+use crate::game_in_flight::GamesInFlight;
 use crate::game_native::{ProdReads, RunnerReads};
 use crate::in_app_dialog::{DialogFrame, RaisePolicy};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
@@ -51,6 +53,10 @@ const SHUTTING_DOWN: &str = "moveInstall:shutting-down";
 
 /// A store's move whose census could not be put into it: it does not run.
 const NO_CENSUS: &str = "moveInstall:no-census";
+
+/// What a move answers while another move or uninstall of the same game runs. It does not start, and the text names no
+/// path and no title.
+const BUSY: &str = "moveInstall:busy";
 
 /// What a move calls in the rest of the shell. Production is [`ProdShell`]; a test records the calls and reaches nothing
 /// outside its temporary directory.
@@ -99,6 +105,8 @@ pub(crate) struct MoveEnv {
     pub(crate) native: Option<Arc<NativeCtx>>,
     /// Where the registrant is held, and whose token cancels a Steam request: `global()` in the app.
     pub(crate) shutdown: Shutdown,
+    /// The games with a move or uninstall running: `GamesInFlight::global()` in the app, shared with the uninstall.
+    pub(crate) in_flight: GamesInFlight,
 }
 
 impl MoveEnv {
@@ -118,6 +126,7 @@ impl MoveEnv {
             engine,
             native,
             shutdown: gamelib_core::shutdown::global().clone(),
+            in_flight: GamesInFlight::global(),
         }
     }
 
@@ -317,10 +326,15 @@ impl SteamMovePorts for ProdPorts<'_> {
 // The body
 // ---------------------------------------------------------------------------------------------
 
-/// One move over `env`: the settings barrier, then the whole orchestration on a plain thread (the store ops and the
-/// reconcile drive the runtime themselves) holding a registrant until it returns. `Err` is a rejected path, a move that
-/// was not started, or a body that did not finish.
+/// One move over `env`: first the game is claimed in the shell's in-flight set, shared with the uninstall (`BUSY` if a
+/// move or uninstall of it already runs), then the settings barrier, then the whole orchestration on a plain thread (the
+/// store ops and the reconcile drive the runtime themselves) holding the claim and a registrant until it returns. `Err`
+/// is a rejected path, a game already taken, a move that was not started, or a body that did not finish.
 pub(crate) async fn move_with(env: MoveEnv, request: MoveRequest) -> Result<(), String> {
+    let Some(claim) = env.in_flight.claim(request.runner, &request.app_name) else {
+        shell_log("move: refused, the game has a move or uninstall running");
+        return Err(BUSY.to_string());
+    };
     if let Some(native) = &env.native {
         settings_barrier(native).await?;
     }
@@ -329,7 +343,7 @@ pub(crate) async fn move_with(env: MoveEnv, request: MoveRequest) -> Result<(), 
         return Err(SHUTTING_DOWN.to_string());
     }
     on_plain_thread("moveInstall", move || {
-        let _held = registrant;
+        let _held = (registrant, claim);
         move_game(
             &request,
             &ProdPorts {
@@ -505,6 +519,9 @@ mod tests {
     use crate::legendary_dispatch::tests::launch_over;
     use crate::safety_dispatch::census_over;
     use crate::safety_dispatch::tests::{five_stores, Stores};
+    use crate::uninstall_native::tests::Rig as UninstallRig;
+    use crate::uninstall_native::uninstall_with;
+    use gamelib_app::uninstall::UninstallRequest;
     use gamelib_launch::runner::RunnerName;
     use gamelib_testutil::FakeHome;
     use std::fs;
@@ -557,7 +574,12 @@ mod tests {
         quit_mid_request: Mutex<bool>,
         cancelled: (mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>),
         held: Mutex<Vec<&'static str>>,
+        /// Runs once, first thing in the next store op: a test's way to act while a move is mid-flight.
+        mid_op: Mutex<Option<Hook>>,
     }
+
+    /// A one-shot action run inside a store op.
+    type Hook = Box<dyn FnOnce() + Send>;
 
     impl TestShell {
         fn record(&self, name: &str, value: Value) {
@@ -619,6 +641,10 @@ mod tests {
         }
 
         fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
+            let hook = self.mid_op.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
             let destination = if op == "legendary_move_install" {
                 &args[0]["newInstallPath"]
             } else {
@@ -696,6 +722,7 @@ mod tests {
         stores: Arc<Stores>,
         shell: Arc<TestShell>,
         frames: Arc<Frames>,
+        in_flight: GamesInFlight,
     }
 
     impl Rig {
@@ -738,12 +765,14 @@ mod tests {
                 quit_mid_request: Mutex::new(false),
                 cancelled: (sent, Mutex::new(received)),
                 held: Mutex::new(Vec::new()),
+                mid_op: Mutex::new(None),
             });
             Rig {
                 home,
                 stores,
                 shell,
                 frames: Arc::default(),
+                in_flight: GamesInFlight::default(),
             }
         }
 
@@ -763,7 +792,21 @@ mod tests {
                 mac: true,
                 native: None,
                 shutdown: self.shell.shutdown.clone(),
+                in_flight: self.in_flight.clone(),
             }
+        }
+
+        /// [`Rig::env`] with a shutdown that has not begun: for a run after a store op drained the rig's own.
+        fn fresh_env(&self) -> MoveEnv {
+            MoveEnv {
+                shutdown: Shutdown::new(),
+                ..self.env()
+            }
+        }
+
+        /// `hook` runs on the plain thread of the next move, first thing in its store op.
+        fn on_store_op(&self, hook: impl FnOnce() + Send + 'static) {
+            *self.shell.mid_op.lock().unwrap() = Some(Box::new(hook));
         }
 
         fn request(&self, runner: Runner, app_name: &str, path: &Path) -> MoveRequest {
@@ -1017,6 +1060,160 @@ mod tests {
         assert_eq!(rig.run(request), Err(SHUTTING_DOWN.to_string()));
         assert!(rig.shell.names().is_empty());
         assert!(rig.statuses().is_empty());
+        assert!(!rig.in_flight.is_held(Runner::Gog, "g1"));
+    }
+
+    /// The `appName`'s status frames, in order.
+    fn statuses_of(rig: &Rig, app_name: &str) -> Vec<String> {
+        rig.pushed("gameStatusUpdate")
+            .iter()
+            .filter(|p| p["appName"] == app_name)
+            .map(|p| p["status"].as_str().unwrap().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn move_native_a_second_move_of_the_same_game_is_refused_while_the_first_runs() {
+        let rig = Rig::new();
+        let destination = rig.root().join("moved");
+        let answers: Arc<Mutex<Vec<Result<(), String>>>> = Arc::default();
+        let (same_env, same_request) = (
+            rig.fresh_env(),
+            rig.request(Runner::Gog, "g1", &destination),
+        );
+        let (other_env, other_request) = (
+            rig.fresh_env(),
+            rig.request(Runner::Nile, "n1", &destination),
+        );
+        let seen = Arc::clone(&answers);
+        rig.on_store_op(move || {
+            let mut seen = seen.lock().unwrap();
+            seen.push(tauri::async_runtime::block_on(move_with(
+                same_env,
+                same_request,
+            )));
+            seen.push(tauri::async_runtime::block_on(move_with(
+                other_env,
+                other_request,
+            )));
+        });
+
+        rig.run(rig.request(Runner::Gog, "g1", &destination))
+            .unwrap();
+
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [Err(BUSY.to_string()), Ok(())],
+            "the second g1 move is refused and the n1 move runs"
+        );
+        assert_eq!(rig.shell.called("gog_move_install").len(), 1);
+        assert_eq!(rig.shell.called("nile_move_install").len(), 1);
+        assert_eq!(statuses_of(&rig, "g1"), ["moving", "done"]);
+        assert_eq!(statuses_of(&rig, "n1"), ["moving", "done"]);
+        assert!(rig.pushed("showDialog").is_empty());
+        assert!(!rig.in_flight.is_held(Runner::Gog, "g1"));
+        assert!(!rig.in_flight.is_held(Runner::Nile, "n1"));
+
+        let third = tauri::async_runtime::block_on(move_with(
+            rig.fresh_env(),
+            rig.request(Runner::Gog, "g1", &destination),
+        ));
+        assert_eq!(third, Ok(()));
+        assert_eq!(rig.shell.called("gog_move_install").len(), 2);
+    }
+
+    #[test]
+    fn move_native_a_move_and_an_uninstall_of_the_same_game_exclude_each_other() {
+        let destination = |rig: &Rig| rig.root().join("moved");
+
+        // An uninstall of a game that is moving is refused.
+        let moving = Rig::new();
+        let uninstalls = UninstallRig::new();
+        let mut env = uninstalls.fresh_env();
+        env.in_flight = moving.in_flight.clone();
+        let answer: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
+        let seen = Arc::clone(&answer);
+        moving.on_store_op(move || {
+            *seen.lock().unwrap() = Some(tauri::async_runtime::block_on(uninstall_with(
+                env,
+                UninstallRequest {
+                    app_name: "g1".to_string(),
+                    runner: Runner::Gog,
+                    should_remove_prefix: false,
+                    should_remove_setting: false,
+                },
+            )));
+        });
+        moving
+            .run(moving.request(Runner::Gog, "g1", &destination(&moving)))
+            .unwrap();
+        assert_eq!(
+            answer.lock().unwrap().take(),
+            Some(Err("uninstall:busy".to_string()))
+        );
+        assert!(uninstalls.statuses().is_empty());
+        assert!(!moving.in_flight.is_held(Runner::Gog, "g1"));
+
+        // A move of a game that is uninstalling is refused.
+        let moves = Rig::new();
+        let uninstalling = UninstallRig::new();
+        let mut env = uninstalling.env();
+        env.in_flight = moves.in_flight.clone();
+        let move_env = moves.fresh_env();
+        let move_request = moves.request(Runner::Legendary, "l1", &destination(&moves));
+        let answer: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
+        let seen = Arc::clone(&answer);
+        uninstalling.on_store_op(move || {
+            *seen.lock().unwrap() = Some(tauri::async_runtime::block_on(move_with(
+                move_env,
+                move_request,
+            )));
+        });
+        tauri::async_runtime::block_on(uninstall_with(
+            env,
+            UninstallRequest {
+                app_name: "l1".to_string(),
+                runner: Runner::Legendary,
+                should_remove_prefix: false,
+                should_remove_setting: false,
+            },
+        ))
+        .unwrap();
+        assert_eq!(
+            answer.lock().unwrap().take(),
+            Some(Err("moveInstall:busy".to_string()))
+        );
+        assert!(moves.shell.called("legendary_move_install").is_empty());
+        assert!(statuses_of(&moves, "l1").is_empty());
+        assert!(!moves.in_flight.is_held(Runner::Legendary, "l1"));
+    }
+
+    #[test]
+    fn move_native_a_move_that_ends_in_error_or_unwinds_frees_the_game() {
+        let rig = Rig::new();
+        let rejected = rig.run(MoveRequest {
+            app_name: "g1".to_string(),
+            runner: Runner::Gog,
+            path: "moved".to_string(),
+        });
+        assert_eq!(
+            rejected,
+            Err("moveInstall: rejected path (not absolute)".to_string())
+        );
+        assert!(!rig.in_flight.is_held(Runner::Gog, "g1"));
+        rig.run(rig.request(Runner::Gog, "g1", &rig.root().join("moved")))
+            .unwrap();
+
+        let rig = Rig::new();
+        rig.on_store_op(|| panic!("the store op unwinds"));
+        let unwound = rig.run(rig.request(Runner::Gog, "g1", &rig.root().join("moved")));
+        assert_eq!(unwound, Err("moveInstall: panic".to_string()));
+        assert!(!rig.in_flight.is_held(Runner::Gog, "g1"));
+        let after = tauri::async_runtime::block_on(move_with(
+            rig.fresh_env(),
+            rig.request(Runner::Gog, "g1", &rig.root().join("moved")),
+        ));
+        assert_eq!(after, Ok(()));
     }
 
     #[test]
