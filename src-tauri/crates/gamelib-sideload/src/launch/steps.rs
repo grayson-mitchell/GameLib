@@ -114,6 +114,9 @@ pub struct CommandOutput {
     pub stderr: String,
     pub code: Option<i32>,
     pub timed_out: bool,
+    /// The program could not be started at all (a wine run whose spawn the OS refused). A program that ran and ended with any
+    /// exit code is not this. Set only by `run_wine_game`.
+    pub spawn_failed: bool,
 }
 
 /// The `runWineCommand` of a game's launch (`wait: true`, `protonVerb: waitforexitandrun`, a `SpawnClass::Game` child).
@@ -430,6 +433,7 @@ fn output_of(stdout: String, stderr: String, code: Option<i32>) -> CommandOutput
         stderr,
         code,
         timed_out: false,
+        spawn_failed: false,
     }
 }
 
@@ -768,7 +772,10 @@ impl LaunchSteps for GamelibLaunchSteps {
             let result =
                 launch_wine_command(&self.ctx.launch, args, self.wine_host(), Arc::new(NullSink))
                     .await;
-            Ok(output_of(result.stdout, result.stderr, result.code))
+            Ok(CommandOutput {
+                spawn_failed: result.spawn_failed,
+                ..output_of(result.stdout, result.stderr, result.code)
+            })
         })
     }
 
@@ -831,6 +838,7 @@ impl LaunchSteps for GamelibLaunchSteps {
                 stderr: result.stderr,
                 code: result.code,
                 timed_out: result.timed_out,
+                spawn_failed: false,
             })
         })
     }

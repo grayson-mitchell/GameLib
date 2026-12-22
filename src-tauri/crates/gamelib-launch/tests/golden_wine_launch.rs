@@ -1247,6 +1247,19 @@ fn compare_wine_launch(
     if got != want_response {
         return Err(format!("{id}: result is {got}, want {want_response}"));
     }
+    // 98.5-18: a program the OS could not start is carried to an in-process caller as `spawn_failed`, which the JSON answer
+    // above never shows; a command that ran and ended (any exit code) and a refusal are not spawn failures.
+    let spawn_throws = case
+        .script
+        .first()
+        .is_some_and(|step| step.throws.is_some());
+    if played.result.spawn_failed != spawn_throws {
+        return Err(format!(
+            "{id}: spawn_failed is {}, the scripted spawn {} fail",
+            played.result.spawn_failed,
+            if spawn_throws { "does" } else { "does not" }
+        ));
+    }
     if want["settledBeforeRelease"] != json!(played.settled_before_release) {
         return Err(format!(
             "{id}: settled before the wineserver wait was released is {}, want {}",

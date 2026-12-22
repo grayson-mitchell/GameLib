@@ -644,7 +644,7 @@ async fn launch_inner(
 
     let mut parts = vec![executable.clone()];
     parts.extend(extra_args);
-    steps
+    let run = steps
         .run_wine_game(WineGameRun {
             app_name,
             command_parts: parts,
@@ -657,6 +657,14 @@ async fn launch_inner(
             log: writer,
         })
         .await?;
+    // A wine program that could not be started is not a launch (98.5-18; the TS answered `launched: true` here, as it did for
+    // a native run before the delta above). Fixed text, as the native branch: a spawn error can carry a path or an argument.
+    // A game that ran and ended with any exit code did start, and stays launched.
+    if run.spawn_failed {
+        log_backend(ctx, Level::Error, RUN_FAILED_LINE);
+        writer.error(RUN_FAILED_LINE);
+        return Ok(false);
+    }
     Ok(true)
 }
 

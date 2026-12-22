@@ -1060,7 +1060,13 @@ impl LaunchSteps for ScriptedSteps {
                     "spawnClass": "game",
                 },
             }));
-            Ok(CommandOutput::default())
+            // A case can script the wine run: `wineRun: { spawnFailed, code }` (98.5-18).
+            let run = &self.input["wineRun"];
+            Ok(CommandOutput {
+                spawn_failed: run["spawnFailed"].as_bool().unwrap_or(false),
+                code: run["code"].as_i64().map(|code| code as i32),
+                ..CommandOutput::default()
+            })
         })
     }
 
