@@ -269,3 +269,52 @@ async fn a_shortcut_writer_that_never_answers_does_not_hold_the_add() {
         "the timeout is logged"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_empty_app_name_is_refused_before_anything_is_stored() {
+    // IN-16: the safety census rejects an entry with no app_name, and one such entry makes every guarded removal in every store
+    // answer `known-installs-unreadable`. So the add refuses an empty name first: before the bundle is read, before the store is
+    // touched, with no refresh and no shortcut add.
+    let cases = golden_cases(FAMILY);
+    for name in [
+        "add-new-app-existing--linux",
+        "add-new-app-mac-bundle-missing--darwin",
+    ] {
+        let (_, golden) = cases
+            .iter()
+            .find(|(case, _)| case == name)
+            .unwrap_or_else(|| panic!("{name}: the golden is committed"));
+        let mut golden = golden.clone();
+        golden["input"]["gameInfo"]["app_name"] = json!("");
+        let world = build_world(name, &golden).unwrap();
+        let before = common::library_now(&world);
+        if name == "add-new-app-existing--linux" {
+            assert!(
+                before.as_array().is_some_and(|games| !games.is_empty()),
+                "{name}: the library is seeded with games"
+            );
+        }
+        let game = world.roots.expand_value(&world.input["gameInfo"]);
+        let input: SideloadGameInput = serde_json::from_value(game).unwrap();
+        assert_eq!(input.app_name, "", "{name}: the name is empty");
+        let answer = library::add_new_app(&world.ctx, input).await;
+        assert_eq!(
+            answer,
+            Err(library::BAD_ARGS.to_string()),
+            "{name}: the answer"
+        );
+        assert_eq!(
+            common::library_now(&world),
+            before,
+            "{name}: the library changed"
+        );
+        assert!(
+            world.recorded.emits.lock().unwrap().is_empty(),
+            "{name}: a frame was sent to the renderer"
+        );
+        assert!(
+            ScriptedPorts::channels(&world.ports).is_empty(),
+            "{name}: the shell was called"
+        );
+    }
+}
