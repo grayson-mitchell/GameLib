@@ -3347,7 +3347,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 14/27 plans executed
+**Plans:** 16/27 plans executed
 
 Plans:
 **Wave 1**
@@ -3373,8 +3373,8 @@ Plans:
 - [x] 99-07-PLAN.md — Types, allowlist and fixtures out of `src/backend`
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 99-13-PLAN.md — `src/backend` deleted, configuration cleaned, test ledger closed
-- [ ] 99-14-PLAN.md — Remaining Rust CI reds and flaky session tests
+- [x] 99-13-PLAN.md — `src/backend` deleted, configuration cleaned, test ledger closed
+- [x] 99-14-PLAN.md — Remaining Rust CI reds and flaky session tests
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 99-26-PLAN.md — Second push and CI round before the workflows change
