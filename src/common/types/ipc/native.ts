@@ -872,9 +872,9 @@ export interface NativeAsync {
       | 'crossover-create-timeout'
       | 'provision-aborted'
   }>
-  // The setup screen's progress poll, the same slice: the Steam bottle's row, `{ provisioned: row.provisioned ?? false,
-  // bottleName: row.bottleName ?? 'GameLibSteam' }`, byte-equal to the sidecar's inline body it replaced, with no
-  // `loggedIn` (17-17/WR-02) and no write. It takes no argument.
+  // The setup screen's progress poll, the same slice: `provisioned` is the Steam bottle's readiness on disk
+  // (`cxbottle.conf` and the bottled `steam.exe`), and `bottleName` is the row's or `GameLibSteam`. No `loggedIn`
+  // (17-17/WR-02). It takes no argument.
   steamBottleStatus: () => Promise<{
     provisioned: boolean
     bottleName: string
