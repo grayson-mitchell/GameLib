@@ -2,14 +2,22 @@
 //! something, and this record is the one thing that lets an interrupted move go on into what it left behind. It is kept
 //! in the app data folder, never in the destination, so nothing already at a destination can vouch for itself.
 //!
-//! One file per game, `<app folder>/moves-in-progress/<runner>-<name>.json`, holding the runner, the app name, the
-//! source and the destination. It is written before the first file moves and removed when the move completes. A move of
-//! the same game somewhere else replaces it.
+//! One file per game and destination, `<app folder>/moves-in-progress/<runner>-<name>-<hash>.json`, holding the runner,
+//! the app name, the source and the destination. It is written before the first file moves and removed when the move
+//! completes. A move of the same game to another folder writes its own record beside the first, so what the first
+//! attempt left in its destination stays vouched for (user decision, quick 261223-hqo).
+//!
+//! `<hash>` is the first 6 bytes of SHA-256 over the app name, a NUL byte and the destination text as recorded, as 12
+//! lowercase hex characters. The source is not in the name. The hash must stay stable (a test pins it): a change would
+//! orphan every record across an upgrade. The one-per-game file of before, `<runner>-<name>.json`, is never read: its
+//! name lacks the hash, so it vouches for nothing (no users yet, so no back-compat).
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 /// The folder of the records, inside the app data folder.
 pub const MOVE_RECORDS_DIR: &str = "moves-in-progress";
@@ -26,7 +34,8 @@ pub struct MoveRecord<'a> {
 }
 
 impl MoveRecord<'_> {
-    /// The record's file. A character a file name may not hold becomes `_`; the fields inside are what is compared.
+    /// The record's file, one per game and destination. A character a file name may not hold becomes `_`; the fields
+    /// inside are what is compared.
     pub fn file(&self) -> PathBuf {
         let name: String = self
             .app_name
@@ -36,9 +45,17 @@ impl MoveRecord<'_> {
                 _ => '_',
             })
             .collect();
+        let mut hasher = Sha256::new();
+        hasher.update(self.app_name.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(self.to.as_bytes());
+        let mut hash = String::with_capacity(12);
+        for byte in &hasher.finalize()[..6] {
+            let _ = write!(hash, "{byte:02x}");
+        }
         self.app_folder
             .join(MOVE_RECORDS_DIR)
-            .join(format!("{}-{name}.json", self.runner))
+            .join(format!("{}-{name}-{hash}.json", self.runner))
     }
 
     fn value(&self) -> Value {
