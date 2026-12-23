@@ -24,3 +24,9 @@ main since about 2026-12-14; found while getting the 92.2 and 92.3 branch CI pro
 Decide whether the seam is meant to be live now (it looks deliberate in 97.x). If so, retire the dark assertion or
 turn it into the live-wiring pin that names exactly these call sites; if not, unwire them. Rerun
 `cargo test -p gamelib-steambridge --test golden_drm_launch`.
+
+## Resolution (2026-12-23)
+
+The seam is meant to be live. The assertion that said otherwise, `nothing_live_names_the_drm_seam_or_the_head`, was retired by
+`61121790a4` (97.3-19) and `ec0e3a375a` (quick 261217-vml); a search of `src-tauri/crates` and `src-tauri/src` finds no trace
+of it.

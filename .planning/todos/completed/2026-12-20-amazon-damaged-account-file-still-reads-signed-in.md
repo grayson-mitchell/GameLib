@@ -24,3 +24,12 @@ Related: `2026-12-16-amazon-sign-in-dead-end-on-undecryptable-nile-token.md`. Th
 ## Solution
 
 When the account file cannot be read, show Amazon as signed out or expired so Sign in is offered.
+
+## Resolution (2026-12-23)
+
+A damaged account file (empty, not UTF-8, not JSON, not an object) now reads as signed out: the stored copy is dropped at the
+next read, so the Amazon tile offers Sign in without signing out first, and pressing Sign in removes the damaged file before
+nile runs (nile 1.2.0 crashes on such a file, which used to end the sign-in as `run-failed` for ever). A file that merely cannot
+be read (a permission or sharing error) keeps the copy and the file. Fixed in `082ab6c2df` (quick 261223-m5k) and proved by
+Rust tests over the stub nile and the golden replay, not in the running app. The related todo about an undecryptable token
+(`2026-12-16-amazon-sign-in-dead-end-on-undecryptable-nile-token.md`) stays open.

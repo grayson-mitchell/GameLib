@@ -26,3 +26,10 @@ For each one, decide whether the test or the code is wrong, then fix it. For ite
 ## Also seen (Phase 93, wave 2 gate, 2026-12-17)
 
 A fourth shell bin test is red on main: `steamlaunch_dispatch::tests::steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record` (steamlaunch_dispatch.rs:2721, `gamelibDelete` false where the test expects true). Plan 93-08 saw the same four fail on `fbd06dfdc0`. Cause not investigated.
+
+## Resolution (2026-12-23)
+
+The three reds are gone with the code they tested: the first went with the Node process in `f497e6691c` (98.5-01), the second
+with its channel in `120f3b2282` (97.3), the third with the wire in `10926c4a6d` (98.5-10). The fourth, the Steam delete-route
+test, was given its own Steam library by `b8a6dca2f5` (2026-12-19); it passes when run alone on macOS
+(`steamlaunch_dispatch_delete_route_reads_the_root_the_setting_and_the_record`), and was not run on Linux.
