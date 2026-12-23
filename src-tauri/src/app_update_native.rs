@@ -416,7 +416,7 @@ mod tests {
     use gamelib_i18n::Catalog;
     use serde_json::Value;
     use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     type Log = Arc<Mutex<Vec<String>>>;
 
@@ -842,6 +842,119 @@ mod tests {
             tokio::time::advance(Duration::from_secs(60)).await;
             assert_eq!(ran.load(Ordering::SeqCst), 0);
         });
+    }
+
+    // ---- The exit an update causes (99-06 Task 2): source pins in the style of `sidecar_absent_proof.rs`. ----
+
+    /// `src` without its own `mod tests` and its comment lines, so neither can satisfy a pin.
+    fn code(src: &str) -> String {
+        let production = src
+            .find("\n#[cfg(test)]\nmod tests")
+            .map_or(src, |at| &src[..at]);
+        production
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// The body of the top-level `fn` that starts at `signature`: up to the next column-0 `}`.
+    fn fn_body<'a>(code: &'a str, signature: &str) -> &'a str {
+        let start = code
+            .find(signature)
+            .unwrap_or_else(|| panic!("`{signature}` is not in the source"));
+        let rest = &code[start..];
+        &rest[..rest.find("\n}\n").unwrap_or(rest.len())]
+    }
+
+    fn main_rs() -> String {
+        code(include_str!("main.rs"))
+    }
+
+    fn this_module() -> String {
+        code(include_str!("app_update_native.rs"))
+    }
+
+    #[test]
+    fn a_second_call_of_the_exit_entry_runs_no_exit_work() {
+        let ran = AtomicBool::new(false);
+        let mut drains = 0;
+        for _ in 0..3 {
+            if crate::first_exit(&ran) {
+                drains += 1;
+            }
+        }
+        assert_eq!(drains, 1);
+    }
+
+    #[test]
+    fn handle_exit_claims_the_run_before_it_touches_anything() {
+        let main = main_rs();
+        let body = fn_body(&main, "fn handle_exit(");
+        let guard = body
+            .find("if !first_exit(&EXIT_WORK_RAN) {")
+            .expect("handle_exit claims the run");
+        let first_effect = body
+            .find("steamsvc_mark_shutting_down()")
+            .expect("the first effect of the exit");
+        assert!(guard < first_effect);
+    }
+
+    #[test]
+    fn the_windows_installer_hook_runs_the_exit_work_then_the_cleanup() {
+        let main = main_rs();
+        let body = fn_body(&main, "pub(crate) fn exit_work_before_installer(");
+        let exit = body.find("handle_exit(None)").expect("the exit work");
+        let cleanup = body
+            .find("app.cleanup_before_exit()")
+            .expect("the plugin's own cleanup, which our hook replaces");
+        assert!(exit < cleanup);
+        assert!(
+            this_module()
+                .contains(".on_before_exit(move || crate::exit_work_before_installer(&hook))"),
+            "the updater builder takes the hook"
+        );
+    }
+
+    #[test]
+    fn the_updater_plugin_is_registered_in_rust_only() {
+        assert!(main_rs().contains(".plugin(tauri_plugin_updater::Builder::new().build())"));
+        let capability: Value = serde_json::from_str(include_str!("../capabilities/default.json"))
+            .expect("the capability file is JSON");
+        let granted = capability["permissions"]
+            .as_array()
+            .expect("a permission list");
+        assert!(!granted.is_empty());
+        for permission in granted {
+            let name = permission
+                .as_str()
+                .or_else(|| permission["identifier"].as_str())
+                .expect("a permission name");
+            assert!(!name.starts_with("updater:"), "{name}");
+        }
+    }
+
+    #[test]
+    fn no_call_overrides_the_key_the_feed_or_the_version_comparison() {
+        for source in [main_rs(), this_module()] {
+            for call in [
+                ".pubkey(",
+                ".endpoints(",
+                ".version_comparator(",
+                ".default_version_comparator(",
+                ".target(",
+            ] {
+                assert!(!source.contains(call), "{call}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_package_is_installed_from_one_place() {
+        let module = this_module();
+        assert_eq!(module.matches("self.0.install(").count(), 1);
+        assert_eq!(module.matches("self.package.install(").count(), 1);
+        assert!(!module.contains("download_and_install"));
     }
 
     #[test]

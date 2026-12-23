@@ -713,6 +713,11 @@ fn hold_exit_drain_open() -> ! {
     }
 }
 
+/// Whether this is the first time the exit work is asked for, by the flag it claims.
+fn first_exit(_ran: &AtomicBool) -> bool {
+    true
+}
+
 /// `RunEvent::Exit`: the one app-wide exit budget (Phase 83, D-12, D-16;
 /// `gamelib_core::shutdown::ExitBudget::DEFAULT`, total 5 s with 1.5 s kept for children).
 ///
