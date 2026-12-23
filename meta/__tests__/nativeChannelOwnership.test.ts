@@ -18,14 +18,14 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { nativeChannelNames } from 'backend/testUtils/ipcDomainParse'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { nativeChannelNames } from '../testUtils/ipcDomainParse'
 import {
   channelSchemas,
   collidingPushSchemas
 } from 'common/types/ipc/channelSchemas'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 
 const IPC_CONTRACT_RS = join(REPO_ROOT, 'src-tauri', 'src', 'ipc_contract.rs')
 const GEN_IPC_CONTRACT_TS = join(REPO_ROOT, 'meta', 'genIpcContract.ts')
