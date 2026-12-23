@@ -84,6 +84,7 @@ describe.each<[string, ComponentType]>([
 
   it('clears a path once, also when a failed write brings it back', async () => {
     const result = await mount('/bad')
+    expect(result.container.textContent).toContain('Version: invalid')
     await advance(2999)
     expect(setSetting).not.toHaveBeenCalled()
     await advance(1)

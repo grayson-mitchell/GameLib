@@ -17,7 +17,6 @@ const AltLegendaryBin = () => {
     const getMoreInfo = async () => {
       const legendaryVer = await window.api.getLegendaryVersion()
       if (legendaryVer === 'invalid') {
-        setLegendaryVersion('Invalid')
         if (altLegendaryBin !== clearedPath.current) {
           setTimeout(() => {
             if (altLegendaryBin !== '') {

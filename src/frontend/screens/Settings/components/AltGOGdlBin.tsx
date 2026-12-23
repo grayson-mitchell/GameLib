@@ -14,7 +14,6 @@ const AltGOGdlBin = () => {
     const getGogdlVersion = async () => {
       const gogdlVersion = await window.api.getGogdlVersion()
       if (gogdlVersion === 'invalid') {
-        setGogdlVersion('Invalid')
         if (altGogdlBin !== clearedPath.current) {
           setTimeout(() => {
             if (altGogdlBin !== '') {

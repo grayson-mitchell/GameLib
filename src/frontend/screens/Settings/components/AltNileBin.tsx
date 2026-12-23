@@ -14,7 +14,6 @@ const AltNileBin = () => {
     const getMoreInfo = async () => {
       const nileVer = await window.api.getNileVersion()
       if (nileVer === 'invalid') {
-        setNileVersion('Invalid')
         if (altNileBin !== clearedPath.current) {
           setTimeout(() => {
             if (altNileBin !== '') {
