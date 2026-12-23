@@ -5,8 +5,8 @@
 //!
 //! D-12 (shell half): the TS download manager reaches the Rust install and update through two sidecar-only
 //! `rustInvoke` channels (the D-12 shims, 91-20, are one typed `requestRustInvoke` call each), and the sign-in
-//! handlers reach theirs the same way (91.1-12, D-10, D-11, D-25). The renderer never reaches them, and no native
-//! channel is registered here (the Epic native channels are 91.1, D-22).
+//! handlers reach theirs the same way (91.1-12, D-10, D-11, D-25). The renderer never reaches them; the
+//! channels it does reach are registered in `legendary_native.rs` and `native_router.rs`.
 //!
 //! The context holds the shell's real login window ([`humble_login::ShellLoginWindow`], installed by [`install`]), so the
 //! Rust sign-out wipes the same cookies and storage the TS did. A unit test builds a context without one
@@ -230,7 +230,9 @@ const BOOT_REGISTRANT: &str = "legendary-boot-init";
 async fn boot(ctx: Arc<LegendaryCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
     let _registrant = shutdown.register(BOOT_REGISTRANT);
     let _watcher = legendary_watch::start(Arc::clone(&ctx), shutdown.clone());
-    if !legendary_library::init_and_sweep_bounded(&ctx, BOOT_INIT_TIMEOUT).await {
+    if legendary_library::init_and_sweep_bounded(&ctx, BOOT_INIT_TIMEOUT).await
+        == legendary_library::InitEnd::TimedOut
+    {
         shell_eprintln!(
             "[shell] legendary: the boot library init and Mac arch sweep did not finish in {}s; the rest waits for the next boot",
             BOOT_INIT_TIMEOUT.as_secs()

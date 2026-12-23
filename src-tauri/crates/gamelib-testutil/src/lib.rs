@@ -160,6 +160,19 @@ pub fn require_link(result: io::Result<()>, what: &str, ci: bool) -> bool {
     }
 }
 
+/// Copies the folder `from` into `to`, making what is missing (a test seed into a fake profile). Panics on any failure.
+pub fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), &target).unwrap();
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

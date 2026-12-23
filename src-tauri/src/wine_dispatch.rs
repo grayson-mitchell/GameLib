@@ -1442,7 +1442,7 @@ pub(crate) fn tools_host_value() -> Value {
             host.insert("publicDir".to_string(), Value::String(dir.to_string()));
         }
     }
-    let online = engine_dispatch::engine_ctx().map_or(true, |engine| engine.is_online());
+    let online = engine_dispatch::engine_ctx().is_none_or(|engine| engine.is_online());
     host.insert("online".to_string(), Value::Bool(online));
     host.insert("wine".to_string(), wine_run_host());
     Value::Object(host)

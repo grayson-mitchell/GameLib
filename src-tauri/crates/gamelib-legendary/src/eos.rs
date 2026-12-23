@@ -43,6 +43,7 @@ use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, Platform};
 use crate::disk::{is_str, member, read_json};
 use crate::game::{is_rooted, send_game_status};
+use crate::library::ReadBounds;
 use crate::parse::js;
 use crate::parse::progress::Action;
 use crate::progress_sink::ProgressSink;
@@ -60,6 +61,8 @@ pub enum EosError {
     SettingsUnavailable,
     /// A run that could not start; the text is the runner's fixed one, never a path.
     Run(String),
+    /// A run that printed nothing for the idle bound and was ended; the text is the runner's fixed one.
+    TimedOut(String),
     /// An installed overlay whose `overlay_version.json` is still missing after the refresh: the user is probably
     /// not signed in to Epic any more (D-52b). Distinct from an empty version, which is an overlay with no version.
     NotSignedIn,
@@ -71,7 +74,7 @@ impl EosError {
         match self {
             EosError::Failed => format!("{op}:failed"),
             EosError::SettingsUnavailable => format!("{op}:settings-unavailable"),
-            EosError::Run(text) => text.clone(),
+            EosError::Run(text) | EosError::TimedOut(text) => text.clone(),
             EosError::NotSignedIn => format!("{op}:not-signed-in"),
         }
     }
@@ -79,7 +82,11 @@ impl EosError {
 
 impl From<RunError> for EosError {
     fn from(error: RunError) -> EosError {
-        EosError::Run(error.text().to_string())
+        let text = error.text().to_string();
+        match error {
+            RunError::IdleTimeout(_) => EosError::TimedOut(text),
+            _ => EosError::Run(text),
+        }
     }
 }
 
@@ -135,6 +142,7 @@ fn plain_run(log_message_prefix: Option<&str>) -> RunOptions {
         log_targets: Vec::new(),
         observe: false,
         skip_error_handler: false,
+        idle_timeout: Some(ReadBounds::DEFAULT.idle),
         ..Default::default()
     }
 }
@@ -147,7 +155,18 @@ fn observed_run(log_message_prefix: &str) -> RunOptions {
         log_targets: Vec::new(),
         observe: true,
         skip_error_handler: false,
+        idle_timeout: Some(ReadBounds::DEFAULT.idle),
         ..Default::default()
+    }
+}
+
+/// The same run with no bound on its silence: the install (its size probe included) and the removal work on the overlay's
+/// files, may be quiet for long, and the user can end them. Every other overlay run only reads or flips a setting, one of them
+/// on the Linux launch path, so it is ended when it goes silent (D-51, 91.2 review WR-06).
+fn unbounded(options: RunOptions) -> RunOptions {
+    RunOptions {
+        idle_timeout: None,
+        ..options
     }
 }
 
@@ -237,7 +256,7 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
     let probe_run = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("install").text("--path", &path),
-        observed_run("Getting EOS Overlay install size"),
+        unbounded(observed_run("Getting EOS Overlay install size")),
         host,
         probe_sink,
     )
@@ -287,7 +306,7 @@ pub async fn install(ctx: &LegendaryCtx, host: &RunnerHost) -> Result<Option<Str
         &LegendaryCommand::eos_overlay("install")
             .flag("-y")
             .text("--path", &path),
-        observed_run("Installing EOS Overlay"),
+        unbounded(observed_run("Installing EOS Overlay")),
         host,
         sink,
     )
@@ -375,7 +394,7 @@ pub async fn remove(
     let run = run_legendary(
         ctx,
         &LegendaryCommand::eos_overlay("remove").flag("-y"),
-        plain_run(None),
+        unbounded(plain_run(None)),
         host,
         Arc::new(NullSink),
     )
@@ -463,7 +482,7 @@ fn declined_prefix(ctx: &LegendaryCtx, report: Report) {
     let none = Map::<String, Value>::new();
     let title = catalog.t("box.warning.title", "Warning", &none);
     let message = catalog.t(
-        "box.warning.eosPrefixNotReady",
+        "gamelib:box.warning.eosPrefixNotReady",
         "The game's Wine prefix is not set up yet. Run the game once, then try again.",
         &none,
     );

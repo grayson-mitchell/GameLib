@@ -16,8 +16,9 @@ use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
 use crate::runner::{run_legendary, RunOptions};
 
-/// The whole probe's bound (the TS `LEGENDARY_VERSION_TIMEOUT_MS`).
-pub const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
+/// The whole probe's bound. Not the 5 s the TS copied from comet, a single static binary: legendary is a PyInstaller build, and
+/// its first start after an install or an update (unpacking, a virus or Gatekeeper scan) can take longer (91.2 review WR-33).
+pub const VERSION_TIMEOUT: Duration = Duration::from_secs(20);
 /// How long an ended run is given to answer before it is dropped.
 const ABORT_GRACE: Duration = Duration::from_millis(500);
 /// The answer for a probe that failed to start, exited non-zero, ran past its bound or printed something else.

@@ -235,7 +235,7 @@ impl ReadyHost for DispatchReadyHost {
     }
 
     fn show_snap_warning(&self) -> bool {
-        user_data_dir().map_or(true, |dir| config_store_bool(&dir, "showSnapWarning", true))
+        user_data_dir().is_none_or(|dir| config_store_bool(&dir, "showSnapWarning", true))
     }
 
     fn skip_vc_runtime(&self) -> bool {

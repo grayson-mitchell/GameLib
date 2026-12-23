@@ -73,8 +73,18 @@ fn block_on<F: std::future::Future>(f: F) -> F::Output {
     common::runtime().block_on(f)
 }
 
-/// Whether the system has an `rsync` (a short synchronous probe, as the spawn convention allows).
+/// Whether the system has an `rsync` (a short synchronous probe, as the spawn convention allows). CI must have one: without
+/// it the rsync-only assertions would be skipped and the tests still pass.
 fn has_rsync() -> bool {
+    let found = rsync_answers();
+    assert!(
+        found || std::env::var_os("CI").is_none(),
+        "CI has no rsync, so the rsync move would go untested"
+    );
+    found
+}
+
+fn rsync_answers() -> bool {
     std::process::Command::new("rsync")
         .arg("--version")
         .output()

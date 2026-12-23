@@ -55,7 +55,7 @@ use gamelib_legendary::testing::{
 use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_store::table::row_for_key;
-use gamelib_testutil::FakeHome;
+use gamelib_testutil::{copy_tree, FakeHome};
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
@@ -305,18 +305,6 @@ fn platform_of(name: &str) -> (Platform, EnginePlatform, InfoPlatform) {
             InfoPlatform::Windows,
         ),
         _ => (Platform::Linux, EnginePlatform::Linux, InfoPlatform::Linux),
-    }
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
     }
 }
 

@@ -85,6 +85,9 @@
                 "message": "This game's macOS build is 32-bit only and cannot run on this version of macOS. GameLib can reinstall it through CrossOver instead, which will redownload the Windows version.",
                 "title": "32-bit macOS build detected"
             }
+        },
+        "warning": {
+            "eosPrefixNotReady": "The game's Wine prefix is not set up yet. Run the game once, then try again."
         }
     },
     "button": {

@@ -95,7 +95,7 @@ fn names_are_run_safe(app_name: &str, launch_arguments: Option<&LaunchArguments>
     crate::is_run_safe_app_name(app_name)
         && launch_arguments
             .and_then(|arguments| arguments.dlc_app_name.as_deref())
-            .map_or(true, crate::is_run_safe_app_name)
+            .is_none_or(crate::is_run_safe_app_name)
 }
 
 /// `{ env, path }`, the shape the crate's ops decode a [`RunnerHost`] from.

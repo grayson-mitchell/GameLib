@@ -162,13 +162,14 @@ function hasUngatedClippy(text: string): boolean {
   if (!ratchet || !toolchain) return false
   // Phase 72 Plan 01 (D-14): the Linux leg is compile+test only -- clippyRatchet.cjs holds no
   // Linux baseline -- so exactly this one guard is allowed. Any other `if:` still fails.
-  // Phase 91.2 D-50: the same guard may be prefixed `always() &&`, so a red multi-crate test step
-  // does not skip the ratchet. `always()` alone (no OS guard) still fails: Linux has no baseline.
+  // Phase 91.2 D-50: the same guard may be prefixed `!cancelled() &&` (91.2 WR-32: `always()` also ran on a cancelled run), so a red multi-crate test step
+  // does not skip the ratchet. `!cancelled()` alone (no OS guard) still fails: Linux has no baseline.
   const strip = (s: string) => s.replace(LINUX_SKIP, '')
   return !/^\s*if:/m.test(strip(ratchet)) && !/^\s*if:/m.test(strip(toolchain))
 }
 
-const LINUX_SKIP = /^\s*if: (?:always\(\) && )?runner\.os != 'Linux'\s*$/m
+const LINUX_SKIP =
+  /^\s*if: (?:runner\.os != 'Linux'|\$\{\{ !cancelled\(\) && runner\.os != 'Linux' \}\})\s*$/m
 
 function hasWorkspaceClippy(text: string): boolean {
   return text.includes('clippy --workspace --all-targets')
@@ -456,13 +457,13 @@ describe('anti-vacuity: the predicates reject mutated workflows', () => {
     expect(hasUngatedClippy(mutated)).toBe(false)
   })
 
-  test('rejects a clippy step whose always() lost the Linux guard (D-50)', () => {
+  test('rejects a clippy step whose !cancelled() lost the Linux guard (D-50)', () => {
     const anchor =
-      "- name: cargo clippy ratchet (shrink-only, per-platform baseline)\n        if: always() && runner.os != 'Linux'\n"
+      "- name: cargo clippy ratchet (shrink-only, per-platform baseline)\n        if: ${{ !cancelled() && runner.os != 'Linux' }}\n"
     expect(workflow).toContain(anchor)
     const mutated = workflow.replace(
       anchor,
-      '- name: cargo clippy ratchet (shrink-only, per-platform baseline)\n        if: always()\n'
+      '- name: cargo clippy ratchet (shrink-only, per-platform baseline)\n        if: ${{ !cancelled() }}\n'
     )
     expect(hasUngatedClippy(mutated)).toBe(false)
   })

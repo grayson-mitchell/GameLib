@@ -272,7 +272,7 @@ struct RunActivity {
     registered_as: Arc<OnceLock<String>>,
     /// The silence bound ended the run.
     fired: AtomicBool,
-    /// The spawning call returned; a later identical call is a new run and starts a new record.
+    /// The call that made the record (the one that spawned the run) returned; a later identical call is a new run and starts a new record.
     finished: AtomicBool,
 }
 
@@ -302,17 +302,22 @@ type ActivityTable = Mutex<Vec<(usize, String, Weak<RunActivity>)>>;
 static ACTIVITY: ActivityTable = Mutex::new(Vec::new());
 
 /// The record for a run of `parts`: the one an identical unobserved run in flight already has (the call joins it), else a
-/// new one. An observing call never joins, so it never shares.
+/// new one. An observing call never joins, so it never shares. The guard comes only with a new record: a call that joined
+/// may end early (its own timeout) while the run goes on, and must not mark it finished (91.2 review WR-05).
 fn activity_for(
-    ctx: &LegendaryCtx,
+    owner: usize,
     parts: &[String],
     observe: bool,
     abort_id: Option<String>,
-) -> Arc<RunActivity> {
+) -> (Arc<RunActivity>, Option<FinishOnDrop>) {
+    let fresh = |abort_id| {
+        let record = RunActivity::new(abort_id);
+        let finish = FinishOnDrop(Arc::clone(&record));
+        (record, Some(finish))
+    };
     if observe {
-        return RunActivity::new(abort_id);
+        return fresh(abort_id);
     }
-    let owner = Arc::as_ptr(&ctx.launch) as usize;
     let key = parts.join("\u{1}");
     let mut table = ACTIVITY.lock().unwrap_or_else(|e| e.into_inner());
     table.retain(|(_, _, weak)| weak.strong_count() > 0);
@@ -320,14 +325,14 @@ fn activity_for(
         if *o == owner && *k == key {
             if let Some(found) = weak.upgrade() {
                 if !found.finished.load(Ordering::Acquire) {
-                    return found;
+                    return (found, None);
                 }
             }
         }
     }
-    let fresh = RunActivity::new(abort_id);
-    table.push((owner, key, Arc::downgrade(&fresh)));
-    fresh
+    let (record, finish) = fresh(abort_id);
+    table.push((owner, key, Arc::downgrade(&record)));
+    (record, finish)
 }
 
 /// Stamps the run's activity on every chunk, before the caller's own sink sees it, so a caller that does not watch
@@ -416,8 +421,8 @@ pub async fn run_legendary(
         abort_id = Some(id);
     }
     let timeout_text = idle_timeout_text(&args.command_parts);
-    let activity = activity_for(ctx, &args.command_parts, observe, abort_id);
-    let _finish = FinishOnDrop(Arc::clone(&activity));
+    let owner = Arc::as_ptr(&ctx.launch) as usize;
+    let (activity, _finish) = activity_for(owner, &args.command_parts, observe, abort_id);
     let sink: Arc<dyn OutputSink> = Arc::new(StampingSink {
         inner: sink,
         activity: Arc::clone(&activity),
@@ -474,4 +479,32 @@ pub async fn run_legendary(
         result.stderr = reduce_in_text(&result.stderr, &program);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 91.2 review WR-05: with the joined call gone, a third identical call must still join the run's own record. A record
+    /// of its own would never be stamped, and would time a busy run out.
+    #[test]
+    fn a_joined_call_that_ends_early_leaves_the_record_to_the_run() {
+        let parts = vec!["list".to_string(), "a-joined-call-test".to_string()];
+        let (spawner, spawner_guard) = activity_for(1, &parts, false, Some("id".to_string()));
+        assert!(spawner_guard.is_some());
+
+        let (joined, joined_guard) = activity_for(1, &parts, false, None);
+        assert!(Arc::ptr_eq(&spawner, &joined));
+        assert!(joined_guard.is_none());
+        drop((joined, joined_guard));
+
+        let (third, _third_guard) = activity_for(1, &parts, false, None);
+        assert!(Arc::ptr_eq(&spawner, &third));
+
+        // The run itself has ended: the next identical call is a new run, even with a joined call still holding the record.
+        drop(spawner_guard);
+        let (next, next_guard) = activity_for(1, &parts, false, None);
+        assert!(!Arc::ptr_eq(&spawner, &next));
+        assert!(next_guard.is_some());
+    }
 }

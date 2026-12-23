@@ -29,6 +29,7 @@ use tokio::task::JoinHandle;
 use super::wipe::{clear_cookies_step, clear_storage_step, StepError};
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::library::ReadBounds;
 use crate::runner::{run_legendary, RunOptions};
 use crate::stores::{self, GAME_INFO, INSTALL_INFO};
 
@@ -95,12 +96,13 @@ pub(crate) fn cleanup_options() -> RunOptions {
         log_targets: Vec::new(),
         observe: false,
         skip_error_handler: false,
+        idle_timeout: Some(ReadBounds::DEFAULT.idle),
         ..Default::default()
     }
 }
 
 /// Starts `legendary cleanup` as a task of its own. It holds a `legendary-cleanup` registrant until the run ends, and the
-/// run is bounded by the runner's own timeout and the shutdown handling of `call_runner`.
+/// run is ended by the shutdown handling of `call_runner`, or when it prints nothing for the D-51 idle bound.
 fn start_cleanup(ctx: &LegendaryCtx, host: &RunnerHost) -> JoinHandle<()> {
     let registrant = ctx.launch.engine.shutdown.register("legendary-cleanup");
     let ctx = ctx.clone();

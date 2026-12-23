@@ -16,6 +16,7 @@
 #[allow(dead_code)]
 mod common;
 
+use gamelib_testutil::copy_tree;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -40,18 +41,6 @@ fn prepared(rig: &Rig) {
     stores::set_install_info(&rig.ctx, APP, stdout_json("info-json-installed").into())
         .expect("the install info cache is writable");
     library::init(&rig.ctx);
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
 }
 
 /// The op's first argument: the capture title installed under the fake profile.
@@ -198,7 +187,7 @@ async fn install_cancel_aborts() {
 /// only the later run). The refusal starts no run; one cancel ends the one run; once that run has ended the app can be
 /// installed again (the claim is released).
 #[tokio::test]
-async fn install_twice_not_joined() {
+async fn a_second_install_of_the_same_app_is_refused() {
     let (rig, _emitter, _ui) = Rig::wired(Shutdown::new());
     prepared(&rig);
     let case = held_install_case(rig.tmp.path());
@@ -353,19 +342,6 @@ async fn an_info_read_during_an_install_leaves_the_install_cancellable_by_its_ap
         !pid_alive(install_pid)
     })
     .await;
-}
-
-/// A case the stub replays with no output at all and then holds until it is killed: a wedged `legendary info`.
-fn silent_case(dir: &Path) -> PathBuf {
-    let case = dir.join("silent-hold");
-    std::fs::create_dir_all(&case).unwrap();
-    std::fs::write(case.join("chunks.json"), "[]").unwrap();
-    std::fs::write(
-        case.join("meta.json"),
-        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
-    )
-    .unwrap();
-    case
 }
 
 /// Read bounds with a short idle window (the other two are never reached by these tests).
