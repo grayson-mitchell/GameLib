@@ -34,6 +34,8 @@ be matched.
 ## Status (2026-12-24)
 
 The code landed in quick 261224-854 (`4b22b20533`): the sideload launch uses the install-folder raise, and the raise also
-matches `C:` command lines for games inside a bottle. **Only the live check is left:** launch a sideloaded Windows game on
-CrossOver, ideally one with a launcher stub, confirm its window comes to the front, and look for
-`raiseWineGameWindow [sideload:<app>]: raised` in the general log. Then move this file to `completed/`.
+matches `C:` command lines for games inside a bottle.
+
+**Live check passed 2026-12-24.** Colony Ship (`ColonyShipGame.exe`, an Unreal stub) was sideloaded on CrossOver and its window
+came to the front. The general log has `raised (ColonyShipGame-Win64-Shipping.exe pid=97698)`: the stub's child, which the old
+exe-name match would have missed. GameLib minimising on Play was the `minimizeOnLaunch` setting, not this change.
