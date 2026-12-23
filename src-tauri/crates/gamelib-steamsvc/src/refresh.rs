@@ -149,7 +149,6 @@ pub struct RefreshOutcome {
 pub type InputsFn = Arc<
     dyn Fn(
             &RefreshRoots,
-            &[String],
             Json,
             Vec<Json>,
             &InputHost,
@@ -202,8 +201,8 @@ impl RefreshDeps {
             clock,
             shutdown,
             host,
-            inputs: Arc::new(|roots, in_flight, metadata, previous, host| {
-                build_refresh_inputs(roots, in_flight, metadata, previous, host)
+            inputs: Arc::new(|roots, metadata, previous, host| {
+                build_refresh_inputs(roots, metadata, previous, host)
             }),
         }
     }
@@ -556,7 +555,6 @@ impl Run<'_> {
         let previous = self.svc.owner.games();
         let (body, bridge_app_ids) = (self.svc.inputs)(
             &self.call.roots,
-            &self.call.in_flight,
             sent.clone(),
             previous,
             &self.svc.host.input_host(),

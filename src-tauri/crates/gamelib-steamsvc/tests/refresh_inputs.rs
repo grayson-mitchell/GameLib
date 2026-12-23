@@ -257,21 +257,14 @@ fn every_recorded_refresh_call_is_rebuilt_from_its_seed_and_roots() {
             .cloned()
             .map(Json::from)
             .collect();
-        let in_flight: Vec<String> = step.input()["nativeInstallsInFlight"]
-            .as_array()
-            .expect("nativeInstallsInFlight")
-            .iter()
-            .filter_map(|id| id.as_str().map(str::to_string))
-            .collect();
 
-        let (body, bridge_ids) =
-            match build_refresh_inputs(&roots, &in_flight, metadata, previous, &host) {
-                Ok(built) => built,
-                Err(e) => {
-                    problems.push(format!("{}: the inputs could not be built: {e}", case.id));
-                    continue;
-                }
-            };
+        let (body, bridge_ids) = match build_refresh_inputs(&roots, metadata, previous, &host) {
+            Ok(built) => built,
+            Err(e) => {
+                problems.push(format!("{}: the inputs could not be built: {e}", case.id));
+                continue;
+            }
+        };
 
         let mut built = serde_json::to_value(&body).expect("the body serialises");
         spell_home(&mut built, &norm(&profile.text));
@@ -362,7 +355,6 @@ fn the_known_fix_list_is_empty_off_apple_silicon_and_reads_the_local_layer_on_it
     let build = |apple_silicon: bool| {
         build_refresh_inputs(
             &roots,
-            &[],
             Json::Obj(Default::default()),
             Vec::new(),
             &profile.host(true, apple_silicon),
@@ -426,7 +418,6 @@ fn build(
 > {
     build_refresh_inputs(
         roots,
-        &[],
         Json::Obj(Default::default()),
         Vec::new(),
         &profile.host(is_mac, false),

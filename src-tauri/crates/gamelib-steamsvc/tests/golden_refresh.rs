@@ -940,24 +940,21 @@ async fn replay(case: &Case) -> Vec<String> {
         let reads = Arc::clone(&reads);
         let always = id == INPUTS_FAIL_ALWAYS;
         let once = id == INPUTS_FAIL_ONCE;
-        deps = deps.with_inputs_builder(Arc::new(
-            move |roots, in_flight, metadata, previous, host| {
-                let mut n = locked(&reads);
-                *n += 1;
-                // The oracle scripted the manifest scan to reject. The Rust read is a file read that cannot be made
-                // to fail on demand, so the builder fails the same calls.
-                if always || (once && *n == 1) {
-                    // Any InputsError stands in for the scripted scan rejection.
-                    return Err(InputsError::Allowlist);
-                }
-                let (body, mut bridge_ids) =
-                    build_refresh_inputs(roots, in_flight, metadata, previous, host)?;
-                if mac_source {
-                    bridge_ids = vec![MAC_FORCED_BRIDGE_ID.to_string()];
-                }
-                Ok((body, bridge_ids))
-            },
-        ));
+        deps = deps.with_inputs_builder(Arc::new(move |roots, metadata, previous, host| {
+            let mut n = locked(&reads);
+            *n += 1;
+            // The oracle scripted the manifest scan to reject. The Rust read is a file read that cannot be made
+            // to fail on demand, so the builder fails the same calls.
+            if always || (once && *n == 1) {
+                // Any InputsError stands in for the scripted scan rejection.
+                return Err(InputsError::Allowlist);
+            }
+            let (body, mut bridge_ids) = build_refresh_inputs(roots, metadata, previous, host)?;
+            if mac_source {
+                bridge_ids = vec![MAC_FORCED_BRIDGE_ID.to_string()];
+            }
+            Ok((body, bridge_ids))
+        }));
     }
 
     // A TypeScript writer landing while the CM call is in flight.
@@ -1714,12 +1711,12 @@ async fn refresh_cancelled_during_backfill(
         shutdown: local.clone(),
         after_cancel,
     });
-    f.deps = f.deps.with_inputs_builder(Arc::new(
-        move |roots, in_flight, metadata, previous, host| {
-            let (body, _) = build_refresh_inputs(roots, in_flight, metadata, previous, host)?;
+    f.deps = f
+        .deps
+        .with_inputs_builder(Arc::new(move |roots, metadata, previous, host| {
+            let (body, _) = build_refresh_inputs(roots, metadata, previous, host)?;
             Ok((body, vec![MAC_FORCED_BRIDGE_ID.to_string()]))
-        },
-    ));
+        }));
     f.trigger
         .note_refresh_trigger(None, Some("action-icons-refresh-button"));
     let run = refresh(&f.deps, f.call.clone());

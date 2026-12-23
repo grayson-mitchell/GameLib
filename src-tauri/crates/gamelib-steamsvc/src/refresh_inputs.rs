@@ -159,18 +159,14 @@ pub struct RefreshArgsBody {
 /// of the bridge map; empty when there is none).
 ///
 /// `metadata` is [`snapshot_metadata`]'s copy, taken before the call so [`apply_metadata_updates`] can tell
-/// what changed meanwhile. `in_flight` is the native installs running now: the TypeScript inputs never
-/// consulted it (an install in flight already has a manifest whose `StateFlags` lack the fully-installed
-/// bit, so it lands in `incomplete` by itself), and neither does this; it is accepted so the caller hands
-/// over exactly what the shim sent.
+/// what changed meanwhile. An install that is running needs no special case here: its manifest lacks the
+/// fully-installed `StateFlags` bit, so it lands in `incomplete`.
 pub fn build_refresh_inputs(
     roots: &RefreshRoots,
-    in_flight: &[String],
     metadata: Json,
     previous_games: Vec<Json>,
     host: &InputHost,
 ) -> Result<(RefreshArgsBody, Vec<String>), InputsError> {
-    let _ = in_flight;
     let bridge_allowlist = bridge_allowlist_seed_ids()?;
     let install = read_install_state(roots, host);
     let bridge_app_ids = install
