@@ -1361,6 +1361,46 @@ mod tests {
         assert_eq!(ctx.ops.finish(finish()).await, Ok(json!({ "sent": false })));
     }
 
+    /// 97.1 SC3 (D-15): the payload the port builds by hand is the one the op's strict decode takes, and each value arrives in its
+    /// own field. A mismatch would only be a log line in the app. The host is quitting, so no step runs.
+    #[test]
+    fn the_prefetch_port_hands_the_op_the_app_the_wrapper_and_the_markers() {
+        use crate::steambridge_dispatch::tests::{install_quitting_prefetch_host, turn};
+        let _turn = turn();
+        let home = FakeHome::new("bridge-orchestrator-prefetch");
+        let ctx = ctx_over(sources(home.root(), Arc::new(FakeCm::default())));
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("a runtime");
+        let prefetch = |app_id: &str, wrapper: &str, markers: &[&str]| {
+            let markers: Vec<String> = markers.iter().map(|m| m.to_string()).collect();
+            runtime.block_on(ctx.ops.drm_prefetch(app_id, wrapper, &markers))
+        };
+
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+        assert_eq!(
+            prefetch("219990", "steamstub", &[]),
+            Err(gamelib_steambridge::ops::NOT_READY.to_string())
+        );
+
+        install_quitting_prefetch_host(home.root());
+        let not_applicable = Ok(json!({ "status": "not-applicable" }));
+        assert_eq!(prefetch("219990", "none", &[]), not_applicable);
+        assert_eq!(prefetch("219990", "steamstub", &["CEG"]), not_applicable);
+        let refused = prefetch("not-an-id", "steamstub", &[]).expect("a reply");
+        assert_eq!(refused["step"], "component-missing", "{refused}");
+        // Every argument passed: only the quit stopped it.
+        assert_eq!(
+            prefetch("219990", "steamstub", &[]),
+            Ok(json!({
+                "status": "error",
+                "cause": gamelib_steambridge::drm::prefetch::ABORTED_CAUSE,
+            }))
+        );
+        gamelib_steambridge::drm::prefetch::reset_for_test();
+    }
+
     #[tokio::test]
     async fn a_status_reaches_the_renderer_and_the_bus_and_a_setup_push_only_the_renderer() {
         let home = FakeHome::new("bridge-orchestrator");
