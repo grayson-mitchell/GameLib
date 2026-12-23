@@ -13,8 +13,9 @@
 //! **Fixed words.** Every failure a step answers is the module's own step error, whose cause is already a fixed word or a
 //! fixed shape (T-28-04); nothing here adds a path or a URL.
 //!
-//! **Quit.** [`ProdDrmSteps`] holds no registrant: the setup that calls it holds a `steambridge-drm` registrant for its whole
-//! duration and races the shutdown token through every call.
+//! **Quit.** The setup that calls [`ProdDrmSteps`] holds a `steambridge-drm` registrant for its whole duration and races
+//! the shutdown token through every call. A wineserver end runs on a thread that outlives a dropped call, so that thread
+//! holds a `steambridge-drm` registrant of its own, and none starts once the quit began (WR-03).
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -35,7 +36,7 @@ use super::component::{
 use super::mac_steam::{MacSteamProbe, ProdMacSteamProbe};
 use super::mode::DrmStepError;
 use super::paths::build_drm_paths;
-use super::ports::{BottleProcPort, DepotSelectPort, WineRegPort};
+use super::ports::{BottleProcPort, DepotSelectPort, WineRegPort, PORT_REGISTRANT};
 use super::setup::MAC_STEAM_PROBE_TIMEOUT_MS;
 use super::stage::{stage_drm_bottle, StageAnswer, StageCtx, StageInput};
 use super::valve_client::{ensure_valve_client, ValveClientFlights, ValveClientReady, ValveNet};
@@ -249,7 +250,14 @@ impl ProdDrmSteps {
         let app_id = app_id.to_string();
         let bottle_name = bottle_name.to_string();
         let runner_bin_dir = runner_bin_dir.map(str::to_string);
+        let shutdown = self.parts.shutdown.clone();
         Box::pin(async move {
+            let registrant = shutdown.register(PORT_REGISTRANT);
+            if shutdown.token().is_cancelled() {
+                return false;
+            }
+            // The bound stays: every engine op ends at once when the shutdown token fires, so at a quit the thread and its
+            // registrant go within milliseconds.
             end_session_with_off_runtime(
                 bottle,
                 app_id,
@@ -257,6 +265,7 @@ impl ProdDrmSteps {
                 facts,
                 runner_bin_dir,
                 timeout_ms,
+                Some(registrant),
             )
             .await
         })
@@ -476,21 +485,17 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::bottle::stop::shell_rule::{names, ShellRuleEngine};
+    use crate::bottle::stop::shell_rule::{names, HeldKill, Hold, ShellRuleEngine};
     use crate::drm::ports::{ProdBottleProc, ProdDepotSelect, ProdWineReg};
     use crate::head::prod::ProdSettingsSource;
 
-    /// 97.3 gate G1, the DRM arm: the setup awaits both wineserver ends on a tokio runtime, and the shell's engine refuses
-    /// every thread with a runtime entered, a `spawn_blocking` pool thread included.
-    #[test]
-    fn the_setups_wineserver_ends_awaited_on_the_heads_runtime_kill_and_reap() {
-        const APP: &str = "206060";
-        const OWN: &str = "GameLibSteamBridge-206060";
-        let dir = tempfile::tempdir().expect("a temp dir");
-        let root = dir.path();
+    /// The production steps over `ops` as the bridge's engine, with `shutdown` as theirs.
+    fn steps_over(
+        root: &Path,
+        ops: Arc<dyn crate::ports::BridgeEngine>,
+        shutdown: Shutdown,
+    ) -> ProdDrmSteps {
         let home = root.join("home");
-        std::fs::create_dir_all(bottle_dir(&home, OWN)).expect("make the bottle");
-        let shutdown = Shutdown::new();
         let engine = Arc::new(EngineCtx::new(
             Arc::new(StoreHost::new()),
             Arc::new(SystemClock),
@@ -504,11 +509,10 @@ mod tests {
             },
             Shutdown::new(),
         ));
-        let ops = Arc::new(ShellRuleEngine::default());
-        let bottle = BottleCtx::new(ops.clone(), home.clone(), Shutdown::new());
+        let bottle = BottleCtx::new(ops, home.clone(), Shutdown::new());
         let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
         let settings_engine = Arc::clone(&engine);
-        let steps = ProdDrmSteps::new(ProdDrmParts::over_engine(
+        ProdDrmSteps::new(ProdDrmParts::over_engine(
             Arc::clone(&engine),
             Arc::new(ProdWineReg::new(
                 || None,
@@ -529,7 +533,91 @@ mod tests {
             )),
             home,
             shutdown,
-        ));
+        ))
+    }
+
+    /// Polls `end` once inside a runtime, waits for its kill to be inside the engine, then drops it.
+    fn drop_mid_kill(mut end: StepFuture<'_, bool>, hold: &Hold) {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+        runtime.block_on(async {
+            tokio::select! {
+                biased;
+                _ = &mut end => panic!("the end answered while its kill is held"),
+                () = std::future::ready(()) => {}
+            }
+            hold.inside
+                .recv_timeout(Duration::from_secs(5))
+                .expect("inside the kill");
+            drop(end);
+        });
+    }
+
+    /// WR-03: both ends of the setup stay registered for as long as their threads run, whoever stopped waiting.
+    #[test]
+    fn a_dropped_wineserver_end_of_the_setup_is_registered_until_its_thread_ends() {
+        const OWN: &str = "GameLibSteamBridge-206060";
+        for stock in [true, false] {
+            let dir = tempfile::tempdir().expect("a temp dir");
+            std::fs::create_dir_all(bottle_dir(&dir.path().join("home"), OWN))
+                .expect("make the bottle");
+            let (ops, hold) = HeldKill::new();
+            let shutdown = Shutdown::new();
+            let steps = steps_over(dir.path(), ops, shutdown.clone());
+            let end = if stock {
+                steps.end_stock_bottle_session("206060", OWN, 5_000)
+            } else {
+                steps.end_bottle_session("206060", OWN, "/prev/bin", 5_000)
+            };
+
+            drop_mid_kill(end, &hold);
+
+            assert_eq!(
+                shutdown.drain(Duration::ZERO),
+                [PORT_REGISTRANT],
+                "stock: {stock}"
+            );
+            hold.release.send(()).expect("the kill is still held");
+            assert!(shutdown.drain(Duration::from_secs(5)).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_wineserver_end_of_the_setup_asked_after_the_quit_runs_nothing() {
+        const OWN: &str = "GameLibSteamBridge-206060";
+        let dir = tempfile::tempdir().expect("a temp dir");
+        std::fs::create_dir_all(bottle_dir(&dir.path().join("home"), OWN))
+            .expect("make the bottle");
+        let ops = Arc::new(ShellRuleEngine::default());
+        let shutdown = Shutdown::new();
+        let steps = steps_over(dir.path(), ops.clone(), shutdown.clone());
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .expect("a runtime");
+
+        let stock = runtime.block_on(steps.end_stock_bottle_session("206060", OWN, 5_000));
+        let previous =
+            runtime.block_on(steps.end_bottle_session("206060", OWN, "/prev/bin", 5_000));
+
+        assert!(ops.take().is_empty());
+        assert!(!stock && !previous, "no kill ran");
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    /// 97.3 gate G1, the DRM arm: the setup awaits both wineserver ends on a tokio runtime, and the shell's engine refuses
+    /// every thread with a runtime entered, a `spawn_blocking` pool thread included.
+    #[test]
+    fn the_setups_wineserver_ends_awaited_on_the_heads_runtime_kill_and_reap() {
+        const APP: &str = "206060";
+        const OWN: &str = "GameLibSteamBridge-206060";
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let root = dir.path();
+        let home = root.join("home");
+        std::fs::create_dir_all(bottle_dir(&home, OWN)).expect("make the bottle");
+        let ops = Arc::new(ShellRuleEngine::default());
+        let steps = steps_over(root, ops.clone(), Shutdown::new());
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .enable_all()

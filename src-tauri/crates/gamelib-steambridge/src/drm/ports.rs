@@ -336,13 +336,18 @@ impl BottleProcPort for ProdBottleProc {
         let shutdown = bottle.shutdown.clone();
         Box::pin(async move {
             // The session end is blocking engine work (`wineserver -k` and the reap), so it runs on a plain thread (the
-            // engine refuses a thread with a runtime entered), and holds a registrant for exactly that long.
-            let _registrant = shutdown.register(PORT_REGISTRANT);
+            // engine refuses a thread with a runtime entered). The registrant moves into that thread, so a dropped caller
+            // does not leave the end unwaited for at exit (WR-03).
+            let registrant = shutdown.register(PORT_REGISTRANT);
+            if shutdown.token().is_cancelled() {
+                return;
+            }
             let runner = target
                 .runner_bin_dir
                 .as_deref()
                 .map(|dir| dir.to_string_lossy().into_owned());
-            // Best effort: whatever the kill answered, the stage's retry goes on.
+            // Best effort: whatever the kill answered, the stage's retry goes on. The bound stays: every engine op ends at
+            // once when the shutdown token fires, so at a quit the thread and its registrant go within milliseconds.
             end_session_with_off_runtime(
                 bottle,
                 target.app_id,
@@ -350,6 +355,7 @@ impl BottleProcPort for ProdBottleProc {
                 facts,
                 runner,
                 END_SESSION_MS,
+                Some(registrant),
             )
             .await;
         })
@@ -366,9 +372,10 @@ type InstallCtxProvider = Box<dyn Fn() -> Option<InstallCtx> + Send + Sync>;
 
 /// [`DepotSelectPort`] over `gamelib_steaminstall::bridge_ops::select_files_with`, called in process: no rustInvoke hop, and
 /// the install crate holds its own `steaminstall` registrant, its lease and its shutdown watch. A `steambridge-drm` registrant
-/// is held here too, for exactly the call. The select is blocking work, so it runs on a blocking thread; the caller's cancel
-/// and the app's shutdown token each cancel the install crate's own token, so the job stops and the call answers
-/// `cancelled` (T-97.1-29, T-97.1-30).
+/// is held here too, for as long as the blocking work runs. The select is blocking work, so it runs on a blocking thread;
+/// the caller's cancel, the app's shutdown token and a dropped call (WR-03) each cancel the install crate's own token, so
+/// the job stops, and a call still waiting answers `cancelled` (T-97.1-29, T-97.1-30). A dropped restore leaves
+/// `<bottle>/.gamelib-restore/<appId>` behind, which the next restore removes.
 pub struct ProdDepotSelect {
     ctx: InstallCtxProvider,
     shutdown: Shutdown,
@@ -394,29 +401,56 @@ impl DepotSelectPort for ProdDepotSelect {
             let Some(ctx) = ctx else {
                 return select_not_ready();
             };
-            let _registrant = shutdown.register(PORT_REGISTRANT);
-            let quit = shutdown.token();
-            let job = CancelToken::new();
-            let mut worker = {
-                let job = job.clone();
-                tokio::task::spawn_blocking(move || {
-                    select_files_with(&ctx, &args, &job, &random_job_id)
-                })
-            };
-            let joined = tokio::select! {
-                out = &mut worker => out,
-                () = cancel.cancelled() => {
-                    job.cancel();
-                    worker.await
-                }
-                () = quit.cancelled() => {
-                    job.cancel();
-                    worker.await
-                }
-            };
-            joined.unwrap_or_else(|_| select_not_ready())
+            select_on_blocking(shutdown, cancel, move |job| {
+                select_files_with(&ctx, &args, job, &random_job_id)
+            })
+            .await
         })
     }
+}
+
+/// Cancels the job when the future that owns it ends, however it ends: a dropped call stops its own work.
+struct CancelOnDrop(CancelToken);
+
+impl Drop for CancelOnDrop {
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
+}
+
+/// The blocking half of a select: `work` runs on a blocking thread under the job's token, and a `steambridge-drm`
+/// registrant is held by that thread for exactly as long as it runs.
+async fn select_on_blocking<F>(shutdown: Shutdown, cancel: CancellationToken, work: F) -> Value
+where
+    F: FnOnce(&CancelToken) -> Value + Send + 'static,
+{
+    let registrant = shutdown.register(PORT_REGISTRANT);
+    let quit = shutdown.token();
+    let job = CancelToken::new();
+    let _ends_the_job = CancelOnDrop(job.clone());
+    let mut worker = {
+        let job = job.clone();
+        tokio::task::spawn_blocking(move || {
+            let _registrant = registrant;
+            if job.is_cancelled() {
+                // Cancelled while still queued: the work never starts.
+                return json!({ "status": "cancelled", "files": [] });
+            }
+            work(&job)
+        })
+    };
+    let joined = tokio::select! {
+        out = &mut worker => out,
+        () = cancel.cancelled() => {
+            job.cancel();
+            worker.await
+        }
+        () = quit.cancelled() => {
+            job.cancel();
+            worker.await
+        }
+    };
+    joined.unwrap_or_else(|_| select_not_ready())
 }
 
 #[cfg(test)]
@@ -488,10 +522,11 @@ mod tests {
 
 #[cfg(test)]
 mod prod_tests {
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{mpsc, Mutex};
 
     use super::*;
-    use crate::bottle::stop::shell_rule::{names, ShellRuleEngine};
+    use crate::bottle::stop::shell_rule::{names, HeldKill, ShellRuleEngine};
     use crate::clone::ports::ToolRun;
 
     fn runtime() -> tokio::runtime::Runtime {
@@ -669,5 +704,138 @@ mod prod_tests {
         foreign.bottle_name = "GameLibSteamBridge-2".to_string();
         runtime().block_on(port.end_stage_session(foreign));
         assert!(engine.take().is_empty());
+    }
+
+    /// The stage's port over `engine` with app 1's bottle under `home`, and its shutdown.
+    fn stage_port(
+        engine: Arc<dyn crate::ports::BridgeEngine>,
+        home: &std::path::Path,
+    ) -> (ProdBottleProc, Shutdown, BottleTarget) {
+        let bottle_dir =
+            gamelib_steaminstall::bridge_facts::bottle_dir(home, "GameLibSteamBridge-1");
+        std::fs::create_dir_all(&bottle_dir).unwrap();
+        let tools = Arc::new(Ps {
+            run: ToolRun::done(""),
+            asked: Mutex::new(Vec::new()),
+        });
+        let shutdown = Shutdown::new();
+        let bottle = BottleCtx::new(engine, home.to_path_buf(), shutdown.clone());
+        (
+            ProdBottleProc::new(tools, bottle, BottleFacts::default),
+            shutdown,
+            target(&bottle_dir, Some(PathBuf::from("/g/runner/bin"))),
+        )
+    }
+
+    /// WR-03: the thread that runs the end goes on after its caller is dropped, and exit still knows of it.
+    #[test]
+    fn a_dropped_stage_session_end_is_registered_until_its_thread_ends() {
+        let home = tempfile::tempdir().unwrap();
+        let (engine, hold) = HeldKill::new();
+        let (port, shutdown, stage) = stage_port(engine, home.path());
+        let runtime = runtime();
+        runtime.block_on(async {
+            let mut end = port.end_stage_session(stage);
+            tokio::select! {
+                biased;
+                () = &mut end => panic!("the end answered while its kill is held"),
+                () = std::future::ready(()) => {}
+            }
+            hold.inside
+                .recv_timeout(Duration::from_secs(5))
+                .expect("inside the kill");
+            drop(end);
+        });
+
+        assert_eq!(shutdown.drain(Duration::ZERO), [PORT_REGISTRANT]);
+        hold.release.send(()).expect("the kill is still held");
+        assert!(shutdown.drain(Duration::from_secs(5)).is_empty());
+    }
+
+    #[test]
+    fn a_stage_session_end_asked_after_the_quit_runs_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let engine = Arc::new(ShellRuleEngine::default());
+        let (port, shutdown, stage) = stage_port(engine.clone(), home.path());
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+
+        runtime().block_on(port.end_stage_session(stage));
+
+        assert!(engine.take().is_empty());
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    /// WR-03: the depot write goes on after its caller is dropped. Its job is cancelled, and exit still knows of it.
+    #[test]
+    fn a_dropped_select_is_cancelled_and_registered_until_its_work_ends() {
+        let shutdown = Shutdown::new();
+        let (inside, on_inside) = mpsc::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let (seen, on_seen) = mpsc::channel();
+        let work = move |job: &CancelToken| {
+            let _ = inside.send(());
+            let _ = released.recv_timeout(Duration::from_secs(5));
+            let _ = seen.send(job.is_cancelled());
+            Value::Null
+        };
+        let runtime = runtime();
+        runtime.block_on(async {
+            let mut call = Box::pin(select_on_blocking(
+                shutdown.clone(),
+                CancellationToken::new(),
+                work,
+            ));
+            tokio::select! {
+                biased;
+                answer = &mut call => panic!("answered while the work is held: {answer}"),
+                () = std::future::ready(()) => {}
+            }
+            on_inside
+                .recv_timeout(Duration::from_secs(5))
+                .expect("inside the work");
+            drop(call);
+        });
+
+        assert_eq!(shutdown.drain(Duration::ZERO), [PORT_REGISTRANT]);
+        release.send(()).expect("the work is still held");
+        let cancelled = on_seen
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the work ended");
+        assert!(cancelled, "the dropped call cancelled its job");
+        assert!(shutdown.drain(Duration::from_secs(5)).is_empty());
+    }
+
+    #[test]
+    fn a_select_cancelled_before_its_work_starts_never_runs_it() {
+        // One blocking thread, held by another task: the select's closure is queued while the cancel arrives.
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .build()
+            .unwrap();
+        let shutdown = Shutdown::new();
+        let ran = Arc::new(AtomicUsize::new(0));
+        let count = Arc::clone(&ran);
+        let cancel = CancellationToken::new();
+        cancel.cancel();
+
+        let answer = runtime.block_on(async {
+            let (free, freed) = mpsc::channel::<()>();
+            let busy = tokio::task::spawn_blocking(move || {
+                let _ = freed.recv_timeout(Duration::from_secs(5));
+            });
+            let call = select_on_blocking(shutdown.clone(), cancel, move |_| {
+                count.fetch_add(1, Ordering::SeqCst);
+                Value::Null
+            });
+            let (answer, ()) = tokio::join!(call, async {
+                free.send(()).expect("the thread is held");
+            });
+            busy.await.expect("the held thread ended");
+            answer
+        });
+
+        assert_eq!(answer, json!({ "status": "cancelled", "files": [] }));
+        assert_eq!(ran.load(Ordering::SeqCst), 0, "the work never ran");
+        assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 }
