@@ -6,7 +6,7 @@
 //! - the child runs in `cwd`, with exactly `env` when one is passed (and the inherited environment otherwise);
 //! - an optional `timeoutMs` (finite and above zero, else none) ends the run with SIGKILL on the child's group and
 //!   answers `timedOut: true, code: null`;
-//! - a cancellation, by [`launch_runner_kill`](crate::dispatch) on the stream id (or the app shutdown), answers
+//! - a cancellation, by `TrackedRegistry::kill_stream` on the stream id (or the app shutdown), answers
 //!   `aborted: true, code: null` as a resolved result, never an error;
 //! - stdout and stderr each answer the last 4 MiB of the stream as serialised, untrimmed (quick 261128-spr: bytes,
 //!   not reads): plain text keeps its last 4 MiB, and escape-heavy output keeps less, so the reply fits the
@@ -37,11 +37,11 @@ pub const SPAWN_ASYNC_LABEL: &str = "spawn-async";
 /// quit's kill-all ends it like any helper).
 pub const SPAWN_ASYNC_RUNNER: &str = "spawn-async";
 
-/// One spawnAsync call (`launch_spawn_async`'s argument). Strict: an unknown key is a bad argument.
+/// One spawnAsync call. Strict: an unknown key does not decode.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SpawnAsyncArgs {
-    /// The id `launch_runner_kill` cancels this run by. Empty: the run
+    /// The id `TrackedRegistry::kill_stream` cancels this run by. Empty: the run
     /// cannot be cancelled by id.
     #[serde(default)]
     pub stream_id: String,
@@ -190,9 +190,8 @@ mod tests {
         assert_eq!(timeout_of(null.timeout_ms), None);
     }
 
-    /// The result goes back to the sidecar as one `{ id, ok, result }` JSON line on `launch_spawn_async`, an
-    /// unbounded channel (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH`
-    /// (10 MiB) is dropped with no answer. serde_json writes a control byte as six characters.
+    /// The bound dates from the sidecar, which read the result as one `{ id, ok, result }` JSON line and
+    /// dropped a line over 10 MiB. serde_json writes a control byte as six characters.
     #[test]
     fn two_full_windows_of_control_bytes_fit_one_sidecar_reply() {
         const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;

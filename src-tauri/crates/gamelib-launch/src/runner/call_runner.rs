@@ -125,7 +125,7 @@ impl<'de> Deserialize<'de> for EnvList {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RunnerCallArgs {
-    /// The id `launch_runner_kill` cancels this run by.
+    /// The id `TrackedRegistry::kill_stream` cancels this run by.
     #[serde(default)]
     pub stream_id: String,
     pub command_parts: Vec<String>,

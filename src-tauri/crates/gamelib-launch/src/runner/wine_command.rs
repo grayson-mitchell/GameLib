@@ -74,13 +74,13 @@ pub const WINE_RUNNER: &str = "wine";
 /// `WINESERVER_WAIT_TIMEOUT_MS`).
 const WINESERVER_WAIT: Duration = Duration::from_secs(30 * 60);
 
-/// The arguments of one launch-variant wine command (`launch_wine_command`'s first argument): the fields of
+/// The arguments of one launch-variant wine command ([`launch_wine_command`]): the fields of
 /// `WineCommandArgs` and the `options` the 87 struct ignored, which are read here. Strict: an unknown key is
 /// a bad argument.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LaunchWineCommandArgs {
-    /// The id `launch_runner_kill` cancels this run by.
+    /// The id `TrackedRegistry::kill_stream` cancels this run by.
     #[serde(default)]
     pub stream_id: String,
     #[serde(default)]
@@ -651,9 +651,8 @@ mod tests {
         fn general(&self, _prefix: Prefix, _level: Level, _msg: &str) {}
     }
 
-    /// The answer goes back to the sidecar as one `{ id, ok, result }` JSON line on `launch_wine_command`, an
-    /// unbounded channel (`UNBOUNDED_RUST_CHANNELS` in `sidecarRpc.ts`); a line over its `MAX_LINE_LENGTH`
-    /// (10 MiB) is dropped with no answer. serde_json writes a control byte as six characters.
+    /// The bound dates from the sidecar, which read the answer as one `{ id, ok, result }` JSON line and
+    /// dropped a line over 10 MiB. serde_json writes a control byte as six characters.
     #[test]
     fn a_wine_answer_of_two_full_windows_of_control_bytes_fits_one_sidecar_reply() {
         const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;

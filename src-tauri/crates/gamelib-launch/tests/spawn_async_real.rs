@@ -2,9 +2,8 @@
 //! titles of `spawnAsync.test.ts` that need a real child (88.2-05's not-ported map points here): "real child: exit
 //! code and stdout" and "A-WR-4: a timeout reports timedOut (SIGKILL, code null); an abort reports aborted".
 //!
-//! Every test goes through the op, [`gamelib_launch::dispatch`] with `launch_spawn_async` (and `launch_runner_kill`
-//! for the abort), on a fresh `FakeHome` environment, never the real profile (D-22). A child is `/bin/sh`, so the
-//! file is unix only.
+//! Every test calls [`spawn_async`] (and the registry's `kill_stream` for the abort), as the runner crates do, on a
+//! fresh `FakeHome` environment, never the real profile (D-22). A child is `/bin/sh`, so the file is unix only.
 #![cfg(unix)]
 
 mod common;
@@ -17,6 +16,8 @@ use common::*;
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
+use gamelib_launch::runner::stream::NullSink;
 use gamelib_proc::SpecProcRunner;
 use serde_json::{json, Value};
 
@@ -56,7 +57,15 @@ fn sh(script: &str, extra: Value) -> Value {
 }
 
 async fn run(ctx: &LaunchCtx, call: Value) -> Result<Value, String> {
-    gamelib_launch::dispatch("launch_spawn_async", &[call], ctx).await
+    let args: SpawnAsyncArgs = serde_json::from_value(call).expect("the call decodes");
+    let result = spawn_async(ctx, args, Arc::new(NullSink)).await?;
+    Ok(serde_json::to_value(result).expect("the result serialises"))
+}
+
+async fn kill(ctx: &LaunchCtx) -> usize {
+    ctx.registry
+        .kill_stream(&ctx.engine.shutdown, "stream-1")
+        .await
 }
 
 /// Whether `pid` is a live process (a short synchronous probe, as the spawn convention allows).
@@ -158,7 +167,7 @@ fn a_timeout_kills_the_child_group_and_answers_timed_out_with_a_null_code() {
     assert!(gone, "the grandchild {pid} outlived the timeout");
 }
 
-/// "A-WR-4", the abort half: `launch_runner_kill` on the stream id ends the real child mid-run, the call
+/// "A-WR-4", the abort half: a kill on the stream id ends the real child mid-run, the call
 /// resolves with `aborted: true` (never an error), and the child's group is gone.
 #[test]
 fn a_runner_kill_mid_run_answers_aborted_as_a_resolved_result() {
@@ -176,17 +185,13 @@ fn a_runner_kill_mid_run_answers_aborted_as_a_resolved_result() {
         let work = run(&s.ctx, sh(&script, json!({})));
         let abort = async {
             let pid = pid_in(&pidfile).await;
-            let killed =
-                gamelib_launch::dispatch("launch_runner_kill", &[json!("stream-1")], &s.ctx)
-                    .await
-                    .expect("the kill answers");
-            (killed, pid)
+            (kill(&s.ctx).await, pid)
         };
         let (answer, (killed, pid)) = tokio::join!(work, abort);
         (answer, killed, pid)
     });
     let answer = answer.expect("an abort resolves, it never rejects");
-    assert_eq!(killed, json!(1));
+    assert_eq!(killed, 1);
     assert_eq!(answer["code"], Value::Null);
     assert_eq!(answer["aborted"], true);
     assert_eq!(answer["timedOut"], false);
@@ -201,14 +206,7 @@ fn a_runner_kill_mid_run_answers_aborted_as_a_resolved_result() {
     }
     assert!(gone, "the grandchild {pid} outlived the kill");
     // The run gave its registry entry back: a second kill ends nothing.
-    let again = rt
-        .block_on(gamelib_launch::dispatch(
-            "launch_runner_kill",
-            &[json!("stream-1")],
-            &s.ctx,
-        ))
-        .unwrap();
-    assert_eq!(again, json!(0));
+    assert_eq!(rt.block_on(kill(&s.ctx)), 0);
 }
 
 /// A program that cannot be started is an error the adapter rejects with, never a result.
@@ -219,8 +217,6 @@ fn a_program_that_cannot_start_is_an_error_not_a_result() {
     let answer = runtime().block_on(run(&s.ctx, call(&missing, &[], json!({}))));
     let message = answer.expect_err("a missing program rejects");
     assert!(!message.is_empty());
-    // A rejection is not the bad-args answer.
-    assert_ne!(message, "launch_spawn_async:bad-args");
 }
 
 /// A child that prints 200 lines answers all of them, raw (the window counts bytes, not reads, so however the

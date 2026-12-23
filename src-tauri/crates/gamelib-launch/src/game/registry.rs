@@ -76,7 +76,7 @@ pub struct RunIds {
     pub key: String,
     /// The abort id the run answers to (`launch_runner_abort`).
     pub abort_id: String,
-    /// The stream id of a call that watches the stream; empty when it has none (`launch_runner_kill`).
+    /// The stream id of a call that watches the stream; empty when it has none ([`TrackedRegistry::kill_stream`]).
     pub stream_id: String,
 }
 
@@ -464,7 +464,7 @@ impl TrackedRegistry {
         .await
     }
 
-    /// Ends the runs of the call that watches `stream_id` (`launch_runner_kill`).
+    /// Ends the runs of the call that watches `stream_id`.
     pub async fn kill_stream(&self, shutdown: &Shutdown, stream_id: &str) -> usize {
         self.kill(
             shutdown,

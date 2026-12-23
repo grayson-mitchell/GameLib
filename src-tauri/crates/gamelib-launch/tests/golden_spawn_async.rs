@@ -6,7 +6,7 @@
 //!
 //! The spawn seam is scripted (`CaseRunner` delivers the recorded chunks and exit), so a difference here is
 //! the op's, not the pipe's. A `hold` step is a child still running: the replay kills it through the stream
-//! id (`launch_runner_kill`'s registry call), which is how an abort reaches a Rust run. The recorded
+//! id (the registry's `kill_stream`), which is how an abort reaches a Rust run. The recorded
 //! `before-run` abort and the mid-run one are the same thing here: the TS shim sees an already-aborted signal
 //! and sends the kill as soon as the run is registered. The count floor lives here next to the replay, so
 //! editing the JSON alone cannot lower the bar.
@@ -396,8 +396,7 @@ fn the_deltas_file_names_every_delta() {
     }
 }
 
-/// The most characters the sidecar reads as one line (`MAX_LINE_LENGTH` in `sidecarRpc.ts`): a reply over it is
-/// dropped, and `launch_spawn_async` is an unbounded channel (`UNBOUNDED_RUST_CHANNELS`), so nothing answers.
+/// The most characters the sidecar read as one line. It is gone; the bound on a reply's size is kept.
 const MAX_LINE_LENGTH: usize = 10 * 1024 * 1024;
 
 /// One run of the real `spawn_async` through the scripted spawn seam, printing the `(stream, text)` reads

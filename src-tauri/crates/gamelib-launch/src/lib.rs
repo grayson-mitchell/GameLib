@@ -41,9 +41,7 @@ use prepare::wine_begin::PrepareWineBeginArgs;
 use prepare::wine_finish::PrepareWineFinishArgs;
 use runner::call_runner::{abort_run, call_runner, RunnerCallArgs, RunnerHost};
 use runner::script::{run_script_for_game, ScriptRunArgs};
-use runner::spawn_async::{spawn_async, SpawnAsyncArgs};
-use runner::stream::{NullSink, OutputSink};
-use runner::wine_command::{launch_wine_command, LaunchWineCommandArgs};
+use runner::stream::NullSink;
 use runner::wine_path::{wine_path, WinePathArgs};
 use serde::Deserialize;
 use serde_json::Value;
@@ -69,18 +67,14 @@ pub const OPS: &[&str] = &[
     "launch_run",
     "launch_runner_abort",
     "launch_runner_call",
-    "launch_runner_kill",
     "launch_script_run",
     "launch_setup_env_vars",
     "launch_setup_wine_env_vars",
     "launch_setup_wrapper_env_vars",
     "launch_setup_wrappers",
-    "launch_spawn_async",
     "launch_tracked_kill",
     "launch_tracked_kill_all",
     "launch_verify_wine_prefix",
-    "launch_window_raise",
-    "launch_wine_command",
     "launch_wine_path",
 ];
 
@@ -88,13 +82,12 @@ pub const OPS: &[&str] = &[
 /// token may already be cancelled, and holds its own registrant and bound (`ExitBudget::DEFAULT.child_grace`).
 const KILL_OPS: &[&str] = &[
     "launch_runner_abort",
-    "launch_runner_kill",
     "launch_tracked_kill",
     "launch_tracked_kill_all",
 ];
 
 /// Runs `op` over `args`. `Err` is only an unknown op, bad arguments, a shutdown, a wrong thread or a
-/// panic (`<op>:panic`), and, for `launch_script_run` and `launch_spawn_async`, the text of a program that could not be started.
+/// panic (`<op>:panic`), and, for `launch_script_run`, the text of a program that could not be started.
 pub async fn dispatch(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, String> {
     let Some(name) = OPS.iter().copied().find(|o| *o == op) else {
         return Err(format!("unknown op: {op}"));
@@ -125,7 +118,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         |value: Result<Value, serde_json::Error>| value.map_err(|_| format!("{op}:bad-result"));
     match op {
         // `isEpicServiceOffline`. Arguments `[service | null]`: one of the three service names, or `null` for
-        // the default (`Epic Games Store`). Answers a boolean. One JSON GET inside the sidecar's 60 s bound.
+        // the default (`Epic Games Store`). Answers a boolean. One bounded JSON GET.
         "launch_epic_service_offline" => {
             let [service] = args else {
                 return Err(bad());
@@ -137,8 +130,8 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         }
         // `prepareLaunch`. Arguments `[args, host]`: the game and the TS-only facts (`PrepareLaunchArgs`) and
         // the process facts the shell read (`PrepareHost`). Answers the TS reply plus its per-game `log`
-        // lines. May fetch the umu runtime, which can outlast the sidecar's 60 s bound, so its shim lists the
-        // channel as unbounded (the shutdown token still ends it).
+        // lines. May fetch the umu runtime, which can take minutes and has no time limit of its own (the shutdown
+        // token still ends it).
         "launch_prepare" => {
             let [prepare @ Value::Object(_), host @ Value::Object(_)] = args else {
                 return Err(bad());
@@ -158,7 +151,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // `prepareWineLaunch` up to the store-setup point (88.1-12). Arguments `[args, host]`: the game and the
         // settings (`PrepareWineBeginArgs`) and the wine host facts the shell read. Answers the reply, the
         // launch settings the finish step is handed and the launch log lines. May create a wine prefix
-        // (`wineboot`), which can outlast the sidecar's 60 s bound, so its shim lists the channel as unbounded.
+        // (`wineboot`), which can take minutes.
         "launch_prepare_wine_begin" => {
             let [begin @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -176,8 +169,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // settings the begin step returned and the begin step's `prefixUpdated` (`PrepareWineFinishArgs`), and
         // the tool facts the shell built (the wine host, the bundled `public` directory, the online answer).
         // Answers `{ success, envVars, knownFixEnv, log }`. It may install a winetricks verb, a DXVK tool, a
-        // runtime or an overlay, which can outlast the sidecar's 60 s bound, so its shim lists the channel as
-        // unbounded.
+        // runtime or an overlay, which can take minutes.
         "launch_prepare_wine_finish" => {
             let [finish @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -194,8 +186,8 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // `checkWineBeforeLaunch` (88.1-14). Arguments `[args, host]`: the game's wine, its log flags and the runner
         // and app (`CheckWineArgs`), and the wine host facts the shell read (the Darwin release the macOS release
         // choice reads). Answers `{ ok, wineVersion?, persistGameWine, globalWineVersion?, log }`: the writes are
-        // data the TS adapter applies, Rust writes no config. It may ask the user a question and may download a
-        // wine, which can outlast the sidecar's 60 s bound, so its shim lists the channel as unbounded.
+        // data the caller applies, the op writes no config. It may ask the user a question and may download a
+        // wine, so it has no time limit of its own.
         "launch_check_wine_before_launch" => {
             let [check @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -211,7 +203,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // `askForceUninstall` (88.2-09). Arguments `[{ runner, appName }]`. Asks whether to remove a game whose
         // folder is gone from the installed list and, on "Yes", removes it through the manager hook. Answers the
         // index of the clicked button, or `null` for a dismissal (answered like "No": nothing is removed). It
-        // waits on the user, so its shim lists the channel as unbounded.
+        // waits on the user, so it has no time limit.
         "launch_ask_force_uninstall" => {
             let [ask @ Value::Object(_)] = args else {
                 return Err(bad());
@@ -228,8 +220,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // `callRunner`, helper class (88.2-07). Arguments `[args, host]`: the call (`RunnerCallArgs`) and the
         // process facts the shell read (`RunnerHost`: the environment the child inherits and the `PATH`).
         // Answers the `ExecResult`; a spawn failure, a signal or a non-zero exit is its `error`, a cancel its
-        // `abort`. A run has no timeout, so its shim lists the channel as unbounded (the abort id and the app
-        // shutdown still end it).
+        // `abort`. A run has no timeout (the abort id and the app shutdown still end it).
         "launch_runner_call" => {
             let [call @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -243,28 +234,12 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             let result = call_runner(ctx, call, &host, Arc::new(NullSink)).await;
             result_of(serde_json::to_value(result))
         }
-        // `runWineCommand`, launch variant (88.2-12). Arguments `[args, host]`: the call (`LaunchWineCommandArgs`:
-        // the wine command, the caller's log writers and `spawnClass`) and the wine host facts the shell read
-        // (the process environment the child inherits). Answers `{ stdout, stderr, code? }`; a refusal answers
-        // `Invalid wine` with no code, a spawn failure an empty result with a `null` code. A wine command runs
-        // as long as the game or installer it hosts, so its shim lists the channel as unbounded (the tracked
-        // kill and the app shutdown still end it).
-        "launch_wine_command" => {
-            let [call @ Value::Object(_), host] = args else {
-                return Err(bad());
-            };
-            let call: LaunchWineCommandArgs =
-                serde_json::from_value(call.clone()).map_err(|_| bad())?;
-            let host = host_arg(host).ok_or_else(bad)?;
-            let sink: Arc<dyn OutputSink> = Arc::new(NullSink);
-            Ok(launch_wine_command(ctx, call, &host, sink).await.to_json())
-        }
         // `runScriptForGame` (88.2-13). Arguments `[args, host]`: the script run (`ScriptRunArgs`: the script's path
         // and stage, the game's facts, the settings and info JSON text and the game's log writer) and the process
         // facts the shell read (`RunnerHost`: the environment the script inherits, laid over the `HEROIC_GAME_*`
         // block). Answers `true` once the script has exited, whatever its code; a script that could not be started
-        // is an `Err` carrying the OS's text. A script runs as long as the user wrote it to, so its shim lists the
-        // channel as unbounded (the app shutdown still ends it).
+        // is an `Err` carrying the OS's text. A script runs as long as the user wrote it to (the app shutdown still
+        // ends it).
         "launch_script_run" => {
             let [call @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -277,31 +252,12 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             };
             run_script_for_game(ctx, call, &host).await.map(Value::Bool)
         }
-        // `spawnAsync` (88.2-14). Arguments `[args]`: the call (`SpawnAsyncArgs`: stream id, command, argv, cwd, the
-        // whole env when one is passed, `timeoutMs`, `windowsHide` and whether the caller watches the stream). Answers
-        // `{ code, stdout, stderr, timedOut, aborted }` (the last 4 MiB of each stream, joined raw, for plain text, and
-        // less for output heavy in control bytes, quotes or backslashes, so the reply fits the sidecar's 10 MiB line:
-        // quick 261204-5kx); a timeout answers
-        // `timedOut: true` and a `launch_runner_kill` on the stream id `aborted: true`, both with a `null` code. A
-        // program that could not be started is an `Err` carrying the OS's text. A spawnAsync caller runs installers
-        // and archive moves for hours, so its shim lists the channel as unbounded (the app shutdown still ends it).
-        "launch_spawn_async" => {
-            let [call @ Value::Object(_)] = args else {
-                return Err(bad());
-            };
-            let call: SpawnAsyncArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
-            if !call.stream_id.is_empty() && !run_id(&call.stream_id) {
-                return Err(bad());
-            }
-            let result = spawn_async(ctx, call, Arc::new(NullSink)).await?;
-            result_of(serde_json::to_value(result))
-        }
         // The Rust launch funnel (88.3-06, D-19): one Play, `launchEventCallback`. Arguments `[params, host]`: the
         // Play's message (`LaunchParams`: `appName`, `runner`, and optionally `launchArguments`, `skipVersionCheck`
         // and `args`) and the process facts the shell read (`FunnelHost`: `{ runner, wine }`). Answers
-        // `{ status: "done" | "error" | "abort" }`. A launch spans a whole play session, so its shim lists the
-        // channel as unbounded (the funnel holds its own registrant and the app shutdown ends it). A failure is the
-        // funnel's fixed `launch:<reason>` text, never an error message of a manager.
+        // `{ status: "done" | "error" | "abort" }`. A launch spans a whole play session (the funnel holds its own
+        // registrant and the app shutdown ends it). A failure is the funnel's fixed `launch:<reason>` text, never an
+        // error message of a manager.
         "launch_run" => {
             let [params @ Value::Object(_), host @ Value::Object(_)] = args else {
                 return Err(bad());
@@ -319,8 +275,8 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         // `getWinePath` (88.2-13). Arguments `[args, host]`: the path, the game's settings and the variant
         // (`WinePathArgs`) and the wine host facts the shell read (the process environment `winepath` inherits).
         // Answers the translated path as text, `""` when `winepath` printed nothing (one fixed error line is
-        // logged, never the path). `winepath` runs as long as the wine command core lets it, so its shim lists
-        // the channel as unbounded (the app shutdown still ends it).
+        // logged, never the path). `winepath` runs as long as the wine command core lets it (the app shutdown still
+        // ends it).
         "launch_wine_path" => {
             let [call @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -328,18 +284,6 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             let call: WinePathArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
             let host = host_arg(host).ok_or_else(bad)?;
             Ok(Value::String(wine_path(ctx, call, &host).await))
-        }
-        // The Wine window raiser (88.3-13, D-21). Arguments `[{ context, pids?, processNames? }]`. Answers `null` once the
-        // raise is over: a hit and its settle re-raise, twelve misses, a no-op (off macOS, no valid pid or name) or the
-        // app shutdown. At most about 21 s (twelve attempts 1.5 s apart and one 2.5 s settle), inside the sidecar's 60 s
-        // bound. A failed `osascript` is a warning line, never an error.
-        "launch_window_raise" => {
-            let [call @ Value::Object(_)] = args else {
-                return Err(bad());
-            };
-            let call: raise::RaiseArgs = serde_json::from_value(call.clone()).map_err(|_| bad())?;
-            raise::raise_wine_window(ctx, call).await;
-            Ok(Value::Null)
         }
         // The running games as `[{ runner, key }]`, for the quit dialog (quick 261204-l6w). Arguments `[]`. Only the
         // runner and the key of each game run, live runs then re-adopted ones: never a helper run, a pid, a stamp, an
@@ -365,7 +309,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
         }
         // Re-adoption's announcement (88.3-12, Pitfall 9): `gameStatusUpdate { status: 'playing' }` for every game the
         // boot scan adopted, and the mark that tells a later adoption to announce itself. Arguments `[]`. Answers how
-        // many games it announced. The sidecar calls it on every `frontendReady`; it takes no argument, so it can only
+        // many games it announced. The shell calls it on every `frontendReady`; it takes no argument, so it can only
         // re-send the status of entries the registry already proved.
         "launch_readopted_announce" => {
             let [] = args else {
@@ -401,20 +345,6 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
                         filter.runner.as_deref(),
                         filter.key.as_deref(),
                     )
-                    .await,
-            ))
-        }
-        // Ends the run of the call that watches this stream. Arguments `[streamId]`. Answers how many it ended.
-        "launch_runner_kill" => {
-            let [Value::String(stream_id)] = args else {
-                return Err(bad());
-            };
-            if !run_id(stream_id) {
-                return Err(bad());
-            }
-            Ok(Value::from(
-                ctx.registry
-                    .kill_stream(&ctx.engine.shutdown, stream_id)
                     .await,
             ))
         }
@@ -503,7 +433,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             result_of(serde_json::to_value(words))
         }
         // `verifyWinePrefix`. Arguments `[settings, host]`. May run a wineboot as a Helper, which waits on a
-        // fresh prefix, so the shell lists the channel as unbounded (the app shutdown still ends it).
+        // fresh prefix (the app shutdown still ends it).
         "launch_verify_wine_prefix" => {
             let [settings @ Value::Object(_), host] = args else {
                 return Err(bad());
@@ -844,11 +774,13 @@ mod tests {
     }
 
     #[test]
-    fn the_twenty_one_launch_ops_are_in_the_table() {
+    fn the_launch_ops_are_in_the_table() {
         // Quick 261204-l6w: 28 -> 29, launch_games_list.
         // 97.3-10: 29 -> 28, launch_flight_end retired.
         // 97.3-17: 28 -> 26, launch_flight_begin and launch_flight_wait retired with the owned-flight table.
-        assert_eq!(OPS.len(), 26);
+        // 98.5 review IN-06: 26 -> 22, launch_runner_kill, launch_spawn_async, launch_window_raise and
+        // launch_wine_command retired; the functions behind them are called directly.
+        assert_eq!(OPS.len(), 22);
         assert!(OPS.iter().all(|op| op.starts_with("launch_")));
         assert!(
             OPS.windows(2).all(|pair| pair[0] < pair[1]),
@@ -1285,23 +1217,6 @@ mod tests {
             json!(false)
         );
         assert_eq!(page.0.load(std::sync::atomic::Ordering::SeqCst), 2);
-    }
-
-    #[tokio::test]
-    async fn the_window_raise_op_answers_null_and_is_a_no_op_off_macos() {
-        let home = FakeHome::new("launch-lib-");
-        // `ctx` is a Linux context: nothing is spawned (the engine has no spawn seam of its own to answer),
-        // a valid call answers `null`, and a pid that is not digits is not an error.
-        let ctx = ctx(&home);
-        let call = json!({ "context": "c", "pids": ["12", "x"], "processNames": ["a.exe"] });
-        assert_eq!(
-            dispatch("launch_window_raise", &[call], &ctx).await,
-            Ok(Value::Null)
-        );
-        assert_eq!(
-            dispatch("launch_window_raise", &[json!({ "pids": ["1"] })], &ctx).await,
-            Err("launch_window_raise:bad-args".to_string())
-        );
     }
 
     fn prepare_args(extra: Value) -> Value {

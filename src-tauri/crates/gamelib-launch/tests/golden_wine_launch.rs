@@ -2219,9 +2219,9 @@ fn the_launch_replay_applies_no_delta_of_the_wine_crate_and_names_its_own() {
     }
 }
 
-/// `launch_wine_command` through `dispatch`: the wire shape of the call, the answer and a refusal.
+/// The JSON shape of one game-class call, its answer and the refusal of an unknown key.
 #[test]
-fn the_launch_wine_command_op_runs_a_command_and_refuses_a_bad_argument() {
+fn a_game_class_wine_command_decodes_its_call_and_refuses_an_unknown_key() {
     let tracer = launch_cases()
         .into_iter()
         .find(|c| c.id == "wine-launch-sideload")
@@ -2265,15 +2265,17 @@ fn the_launch_wine_command_op_runs_a_command_and_refuses_a_bad_argument() {
         "options": { "trackKey": "sideload-app" },
         "spawnClass": "game",
     }));
-    let host = json!({ "env": rig.pinned_env() });
-    let rt = runtime();
-    let answer = rt
-        .block_on(gamelib_launch::dispatch(
-            "launch_wine_command",
-            &[call.clone(), host.clone()],
+    let host: WineHost =
+        serde_json::from_value(json!({ "env": rig.pinned_env() })).expect("the host decodes");
+    let decode = |call: Value| serde_json::from_value::<LaunchWineCommandArgs>(call);
+    let answer = runtime()
+        .block_on(launch_wine_command(
             &ctx,
+            decode(call.clone()).expect("the call decodes"),
+            &host,
+            Arc::new(gamelib_launch::runner::stream::NullSink),
         ))
-        .expect("the op answers");
+        .to_json();
     assert_eq!(answer["code"], 0);
     // A game's two streams share one capture file: everything it printed is stdout.
     assert_eq!(answer["stdout"], "game starting\nwarn: fsync\nready\n");
@@ -2281,14 +2283,7 @@ fn the_launch_wine_command_op_runs_a_command_and_refuses_a_bad_argument() {
 
     let mut unknown = call;
     unknown["shell"] = json!("sh -c");
-    let refused = rt
-        .block_on(gamelib_launch::dispatch(
-            "launch_wine_command",
-            &[unknown, host],
-            &ctx,
-        ))
-        .unwrap_err();
-    assert_eq!(refused, "launch_wine_command:bad-args");
+    assert!(decode(unknown).is_err());
 }
 
 /// The two ends of a helper-class wine command over a real child: a `wine` that prints, leaves a background
