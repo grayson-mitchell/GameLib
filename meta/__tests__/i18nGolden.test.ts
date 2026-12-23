@@ -12,7 +12,7 @@ import {
   readCommittedPlural,
   serialize,
   serializePlural
-} from '../../../meta/genI18nGolden'
+} from '../genI18nGolden'
 
 // The backend jest project shadows i18next with a key-echoing mock; this test needs the real one.
 jest.unmock('i18next')

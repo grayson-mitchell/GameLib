@@ -6,12 +6,11 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { appSettingsShape } from 'common/types/ipc/settingsSchema'
 
 const WRITER = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',

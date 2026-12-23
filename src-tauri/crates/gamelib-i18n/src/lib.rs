@@ -3,7 +3,7 @@
 //! Reusable by any Rust slice (Phase 80 D-03). [`Catalog::t`] renders `{key, default, params}` to
 //! the same string the sidecar's i18next renders today, for every shipped locale; the proof is
 //! `tests/render.rs` against `tests/fixtures/rendered.json`, generated from the real i18next by
-//! `meta/genI18nGolden.ts` (and kept fresh by `src/backend/__tests__/i18nGolden.test.ts`).
+//! `meta/genI18nGolden.ts` (and kept fresh by `meta/__tests__/i18nGolden.test.ts`).
 //!
 //! Behaviour ported from the sidecar's i18next init (`src/backend/sidecar/bootstrap.ts`):
 //!
