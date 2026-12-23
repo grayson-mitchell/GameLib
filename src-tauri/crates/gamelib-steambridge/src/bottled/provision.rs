@@ -28,7 +28,8 @@
 //! - The game config of the synthetic app is never written by the Wine check (nothing reads it).
 //!
 //! **The Rust shutdown contract.** The setup holds a [`REGISTRANT_NAME`] registrant for the whole call and answers
-//! `steambridge:shutting-down` once the quit began, starting nothing. The installer is a `SpawnClass::Game` wine spawn
+//! `steambridge:shutting-down` once the quit began, starting nothing, and a second setup while one runs answers
+//! `steambridge:busy` (WR-04), starting nothing. The installer is a `SpawnClass::Game` wine spawn
 //! (it must outlive GameLib: the user is clicking through it), started with `wait: false`. Engine and locator calls run on
 //! a plain OS thread (an engine op answers `wrong-thread` on a runtime worker), and every wait is bounded by the engine's
 //! own cap or the fetch's.
@@ -36,6 +37,7 @@
 //! Secret hygiene (T-28-04): a log line names the bottle's name or a word, never a path, a setting or an engine's bin.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
@@ -214,6 +216,25 @@ pub async fn provision(args: ProvisionArgs) -> ProvisionAnswer {
     provision_with(&session, &bottled, args).await
 }
 
+/// The context's one in-flight setup slot (WR-04), held for the whole call. Releasing is in `Drop`, so a failure, a quit
+/// and a panic unwinding through the setup all free it.
+struct SetupSlot(Arc<AtomicBool>);
+
+impl SetupSlot {
+    /// The slot, or `None` when a setup already holds it.
+    fn take(flag: &Arc<AtomicBool>) -> Option<SetupSlot> {
+        flag.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .ok()
+            .map(|_| SetupSlot(flag.clone()))
+    }
+}
+
+impl Drop for SetupSlot {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::Release);
+    }
+}
+
 /// The setup over the contexts it is handed, in the TypeScript's order (see the module doc).
 pub async fn provision_with(
     session: &Arc<SessionCtx>,
@@ -223,6 +244,12 @@ pub async fn provision_with(
     if session.shutdown.token().is_cancelled() || bottled.shutdown.token().is_cancelled() {
         return ProvisionAnswer::failed(SHUTTING_DOWN);
     }
+    // WR-04: one setup at a time per context. A second call (a second window, a retry during the fetch) would race the
+    // same bottle's create and its failure cleanup and open a second installer, so it answers busy and touches nothing.
+    let Some(_slot) = SetupSlot::take(&bottled.setup_in_flight) else {
+        log::warn!("Steam bottled: setup: a setup is already running, refused (WR-04)");
+        return ProvisionAnswer::failed(BUSY);
+    };
     // Held for exactly as long as the call is in flight: a quit that begins mid-setup waits for it, within its budget.
     let _registrant = bottled.shutdown.register(REGISTRANT_NAME);
     run(session, bottled, args).await

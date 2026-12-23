@@ -23,6 +23,7 @@
 //! no I/O, start no task and build no runtime. It derives no `Debug` (T-28-04): its ports reach settings and paths.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::process::BoxFuture;
@@ -226,6 +227,10 @@ pub struct BottledCtx {
     pub wine_check: Arc<dyn BottleWineCheck>,
     /// The engines GameLib detects, which a supplied `wineVersion` must be one of (96.3-08, PD-10).
     pub engines: Arc<dyn DetectedEngines>,
+    /// The one in-flight bottled setup of this context (WR-04): one Steam bottle row and one installer per context, so a
+    /// second setup answers busy whatever bottle it names. The shell installs one context, so in production this is
+    /// process-wide; each test rig has its own, so parallel tests never answer each other busy.
+    pub(crate) setup_in_flight: Arc<AtomicBool>,
 }
 
 impl BottledCtx {
@@ -244,6 +249,7 @@ impl BottledCtx {
             payload: Arc::new(NoSetupPayload),
             wine_check: Arc::new(NoBottleWineCheck),
             engines: Arc::new(NoDetectedEngines),
+            setup_in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 
