@@ -18,11 +18,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
-import type {
-  ScanArgsFor,
-  ScanOp,
-  ScanResultFor
-} from '../src/backend/scanners/scanTypes'
+import type { ScanArgsFor, ScanOp, ScanResultFor } from './scanTypes'
 
 const SCAN_CLI_BUILD_COMMAND =
   'cargo build -p gamelib-scan-cli --manifest-path src-tauri/Cargo.toml'

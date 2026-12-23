@@ -16,10 +16,10 @@ import {
   TABLE_REL,
   type Row,
   type StoreTable
-} from '../../../../meta/genStoreTable'
-import { storeSchemaVersionOf } from '../../testUtils/storeSchemaVersions'
+} from '../genStoreTable'
+import { storeSchemaVersionOf } from '../testUtils/storeSchemaVersions'
 
-const root = join(__dirname, '..', '..', '..', '..')
+const root = join(__dirname, '..', '..')
 
 const committed = (): StoreTable =>
   JSON.parse(readFileSync(join(root, TABLE_REL), 'utf8')) as StoreTable

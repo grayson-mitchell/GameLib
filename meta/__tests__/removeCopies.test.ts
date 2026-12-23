@@ -30,7 +30,7 @@ describe('steamRemoveAllCopies IPC seam census (Task 3)', () => {
   ]
 
   it('the steamRemoveAllCopies channel string appears in non-comment code in all three surviving IPC seam files', () => {
-    const repoRoot = join(__dirname, '..', '..', '..', '..', '..')
+    const repoRoot = join(__dirname, '..', '..')
 
     for (const relPath of SEAM_FILES) {
       const contents = readSourceFile(join(repoRoot, relPath), 'utf-8')

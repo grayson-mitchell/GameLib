@@ -3,7 +3,7 @@ import { join, resolve } from 'path'
 
 import { buildShortcutsFixtures } from './fixtures/buildShortcutsFixtures'
 
-const REPO_ROOT = resolve(__dirname, '../../../../../..')
+const REPO_ROOT = resolve(__dirname, '../..')
 const SHORTCUTS_DIR = join(
   REPO_ROOT,
   'src-tauri/crates/gamelib-steamfiles/tests/fixtures/shortcuts'

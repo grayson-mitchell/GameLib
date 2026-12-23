@@ -27,11 +27,11 @@ import {
   isAllowedStoreField,
   isSafeKeyPath,
   isWritableStoreField
-} from 'common/types/storePolicy'
+} from '../../src/common/types/storePolicy'
 
 const FIXTURE = resolve(
   __dirname,
-  '../../../common/__fixtures__/storePolicyVectors.json'
+  '../../src/common/__fixtures__/storePolicyVectors.json'
 )
 const WRITE_MODE = process.env['GAMELIB_WRITE_STORE_GOLDEN'] === '1'
 

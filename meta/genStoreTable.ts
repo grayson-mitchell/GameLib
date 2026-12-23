@@ -31,8 +31,7 @@ import { createRequire } from 'module'
 import { join } from 'path'
 
 export const TABLE_REL = 'src/common/types/ipc/storeTable.json'
-const REGISTERED_REL =
-  'src/backend/stores/__tests__/fixtures/registeredStores.json'
+const REGISTERED_REL = 'meta/fixtures/registeredStores.json'
 const GENERATOR = 'meta/genStoreTable.ts'
 const REGEN_CMD =
   'node meta/runTs.cjs --bundle --platform=node --target=node22 meta/genStoreTable.ts'

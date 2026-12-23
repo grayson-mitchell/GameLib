@@ -42,8 +42,7 @@ const baseLaunchOption = z.strictObject({
 })
 const altExeLaunchOption = z.strictObject({
   type: z.literal('altExe'),
-  // LaunchOption.executable is the branded Path; the brand is type-only here.
-  executable: str().brand<'Path'>()
+  executable: str()
 })
 const dlcLaunchOption = z.strictObject({
   type: z.literal('dlc'),

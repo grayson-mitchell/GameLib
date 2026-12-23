@@ -13,7 +13,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const readStripped = (relPath: string): string =>
   stripSourceComments(readFileSync(join(__dirname, relPath), 'utf8'))
@@ -22,14 +22,14 @@ const readStripped = (relPath: string): string =>
 // Rust modules that now carry the rules (Rust tests there carry the behaviour).
 const CM_REFRESH_DIR = join(
   __dirname,
-  '../../../../../src-tauri/crates/gamelib-steamcm/src/refresh'
+  '../../src-tauri/crates/gamelib-steamcm/src/refresh'
 )
 const readRust = (name: string): string =>
   readFileSync(join(CM_REFRESH_DIR, name), 'utf8')
 const assembleRs = readRust('assemble.rs')
 const enrichRs = readRust('enrich.rs')
 const steamPlatformRowSource = readStripped(
-  '../../../../frontend/screens/Library/components/InstallModal/steamPlatformRow.ts'
+  '../../src/frontend/screens/Library/components/InstallModal/steamPlatformRow.ts'
 )
 
 describe('source gate: the Rust depot-signal reads are normalized', () => {

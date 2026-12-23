@@ -3,7 +3,7 @@
  * (`gamelib-steamlaunch` routing, `gamelib-steamsvc` refresh inputs); these pin the curation rules Rust does not
  * check. The TS reader (`allowlist.ts`) was deleted in 98.5-09 and its schema tests went with it.
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Real AppIDs (confirmed against the Steam store API, cross-referenced
@@ -13,16 +13,11 @@ import { join } from 'node:path'
 // CrossOver, so it can never pass the bridge on macOS (24-10 Gate 3).
 const AVERNUM_6_APP_ID = '206060'
 const HOARD_APP_ID = '63000'
-const fixesDir = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  '..',
-  '..',
-  '..',
-  'public',
-  'fixes'
+const repoRoot = join(__dirname, '..', '..')
+const fixesDir = join(repoRoot, 'public', 'fixes')
+const allowlistPath = join(
+  repoRoot,
+  'src-tauri/crates/gamelib-steamlaunch/data/bridge-allowlist.json'
 )
 
 interface SeedEntry {
@@ -33,9 +28,7 @@ interface SeedEntry {
 }
 
 const readAllowlist = (): { version: number; seed: SeedEntry[] } =>
-  JSON.parse(
-    readFileSync(join(__dirname, '..', 'bridge-allowlist.json'), 'utf-8')
-  )
+  JSON.parse(readFileSync(allowlistPath, 'utf-8'))
 
 /** Seed membership, the one lookup the shipped routing does on this file. */
 const isSeeded = (appId: string): boolean =>
@@ -57,10 +50,7 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
   })
 
   test('the bundled bridge-allowlist.json is version 2 with no knownBad key (list retired, quick 261205-ugd)', () => {
-    const raw = readFileSync(
-      join(__dirname, '..', 'bridge-allowlist.json'),
-      'utf-8'
-    )
+    const raw = readFileSync(allowlistPath, 'utf-8')
     const parsed = JSON.parse(raw)
 
     expect(parsed.version).toBe(2)
@@ -90,9 +80,7 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
   })
 
   test('ELEX (411300) is seeded, its note citing the UserStatsReceived_t fix (quick 261027-k51)', () => {
-    const parsed = JSON.parse(
-      readFileSync(join(__dirname, '..', 'bridge-allowlist.json'), 'utf-8')
-    )
+    const parsed = JSON.parse(readFileSync(allowlistPath, 'utf-8'))
     expect(isSeeded('411300')).toBe(true)
     const elex = parsed.seed.find(
       (e: { appId: string }) => e.appId === '411300'
@@ -101,9 +89,7 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
   })
 
   test('The Age of Decadence (230070) is seeded and play-verified, citing 51-UAT item 18 (D-51-14 anchor)', () => {
-    const parsed = JSON.parse(
-      readFileSync(join(__dirname, '..', 'bridge-allowlist.json'), 'utf-8')
-    )
+    const parsed = JSON.parse(readFileSync(allowlistPath, 'utf-8'))
     const aod = parsed.seed.find((e: { appId: string }) => e.appId === '230070')
     expect(aod.playVerified.evidence).toMatch(/51-UAT item 18/)
     expect(aod.playVerified.date).toBe('2026-10-23')
@@ -122,9 +108,7 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
   })
 
   test('every seed playVerified record cites a UAT item; Avernum 6 has one, Avernum 5 does not', () => {
-    const parsed = JSON.parse(
-      readFileSync(join(__dirname, '..', 'bridge-allowlist.json'), 'utf-8')
-    )
+    const parsed = JSON.parse(readFileSync(allowlistPath, 'utf-8'))
     for (const e of parsed.seed as {
       playVerified?: { evidence: string }
     }[]) {
@@ -142,10 +126,7 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
     // A note is the only record of WHY a title is on the list. 653d9685b
     // shipped both seed notes as `<<ccr:…>>` placeholders unnoticed, so a
     // placeholder is rejected too, not just an empty string.
-    const raw = readFileSync(
-      join(__dirname, '..', 'bridge-allowlist.json'),
-      'utf-8'
-    )
+    const raw = readFileSync(allowlistPath, 'utf-8')
     const parsed = JSON.parse(raw)
     const entries: { appId: string; note?: string }[] = parsed.seed
 
@@ -153,6 +134,24 @@ describe('bridgeAllowlist (loaded from the bundled bridge-allowlist.json)', () =
       expect(entry.note?.trim()).toBeTruthy()
       expect(entry.note).not.toMatch(/<<ccr:/)
     }
+  })
+
+  // `loadPlayVerified` answers an empty set for a missing file without an error, so a wrong path there
+  // would pass the census silently. Read the path out of its source and require it to hold records.
+  test('the allowlist path inside meta/bridgeCensus.ts exists and yields a non-empty play-verified set', () => {
+    const source = readFileSync(join(repoRoot, 'meta/bridgeCensus.ts'), 'utf-8')
+    const censusPath =
+      /function loadPlayVerified\b[^]*?process\.cwd\(\),\s*'([^']+)'/.exec(
+        source
+      )?.[1]
+    expect(censusPath).toBeDefined()
+
+    const absolute = join(repoRoot, censusPath as string)
+    expect(existsSync(absolute)).toBe(true)
+    const parsed: { seed: SeedEntry[] } = JSON.parse(
+      readFileSync(absolute, 'utf-8')
+    )
+    expect(parsed.seed.filter((e) => e.playVerified).length).toBeGreaterThan(0)
   })
 
   test('Avernum 6 is seeded (acceptance-set title)', () => {

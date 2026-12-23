@@ -321,12 +321,11 @@ pub fn read_bridge_verdict(ctx: &LaunchCtx, app_id: &str) -> Option<BridgeVerdic
 // The allowlist (`bridge/allowlist.ts`)
 // ---------------------------------------------------------------------------------------------
 
-/// The bundled bridge allowlist, the same file the TypeScript `bridgeAllowlist` imports
-/// (`src/backend/storeManagers/steam/bridge/bridge-allowlist.json`, compiled in as the
-/// gamelib-steamsvc `refresh_inputs.rs` precedent does).
+/// The bundled bridge allowlist, `data/bridge-allowlist.json` in this crate. `gamelib-steamsvc`'s
+/// `refresh_inputs.rs` compiles in the same file.
 const ALLOWLIST_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../src/backend/storeManagers/steam/bridge/bridge-allowlist.json"
+    "/data/bridge-allowlist.json"
 ));
 
 /// A known-bad reason (`SteamBridgeKnownBadReason`). Derived only from a detected CEG verdict or a known

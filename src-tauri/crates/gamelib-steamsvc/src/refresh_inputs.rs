@@ -5,9 +5,8 @@
 //! call, then applied the reply. Here the same inputs are built from what Rust can reach, plus the roots the
 //! shell passes ([`RefreshRoots`]):
 //!
-//! - `bridgeAllowlist`: the seed ids of `bridge/bridge-allowlist.json`, compiled in with `include_str!` (the
-//!   `gamelib-knownfix` catalogue precedent), so the TypeScript `bridgeAllowlist.seedIds()` and this read
-//!   one file.
+//! - `bridgeAllowlist`: the seed ids of `gamelib-steamlaunch/data/bridge-allowlist.json`, compiled in with
+//!   `include_str!` (the `gamelib-knownfix` catalogue precedent), so routing and this read one file.
 //! - `knownFixMac32`: the Steam app ids whose tier-1 known fix says `macArch: "32"`, read through
 //!   `gamelib_knownfix::reader::read_known_fixes` over the three fix layers. Empty off Apple silicon.
 //! - `metadata`: a deep copy of the `steam_metadata` store ([`snapshot_metadata`]); `previousGames` come from
@@ -37,10 +36,10 @@ use gamelib_store::json::{Json, Obj};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// The bundled bridge allowlist, the file the TypeScript `bridgeAllowlist` imports.
+/// The bundled bridge allowlist, the file `gamelib-steamlaunch` routes on.
 const ALLOWLIST_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../src/backend/storeManagers/steam/bridge/bridge-allowlist.json"
+    "/../gamelib-steamlaunch/data/bridge-allowlist.json"
 ));
 
 /// Steam keeps the shared system library here on Linux; `getSteamLibraries` always listed it first.

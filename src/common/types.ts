@@ -16,8 +16,6 @@ import type { SideloadGameInfo } from './types/sideload'
 import type { TrayIconVariant } from './trayIconVariant'
 import type { SignInStore } from './signInState'
 import type { TitleBarOverlay, Rectangle } from 'common/types/hostTypes'
-import type { Path } from 'backend/schemas'
-import type LogWriter from 'backend/logger/targetWriter'
 
 export type Runner = 'legendary' | 'gog' | 'sideload' | 'nile' | 'steam'
 
@@ -87,7 +85,7 @@ interface BaseLaunchOption {
 // Option to launch an alternative executable instead
 interface AltExeLaunchOption {
   type: 'altExe'
-  executable: Path
+  executable: string
 }
 
 // Option to launch a DLC (another game) instead of the base game
@@ -546,7 +544,6 @@ interface SpawnedChildHandle {
 
 interface CallRunnerOptions {
   logMessagePrefix?: string
-  logWriters?: LogWriter[]
   /**
    * Phase 88.2 D-02 (88.2-08, 88.2-22): the name of the Rust sanitizer that rewrites the runner's output before any log write.
    * `'gogAuth'` and `'nileAuth'` redact the token keys of the GOG and Amazon auth output; Rust applies the sanitizer, so a
