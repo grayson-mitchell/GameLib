@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T00:15:58.809Z"
+last_updated: "2026-12-23T00:38:48.037Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: 1bbdb42e8cb0811984af0bd6107d648283c32abf
+state_head: 4fb9129beb2ffd6cc923da813d83f4a10261ab05
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2910,6 +2910,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-g2n | Close out Phase 89 code review: fix WR-05, WR-07, IN-05 and disposition all 14 findings | 2026-12-23 | 2db9bcbf7d | — | [261223-g2n-close-out-phase-89-code-review-fix-wr-05](./quick/261223-g2n-close-out-phase-89-code-review-fix-wr-05/) |
 | 261223-gus | Refuse a second move or uninstall of one game (shared per-game in-flight set, 98.2 IN-01) | 2026-12-23 | e219288bbb | — | [261223-gus-refuse-a-second-move-or-uninstall-of-the](./quick/261223-gus-refuse-a-second-move-or-uninstall-of-the/) |
 | 261223-hy4 | 92.2 review leftovers: WR-32, IN-32, IN-33 and IN-16 fixed, ledger corrected (23 open), install-stub todo closed | 2026-12-23 | 1bbdb42e8c | Done | [261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in](./quick/261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in/) |
+| 261223-h05 | Close the live Phase 90 review findings (WR-05, WR-06, IN-01, IN-02, IN-05, IN-07) and resolve its disposition ledger | 2026-12-23 | 9efbd0f75b | — | [261223-h05-close-the-live-phase-90-review-findings-](./quick/261223-h05-close-the-live-phase-90-review-findings-/) |
 
 ## Deferred Items
 
