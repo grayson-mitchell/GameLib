@@ -1062,27 +1062,14 @@ fn decode_no_bottle_args(args: &[Value]) -> Result<(), ArgRejection> {
 /// The Steam bottle's status as the setup screen polls it: `{ provisioned, bottleName }`.
 ///
 /// `provisioned` is the bottle's readiness on disk alone (`facts::is_ready`: `cxbottle.conf` and the bottled
-/// `steam.exe`). The row's stored flag is only the heal marker: when the bottle is ready and the flag is not yet `true`,
-/// this poll heals the row with `provisioned: true` (never `false`, the Pitfall 8 rule), because the provision answers
-/// while SteamSetup.exe still runs and this poll is the first thing to see it finish (G-96.3-1 / WR-03). A stored
-/// `true` is never the answer: nothing clears it, so a re-setup after the bottle was removed or `bottleName`
-/// repointed would otherwise complete on the dialog's first poll (G-96.3-4 / WR-07). The facts reads themselves stay
-/// pure (Pitfall 2): the heal lives here. `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02:
-/// bottled-Steam auth stays opaque).
+/// `steam.exe`), and nothing is stored or written: no reader of a stored flag remains (96.3 review IN-10), so the
+/// provision answering while SteamSetup.exe still runs is no problem, because this poll is the first thing to see it
+/// finish, and a removed or repointed bottle answers `false` at once (G-96.3-4 / WR-07). The facts reads stay pure
+/// (Pitfall 2). `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02: bottled-Steam auth stays
+/// opaque).
 fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Value {
     let name = gamelib_steambridge::bottled::facts::steam_bottle_name(&*bottled.config);
     let ready = gamelib_steambridge::bottled::facts::is_ready(&bottled.user_home, &name);
-    let stored = bottled.config.get("provisioned") == Some(Value::Bool(true));
-    if ready
-        && !stored
-        && bottled
-            .config
-            .set("provisioned", Value::Bool(true))
-            .is_err()
-    {
-        // A fixed line: no path, no bottle name, no error word (T-28-04).
-        shell_log("Steam bottled: status: the provisioned heal was refused");
-    }
     json!({ "provisioned": ready, "bottleName": name })
 }
 
@@ -1097,7 +1084,7 @@ pub(crate) fn steam_bottle_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nat
         drop(args);
         let bottled =
             gamelib_steambridge::bottled::current().ok_or_else(|| BRIDGE_NOT_READY.to_string())?;
-        // The row's store is opened on first use, and the reply stats the disk and may write once: a plain thread, as
+        // The row's store is opened on first use, and the reply stats the disk: a plain thread, as
         // every native read of this slice.
         crate::native_router::on_plain_thread("steambridge-bottle-status", move || {
             bottle_status_reply(&bottled)
