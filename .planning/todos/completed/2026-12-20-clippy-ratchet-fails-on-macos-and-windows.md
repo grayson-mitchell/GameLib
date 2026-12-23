@@ -20,3 +20,5 @@ Run 50469773343 on `17ae78efd9`.
 ## Done when
 
 The ratchet passes on both legs.
+
+Proved fixed 2026-12-24 on `8d15a868ca`: the clippy ratchet step passed on macOS and Windows in Rust test run 51430043928.

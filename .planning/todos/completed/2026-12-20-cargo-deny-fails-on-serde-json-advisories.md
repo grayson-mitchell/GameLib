@@ -21,3 +21,5 @@ RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 against `serde_json` 
 ## Done when
 
 `cargo deny check advisories` passes and the workspace tests still pass.
+
+Proved fixed 2026-12-24 on `8d15a868ca`: Supply-chain audit run 51430043909 passed, `cargo-deny` included.

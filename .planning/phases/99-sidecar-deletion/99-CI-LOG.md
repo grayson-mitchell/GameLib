@@ -167,12 +167,13 @@ this round, so the crate's test targets still compile there.
 
 ## Round 2
 
-**All seven push checks pass on this commit. Nothing has been pushed yet: Task 2 of 99-26 asks the operator first (Round 1's
-answer 2 authorised no later push).**
+**The Rust test workflow is red on this commit on Ubuntu and Windows (macOS is green). The Windows multi-crate step hung until
+its 60-minute limit, so 25 crates and 10 `gamelib-legendary` targets have no Windows result. The other four workflows are
+green, and all seven push checks passed before the push.**
 
 Commit: 8d15a868ca346efe5ee83f205d51269aca26aedb
 
-`origin/main` on GitHub is `7856dbca72d32f6f37475ad2533d05f1d1639bae` (read with `git ls-remote` on 2026-12-24), an ancestor of
+Before the push, `origin/main` on GitHub was `7856dbca72d32f6f37475ad2533d05f1d1639bae` (read with `git ls-remote` on 2026-12-24), an ancestor of
 this commit. `origin/main..C` holds **128 commits**, so the push is a plain fast-forward.
 
 Phase 99 plans in the range: 99-01 (what followed the Round 1 push), 99-02 to 99-14, 99-24 and 99-25, plus the post-wave fixes
@@ -205,3 +206,82 @@ pnpm 10.28.0. These are the seven commands of `.husky/pre-push` as it stands at 
 | `pnpm gameinfo-narrowing-ceiling` | 0    | 569 files scanned, 31 allowlisted                   |
 
 Beside the hook: `pnpm planning-gates` passed 12 of 12. Jest and the Rust tests were not run in this task.
+
+### Operator answer
+
+Task 2 asked on 2026-12-24 whether to push this commit. Option chosen: "Push, and one more" (push this commit now, and one
+more push within 99-26 for small CI fixes without asking again). The orchestrator pushed `8d15a868ca`, a fast-forward with the
+hook active. The plan's executor pushed nothing.
+
+### CI
+
+| Workflow                     | Job / OS                    | Run id                          | Conclusion |
+| ---------------------------- | --------------------------- | ------------------------------- | ---------- |
+| Rust test (`rust-test.yml`)  | cargo-test (macos-latest)   | 51430043928 (job 158920293583)  | success    |
+| Rust test (`rust-test.yml`)  | cargo-test (ubuntu-latest)  | 51430043928 (job 158920293575)  | failure    |
+| Rust test (`rust-test.yml`)  | cargo-test (windows-latest) | 51430043928 (job 158920293088)  | failure    |
+| Test                         | ci                          | 51430043939                     | success    |
+| Lint                         | lint                        | 51430044054                     | success    |
+| Code check                   | codecheck                   | 51430043956                     | success    |
+| Supply-chain audit           | pnpm-audit, cargo-deny      | 51430043909                     | success    |
+
+Dependabot's own update runs 51430146398 and 51430145920 also failed. They are GitHub's jobs, not a workflow of this
+repository; nothing to do here.
+
+#### Which Rust steps ran, per OS
+
+| Step of `rust-test.yml`                     | macOS      | Ubuntu                         | Windows                                                  |
+| ------------------------------------------- | ---------- | ------------------------------ | -------------------------------------------------------- |
+| `-p gamelib-safety -p gamelib-testutil`     | passed     | passed (109)                   | **failed** (99 passed, 1 failed)                         |
+| `-p gamelib-proc`                           | passed     | passed (115)                   | passed (77)                                              |
+| the other crates, `--no-fail-fast`          | passed     | **failed** (9183 passed, 1)    | **hung** to the 60-minute limit (3519 passed, 5 failed)  |
+| static codec linkage (`gamelib-depot-cli`)  | passed     | passed                         | passed                                                   |
+| `cargo check --all-targets`                 | Linux only | passed                         | Linux only                                               |
+| `--bin gamelib-shell`                       | passed     | passed (2149, 3 ignored)       | passed (2098, 4 ignored)                                 |
+| clippy ratchet                              | passed     | not on Linux                   | passed                                                   |
+
+Every red of Round 1 is green on macOS and Ubuntu, and the Windows shell tests and clippy ratchet are green.
+
+Never ran on Windows, because the step hung in `gamelib-legendary`'s `idle_bound` target:
+
+- `gamelib-legendary`: `idle_bound` onward, 10 of its 31 targets.
+- 25 crates: `legendary-cli`, `log`, `nile`, `nile-cli`, `scan`, `scan-cli`, `shortcuts`, `sideload`, `signin`,
+  `steambridge`, `steambridge-cli`, `steamcm`, `steamcm-cli`, `steamfiles`, `steamfiles-cli`, `steaminstall`, `steamlaunch`,
+  `steamlib`, `steampoll`, `steampoll-cli`, `steamsvc`, `store`, `store-cli`, `wine`, `wine-cli`.
+
+`move_install_real` runs 0 tests on Windows (the file is `#![cfg(unix)]`).
+
+#### Red tests
+
+No production defect was found behind any of them.
+
+| OS      | Crate and target                           | Test                                                        | First line of the failure                          | Verdict and owner                                                     |
+| ------- | ------------------------------------------ | ----------------------------------------------------------- | -------------------------------------------------- | --------------------------------------------------------------------- |
+| Ubuntu  | `gamelib-steambridge` `two_sessions`       | `a_launch_held_inside_its_helper_ensure_never_delays_...`   | panicked at `two_sessions.rs:179:5`                | test (200 yields against a plain thread); 99-26 `2ef310ab9a`                |
+| Windows | `gamelib-legendary` `idle_bound`           | `the_overlay_check_ends_a_silent_child_with_a_timeout`      | none: ran until the step limit                     | test (paused clock over a real silent child); 99-26 `cf57d6decc`          |
+| Windows | `gamelib-safety` `golden_protected_roots`  | `every_recorded_case_replays`                               | `setting-equals-user-folder.json`                  | test (inputs with two separators); 99-26 `d35668f42a`                    |
+| Windows | `gamelib-launch` lib `move_install::tests` | `a_move_from_the_new_folder_into_the_other_leftover_...`    | `code: 123, kind: InvalidFilename`                 | test (unix mover over `C:` paths); 99-26 `1d06e09903`                     |
+| Windows | `gamelib-launch` lib `move_install::tests` | `a_second_move_to_another_folder_keeps_the_first_...`       | `code: 123, kind: InvalidFilename`                 | test, same cause; 99-26 `1d06e09903`                                      |
+| Windows | `gamelib-launch` lib `move_install::tests` | `the_record_is_written_before_the_first_file_and_...`       | `code: 123, kind: InvalidFilename`                 | test, same cause; 99-26 `1d06e09903`                                      |
+| Windows | `gamelib-launch` lib `move_install::tests` | `the_fallback_fills_a_folder_it_may_merge_into_and_...`     | `a folder or file with its name already exists`    | test (`mv` fallback is the unix mover's; unix only now); 99-26 `1d06e09903` |
+| Windows | `gamelib-app` `golden_files`               | `every_files_golden_replays`                                | `classify-posix-bundle-directory` (shape, reveal)  | test (a Windows temp path read as posix); 99-26 `54e2f054c4`             |
+
+Fixed by the same plan, not red in this round:
+
+| Where                                             | How it was found                                  | Verdict and owner                                                 |
+| ------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------- |
+| `gamelib-legendary` `watcher`                     | cross-built binary under Wine                     | test (`drain(ZERO)` race); `bda29245e8`                              |
+| `gamelib-steamlib` lib `census`                   | cross-built binary under Wine                     | test (`/` compared with `\`); `ae54064cbc`                          |
+| `gamelib-sideload` `golden_launch`                | cross-built binary under Wine                     | test (a unix-only error expected on Windows); `a52bee35b9`        |
+| `gamelib-steambridge` `golden_session_monitor`    | product threads slowed 30 ms, whole crate run     | test (5 ms quiet window against a plain thread); `69a4422bf8`          |
+
+#### Not proved by this round
+
+- None of the fixes above has run on a real Windows or Linux machine. The second push does that.
+- The Ubuntu `two_sessions` race did not reproduce under load on macOS (0 of 500 runs, before and after the fix). It does
+  reproduce every time with the awaited thread slowed by 20 ms, and the fixed test passes then.
+- The crates that never ran were cross-built for `x86_64-pc-windows-gnu` and run under Wine 11.21, which is a stand-in, not
+  Windows (CI builds `msvc`). These targets fail under Wine, are left unchanged, and were last green on real Windows in an
+  earlier run: `nile-cli` `cli` (needs PowerShell), `shortcuts` `golden_windows` (PowerShell), `steamfiles` lib
+  (`concurrent_writers`, permission denied), `steampoll` `acf_copies_security` and `win_live`, `wine` `golden_dxmt`,
+  `golden_dxvk` and `golden_runtimes` (need a real `tar`). `nile` and `wine`'s runtime manager changed since that run.
