@@ -786,7 +786,7 @@ impl Fetcher {
         self
     }
 
-    /// Overrides how long with no success marks an outage (tests keep real-time runs short).
+    /// Overrides how long with no success marks an outage (tests move the tokio clock past it).
     pub fn with_outage_quiet(mut self, quiet: Duration) -> Self {
         self.outage_quiet = quiet;
         self
