@@ -322,7 +322,7 @@ source: 99-CONTEXT.md D-02
 
 steps:
 
-1. Run this only if you said yes to it when Phase 99 asked about this bug; otherwise it is recorded as skipped.
+1. You said yes to this item on 2026-12-24, so it is part of the sitting.
 2. Sign out of GOG and sign in again, then look at the library without restarting. Do the same for Amazon.
 
 log: if games are missing, Claude reads the trace lines with the guide "How to read a failing run" in
