@@ -8,7 +8,7 @@
  * balance checks below read the shell as it is, so they stay.
  */
 import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
-import { stripTrailingLineComment } from 'common/testUtils/stripSourceComments'
+import { stripTrailingLineComment } from '../../src/common/testUtils/stripSourceComments'
 import {
   findUnbalancedQuoteLines,
   joinContinuedLogicalLines,

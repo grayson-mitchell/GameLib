@@ -4,10 +4,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
+import { defined } from './fixtures/indexed'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-safety/src/lib.rs'),
   'utf8'

@@ -22,7 +22,7 @@ import {
 } from '../testUtils/tauriShellSource'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 const FRONTEND_ROOT = join(REPO_ROOT, 'src', 'frontend')

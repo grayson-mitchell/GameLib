@@ -27,7 +27,7 @@ import { join } from 'node:path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'common/testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 
 const CARGO_TOML_PATH = join(__dirname, '..', '..', 'src-tauri', 'Cargo.toml')
 

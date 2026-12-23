@@ -30,7 +30,7 @@ import {
   writeStubExecutable
 } from './helpers/workflowSteps'
 import { defined } from './helpers/defined'
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
 
 const TAURI_CONF_PATH = join(

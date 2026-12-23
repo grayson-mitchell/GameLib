@@ -23,8 +23,8 @@ import {
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'common/testUtils/stripSourceComments'
-import { HUMBLE_LOGIN_CHROME_CSS } from 'common/humble/loginChromeCss'
+} from '../../src/common/testUtils/stripSourceComments'
+import { HUMBLE_LOGIN_CHROME_CSS } from '../../src/common/humble/loginChromeCss'
 import { defined } from './helpers/defined'
 
 /** Identical two-stage stripping to `tauriShellSource.test.ts`'s own `loadMainRsCode`. */

@@ -21,11 +21,11 @@
  * comment discussing the swap (Task 1 added one) could otherwise satisfy a gate that merely
  * names the forbidden macro, without a single real occurrence in code.
  */
-import { readMacosEpicEmbedSource } from 'backend/testUtils/tauriShellSource'
+import { readMacosEpicEmbedSource } from '../testUtils/tauriShellSource'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 
 /** Comment-stripped macos_epic_embed.rs, via the shared strippers — never a hand-rolled pass. */
 function loadCode(source?: string): string {

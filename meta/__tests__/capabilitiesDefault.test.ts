@@ -14,7 +14,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const CAPABILITIES_DEFAULT_PATH = join(
   __dirname,

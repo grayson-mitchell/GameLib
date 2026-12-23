@@ -34,7 +34,7 @@ import {
   normalizeSourceWhitespace,
   stripSourceComments,
   stripTrailingLineComment
-} from 'common/testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 import { defined } from './helpers/defined'
 
 const CAPABILITIES_PATH = join(
