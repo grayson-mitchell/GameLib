@@ -13,7 +13,10 @@
 //! catalogue (every copy is its inline English default) and over the shipped English one (what the recorder read), so
 //! a default that drifted from `public/locales/en` fails here.
 //!
-//! **Named deltas** (none changes a word a player reads):
+//! **Named deltas** (only the first changes a word a player reads):
+//! - *A busy bottle is not a shared bottle* (95 IN-05, quick 261223-ib9, `notices/deltas.json`, [`DELTAS`]): the DRM
+//!   switch text for `bottle-busy` recorded the shared-bottle body and tag, which told the player to reinstall. The
+//!   replay puts the bottle-busy ones in a clone of the recorded step before the compare.
 //! - *No fabricated entry.* The TypeScript's writer made a minimal `steam_metadata` entry for an app that had none and
 //!   logged a line saying so; the Rust never creates one (the library owner does, Pitfall 5). The replay seeds the same
 //!   minimal entry, so the stored record compares, and the one recorded line is dropped from the expectation.
@@ -27,6 +30,7 @@
 mod common;
 mod head_ports;
 
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
@@ -407,6 +411,31 @@ fn replay_step(
     problems
 }
 
+/// The cases the Rust differs from on purpose (module doc); `deltas.json` names exactly these.
+const DELTAS: [&str; 1] = ["notices--drm-switch-refusal-texts"];
+
+/// Whether `step` is the recorded DRM switch text of a busy bottle.
+fn is_bottle_busy_text(step: &Step) -> bool {
+    step.op() == "refusalText" && step.input()["reason"] == "bottle-busy"
+}
+
+/// The step the replay is held to: the recorded one, or for a [`DELTAS`] case a clone with the difference applied.
+fn with_delta(case: &Case, step: Step) -> Step {
+    if !DELTAS.contains(&case.id.as_str()) || !is_bottle_busy_text(&step) {
+        return step;
+    }
+    let mut value = step.value.clone();
+    let answer = &mut value["result"]["answer"];
+    assert_eq!(
+        answer["tag"], "engine-shared-bottle",
+        "{}: the recording no longer holds what this delta changes",
+        case.id
+    );
+    answer["body"] = json!("Another game is running in this game's bottle, so GameLib can't switch its engine now. Quit the other game, then try again.");
+    answer["tag"] = json!("engine-bottle-busy");
+    Step { value }
+}
+
 /// Replays every step of one case over `catalog`; the problems found, each naming its step.
 fn replay_case(case: &Case, catalog: Catalog) -> Vec<String> {
     let home = FakeHome::for_case(case);
@@ -414,9 +443,10 @@ fn replay_case(case: &Case, catalog: Catalog) -> Vec<String> {
     let ports = ReplayNoticePorts::new(Arc::clone(&scripted), catalog, library_title_of(case));
     let store = MemStore::seeded(case);
     let mut problems = Vec::new();
-    for (index, step) in case.steps().iter().enumerate() {
+    for (index, step) in case.steps().into_iter().enumerate() {
+        let step = with_delta(case, step);
         problems.extend(
-            replay_step(step, &scripted, &ports, &store)
+            replay_step(&step, &scripted, &ports, &store)
                 .into_iter()
                 .map(|p| format!("{} step {index} ({}): {p}", case.id, step.op())),
         );
@@ -537,6 +567,35 @@ fn every_notices_case_replays_through_the_rust_head() {
         cases.len()
     );
     report(FAMILY, cases.len(), manifest.floor);
+}
+
+/// `notices/deltas.json` names exactly [`DELTAS`], each with a reason, and they are the cases that recorded a busy
+/// bottle's DRM switch text.
+#[test]
+fn deltas_json_names_exactly_the_deltas_table() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/golden")
+        .join(FAMILY)
+        .join("deltas.json");
+    let text = std::fs::read_to_string(&path).expect("notices/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let named: BTreeSet<&str> = deltas.keys().map(String::as_str).collect();
+    let table: BTreeSet<&str> = DELTAS.iter().copied().collect();
+    assert_eq!(named, table, "deltas.json names exactly DELTAS");
+    let (cases, _) = family();
+    let computed: BTreeSet<&str> = cases
+        .iter()
+        .filter(|case| case.steps().iter().any(is_bottle_busy_text))
+        .map(|case| case.id.as_str())
+        .collect();
+    assert_eq!(computed, table, "DELTAS is the set the recordings compute");
+    for (name, reason) in deltas {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{name} carries a reason"
+        );
+    }
 }
 
 /// Each of the nine DRM steps has its own case: the body names the step's sentence and the unescaped

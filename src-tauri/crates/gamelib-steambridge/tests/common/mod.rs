@@ -264,6 +264,47 @@ impl Step {
     }
 }
 
+/// The one `launch_head` case [`with_bottle_busy_delta`] applies to.
+pub const BOTTLE_BUSY_CASE: &str = "launch_head--engine-prepare-bottle-busy";
+
+/// The named delta of [`BOTTLE_BUSY_CASE`] (95 IN-05, quick 261223-ib9). The TypeScript told the player of a busy
+/// bottle to reinstall the game; the Rust says that another game is running in it. This answers a clone of the recorded
+/// step with the new key in the `showDialog` frame and the toast body, and the new tag in the `[engine-notice]` line.
+/// It panics unless all three are there, so a changed recording cannot pass unseen.
+pub fn with_bottle_busy_delta(step: &Step) -> Step {
+    const OLD_KEY: &str = "gamelib:steam.engine.sharedBottle";
+    const NEW_KEY: &str = "gamelib:engine.bottleBusy";
+    const OLD_TAG: &str = "tag=engine-shared-bottle ";
+    const NEW_TAG: &str = "tag=engine-bottle-busy ";
+    let mut value = step.value.clone();
+    let (mut frames, mut toasts, mut lines) = (0, 0, 0);
+    for frame in value["emits"].as_array_mut().into_iter().flatten() {
+        if frame["channel"] == "showDialog" && frame["args"][1] == OLD_KEY {
+            frame["args"][1] = json!(NEW_KEY);
+            frames += 1;
+        }
+    }
+    for toast in value["notifies"].as_array_mut().into_iter().flatten() {
+        if toast["body"] == OLD_KEY {
+            toast["body"] = json!(NEW_KEY);
+            toasts += 1;
+        }
+    }
+    for log in value["result"]["logs"].as_array_mut().into_iter().flatten() {
+        let message = log["message"].as_str().unwrap_or_default().to_string();
+        if message.starts_with("[engine-notice]") && message.contains(OLD_TAG) {
+            log["message"] = json!(message.replace(OLD_TAG, NEW_TAG));
+            lines += 1;
+        }
+    }
+    assert_eq!(
+        (frames, toasts, lines),
+        (1, 1, 1),
+        "{BOTTLE_BUSY_CASE}: the recording no longer holds what this delta changes"
+    );
+    Step { value }
+}
+
 /// An object's members that are not in `allowed`, sorted.
 fn unknown_members(value: &Value, allowed: &[&str]) -> Vec<String> {
     let mut extra: Vec<String> = value

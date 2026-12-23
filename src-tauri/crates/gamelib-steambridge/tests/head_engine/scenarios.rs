@@ -655,7 +655,7 @@ fn each_prepare_refusal_says_what_it_means_in_english_and_clears_what_it_registe
         ),
         (
             "bottle-busy",
-            "Fixture Game is installed in GameLib's shared bridge bottle",
+            "Another game is running in this game's bottle",
         ),
         (
             "marker-newer",

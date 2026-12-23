@@ -16,7 +16,10 @@
 //! the same port, so the recording is consumed whole: a refusal that left the caller's clear or status unexplained would
 //! fail here.
 //!
-//! **Named deltas** (none changes a word a player reads):
+//! **Named deltas** (only the first changes a word a player reads):
+//! - *A busy bottle is not a shared bottle* (95 IN-05, quick 261223-ib9): [`common::BOTTLE_BUSY_CASE`] recorded the
+//!   shared-bottle key and tag, which told the player to reinstall. [`common::with_bottle_busy_delta`] puts the
+//!   bottle-busy ones in a clone of the recorded step before the replay.
 //! - *The rig had no catalogue loaded*, so its recorded dialogs and toasts carry the catalogue key
 //!   (`gamelib:steam.engine.sharedBottle`) where a player reads English. The replay answers every copy as its key; the
 //!   copy itself (default text and parameters) is held by the scenario tests below, over the shipped English catalogue.
@@ -223,7 +226,10 @@ struct Replayed {
 fn replay(case: &Case) -> Replayed {
     let home = FakeHome::for_case(case);
     let scripted = Scripted::new(case, &home);
-    let step = case.steps().remove(0);
+    let mut step = case.steps().remove(0);
+    if case.id == common::BOTTLE_BUSY_CASE {
+        step = common::with_bottle_busy_delta(&step);
+    }
     scripted.begin(&step);
     let entries = step.rust();
     let (before, after) = engine_segment(&entries).expect("an engine case holds an engine call");

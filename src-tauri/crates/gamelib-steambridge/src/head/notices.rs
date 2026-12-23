@@ -476,6 +476,16 @@ pub fn notify_crossover_required(
     );
 }
 
+/// The busy-bottle refusal's copy (key, English default), shared by the engine dialog (`head::engine`) and the DRM switch
+/// text below. `gamelib-engine` holds the same text as its `launch::step::BOTTLE_BUSY`.
+pub(crate) const BOTTLE_BUSY: (&str, &str) = (
+    "gamelib:engine.bottleBusy",
+    "Another game is running in this game's bottle, so GameLib can't switch its engine now. Quit the other game, then try again.",
+);
+
+/// The tag of a busy-bottle refusal.
+pub(crate) const BOTTLE_BUSY_TAG: &str = "engine-bottle-busy";
+
 /// `drmSwitchRefusalText`: the dialog body and tag for a refused DRM-mode switch back to CrossOver. `reason` is the
 /// engine prepare's refusal word and `title` the game's own; the values are placed unescaped.
 pub fn drm_switch_refusal_text(
@@ -494,13 +504,18 @@ pub fn drm_switch_refusal_text(
             ),
             "engine-restore-failed",
         ),
-        "shared-bottle" | "bottle-busy" => (
+        "shared-bottle" => (
             ports.copy(
                 "gamelib:steam.engine.sharedBottle",
                 "{{title}} is installed in GameLib's shared bridge bottle, where changing engines could stop other games. It can only run there on CrossOver. Uninstall and reinstall it to give it its own bottle.",
                 &params,
             ),
             "engine-shared-bottle",
+        ),
+        // 95 IN-05: a busy bottle is another running game, not a shared one. The text names no game.
+        "bottle-busy" => (
+            ports.copy(BOTTLE_BUSY.0, BOTTLE_BUSY.1, &Map::new()),
+            BOTTLE_BUSY_TAG,
         ),
         "marker-newer" => (
             ports.copy(
@@ -1064,8 +1079,8 @@ mod tests {
         assert_eq!(tag, "engine-shared-bottle");
         assert!(body.starts_with("Fixture & Co is installed in GameLib's shared bridge bottle"));
         let (body, tag) = drm_switch_refusal_text(&ports, "bottle-busy", "X");
-        assert_eq!(tag, "engine-shared-bottle");
-        assert!(body.starts_with("X is installed"));
+        assert_eq!(tag, "engine-bottle-busy");
+        assert!(body.starts_with("Another game is running in this game's bottle"));
         let (body, tag) = drm_switch_refusal_text(&ports, "something-else", "X");
         assert_eq!(tag, "engine-drm-switch-refused");
         assert!(body.contains("(something-else)"));
