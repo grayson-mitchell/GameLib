@@ -72,6 +72,7 @@ use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 
 use super::waiting::WaitingSpec;
 use super::{facts, BottledCtx};
@@ -143,15 +144,6 @@ fn dispatch_failed(word: &str) -> String {
     format!("Failed to dispatch launch to bottled Steam: {word}")
 }
 
-/// The bottled launch over the installed contexts: `Error(steambridge:not-ready)` before the shell installed either
-/// context, otherwise [`dispatch_with`]. Nothing outside this module calls it (`tests/bottled_no_widening.rs`).
-pub fn dispatch(app_id: &str) -> BottledAnswer {
-    let (Some(session), Some(bottled)) = (crate::session::current(), super::current()) else {
-        return BottledAnswer::Error(NOT_READY.to_string());
-    };
-    dispatch_with(&session, &bottled, app_id)
-}
-
 /// The bottled Play over the installed contexts: `Err` carries `steambridge:not-ready` before the shell installed
 /// either context and `steambridge:shutting-down` once the quit began; otherwise [`play_with`].
 pub fn play(app_id: &str) -> Result<bool, String> {
@@ -216,7 +208,10 @@ pub fn dispatch_with(
     };
 
     // The window raise starts before the monitor and the spawn, as the TypeScript fired it (fire and forget).
-    super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
+    // It returns the loop's own cancel: every failure arm below ends the loop so GameLib is not hidden for a launch that
+    // did not happen (96.3 review WR-02).
+    let raise =
+        super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
 
     // The session and its monitor come first: the monitor's `launching` frame and phase precede the spawn (Pitfall 6).
     let generation = session
@@ -270,6 +265,7 @@ pub fn dispatch_with(
         if let Some(handle) = monitor {
             handle.cancel();
         }
+        raise.cancel();
         return BottledAnswer::Error(dispatch_failed("session-ended"));
     }
 
@@ -317,7 +313,14 @@ pub fn dispatch_with(
         Ok(child) => {
             // The call never waits on the launcher: the monitor owns the game's lifetime, and `steam.exe` may outlive
             // the call. Only a launch wine refused ends the record (WR-02); a code alone is logged.
-            watch_launcher_exit(session, app_id, generation, monitor.clone(), child.exit);
+            watch_launcher_exit(
+                session,
+                app_id,
+                generation,
+                monitor.clone(),
+                raise.clone(),
+                child.exit,
+            );
             if monitor.is_none() {
                 // Nothing would ever end the record, and an unwatched game is not a session GameLib tracks.
                 session.registry.end_if_current(app_id, generation);
@@ -334,6 +337,7 @@ pub fn dispatch_with(
                 handle.stop();
             }
             session.registry.end_if_current(app_id, generation);
+            raise.cancel();
             BottledAnswer::Error(dispatch_failed(&word))
         }
     }
@@ -530,12 +534,15 @@ fn prepare_wine_log(steam_support_path: &Path, app_id: &str) -> Option<String> {
 /// word) stops the monitor, which sends its one `done`, and ends the record; any other exit is logged and changes
 /// nothing, because `-applaunch` may hand off to a running Steam and exit while the game starts. It holds no
 /// `Registrant` (the launcher may be the Steam client, running for hours, and would stall every quit) and returns at once
-/// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it.
+/// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it. A
+/// refused launch also cancels the Play's raise loop (`raise`), so GameLib is not hidden for a launcher that did not
+/// run (96.3 review WR-02).
 fn watch_launcher_exit(
     session: &Arc<SessionCtx>,
     app_id: &str,
     generation: Generation,
     monitor: Option<MonitorHandle>,
+    raise: CancellationToken,
     exit: BoxFuture<WineExit>,
 ) {
     let registry = session.registry.clone();
@@ -553,6 +560,7 @@ fn watch_launcher_exit(
                     handle.stop();
                 }
                 registry.end_if_current(&id, generation);
+                raise.cancel();
             }
             (None, Some(0)) => {
                 log::info!("Steam bottled: launch {id}: the wine launcher exited with code 0");
@@ -655,7 +663,9 @@ mod tests {
     use serde_json::{json, Value};
 
     use super::*;
-    use crate::bottled::{BottleConfig, BottledLibrary, CrossoverLocator, GlobalSettings};
+    use crate::bottled::{
+        BottleConfig, BottledLibrary, CrossoverLocator, GlobalSettings, ScriptRaiser,
+    };
     use crate::ports::BridgeEngine;
     use crate::session::ports::{
         ProcessLister, SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch,
@@ -1468,6 +1478,118 @@ mod tests {
             held.contains(&crate::bottled::raise::REGISTRANT_NAME),
             "{held:?}"
         );
+    }
+
+    /// A raiser that finds no window (`none`) and counts its script runs and hides, so a cancelled raise loop is a
+    /// number: no run and no hide after the failed Play (96.3 review WR-02).
+    #[derive(Default)]
+    struct CountingRaiser {
+        runs: Mutex<u32>,
+        hides: Mutex<u32>,
+    }
+
+    impl ScriptRaiser for CountingRaiser {
+        fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
+            *self.runs.lock().unwrap() += 1;
+            Box::pin(async { Ok("none".to_string()) })
+        }
+        fn hide_app(&self) {
+            *self.hides.lock().unwrap() += 1;
+        }
+    }
+
+    /// [`world`] whose bottled context holds a [`CountingRaiser`].
+    fn world_counting(install_path: Option<&str>) -> (World, Arc<CountingRaiser>) {
+        let mut w = world(install_path, true);
+        let raiser = Arc::new(CountingRaiser::default());
+        w.bottled = w.bottled.with_script_raiser(raiser.clone());
+        (w, raiser)
+    }
+
+    /// A library that begins a newer bottled record for the same app from inside `install_path`, so the Play that asked
+    /// is no longer current when it checks (the supersede arm).
+    struct Superseder {
+        session: Arc<SessionCtx>,
+    }
+
+    impl BottledLibrary for Superseder {
+        fn install_path(&self, app_id: &str) -> Option<String> {
+            self.session
+                .registry
+                .begin_bottled(&self.session.shutdown, app_id, "GameLibSteam");
+            None
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_spawn_cancels_the_raise_loop_and_never_hides_gamelib() {
+        let (w, raiser) = world_counting(Some("Fixture Game"));
+        *w.log.refuse.lock().unwrap() = true;
+        assert!(matches!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Error(_)
+        ));
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        settle().await;
+        assert_eq!(*raiser.runs.lock().unwrap(), 0, "no script run");
+        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
+        assert!(held_but_the_raise(&w).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_play_superseded_before_the_spawn_cancels_its_raise_loop() {
+        let (mut w, raiser) = world_counting(Some("Fixture Game"));
+        w.bottled = w.bottled.with_library(Arc::new(Superseder {
+            session: w.session.clone(),
+        }));
+        assert_eq!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Error(
+                "Failed to dispatch launch to bottled Steam: session-ended".to_string()
+            )
+        );
+        settle().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        settle().await;
+        assert_eq!(*raiser.runs.lock().unwrap(), 0, "no script run");
+        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
+        let _ = held_but_the_raise(&w);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_launcher_that_did_not_run_cancels_its_raise_loop() {
+        let (w, raiser) = world_counting(Some("Fixture Game"));
+        *w.log.exit_script.lock().unwrap() = Some(WineExit {
+            code: None,
+            error: Some("wine-not-run".to_string()),
+        });
+        assert_eq!(
+            dispatch_with(&w.session, &w.bottled, "200510"),
+            BottledAnswer::Done
+        );
+        settle().await;
+        assert_eq!(w.session.registry.phase("200510"), None, "the record ended");
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        settle().await;
+        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
+        assert!(held_but_the_raise(&w).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_play_that_spawned_still_hides_after_twelve_misses() {
+        let (w, raiser) = world_counting(Some("Fixture Game"));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+        for _ in 0..12 {
+            tokio::time::advance(Duration::from_millis(1_500)).await;
+            settle().await;
+        }
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        settle().await;
+        assert_eq!(*raiser.runs.lock().unwrap(), 12);
+        assert_eq!(*raiser.hides.lock().unwrap(), 1, "the control hides once");
+        let _ = held_but_the_raise(&w);
     }
 
     #[tokio::test(start_paused = true)]

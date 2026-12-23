@@ -39,6 +39,11 @@
 //! - The recorded `bottleStore` carries `provisioned: true`, written by the TypeScript's lazy self-heal on its first
 //!   ready check. The Rust launch writes no flag on a read (Pitfall 2), so that key is not held; the row's `bottleName` and
 //!   `wineCrossoverBottle` are, and they must not change.
+//! - A refused wine spawn cancels that Play's raise loop (96.3 review WR-02): the TypeScript's loop ran on and hid
+//!   GameLib after "could not start". In the steps that follow a `play` step whose answer is a refusal
+//!   ([`FAILED_TO_DISPATCH`]), the recorded `osascript` and `hide` events are not expected and the step's scripted
+//!   `osascript` answers are not pushed. Every other step keeps its strict checks, including the unused-answer failure.
+//!   `wine-command-rejects-stops-monitor` is the one case this touches, and it already is a delta.
 //! - Logs (`result.logs`) are not compared: every TypeScript line carries a TypeScript function name and a path; the Rust
 //!   names an appId and a word and never a path (T-28-04).
 //!
@@ -269,6 +274,9 @@ struct Rig {
     /// The launch's own listings the replay scripted (the delta of the module doc), one per `play` step that reached the
     /// launcher spawn.
     stop_listings: usize,
+    /// A `play` step's spawn was refused, so the Rust cancelled that Play's raise loop (96.3 review WR-02): the later
+    /// steps' recorded `osascript` and `hide` events are not made.
+    raise_cancelled: bool,
 }
 
 impl Rig {
@@ -319,6 +327,7 @@ impl Rig {
             timeline,
             lister,
             stop_listings: 0,
+            raise_cancelled: false,
         }
     }
 }
@@ -418,9 +427,11 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
     // The listing the Play makes of its own before the launcher spawns (the delta of the module doc).
     let mut own_listing = false;
 
-    // The osascript answers this step scripts, in the order the raise loop asks for them.
+    // The osascript answers this step scripts, in the order the raise loop asks for them. After a refused spawn the
+    // raise loop is cancelled and asks for none (the seam translation of the module doc, WR-02).
     for answer in input["osascript"].as_array().into_iter().flatten() {
         match answer.as_str() {
+            Some(_) if rig.raise_cancelled => {}
             Some(text) => locked(&rig.timeline.answers).push_back(text.to_string()),
             None => found.push(format!("{at}: a recorded osascript answer that is no text")),
         }
@@ -430,7 +441,9 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
         "play" => {
             let app = input["appId"].as_str().unwrap_or_default();
             let recorded = step.result()["answer"].clone();
-            *locked(&rig.timeline.refuse) = recorded_refusal(&recorded);
+            let refusal = recorded_refusal(&recorded);
+            rig.raise_cancelled |= refusal.is_some();
+            *locked(&rig.timeline.refuse) = refusal;
             own_listing = recorded_events(step).iter().any(|e| e["kind"] == "wine");
             if own_listing {
                 rig.lister.push_text(String::new());
@@ -465,8 +478,12 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
         other => found.push(format!("{at}: an op this replay does not know: {other}")),
     }
 
-    // The ordered timeline, member for member.
-    let recorded = recorded_events(step);
+    // The ordered timeline, member for member. After a refused spawn the cancelled raise loop makes no script run and
+    // no hide, so the recorded ones are dropped (the WR-02 seam translation).
+    let mut recorded = recorded_events(step);
+    if rig.raise_cancelled {
+        recorded.retain(|e| !matches!(e["kind"].as_str(), Some("osascript" | "hide")));
+    }
     let mine: Vec<Value> = rig
         .timeline
         .take()
