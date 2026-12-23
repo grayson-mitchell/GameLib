@@ -30,3 +30,9 @@ Confirm what `unzip -o` does with the fixture on this host (exit code and stderr
 assertion (the security property is "error at valve-verify, no partials"), or keep the regular-file check reachable by
 listing entries (`unzip -Z`) and refusing a symlink before extracting. The second is better if other hosts' `unzip`
 still extracts symlinks.
+
+## Resolution (2026-12-24)
+
+The TypeScript and its test were deleted in `57d21ed159` (97.3-14). The Rust port does what this todo preferred: it lists the zip
+entries and refuses a symlink before extracting (`check_listing` in `gamelib-steambridge/src/drm/valve_client.rs`), pinned by
+`a_symlink_a_directory_a_missing_and_a_sized_wrong_entry_are_refused` (passes).

@@ -37,3 +37,9 @@ clock move) on this 4-core box. The fix above still stands.
 
 The 97.3 cloud run (Linux) also saw `two_sessions` and `session_reactions_rig` in `gamelib-steambridge` fail under load, beside
 `golden_launch_flow`. Neither was investigated separately; check both when taking this todo.
+
+## Resolution (2026-12-24)
+
+Fixed in `bf2c96b03f` (99-14): the tests wait for the effect registrants instead of counting yields. Re-run here on macOS:
+`golden_launch_flow`, `session_reactions_rig` and `two_sessions` each passed 20 of 20. 99-14 measured 0 of 60 rounds red under heavy
+load, against 43 of 60 before. Linux and Windows are for the next CI round (99-26); reopen if one of these is red there.

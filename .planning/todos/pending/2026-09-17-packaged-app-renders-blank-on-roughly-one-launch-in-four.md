@@ -311,3 +311,10 @@ the close condition in **What remains open** at the top:
   condition rather than a per-trial variable.
 - `tauri build` exits 1 on the updater signing step long after the bundle is complete;
   `--bundles app` leaves the `.app` in place instead of deleting it with the DMG.
+
+## Checked (2026-12-24): stays open
+
+The close condition needs release-build logs and none are kept on this Mac: every kept log with a `ROOT-EMPTIED` is from a dev build.
+Those dev logs do hold 28 distinct events, the ones sampled with the original `removed=[div.UpdateComponent] added=[]` signature; 21
+still had `rootKids=0` at +250 ms, and all 28 went on to show the app. So something empties the root in dev again. Look at a
+release-build log for it when the signed 0.16.0 runs in 99-20, before deleting the probe.
