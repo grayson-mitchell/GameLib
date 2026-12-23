@@ -57,7 +57,6 @@ exports	src/preload/api/helpers.ts	Helpers.getSignInProbeOutcomes
 exports	src/preload/api/helpers.ts	Helpers.getUserInfo
 exports	src/preload/api/helpers.ts	Helpers.handleSignInProbeOutcomes
 exports	src/preload/api/helpers.ts	Helpers.isGameAvailable
-exports	src/preload/api/helpers.ts	Helpers.isLoggedIn
 exports	src/preload/api/helpers.ts	Helpers.isNative
 exports	src/preload/api/helpers.ts	Helpers.kill
 exports	src/preload/api/helpers.ts	Helpers.notify

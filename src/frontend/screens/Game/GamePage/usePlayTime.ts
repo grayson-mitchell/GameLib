@@ -5,6 +5,7 @@ import { hasCapability } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
 import { timestampStore } from 'frontend/helpers/stores'
 import { hasStatus } from 'frontend/hooks/hasStatus'
+import { fetchServerPlaytime } from './fetchServerPlaytime'
 import {
   playTimeFacts,
   relativeTimeParts,
@@ -30,7 +31,7 @@ export function usePlayTime(
     // update local stored time after playing
     setTsInfo(timestampStore.get_nodefault(game))
     async function fetchPlaytime() {
-      const playTime = await window.api.fetchPlaytimeFromServer(runner, game)
+      const playTime = await fetchServerPlaytime(runner, game)
       if (!playTime) {
         return
       }

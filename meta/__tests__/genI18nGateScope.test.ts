@@ -755,7 +755,10 @@ const FIXTURE_DIFF_LINES = [
  * 2026-12-24 (phase 99 wave 4 gate): fork-touched 499 -> 500, scope 373 -> 374. `helpers/refreshAfterRedeem.ts` (`ad1decdce9`) is
  * new, scanned, and declares no user-facing string, so it is PROMOTED INTO SCOPE. DECLARED_UNSCANNED_DEBT unchanged.
  *
- * 2026-12-24 (quick 261224-dt3): fork-touched 500 -> 504, scope 374 -> 378. `state/SettingWriteFailed.ts` (the app-wide handler for a
+ * 2026-12-24 (debug/epic-at-boot): fork-touched 500 -> 501, scope 374 -> 375. `screens/Game/GamePage/fetchServerPlaytime.ts` is
+ * new, scanned, and declares no user-facing string, so it is PROMOTED INTO SCOPE. DECLARED_UNSCANNED_DEBT unchanged.
+ *
+ * 2026-12-24 (quick 261224-dt3): fork-touched 501 -> 505, scope 375 -> 379. `state/SettingWriteFailed.ts` (the app-wide handler for a
  * failed settings write) is new, and the `AltGOGdlBin`, `AltLegendaryBin` and `AltNileBin` controls under `screens/Settings/components/`
  * are fork-touched for the first time (they now clear an invalid path once). All four pass the gate and are PROMOTED INTO SCOPE.
  * DECLARED_UNSCANNED_DEBT unchanged.
@@ -1622,9 +1625,9 @@ describe('--rewrite-scope guard', () => {
     }
   })
 
-  it('A0 fixture sanity: the seeded scope is the REAL 378-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 504-file fork-touched set verbatim', () => {
-    expect(scopeSnapshot.files.length).toBe(378)
-    expect(forkTouchedSnapshot.files.length).toBe(504)
+  it('A0 fixture sanity: the seeded scope is the REAL 379-file hand-curated snapshot, and the fresh-snapshot fixture carries the committed 505-file fork-touched set verbatim', () => {
+    expect(scopeSnapshot.files.length).toBe(379)
+    expect(forkTouchedSnapshot.files.length).toBe(505)
     // `freshSnapshot()` is a FIXTURE built from the committed artifact
     // (`files: [...forkTouchedSnapshot.files]`) -- NOT a live git derivation,
     // despite what this assertion used to claim. The live derivation is
@@ -1665,7 +1668,7 @@ describe('--rewrite-scope guard', () => {
     expect(result.refusal).toBeNull()
   })
 
-  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 378 -> 504 diff and writes nothing', () => {
+  it('A2 REFUSAL NAMES WHAT IT WOULD HAVE DONE: --rewrite-scope on a hand-curated file refuses with the real 379 -> 505 diff and writes nothing', () => {
     const { outDir, scopePath, seededBytes } = seedScope()
 
     const result = writeArtifacts({
@@ -1688,7 +1691,7 @@ describe('--rewrite-scope guard', () => {
     expect(refusal.provenance).toBe(scopeSnapshot.generatedBy)
   })
 
-  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 504', () => {
+  it('A3 NON-VACUITY / POSITIVE CONTROL: --rewrite-scope on a GENERATOR-provenance file DOES rewrite it to 505', () => {
     // The load-bearing spec. Without it, A1/A2's "the file did not change"
     // would be satisfied just as well by a writer that cannot write at all —
     // a guard that refuses everything is not a fix, it is a different bug.
@@ -1701,12 +1704,12 @@ describe('--rewrite-scope guard', () => {
     })
 
     const rewritten = JSON.parse(readFileSync(scopePath, 'utf-8'))
-    expect(rewritten.files.length).toBe(504)
+    expect(rewritten.files.length).toBe(505)
     expect(result.wroteScope).toBe(scopePath)
     expect(result.refusal).toBeNull()
   })
 
-  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 504 files', () => {
+  it('A4 BOOTSTRAP: an ABSENT scope file is not hand-curated, so --rewrite-scope creates it with 505 files', () => {
     const outDir = makeTmpDir()
     const scopePath = join(outDir, 'i18nGateScope.json')
     expect(existsSync(scopePath)).toBe(false)
@@ -1719,7 +1722,7 @@ describe('--rewrite-scope guard', () => {
 
     expect(result.refusal).toBeNull()
     expect(result.wroteScope).toBe(scopePath)
-    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(504)
+    expect(JSON.parse(readFileSync(scopePath, 'utf-8')).files.length).toBe(505)
   })
 
   it('A5 PROVENANCE RATCHET ON THE REAL ARTIFACT: the committed marker still reads as hand-curated', () => {

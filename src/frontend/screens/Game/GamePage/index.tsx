@@ -285,7 +285,8 @@ const GamePageContent = React.memo(function GamePageContent({
     const updateGameInfo = async () => {
       if (status) {
         const newInfo = await getGameInfo(appName, runner)
-        if (newInfo) {
+        // A nameless answer is the backend's miss stub, not a game: keep the entry the page already has.
+        if (newInfo?.app_name) {
           setGameInfo(newInfo)
         }
         setExtraInfo(await window.api.getExtraInfo(appName, runner))

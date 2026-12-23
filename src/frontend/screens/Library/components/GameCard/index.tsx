@@ -182,7 +182,8 @@ const GameCard = ({
     setIsLaunching(false)
     const updateGameInfo = async () => {
       const newInfo = await getGameInfo(appName, runner)
-      if (newInfo) {
+      // A nameless answer is the backend's miss stub, not a game: keep the entry the card already has.
+      if (newInfo?.app_name) {
         setGameInfo(newInfo)
       }
     }

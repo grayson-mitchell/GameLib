@@ -7,7 +7,7 @@ files:
   - src/common/types/ipc/sidecarInternal.ts (the appName schema that rejects the empty string)
 severity: medium
 platform: any
-ready: code
+ready: live-gate
 ---
 
 ## Problem
@@ -24,3 +24,15 @@ library entry whose app name reaches the renderer empty.
 
 Find which entries carry an empty app name (Epic library or third-party entries from the Rust mirror), stop the calls at the
 caller, and catch the rejection so a bad entry cannot leave an unhandled rejection.
+
+## Code landed (2026-12-24, debug/epic-at-boot, `4a291fca6e`); live check owed
+
+Cause: for a held title whose library entry could not be read, `getGameInfo` answered a stub with an empty `app_name`, which the card and
+game page adopted. It now answers null, both calls skip an empty name, and a rejection is caught and logged. Close this when a signed-in
+`pnpm tauri:dev` boot, with an installed Epic game's page opened, leaves none of these in `gamelib.log`: `too_small`,
+`isGameAvailable failed`, `getPlaytimeFromRunner failed`, `Could not get game info`.
+
+## Resolution (2026-12-24): live check passed
+
+Dev build of `9d0e5487b4`, online boot at 10:31 with an installed Epic game page opened (`legendary info` ran at 10:32:21): none of
+the four lines above appear in `gamelib.log`.
