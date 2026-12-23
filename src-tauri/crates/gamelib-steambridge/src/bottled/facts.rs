@@ -48,7 +48,7 @@ pub fn is_provisioned(home: &Path, bottle_name: &str) -> bool {
 }
 
 /// The bottle is ready (`isBottleReady`): it was created (`cxbottle.conf`) and the bottled `steam.exe` exists. Writes
-/// nothing (the `provisioned` flag is not set here).
+/// nothing: no readiness flag is stored anywhere, every reader asks this (96.3 review IN-10).
 pub fn is_ready(home: &Path, bottle_name: &str) -> bool {
     is_provisioned(home, bottle_name)
         && steam_exe_path(home, bottle_name).is_some_and(|exe| exe.exists())
