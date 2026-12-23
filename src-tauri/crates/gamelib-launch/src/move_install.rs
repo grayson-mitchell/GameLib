@@ -2965,7 +2965,7 @@ mod tests {
         // A link to an outside file where the source has a file: nothing is written through it.
         let (root, source, destination) = copy_pair();
         let outside = outside_file(root.path());
-        std::fs::write(source.join("a.bin"), "a longer replacement").unwrap();
+        std::fs::write(source.join("a.bin"), vec![9u8; 4096]).unwrap();
         symlink(&outside, destination.join("a.bin")).unwrap();
         assert!(!copy_all(&source, &destination));
         assert!(std::fs::symlink_metadata(destination.join("a.bin"))
