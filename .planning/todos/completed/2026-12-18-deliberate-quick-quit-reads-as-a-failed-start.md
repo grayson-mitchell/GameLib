@@ -55,3 +55,11 @@ These have NOT been done. Restart `pnpm tauri:dev` first, then:
   no notice.
 - Quit a game started without Steam within 15 s and see no notice.
 - Read the wrapper's code from the `superseded session exited (code ...)` line of the overlay run.
+
+### Live check, 2026-12-24 (Planet Crafter, 1284190)
+
+- Overlay run: PASS. Quit from inside the game, gone after 28 s of play, no notice. Log 10:54:00: `the game had shown its
+  window, so its exit after 28075 ms is not reported as abnormal`.
+- Wrapper code of a clean quit: `Some(0)`, logged 3 s after the game was gone (limit 6 is answered).
+- Launch without Steam: STILL OWED. No notice was shown, but that run lasted 22 s of play, past the 15 s window, so it proves
+  nothing about the new rule.
