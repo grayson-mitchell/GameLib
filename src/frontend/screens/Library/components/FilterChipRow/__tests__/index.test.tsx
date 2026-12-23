@@ -21,7 +21,7 @@ import {
   DEFAULT_FILTER_ENGINE_STATE,
   describeActiveFilters
 } from '../../../filterEngine'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { RunnerToStore, RUNNABILITY_LABELS } from '../../../facetLabels'
 import type { ActiveFilterDescriptor, RunnabilityTier } from 'frontend/types'
 

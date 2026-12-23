@@ -2,7 +2,7 @@ import '../../testUtils/tauriWindow'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { resolveSignInState } from 'common/signInState'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import {
   resyncSignInIdentity,
   SignInIdentityCurrent,

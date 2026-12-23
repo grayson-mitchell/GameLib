@@ -192,7 +192,7 @@ import { STORE_SEARCH_REGION_CODES } from 'frontend/helpers/storeRegion'
 import useAuthState from 'frontend/state/authState'
 import useLibraryState from 'frontend/state/libraryState'
 import { resetAllStores } from 'frontend/state/storeKit'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { resetStoreSearchSessionForTests } from '../storeSearchSession'
 
 // The screen reads the account libraries and humble keys from the stores;

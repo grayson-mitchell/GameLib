@@ -21,7 +21,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import type { Runner } from 'common/types'
 import type {
   SteamInstallLibraryTarget,

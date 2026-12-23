@@ -30,7 +30,7 @@ import { join } from 'path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 // Colocated SCSS side-effect import -- no CSS transform configured for this
 // jest project.

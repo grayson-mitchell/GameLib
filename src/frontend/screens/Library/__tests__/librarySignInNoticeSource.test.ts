@@ -46,7 +46,7 @@ import { at } from '../../__tests__/fixtures/indexed'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 const NOTICE_DIR = join(__dirname, '..', 'components', 'LibrarySignInNotice')
 const NOTICE_PATH = join(NOTICE_DIR, 'index.tsx')

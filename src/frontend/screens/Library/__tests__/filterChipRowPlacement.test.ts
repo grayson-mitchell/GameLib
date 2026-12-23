@@ -30,7 +30,7 @@ import { join } from 'path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 const LIBRARY_INDEX_PATH = join(__dirname, '..', 'index.tsx')
 

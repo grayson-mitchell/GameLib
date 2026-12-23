@@ -17,7 +17,7 @@
  */
 import { readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from '../src/backend/testUtils/stripSourceComments'
+import { stripSourceComments } from '../src/common/testUtils/stripSourceComments'
 import { defaultThemes } from '../src/frontend/components/UI/ThemeSelector/themeLabels'
 import { flattenBuiltinTheme } from '../src/frontend/customThemes/flatten'
 

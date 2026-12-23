@@ -33,7 +33,7 @@ import { at, defined } from '../../../__tests__/fixtures/indexed'
 import {
   stripSourceComments,
   stripTrailingLineCommentTs
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 const ROOT = path.resolve(__dirname, '../../../../../..')
 const UI = 'src/frontend/components/UI'

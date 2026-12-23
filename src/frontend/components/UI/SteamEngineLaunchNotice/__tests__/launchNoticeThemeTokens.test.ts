@@ -9,7 +9,7 @@
 import { readFileSync } from 'fs'
 import path from 'path'
 
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const ROOT = path.resolve(__dirname, '../../../../../..')
 const UI = 'src/frontend/components/UI'

@@ -8,7 +8,7 @@
 // skips the hook is not detected here (D-6).
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 type Site = {
   name: string

@@ -20,7 +20,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import gamepage from '../../../../../../../public/locales/en/gamepage.json'
 import gamelib from '../../../../../../../public/locales/en/gamelib.json'
 import { defined } from '../../../../__tests__/fixtures/indexed'

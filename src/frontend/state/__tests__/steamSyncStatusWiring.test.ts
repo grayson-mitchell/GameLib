@@ -48,7 +48,7 @@ import type * as InitModule from '../initStateSubscriptions'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 const IPC_PATH = join(
   __dirname,

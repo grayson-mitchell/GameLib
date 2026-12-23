@@ -15,7 +15,7 @@
 import type { ReactElement } from 'react'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 // The mock INTERPOLATES, mirroring real i18next (quick task 260823-qsm / 34.4 WR-02+WR-03).
 // It used to be `t: (_key, defaultValue) => defaultValue`, dropping the options argument on the

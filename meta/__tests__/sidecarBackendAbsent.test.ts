@@ -8,15 +8,16 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
-import { stripSourceComments } from '../../src/backend/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..')
 
 /**
  * The `## KEEP` list of `98.5-deletion-census.md`: every code file under
- * `src/backend` that is not a test. Phase 99 relocates the helpers the Meta
- * project still imports (such as `censusFloor`, `infoPortGate` and
- * `steamBridgeHelperWire`) and empties this list when it deletes `src/backend`.
+ * `src/backend` that is not a test. It bounds what may exist there: a new
+ * production file fails. During Phase 99 a listed file may leave, so the plans
+ * that move files do not edit this list; 99-15 replaces it with a rule that the
+ * tree is empty.
  */
 const SURVIVORS: readonly string[] = [
   // reached from a production root outside src/backend
@@ -83,12 +84,6 @@ function unexpectedBackendFiles(lsFiles: readonly string[]): string[] {
   )
 }
 
-/** SURVIVORS entries the tree no longer tracks: the list must shrink with it. */
-function staleSurvivors(lsFiles: readonly string[]): string[] {
-  const tracked = new Set(lsFiles)
-  return SURVIVORS.filter((file) => !tracked.has(file))
-}
-
 function importsAnything(source: string): boolean {
   return /\bimport\b|\brequire\s*\(/.test(stripSourceComments(source))
 }
@@ -124,11 +119,6 @@ describe('the detectors', () => {
     ])
   })
 
-  test('a SURVIVORS entry missing from the listing is reported', () => {
-    const planted = SURVIVORS.filter((file) => file !== SURVIVORS[0])
-    expect(staleSurvivors(planted)).toEqual([SURVIVORS[0]])
-  })
-
   test('a planted import or require fails and a commented one passes', () => {
     expect(importsAnything("import fs from 'fs'\n")).toBe(true)
     expect(importsAnything("const fs = require('fs')\n")).toBe(true)
@@ -159,10 +149,6 @@ describe('the live tree', () => {
 
   test('src/backend holds no production file outside SURVIVORS', () => {
     expect(unexpectedBackendFiles(backendListing)).toEqual([])
-  })
-
-  test('every SURVIVORS entry is tracked', () => {
-    expect(staleSurvivors(backendListing)).toEqual([])
   })
 
   test('the sidecar stub imports nothing', () => {

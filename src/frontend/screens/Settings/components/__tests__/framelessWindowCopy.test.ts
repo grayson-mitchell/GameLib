@@ -15,7 +15,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const COMPONENT_PATH = join(__dirname, '..', 'UseFramelessWindow.tsx')
 const GAMELIB_CATALOG_PATH = join(

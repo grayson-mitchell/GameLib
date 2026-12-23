@@ -20,7 +20,7 @@
  */
 import { readFileSync, readdirSync, statSync } from 'fs'
 import { join, dirname } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import {
   buildMuiTheme,
   MUI_DISABLED_TEXT,

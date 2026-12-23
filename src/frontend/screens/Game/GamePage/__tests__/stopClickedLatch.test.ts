@@ -12,7 +12,7 @@
 import { readFileSync } from 'fs'
 import { resolve } from 'path'
 import type { Status } from 'common/types'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import {
   createStopClickLatch,
   releasesStopClicked,

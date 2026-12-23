@@ -4,7 +4,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { useInstalledFilesSize } from '../useInstalledFilesSize'
 
 /**

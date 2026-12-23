@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { cssBlock } from '../../testUtils/scssTokenSource'
-import { stripSourceComments } from '../../../backend/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../../common/testUtils/stripSourceComments'
 import { BUILTIN_TOKENS } from '../builtinTokens'
 import {
   BASE_OVERRIDDEN_TOKENS,

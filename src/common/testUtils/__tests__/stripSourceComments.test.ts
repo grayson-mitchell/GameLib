@@ -24,7 +24,7 @@ import {
   stripSourceComments,
   stripTrailingLineComment,
   stripTrailingLineCommentTs
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 describe('stripSourceComments', () => {
   it("Test 1: a non-*-prefixed block comment naming jest.mock('os', ...) and jest.mock('node:os', ...) is fully removed", () => {

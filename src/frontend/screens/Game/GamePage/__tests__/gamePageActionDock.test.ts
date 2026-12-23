@@ -12,7 +12,7 @@
  */
 import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const read = (name: string) =>
   stripSourceComments(readFileSync(join(__dirname, '..', name), 'utf8'))

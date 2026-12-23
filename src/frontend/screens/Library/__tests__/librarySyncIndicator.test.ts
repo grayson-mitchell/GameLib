@@ -9,7 +9,7 @@ import { join } from 'path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 // 34.15 D-09 -- exhaustive state matrix + a saboteur reproducing the shipped
 // bug. See `librarySyncIndicator.ts`'s own header for why this file cannot

@@ -18,7 +18,7 @@
  */
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { makeFaithfulT } from './faithfulTranslate'
 import { at } from '../../../../__tests__/fixtures/indexed'
 import gamelib from '../../../../../../../public/locales/en/gamelib.json'

@@ -27,7 +27,7 @@ import { join } from 'path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 import {
   SIGN_IN_STORES,
   resolveSignInState,

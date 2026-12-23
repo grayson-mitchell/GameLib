@@ -48,7 +48,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 describe('HumbleLoginSurface.tsx -- Model A wiring retired (RETIRE, REQ-40-10, plan 40-03 owns the channel-level re-census)', () => {
   const surfacePath = join(

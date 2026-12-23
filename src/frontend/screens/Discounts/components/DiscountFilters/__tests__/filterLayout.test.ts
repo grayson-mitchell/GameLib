@@ -14,7 +14,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const css = readFileSync(join(__dirname, '..', 'index.css'), 'utf-8')
 // __dirname is src/frontend/screens/Discounts/components/DiscountFilters/__tests__; App.css is

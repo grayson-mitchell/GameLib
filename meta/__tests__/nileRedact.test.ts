@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from '../../src/backend/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 import {
   MARKER_LIBRARY_SYNC_SUCCESS,
   MARKER_NO_GAMES_INSTALLED,
