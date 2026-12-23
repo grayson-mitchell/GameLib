@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T21:49:03.130Z"
-last_activity: 2026-12-23
+last_updated: "2026-12-23T21:53:48.539Z"
+last_activity: 2026-12-24
 last_activity_desc: Phase 99 execution started
-state_head: 35b8f19ec27500abe6b1160ac386294f097921c2
+state_head: 4decec1092c45d4865b83207afbcaaf980f4cfb7
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-24 - Completed quick task 261224-e7i: quick quits no longer read as failed starts
+Last activity: 2026-12-24 - Completed quick task 261224-dt3: failed setting and language saves are reported
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2928,6 +2928,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-vkt | Steam bridge x64 shim serves SteamTimeline v004 (All Will Fall); live check passed 2026-12-24 | 2026-12-23 | 3652ddfb60 | Verified | [261223-vkt-add-steamtimeline-v004-to-the-steam-brid](./quick/261223-vkt-add-steamtimeline-v004-to-the-steam-brid/) |
 | 261224-854 | Raise sideloaded Wine games by install folder, not exe name; live check passed 2026-12-24 | 2026-12-24 | 4b22b20533 | Verified | [261224-854-raise-sideloaded-wine-games-by-install-f](./quick/261224-854-raise-sideloaded-wine-games-by-install-f/) |
 | 261224-e7i | Quitting a bridge game yourself within seconds no longer shows a failure notice: both notices now need no window seen or a Wine crash line | 2026-12-24 | 44fc51bddc | bridge crate 1831 pass, shell steambridge_dispatch 87 pass; live checks OWED (in the completed todo) | [261224-e7i-quitting-a-game-yourself-within-seconds-](./quick/261224-e7i-quitting-a-game-yourself-within-seconds-/) |
+| 261224-dt3 | A failed setting or language save now shows one "Settings not saved" dialog and the settings screens go back to the stored value; Tools buttons no longer stick on running | 2026-12-24 | 4decec1092 | Tests pass; no live check | [261224-dt3-report-failed-global-setting-language-an](./quick/261224-dt3-report-failed-global-setting-language-an/) |
 
 ## Deferred Items
 
