@@ -59,3 +59,19 @@ other. Verify with the live gate on a Win64 title with no shim (96.4).
 
 This item is also 96.3-REVIEW.md IN-07 (info, round 1: the non-DRM reroutes ported and pinned by the widening gate).
 The 96.3 review ledger defers IN-07 to this file (96.3 gap closure).
+
+## Resolution (2026-12-24): already fixed in 97-04 (D-12)
+
+Both narrowings landed in phase 97 (`d866e01757`, `586ba557b4`); this file was left in `pending/`.
+
+- `Win64NoShim` answers `Route::Bridge` with its one-time notice.
+- `FailedThisSession` answers `Route::Bridge`: Play retries the bridge. If the launch fails again, the setup dialog offers
+  "Fall back to bottled Steam", so the user chooses.
+- A new route to the bottle now comes only from `KnownBad` (CEG) and `UserForcedBottle`. A title whose files are already in the
+  bottle also stays there (WR-08).
+
+Re-run on 2026-12-24 at `8d15a868ca`: `bottled_no_widening` 30 passed, `golden_route` 8, `golden_install_route` 5, and the 23
+route unit tests.
+
+Not done: the live check on a Win64 title with no shim. No record of one was found in the phase 96.4 or 97 UAT and verification
+files.
