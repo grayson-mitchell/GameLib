@@ -1179,9 +1179,10 @@ fn persist_answer(error: Option<&str>) -> Value {
 }
 
 /// PROVENANCE (34.13 review A-04/A-15, T-96.3-23): the engine's `bin` must be one GameLib itself detected, or nothing is
-/// written. The detection may block on discovery, so it runs on a plain thread; a detection that could not run cannot vouch
-/// for anything and fails closed, as the TypeScript's rejecting detector did. The row stores the rebuilt engine as given
-/// (a non-CrossOver one is accepted and warned about, as the seam stayed permissive: the settings read corrects it).
+/// written, and the detected engine's own record (its known members) is what is stored, never the renderer's copy (96.3
+/// review IN-03). The detection may block on discovery, so it runs on a plain thread; a detection that could not run cannot
+/// vouch for anything and fails closed, as the TypeScript's rejecting detector did. A non-CrossOver engine is accepted and
+/// warned about, as the seam stayed permissive: the settings read corrects it.
 async fn persist_engine_with(
     bottled: Arc<gamelib_steambridge::bottled::BottledCtx>,
     engine: Value,
@@ -1204,12 +1205,12 @@ async fn persist_engine_with(
             .into_iter()
             .find(|record| record.get("bin").and_then(Value::as_str) == Some(bin.as_str()))
     });
-    if vouched.is_none() {
+    let Some(engine) = vouched else {
         shell_log(
             "Steam bottled: persist: rejected an engine that was not detected (T-34.13-07-02 provenance half)",
         );
         return persist_answer(Some(UNKNOWN_BIN));
-    }
+    };
     if engine.get("type").and_then(Value::as_str) != Some("crossover") {
         shell_log(
             "Steam bottled: persist: storing a non-CrossOver engine for the Steam bottle; the settings read corrects it",
@@ -1226,8 +1227,8 @@ async fn persist_engine_with(
 }
 
 /// The native `persistBottleWineVersion` handler (the install form's chosen engine, D-14): the TypeScript seam's shape
-/// checks and words, the provenance check against the detected engines, then a fresh object of the known members stored
-/// as the Steam bottle row's `wineVersion`; `{ status, error? }`.
+/// checks and words, the provenance check against the detected engines, then the detected engine's own record stored as
+/// the Steam bottle row's `wineVersion`; `{ status, error? }`.
 pub(crate) fn persist_bottle_wine_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         const CHANNEL: &str = "persistBottleWineVersion";

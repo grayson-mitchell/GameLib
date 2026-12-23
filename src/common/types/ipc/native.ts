@@ -882,8 +882,8 @@ export interface NativeAsync {
   // The install form's chosen Wine engine (D-14), the same slice: the TypeScript seam's shape checks and words
   // (`invalid-payload`, `invalid-bin`, `invalid-name`, `invalid-type`, `invalid-lib`, `invalid-lib32`,
   // `invalid-wineserver`), the provenance check against the engines GameLib detected (`unknown-bin`, nothing written),
-  // then a fresh object of the known members stored as the Steam bottle's `wineVersion`. A non-CrossOver engine is
-  // accepted, as the seam stayed permissive.
+  // then the detected engine's own record (its known members) stored as the Steam bottle's `wineVersion`, never the
+  // renderer's copy. A non-CrossOver engine is accepted, as the seam stayed permissive.
   persistBottleWineVersion: (wineVersion: WineInstallation) => Promise<{
     status: 'done' | 'error'
     error?: string
