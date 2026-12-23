@@ -33,11 +33,20 @@
 //! `.exe` was gone opened GameLib and closed it again with no message; now the link rule's box follows from the answer. A native
 //! game is not asked: its permission step already fails on a missing file.
 //!
+//! **Apple's own apps** (delta `sideload-launch-opens-a-system-app-through-macos`, quick 261224-eqy): a native game on a Mac
+//! whose program, the one that would run, really lies inside an `.app` under `/System` is not executed: macOS kills such a
+//! program when another app runs it. It runs as `/usr/bin/open -W -n -a <bundle> --args ...` ([`system_app`]), wrapped by the
+//! wrapper commands as any program is, with no executable probe and no permission change (`/System` is read-only). `open`
+//! stays for as long as the app does and exits 0 however the app ended, so a non-zero exit is a run that did not start and a
+//! signal means GameLib lost track of the app. The app is no child of `open`, so the run is given the bundle and a kill
+//! through the registry ends the app too.
+//!
 //! **Quirk kept on purpose (parity):** a game whose entry has a `browserUrl` throws `Browser games are not supported in this
 //! build`.
 
 pub mod hooks;
 pub mod steps;
+mod system_app;
 
 use gamelib_engine::config::global_settings;
 use gamelib_engine::jsutil::js_truthy;
@@ -547,6 +556,12 @@ async fn launch_inner(
         return Ok(false);
     }
     let native = is_native(ctx, app_name)?;
+    // The bundle of an Apple system app (delta `sideload-launch-opens-a-system-app-through-macos`): asked for the program that
+    // would run, and only for a native game on a Mac.
+    let system_app = (native && ctx.platform == Platform::Mac)
+        .then(|| steps.real_path(&executable))
+        .flatten()
+        .and_then(|real| system_app::system_app_bundle(&real));
 
     // A program that is certainly not there is not started (delta `sideload-launch-checks-the-program-is-there`). `executable` is
     // the one that would run: `targetExe` and the player's alternative executable have replaced the stored one by now.
@@ -607,7 +622,10 @@ async fn launch_inner(
             Level::Info,
             &format!("launching native sideloaded game: {executable} {extra_joined}"),
         );
-        if !steps.is_executable(&executable) {
+        if system_app.is_some() {
+            log_backend(ctx, Level::Info, system_app::OPENED_LINE);
+            writer.info(system_app::OPENED_LINE);
+        } else if !steps.is_executable(&executable) {
             log_backend(
                 ctx,
                 Level::Warning,
@@ -629,7 +647,16 @@ async fn launch_inner(
         // The game's own path, kept for the permissions restore after the run: the wrapper shift below makes `executable` the
         // first wrapper (delta `sideload-launch-restores-the-games-own-permissions`).
         let game_path = executable.clone();
+        // A system app is not executed: `open` is the program from here on, and the app's bundle its argument.
+        if let Some(bundle) = &system_app {
+            extra_args = system_app::open_arguments(bundle, extra_args);
+            executable = system_app::OPEN.to_string();
+        }
         if !wrappers.is_empty() {
+            if system_app.is_some() {
+                log_backend(ctx, Level::Warning, system_app::WRAPPERS_LINE);
+                writer.warning(system_app::WRAPPERS_LINE);
+            }
             let mut shifted = wrappers.clone();
             shifted.push(executable);
             shifted.extend(extra_args);
@@ -661,21 +688,31 @@ async fn launch_inner(
         };
         // The run's result is read (delta `sideload-launch-reads-the-run-result`; the TS dropped it, so a game that failed to
         // start still answered `launched: true`): an abort is the player ending the game, an error a game that did not run.
-        let run = steps.run_game(args, &request.host).await;
+        let opened = system_app.is_some();
+        let run = steps.run_game(args, &request.host, system_app).await;
 
         // TODO (as the TS): check and revert to previous permissions. Delta `sideload-launch-restores-the-games-own-permissions`
         // (92.3 WR-02): the TS chmodded the shifted `executable`, which is the first wrapper (`gamemoderun`, a system path) when
         // wrappers are on, and a refusal there threw over the run's own result. Rust restores the game's own path, best effort:
         // a permissions restore never replaces what the run answered.
-        if changes_permissions(ctx, &game_path) {
+        if !opened && changes_permissions(ctx, &game_path) {
             let _ = steps.make_executable(&game_path);
         }
         if run.abort.unwrap_or(false) {
             return Ok(true);
         }
         if let Some(error) = &run.error {
-            // A game that ran and ended badly started all the same (92.3 WR-03): its exit code or signal, in fixed words.
-            if let Some(line) = run_ended_line(error) {
+            // A game that ran and ended badly started all the same (92.3 WR-03): its exit code or signal, in fixed words. For a
+            // system app the result is `open`'s: it exits 0 however the app ended, so a code means the app did not start, and a
+            // signal is about `open` alone.
+            let ended = if opened {
+                run_ended_line(error)
+                    .filter(|_| error.starts_with("Process terminated with signal "))
+                    .map(|_| system_app::LOST_TRACK_LINE.to_string())
+            } else {
+                run_ended_line(error)
+            };
+            if let Some(line) = ended {
                 log_backend(ctx, Level::Warning, &line);
                 writer.error(&line);
                 return Ok(true);
@@ -765,6 +802,9 @@ async fn best_effort_kill(ctx: &SideloadCtx, steps: &dyn LaunchSteps, runner: &s
 
 /// `SideloadGame.stop`: ends the tracked run of the game and, for a game under wine, the wine run and the wineserver. A game with
 /// no executable has nothing to stop. Every step is best effort: a failure is logged and stopping goes on.
+///
+/// For an Apple system app the run's registry entry knows the app that was opened, so the tracked kill ends it, whatever
+/// `install.executable` says.
 pub async fn stop(ctx: &SideloadCtx, steps: &dyn LaunchSteps, app_name: &str) {
     let info = game_info(ctx, app_name);
     let executable = info

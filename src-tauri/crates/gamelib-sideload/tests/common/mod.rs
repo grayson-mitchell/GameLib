@@ -730,6 +730,10 @@ pub struct StepRecords {
     pub setting_writes: Mutex<Vec<Value>>,
     /// The paths `program_missing` was asked about (98.5-36). Not part of any recording: the TS never asked.
     pub program_checks: Mutex<Vec<String>>,
+    /// The paths `real_path` was asked about, and the app bundle each `run_game` was handed (quick 261224-eqy). Not part of
+    /// any recording, and the bundle is deliberately outside [`call_value`].
+    pub real_path_checks: Mutex<Vec<String>>,
+    pub app_bundles: Mutex<Vec<Option<PathBuf>>>,
 }
 
 /// `value` without its null members (`logTargets` in the golden carry none).
@@ -995,6 +999,19 @@ impl LaunchSteps for ScriptedSteps {
         self.input["spec"]["noFile"].as_bool() == Some(true)
     }
 
+    fn real_path(&self, path: &str) -> Option<PathBuf> {
+        self.records
+            .real_path_checks
+            .lock()
+            .unwrap()
+            .push(path.to_string());
+        // A case can say where the program really is (`realPath`): a test cannot plant a file under `/System`.
+        match self.input["spec"]["realPath"].as_str() {
+            Some(real) => Some(PathBuf::from(real)),
+            None => self.real.real_path(path),
+        }
+    }
+
     fn is_executable(&self, path: &str) -> bool {
         if !cfg!(unix) {
             if let Some((planted, mode)) = self.posix_mode.lock().unwrap().as_ref() {
@@ -1032,8 +1049,10 @@ impl LaunchSteps for ScriptedSteps {
         &'a self,
         args: RunnerCallArgs,
         _host: &'a RunnerHost,
+        app_bundle: Option<PathBuf>,
     ) -> SeamFuture<'a, ExecResult> {
         Box::pin(async move {
+            self.records.app_bundles.lock().unwrap().push(app_bundle);
             self.recorded.event(format!(
                 "runner {}",
                 args.command_parts
