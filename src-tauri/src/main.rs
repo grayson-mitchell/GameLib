@@ -110,6 +110,7 @@ mod epic_embed_js_dialog;
 
 mod app_lifecycle;
 mod app_shell_native;
+mod app_update_native;
 mod art_scheme;
 mod boot_native;
 mod bridge_orchestrator;
@@ -1761,6 +1762,8 @@ fn run_setup(
     app.manage(NativeRouter::new(native_ctx));
     signin_dispatch::activate();
     drop(boot_native::start(boot_host));
+    // 99-06 (D-09): GameLib's own update check. Facts only here: the first `frontendReady` releases the request.
+    app_update_native::start(app.handle(), no_gui);
     // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
     // now that the native router (and so the link context) exists, and the cold-start link is dispatched from here, once.
     start_single_instance_accept_loop(app, primary_listener);
@@ -2184,6 +2187,7 @@ mod tests {
         "main.rs",
         "app_lifecycle.rs",
         "app_shell_native.rs",
+        "app_update_native.rs",
         "art_scheme.rs",
         "boot_native.rs",
         "bridge_orchestrator.rs",
@@ -2310,6 +2314,7 @@ mod tests {
         include_str!("main.rs"),
         include_str!("app_lifecycle.rs"),
         include_str!("app_shell_native.rs"),
+        include_str!("app_update_native.rs"),
         include_str!("art_scheme.rs"),
         include_str!("boot_native.rs"),
         include_str!("bridge_orchestrator.rs"),

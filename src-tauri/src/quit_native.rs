@@ -10,12 +10,17 @@
 //! running game is stopped through the Stop path (`game_control_native::stop_games`, 98.5-19), which is the launch crates' own
 //! and holds its own `app-kill` registrant, and the sweeper after it is the launch crate's own tracked kill.
 //!
+//! GameLib's own update (99-06) is the second way in: [`end_work_for_update`] asks the same question and ends the same things
+//! through the same ports, on the update's thread, and leaves the exit to the update's restart. It claims the same flight, so
+//! the two never run a teardown beside each other.
+//!
 //! The box's buttons are `[No, Yes]` as before. On macOS the first button is the NSAlert default, so Return answers No; Esc and
 //! closing the box are a dismissal (`null`). Only an answer of index 1 is `QuitAndEnd`; every other answer is `Stay`.
 
 use super::*;
 
 use crate::game_native::{ProdReads, RunnerReads};
+use gamelib_app::app_update::WorkEnded;
 use gamelib_app::links::Text;
 use gamelib_app::quit::{QuitAnswer, QuitPorts, QuitPrompt};
 use gamelib_i18n::Catalog;
@@ -166,7 +171,7 @@ impl QuitReads for DispatchQuitReads {
 }
 
 /// The catalogue the prompt's words are rendered from, asked at each prompt so a language change is followed.
-type CatalogOfTheMoment = Arc<dyn Fn() -> Arc<Catalog> + Send + Sync>;
+pub(crate) type CatalogOfTheMoment = Arc<dyn Fn() -> Arc<Catalog> + Send + Sync>;
 
 /// The profile's catalogue now, or the empty one (every text its English default) before the install ops are up.
 pub(crate) fn production_catalog() -> Arc<Catalog> {
@@ -219,20 +224,22 @@ struct QuitShell {
     host: Arc<dyn NativeHost>,
     reads: Arc<dyn QuitReads>,
     catalog: CatalogOfTheMoment,
-    /// Set once the host accepted the exit request.
+    /// What `exit` does: a quit asks the host to exit; an update only records that the app may go.
+    asks_host_to_exit: bool,
+    /// Set once the quit marked the download queue, which is only after a yes.
+    marked_quitting: AtomicBool,
+    /// Set once the host accepted the exit request, or, for an update, once `exit` was reached.
     exit_requested: AtomicBool,
 }
 
-impl QuitShell {
-    /// A [`Text`] in the profile's language, placeholders filled verbatim: a native box is plain text, not HTML.
-    fn render(&self, catalog: &Catalog, text: &Text) -> String {
-        let params: Map<String, Value> = text
-            .params
-            .iter()
-            .map(|(name, value)| ((*name).to_string(), Value::String(value.clone())))
-            .collect();
-        catalog.t_unescaped(text.key, text.default, &params)
-    }
+/// A [`Text`] in the profile's language, placeholders filled verbatim: a native box is plain text, not HTML.
+pub(crate) fn render_text(catalog: &Catalog, text: &Text) -> String {
+    let params: Map<String, Value> = text
+        .params
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), Value::String(value.clone())))
+        .collect();
+    catalog.t_unescaped(text.key, text.default, &params)
 }
 
 /// Maps the native box's answer to the named one: only the index of "Yes" quits; a dismissal (`null`), "No" and anything else
@@ -271,15 +278,15 @@ impl QuitPorts for QuitShell {
         let message = prompt
             .message
             .iter()
-            .map(|text| self.render(&catalog, text))
+            .map(|text| render_text(&catalog, text))
             .collect::<Vec<_>>()
             .join(" ");
         let options = json!({
-            "title": self.render(&catalog, &prompt.title),
+            "title": render_text(&catalog, &prompt.title),
             "message": message,
             "buttons": [
-                self.render(&catalog, &prompt.buttons[0]),
-                self.render(&catalog, &prompt.buttons[1]),
+                render_text(&catalog, &prompt.buttons[0]),
+                render_text(&catalog, &prompt.buttons[1]),
             ],
         });
         let answer = self.host.app_call(AppOp::DialogMessage, vec![options])?;
@@ -287,6 +294,7 @@ impl QuitPorts for QuitShell {
     }
 
     fn mark_quitting(&self) -> Result<(), String> {
+        self.marked_quitting.store(true, Ordering::SeqCst);
         self.reads.mark_quitting()
     }
 
@@ -303,6 +311,10 @@ impl QuitPorts for QuitShell {
     }
 
     fn exit(&self) {
+        if !self.asks_host_to_exit {
+            self.exit_requested.store(true, Ordering::SeqCst);
+            return;
+        }
         match self.host.app_call(AppOp::ExitApp, Vec::new()) {
             Ok(_) => self.exit_requested.store(true, Ordering::SeqCst),
             Err(error) => shell_log_detail("WARN: quit: the exit request failed", &error),
@@ -336,6 +348,8 @@ pub(crate) fn request_quit(
                 host,
                 reads,
                 catalog,
+                asks_host_to_exit: true,
+                marked_quitting: AtomicBool::new(false),
                 exit_requested: AtomicBool::new(false),
             };
             shell_log(&format!("quit ({origin}): started"));
@@ -363,6 +377,48 @@ pub(crate) fn request_quit(
             None
         }
     }
+}
+
+/// The quit flight an update holds from ending the app's work until it restarts the app; dropping it frees the flight.
+pub(crate) struct UpdateTeardown {
+    _flight: FlightGuard,
+}
+
+/// Ends the app's work for an update: the same question and the same teardown a quit runs, on the caller's thread, without the
+/// exit. [`WorkEnded::Stayed`] is a person who kept the running work. `Err` is a quit already open, or a question that could
+/// not be asked; neither ends anything. The answered teardown holds the flight until it is dropped.
+pub(crate) fn end_work_for_update(
+    flight: &Arc<QuitFlight>,
+    host: Arc<dyn NativeHost>,
+    reads: Arc<dyn QuitReads>,
+    catalog: CatalogOfTheMoment,
+) -> Result<(UpdateTeardown, WorkEnded), String> {
+    if !flight.try_begin() {
+        return Err("a quit is already open".to_string());
+    }
+    let teardown = UpdateTeardown {
+        _flight: FlightGuard {
+            flight: Arc::clone(flight),
+            exiting: false,
+        },
+    };
+    let shell = QuitShell {
+        host,
+        reads,
+        catalog,
+        asks_host_to_exit: false,
+        marked_quitting: AtomicBool::new(false),
+        exit_requested: AtomicBool::new(false),
+    };
+    gamelib_app::quit::run(&shell)?;
+    let work = if !shell.exit_requested.load(Ordering::SeqCst) {
+        WorkEnded::Stayed
+    } else if shell.marked_quitting.load(Ordering::SeqCst) {
+        WorkEnded::Ended
+    } else {
+        WorkEnded::NothingRunning
+    };
+    Ok((teardown, work))
 }
 
 /// The quit every OS gesture runs: tray Quit, the main-window close, Cmd+Q and Dock Quit. Returns at once; the question and the
