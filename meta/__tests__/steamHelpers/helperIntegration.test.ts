@@ -743,6 +743,12 @@ describeDarwinOnly(
           )
           expect(ok.status).toBe(STATUS_OK)
 
+          // stderr is a different pipe from the reply socket, so this report's line can land after
+          // its reply: wait for it before marking where the malformed frames start.
+          for (let i = 0; i < 200 && !stderr.includes('ver=SteamUser024'); i++)
+            await new Promise((r) => setTimeout(r, 10))
+          expect(stderr).toMatch(/NOVER .*ver=SteamUser024/)
+
           const before = stderr.length
           expect(
             (await sendFrameOnSocket(socket, verFrame(2, Buffer.alloc(0))))

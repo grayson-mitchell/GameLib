@@ -1,4 +1,4 @@
-import { at } from '../../__tests__/fixtures/indexed'
+import { at } from '../fixtures/indexed'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -6,11 +6,11 @@ import { join, resolve } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from 'backend/testUtils/fakeHomeProfile'
+} from '../../testUtils/fakeHomeProfile'
 
-import { CALLBACK_LAYOUTS } from '../../../../../../meta/msvcCallbackLayout'
+import { CALLBACK_LAYOUTS } from '../../msvcCallbackLayout'
 
-const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 const HEADER_DIR = join(REPO_ROOT, 'native', 'steam-bridge', 'helper')
 const FIXTURE = join(__dirname, 'fixtures', 'cbqueue_harness.c')
 
