@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T00:38:48.037Z"
+last_updated: "2026-12-23T01:14:45.965Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: 4fb9129beb2ffd6cc923da813d83f4a10261ab05
+state_head: ddd26eca0d2ca9a532d7a2dfe25ebbe108c3f442
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — READY TO EXECUTE
 Plan: 0 of 27
 Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-hy4: 92.2 review leftovers: WR-32, IN-32, IN-33 and IN-16 fixed, ledger corrected (23 open), install-stub todo closed
+Last activity: 2026-12-23 - Completed quick task 261223-ib9: Close the 95 and 96 review ledgers: nine Info findings fixed, six accepted
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2912,6 +2912,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-hqo | Keep one in-progress move record per destination so a second move elsewhere keeps the first attempt's record | 2026-12-23 | 3c9d4f2a24 | — | [261223-hqo-keep-one-in-progress-move-record-per-des](./quick/261223-hqo-keep-one-in-progress-move-record-per-des/) |
 | 261223-hy4 | 92.2 review leftovers: WR-32, IN-32, IN-33 and IN-16 fixed, ledger corrected (23 open), install-stub todo closed | 2026-12-23 | 1bbdb42e8c | Done | [261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in](./quick/261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in/) |
 | 261223-h05 | Close the live Phase 90 review findings (WR-05, WR-06, IN-01, IN-02, IN-05, IN-07) and resolve its disposition ledger | 2026-12-23 | 9efbd0f75b | — | [261223-h05-close-the-live-phase-90-review-findings-](./quick/261223-h05-close-the-live-phase-90-review-findings-/) |
+| 261223-ib9 | Close the 95 and 96 review ledgers: nine Info findings fixed, six accepted | 2026-12-23 | ddd26eca0d | Done | [261223-ib9-fix-nine-open-info-review-findings-from-](./quick/261223-ib9-fix-nine-open-info-review-findings-from-/) |
 
 ## Deferred Items
 
