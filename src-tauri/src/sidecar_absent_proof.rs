@@ -322,7 +322,10 @@ mod tests {
     }
 
     /// What production shell code would need to spawn the sidecar again: `(what, needle)`.
-    fn spawn_needles() -> [(&'static str, String); 4] {
+    ///
+    /// Every approved spawn route (`gamelib-proc`, `ProcSpec`) is used all over the shell, so the pin matches what a
+    /// respawn must name instead: the Node program (as a literal or a resolved path) or the sidecar entry.
+    fn spawn_needles() -> [(&'static str, String); 10] {
         [
             (
                 "the shell plugin's crate path",
@@ -336,6 +339,24 @@ mod tests {
             (
                 "a spawn of the Node program",
                 ["Command::new(", "\"node"].concat(),
+            ),
+            (
+                "a spawn of a resolved Node path",
+                ["Command::new(", "node"].concat(),
+            ),
+            (
+                "a spawn of a borrowed Node path",
+                ["Command::new(", "&node"].concat(),
+            ),
+            ("the Node program as a literal", ["\"no", "de\""].concat()),
+            (
+                "the Windows Node program as a literal",
+                ["\"no", "de.exe\""].concat(),
+            ),
+            ("the sidecar entry script", ["sidecar", ".js"].concat()),
+            (
+                "the sidecar entry variable",
+                ["GAMELIB_SIDECAR", "_ENTRY"].concat(),
             ),
         ]
     }
@@ -439,6 +460,56 @@ mod tests {
             assert!(check_no_spawn(&[], &planted).is_err(), "{planted}");
         }
         assert!(check_no_spawn(&[], &format!("# {name} = \"2\"\n")).is_ok());
+    }
+
+    #[test]
+    fn sidecar_absent_no_spawn_pin_sees_a_respawn_through_the_approved_routes() {
+        let refused = |line: &str| {
+            let planted = format!("fn f() {{\n    {line};\n}}\n");
+            check_no_spawn(&[("planted.rs", &planted)], "")
+                .err()
+                .unwrap_or_default()
+        };
+        for (line, what) in [
+            (
+                "spawn_helper(Command::new(node_path), \"backend\")",
+                "a resolved Node path",
+            ),
+            (
+                "spawn_helper_tokio(&mut tokio::process::Command::new(&node), \"backend\")",
+                "a borrowed Node path",
+            ),
+            (
+                "ProcSpec::new(\"backend\", \"node\")",
+                "the Node program as a literal",
+            ),
+            (
+                "ProcRunner::helper(\"backend\").run(\"node.exe\", argv, limit)",
+                "the Windows Node program",
+            ),
+            (
+                "let entry = dir.join(\"build/main/sidecar.js\")",
+                "the sidecar entry script",
+            ),
+            (
+                "std::env::var(\"GAMELIB_SIDECAR_ENTRY\")",
+                "the sidecar entry variable",
+            ),
+        ] {
+            let error = refused(line);
+            assert!(
+                error.contains(what),
+                "`{line}` must fail as {what}: {error}"
+            );
+        }
+        // The same routes running something else pass.
+        for line in [
+            "spawn_helper(Command::new(\"osascript\"), \"probe\")",
+            "ProcSpec::new(\"vc\", program)",
+            "ProcRunner::helper(\"probe\").run(\"pgrep\", argv, limit)",
+        ] {
+            assert_eq!(refused(line), "", "{line}");
+        }
     }
 
     const MAIN: &str = include_str!("main.rs");
