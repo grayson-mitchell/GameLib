@@ -14,7 +14,7 @@
  * This file names every pattern by design, so it is skipped.
  */
 import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'

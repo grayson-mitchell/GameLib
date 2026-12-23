@@ -6,8 +6,8 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
-import { appSettingsShape } from 'common/types/ipc/settingsSchema'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
+import { appSettingsShape } from '../../src/common/types/ipc/settingsSchema'
 
 const WRITER = join(
   __dirname,

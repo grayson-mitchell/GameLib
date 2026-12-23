@@ -18,7 +18,7 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
-import { stripSourceComments } from 'common/testUtils/stripSourceComments'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 const SCAN_ROOTS = ['src']

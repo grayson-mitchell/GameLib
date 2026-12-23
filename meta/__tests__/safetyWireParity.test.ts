@@ -13,7 +13,7 @@ import {
   SAFETY_REASONS,
   SAFETY_TARGET_KINDS,
   SAFETY_VERDICTS
-} from 'common/types/safety'
+} from '../../src/common/types/safety'
 
 const ROOT = join(__dirname, '..', '..')
 const CRATE_SRC = join(ROOT, 'src-tauri/crates/gamelib-safety/src')
