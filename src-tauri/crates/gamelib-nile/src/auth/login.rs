@@ -13,7 +13,9 @@
 //!
 //! **Where Rust differs from the TS** (each a named delta in `golden/auth/deltas.json`, with its golden):
 //!
-//! - `nile-login-data-recovers-a-stale-session` (the carry-forward of the `amazon-sign-in-dead-end` todo): nile answers
+//! - `nile-login-data-recovers-a-stale-session` (the carry-forward of the `amazon-sign-in-dead-end` todo): a damaged account
+//!   file (empty, not UTF-8, not JSON, not an object) is removed, with its copy, before nile runs, because nile 1.2.0 exits 1
+//!   with a traceback and prints nothing on one; a file that cannot be read is never removed. Otherwise nile answers
 //!   `ERROR [CLI]: You are already logged in` on stderr, exits 0 and prints nothing on stdout whenever `current_user.json`
 //!   exists, including when its token can no longer be decrypted (`ValueError: Padding is incorrect`, the real
 //!   `auth-expired` capture). The TS did `JSON.parse('')` and threw `Unexpected end of JSON input`, so the user could never
@@ -191,14 +193,44 @@ async fn attempt(ctx: &NileCtx, host: &RunnerHost) -> Attempt {
 /// here, not only in `logout`, so the stale-session sign-out of [`fetch_login_data`] cannot leave a signed-in copy behind an
 /// account file that is gone. A copy already removed is a no-op (nothing is written).
 pub(crate) fn signed_out(ctx: &NileCtx) {
-    crate::library::stores::delete_config_key(ctx, crate::library::stores::USER_DATA_KEY);
+    // The lock covers the deletion only. Sign-out removes the account file before it calls this, so whichever of an
+    // overlapping sign-in and sign-out takes the lock last leaves the right state.
+    user::with_copy_locked(ctx, || {
+        crate::library::stores::delete_config_key(ctx, crate::library::stores::USER_DATA_KEY)
+    });
     bump_epoch(ctx);
     send_sign_in_change(ctx, NileSignInChange::SignedOut);
+}
+
+/// Removes the stored account file and signs the account out (the copy, the epoch, the frame). A file that cannot be
+/// removed is the fixed `stale-session` and nothing else happens.
+fn remove_account_and_sign_out(ctx: &NileCtx) -> Result<(), LoginDataFailure> {
+    if user::remove_user_file(ctx).is_err() {
+        log(
+            ctx,
+            Level::Error,
+            "Nile sign-in: the stored account file could not be removed",
+        );
+        return Err(LoginDataFailure::StaleSession);
+    }
+    signed_out(ctx);
+    Ok(())
 }
 
 /// One fetch: the run, and the recovery from a stored session that is in the way.
 async fn fetch_login_data(ctx: &NileCtx, host: &RunnerHost) -> Result<LoginData, LoginDataFailure> {
     log(ctx, Level::Debug, "Getting login data from Nile");
+    // nile 1.2.0 exits 1 with a traceback and prints nothing on a damaged account file, and the file stays on disk after
+    // every crash, so a sign-in would end as `run-failed` for ever. The file is removed before nile runs. Only a file that
+    // was read and is damaged: one that could not be read is never removed.
+    if user::read_account(ctx) == user::Account::Damaged {
+        log(
+            ctx,
+            Level::Warning,
+            "Nile sign-in: the stored account file is damaged and is being removed",
+        );
+        remove_account_and_sign_out(ctx)?;
+    }
     let data = match attempt(ctx, host).await {
         Attempt::Data(data) => data,
         Attempt::Failed(failure) => return Err(failure),
@@ -210,15 +242,7 @@ async fn fetch_login_data(ctx: &NileCtx, host: &RunnerHost) -> Result<LoginData,
                 Level::Warning,
                 "Nile holds a stored sign-in that is in the way of a new one: signing it out",
             );
-            if user::remove_user_file(ctx).is_err() {
-                log(
-                    ctx,
-                    Level::Error,
-                    "Nile sign-in: the stored account file could not be removed",
-                );
-                return Err(LoginDataFailure::StaleSession);
-            }
-            signed_out(ctx);
+            remove_account_and_sign_out(ctx)?;
             match attempt(ctx, host).await {
                 Attempt::Data(data) => data,
                 Attempt::Failed(failure) => return Err(failure),
@@ -380,11 +404,11 @@ pub async fn login(ctx: &NileCtx, host: &RunnerHost, data: &RegisterArgs) -> Log
         return LoginOutcome::failed();
     }
     log(ctx, Level::Info, "Authentication successful");
-    let Some(account) = user::user_data(ctx) else {
+    let Some(account) = user::store_account(ctx) else {
         return LoginOutcome::failed();
     };
     // A completed sign-in proves the session: the expiry flag clears and the epoch moves (`noteSignInSucceeded`). The
-    // account was read just above, and reading it wrote the account copy, `userData` in `nileConfigStore`, as
+    // account was read just above, and the sign-in stored the account copy, `userData` in `nileConfigStore`, as
     // `{ name, user_id }` and nothing else, before the `signedIn` frame below (delta
     // `nile-user-data-stores-name-and-user-id-only`). A restarted GameLib reads `userData` to show Amazon signed in.
     if crate::library::stores::expired(ctx) {

@@ -9,8 +9,8 @@
 //!
 //! **Config store.** [`config_store`] opens `nile_store/config.json` through its row in the shared store table (the TS
 //! `TypeCheckedStoreBackend('nileConfigStore', { cwd: 'nile_store' })`, `kind: 'user-state'`). It holds `userData` (the
-//! account copy the app reads after a restart: exactly `{ name, user_id }`, written by [`write_user_data`] when an account
-//! is read, 92.3-02, delta `nile-user-data-stores-name-and-user-id-only`) and `expired` (the sign-in expiry latch this
+//! account copy the app reads after a restart: exactly `{ name, user_id }`, written by [`write_user_data`] when a sign-in
+//! stores the account it just made, 92.3-02, delta `nile-user-data-stores-name-and-user-id-only`; a read never writes it) and `expired` (the sign-in expiry latch this
 //! crate clears and the TS owner sets).
 //!
 //! **Writes** go per key through the host with `Origin::Rust`. A store that cannot be opened or written is the fixed
@@ -123,7 +123,7 @@ pub fn expired(ctx: &NileCtx) -> bool {
         .is_some_and(|flag| flag == Json::Bool(true))
 }
 
-/// `configStore.set('userData', ...)`: the account copy, exactly `name` and `user_id` (T-92.2-36, T-92.3-05). Nothing else
+/// `configStore.set('userData', ...)`: the account copy a sign-in stores, exactly `name` and `user_id` (T-92.2-36, T-92.3-05). Nothing else
 /// of `current_user.json` (a token, an email) ever reaches the store. An identical copy is not written again. Never logs.
 pub fn write_user_data(ctx: &NileCtx, name: &str, user_id: &str) -> Result<(), StoreUnavailable> {
     let copy = Json::from(serde_json::json!({ "name": name, "user_id": user_id }));

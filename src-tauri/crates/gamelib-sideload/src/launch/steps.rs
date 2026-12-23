@@ -214,7 +214,7 @@ pub trait LaunchSteps: Send + Sync {
     fn raise_window(&self, context: &str, process_names: &[String]);
 
     /// `commandRunner.callRunner`: the native game, a `SpawnClass::Game` child. It never fails: a failure is the result's
-    /// `error`, which the TS launch did not read either.
+    /// `error`, which the launch reads (delta `sideload-launch-reads-the-run-result`).
     fn run_game<'a>(
         &'a self,
         args: RunnerCallArgs,

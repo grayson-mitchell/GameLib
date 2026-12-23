@@ -10,9 +10,12 @@
 //! - a sign-out whose nile cannot run still clears the account;
 //! - the probe op answers `{ outcome, epoch }` through the real runner and sends no frame (92.3-02, delta
 //!   `nile-probe-answers-only`);
-//! - a sign-in and an account read leave `nileConfigStore.userData` holding exactly `{ name, user_id }`, a sign-out
-//!   removes it, and a context opened later on the same profile reads the account signed in (92.3-02, delta
-//!   `nile-user-data-stores-name-and-user-id-only`, T-92.3-05).
+//! - a sign-in leaves `nileConfigStore.userData` holding exactly `{ name, user_id }`, a sign-out removes it, and a context
+//!   opened later on the same profile reads the account signed in (92.3-02, delta
+//!   `nile-user-data-stores-name-and-user-id-only`, T-92.3-05); an account read writes nothing, and drops the copy when the
+//!   file holds no account;
+//! - a damaged account file reads signed out, is removed before a new sign-in asks nile (which crashes on it), and a file
+//!   that merely cannot be read is never removed.
 #![cfg(feature = "harness")]
 
 #[allow(dead_code)]
@@ -337,15 +340,7 @@ async fn a_stored_session_in_the_way_is_signed_out_and_asked_again_once() {
 async fn a_stale_session_sign_out_removes_the_stored_account_copy_too() {
     let (rig, _log, _frames) = observed();
     write_user(&rig);
-    stores::config_store(&rig.ctx)
-        .unwrap_or_else(|_| panic!("the config store did not open"))
-        .set(
-            stores::USER_DATA_KEY,
-            gamelib_store::json::Json::from(
-                json!({ "name": "Synthetic User", "user_id": "synthetic-user" }),
-            ),
-        )
-        .unwrap();
+    seed_copy(&rig.ctx);
     let stale = script(
         &rig,
         "already-logged-in-copy",
@@ -588,6 +583,38 @@ async fn the_account_ops_read_current_user_json_and_nothing_else() {
     );
 }
 
+/// Stores the account copy as an earlier sign-in left it, with no sign-in behind it.
+fn seed_copy(ctx: &NileCtx) {
+    stores::config_store(ctx)
+        .unwrap_or_else(|_| panic!("the config store did not open"))
+        .set(
+            stores::USER_DATA_KEY,
+            gamelib_store::json::Json::from(
+                json!({ "name": "Synthetic User", "user_id": "synthetic-user" }),
+            ),
+        )
+        .unwrap();
+}
+
+/// A sign-in that works: `register` succeeds over the account file the test wrote, so the copy is stored by the real path.
+async fn sign_in(rig: &Rig) {
+    let ok = script(
+        rig,
+        "register-seed",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device",
+        0,
+    );
+    op(rig, "nile_login", vec![register_args()], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Makes `current_user.json` something that cannot be read as a file: a folder. An I/O error on every OS.
+fn make_user_json_a_folder(rig: &Rig) {
+    std::fs::create_dir_all(&rig.ctx.paths.user_json).unwrap();
+}
+
 /// What `nileConfigStore.userData` holds, as JSON (`null` when the key is absent).
 fn stored_copy(ctx: &NileCtx) -> Value {
     stores::config_store(ctx)
@@ -642,7 +669,7 @@ async fn a_sign_in_stores_the_two_field_account_copy_and_a_restart_reads_it() {
 /// T-92.3-05: a current_user.json with more in it (a token, an email) stores the two fields only, key and file.
 #[tokio::test]
 async fn the_account_copy_holds_no_token_email_or_other_field() {
-    let rig = Rig::new();
+    let (rig, _log, _frames) = observed();
     std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
     std::fs::write(
         &rig.ctx.paths.user_json,
@@ -650,10 +677,8 @@ async fn the_account_copy_holds_no_token_email_or_other_field() {
     )
     .unwrap();
 
-    assert_eq!(
-        dispatch("nile_user_data", &[], &rig.ctx).await,
-        Ok(json!({ "name": "N", "user_id": "u" }))
-    );
+    // The copy is written by a sign-in, the one path that stores it.
+    sign_in(&rig).await;
 
     assert_eq!(
         stored_copy(&rig.ctx),
@@ -674,24 +699,167 @@ async fn the_account_copy_holds_no_token_email_or_other_field() {
     }
 }
 
-/// A missing, empty or corrupt account file writes nothing and answers signed out.
+/// An account file that holds no account (missing, empty, damaged, `{}` or with no id) reads signed out and drops a stored
+/// copy, so the app offers Sign in at the next start. The file is left as it is: a read never writes the account.
 #[tokio::test]
-async fn a_missing_or_corrupt_account_file_writes_no_copy() {
+async fn a_read_with_no_account_drops_the_copy_and_leaves_the_file() {
     let rig = Rig::new();
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+
+    // No file.
+    seed_copy(&rig.ctx);
     assert_eq!(
         dispatch("nile_user_data", &[], &rig.ctx).await,
         Ok(Value::Null)
     );
-    assert_eq!(stored_copy(&rig.ctx), Value::Null);
-    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
-    for body in ["", "not json", "{}", r#"{"name":"no id"}"#] {
+    assert_eq!(stored_copy(&rig.ctx), Value::Null, "no file");
+
+    let bodies: [&[u8]; 7] = [
+        b"",
+        b"stale",
+        b"[]",
+        b"\"text\"",
+        &[0xff, 0xfe, 0x00],
+        b"{}",
+        br#"{"name":"no id"}"#,
+    ];
+    for body in bodies {
         std::fs::write(&rig.ctx.paths.user_json, body).unwrap();
+        seed_copy(&rig.ctx);
         assert_eq!(
             dispatch("nile_user_data", &[], &rig.ctx).await,
             Ok(Value::Null),
             "{body:?}"
         );
         assert_eq!(stored_copy(&rig.ctx), Value::Null, "{body:?}");
+        assert_eq!(
+            std::fs::read(&rig.ctx.paths.user_json).unwrap(),
+            body,
+            "the file is left as it is: {body:?}"
+        );
+    }
+}
+
+/// A file that cannot be read says nothing of the account: the copy and the file stay, and the line is its own, not the
+/// damaged one.
+#[tokio::test]
+async fn an_unreadable_account_file_keeps_the_copy_and_the_file() {
+    let (rig, log, _frames) = observed();
+    make_user_json_a_folder(&rig);
+    seed_copy(&rig.ctx);
+
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(Value::Null)
+    );
+
+    assert_ne!(stored_copy(&rig.ctx), Value::Null, "the copy stays");
+    assert!(rig.ctx.paths.user_json.is_dir(), "the file stays");
+    let lines = log.all();
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("current_user.json could not be read")),
+        "{lines:?}"
+    );
+    assert!(
+        !lines
+            .iter()
+            .any(|line| line.contains("is not a JSON object")),
+        "{lines:?}"
+    );
+}
+
+/// IN-07: reading the account never writes it. A good account with no copy stored leaves none, so a read that overlaps a
+/// sign-out cannot bring the name and id back.
+#[tokio::test]
+async fn a_read_of_a_good_account_writes_no_copy() {
+    let rig = Rig::new();
+    write_user(&rig);
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+
+    assert_eq!(
+        dispatch("nile_user_data", &[], &rig.ctx).await,
+        Ok(json!({ "name": "Synthetic User", "user_id": "synthetic-user" }))
+    );
+
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+}
+
+/// A new sign-in over a damaged account file: nile 1.2.0 crashes on such a file, so it is removed (with the copy) before
+/// nile is asked, and the first run answers the login data.
+#[tokio::test]
+async fn login_data_over_a_damaged_account_file_removes_it_before_nile_runs() {
+    let (rig, log, frames) = observed();
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+    std::fs::write(&rig.ctx.paths.user_json, "stale").unwrap();
+    seed_copy(&rig.ctx);
+    let printed = script(&rig, "login-data-damaged", &login_data_json(), "", 0);
+
+    let answer = op(&rig, "nile_login_data", vec![], &printed)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(answer["code_verifier"], json!(VERIFIER));
+    assert_eq!(rig.spawn_count(), 1, "nile ran once");
+    assert!(!user_file_exists(&rig), "the damaged file is removed");
+    assert_eq!(stored_copy(&rig.ctx), Value::Null);
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedOut")]);
+    assert_eq!(epoch(&rig.ctx), 1);
+    assert_nothing_leaks(&log);
+}
+
+/// A file that cannot be read is never removed: nile runs and fails with its own word, and the copy stays.
+#[tokio::test]
+async fn login_data_over_an_unreadable_account_file_removes_nothing() {
+    let (rig, _log, frames) = observed();
+    make_user_json_a_folder(&rig);
+    seed_copy(&rig.ctx);
+    let crashed = script(&rig, "login-data-unreadable", "", "boom", 1);
+
+    let answer = op(&rig, "nile_login_data", vec![], &crashed).await;
+
+    assert_eq!(answer, Err("nile_login_data:run-failed".to_string()));
+    assert!(rig.ctx.paths.user_json.is_dir(), "nothing is removed");
+    assert!(frames.sent.lock().unwrap().is_empty());
+    assert_eq!(epoch(&rig.ctx), 0);
+    assert_ne!(stored_copy(&rig.ctx), Value::Null, "the copy stays");
+}
+
+/// A sign-in whose copy cannot be saved still signs in, and one fixed line says so: no name, no id, no path.
+#[tokio::test]
+async fn a_sign_in_whose_copy_cannot_be_saved_still_signs_in_and_logs_one_fixed_line() {
+    let (rig, log, frames) = observed();
+    write_user(&rig);
+    // A plain file where the `nile_store` folder goes: the config store cannot open.
+    std::fs::create_dir_all(&rig.ctx.paths.user_data).unwrap();
+    std::fs::write(rig.ctx.paths.user_data.join("nile_store"), "in the way").unwrap();
+    let ok = script(
+        &rig,
+        "register-no-copy",
+        "",
+        "[AUTH_MANAGER]: Succesfully registered a device with synthetic-device",
+        0,
+    );
+
+    let answer = op(&rig, "nile_login", vec![register_args()], &ok)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(
+        answer,
+        json!({ "status": "done", "user": { "name": "Synthetic User", "user_id": "synthetic-user" } })
+    );
+    assert_eq!(*frames.sent.lock().unwrap(), vec![frame("signedIn")]);
+    let lines = log.all();
+    let saves: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.contains("Could not save the signed-in Amazon account"))
+        .collect();
+    assert_eq!(saves.len(), 1, "{lines:?}");
+    let home = rig.home.root().to_string_lossy().to_string();
+    for planted in ["Synthetic User", "synthetic-user", home.as_str()] {
+        assert!(!saves[0].contains(planted), "{}", saves[0]);
     }
 }
 
@@ -700,9 +868,7 @@ async fn a_missing_or_corrupt_account_file_writes_no_copy() {
 async fn a_sign_out_removes_the_account_copy() {
     let (rig, _log, _frames) = observed();
     write_user(&rig);
-    dispatch("nile_user_data", &[], &rig.ctx)
-        .await
-        .unwrap_or_else(|e| panic!("{e}"));
+    sign_in(&rig).await;
     assert_ne!(stored_copy(&rig.ctx), Value::Null);
     let ok = script(&rig, "logout-ok", "", "", 0);
 

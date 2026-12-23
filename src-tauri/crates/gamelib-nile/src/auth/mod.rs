@@ -1,8 +1,8 @@
 //! The `auth` op slice: Amazon sign-in, sign-out, the stored account and the sign-in probe (92.2-16, D-13, D-14, D-22).
 //! In 92.2 every op here was CLI-only (D-20): a name goes in `cli_only_ops` until 92.3 gives it a shell channel and moves it
 //! to `ops`. 92.3-15 moved them all: `nile_login_data`, `nile_login`, `nile_logout` and `nile_user_data` are the shell's native
-//! `getAmazonLoginData`, `authAmazon`, `logoutAmazon` and `getAmazonUserInfo`, and `nile_is_logged_in`, `nile_probe_session`
-//! and `nile_user_data` also have a `rustInvoke` arm.
+//! `getAmazonLoginData`, `authAmazon`, `logoutAmazon` and `getAmazonUserInfo`; `nile_is_logged_in` and `nile_probe_session` are
+//! called in process by the shell's sign-in owner (`nile_user_data` is `getAmazonUserInfo` only).
 //!
 //! To add an op, put its name in `cli_only_ops` (and in `runner_host_ops` when its arguments end in the runner host),
 //! each list sorted and `nile_`-prefixed, and add its `"nile_..." => {` arm to [`route`]. Nothing outside this module
@@ -78,6 +78,11 @@ pub struct AuthState {
     /// `NileRuntime.loginFlight`. There is deliberately no value cache and no time to live: the login data is single-use
     /// PKCE material, and a retry after a cancelled login must mint fresh data.
     pub(crate) login_flight: Mutex<Option<LoginFlight>>,
+    /// Covers a read of `current_user.json` together with the change to the stored account copy (`userData`) that follows
+    /// from it, and the deletion of the copy by a sign-out. A read now deletes, so without it a read that caught the file
+    /// half written could delete the copy a sign-in had just stored. It is held only over file and store calls, never
+    /// across an await or a frame, and it is not re-entrant.
+    pub(crate) account_copy: Mutex<()>,
 }
 
 /// The sign-in epoch.

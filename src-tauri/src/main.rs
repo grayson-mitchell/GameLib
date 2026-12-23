@@ -1643,18 +1643,18 @@ fn run_setup(
         // nothing; 92.1-08 then starts one bounded boot task (library init, then the Mac arch sweep after 20 s) and returns
         // at once. A GOG channel before this answers not ready.
         gog_dispatch::install(app.handle());
-        // Phase 92.3 (92.3-01, D-17): the Amazon context, over the same launch context. Building it reads nothing and spawns
-        // nothing, and the nile boot task is NOT started here: the TypeScript nile manager keeps serving the app until
-        // 92.3-12 switches both in one commit. A nile channel before this answers not ready.
+        // Phase 92.3 (92.3-01, D-17): the Amazon context, over the same launch context. `nile_dispatch::install` builds it and
+        // then starts one bounded boot task, once (the library load, then a refresh), and returns at once. A nile channel before
+        // this answers not ready.
         nile_dispatch::install(app.handle());
         // Phase 92.3 (92.3-06, D-17): the sideload context, over the same launch context, with the shell's real ports (the shortcut
         // writes, the Steam shortcut, the recent-games list and the guarded removal, each through the dispatcher that owns it).
         // Building it reads nothing and spawns nothing; a sideload channel before this answers not ready.
         sideload_dispatch::install(app.handle());
-        // Phase 92.3 (92.3-08, D-22): the sign-in owner, built complete and switched OFF. It holds the five probe sources, the real flag
-        // store and the outcome map, and the frame tap in `observe_shell_frame` sees every sign-in frame, but until 92.3-14 switches
-        // ownership from the TypeScript in one commit the tap forwards everything unchanged and no pass starts. Building it reads
-        // nothing, spawns nothing and waits on nothing.
+        // Phase 92.3 (92.3-08, D-22): the sign-in owner, built here but not yet active. It holds the five probe sources, the real flag
+        // store and the outcome map. Its activation runs later in `run_setup`, after the connectivity owner has
+        // started, and from then on the frame tap in `observe_shell_frame` consumes the sign-in frames and passes start. Building it
+        // reads nothing, spawns nothing and waits on nothing.
         signin_dispatch::install(app.handle());
         // Phase 90 (90-14, SC2, D-10): the Steam services, over the store host and the known-fix context just built.
         // Two store opens and nothing else; a `steamsvc_*` channel before this answers not ready.

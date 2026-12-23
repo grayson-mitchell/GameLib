@@ -24,7 +24,9 @@ import {
   STORE_CHANGED_CHANNEL,
   STORE_REV_KEY
 } from 'common/types/sidecarTransport'
+import { resolveSignInStates } from 'common/signInState'
 import { hydrateStoreSnapshot } from 'preload/tauriTransport'
+import { collectSignInInputs } from '../../helpers/signInInputs'
 import { resetAllStores } from '../storeKit'
 import useAuthState, { registerSignInIdentityFollower } from '../authState'
 import useLibraryState, {
@@ -405,5 +407,37 @@ describe('the identity follower trace line (G-92.2-5, G-92.2-6b)', () => {
       '[identityFollow] gogSignedIn=false amazonSignedIn=true'
     ])
     expect(JSON.stringify(logInfo.mock.calls)).not.toContain(PLANTED_NAME)
+  })
+})
+
+// A damaged Amazon account file (quick 261223-m5k): the shell drops `nileConfigStore.userData` and the renderer, with no
+// change of its own, reads Amazon as signed out and offers Sign in.
+describe('the Amazon account copy dropped by the shell (quick 261223-m5k)', () => {
+  it('clears the Amazon identity and resolves Amazon as not-connected', () => {
+    pushFromShell({
+      store: 'nileConfigStore',
+      key: 'userData',
+      value: { user_id: 'amzn-1', name: 'Player One' }
+    })
+    expect(useAuthState.getState().amazonUserId).toBe('amzn-1')
+
+    pushFromShell({ store: 'nileConfigStore', key: 'userData', deleted: true })
+
+    const s = useAuthState.getState()
+    expect(s.amazonUserId).toBeUndefined()
+    const states = resolveSignInStates(
+      collectSignInInputs(
+        {
+          epicUsername: s.epicUsername,
+          gogUsername: s.gogUsername,
+          amazonUserId: s.amazonUserId,
+          humbleLoggedIn: s.humble.isLoggedIn,
+          humbleExpired: s.humble.expired,
+          steamUsername: s.steamUsername
+        },
+        s.signInProbeOutcomes
+      )
+    )
+    expect(states.nile).toBe('not-connected')
   })
 })

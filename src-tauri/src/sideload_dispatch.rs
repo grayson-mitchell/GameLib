@@ -1,16 +1,17 @@
 //! The shell's side of the sideloaded-game services (Phase 92.3, STO-03, D-17, D-20, D-21): the one [`SideloadCtx`], its real
-//! ports ([`ShellSideloadPorts`]) and the `rustInvoke` arms over the Tauri-free `gamelib-sideload` crate. The sideload twin of
+//! ports ([`ShellSideloadPorts`]) and the in-process arms over the Tauri-free `gamelib-sideload` crate. The sideload twin of
 //! `nile_dispatch.rs`.
 //!
-//! The ops here sit behind cross-runner channels, so they stay sidecar-reached (D-20, D-21): the 92.3 thin router calls them through
-//! `requestRustInvoke` and no native channel is registered in this file. The renderer never reaches them.
+//! The shell calls these ops in process; there is no Node process. `sideload_stop` is called by `game_control_native.rs` and
+//! `sideload_uninstall` by `uninstall_native.rs`, both through [`rpc_sideload_op`]. The file also holds the native `addNewApp`
+//! send, which `native_router.rs` runs on the slice's one FIFO worker. The renderer reaches none of the arms directly.
 //!
 //! One `Arc<SideloadCtx>` is built in `run_setup` right after the Amazon context, over that same `Arc<LaunchCtx>`: a runner call
 //! shares the launch context's abort table and shutdown token. Building it spawns nothing and waits on nothing. An op before
 //! [`install`] answers `<op>:not-ready`.
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`) and, per call, the launcher's process facts
-//! ([`launch_hosts`]: the runner host, the prepare host and the tools host), which the sidecar must not send (T-88.1-14, T-88.1-26).
+//! ([`launch_hosts`]: the runner host, the prepare host and the tools host), which are the shell's own, never a caller's argument (T-88.1-14, T-88.1-26).
 //! `sideload_stop` runs through [`gamelib_sideload::dispatch_sync_with_steps`] over the launcher steps built from those facts, not
 //! the plain dispatch (whose default hosts hold an empty process environment, enough for the tracked kill but not for the
 //! `wineboot -k` fallback).
@@ -96,7 +97,7 @@ pub(crate) struct PortCalls {
     pub(crate) recent_remove: PortCall,
     pub(crate) check_removal: PortCall,
     pub(crate) remove_tree: PortCall,
-    /// The Steam root GameLib discovers for this host: the factory default of `defaultSteamPath`, as the sidecar was told at spawn.
+    /// The Steam root GameLib discovers for this host: the factory default of `defaultSteamPath`, as the shell reads it at start.
     pub(crate) steam_root: Arc<dyn Fn() -> Option<String> + Send + Sync>,
 }
 
@@ -130,7 +131,7 @@ const PORT_FAILED: &str = "rust-invoke-failed";
 ///
 /// **The shortcut arguments come from the library (T-92.3-16).** The port is handed only the app name; the game's title, art,
 /// install path and executable are read from the stored library entry and the settings from the stored global config, never from
-/// anything the sidecar sent. An entry the library no longer holds (the uninstall removes it before the shortcut steps run, a
+/// anything a caller sent. An entry the library no longer holds (the uninstall removes it before the shortcut steps run, a
 /// quirk copied from the TypeScript) is the empty-title sentinel, which the shortcut ops refuse without touching a file.
 pub(crate) struct ShellSideloadPorts {
     /// A sideload context with the crate's local ports, over the same launch context: how a port reads the library and the settings.
@@ -336,7 +337,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
     }
 }
 
-/// The most arguments each op takes from the sidecar. The generated decode reads the leading values and ignores a surplus, so a
+/// The most arguments each op takes from the shell's own callers. The generated decode reads the leading values and ignores a surplus, so a
 /// call with too many is refused here with the fixed text.
 fn max_args(op: &str) -> usize {
     match op {
@@ -348,7 +349,7 @@ fn max_args(op: &str) -> usize {
 /// The ops that run over the launcher steps and so need the shell's process facts.
 const STEP_OPS: &[&str] = &["sideload_stop"];
 
-/// The launcher's process facts, read from this process and never taken from the sidecar: the environment a child inherits and the
+/// The launcher's process facts, read from this process and never taken from a caller: the environment a child inherits and the
 /// `PATH`, the prepare step's host and the tool facts the wine finish step runs under. A fact that does not read back (it cannot:
 /// the shell builds each as the crate's own shape, which the tests below hold) is left empty rather than failing a stop.
 fn launch_hosts() -> LaunchHosts {
@@ -360,7 +361,7 @@ fn launch_hosts() -> LaunchHosts {
 }
 
 /// The body of the sideload arms over a given context and hosts: `op` is the op the arm names (a string literal the parity test
-/// holds equal to the arm's own name), `args` are what the sidecar sent. The generated decode and the arity run first, so a bad
+/// holds equal to the arm's own name), `args` are what the shell's caller sent. The generated decode and the arity run first, so a bad
 /// call is the same fixed `<op>:bad-args` before and after the install, then `<op>:not-ready` without a context, then the crate
 /// over the launcher steps the shell builds from `hosts` (taken only once the context is there). These arms run on the
 /// dispatcher's worker thread for this one request, never inside a runtime, so the crate's own synchronous entry drives the op.
@@ -385,7 +386,7 @@ pub(crate) fn rpc_sideload_op_over(
     gamelib_sideload::dispatch_sync_with_steps(op, args, ctx, &steps)
 }
 
-/// The sideload `rustInvoke` arms: one shared body for every op the 92.3 router calls, each arm of the router naming its own op.
+/// The sideload arms: one shared body for every op the shell calls in process, each caller naming its own op.
 pub(crate) fn rpc_sideload_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
     rpc_sideload_op_over(sideload_ctx(), op, args, launch_hosts)
 }

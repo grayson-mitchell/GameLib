@@ -15,8 +15,9 @@
 //! two flows no golden reaches are pinned by `login_stub.rs`. The log targets are the shell's to hand (as `nile_version`),
 //! so they are not compared. The nile stores are compared where Rust owns them (92.2-17): the expiry flag a sign-in clears
 //! and a sign-out clears, and after a sign-out the account copy gone, the install-info cache empty and the stored list
-//! holding only the installed games. A sign-in or an account read leaves `nileConfigStore.userData` holding exactly the two
-//! fields Rust answered (92.3-02, delta `nile-user-data-stores-name-and-user-id-only`), and no copy when it answered none.
+//! holding only the installed games. A sign-in leaves `nileConfigStore.userData` holding exactly the two fields Rust answered
+//! (92.3-02, delta `nile-user-data-stores-name-and-user-id-only`), and no copy when it answered none; an account read writes
+//! none (92.3 IN-07).
 //! `probeOutcomes` stays the sign-in owner's and is not compared.
 //!
 //! A comparison is proved able to fail: a case with one field edited fails naming the case and the field.
@@ -649,8 +650,8 @@ fn seed_nile_stores(name: &str, case: &Value, ctx: &NileCtx) -> Result<(), Strin
     Ok(())
 }
 
-/// The account copy a sign-in or an account read leaves in `nileConfigStore`: exactly `{ name, user_id }` of the account
-/// Rust answered, and no `userData` key when it answered none.
+/// The account copy a sign-in leaves in `nileConfigStore`: exactly `{ name, user_id }` of the account Rust answered, and no
+/// `userData` key when it answered none (a read, which writes nothing, passes `None`).
 fn check_user_data_copy(name: &str, answered: Option<&Value>, ctx: &NileCtx) -> Result<(), String> {
     let stored = stores::config_store(ctx)
         .map_err(|_| format!("{name}: the config store did not open"))?
@@ -1070,8 +1071,11 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
     }
 
     check_nile_stores(name, case, &replay.ctx)?;
-    if case["entry"] != "NileUser.logout" {
+    // Only a sign-in stores the copy (92.3 IN-07): an account read writes nothing, so after any other entry there is none.
+    if case["entry"] == "NileUser.login" {
         check_user_data_copy(name, answered_user.as_ref(), &replay.ctx)?;
+    } else if case["entry"] != "NileUser.logout" {
+        check_user_data_copy(name, None, &replay.ctx)?;
     }
 
     // A sign-out empties the wiki cache the info crate owns.

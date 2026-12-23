@@ -7,14 +7,15 @@
  * remove line and the launch funnel line. The table's "Emitter at authoring" column names TypeScript files that
  * 92.3-16, 92.3-18 and 92.3-19 delete, so once they are gone only Rust can write these lines; this file proves each
  * fixed text is in the production half of a named Rust emitter, comments stripped and the `#[cfg(test)]` tail cut
- * off, so a literal that exists only in a comment or in a unit test does not pass. It reads the contract table itself
- * (never a copy of it) and imports no nile or sideload TypeScript module, so it outlives their deletion.
+ * off, so a literal that exists only in a comment or in a unit test does not pass. It reads its own copy of the contract
+ * table (`test_data/gateLiterals92.2.md`: the phase is complete and its table is frozen, so archiving the planning folder
+ * cannot break CI) and imports no nile or sideload TypeScript module, so it outlives their deletion.
  *
  * A literal is keyed by the whole backticked span, because the first-`<` cut alone is ambiguous: `Launching <title>:`
  * (the nile runner line) and `Launching <title> (<appName>)` (the funnel line) both cut to `Launching `.
  *
  * The Keychain row is an operating-system emitter, not GameLib code: it is listed in `NOT_CODE_PINNABLE` with its
- * reason, so rows owned = pinned + not pinnable still balances. `92.2-HUMAN-UAT.md` is read, never edited.
+ * reason, so rows owned = pinned + not pinnable still balances. `92.2-HUMAN-UAT.md` is the source of the copy and is never edited.
  *
  * Never lower a floor or widen the emitter table to turn a red run green.
  */
@@ -28,8 +29,8 @@ import {
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-const UAT_PATH =
-  '.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md'
+/** The test-owned copy of the 92.2 `## Required literals` table (see its first paragraph for the source and commit). */
+const UAT_PATH = 'src/backend/__tests__/test_data/gateLiterals92.2.md'
 
 /** Rows whose Owner is exactly `92.2`; every other owner is gogGateLiterals's or 92.1's. */
 const OWNER = /^92\.2$/
@@ -183,7 +184,7 @@ const owned = rows.filter((r) => OWNER.test(r.owner))
 const spans = owned.flatMap((r) => r.spans).filter((s) => fixedText(s) !== '')
 
 describe('nile, sideload and funnel gate literals (92.3-05, 92.2-HANDOFF item 11)', () => {
-  describe('the 92.2 contract is read, not copied', () => {
+  describe('the 92.2 contract copy is parsed', () => {
     it('parses the Required-literals table at or above its floors', () => {
       expect(() =>
         assertAtOrAboveFloor(
