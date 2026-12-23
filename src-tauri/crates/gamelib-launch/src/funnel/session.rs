@@ -385,6 +385,7 @@ mod tests {
             killed_at_ms: None,
             after_script: None,
             capture_offset: offset,
+            opened_app: None,
         }
     }
 

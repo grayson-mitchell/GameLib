@@ -1614,6 +1614,7 @@ pub(crate) mod tests {
                 killed_at_ms: None,
                 after_script: None,
                 capture_offset: None,
+                opened_app: None,
             },
         )
         .expect("the record is written");

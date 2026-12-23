@@ -175,6 +175,8 @@ pub struct AdoptedEntry {
     gate: Arc<Mutex<()>>,
     /// Set (under the gate) by the exit watch once it has decided the game is over: nothing is signalled after.
     ended: Arc<AtomicBool>,
+    /// The bundle of the app macOS started for the run, as its launch record names it ([`GameEntry::opened_app`]).
+    opened_app: Option<PathBuf>,
 }
 
 impl AdoptedEntry {
@@ -188,16 +190,27 @@ impl AdoptedEntry {
         lock(&self.proof).members = members;
     }
 
-    /// Ends the adopted tree through its proof (blocking: it polls up to `grace`). `true` when this call ended
-    /// it; `false` when the proof no longer held (the game was gone or the pid is someone else's) or the watch
-    /// had already finished the session.
+    /// Ends the adopted tree through its proof (blocking: it polls up to `grace`), and then the app macOS started
+    /// for it, within what is left of `grace`. `true` when this call ended the tree; `false` when the proof no
+    /// longer held (the game was gone or the pid is someone else's) or the watch had already finished the session,
+    /// and then no app is looked for either.
     fn kill(&self, grace: Duration, observer: Option<(KillCause, &KillObserver)>) -> bool {
         let _gate = lock(&self.gate);
         if self.ended.load(Ordering::SeqCst) {
             return false;
         }
-        match kill_adopted_tree(&self.proof(), grace) {
+        let began = Instant::now();
+        let proof = self.proof();
+        match kill_adopted_tree(&proof, grace) {
             KillOutcome::Killed => {
+                // As a live game's kill, under the gate: the app has to have started after the proven leader.
+                if let Some(app) = &self.opened_app {
+                    end_opened_app(
+                        app,
+                        proof.leader_stamp,
+                        grace.saturating_sub(began.elapsed()),
+                    );
+                }
                 if let Some((cause, observer)) = observer {
                     observer(cause, &self.ids);
                 }
@@ -354,11 +367,17 @@ impl TrackedRegistry {
         id
     }
 
-    /// Registers a re-adopted game (88.3-09) under `ids`, proved by `proof`. The entry's id is the receipt
-    /// [`unregister_adopted`] takes.
+    /// Registers a re-adopted game (88.3-09) under `ids`, proved by `proof`, with the app its record names, if
+    /// any. The entry's id is the receipt [`unregister_adopted`] takes.
     ///
     /// [`unregister_adopted`]: TrackedRegistry::unregister_adopted
-    pub fn register_adopted(&self, ids: RunIds, started_at: u64, proof: AdoptProof) -> EntryId {
+    pub fn register_adopted(
+        &self,
+        ids: RunIds,
+        started_at: u64,
+        proof: AdoptProof,
+        opened_app: Option<PathBuf>,
+    ) -> EntryId {
         let mut inner = lock(&self.inner);
         let id = EntryId(inner.next);
         inner.next += 1;
@@ -371,6 +390,7 @@ impl TrackedRegistry {
                 started_at,
                 gate: Arc::new(Mutex::new(())),
                 ended: Arc::new(AtomicBool::new(false)),
+                opened_app,
             },
         );
         id
