@@ -196,6 +196,7 @@
     "src/frontend/screens/Game/GamePage/components/index.tsx",
     "src/frontend/screens/Game/GamePage/components/protonRating.ts",
     "src/frontend/screens/Game/GamePage/components/steamBottleDefaults.ts",
+    "src/frontend/screens/Game/GamePage/fetchServerPlaytime.ts",
     "src/frontend/screens/Game/GamePage/index.tsx",
     "src/frontend/screens/Game/GamePage/playClickedLatch.ts",
     "src/frontend/screens/Game/GamePage/playTimeSummary.ts",
