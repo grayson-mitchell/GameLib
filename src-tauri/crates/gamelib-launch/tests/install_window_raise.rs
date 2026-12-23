@@ -331,6 +331,24 @@ fn it_is_a_no_op_off_macos_and_for_a_path_with_no_usable_form() {
 }
 
 #[test]
+fn a_game_inside_a_bottle_is_raised_by_its_c_drive_command_line() {
+    paused_runtime().block_on(async {
+        let w = world(
+            Platform::Mac,
+            &["101 C:\\Games\\Foo\\Foo.exe\n202 C:\\Games\\Foo\\Bin\\Foo-Win64-Shipping.exe\n303 C:\\windows\\explorer.exe"],
+            &["Foo-Win64-Shipping.exe pid=202"],
+        );
+        let install = format!("{}/Bottles/Games/drive_c/Games/Foo", w._rig.root().display());
+        assert!(start_install_raise(&w.ctx, args(&install)));
+        settle().await;
+        advance_ms(500).await;
+        let osa = w.procs.spawns_of("osascript");
+        assert_eq!(osa.len(), 1, "{osa:?}");
+        assert_eq!(osa[0].argv[2..5], ["2", "101", "202"]);
+    });
+}
+
+#[test]
 fn start_runs_the_raise_in_a_task_of_its_own() {
     paused_runtime().block_on(async {
         let w = world(Platform::Mac, &["101 {z}\\Game.exe"], &["Game.exe pid=101"]);
@@ -346,7 +364,7 @@ fn start_runs_the_raise_in_a_task_of_its_own() {
 }
 
 /// The wiring: every runner launch of a Wine title passes `arm_deadline` at the end of `prepare_wine_finish`, so the
-/// raise is started there for Epic (legendary), GOG and Amazon (nile). The sideload launch has its own raise in TS and
+/// raise is started there for Epic (legendary), GOG and Amazon (nile). The sideload launch starts its own raise and
 /// the Steam bridge has the bottle monitor's, so neither starts a second one; a game with no install path has nothing
 /// to match.
 #[test]

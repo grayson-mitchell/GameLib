@@ -493,7 +493,7 @@ impl PrepareDeps for CtxPrepareDeps<'_> {
             // The game's window opens behind GameLib on macOS, which stays the active app, so a runner title's
             // window is raised once its process shows (debug `gamelib-window-stays-in-front`). Every runner launch
             // of a Wine title passes this call, whichever engine runs it, and the raise is a no-op off macOS. The
-            // sideload launch has its own raise in TS and the Steam bridge has the bottle monitor's, so neither is
+            // sideload launch starts its own and the Steam bridge has the bottle monitor's, so neither is
             // started twice. It starts before the arm so a deadline that could not be armed does not leave the
             // window behind.
             if matches!(

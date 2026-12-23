@@ -34,8 +34,9 @@ fn check(condition: bool, what: impl FnOnce() -> String) -> Result<(), String> {
 
 /// The differences `deltas.json` names that change a recorded case's answer; the file holds these and the ones the unit tests
 /// below pin (cases the recording has no scenario for).
-const REPLAY_DELTAS: [&str; 2] = [
+const REPLAY_DELTAS: [&str; 3] = [
     "sideload-launch-honours-launch-arguments",
+    "sideload-launch-raises-by-install-folder",
     "sideload-launch-restores-the-games-own-permissions",
 ];
 
@@ -43,6 +44,21 @@ const REPLAY_DELTAS: [&str; 2] = [
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_launch_option_is_honoured(id, expected);
     delta_restores_the_games_own_permissions(id, expected);
+    delta_raises_by_install_folder(expected);
+}
+
+/// `sideload-launch-raises-by-install-folder` (quick 261224-854): the TS raised the window of the process named like the
+/// executable; Rust raises whatever Windows process runs from the executable's folder, so a launcher stub's child is found.
+/// Cases: every macOS Wine launch that raised. The folder is the one the wine command starts in.
+fn delta_raises_by_install_folder(expected: &mut Value) {
+    let folder = expected["wineCommands"][0]["startFolder"].clone();
+    for raise in expected["windowRaises"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+    {
+        *raise = json!({ "context": raise["context"], "installPath": folder });
+    }
 }
 
 /// `sideload-launch-restores-the-games-own-permissions` (92.3 WR-02): after the run the TS chmodded the first wrapper, which the
@@ -616,7 +632,11 @@ fn the_launch_deltas_are_named_and_change_only_their_case() {
         apply_deltas(name, &mut copy);
         assert_eq!(
             &copy != golden,
-            name == "launch-option-ignored--linux" || name == "native-wrappers--linux",
+            name == "launch-option-ignored--linux"
+                || name == "native-wrappers--linux"
+                || golden["windowRaises"]
+                    .as_array()
+                    .is_some_and(|raises| !raises.is_empty()),
             "{name}: a delta applied (or missing)"
         );
     }
