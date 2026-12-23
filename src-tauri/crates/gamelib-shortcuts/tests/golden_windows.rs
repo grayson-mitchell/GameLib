@@ -8,6 +8,7 @@
 //! the `.lnk` per the case; nothing starts PowerShell, and nothing is written outside a fresh `FakeHome`.
 //! The two real runs (Windows only) write a `.lnk` into a temp profile and read its bytes: one holds the launch
 //! URL as its arguments, the other seeds the Electron-era form and re-adds over it (quick 261203-7fz).
+//! They get a wider bound than the app (`REAL_POWERSHELL_BOUND`); the goldens pin the shipped one.
 //!
 //! `deltas.json` (quick 261128-810) is not a case, and `golden_paths` replays its REG_SZ arm. Nor is
 //! `stem-deltas.json` (quick 261129-cn1), which `golden_add` replays: this file writes to a fixed `a.lnk`.
@@ -32,6 +33,7 @@ use gamelib_shortcuts::windows::icon::{
 };
 use gamelib_shortcuts::windows::lnk::{
     write_windows_shortcut, ShortcutDetails, POWERSHELL_ARGS, WRITE_SHORTCUT_SCRIPT,
+    WRITE_SHORTCUT_TIMEOUT,
 };
 use gamelib_testutil::FakeHome;
 use serde_json::Value;
@@ -494,6 +496,85 @@ fn the_constants_are_the_recorded_spawn() {
     assert_eq!(spawn["stdin"].as_str(), Some(WRITE_SHORTCUT_SCRIPT));
 }
 
+// ------------------------------------------------------------------------------- the wide bound
+
+/// What each real PowerShell run gets instead of the shipped 30 s. Single runs of about 12 to 23 s were
+/// measured on windows-latest and two more were cut off at 30 s, so this is four times the shipped cap. It
+/// is still finite: a PowerShell that truly hangs ends the test.
+const REAL_POWERSHELL_BOUND: Duration = Duration::from_secs(120);
+
+/// A `SpecRunner` that widens the writer's bound to [`REAL_POWERSHELL_BOUND`] and changes nothing else. It
+/// first checks that the spec arrived with the shipped bound, so a real run still pins what the writer asked
+/// for.
+struct WideBound<R>(R);
+
+impl<R: SpecRunner> SpecRunner for WideBound<R> {
+    fn run(&self, mut spec: ProcSpec, on_line: Option<LineSink>) -> BoxFuture<SpecOutput> {
+        assert_eq!(
+            spec.timeout,
+            Some(WRITE_SHORTCUT_TIMEOUT),
+            "the bound the spec arrived with"
+        );
+        spec.timeout = Some(REAL_POWERSHELL_BOUND);
+        let run = self.0.run(spec, on_line);
+        Box::pin(async move {
+            let output = run.await;
+            // The writer's own words for a timed-out run name the shipped 30000ms, so name the real bound.
+            assert!(
+                !output.timed_out,
+                "the child did not exit within {REAL_POWERSHELL_BOUND:?}: {}",
+                output.stderr
+            );
+            output
+        })
+    }
+}
+
+#[tokio::test]
+async fn the_wide_bound_changes_only_the_timeout() {
+    let home = FakeHome::new("gamelib-lnk-bound-");
+    let lnk = home.root().join("a.lnk");
+    let details = ShortcutDetails {
+        target: launch_url("2951630", "steam", true),
+        ..ShortcutDetails::default()
+    };
+    let env = base_env();
+    let answer = SpecOutput {
+        code: Some(0),
+        ..SpecOutput::default()
+    };
+    // Neither run leaves a `.lnk`: one left by the first would make the writer refuse the second.
+    let plain = LnkRunner::new(answer.clone(), false);
+    let wide = WideBound(LnkRunner::new(answer, false));
+    let plain_result = write_windows_shortcut(&plain, &env, None, &lnk, &details).await;
+    let wide_result = write_windows_shortcut(&wide, &env, None, &lnk, &details).await;
+    assert_eq!(wide_result, plain_result, "the outcome");
+
+    let plain = plain.spawns();
+    let mut wide = wide.0.spawns();
+    assert_eq!((plain.len(), wide.len()), (1, 1), "one spawn each");
+    assert_eq!(plain[0].timeout, Some(WRITE_SHORTCUT_TIMEOUT));
+    assert_eq!(wide[0].timeout, Some(REAL_POWERSHELL_BOUND));
+    assert!(wide[0].timeout > plain[0].timeout, "the bound is not wider");
+    wide[0].timeout = plain[0].timeout;
+    assert_eq!(wide, plain, "something besides the timeout differs");
+}
+
+#[tokio::test]
+#[should_panic(expected = "did not exit within 120s")]
+async fn the_wide_bound_names_itself_when_a_run_times_out() {
+    let runner = WideBound(LnkRunner::new(
+        SpecOutput {
+            timed_out: true,
+            ..SpecOutput::default()
+        },
+        false,
+    ));
+    let mut spec = ProcSpec::new("shortcuts-lnk", "powershell.exe");
+    spec.timeout = Some(WRITE_SHORTCUT_TIMEOUT);
+    runner.run(spec, None).await;
+}
+
 // ------------------------------------------------------------------------------- the icon chain
 
 /// The oracle's `readdir` spy: the install root lists `filler` fake files first, then the real entries
@@ -704,7 +785,9 @@ fn real_powershell_env(home: &FakeHome) -> (Vec<(String, String)>, Option<PathBu
     // `Add-Type`. On windows-latest the machine value includes the Az module set, and that scan took 23 to
     // 28 s (measured 2026-11-26), enough to pass WRITE_SHORTCUT_TIMEOUT's 30 s on a loaded runner. A real
     // profile keeps that cache, and the app hands PowerShell its whole process environment
-    // (`expansion_env`), so this is about the test's empty profile, not the app.
+    // (`expansion_env`), so this is about the test's empty profile, not the app. Limiting the module path
+    // was not enough on its own: both failing runs had it, and a run still takes about 12 to 23 s. See
+    // `REAL_POWERSHELL_BOUND`.
     if let Some(root) = &system_root {
         let modules = root
             .join("System32")
@@ -750,14 +833,9 @@ async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
         target: url.clone(),
         ..ShortcutDetails::default()
     };
-    let result = write_windows_shortcut(
-        &SpecProcRunner,
-        &env,
-        system_root.as_deref(),
-        &lnk,
-        &details,
-    )
-    .await;
+    let runner = WideBound(SpecProcRunner);
+    let result =
+        write_windows_shortcut(&runner, &env, system_root.as_deref(), &lnk, &details).await;
     assert_eq!(result, Ok(()), "the real PowerShell run");
     let bytes = fs::read(&lnk).expect("the .lnk was written");
     assert!(
@@ -781,7 +859,6 @@ async fn a_real_powershell_run_writes_a_lnk_holding_the_launch_url() {
 async fn a_real_re_add_rewrites_an_electron_era_lnk() {
     use gamelib_proc::spec::SpecProcRunner;
     use gamelib_shortcuts::proof::is_gamelib_lnk;
-    use gamelib_shortcuts::windows::lnk::WRITE_SHORTCUT_TIMEOUT;
 
     let home = FakeHome::new("gamelib-lnk-real-");
     let desktop = home.root().join("Desktop");
@@ -808,7 +885,8 @@ async fn a_real_re_add_rewrites_an_electron_era_lnk() {
     spec.stdin = Some(WRITE_SHORTCUT_SCRIPT.to_string());
     spec.timeout = Some(WRITE_SHORTCUT_TIMEOUT);
     spec.hide_window = true;
-    let seeded = SpecProcRunner.run(spec, None).await;
+    let runner = WideBound(SpecProcRunner);
+    let seeded = runner.run(spec, None).await;
     assert_eq!(
         seeded.code,
         Some(0),
@@ -832,14 +910,8 @@ async fn a_real_re_add_rewrites_an_electron_era_lnk() {
         target: url.clone(),
         ..ShortcutDetails::default()
     };
-    let result = write_windows_shortcut(
-        &SpecProcRunner,
-        &env,
-        system_root.as_deref(),
-        &lnk,
-        &details,
-    )
-    .await;
+    let result =
+        write_windows_shortcut(&runner, &env, system_root.as_deref(), &lnk, &details).await;
     assert_eq!(result, Ok(()), "the re-add over the Electron-era link");
     let rewritten = fs::read(&lnk).expect("the rewritten .lnk");
     assert!(
