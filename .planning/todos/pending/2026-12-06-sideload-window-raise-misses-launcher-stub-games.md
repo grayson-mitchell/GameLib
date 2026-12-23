@@ -3,7 +3,8 @@ created: 2026-12-06T10:50:00.000Z
 title: "The sideload window raise matches by exe name and misses games started by a launcher stub"
 area: launch
 files:
-  - src/backend/storeManagers/storeManagerCommon/games.ts
+  - src-tauri/crates/gamelib-sideload/src/launch/mod.rs
+  - src-tauri/crates/gamelib-sideload/src/launch/steps.rs
   - src-tauri/crates/gamelib-launch/src/raise.rs
 severity: minor
 platform: macos
@@ -29,3 +30,10 @@ Move the sideload launch onto the install-folder raise: use the folder containin
 install root, and drop the exe-name match. Then live-check a sideloaded Windows game on CrossOver, ideally one with a
 launcher stub, and confirm its window comes to the front. Games started by a bare basename (spike 068 S4) still cannot
 be matched.
+
+## Status (2026-12-24)
+
+The code landed in quick 261224-854 (`4b22b20533`): the sideload launch uses the install-folder raise, and the raise also
+matches `C:` command lines for games inside a bottle. **Only the live check is left:** launch a sideloaded Windows game on
+CrossOver, ideally one with a launcher stub, confirm its window comes to the front, and look for
+`raiseWineGameWindow [sideload:<app>]: raised` in the general log. Then move this file to `completed/`.

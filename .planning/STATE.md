@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T10:18:24.785Z"
+last_updated: "2026-12-23T17:11:10.895Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 99 execution started
-state_head: 3652ddfb600b710827639dc7f04a737b607eb89a
+state_head: 4b22b205333c985d884e4e534bd8966c35ae844b
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2926,6 +2926,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-qn6 | Settled the 28 open 92.2 and 96.4 review findings: 24 fixed, 3 skipped, 1 deferred to its todo | 2026-12-23 | 14aff53170 | Done | [261223-qn6-settle-the-open-92-2-and-96-4-review-findings](./quick/261223-qn6-settle-the-open-92-2-and-96-4-review-findings/) |
 | fast | Raised the gamelib-depot test wait_for ceiling from 10 s to 60 s (4 helpers); full cargo workspace run green; todo closed | 2026-12-23 | 8c18dcd4d7 | — | — |
 | 261223-vkt | Steam bridge x64 shim serves SteamTimeline v004 (All Will Fall); live check passed 2026-12-24 | 2026-12-23 | 3652ddfb60 | Verified | [261223-vkt-add-steamtimeline-v004-to-the-steam-brid](./quick/261223-vkt-add-steamtimeline-v004-to-the-steam-brid/) |
+| 261224-854 | Raise sideloaded Wine games by install folder, not exe name; live check pending | 2026-12-24 | 4b22b20533 | live check pending | [261224-854-raise-sideloaded-wine-games-by-install-f](./quick/261224-854-raise-sideloaded-wine-games-by-install-f/) |
 
 ## Deferred Items
 
