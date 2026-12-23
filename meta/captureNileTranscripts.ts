@@ -64,7 +64,7 @@ import {
   sep
 } from 'node:path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 import {
   MARKER_LIBRARY_SYNC_SUCCESS,
   MARKER_NO_GAMES_INSTALLED,

@@ -16,7 +16,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { ReactElement } from 'react'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import {
   MinimizeGlyph,
   MaximizeGlyph,

@@ -7,7 +7,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { defined } from '../../__tests__/fixtures/indexed'
 
 // Hoisted so each prohibition and its SANITY counter-test consume the exact

@@ -12,7 +12,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import {
   LIFECYCLE_NOOP_EXPORT_BODIES,
   LIFECYCLE_NOOP_SPECS,

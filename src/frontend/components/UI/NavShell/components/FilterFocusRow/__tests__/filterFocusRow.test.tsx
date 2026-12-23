@@ -16,7 +16,7 @@ import 'frontend/testUtils/tauriWindow'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 type FocusRowStub = { kind: string; value: string } | null
 

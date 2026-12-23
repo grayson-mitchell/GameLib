@@ -43,7 +43,7 @@ const MIN_FILES_SCANNED = 420
 // 98.5-11 (2026-12-22): the sidecar backend is deleted, so the per-module rules (the game*.ts discovery walk, the
 // launch-path rule G and the acquireAuthenticated allow-list) went with their files. The rules below say "nowhere in src".
 // Two live files, one per side of the tree, prove the walk reached it.
-const MUST_SCAN = ['src/backend/schemas.ts', 'src/frontend/helpers/index.ts']
+const MUST_SCAN = ['src/common/types.ts', 'src/frontend/helpers/index.ts']
 
 function toRepoRel(abs: string): string {
   return relative(REPO_ROOT, abs).split(sep).join('/')

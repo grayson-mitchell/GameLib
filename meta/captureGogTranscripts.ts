@@ -69,7 +69,7 @@ import {
   sep
 } from 'node:path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 import {
   MARKER_REFRESH_FAILURE,
   PLACEHOLDERS,

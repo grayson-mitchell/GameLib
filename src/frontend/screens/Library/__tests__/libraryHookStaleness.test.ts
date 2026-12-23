@@ -11,7 +11,7 @@
  */
 import { readFileSync } from 'graceful-fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const LIBRARY_INDEX = join(__dirname, '..', 'index.tsx')
 

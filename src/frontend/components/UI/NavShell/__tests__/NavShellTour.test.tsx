@@ -18,7 +18,7 @@ import 'frontend/testUtils/tauriWindow'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { ReactElement } from 'react'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const startTourMock = jest.fn()
 let isTourActiveReturn = false

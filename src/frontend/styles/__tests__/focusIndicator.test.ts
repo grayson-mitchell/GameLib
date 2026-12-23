@@ -43,7 +43,7 @@
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import { compile } from 'sass'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const STYLES_DIR = join(__dirname, '..')
 const FRONTEND_DIR = join(STYLES_DIR, '..')

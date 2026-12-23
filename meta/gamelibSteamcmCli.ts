@@ -20,7 +20,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 
 const STEAMCM_CLI_BUILD_COMMAND =
   'cargo build -p gamelib-steamcm-cli --manifest-path src-tauri/Cargo.toml'

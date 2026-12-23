@@ -21,7 +21,7 @@
  */
 import { readFileSync, existsSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..')
 

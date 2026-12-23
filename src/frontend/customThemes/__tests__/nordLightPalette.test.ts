@@ -17,7 +17,7 @@
  */
 import { readFileSync, readdirSync } from 'fs'
 import { join, relative } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { cssBlock, customProps } from 'frontend/testUtils/scssTokenSource'
 import { contrastRatio, parseColour } from '../colour'
 import { BUILTIN_TOKENS } from '../builtinTokens'

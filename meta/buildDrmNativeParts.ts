@@ -25,7 +25,7 @@ import {
 import { tmpdir } from 'os'
 import { join, resolve } from 'path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 import { downloadZig } from './downloadZig'
 
 const PATCH_DIR = 'native/steam-bridge/steamclient-layer/ntdll-patch'

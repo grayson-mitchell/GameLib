@@ -7,7 +7,7 @@ import {
 import type { SteamSyncStatus } from 'common/types/ipc'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 /**
  * debug/steam-library-shows-logged-out -- regression gate.

@@ -20,7 +20,7 @@ import 'frontend/testUtils/tauriWindow'
 import { readFileSync } from 'fs'
 import { join } from 'path'
 import type { ReactElement, ReactNode } from 'react'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { at } from '../../../__tests__/fixtures/indexed'
 
 // Hoisted so each real source-gate prohibition below and its SANITY

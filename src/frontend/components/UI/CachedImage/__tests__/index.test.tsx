@@ -14,7 +14,7 @@
 import type { ReactElement } from 'react'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 // Dependency-aware useEffect is required here: CachedImage's src-keyed effect
 // resets the fallback chain, so a naive "run every render" effect mock would

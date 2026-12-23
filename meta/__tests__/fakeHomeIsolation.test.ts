@@ -28,10 +28,10 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 import { FAKE_HOME_ENV_KEYS } from '../testUtils/fakeHomeProfile'
-import { stripSourceComments } from '../testUtils/stripSourceComments'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const SCAN_ROOTS = ['src', 'meta']
 const PRUNED_DIRS = new Set([
   'node_modules',
@@ -52,7 +52,7 @@ const SCANNED_EXT = /\.(ts|tsx|cjs|js)$/
 const MIN_FILES_SCANNED = 600
 
 /** The helper itself must be among the scanned set, or the walk missed its own subject. */
-const HELPER_REL_PATH = 'src/backend/testUtils/fakeHomeProfile.ts'
+const HELPER_REL_PATH = 'meta/testUtils/fakeHomeProfile.ts'
 
 /**
  * Files permitted to assign the eight variables.

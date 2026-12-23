@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {

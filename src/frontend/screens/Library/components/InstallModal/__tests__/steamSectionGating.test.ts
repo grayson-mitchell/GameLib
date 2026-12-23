@@ -3,7 +3,7 @@ import { join } from 'path'
 import { at } from '../../../../__tests__/fixtures/indexed'
 
 import type { InstallPlatform } from 'common/types'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import {
   resolveSteamSectionGating,
   SteamSectionGatingInput,

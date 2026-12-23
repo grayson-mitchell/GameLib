@@ -683,7 +683,7 @@ describe('WR-05: this file registers no mocks, transitively', () => {
   it('self-test: prose alone does NOT trip the gate, but a real call does', () => {
     // Non-vacuity in both directions for the stripping decision itself. The
     // first shape is what both files in this graph legitimately contain.
-    const proseOnly = join(SRC_ROOT, 'backend', 'testUtils')
+    const proseOnly = join(SRC_ROOT, 'common', 'testUtils')
     expect(existsSync(proseOnly)).toBe(true)
     expect(
       readFileSync(join(proseOnly, 'stripSourceComments.ts'), 'utf8').includes(

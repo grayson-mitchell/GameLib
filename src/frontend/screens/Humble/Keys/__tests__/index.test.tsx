@@ -63,7 +63,7 @@ import { join } from 'path'
 
 import { ClaimAnnotation, HumbleKey } from 'common/types/humble'
 import { GENERIC_KEY_PLATFORM } from 'common/humble/genericKeyPlatform'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import HumbleKeyRow from '../components/HumbleKeyRow'
 
 // ── Module stubs (see docblock above for why each exists) ──────────────────

@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'fs'
 import { join, sep } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { defined } from '../../../../__tests__/fixtures/indexed'
 
 /**

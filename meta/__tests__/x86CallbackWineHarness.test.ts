@@ -10,7 +10,7 @@ import net from 'node:net'
 import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import { buildShimCompileArgv } from '../buildSteamBridgeShims'
 import { at } from './fixtures/indexed'
 

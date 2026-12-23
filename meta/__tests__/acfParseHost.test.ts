@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import { at } from './fixtures/indexed'
 
 const HARNESS = join(__dirname, 'fixtures', 'acf_parse_harness.c')

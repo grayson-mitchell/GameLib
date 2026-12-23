@@ -100,7 +100,7 @@
  */
 import { readFileSync, readdirSync } from 'fs'
 import { join, sep } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..')
 const FRONTEND_DIR = join(REPO_ROOT, 'src/frontend')

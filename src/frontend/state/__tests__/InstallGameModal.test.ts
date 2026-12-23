@@ -27,7 +27,7 @@ import { readFileSync, readdirSync } from 'fs'
 import { join, sep } from 'path'
 
 import { GameInfo, DiskSpaceData, Runner } from 'common/types'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 import {
   useInstallGameModal,

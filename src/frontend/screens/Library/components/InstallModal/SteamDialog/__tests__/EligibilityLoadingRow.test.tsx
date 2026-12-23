@@ -18,7 +18,7 @@
 import type { ReactElement } from 'react'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { faSyncAlt } from '@fortawesome/free-solid-svg-icons'
 
 jest.mock('react-i18next', () => ({

@@ -34,7 +34,7 @@ import { FilterEngineDeps } from 'frontend/types'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 import {
   DEFAULT_FILTER_ENGINE_STATE,
   describeActiveFilters,

@@ -45,7 +45,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../src/backend/testUtils/fakeHomeProfile'
+} from './testUtils/fakeHomeProfile'
 import { READY_SENTINEL } from '../src/common/types/sidecarTransport'
 
 export interface PsRow {

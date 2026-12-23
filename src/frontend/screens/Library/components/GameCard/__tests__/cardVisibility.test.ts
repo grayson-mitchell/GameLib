@@ -38,7 +38,7 @@ import { at } from '../../../../__tests__/fixtures/indexed'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from 'backend/testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 
 type Entry = { target: Element; intersectionRatio: number }
 

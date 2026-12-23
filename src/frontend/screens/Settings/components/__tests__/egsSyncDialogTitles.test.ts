@@ -20,7 +20,7 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { defined } from '../../../__tests__/fixtures/indexed'
 
 const COMPONENT_PATH = join(__dirname, '..', 'EgsSettings.tsx')
