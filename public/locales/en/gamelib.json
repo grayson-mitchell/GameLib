@@ -990,7 +990,11 @@
             }
         },
         "wineDefaultLabel": "Wine Default",
-        "wineFlatpakPath": "~/.var/app/com.valvesoftware.Steam (Steam Flatpak)"
+        "wineFlatpakPath": "~/.var/app/com.valvesoftware.Steam (Steam Flatpak)",
+        "writeFailed": {
+            "languageMessage": "GameLib now uses the language you picked, but couldn't save it for notifications and some messages. Those stay in the previous language. To try again, pick another language and then this one. The log has the details.",
+            "message": "GameLib couldn't save a settings change, so it was not kept. Try again. The log has the details."
+        }
     },
     "sidebar": {
         "redeemSteamKey": "Redeem a Steam key"

@@ -222,12 +222,31 @@ pub(crate) fn parse_change_language(args: &[Value]) -> Result<SendPayload, &'sta
     Ok(SendPayload::ChangeLanguage(language.clone()))
 }
 
+/// A `setSetting` or `changeLanguage` write that did not happen: one line in the log, and one push of the app name and
+/// key, which the renderer answers with a dialog and a re-read. Neither carries the value, and the line names no app
+/// (T-98.1-12).
+fn report_failed_write(
+    emitter: &dyn FrontendEmitter,
+    log: &dyn Fn(&str),
+    channel: &str,
+    app_name: &str,
+    key: &str,
+    refusal: &str,
+) {
+    log(&format!("{channel} failed: {refusal}"));
+    emitter.emit(
+        "settingWriteFailed",
+        vec![json!({ "appName": app_name, "key": key })],
+    );
+}
+
 /// `changeLanguage` on the `settings` slice worker: the language is stored, then the Epic game info cache is emptied so it
 /// is fetched again in the new language. With no Legendary context there is no cache to empty.
-pub(crate) fn run_change_language(language: &str) -> Result<(), String> {
+pub(crate) fn run_change_language(ctx: &NativeCtx, language: &str) -> Result<(), String> {
     change_language_over(
         engine_dispatch::engine_ctx().map(Arc::as_ref),
         &boot_facts,
+        ctx.emitter.as_ref(),
         language,
         &|| match legendary_dispatch::legendary_ctx() {
             Some(legendary) => gamelib_legendary::library::clear_cache(legendary, "gameinfo"),
@@ -238,21 +257,32 @@ pub(crate) fn run_change_language(language: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// [`run_change_language`] over a given context, with the cache clear as a seam. The write comes first, so a failed clear
-/// never loses the choice, and a failed write does not stop the clear. Each failure is one fixed line.
+/// [`run_change_language`] over a given context and emitter, with the cache clear as a seam. The write comes first, so a
+/// failed clear never loses the choice, and a failed write does not stop the clear. A failed write is reported
+/// ([`report_failed_write`]); a failed clear is one fixed line.
 fn change_language_over(
     engine: Option<&EngineCtx>,
     facts: &dyn Fn() -> SettingsFacts,
+    emitter: &dyn FrontendEmitter,
     language: &str,
     clear_game_info: &dyn Fn() -> Result<(), String>,
     log: &dyn Fn(&str),
 ) {
     let value = Value::String(language.to_string());
-    let saved = engine.is_some_and(|engine| {
-        set_setting(engine, &facts(), "default", "language", Some(&value)).is_ok()
-    });
-    if !saved {
-        log("changeLanguage: the language setting was not saved");
+    let saved = match engine {
+        Some(engine) => set_setting(engine, &facts(), "default", "language", Some(&value))
+            .map_err(|refusal| format!("{refusal:?}")),
+        None => Err("not-ready".to_string()),
+    };
+    if let Err(refusal) = saved {
+        report_failed_write(
+            emitter,
+            log,
+            "changeLanguage",
+            "default",
+            "language",
+            &refusal,
+        );
     }
     if clear_game_info().is_err() {
         log("changeLanguage: the Epic game info cache was not cleared");
@@ -279,8 +309,8 @@ pub(crate) async fn settings_barrier(ctx: &NativeCtx) -> Result<(), String> {
         .map(|_| ())
 }
 
-/// `setSetting` on the `settings` slice worker. A write the writer refuses or fails is an error, which the worker logs
-/// (the refusal's name only, T-98.1-12), and a game's is also pushed to the renderer, which re-reads what is stored.
+/// `setSetting` on the `settings` slice worker. A write the writer refuses or fails is reported
+/// ([`report_failed_write`]) and answers an error.
 pub(crate) fn run_set_setting(ctx: &NativeCtx, request: Value) -> Result<(), String> {
     run_set_setting_over(
         engine_dispatch::engine_ctx().map(Arc::as_ref),
@@ -288,16 +318,18 @@ pub(crate) fn run_set_setting(ctx: &NativeCtx, request: Value) -> Result<(), Str
         ctx.emitter.as_ref(),
         request,
         &gog_dispatch::on_presence_setting_changed,
+        &shell_log,
     )
 }
 
-/// [`run_set_setting`] over a given context, emitter and presence seam.
+/// [`run_set_setting`] over a given context, emitter, presence seam and log.
 fn run_set_setting_over(
     ctx: Option<&EngineCtx>,
     facts: &dyn Fn() -> SettingsFacts,
     emitter: &dyn FrontendEmitter,
     request: Value,
     presence_changed: &dyn Fn(bool),
+    log: &dyn Fn(&str),
 ) -> Result<(), String> {
     let member = |name: &str| {
         request
@@ -310,12 +342,7 @@ fn run_set_setting_over(
     let Err(refusal) = apply_setting(ctx, facts, &[request], presence_changed) else {
         return Ok(());
     };
-    if app_name != "default" {
-        emitter.emit(
-            "gameSettingWriteFailed",
-            vec![json!({ "appName": app_name, "key": key })],
-        );
-    }
+    report_failed_write(emitter, log, "setSetting", &app_name, &key, &refusal);
     Err(refusal)
 }
 
@@ -387,9 +414,9 @@ pub(crate) fn write_config(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFutur
 /// One write of several of a game's keys ([`write_game_config`]).
 type GameWrite = fn(&EngineCtx, &str, &Map<String, Value>) -> Result<(), WriteRefusal>;
 
-/// [`write_config`] over a given engine context. A write that did not happen answers an error that names the refusal only
-/// (T-98.1-12), and a game's is also pushed to the renderer, which re-reads what is stored. One refused key refuses the
-/// whole `config`.
+/// [`write_config`] over a given engine context. A write that did not happen is logged and answers an error that names the
+/// refusal only (T-98.1-12). Nothing is pushed: the caller awaits the save and shows its own message. One refused key
+/// refuses the whole `config`.
 async fn write_config_over(
     ctx: &NativeCtx,
     engine: Option<Arc<EngineCtx>>,
@@ -399,29 +426,19 @@ async fn write_config_over(
     let (app_name, config) = parse_write_config(args)
         .map_err(|(path, code)| invalid_args("writeConfig", &[path], &[code]))?;
     settings_barrier(ctx).await?;
-    let key = config.keys().next().cloned().unwrap_or_default();
     let written = match engine {
-        Some(engine) => {
-            let game = app_name.clone();
-            on_blocking("settings-config-write", move || {
-                write(&engine, &game, &config)
-                    .map_err(|refusal| format!("writeConfig: {refusal:?}"))
-            })
-            .await
-            .and_then(|written| written)
-        }
+        Some(engine) => on_blocking("settings-config-write", move || {
+            write(&engine, &app_name, &config)
+                .map_err(|refusal| format!("writeConfig: {refusal:?}"))
+        })
+        .await
+        .and_then(|written| written),
         None => Err("writeConfig:not-ready".to_string()),
     };
     let Err(word) = written else {
         return Ok(Value::Null);
     };
     shell_log(&format!("writeConfig failed: {word}"));
-    if app_name != "default" {
-        ctx.emitter.emit(
-            "gameSettingWriteFailed",
-            vec![json!({ "appName": app_name, "key": key })],
-        );
-    }
     Err(word)
 }
 
@@ -665,6 +682,7 @@ pub(crate) fn slow_set_setting_ctx(
                     &SettingsFacts::default,
                     &NullEmitter,
                     request,
+                    &|_| {},
                     &|_| {},
                 )
             }
@@ -1084,6 +1102,7 @@ mod tests {
                         &Pushes::default(),
                         request,
                         &|_| {},
+                        &|_| {},
                     )
                 }
                 SendPayload::ChangeTrayColor => {
@@ -1094,6 +1113,7 @@ mod tests {
                     change_language_over(
                         Some(&engine),
                         &SettingsFacts::default,
+                        &Pushes::default(),
                         &language,
                         &|| Ok(()),
                         &|line| panic!("a change over a context logs nothing: {line}"),
@@ -1235,71 +1255,106 @@ mod tests {
         parsed(&fake.config())["defaultSettings"]["language"].clone()
     }
 
-    /// One language change over this profile: the language stored when the cache was cleared (one entry per clear) and
-    /// the lines logged.
+    /// Each push's channel and arguments.
+    type Pushed = Vec<(String, Vec<Value>)>;
+
+    /// The one push a write of `key` that did not happen sends.
+    fn write_failure(app_name: &str, key: &str) -> Pushed {
+        vec![(
+            "settingWriteFailed".to_string(),
+            vec![json!({"appName": app_name, "key": key})],
+        )]
+    }
+
+    /// Rewrites `config.json` as a newer GameLib would leave it, which the writer refuses with `Io`.
+    fn store_a_newer_version(fake: &Fake) {
+        let mut config = parsed(&fake.config());
+        config["version"] = json!("v99");
+        std::fs::write(fake.config(), serde_json::to_vec(&config).unwrap()).unwrap();
+    }
+
+    /// One language change over `engine`: the lines logged and what was pushed.
+    fn change_language_on(
+        engine: Option<&EngineCtx>,
+        language: &str,
+        clear: &dyn Fn() -> Result<(), String>,
+    ) -> (Vec<String>, Pushed) {
+        let lines = Mutex::new(Vec::new());
+        let pushes = Pushes::default();
+        change_language_over(
+            engine,
+            &SettingsFacts::default,
+            &pushes,
+            language,
+            clear,
+            &|line| lines.lock().unwrap().push(line.to_string()),
+        );
+        (lines.into_inner().unwrap(), pushes.0.into_inner().unwrap())
+    }
+
+    /// One language change over this profile: the language stored when the cache was cleared (one entry per clear), the
+    /// lines logged and what was pushed.
     fn change_language(
         fake: &Fake,
         language: &str,
         clear: Result<(), String>,
-    ) -> (Vec<Value>, Vec<String>) {
+    ) -> (Vec<Value>, Vec<String>, Pushed) {
         let at_clear = Mutex::new(Vec::new());
-        let lines = Mutex::new(Vec::new());
-        change_language_over(
-            Some(&Fake::context(fake.home.root())),
-            &SettingsFacts::default,
-            language,
-            &|| {
+        let (lines, pushes) =
+            change_language_on(Some(&Fake::context(fake.home.root())), language, &|| {
                 at_clear.lock().unwrap().push(stored_language(fake));
                 clear.clone()
-            },
-            &|line| lines.lock().unwrap().push(line.to_string()),
-        );
-        (at_clear.into_inner().unwrap(), lines.into_inner().unwrap())
+            });
+        (at_clear.into_inner().unwrap(), lines, pushes)
     }
 
     #[test]
     fn a_language_change_is_stored_before_the_game_info_cache_is_cleared() {
         let fake = Fake::new();
         fake.boot();
-        let (at_clear, lines) = change_language(&fake, "de", Ok(()));
+        let (at_clear, lines, pushes) = change_language(&fake, "de", Ok(()));
         assert_eq!(at_clear, [json!("de")]);
         assert!(lines.is_empty(), "{lines:?}");
+        assert!(pushes.is_empty(), "{pushes:?}");
         assert_eq!(stored_language(&fake), "de");
         assert_eq!(parsed(&fake.mirror())["settings"]["language"], "de");
     }
 
     #[test]
-    fn a_failed_cache_clear_logs_one_line_and_keeps_the_saved_language() {
+    fn a_failed_cache_clear_logs_one_line_pushes_nothing_and_keeps_the_saved_language() {
         let fake = Fake::new();
         fake.boot();
-        let (at_clear, lines) = change_language(&fake, "de", Err("/Users/someone".to_string()));
+        let (at_clear, lines, pushes) =
+            change_language(&fake, "de", Err("/Users/someone".to_string()));
         assert_eq!(at_clear.len(), 1);
         assert_eq!(
             lines,
             ["changeLanguage: the Epic game info cache was not cleared"]
         );
+        assert!(pushes.is_empty(), "{pushes:?}");
         assert_eq!(stored_language(&fake), "de");
     }
 
     #[test]
-    fn a_language_that_cannot_be_saved_logs_one_line_and_the_cache_is_still_cleared() {
-        let cleared = Mutex::new(0);
-        let lines = Mutex::new(Vec::new());
-        change_language_over(
-            None,
-            &SettingsFacts::default,
-            "de",
-            &|| {
+    fn a_language_that_cannot_be_saved_is_logged_and_pushed_once_and_the_cache_is_still_cleared() {
+        let fake = Fake::new();
+        fake.boot();
+        store_a_newer_version(&fake);
+        let engine = Fake::context(fake.home.root());
+        for (engine, line) in [
+            (None, "changeLanguage failed: not-ready"),
+            (Some(&engine), "changeLanguage failed: Io"),
+        ] {
+            let cleared = Mutex::new(0);
+            let (lines, pushes) = change_language_on(engine, "de", &|| {
                 *cleared.lock().unwrap() += 1;
                 Ok(())
-            },
-            &|line| lines.lock().unwrap().push(line.to_string()),
-        );
-        assert_eq!(*cleared.lock().unwrap(), 1);
-        assert_eq!(
-            lines.into_inner().unwrap(),
-            ["changeLanguage: the language setting was not saved"]
-        );
+            });
+            assert_eq!(*cleared.lock().unwrap(), 1);
+            // Exact, so neither carries the language code.
+            assert_eq!(lines, [line]);
+            assert_eq!(pushes, write_failure("default", "language"));
+        }
     }
 
     #[test]
@@ -1463,46 +1518,65 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_per_game_set_pushes_the_failure_once_and_a_global_or_written_one_none() {
+    fn a_refused_or_failed_set_is_logged_and_pushed_once_and_a_written_one_neither() {
         let fake = Fake::new();
         fake.boot();
         let engine = Fake::context(fake.home.root());
         let secret = "s3cret-value";
         let run = |engine: Option<&EngineCtx>, request: Value| {
+            let lines = Mutex::new(Vec::new());
             let pushes = Pushes::default();
-            let answer =
-                run_set_setting_over(engine, &SettingsFacts::default, &pushes, request, &|_| {});
-            (answer, pushes.0.into_inner().unwrap())
+            let answer = run_set_setting_over(
+                engine,
+                &SettingsFacts::default,
+                &pushes,
+                request,
+                &|_| {},
+                &|line| lines.lock().unwrap().push(line.to_string()),
+            );
+            (
+                answer,
+                lines.into_inner().unwrap(),
+                pushes.0.into_inner().unwrap(),
+            )
         };
+        // Lines and pushes are compared whole, so neither carries the value, and a line names no app.
+        let failed =
+            |engine: Option<&EngineCtx>, app_name: &str, key: &str, value: &str, refusal: &str| {
+                let request = json!({"appName": app_name, "key": key, "value": value});
+                let (answer, lines, pushes) = run(engine, request);
+                assert_eq!(answer, Err(refusal.to_string()));
+                assert_eq!(lines, [format!("setSetting failed: {refusal}")]);
+                assert_eq!(pushes, write_failure(app_name, key));
+            };
 
-        let refused = json!({"appName": "app-a", "key": "engineOverride", "value": secret});
-        let (answer, pushes) = run(Some(&engine), refused.clone());
-        assert_eq!(answer, Err("settings_set: BadEngineOverride".to_string()));
-        let failure = vec![(
-            "gameSettingWriteFailed".to_string(),
-            vec![json!({"appName": "app-a", "key": "engineOverride"})],
-        )];
-        assert_eq!(pushes, failure);
+        for (app_name, key, refusal) in [
+            ("app-a", "engineOverride", "settings_set: BadEngineOverride"),
+            ("default", "maxWorkers", "settings_set: BadValue"),
+        ] {
+            failed(Some(&engine), app_name, key, secret, refusal);
+            // A write that fails for want of a context is as loud as a refused one.
+            failed(None, app_name, key, secret, "settings_set:not-ready");
+        }
 
-        // A write that fails for want of a context is as loud as a refused one.
-        let (answer, pushes) = run(None, refused);
-        assert_eq!(answer, Err("settings_set:not-ready".to_string()));
-        assert_eq!(pushes, failure);
-
-        let (answer, pushes) = run(
-            Some(&engine),
-            json!({"appName": "default", "key": "maxWorkers", "value": secret}),
-        );
-        assert_eq!(answer, Err("settings_set: BadValue".to_string()));
-        assert!(pushes.is_empty());
-
-        let (answer, pushes) = run(
+        let (answer, lines, pushes) = run(
             Some(&engine),
             json!({"appName": "app-a", "key": "showFps", "value": true}),
         );
         assert_eq!(answer, Ok(()));
-        assert!(pushes.is_empty());
+        assert!(lines.is_empty(), "{lines:?}");
+        assert!(pushes.is_empty(), "{pushes:?}");
         assert_eq!(game(&fake, "app-a")["app-a"], json!({"showFps": true}));
+
+        store_a_newer_version(&fake);
+        let newer = Fake::context(fake.home.root());
+        failed(
+            Some(&newer),
+            "default",
+            "defaultInstallPath",
+            secret,
+            "settings_set: Io",
+        );
     }
 
     /// A Mac whose Steam library holds `library`, with one bridged title's metadata and a fixed bottle.
@@ -1802,35 +1876,32 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_config_save_names_the_refusal_only_and_pushes_a_games_failure() {
+    fn a_refused_config_save_names_the_refusal_only_and_pushes_nothing() {
         let fake = Fake::new();
         fake.boot();
         let before = tree(fake.home.root());
         let secret = "s3cret-value";
-        // The global settings are not a game's: refused, and no game to push for.
-        let (answer, pushes) = save(
-            &fake,
-            &[json!({"appName": "default", "config": {"winePrefix": secret}})],
-        );
-        assert_eq!(answer, Err("writeConfig: BadAppName".to_string()));
-        assert!(pushes.is_empty());
-        for (config, error) in [
+        // The caller awaits the save and shows its own message, so no push.
+        for (app_name, config, error) in [
             (
+                "default",
+                json!({"winePrefix": secret}),
+                "writeConfig: BadAppName",
+            ),
+            (
+                "app-a",
                 json!({"engineOverride": secret}),
                 "writeConfig: BadEngineOverride",
             ),
-            (json!({"maxWorkers": secret}), "writeConfig: UnknownKey"),
+            (
+                "app-a",
+                json!({"maxWorkers": secret}),
+                "writeConfig: UnknownKey",
+            ),
         ] {
-            let (answer, pushes) = save(&fake, &[json!({"appName": "app-a", "config": config})]);
+            let (answer, pushes) = save(&fake, &[json!({"appName": app_name, "config": config})]);
             assert_eq!(answer, Err(error.to_string()));
-            let key = config.as_object().unwrap().keys().next().unwrap().clone();
-            assert_eq!(
-                pushes,
-                [(
-                    "gameSettingWriteFailed".to_string(),
-                    vec![json!({"appName": "app-a", "key": key})]
-                )]
-            );
+            assert!(pushes.is_empty(), "{pushes:?}");
         }
         assert_eq!(tree(fake.home.root()), before);
         let ctx = NativeCtx::for_tests(Arc::new(NoHost), None);

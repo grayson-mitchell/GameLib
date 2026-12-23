@@ -180,7 +180,7 @@ export interface NativeAsync {
     runner: Runner
   ) => Promise<GameSettings | null>
   // Phase 98.1 (98.1-17): the install dialogs' save of several of one game's settings (only the sent keys are merged),
-  // answered once it is written. A refused or failed write rejects and is pushed back as `gameSettingWriteFailed`.
+  // answered once it is written. A refused or failed write only rejects: the caller shows its own message.
   writeConfig: (write: {
     appName: string
     config: Partial<AppSettings>
@@ -926,7 +926,7 @@ export interface NativeAsync {
 
 export interface NativeSync {
   // Phase 98.1 (98.1-07): one setting's write (`appName` `default` is the global settings; an absent `value` removes the key), a send
-  // of the durable Rust `settings` slice. A game's refused or failed write is pushed back as `gameSettingWriteFailed`.
+  // of the durable Rust `settings` slice. A refused or failed write is pushed back as `settingWriteFailed`.
   setSetting: (setting: {
     appName: string
     key: keyof AppSettings
@@ -937,7 +937,8 @@ export interface NativeSync {
   // Phase 98.2 (98.2-23): empty the store caches and refresh the library, a send of the Rust `app-shell` slice.
   // `showDialog` ends with the "Cache Cleared" dialog; `fromVersionChange` defers the clears until the app is online.
   clearCache: (showDialog?: boolean, fromVersionChange?: boolean) => void
-  // Phase 98.1 (98.1-09): store the language and empty the Epic game info cache, a send of the same slice.
+  // Phase 98.1 (98.1-09): store the language and empty the Epic game info cache, a send of the same slice. A failed
+  // store is pushed back as `settingWriteFailed`.
   changeLanguage: (language: string) => void
   logError: (message: LogMessage) => void
   logInfo: (message: LogMessage) => void

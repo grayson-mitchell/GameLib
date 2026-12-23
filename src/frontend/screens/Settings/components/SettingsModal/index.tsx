@@ -34,6 +34,11 @@ function SettingsModal({ gameInfo, type, initialTab }: Props) {
     if (savedTimer.current) clearTimeout(savedTimer.current)
     savedTimer.current = setTimeout(() => setJustSaved(false), 1200)
   }, [])
+  // A failed write must not read "Saved" next to the "Settings not saved" dialog.
+  const onSettingWriteFailed = useCallback(() => {
+    if (savedTimer.current) clearTimeout(savedTimer.current)
+    setJustSaved(false)
+  }, [])
   useEffect(
     () => () => {
       if (savedTimer.current) clearTimeout(savedTimer.current)
@@ -46,7 +51,8 @@ function SettingsModal({ gameInfo, type, initialTab }: Props) {
     appName,
     gameInfo,
     runner,
-    onSettingWritten
+    onSettingWritten,
+    onSettingWriteFailed
   })
 
   if (!contextValues) {
