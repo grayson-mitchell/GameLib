@@ -5,10 +5,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defined } from 'backend/testUtils/indexed'
+import { defined } from './fixtures/indexed'
 import { CLI_ONLY_SCAN_OPS, SCAN_OPS } from '../scanTypes'
 
-const ROOT = join(__dirname, '..', '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const libRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-scan/src/lib.rs'),
   'utf8'

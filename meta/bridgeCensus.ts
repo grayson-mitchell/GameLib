@@ -110,7 +110,7 @@ import {
   assertSteamfilesCliPresent,
   runSteamfilesCliSync
 } from './gamelibSteamfilesCli'
-import type { ScanResult } from '../src/backend/storeManagers/steam/localFiles/steamFilesTypes'
+import type { ScanResult } from './steamFilesTypes'
 import {
   assertSteambridgeCliPresent,
   runSteambridgeCliSync,

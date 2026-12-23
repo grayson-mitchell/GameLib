@@ -30,11 +30,11 @@
  */
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { stripSourceComments } from '../../../testUtils/stripSourceComments'
-import translation from '../../../../../public/locales/en/translation.json'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
+import translation from '../../public/locales/en/translation.json'
 
-// __dirname: src/backend/storeManagers/steam/__tests__
-const REPO_ROOT = join(__dirname, '../../../../..')
+// __dirname: meta/__tests__
+const REPO_ROOT = join(__dirname, '../..')
 // The install step (install_once.rs) raises the depot-skipped notice; the literal key lives in the
 // shared effects module it sends through (Phase 80 moved the poll out of TS).
 const POLL_SOURCE_PATH = join(

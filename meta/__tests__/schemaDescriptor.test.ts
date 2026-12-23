@@ -14,9 +14,9 @@ import {
   describeSchema,
   SCHEMAS_REL,
   type StoreSchemas
-} from '../../../../meta/genStoreSchemas'
+} from '../genStoreSchemas'
 
-const root = join(__dirname, '..', '..', '..', '..')
+const root = join(__dirname, '..', '..')
 
 const committed = (): StoreSchemas =>
   JSON.parse(readFileSync(join(root, SCHEMAS_REL), 'utf8')) as StoreSchemas
