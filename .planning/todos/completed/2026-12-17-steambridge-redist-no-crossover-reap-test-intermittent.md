@@ -19,3 +19,8 @@ change. Timing-dependent, like the other intermittent steambridge tests.
 
 Find the race (probably a reap waited on by time, not by event) and make the test wait on the event. Loop the test
 (`for i in $(seq 50)`) before and after.
+
+## Resolution (2026-12-24)
+
+Fixed the evening it was filed, in `283ad60a0a`: the op single-flights by app id across the process, and this test shared its id with
+another, so it could join that pass. It has its own id now. The `redist::` tests passed 60 of 60 runs, 12 processes at a time.
