@@ -25,3 +25,10 @@ test-timing flake, not a product defect.
 Raise the `wait_for` ceiling (for example to 60 s; it returns as soon as the condition holds, so a green run does not
 slow down), or make the hanging-chunk server signal a channel the test blocks on with a generous timeout. Then re-run
 the full `cargo test --workspace` gate to confirm the flake is gone.
+
+## Resolution (2026-12-23)
+
+Raised the ceiling from 10 s to 60 s in all four copies of `wait_for` in the crate's tests (`delta.rs`, `job_install.rs`,
+`job_modes.rs`, `support/delta_env.rs`) in `8c18dcd4d7`. `cargo test --workspace --no-fail-fast` then passed (exit 0). The
+`delta` binary took 0.24 s in that run, against 338.65 s in the failing one, so the original starvation did not recur and
+the new ceiling has not been exercised under it.

@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T06:59:15.302Z"
+last_updated: "2026-12-23T09:25:33.381Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 99 execution started
-state_head: 8d7bb37ae81a86d594e2b06c9dea98bfb0f1c966
+state_head: 835debf829545d58d0e0b736d715682b37f73a57
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2923,6 +2923,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-nv7 | Settled the 23 open 91.2 review findings: 18 fixed, 5 no longer apply | 2026-12-23 | e7293549b8 | Done | [261223-nv7-settle-the-23-open-91-2-review-findings](./quick/261223-nv7-settle-the-23-open-91-2-review-findings/) |
 | 261223-pjm | Fixed the shell tests and lints that were red on main; a quit's failed stop no longer logs raw error text | 2026-12-23 | 25f3f946aa | Done | [261223-pjm-fix-the-red-shell-tests-and-lints-on-main](./quick/261223-pjm-fix-the-red-shell-tests-and-lints-on-main/) |
 | 261223-qn6 | Settled the 28 open 92.2 and 96.4 review findings: 24 fixed, 3 skipped, 1 deferred to its todo | 2026-12-23 | 14aff53170 | Done | [261223-qn6-settle-the-open-92-2-and-96-4-review-findings](./quick/261223-qn6-settle-the-open-92-2-and-96-4-review-findings/) |
+| fast | Raised the gamelib-depot test wait_for ceiling from 10 s to 60 s (4 helpers); full cargo workspace run green; todo closed | 2026-12-23 | 8c18dcd4d7 | — | — |
 
 ## Deferred Items
 
