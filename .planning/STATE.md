@@ -2919,6 +2919,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-ne2 | An unreadable Amazon token offers Sign in even with no games installed; no dialog flash before the login window; both Amazon live checks passed | 2026-12-23 | abafe7055a | Done | [261223-ne2-amazon-undecryptable-token-with-no-games](./quick/261223-ne2-amazon-undecryptable-token-with-no-games/) |
 | 261223-n3w | Fix the 97.1 review warnings WR-05, WR-02, WR-03 and WR-07 in gamelib-steambridge | 2026-12-23 | d8add4850e | — | [261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-](./quick/261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-/) |
 | 261223-nxh | Fix the 97.1 review findings WR-06, IN-01, IN-02 and IN-03 in gamelib-steambridge; defer IN-05 and IN-06 | 2026-12-23 | 6fabeeb05d | — | [261223-nxh-fix-97-1-review-findings-wr-06-in-01-in-](./quick/261223-nxh-fix-97-1-review-findings-wr-06-in-01-in-/) |
+| 261223-o1e | Fix the Phase 91.1 review findings and settle the ledger | 2026-12-23 | 5cab306775 | complete | [261223-o1e-fix-the-phase-91-1-review-findings](./quick/261223-o1e-fix-the-phase-91-1-review-findings/) |
 
 ## Deferred Items
 
