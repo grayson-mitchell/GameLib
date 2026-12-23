@@ -1,9 +1,11 @@
-//! The shell's side of the Amazon services (Phase 92.3, STO-03, D-17, D-20, D-21): the one [`NileCtx`] and the `rustInvoke`
-//! arms over the Tauri-free `gamelib-nile` crate. The nile twin of `gog_dispatch.rs`.
+//! The shell's side of the Amazon services (Phase 92.3, STO-03, D-17, D-20, D-21): the one [`NileCtx`] and the in-process arms
+//! over the Tauri-free `gamelib-nile` crate. The nile twin of `gog_dispatch.rs`.
 //!
-//! The ops here sit behind cross-runner channels, so they stay sidecar-reached (D-20, D-21): the 92.3 thin router calls them
-//! through `requestRustInvoke`, and no native channel is registered in this file. The renderer never reaches them. (The nile-only
-//! channels, the sign-in pair among them, go native in 92.3-15.)
+//! The shell calls these ops in process; there is no Node process. The callers are the native handlers (`refresh_native`,
+//! `import_native`, `move_native`, `game_control_native`, `updates_native`, `uninstall_native`, `game_native`), each through
+//! [`rpc_nile_op`]; no native channel is registered in this file. The renderer never reaches the arms directly. The ops of the
+//! crate that have no arm here are native-only (`nile_native.rs`, the download queue, the launch hook) or are called straight
+//! into the crate (the sign-in owner and `getAmazonUserInfo`).
 //!
 //! The context holds the shell's real login window ([`humble_login::ShellLoginWindow`], installed by [`install`]). A unit test
 //! builds a context without one ([`build_ctx`]), because a window needs an `AppHandle`.
@@ -12,8 +14,8 @@
 //! the launch context's abort table and shutdown token, so the TS abort registry's forward to `launch_runner_abort` ends a Rust
 //! nile run. Building it spawns nothing and waits on nothing. An op before [`install`] answers `<op>:not-ready`.
 //!
-//! **The boot task ([`start_boot`], 92.3-12).** [`install`] starts it, once, as GOG's does: the sidecar no longer constructs the
-//! TypeScript nile manager (`createStoreManagers` builds the thin router), so this is the only nile library writer. It holds one
+//! **The boot task ([`start_boot`], 92.3-12).** [`install`] starts it, once, as GOG's does: there is no TypeScript nile manager,
+//! so this is the only nile library writer. It holds one
 //! `nile-boot-task` registrant, reads nile's two files into the library (`nile_library_load`) and then runs the
 //! sync the TS `init()` started unawaited (`nile_refresh`, a no-op when signed out), each under [`BOOT_INIT_TIMEOUT`] and the
 //! shutdown token. The TS init's one-time copy of a pre-existing global nile config folder (a Heroic-era layout) is not ported:
@@ -21,7 +23,7 @@
 //!
 //! What the shell supplies and the crate never reads: the platform (`cfg!(target_os)`), the app folder, user-data folder and tools
 //! path (the launch context's engine paths, which are the ones `appPaths.ts` derives) and, per call, the runner host (the
-//! environment a child inherits and the `PATH`, [`launch_dispatch::runner_host`]), which the sidecar must not send (T-88.1-14).
+//! environment a child inherits and the `PATH`, [`launch_dispatch::runner_host`]), which no caller supplies (T-88.1-14).
 //!
 //! T-92.3-01 (T-28-04 / T-91-43): nothing here formats an argument, a path, a token, an account name or an app name into a log
 //! line or an error. A rejected call answers the fixed `<op>:bad-args` literal, before and after the install, and the crate
@@ -123,14 +125,11 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "nile_stop" => NileStopArgs::from_args(args).map(|_| ()),
         "nile_stop_game" => NileStopGameArgs::from_args(args).map(|_| ()),
         "nile_uninstall" => NileUninstallArgs::from_args(args).map(|_| ()),
-        // 92.3-19: the three sign-in reads have no `rustInvoke` channel (so no generated decode): the sign-in owner calls them in
-        // process with no arguments, and anything else is the fixed text.
-        "nile_is_logged_in" | "nile_probe_session" | "nile_user_data" if args.is_empty() => Ok(()),
         _ => Err([op, ":bad-args"].concat()),
     }
 }
 
-/// The most arguments each op takes from the sidecar (the host is the shell's, appended after). The generated decode reads the
+/// The most arguments each op takes from the shell's callers (the host is the shell's, appended after). The generated decode reads the
 /// leading values and ignores a surplus, so a call with too many is refused here with the fixed text.
 fn max_args(op: &str) -> usize {
     match op {
@@ -141,8 +140,7 @@ fn max_args(op: &str) -> usize {
         | "nile_install_state"
         | "nile_stop_game" => 2,
         "nile_install_info" | "nile_repair" | "nile_stop" | "nile_uninstall" => 1,
-        // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
-        // `nile_refresh_installed`, `nile_user_data` and anything else: none.
+        // `nile_library_snapshot`, `nile_list_updates`, `nile_refresh`, `nile_refresh_installed` and anything else: none.
         _ => 0,
     }
 }
@@ -151,7 +149,7 @@ fn max_args(op: &str) -> usize {
 /// runner host: the crate's `runner_host_ops` does not list them, so the shell names them itself.
 const PREPARE_HOST_OPS: &[&str] = &["nile_stop_game"];
 
-/// The argument list the crate is handed for `op`, from what the sidecar sent: the runner host (the shell's own facts,
+/// The argument list the crate is handed for `op`, from what the caller sent: the runner host (the shell's own facts,
 /// T-88.1-14) is appended after the sent arguments for the ops in the crate's `runner_host_ops`, and the prepare host for
 /// [`PREPARE_HOST_OPS`]. `nile_move_install` is sent as it is, with no host: its census argument is passed through untouched
 /// (92.3-13 makes the shell supply the census).
@@ -172,7 +170,7 @@ fn prepare_call(
 }
 
 /// The body of the nile arms over a given context and hosts: `op` is the op the arm names (a string literal the parity test holds
-/// equal to the arm's own name), `args` are what the sidecar sent. The generated decode and the arity run first, so a bad call
+/// equal to the arm's own name), `args` are what the caller sent. The generated decode and the arity run first, so a bad call
 /// is the same fixed `<op>:bad-args` before and after the install, then `<op>:not-ready` without a context, then the crate over
 /// [`prepare_call`]'s arguments. The
 /// hosts are the shell's own facts, taken only once the context is there. These arms run on the dispatcher's worker thread for
@@ -193,7 +191,7 @@ pub(crate) fn rpc_nile_op_over(
     gamelib_nile::dispatch_sync(op, &call, ctx)
 }
 
-/// The nile `rustInvoke` arms: one shared body for every op the 92.3 router calls, each arm of the router naming its own op.
+/// The nile arms: one shared body for every op the shell's native handlers call in process, each caller naming its own op.
 pub(crate) fn rpc_nile_op(op: &'static str, args: &[Value]) -> Result<Value, String> {
     rpc_nile_op_over(
         nile_ctx(),
@@ -205,7 +203,7 @@ pub(crate) fn rpc_nile_op(op: &'static str, args: &[Value]) -> Result<Value, Str
 }
 
 /// The whole boot init, and then the sync, each must end inside this (shutdown contract rule 4: boot work is bounded). It is the
-/// legendary library's one bound, shared so the stores cannot drift. It sits under the sidecar's 60 s cap. A slower disk or a hung
+/// legendary library's one bound, shared so the stores cannot drift. A slower disk or a hung
 /// nile loses only the rest of that step, which starts over next boot.
 const BOOT_INIT_TIMEOUT: Duration = gamelib_legendary::library::LIBRARY_INIT_TIMEOUT;
 
@@ -282,8 +280,8 @@ pub(crate) fn start_boot(
     tauri::async_runtime::spawn(boot(ctx, shutdown))
 }
 
-// Argument decoders moved here from the generated contract, unchanged (98.5-10): the `rustInvoke` wire that
-// shared them is gone and this handler still calls the same op in process.
+// Argument decoders moved here from the generated contract, unchanged (98.5-10): the wire that shared them is gone and
+// this handler still calls the same op in process.
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct NileLibrarySnapshotArgs;
@@ -296,19 +294,25 @@ impl NileLibrarySnapshotArgs {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    /// The ops of the crate's `ops` whose app channel is native (`nile_native.rs`, 92.3-15), not a `rustInvoke` arm: the shell calls them
-    /// in process, so they have no generated decode here and an `rpc_nile_op` call for one is refused with the fixed `<op>:bad-args`.
-    /// `nile_user_data` is not listed: it has both, the native `getAmazonUserInfo` and a `rustInvoke` arm.
+    /// The ops of the crate's `ops` that have no arm here: the shell calls them in process some other way (`nile_native.rs`, the
+    /// download queue, the launch hook, the sign-in owner), so they have no generated decode and an `rpc_nile_op` call for one is
+    /// refused with the fixed `<op>:bad-args`.
+    /// The three sign-in reads are listed since quick 261223-m5k: no caller reaches them through [`rpc_nile_op`]. The sign-in owner
+    /// calls `nile_is_logged_in` and `nile_probe_session` in process through the crate, and `nile_user_data` is the native
+    /// `getAmazonUserInfo`.
     /// `nile_force_uninstall` is listed since 98.2-11: its channel is retired, and the launch hook calls the function.
     /// `nile_install` and `nile_update` are listed since 98.3-15: their channels are retired, and the download queue runs them in
     /// process over the context.
     const NATIVE_ONLY_OPS: &[&str] = &[
         "nile_force_uninstall",
         "nile_install",
+        "nile_is_logged_in",
         "nile_login",
         "nile_login_data",
         "nile_logout",
+        "nile_probe_session",
         "nile_update",
+        "nile_user_data",
         "nile_version",
     ];
 
@@ -433,13 +437,12 @@ pub(crate) mod tests {
                 json!({ "knownInstalls": [{ "key": "gog:1", "path": "/g" }], "protectedRoots": ["/protected"] }),
             ],
             "nile_stop_game" => vec![json!(APP), json!(true)],
-            // `nile_is_logged_in`, `nile_library_snapshot`, `nile_list_updates`, `nile_probe_session`, `nile_refresh`,
-            // `nile_refresh_installed`, `nile_user_data`.
+            // `nile_library_snapshot`, `nile_list_updates`, `nile_refresh`, `nile_refresh_installed`.
             _ => vec![],
         }
     }
 
-    /// The ops the shell routes over `rustInvoke`: every op in the crate's `ops` bar the native-only ones (`nile_native.rs`).
+    /// The ops the shell routes through `rpc_nile_op`: every op in the crate's `ops` bar the native-only ones.
     fn routed_ops() -> Vec<&'static str> {
         gamelib_nile::ops()
             .into_iter()
@@ -452,11 +455,22 @@ pub(crate) mod tests {
         // 17 channels of 92.3-01 plus the three sign-in reads of 92.3-15 (`nile_is_logged_in`, `nile_probe_session`, `nile_user_data`).
         // 98.2-11: 20 -> 19, `nile_force_uninstall` left the arms.
         // 98.3-15: 19 -> 17, `nile_install` and `nile_update` left the arms.
-        assert_eq!(routed_ops().len(), 17, "{:?}", routed_ops());
+        // quick 261223-m5k: 17 -> 14, the three sign-in reads are native-only: no caller reaches them through `rpc_nile_op`.
+        assert_eq!(routed_ops().len(), 14, "{:?}", routed_ops());
         for op in routed_ops() {
             let args = sample_args(op);
             assert!(generated_decode(op, &args).is_ok(), "{op}");
             assert!(args.len() <= max_args(op), "{op}");
+        }
+    }
+
+    /// Every native-only op is one the crate lists, and none has a decode here: an `rpc_nile_op` call for one is the fixed
+    /// `<op>:bad-args`, as GOG's native-only ops are.
+    #[test]
+    fn nile_dispatch_every_native_only_op_is_a_crate_op_with_no_decode_here() {
+        for op in NATIVE_ONLY_OPS {
+            assert!(gamelib_nile::ops().contains(op), "{op}");
+            assert!(generated_decode(op, &[]).is_err(), "{op} has a decode");
         }
     }
 
@@ -488,7 +502,6 @@ pub(crate) mod tests {
                 "nile_import",
                 "nile_install_info",
                 "nile_list_updates",
-                "nile_probe_session",
                 "nile_refresh",
                 "nile_repair",
                 "nile_uninstall"
@@ -680,7 +693,7 @@ pub(crate) mod tests {
         // T-92.3-01: no argument, path, token, account or app name is formatted into a log line or an answer.
         assert!(!source.contains("format!("));
         assert!(!source.contains("shell_log"));
-        // The arm appends the shell's runner host, never one the sidecar sent.
+        // The arm appends the shell's runner host, never one a caller sent.
         assert!(source.contains("launch_dispatch::runner_host"));
         assert!(source.contains("NileLibrarySnapshotArgs::from_args(args)"));
         // The boot is held to the shutdown contract: a registrant for its in-flight time, every wait bounded.

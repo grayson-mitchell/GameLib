@@ -6,9 +6,9 @@
 //! `gamelib-proc`, a sideloaded game as a `SpawnClass::Game` child, D-17). Everything an op needs arrives in
 //! [`ctx::SideloadCtx`]. Every op goes through [`dispatch`], which answers `unknown op: <op>` for a name in no table.
 //!
-//! In 92.2 every op is shell-less (D-20): [`ops`] is empty and the ops of [`CLI_ONLY_OPS`] wait for 92.3, which routes the
-//! sideload arm of `RoutedHooks` and the sideload channels here and deletes the TypeScript. `sideload_stop` (92.3-03) is the op
-//! the router's `stop` calls; 92.3-06 gave it and `sideload_uninstall` an app channel, so both moved into [`ops`].
+//! [`ops`] holds `sideload_add_new_app`, `sideload_stop` and `sideload_uninstall`, all called in process by the shell (the native
+//! `addNewApp` send, and `game_control_native` and `uninstall_native` through `rpc_sideload_op`); there is no Node process. The
+//! two ops of [`CLI_ONLY_OPS`] are reached only from tests.
 //!
 //! This crate may depend on `gamelib-launch`, `gamelib-safety`, `gamelib-store`, `gamelib-proc`, `gamelib-core`,
 //! `gamelib-engine`, `gamelib-info`, `gamelib-wine`, `gamelib-knownfix` and `gamelib-log`; none of them ever depends on it.
@@ -32,8 +32,9 @@ use std::sync::OnceLock;
 use std::task::{Context, Poll};
 use tokio::runtime::{Builder, Handle, Runtime};
 
-/// Ops that have an app channel (the shell's `sideload_dispatch`: `sideload_stop` and `sideload_uninstall` over `rustInvoke`, and
-/// `sideload_add_new_app` as the native `addNewApp` send, 92.3-11). Sorted, `sideload_`-prefixed, and disjoint from [`CLI_ONLY_OPS`].
+/// The ops the shell calls in process: `sideload_add_new_app` (the native `addNewApp` send), `sideload_stop` (from
+/// `game_control_native`) and `sideload_uninstall` (from `uninstall_native`). Sorted, `sideload_`-prefixed, and disjoint from
+/// [`CLI_ONLY_OPS`].
 pub fn ops() -> Vec<&'static str> {
     vec![
         "sideload_add_new_app",
@@ -42,7 +43,7 @@ pub fn ops() -> Vec<&'static str> {
     ]
 }
 
-/// The ops reachable only from tests until their channel lands (92.3 moves them into [`ops`]). Sorted, `sideload_`-prefixed.
+/// The ops reached only from tests: nothing in the shell calls them. Sorted, `sideload_`-prefixed.
 pub const CLI_ONLY_OPS: &[&str] = &["sideload_game_info", "sideload_list_of_games"];
 
 /// Whether `op` is in [`ops`] or [`CLI_ONLY_OPS`].
