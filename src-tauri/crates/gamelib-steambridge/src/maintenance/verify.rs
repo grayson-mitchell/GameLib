@@ -642,7 +642,7 @@ mod tests {
 
     #[test]
     fn a_verify_that_skipped_depots_and_repaired_nothing_does_not_claim_a_clean_tree() {
-        let app = "850021";
+        let app = "850040";
         let rig = Rig::new(app);
         *rig.m.verify_answer.lock().unwrap() =
             json!({ "status": "done", "repaired": false, "skippedDepots": ["1003"] });
