@@ -11,6 +11,8 @@ type Props = {
   runner?: Runner
   // quick-261121-dzl: fires after a changed value is sent (never on a no-change).
   onSettingWritten?: () => void
+  // fires when a failed write of this appName makes the hook re-read.
+  onSettingWriteFailed?: () => void
 }
 
 /**
@@ -50,7 +52,7 @@ export function readSetting<T extends keyof AppSettings>(
 }
 
 /**
- * WR-04: should a `gameSettingWriteFailed` push make this hook re-read its
+ * WR-04: should a `settingWriteFailed` push make this hook re-read its
  * settings? Only for its own appName; anything malformed is ignored.
  */
 export function shouldRefetchOnWriteFailure(
@@ -104,7 +106,8 @@ const useSettingsContext = ({
   appName,
   gameInfo,
   runner,
-  onSettingWritten
+  onSettingWritten,
+  onSettingWriteFailed
 }: Props) => {
   const [currentConfig, setCurrentConfig] = useState<Partial<AppSettings>>({})
   // Latest config, updated synchronously on every write. Two setSetting calls in one event
@@ -162,13 +165,13 @@ const useSettingsContext = ({
     reloadToken
   ])
 
-  // WR-04: a failed per-game write leaves the control showing a value that is
-  // not on disk; re-read so it snaps back to the stored one.
+  // WR-04: a failed write leaves the control showing a value that is not on
+  // disk; re-read so it snaps back to the stored one.
   useEffect(() => {
-    if (isDefault) return
-    const unlisten = window.api.handleGameSettingWriteFailed(
+    const unlisten = window.api.handleSettingWriteFailed(
       (_e: unknown, payload: unknown) => {
         if (shouldRefetchOnWriteFailure(appName, payload)) {
+          onSettingWriteFailed?.()
           setReloadToken((n) => n + 1)
         }
       }
@@ -176,7 +179,7 @@ const useSettingsContext = ({
     return () => {
       if (typeof unlisten === 'function') unlisten()
     }
-  }, [appName, isDefault])
+  }, [appName, onSettingWriteFailed])
 
   const contextValues: SettingsContextType = {
     getSetting: (key, fallback) => readSetting(currentConfig, key, fallback),

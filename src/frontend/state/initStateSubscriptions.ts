@@ -68,6 +68,7 @@ import { handleSteamRequestNoticeSignal } from './SteamRequestNotice'
 import { handleSteamAdoptionStatusChangedSignal } from './SteamAdoptionStatus'
 import { handleReadOnlyStoresNoticeSignal } from './ReadOnlyStoresNotice'
 import { handleRemovalRefusedNoticeSignal } from './RemovalRefusedNotice'
+import { handleSettingWriteFailedSignal } from './SettingWriteFailed'
 import { handleSteamBottleLaunchWaitingSignal } from './BottleLaunchWaiting'
 
 /**
@@ -280,6 +281,11 @@ export function initStateSubscriptions(): void {
   window.api.handleReadOnlyStoresNotice(handleReadOnlyStoresNoticeSignal)
   // Phase 82 D-13: a guarded removal was refused or failed; shown as a toast.
   window.api.handleRemovalRefusedNotice(handleRemovalRefusedNoticeSignal)
+  // A settings write that did not reach disk, from any screen. Listen now, show
+  // once i18next is up: the focus-row boot write can fail before that.
+  window.api.handleSettingWriteFailed((e, payload) =>
+    runWhenI18nextInitialized(() => handleSettingWriteFailedSignal(e, payload))
+  )
   // Phase 51 Plan 08 (D-51-16): records a bottled-Steam launch's "waiting for
   // Steam" classification; the matching clear() lives in handleGameStatus.
   window.api.handleSteamBottleLaunchWaiting(

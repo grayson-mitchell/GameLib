@@ -6,6 +6,7 @@ import 'frontend/testUtils/tauriWindow'
 import {
   SETTING_POLL_INTERVAL_MS,
   SETTING_POLL_TIMEOUT_MS,
+  isLaunchWithoutSteamWritePending,
   liveLaunchWithoutSteamSetting,
   setLaunchWithoutSteam
 } from '../launchWithoutSteamSetting'
@@ -79,6 +80,22 @@ describe('setLaunchWithoutSteam', () => {
       value: true
     })
   })
+
+  it.each([
+    ['confirmed', { launchWithoutSteam: false }, true],
+    ['never confirmed', { launchWithoutSteam: true }, false]
+  ])(
+    'marks the game as pending until the write is %s',
+    async (_name, read, result) => {
+      useApi([read])
+      const p = setLaunchWithoutSteam('264160', false)
+      expect(isLaunchWithoutSteamWritePending('264160')).toBe(true)
+      expect(isLaunchWithoutSteamWritePending('730')).toBe(false)
+      await jest.advanceTimersByTimeAsync(SETTING_POLL_TIMEOUT_MS + 500)
+      await expect(p).resolves.toBe(result)
+      expect(isLaunchWithoutSteamWritePending('264160')).toBe(false)
+    }
+  )
 
   it('the live port is this writer', () => {
     expect(liveLaunchWithoutSteamSetting.set).toBe(setLaunchWithoutSteam)

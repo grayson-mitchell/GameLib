@@ -81,7 +81,7 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'FrontendMessages:engineStateChanged': 'engine',
   'FrontendMessages:steamRequestNotice': 'steam',
   'FrontendMessages:steamAdoptionStatusChanged': 'steam',
-  'FrontendMessages:gameSettingWriteFailed': 'appShell',
+  'FrontendMessages:settingWriteFailed': 'appShell',
   'FrontendMessages:readOnlyStoresNotice': 'appShell',
   // Phase 82 Plan 06: backend-pushed removal-refusal notice; no *FlowRegistration owns a push.
   'FrontendMessages:removalRefusedNotice': 'appShell',

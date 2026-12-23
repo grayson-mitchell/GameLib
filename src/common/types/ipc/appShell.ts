@@ -66,8 +66,9 @@ export const appShellFrontendMessagesArgs = {
   launchGame: z.tuple([z.string(), runnerArg(), z.array(z.string())]),
   installGame: z.tuple([z.string(), runnerArg()]),
   recentGamesChanged: z.tuple([z.custom<RecentGame[]>()]),
-  // WR-04: a per-game setting write failed twice; the renderer re-reads the stored value
-  gameSettingWriteFailed: z.tuple([
+  // WR-04: a setting write failed (`appName` `default` is the global settings and the language);
+  // the renderer says so and re-reads the stored value
+  settingWriteFailed: z.tuple([
     z.strictObject({ appName: z.string(), key: z.string() })
   ]),
   // Phase 68 D-05/D-07: read-only stores notice; closed-set ids only, never contents

@@ -34,15 +34,21 @@ export default function Tools() {
       toolStates[tool](true)
     }
 
-    await window.api.callTool({
-      tool,
-      exe,
-      appName,
-      runner
-    })
-
-    if (tool in toolStates) {
-      toolStates[tool](false)
+    try {
+      await window.api.callTool({
+        tool,
+        exe,
+        appName,
+        runner
+      })
+    } catch (error) {
+      // Neither click handler catches. The picked exe path is not logged.
+      const detail = error instanceof Error ? error.message : String(error)
+      window.api.logError(`callTool ${tool} failed: ${detail}`)
+    } finally {
+      if (tool in toolStates) {
+        toolStates[tool](false)
+      }
     }
   }
 

@@ -157,6 +157,7 @@ const MOVED_LISTENERS = [
   'handleSteamRequestNotice',
   'handleReadOnlyStoresNotice',
   'handleRemovalRefusedNotice',
+  'handleSettingWriteFailed',
   'handleSteamBottleLaunchWaiting',
   'handleDMQueueInformation',
   'handleHumbleAuthState',
@@ -921,6 +922,18 @@ describe('initStateSubscriptions', () => {
       let ran = 0
       init.runWhenI18nextInitialized(() => ran++)
       expect(ran).toBe(1)
+    })
+
+    it('a failed setting write push opens the dialog', () => {
+      init.initStateSubscriptions()
+      handlers.get('handleSettingWriteFailed')?.[0]?.(
+        {},
+        { appName: 'default', key: 'maxWorkers' }
+      )
+      expect(useUiState.getState().dialogModalOptions).toMatchObject({
+        showDialog: true,
+        type: 'ERROR'
+      })
     })
   })
 })

@@ -77,7 +77,7 @@ jest.mock('../tauriTransport', () => ({
 
 import { applyFramelessDecorations, installDragRegionHandlers } from '../api/tauriWindowChrome'
 import { snapshotGet, send } from '../tauriTransport'
-import { setSetting } from '../api/settings'
+import { applyFrameless, setSetting } from '../api/settings'
 import { handleFramelessChanged } from '../api/misc'
 import { defined } from './defined'
 
@@ -555,6 +555,17 @@ describe('frameless change push (quick 261102-dma)', () => {
       { appName: 'default', key: 'framelessWindow', value: false }
     ])
     expect(warnSpy.mock.calls.some((call) => String(call[0]).includes('framelessChangeListener'))).toBe(true)
+  })
+
+  it('F8: applyFrameless changes the live window and tells subscribers, and writes nothing', () => {
+    setWebviewPlatform('Win32')
+    const listener = jest.fn()
+    subscribe(listener)
+    applyFrameless(false)
+    expect(mockWindow.setDecorations).toHaveBeenCalledWith(true)
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledWith(false)
+    expect(mockedTauriSend).not.toHaveBeenCalled()
   })
 
   it('F7: malformed calls stay total and push nothing', () => {

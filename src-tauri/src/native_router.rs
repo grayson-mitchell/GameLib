@@ -857,7 +857,7 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
             settings_native::run_set_setting(ctx, request)
         }
         ("changeLanguage", SendPayload::ChangeLanguage(language)) => {
-            settings_native::run_change_language(&language)
+            settings_native::run_change_language(ctx, &language)
         }
         ("changeTrayColor", SendPayload::ChangeTrayColor) => {
             settings_native::run_change_tray_color(ctx)

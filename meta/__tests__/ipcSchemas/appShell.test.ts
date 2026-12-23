@@ -49,7 +49,7 @@ const pushTable: FixtureTable<typeof pushArgs> = {
     valid: [[[{ appName: 'a', title: 't' }]]],
     invalid: [[]]
   },
-  gameSettingWriteFailed: {
+  settingWriteFailed: {
     valid: [[{ appName: 'a', key: 'k' }]],
     invalid: [[], [{ appName: 'a' }]]
   },

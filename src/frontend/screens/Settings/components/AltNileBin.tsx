@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSetting from 'frontend/hooks/useSetting'
 import { PathSelectionBox } from 'frontend/components/UI'
@@ -7,16 +7,22 @@ const AltNileBin = () => {
   const { t } = useTranslation()
   const [nileVersion, setNileVersion] = useState('')
   const [altNileBin, setAltNileBin] = useSetting('altNileBin', '')
+  // A failed clear brings the path back; clearing it again would loop.
+  const clearedPath = useRef<string | null>(null)
 
   useEffect(() => {
     const getMoreInfo = async () => {
       const nileVer = await window.api.getNileVersion()
       if (nileVer === 'invalid') {
-        setNileVersion('Invalid')
-        setTimeout(() => {
-          setAltNileBin('')
-          return setNileVersion('')
-        }, 3000)
+        if (altNileBin !== clearedPath.current) {
+          setTimeout(() => {
+            if (altNileBin !== '') {
+              clearedPath.current = altNileBin
+              setAltNileBin('')
+            }
+            return setNileVersion('')
+          }, 3000)
+        }
       }
       return setNileVersion(nileVer)
     }

@@ -10,6 +10,13 @@ export const SETTING_POLL_TIMEOUT_MS = 2000
 
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
 
+// Games whose write is being confirmed here. This writer's callers report their own failure, so
+// the app-wide failed-write dialog stays out of those (SettingWriteFailed.ts).
+const pendingWrites = new Set<string>()
+
+export const isLaunchWithoutSteamWritePending = (appName: string): boolean =>
+  pendingWrites.has(appName)
+
 /**
  * Sets Launch without Steam for one game and resolves true once a read shows it. A read that
  * rejects is a miss, and the poll carries on until the deadline.
@@ -18,21 +25,28 @@ export const setLaunchWithoutSteam = async (
   appName: string,
   on: boolean
 ): Promise<boolean> => {
-  window.api.setSetting({
-    appName,
-    key: 'launchWithoutSteam',
-    value: on
-  })
-  const deadline = Date.now() + SETTING_POLL_TIMEOUT_MS
-  for (;;) {
-    try {
-      const settings = await window.api.requestGameSettings(appName)
-      if (settings && (settings.launchWithoutSteam === true) === on) return true
-    } catch {
-      // a failed read is a miss; the loop retries until the deadline
+  pendingWrites.add(appName)
+  try {
+    window.api.setSetting({
+      appName,
+      key: 'launchWithoutSteam',
+      value: on
+    })
+    const deadline = Date.now() + SETTING_POLL_TIMEOUT_MS
+    for (;;) {
+      try {
+        const settings = await window.api.requestGameSettings(appName)
+        if (settings && (settings.launchWithoutSteam === true) === on) {
+          return true
+        }
+      } catch {
+        // a failed read is a miss; the loop retries until the deadline
+      }
+      if (Date.now() >= deadline) return false
+      await sleep(SETTING_POLL_INTERVAL_MS)
     }
-    if (Date.now() >= deadline) return false
-    await sleep(SETTING_POLL_INTERVAL_MS)
+  } finally {
+    pendingWrites.delete(appName)
   }
 }
 

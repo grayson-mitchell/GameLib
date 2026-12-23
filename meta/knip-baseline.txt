@@ -210,7 +210,7 @@ exports	src/preload/api/settings.ts	Settings.getLegendaryVersion
 exports	src/preload/api/settings.ts	Settings.getLogContent
 exports	src/preload/api/settings.ts	Settings.getMaxCpus
 exports	src/preload/api/settings.ts	Settings.getNileVersion
-exports	src/preload/api/settings.ts	Settings.handleGameSettingWriteFailed
+exports	src/preload/api/settings.ts	Settings.handleSettingWriteFailed
 exports	src/preload/api/settings.ts	Settings.hasExecutable
 exports	src/preload/api/settings.ts	Settings.removeEosOverlay
 exports	src/preload/api/settings.ts	Settings.requestAppSettings
