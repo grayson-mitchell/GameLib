@@ -66,7 +66,7 @@ import { pruneUnofferedLocalesPlugin } from './meta/pruneUnofferedLocales'
 
 // Copied, not imported, from `electron.vite.config.ts` on purpose: plan 35-14
 // deletes that file, and an import would take this config down with it.
-const srcAliases = ['backend', 'frontend', 'common'].map((aliasName) => ({
+const srcAliases = ['frontend', 'common'].map((aliasName) => ({
   find: aliasName,
   replacement: path.join(__dirname, 'src', aliasName)
 }))
@@ -91,10 +91,8 @@ export default defineConfig(({ mode }) => ({
   base: mode === 'production' ? './' : '/',
   envPrefix: ['RENDERER_VITE_', 'VITE_'],
   server: {
-    // `tauri.conf.json`'s `build.devUrl` hardcodes `http://localhost:5173`, and
-    // `src/backend/main.ts:321/329` already assumed that port for its
-    // dev-origin allowance. `strictPort` makes a port collision fail LOUDLY:
-    // without it vite silently moves to 5174 and the Tauri window would load
+    // `tauri.conf.json`'s `build.devUrl` hardcodes `http://localhost:5173`.
+    // `strictPort` makes a port collision fail LOUDLY: without it vite silently moves to 5174 and the Tauri window would load
     // whatever else is squatting on 5173, or nothing at all.
     port: 5173,
     strictPort: true,

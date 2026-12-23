@@ -7,7 +7,7 @@
  *   - the event name and shape of a backend-to-frontend push (`frontendListenerSlot`);
  *   - the markers the renderer classifies a rejected invoke by;
  *   - the store channel names, the snapshot rev key and the store push payload;
- *   - the typed log target and entry shapes of the logger;
+ *   - the game log types the renderer can name;
  *   - the ready sentinel the build and smoke scripts in `meta/` wait for.
  *
  * The `rustInvoke` wire between the Node sidecar and the shell is gone (Phase 98.5, 98.5-10).
@@ -233,45 +233,3 @@ export type GameLogType =
   | 'repair'
   | 'update'
   | 'setup'
-
-/** A typed log target: never a path, the shell resolves the file. */
-export type LogFrameTarget =
-  | { kind: 'general' }
-  | { kind: 'gogRedist' }
-  | { kind: 'runner'; runner: string }
-  | { kind: 'game'; appName: string; runner: string; type: GameLogType }
-
-/**
- * One entry: a structured line (formatted from `ts` epoch milliseconds and `tz` minutes east of
- * UTC taken at call time) or a raw chunk of child output (written as is).
- */
-export type LogFrameEntry =
-  | {
-      line: {
-        ts: number
-        tz: number
-        level: 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR'
-        prefix: string
-        msg: string
-      }
-    }
-  | { raw: string }
-
-/** The entries one writer sent for one target; `rotate` is true on a non-general writer's first. */
-export interface LogFrameBatch {
-  target: LogFrameTarget
-  rotate: boolean
-  entries: LogFrameEntry[]
-}
-
-/** The `kind:"log"` frame the TypeScript logger's forwarder writes. */
-export interface LogFrame {
-  kind: typeof LOG_FRAME_KIND
-  batch: LogFrameBatch[]
-}
-
-/**
- * Frame `kind` of the TypeScript logger's log frames (Phase 84, FND-05): a batch of log entries.
- * The shared vectors are `src/common/__fixtures__/logFrameVectors.json`.
- */
-export const LOG_FRAME_KIND = 'log' as const

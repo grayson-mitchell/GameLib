@@ -147,14 +147,13 @@ function seed(files: Record<string, string>): string {
 }
 
 describe('gameInfoNarrowingCeiling collectFiles', () => {
-  it('skips storeManagers, tests and exempt paths', () => {
+  it('skips tests, exempt paths and trees outside SCAN_DIRS', () => {
     const exempt = STORE_SPECIFIC_EXEMPT[0].path as string
     const root = seed({
       'src/frontend/a.ts': 'x',
       'src/frontend/b.test.ts': 'x',
       'src/frontend/__tests__/c.ts': 'x',
-      'src/backend/storeManagers/steam/d.ts': 'x',
-      'src/backend/e.ts': 'x',
+      'src/frontend/helpers/e.ts': 'x',
       [`${exempt}/f.tsx`]: 'x',
       'src/other/g.ts': 'x',
       'src/common/h.ts': 'x',
@@ -166,9 +165,9 @@ describe('gameInfoNarrowingCeiling collectFiles', () => {
     })
     try {
       expect(collectFiles(root).sort()).toEqual([
-        'src/backend/e.ts',
         'src/common/h.ts',
-        'src/frontend/a.ts'
+        'src/frontend/a.ts',
+        'src/frontend/helpers/e.ts'
       ])
     } finally {
       rmSync(root, { recursive: true, force: true })

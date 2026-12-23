@@ -1,8 +1,8 @@
 /**
- * The absence gate for the trees Phase 98.5 deleted (RET-01, ROADMAP SC4).
+ * The absence gate for the trees Phase 98.5 and Phase 99 deleted (RET-01, ROADMAP SC4): `src/backend` is empty.
  *
- * It lives in the Meta project because Phase 99 deletes the Backend jest
- * project, and a deleted tree must still not come back after that.
+ * It lives in the Meta project because the Backend jest project went with the
+ * tree, and a deleted tree must still not come back after that.
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -11,45 +11,6 @@ import path from 'node:path'
 import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 const REPO_ROOT = path.resolve(__dirname, '..', '..')
-
-/**
- * The `## KEEP` list of `98.5-deletion-census.md`: every code file under
- * `src/backend` that is not a test. It bounds what may exist there: a new
- * production file fails. During Phase 99 a listed file may leave, so the plans
- * that move files do not edit this list; 99-15 replaces it with a rule that the
- * tree is empty.
- */
-const SURVIVORS: readonly string[] = [
-  // reached from a production root outside src/backend
-  'src/backend/logger/constants.ts',
-  'src/backend/logger/forwarder.ts',
-  'src/backend/logger/index.ts',
-  'src/backend/logger/stringifyLogValue.ts',
-  'src/backend/logger/targetWriter.ts',
-  'src/backend/logger/types.ts',
-  'src/backend/scanners/scanTypes.ts',
-  'src/backend/schemas.ts',
-  'src/backend/storeManagers/steam/localFiles/steamFilesTypes.ts',
-  'src/backend/testUtils/fakeHomeProfile.ts',
-  'src/backend/testUtils/stripSourceComments.ts',
-  'src/backend/testUtils/tauriShellSource.ts',
-  // pure testUtils helpers a surviving test imports
-  'src/backend/testUtils/censusFloor.ts',
-  'src/backend/testUtils/gameInfoFixtures.ts',
-  'src/backend/testUtils/indexed.ts',
-  'src/backend/testUtils/infoPortGate.ts',
-  'src/backend/testUtils/ipcDomainParse.ts',
-  'src/backend/testUtils/ipcSchemaFixtures.ts',
-  'src/backend/testUtils/portSliceGate.ts',
-  'src/backend/testUtils/rustQuoteBalance.ts',
-  'src/backend/testUtils/steamBridgeHelperWire.ts',
-  'src/backend/testUtils/storeSchemaVersions.ts',
-  'src/backend/testUtils/humbleFixtureScan/literalScan.ts',
-  // the Backend jest project itself
-  'src/backend/jest.config.js',
-  'src/backend/jest.globalSetup.js',
-  'src/backend/jest.setupContainment.ts'
-]
 
 const DELETED_FILES: readonly string[] = [
   'src/common/types/ipc/rustInvoke.ts',
@@ -67,21 +28,9 @@ const DELETED_MODULE_NAMES: readonly string[] = [
   'bootstrap'
 ]
 
-function backendProductionFiles(lsFiles: readonly string[]): string[] {
-  return lsFiles.filter(
-    (file) =>
-      file.startsWith('src/backend/') &&
-      /\.(ts|tsx|cjs|js)$/.test(file) &&
-      !file.includes('/__tests__/') &&
-      !file.includes('.test.')
-  )
-}
-
-/** Production files that no SURVIVORS entry names: a deleted tree coming back. */
-function unexpectedBackendFiles(lsFiles: readonly string[]): string[] {
-  return backendProductionFiles(lsFiles).filter(
-    (file) => !SURVIVORS.includes(file)
-  )
+/** Every tracked path under `src/backend`, tests included: a deleted tree coming back. */
+function backendFiles(lsFiles: readonly string[]): string[] {
+  return lsFiles.filter((file) => file.startsWith('src/backend/'))
 }
 
 function importsAnything(source: string): boolean {
@@ -106,16 +55,17 @@ function gitLsFiles(root: string): string[] {
 }
 
 describe('the detectors', () => {
-  test('a planted production file is reported and a planted test is not', () => {
+  test('a planted file under src/backend is reported, tests included', () => {
     const planted = [
-      ...SURVIVORS,
       'src/backend/sidecar/bootstrap.ts',
-      'src/backend/sidecar/__tests__/planted.test.ts',
+      'src/backend/planted.test.ts',
+      'src/backend/bridge/allowlist.json',
+      'src/common/types.ts'
+    ]
+    expect(backendFiles(planted)).toEqual([
+      'src/backend/sidecar/bootstrap.ts',
       'src/backend/planted.test.ts',
       'src/backend/bridge/allowlist.json'
-    ]
-    expect(unexpectedBackendFiles(planted)).toEqual([
-      'src/backend/sidecar/bootstrap.ts'
     ])
   })
 
@@ -145,10 +95,8 @@ describe('the detectors', () => {
 })
 
 describe('the live tree', () => {
-  const backendListing = gitLsFiles('src/backend')
-
-  test('src/backend holds no production file outside SURVIVORS', () => {
-    expect(unexpectedBackendFiles(backendListing)).toEqual([])
+  test('git ls-files src/backend is empty', () => {
+    expect(backendFiles(gitLsFiles('src/backend'))).toEqual([])
   })
 
   test('the sidecar stub imports nothing', () => {

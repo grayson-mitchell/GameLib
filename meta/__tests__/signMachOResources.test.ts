@@ -371,7 +371,7 @@ describe('resolveEntitlementsPath -- fail-fast, repo-relative, never __dirname',
     )
     const fromSubdirectory = resolveEntitlementsPath(
       'meta/steam-bridge-helper.entitlements.plist',
-      join(REPO_ROOT, 'src', 'backend')
+      join(REPO_ROOT, 'src', 'frontend')
     )
 
     expect(existsSync(fromRoot)).toBe(true)

@@ -57,21 +57,13 @@ const HELPER_REL_PATH = 'meta/testUtils/fakeHomeProfile.ts'
 /**
  * Files permitted to assign the eight variables.
  *
- * Kept deliberately tiny. Both entries are reasoned, not convenience:
- *  - the helper IS the one place that must assign them; that is its whole job;
- *  - `jest.setupContainment.ts` assigns `process.env.<KEY> = ...` for the JEST
- *    PROCESS ITSELF, a different shape and a different purpose from building a
- *    child's env. It does not currently match the rule below at all (it never
- *    writes them as object-literal properties), so this entry documents intent
- *    rather than suppressing a live hit. Neither entry currently suppresses a
- *    live hit at all (quick 260926-c07 finding 3): neither file contains a
- *    spawn-family call, so this list's skip semantics are not exercised
- *    today either -- it is here for when one of them grows one.
+ * Kept deliberately tiny, and reasoned, not convenience: the helper IS the one
+ * place that must assign them; that is its whole job. It does not currently
+ * suppress a live hit (quick 260926-c07 finding 3): the file contains no
+ * spawn-family call, so this list's skip semantics are not exercised today --
+ * it is here for when it grows one.
  */
-const ALLOWED_TO_ASSIGN: readonly string[] = [
-  HELPER_REL_PATH,
-  'src/backend/jest.setupContainment.ts'
-]
+const ALLOWED_TO_ASSIGN: readonly string[] = [HELPER_REL_PATH]
 
 /**
  * The reasoned exemption table -- designed in from the start, NOT patched on

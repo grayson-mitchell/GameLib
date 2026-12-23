@@ -8,22 +8,15 @@ import prettier from 'eslint-config-prettier'
 import { importX } from 'eslint-plugin-import-x'
 import runnerLiteral from './meta/runnerLiteralSelectors.cjs'
 
-// Shared by the base block and the scoped backend block below. A later
-// `no-restricted-imports` block REPLACES earlier options (66.2 probe A3), so the
-// backend block spreads this array and restates the electron entry.
+// Used by the base block. A later `no-restricted-imports` block would REPLACE
+// these options (66.2 probe A3), so a scoped block must spread this array.
 const RESTRICTED_PATHS = [
   {
     name: 'electron',
     importNames: ['ipcMain', 'ipcRenderer'],
-    message:
-      'Use the helper functions declared in [backend|preload]/ipc instead.'
+    message: 'Use the helper functions declared in preload/ipc instead.'
   }
 ]
-
-const CHILD_PROCESS_MESSAGE =
-  'Spawn through the injected ProcessRunner (src/backend/process); only process/runner.ts may import child_process (66 D-13).'
-const BUILTIN_BY_NAME_MESSAGE =
-  'Loading builtins by name bypasses the child_process ban (66.2 C-05); use a static import.'
 
 export default tseslint.config(
   eslint.configs.recommended,
@@ -112,64 +105,11 @@ export default tseslint.config(
     }
   },
   {
-    // 66 D-13 / 66.2 D-16: only src/backend/process/runner.ts may import
-    // child_process. Dynamic forms (require(), import(), computed specifiers)
-    // and `globalThis.process.getBuiltinModule` are not matched here; the checks
-    // that counted them went in 99-02, ahead of the backend's deletion.
-    files: ['src/backend/**/*.ts'],
-    ignores: [
-      '**/__tests__/**',
-      '**/__mocks__/**',
-      // src/backend/testUtils is NOT ignored: production value-imports
-      // testUtils/fakeHomeProfile, so it ships (66.2 WR-02).
-      'src/backend/jest.*',
-      'src/backend/process/runner.ts'
-    ],
-    rules: {
-      'no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            ...RESTRICTED_PATHS,
-            { name: 'child_process', message: CHILD_PROCESS_MESSAGE },
-            { name: 'node:child_process', message: CHILD_PROCESS_MESSAGE },
-            // 66.2 WR-01: the npm spawn packages are the same bypass.
-            { name: 'execa', message: CHILD_PROCESS_MESSAGE },
-            { name: 'cross-spawn', message: CHILD_PROCESS_MESSAGE },
-            { name: 'shelljs', message: CHILD_PROCESS_MESSAGE },
-            { name: 'node-pty', message: CHILD_PROCESS_MESSAGE },
-            {
-              name: 'module',
-              importNames: ['createRequire'],
-              message: BUILTIN_BY_NAME_MESSAGE
-            },
-            {
-              name: 'node:module',
-              importNames: ['createRequire'],
-              message: BUILTIN_BY_NAME_MESSAGE
-            }
-          ]
-        }
-      ],
-      'no-restricted-properties': [
-        'error',
-        {
-          object: 'process',
-          property: 'getBuiltinModule',
-          message: BUILTIN_BY_NAME_MESSAGE
-        }
-      ]
-    }
-  },
-  {
     // Phase 62 D-13/D-14/D-15: comparing a runner/store value against a store
-    // literal is banned in frontend and backend code. The identity/capability
-    // home is `src/common/storeCapabilities.ts`. The selector set has one
+    // literal is banned in frontend code. The identity/capability home is
+    // `src/common/storeCapabilities.ts`. The selector set has one
     // source, meta/runnerLiteralSelectors.cjs.
-    files: [
-      ...runnerLiteral.SCOPE_FILES.frontend,
-      ...runnerLiteral.SCOPE_FILES.backend
-    ],
+    files: [...runnerLiteral.SCOPE_FILES.frontend],
     ignores: [...runnerLiteral.SCOPE_IGNORES],
     rules: {
       'no-restricted-syntax': ['error', ...runnerLiteral.SELECTORS]

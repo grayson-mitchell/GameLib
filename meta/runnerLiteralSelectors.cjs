@@ -11,9 +11,9 @@
  * `eslint-disable` for this rule anywhere.
  *
  * Planner decisions recorded here:
- * - Test exemption (OQ3): `__tests__`, `__mocks__`, `*.test.ts(x)`,
- *   `src/backend/jest.setup*.ts` and `*.d.ts` are outside the ban. Fixtures
- *   legitimately set `runner: 'steam'`; comparisons in tests are lower value.
+ * - Test exemption (OQ3): `__tests__`, `__mocks__`, `*.test.ts(x)` and
+ *   `*.d.ts` are outside the ban. Fixtures legitimately set `runner: 'steam'`;
+ *   comparisons in tests are lower value.
  * - Humble (OQ4): `Runner` has no 'humble', but login code compares
  *   `runner === 'humble'` and backend compares `store === 'humble'`, so D-03
  *   ("every runner literal") puts it in STORE_LITERALS.
@@ -156,8 +156,7 @@ const SELECTORS = Object.freeze([
 ])
 
 const SCOPE_FILES = Object.freeze({
-  frontend: ['src/frontend/**/*.{ts,tsx}'],
-  backend: ['src/backend/**/*.ts']
+  frontend: ['src/frontend/**/*.{ts,tsx}']
 })
 
 const SCOPE_IGNORES = Object.freeze([
@@ -165,9 +164,7 @@ const SCOPE_IGNORES = Object.freeze([
   '**/__mocks__/**',
   '**/*.test.ts',
   '**/*.test.tsx',
-  'src/backend/jest.setup*.ts',
-  '**/*.d.ts',
-  'src/backend/storeManagers/**'
+  '**/*.d.ts'
 ])
 
 module.exports = {

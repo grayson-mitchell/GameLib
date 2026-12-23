@@ -420,11 +420,7 @@ const TS = /\.(ts|tsx)$/
  */
 describeRule({
   name: 'the TypeScript wire contract has no refreshToken key',
-  roots: [
-    'src/common/types/ipc',
-    'src/common/types/sidecarTransport.ts',
-    'src/backend'
-  ],
+  roots: ['src/common/types/ipc', 'src/common/types/sidecarTransport.ts'],
   ext: TS,
   floor: 10,
   mustRead: ['src/common/types/ipc/native.ts'],

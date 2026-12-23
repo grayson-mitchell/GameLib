@@ -54,9 +54,7 @@
     "meta/steamcmCaptureFixtures.ts",
     "meta/trayIconVariants.ts",
     "meta/verifyRunnerBundle.ts",
-    "meta/verifyUpdaterSigningKey.ts",
-    // Standalone operator scripts (not imported by anything).
-    "scripts/*.cjs"
+    "meta/verifyUpdaterSigningKey.ts"
   ],
   // The vite plugin only auto-enables when `vite` is a listed dependency, and it is not (it arrives
   // transitively: a real finding in the baseline). vite.config.ts is the consumer of
@@ -80,11 +78,7 @@
     // clang: C toolchain compiler invoked by meta/buildSteamBridgeShims.ts.
     "clang"
   ],
-  "project": [
-    "src/**/*.{ts,tsx,scss,sass}",
-    "meta/**/*.{ts,tsx,cjs,mjs}",
-    "scripts/**/*.cjs"
-  ],
+  "project": ["src/**/*.{ts,tsx,scss,sass}", "meta/**/*.{ts,tsx,cjs,mjs}"],
   "ignore": [
     // Carried over from .ts-prunerc: type definition shims.
     "src/common/typedefs/**",

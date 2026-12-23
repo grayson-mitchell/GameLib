@@ -11,7 +11,6 @@ dependencies	package.json	source-map-support
 devDependencies	package.json	@testing-library/jest-dom
 devDependencies	package.json	@types/source-map-support
 devDependencies	package.json	node-gyp
-devDependencies	package.json	unimported
 devDependencies	package.json	xvfb-maybe
 duplicates	meta/gen_vtables.ts	WIRE_IN_BUFFER_MAX_BYTES,WIRE_LARGE_MAX_BYTES,WIRE_OUT_MESSAGES_MAX_BYTES
 duplicates	src/frontend/screens/WebView/storeExitRefresh.ts	resetSteamStoreExitRefreshState,resetStoreExitRefreshState
