@@ -354,6 +354,38 @@ fn parse_pin_reply(reply: &Value) -> PinReply {
     }
 }
 
+/// How one launch's wait for the pin ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PinWait {
+    /// The resolve answered within the wait.
+    Replied(PinReply),
+    /// The wait ran out: the resolve is still in flight and this launch goes UNPINNED.
+    TimedOut,
+    /// Shutdown began, which ends the wait.
+    ShuttingDown,
+}
+
+/// The log line of one pin wait that ended as `outcome` after `elapsed` of at most `wait`. It names no path
+/// (T-28-04, 96 IN-03): a pinned dylib sits under the user's profile.
+fn pin_wait_line(outcome: &PinWait, wait: Duration, elapsed: Duration) -> String {
+    match outcome {
+        PinWait::TimedOut => format!(
+            "steam api pin: UNPINNED (still resolving after {}ms) -- this launch uses the Steam client's copy; the shell keeps fetching and caches it for the next launch",
+            wait.as_millis()
+        ),
+        PinWait::ShuttingDown => {
+            "steam api pin: not resolved, GameLib is shutting down".to_string()
+        }
+        PinWait::Replied(PinReply::Pinned { source, .. }) => format!(
+            "steam api pin: source={source} elapsedMs={}",
+            elapsed.as_millis()
+        ),
+        PinWait::Replied(PinReply::Unpinned { detail }) => format!(
+            "steam api pin: UNPINNED ({detail}) -- the bridge helper will load the Steam client's own libsteam_api.dylib"
+        ),
+    }
+}
+
 /// One resolve in flight: its reply once it has one, and how many launches gave up waiting for it.
 #[derive(Default)]
 struct PinFlight {
@@ -460,20 +492,24 @@ impl PinCore {
         }
     }
 
-    /// Waits for `flight`'s reply for at most `wait`, in slices that look at the shutdown token. `None` when the
-    /// wait ran out (this launch is registered as late) or shutdown began.
-    fn await_reply(&self, flight: &Arc<PinFlight>) -> Option<PinReply> {
+    /// Waits for `flight`'s reply for at most `wait`, in slices that look at the shutdown token. A wait that ran
+    /// out registers this launch as late; one that shutdown ended does not.
+    fn await_reply(&self, flight: &Arc<PinFlight>) -> PinWait {
         let token = self.shutdown.token();
         let deadline = Instant::now() + self.wait;
         let mut state = flight.state.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             if let Some(reply) = &state.reply {
-                return Some(reply.clone());
+                return PinWait::Replied(reply.clone());
+            }
+            // The token is read before the deadline: a wait that shutdown ended is not a late one.
+            if token.is_cancelled() {
+                return PinWait::ShuttingDown;
             }
             let left = deadline.saturating_duration_since(Instant::now());
-            if left.is_zero() || token.is_cancelled() {
+            if left.is_zero() {
                 state.late_waiters += 1;
-                return None;
+                return PinWait::TimedOut;
             }
             state = flight
                 .done
@@ -495,27 +531,11 @@ impl SteamApiPin for ShellSteamApiPin {
         }
         let started = Instant::now();
         let flight = PinCore::flight(pin);
-        match pin.await_reply(&flight) {
-            None => {
-                shell_log(&format!(
-                    "steam api pin: UNPINNED (still resolving after {}ms) -- this launch uses the Steam client's copy; the shell keeps fetching and caches it for the next launch",
-                    pin.wait.as_millis()
-                ));
-                None
-            }
-            Some(PinReply::Pinned { source, path }) => {
-                shell_log(&format!(
-                    "steam api pin: source={source} path={path} elapsedMs={}",
-                    started.elapsed().as_millis()
-                ));
-                Some(PathBuf::from(path))
-            }
-            Some(PinReply::Unpinned { detail }) => {
-                shell_log(&format!(
-                    "steam api pin: UNPINNED ({detail}) -- the bridge helper will load the Steam client's own libsteam_api.dylib"
-                ));
-                None
-            }
+        let outcome = pin.await_reply(&flight);
+        shell_log(&pin_wait_line(&outcome, pin.wait, started.elapsed()));
+        match outcome {
+            PinWait::Replied(PinReply::Pinned { path, .. }) => Some(PathBuf::from(path)),
+            _ => None,
         }
     }
 }
@@ -553,8 +573,10 @@ struct ShellNoticeSeq {
 
 impl NoticeSeq for ShellNoticeSeq {
     fn next(&self) -> f64 {
+        // 96 IN-05: read before the lock, so a slow read holds up nobody else's notice.
+        let read = (self.read)();
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
-        match (self.read)() {
+        match read {
             Ok(Value::Number(n)) if n.as_f64().is_some_and(f64::is_finite) => {
                 let seq = n.as_f64().unwrap_or(0.0);
                 *last = last.max(seq);
@@ -4005,6 +4027,15 @@ mod tests {
         assert_eq!(port.resolve(), None);
         assert!(started.elapsed() < Duration::from_secs(2));
         waker.join().unwrap();
+        // 96 IN-03: a wait that shutdown ended is not a late one.
+        let late = port
+            .0
+            .flight
+            .lock()
+            .unwrap()
+            .as_ref()
+            .map(|f| f.state.lock().unwrap().late_waiters);
+        assert_eq!(late, Some(0));
     }
 
     #[test]
@@ -4025,6 +4056,77 @@ mod tests {
         // The fallback is held as the highest seen: (5.5 + 5 + 1) / 2.
         assert_eq!(seq.next(), 5.75);
         assert_eq!(seq.next(), 9.0);
+    }
+
+    /// 96 IN-03: no pin line names a path, and a wait ended by shutdown is not called still resolving.
+    #[test]
+    fn the_pin_wait_lines_name_no_path_and_tell_shutdown_from_a_timeout() {
+        let wait = Duration::from_secs(10);
+        let elapsed = Duration::from_millis(42);
+        let pinned = pin_wait_line(
+            &PinWait::Replied(PinReply::Pinned {
+                source: "cached".to_string(),
+                path: "/Users/u/pin/libsteam_api.dylib".to_string(),
+            }),
+            wait,
+            elapsed,
+        );
+        assert_eq!(pinned, "steam api pin: source=cached elapsedMs=42");
+        let timed_out = pin_wait_line(&PinWait::TimedOut, wait, elapsed);
+        let shutting_down = pin_wait_line(&PinWait::ShuttingDown, wait, elapsed);
+        let unpinned = pin_wait_line(
+            &PinWait::Replied(PinReply::Unpinned {
+                detail: "cache=miss".to_string(),
+            }),
+            wait,
+            elapsed,
+        );
+        assert!(timed_out.contains("still resolving after 10000ms"));
+        assert!(unpinned.contains("UNPINNED (cache=miss)"));
+        assert_ne!(shutting_down, timed_out);
+        assert!(!shutting_down.contains("still resolving"));
+        assert!(shutting_down.contains("GameLib is shutting down"));
+        for line in [pinned, timed_out, shutting_down, unpinned] {
+            assert!(!line.contains('/'), "{line}");
+        }
+    }
+
+    /// 96 IN-05: a counter read that is slow holds up nobody else's notice.
+    #[test]
+    fn a_blocked_notice_counter_read_does_not_hold_up_a_second_notice() {
+        let calls = AtomicUsize::new(0);
+        let (entered, first_entered) = mpsc::channel::<()>();
+        let (release, gate) = mpsc::channel::<()>();
+        let gate = Mutex::new(gate);
+        let seq = Arc::new(ShellNoticeSeq {
+            read: Box::new(move || {
+                if calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                    let _ = entered.send(());
+                    let _ = gate.lock().unwrap().recv_timeout(Duration::from_secs(10));
+                    Ok(json!(1))
+                } else {
+                    Ok(json!(2))
+                }
+            }),
+            last: Mutex::new(0.0),
+        });
+        let held = seq.clone();
+        let first = std::thread::spawn(move || held.next());
+        first_entered
+            .recv_timeout(Duration::from_secs(5))
+            .expect("the first read started");
+        let other = seq.clone();
+        let (done, answered) = mpsc::channel::<f64>();
+        let second = std::thread::spawn(move || {
+            let _ = done.send(other.next());
+        });
+        let while_blocked = answered.recv_timeout(Duration::from_secs(2));
+        // Released before the assert, so a failure cannot hang the run.
+        release.send(()).expect("release the first read");
+        assert_eq!(first.join().unwrap(), 1.0);
+        second.join().unwrap();
+        assert_eq!(while_blocked, Ok(2.0));
+        assert_eq!(*seq.last.lock().unwrap(), 2.0, "the highest seen is kept");
     }
 
     #[test]
