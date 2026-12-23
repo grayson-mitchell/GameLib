@@ -1021,6 +1021,19 @@ pub fn json_of(value: &Value) -> Json {
 use gamelib_engine::launch::step::{SelectArgs, SelectKind, SelectReply};
 use gamelib_nile::setup::{SetupPorts, SetupSteps, StepFailed, WineCommand};
 
+/// A case to replay alone while debugging; `None` is every case.
+pub const ONLY: Option<&str> = None;
+
+/// Whether [`ONLY`] lets the case run.
+pub fn selected(name: &str) -> bool {
+    ONLY.map_or(true, |only| only == name)
+}
+
+/// A case's name without its platform.
+pub fn base_name(name: &str) -> &str {
+    name.split("--").next().unwrap_or(name)
+}
+
 /// What the case's engine step answers.
 #[derive(Clone)]
 pub struct EngineAnswer {

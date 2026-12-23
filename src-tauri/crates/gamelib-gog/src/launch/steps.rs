@@ -444,7 +444,7 @@ pub async fn prefix_updated_hook(
     let outcome = setup_in_launch(ctx, steps, elevated, request, launch_settings).await;
     let failed = |error: SetupError| LaunchError::new(format!("Error: {}", error.category()));
     if ctx.shutdown().token().is_cancelled() {
-        take_the_mark_back(ctx, mark, app_name);
+        mark.take_back_or_warn(ctx.launch.log_sink.as_ref(), Prefix::Gog);
         outcome.map_err(failed)?;
     } else {
         match outcome {
@@ -465,7 +465,7 @@ pub async fn prefix_updated_hook(
                 );
             }
             Err(error) => match updated_folder {
-                Some(folder) if ctx.failed_setups().failed_before(folder, app_name) => {
+                Some(folder) if ctx.failed_setups().record_failure(folder, app_name) => {
                     ctx.failed_setups().forget(folder, app_name);
                     mark.keep();
                     warn(
@@ -477,7 +477,7 @@ pub async fn prefix_updated_hook(
                     );
                 }
                 _ => {
-                    take_the_mark_back(ctx, mark, app_name);
+                    mark.take_back_or_warn(ctx.launch.log_sink.as_ref(), Prefix::Gog);
                     return Err(failed(error));
                 }
             },
@@ -485,17 +485,6 @@ pub async fn prefix_updated_hook(
     }
     send_game_status(ctx, app_name, "launching");
     Ok(())
-}
-
-/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
-/// path.
-fn take_the_mark_back(ctx: &GogCtx, mark: PendingMark<'_>, app_name: &str) {
-    if mark.take_back().is_err() {
-        warn(
-            ctx,
-            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
-        );
-    }
 }
 
 fn warn(ctx: &GogCtx, line: &str) {

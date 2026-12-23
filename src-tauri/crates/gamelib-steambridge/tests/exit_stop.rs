@@ -631,6 +631,20 @@ async fn the_quit_never_runs_wineserver_k_for_a_bottled_record_or_a_foreign_bott
             None,
         ),
     );
+    // A record of its own bottle whose binary is no absolute path: it would be looked up on `PATH`.
+    let relative = begin(&ctx, "4000", "GameLibSteamBridge-4000", true);
+    note(
+        &ctx,
+        "4000",
+        relative,
+        kill_for(
+            Path::new("wineserver"),
+            &out,
+            prefix_of(&home, "4000"),
+            None,
+            None,
+        ),
+    );
     // A record whose bottle name is right but whose kill names another prefix.
     let wrong_prefix = begin(&ctx, "3000", "GameLibSteamBridge-3000", true);
     note(

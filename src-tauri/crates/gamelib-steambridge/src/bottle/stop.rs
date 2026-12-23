@@ -133,7 +133,7 @@ pub(crate) fn quit_kill_for(
 }
 
 /// Stops the app's own per-game bottle: `wineserver -k` (the DRM runner's, else the registered engine's, else a usable
-/// hint's, else CrossOver's: `session_end::choose`), then the reap. It stops; it never deletes.
+/// hint's, else CrossOver's: `session_end::wineserver_choice`), then the reap. It stops; it never deletes.
 pub fn stop(ctx: &BottleCtx, app_id: &str, facts: &BottleFacts) -> StopAnswer {
     let name = match guarded(ctx, app_id, facts) {
         Ok(name) => name,

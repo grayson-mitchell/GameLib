@@ -152,7 +152,8 @@ pub fn run_exit_helpers(
     let grace = (bound / 5).min(Duration::from_millis(200));
     let poll_deadline = started + bound.saturating_sub(grace);
 
-    let mut answers: Vec<Option<ExitHelperRun>> = Vec::with_capacity(cmds.len());
+    // A started command reads `Overran` until it is seen to exit: that is what it is if the poll ends first.
+    let mut answers: Vec<ExitHelperRun> = Vec::with_capacity(cmds.len());
     // (input index, pid, child) of every command still running.
     let mut live: Vec<(usize, u32, Child)> = Vec::new();
     for (index, mut cmd) in cmds.into_iter().enumerate() {
@@ -172,15 +173,18 @@ pub fn run_exit_helpers(
                 #[allow(clippy::let_unit_value)]
                 let job = job_for(&child);
                 children::global().register_pid(label, pid, job);
-                answers.push(None);
+                answers.push(ExitHelperRun {
+                    pid: Some(pid),
+                    end: ExitHelperEnd::Overran,
+                });
                 live.push((index, pid, child));
             }
             Err(err) => {
                 crate::diag::diag(&format!("exit helper '{label}': spawn failed: {err}"));
-                answers.push(Some(ExitHelperRun {
+                answers.push(ExitHelperRun {
                     pid: None,
                     end: ExitHelperEnd::SpawnFailed,
-                }));
+                });
             }
         }
     }
@@ -190,10 +194,7 @@ pub fn run_exit_helpers(
             Ok(Some(status)) => {
                 // Reaped by `try_wait`; the entry goes with it.
                 children::global().unregister(*pid);
-                answers[*index] = Some(ExitHelperRun {
-                    pid: Some(*pid),
-                    end: ExitHelperEnd::Exited(status.code()),
-                });
+                answers[*index].end = ExitHelperEnd::Exited(status.code());
                 false
             }
             Ok(None) => true,
@@ -208,7 +209,7 @@ pub fn run_exit_helpers(
         std::thread::sleep(Duration::from_millis(10));
     }
 
-    for (index, pid, mut child) in live {
+    for (_, pid, mut child) in live {
         children::global().terminate_one(pid, grace);
         // The group is gone; reap the leader. A leader that is somehow still there gets one direct
         // kill (not a signal sent by pid) so the wait below cannot outlast the bound.
@@ -219,21 +220,9 @@ pub fn run_exit_helpers(
         // `terminate_one` answered false if something else already took the entry; either way the
         // pid must not stay registered.
         children::global().unregister(pid);
-        answers[index] = Some(ExitHelperRun {
-            pid: Some(pid),
-            end: ExitHelperEnd::Overran,
-        });
     }
 
     answers
-        .into_iter()
-        .map(|a| {
-            a.unwrap_or(ExitHelperRun {
-                pid: None,
-                end: ExitHelperEnd::SpawnFailed,
-            })
-        })
-        .collect()
 }
 
 /// Spawns `cmd` as a `SpawnClass::Game`: the user's process, which outlives GameLib.

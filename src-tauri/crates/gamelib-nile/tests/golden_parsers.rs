@@ -366,10 +366,12 @@ fn the_progress_parser_depends_on_how_the_output_is_cut_as_the_typescript_did() 
 
 #[test]
 fn the_import_error_line_is_read_from_the_stderr_of_a_run_that_exits_zero() {
+    let (mut imports, mut installs) = (0, 0);
     for (name, case) in golden_cases("install")
         .iter()
         .filter(|(n, _)| n.starts_with("import-error-line--"))
     {
+        imports += 1;
         let recorded = case["result"]["returned"]["error"]
             .as_str()
             .unwrap_or_else(|| panic!("{name}: no recorded error"));
@@ -381,6 +383,7 @@ fn the_import_error_line_is_read_from_the_stderr_of_a_run_that_exits_zero() {
         .iter()
         .filter(|(n, _)| n.starts_with("install-error-line--"))
     {
+        installs += 1;
         let stderr: String = case["delivered"][0]
             .as_array()
             .map(|list| {
@@ -392,6 +395,7 @@ fn the_import_error_line_is_read_from_the_stderr_of_a_run_that_exits_zero() {
         assert!(has_error_line(&stderr), "{name}");
         assert_eq!(import_error(&stderr), None, "{name}");
     }
+    assert!(imports > 0 && installs > 0, "no case was read");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

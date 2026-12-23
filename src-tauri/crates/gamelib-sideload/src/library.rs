@@ -69,14 +69,10 @@ fn warn(ctx: &SideloadCtx, text: &str) {
     ctx.log(Prefix::General, Level::Warning, text);
 }
 
-/// `path.dirname`: everything before the last separator, `.` for a bare name, the root for a root.
+/// Node's `path.dirname` on this OS: the census's own, so the stored folder and the census folder of one executable agree
+/// (92.2 review IN-15).
 pub fn js_dirname(path: &str) -> String {
-    let parent = Path::new(path).parent();
-    match parent {
-        None => path.to_string(),
-        Some(p) if p.as_os_str().is_empty() => ".".to_string(),
-        Some(p) => p.to_string_lossy().into_owned(),
-    }
+    gamelib_safety::census::dirname_for(path, cfg!(windows))
 }
 
 fn string(value: &str) -> Json {
@@ -427,5 +423,21 @@ mod census_tests {
     fn an_entry_with_no_app_name_makes_the_list_unreadable() {
         let entries = vec![Json::from(json!({"is_installed": true}))];
         assert!(census_games(&entries).is_err());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_folder_is_cut_as_node_cuts_it() {
+        for (path, folder) in [
+            ("/a//b", "/a/"),
+            ("/a/./b", "/a/."),
+            ("b", "."),
+            ("", "."),
+            ("/", "/"),
+        ] {
+            assert_eq!(super::js_dirname(path), folder, "{path:?}");
+        }
     }
 }

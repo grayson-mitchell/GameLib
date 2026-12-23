@@ -19,7 +19,6 @@ use gamelib_downloads::handle::{Command, DownloadsHandle, QueueState};
 use gamelib_downloads::ports::{Clock, DownloadsCtx};
 use gamelib_downloads::store::{DownloadStore, ROW_KEY};
 use gamelib_engine::install_observer::InstallObserver;
-use gamelib_i18n::LiveCatalog;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -95,15 +94,8 @@ pub(crate) fn install(app: &tauri::AppHandle, user_data: &Path) -> bool {
         shell_eprintln!("[shell] downloads: the launch context is not installed");
         return false;
     };
-    let (app_root, asset_dir) = crate::steampoll_dispatch::app_root_and_asset_dir(app);
     // In the language of the moment at each notice (93 review WR-06).
-    let catalog = Arc::new(LiveCatalog::following(
-        app_root.join(asset_dir).join("locales"),
-        || {
-            gamelib_steampoll::profile::SidecarProfile::current()
-                .and_then(|profile| profile.language())
-        },
-    ));
+    let catalog = Arc::new(crate::steampoll_dispatch::profile_catalog(app));
     let ctx = DownloadsCtx {
         runner: Arc::new(ShellRunner::new()),
         host: Arc::new(host),

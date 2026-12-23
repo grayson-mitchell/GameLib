@@ -41,7 +41,9 @@ use gamelib_launch::builders::wrappers::join as shlex_join;
 use gamelib_launch::runner::call_runner::{
     clear_handler_verdict, take_handler_verdict, RunnerHost,
 };
-use gamelib_launch::runner::error_handler::{did_not_start_dialog_due, HandlerVerdict};
+use gamelib_launch::runner::error_handler::{
+    did_not_start_dialog_due, show_did_not_start_dialog, HandlerVerdict,
+};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
@@ -176,18 +178,6 @@ fn dialog_launch_aborted(ctx: &GogCtx, message: &str) {
     show_error_dialog(ctx, &title, message);
 }
 
-/// The dialog of a launch of `title` that did not start (`gamelib:box.error.launch.didNotStart`, G-92.2-2).
-fn dialog_did_not_start(ctx: &GogCtx, title: &str) {
-    let mut params = Map::new();
-    params.insert("title".to_string(), Value::String(title.to_string()));
-    let message = ctx.launch.engine.i18n.t(
-        "gamelib:box.error.launch.didNotStart",
-        "{{title}} didn't start. Check the launch log (Settings > Logs).",
-        &params,
-    );
-    dialog_launch_aborted(ctx, &message);
-}
-
 fn text_of<'a>(info: &'a Value, key: &str) -> Option<&'a str> {
     info.get(key).and_then(Value::as_str)
 }
@@ -288,7 +278,7 @@ pub async fn launch(
             writer.error(&error.writer);
             // No refusal comes through here: a prepare step that refused showed its dialog and answered `Ok(false)`.
             if take_handler_verdict(&ctx.launch, &request.app_name) == HandlerVerdict::Nothing {
-                dialog_did_not_start(ctx, &game_title(ctx, &request.app_name));
+                show_did_not_start_dialog(&ctx.launch, &game_title(ctx, &request.app_name));
             }
             false
         }
@@ -500,7 +490,7 @@ async fn launch_inner(
     if let Some(error) = &result.error {
         log_gog(ctx, Level::Error, &format!("Error launching game: {error}"));
         if did_not_start_dialog_due(verdict, elapsed) {
-            dialog_did_not_start(ctx, &game_title(ctx, app_name));
+            show_did_not_start_dialog(&ctx.launch, &game_title(ctx, app_name));
         }
     }
     Ok(result.error.is_none())

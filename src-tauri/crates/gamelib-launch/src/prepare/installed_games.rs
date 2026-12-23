@@ -10,7 +10,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use gamelib_log::{Level, Prefix};
 use serde_json::Value;
+
+use crate::runner::stream::LaunchLogSink;
 
 /// The file's name inside the folder.
 pub const FILE_NAME: &str = "installed_games";
@@ -95,6 +98,18 @@ impl<'a> PendingMark<'a> {
         self.undo()
     }
 
+    /// [`take_back`](Self::take_back) after a setup that failed. A file that cannot be rewritten is one line with no path.
+    pub fn take_back_or_warn(self, log_sink: &dyn LaunchLogSink, prefix: Prefix) {
+        let app_name = self.app_name;
+        if self.take_back().is_err() {
+            log_sink.general(
+                prefix,
+                Level::Warning,
+                &format!("Could not take {app_name} back out of the bottle after its setup failed"),
+            );
+        }
+    }
+
     fn undo(&self) -> io::Result<bool> {
         self.folder
             .map_or(Ok(false), |folder| remove(folder, self.app_name))
@@ -120,7 +135,7 @@ pub struct FailedSetups {
 
 impl FailedSetups {
     /// Records this failure and answers whether one was already recorded for `app_name` in `folder`.
-    pub fn failed_before(&self, folder: &Path, app_name: &str) -> bool {
+    pub fn record_failure(&self, folder: &Path, app_name: &str) -> bool {
         !self
             .lock()
             .insert((folder.to_path_buf(), app_name.to_string()))
@@ -286,25 +301,25 @@ mod tests {
     }
 
     #[test]
-    fn the_second_failure_of_a_game_in_a_folder_has_failed_before_until_it_is_forgotten() {
+    fn the_second_failure_of_a_game_in_a_folder_is_already_recorded_until_it_is_forgotten() {
         let table = FailedSetups::default();
         let folder = Path::new("/bottle");
-        assert!(!table.failed_before(folder, "a"));
-        assert!(table.failed_before(folder, "a"));
+        assert!(!table.record_failure(folder, "a"));
+        assert!(table.record_failure(folder, "a"));
 
         table.forget(folder, "a");
-        assert!(!table.failed_before(folder, "a"));
+        assert!(!table.record_failure(folder, "a"));
     }
 
     #[test]
     fn another_game_or_another_folder_has_its_own_failures() {
         let table = FailedSetups::default();
-        assert!(!table.failed_before(Path::new("/bottle"), "a"));
-        assert!(!table.failed_before(Path::new("/bottle"), "b"));
-        assert!(!table.failed_before(Path::new("/other"), "a"));
+        assert!(!table.record_failure(Path::new("/bottle"), "a"));
+        assert!(!table.record_failure(Path::new("/bottle"), "b"));
+        assert!(!table.record_failure(Path::new("/other"), "a"));
 
         table.forget(Path::new("/other"), "a");
-        assert!(table.failed_before(Path::new("/bottle"), "a"));
+        assert!(table.record_failure(Path::new("/bottle"), "a"));
     }
 
     #[test]

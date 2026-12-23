@@ -73,10 +73,6 @@ pub fn probe_abort_id(store: SignInStore) -> Option<&'static str> {
     }
 }
 
-/// The Rust commands the narrowing below reads (92.3 invokes them with no arguments).
-pub const GOG_PROBE_COMMAND: &str = "gog_probe_session";
-pub const LEGENDARY_PROBE_COMMAND: &str = "legendary_probe";
-
 fn outcome_of(value: &Value) -> Option<SignInProbeOutcome> {
     match value.as_str()? {
         "healthy" => Some(SignInProbeOutcome::Healthy),

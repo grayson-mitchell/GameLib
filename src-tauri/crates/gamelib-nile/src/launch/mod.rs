@@ -37,7 +37,9 @@ use gamelib_launch::prepare::launch::PrepareHost;
 use gamelib_launch::runner::call_runner::{
     clear_handler_verdict, take_handler_verdict, RunnerHost,
 };
-use gamelib_launch::runner::error_handler::{did_not_start_dialog_due, HandlerVerdict};
+use gamelib_launch::runner::error_handler::{
+    did_not_start_dialog_due, show_did_not_start_dialog, HandlerVerdict,
+};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
@@ -58,7 +60,7 @@ pub use steps::{
 use crate::command::NileCommand;
 use crate::ctx::{NileCtx, Platform};
 use crate::library::load::get_game_info;
-use crate::runner::{resolve_nile_bin, run_nile, RunOptions};
+use crate::runner::{resolve_nile_bin, run_nile, set_env, RunOptions};
 use crate::{OpSlice, RouteFuture};
 
 pub const SLICE: OpSlice = OpSlice {
@@ -145,17 +147,9 @@ fn log_backend(ctx: &NileCtx, level: Level, text: &str) {
     ctx.launch.log_sink.general(Prefix::Backend, level, text);
 }
 
-/// Sets `env[key]`, keeping the position an earlier assignment gave the key (a JS object spread).
-fn upsert(env: &mut Vec<(String, String)>, key: String, value: String) {
-    match env.iter_mut().find(|(k, _)| *k == key) {
-        Some(entry) => entry.1 = value,
-        None => env.push((key, value)),
-    }
-}
-
 fn merge(env: &mut Vec<(String, String)>, more: Vec<(String, String)>) {
     for (key, value) in more {
-        upsert(env, key, value);
+        set_env(env, key, value);
     }
 }
 
@@ -181,18 +175,6 @@ fn dialog_launch_aborted(ctx: &NileCtx, message: &str) {
         &Map::<String, Value>::new(),
     );
     show_error_dialog(ctx, &title, message);
-}
-
-/// The dialog of a launch of `title` that did not start (`gamelib:box.error.launch.didNotStart`, G-92.2-2).
-fn dialog_did_not_start(ctx: &NileCtx, title: &str) {
-    let mut params = Map::new();
-    params.insert("title".to_string(), Value::String(title.to_string()));
-    let message = ctx.launch.engine.i18n.t(
-        "gamelib:box.error.launch.didNotStart",
-        "{{title}} didn't start. Check the launch log (Settings > Logs).",
-        &params,
-    );
-    dialog_launch_aborted(ctx, &message);
 }
 
 /// `sendGameStatusUpdate`: the renderer's `gameStatusUpdate`. The TS also emitted it on the backend bus, which nothing but a
@@ -356,7 +338,7 @@ pub async fn nile_launch(
             writer.error(&error.writer);
             // No refusal comes through here: a prepare step that refused showed its dialog and answered `Ok(false)`.
             if take_handler_verdict(&ctx.launch, &request.app_name) == HandlerVerdict::Nothing {
-                dialog_did_not_start(ctx, &game_title(ctx, &request.app_name));
+                show_did_not_start_dialog(&ctx.launch, &game_title(ctx, &request.app_name));
             }
             false
         }
@@ -455,7 +437,7 @@ async fn launch_inner(
                 }
             };
             if let Some(id) = umu_id.filter(|id| !id.is_empty()) {
-                upsert(&mut added, "GAMEID".into(), id);
+                set_env(&mut added, "GAMEID".into(), id);
             }
         }
 
@@ -503,8 +485,6 @@ async fn launch_inner(
             log_targets: writer.hand_off().into_iter().collect(),
             env: added,
             wrappers,
-            // A game runs until the user ends it: no silence bound.
-            idle_timeout: None,
         },
         &request.host,
         Arc::new(NullSink),
@@ -521,7 +501,7 @@ async fn launch_inner(
         // The verdict and not the result's text decides: a failed run's result carries none of the output the
         // handler judged (G-92.2-2).
         if did_not_start_dialog_due(verdict, elapsed) {
-            dialog_did_not_start(ctx, &game_title(ctx, app_name));
+            show_did_not_start_dialog(&ctx.launch, &game_title(ctx, app_name));
         }
     }
     Ok(result.error.is_none())

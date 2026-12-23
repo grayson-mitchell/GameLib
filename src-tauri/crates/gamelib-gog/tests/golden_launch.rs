@@ -955,11 +955,11 @@ impl HookWorld {
 
     /// Whether the session's table holds a failure for this game and folder. Asking records one, so this is a test's last
     /// question.
-    fn failed_before(&self) -> bool {
+    fn record_failure(&self) -> bool {
         self.world
             .ctx
             .failed_setups()
-            .failed_before(&self.folder, &self.world.app)
+            .record_failure(&self.folder, &self.world.app)
     }
 
     fn listed(&self) -> bool {
@@ -1101,7 +1101,7 @@ async fn a_setup_that_fails_after_shutdown_began_takes_the_mark_back_without_the
     assert!(!game.listed());
     assert_eq!(game.launched_without_setup(), Vec::<String>::new());
     // The table was not written: Play 1's failure is still there.
-    assert!(game.failed_before());
+    assert!(game.record_failure());
 }
 
 /// A failure that arrives during shutdown is not recorded either.
@@ -1116,7 +1116,7 @@ async fn a_failure_during_shutdown_is_not_recorded() {
         "Error: read"
     );
 
-    assert!(!game.failed_before());
+    assert!(!game.record_failure());
 }
 
 /// The same for a setup that answers Ok: GOG's `run_wine_command` drops the command's result, so a step the quit cut
@@ -1409,7 +1409,7 @@ async fn a_failed_run_says_the_game_did_not_start_unless_its_handler_already_spo
     let (id, golden) = case_named(RUNNER_ERROR);
     for (verdict, want) in [
         (HandlerVerdict::Shown, json!([])),
-        (HandlerVerdict::Ignored, json!([])),
+        (HandlerVerdict::Ignored, json!([did_not_start()])),
         (HandlerVerdict::Nothing, json!([did_not_start()])),
     ] {
         let world = build_world(&id, &golden, Sentinels::default(), None).unwrap();

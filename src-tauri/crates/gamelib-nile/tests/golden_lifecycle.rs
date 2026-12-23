@@ -70,18 +70,6 @@ const POST_STEP_CHANNELS: &[&str] = &[
     "shortcuts_steam_remove",
 ];
 
-/// A case to replay alone while debugging; `None` is every case.
-const ONLY: Option<&str> = None;
-
-fn base_name(name: &str) -> &str {
-    name.split("--").next().unwrap_or(name)
-}
-
-/// The cases this stage of the plan replays.
-fn selected(name: &str) -> bool {
-    ONLY.map_or(true, |only| only == name)
-}
-
 fn is_move(name: &str) -> bool {
     base_name(name).starts_with("move")
 }

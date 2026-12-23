@@ -463,11 +463,7 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     let emitter: Arc<dyn FrontendEmitter> =
         Arc::new(steampoll_dispatch::TauriFrontendEmitter(app.clone()));
     let ui = Arc::new(ShellEngineUi::for_app(app, Arc::clone(&emitter)));
-    // The download queue's catalogue source: the shipped locales, in the profile's language.
-    let (app_root, asset_dir) = steampoll_dispatch::app_root_and_asset_dir(app);
-    let i18n = LiveCatalog::following(app_root.join(asset_dir).join("locales"), || {
-        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
-    });
+    let i18n = steampoll_dispatch::profile_catalog(app);
     let ctx = build_ctx(
         Arc::clone(store_boot::host()),
         user_data,

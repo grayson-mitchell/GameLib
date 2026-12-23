@@ -269,3 +269,58 @@ async fn a_signed_in_read_that_never_settles_ends_at_the_bound_and_releases_the_
     );
     owned.shutdown.token().cancel();
 }
+
+/// A source that is signed in and answers at once.
+struct Answers(SignInStore, gamelib_signin::SignInProbeOutcome);
+
+impl VerdictSource for Answers {
+    fn store(&self) -> SignInStore {
+        self.0
+    }
+
+    fn is_logged_in(&self) -> BoxFuture<'_, Result<bool, SourceError>> {
+        Box::pin(async { Ok(true) })
+    }
+
+    fn probe(&self) -> BoxFuture<'_, Result<ProbeAnswer, SourceError>> {
+        let outcome = self.1;
+        Box::pin(async move { Ok(ProbeAnswer::Outcome(outcome)) })
+    }
+
+    fn abort(&self) {}
+}
+
+/// 92.2 review IN-17 and IN-18: one store's flag write that panics is that store's `error`, the sibling still answers, and
+/// each probe leaves one line.
+#[tokio::test(start_paused = true)]
+async fn a_flag_store_that_panics_fails_its_own_store_only_and_each_probe_is_logged() {
+    use gamelib_signin::SignInProbeOutcome::{Expired, Healthy};
+    let epochs = Arc::new(Epochs::new());
+    let outcomes = Arc::new(Outcomes::new(epochs.clone(), Arc::new(Frames::default())));
+    let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+    let sink = lines.clone();
+    let deps = PassDeps::new(
+        vec![
+            Arc::new(Answers(SignInStore::Legendary, Expired)),
+            Arc::new(Answers(SignInStore::Gog, Healthy)),
+        ],
+        epochs.clone(),
+        outcomes,
+        Arc::new(NoFlags),
+        Shutdown::new(),
+    )
+    .with_log(Arc::new(move |line: &str| {
+        sink.lock().unwrap().push(line.to_string());
+    }));
+    assert_eq!(run_pass(&deps).await, ["legendary:error", "gog:healthy"]);
+    assert_eq!(
+        *lines.lock().unwrap(),
+        [
+            "sign-in probe: legendary expired verdict=error bound=false elapsedMs=0",
+            "sign-in probe: gog healthy verdict=unchanged bound=false elapsedMs=0",
+        ]
+    );
+    // The fence still works after the panic.
+    epochs.bump(SignInStore::Legendary);
+    assert_eq!(epochs.capture(SignInStore::Legendary), 1);
+}

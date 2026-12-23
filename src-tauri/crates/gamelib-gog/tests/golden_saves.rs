@@ -227,7 +227,6 @@ fn logs_no_path(case: &mut Value) {
     }
 }
 
-/// The parse failure of a manifest is logged without V8's excerpt.
 /// 92.2-21: a location whose resolved path is `""` is left out, with one warning that names the location and no path.
 fn empty_wine_path_left_out(case: &mut Value) {
     let mut left_out: Vec<String> = Vec::new();
@@ -251,6 +250,7 @@ fn empty_wine_path_left_out(case: &mut Value) {
     }
 }
 
+/// The parse failure of a manifest is logged without V8's excerpt.
 fn manifest_excerpt(case: &mut Value) {
     for line in case["log"].as_array_mut().expect("log").iter_mut() {
         let text = line[2].as_str().unwrap_or_default().to_string();

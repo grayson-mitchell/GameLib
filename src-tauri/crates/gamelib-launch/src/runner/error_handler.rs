@@ -23,7 +23,7 @@ use crate::runner::RunnerName;
 pub enum HandlerVerdict {
     /// Nothing to say about it.
     Nothing,
-    /// A failure known to be never worth a dialog.
+    /// A text not worth a dialog of its own. It says nothing about whether the run started.
     Ignored,
     /// A dialog, or the force-uninstall question.
     Shown,
@@ -80,9 +80,25 @@ fn branch_of(error: &str, app_name: &str) -> Branch {
 pub const LAUNCH_EARLY_FAILURE_MS: u64 = 15_000;
 
 /// Whether a launch whose run ended with an error after `elapsed_ms` says the game did not start: only inside
-/// [`LAUNCH_EARLY_FAILURE_MS`], and only when the run's handler found nothing in its output.
+/// [`LAUNCH_EARLY_FAILURE_MS`], and only when the user has not heard about it. An ignored text (a dependency warning, say) can
+/// sit beside the real failure anywhere in the output, so it does not silence this (92.2 review IN-27).
 pub fn did_not_start_dialog_due(verdict: HandlerVerdict, elapsed_ms: u64) -> bool {
-    verdict == HandlerVerdict::Nothing && elapsed_ms < LAUNCH_EARLY_FAILURE_MS
+    verdict != HandlerVerdict::Shown && elapsed_ms < LAUNCH_EARLY_FAILURE_MS
+}
+
+/// The dialog of a launch of `title` that did not start (`gamelib:box.error.launch.didNotStart`, G-92.2-2), under the
+/// title of an aborted launch.
+pub fn show_did_not_start_dialog(ctx: &LaunchCtx, title: &str) {
+    let i18n = &ctx.engine.i18n;
+    let heading = i18n.t("box.error.launchAborted", "Launch aborted", &Map::new());
+    let mut params = Map::new();
+    params.insert("title".to_string(), Value::String(title.to_string()));
+    let message = i18n.t(
+        "gamelib:box.error.launch.didNotStart",
+        "{{title}} didn't start. Check the launch log (Settings > Logs).",
+        &params,
+    );
+    show_error_modal(ctx, &heading, &message);
 }
 
 /// The index of the "Yes" button, the one destructive answer.
@@ -373,12 +389,13 @@ mod tests {
     }
 
     #[test]
-    fn the_did_not_start_dialog_is_due_only_for_nothing_inside_the_bound() {
+    fn the_did_not_start_dialog_is_due_inside_the_bound_unless_the_handler_spoke() {
         assert_eq!(LAUNCH_EARLY_FAILURE_MS, 15_000);
         assert!(did_not_start_dialog_due(HandlerVerdict::Nothing, 0));
         assert!(did_not_start_dialog_due(HandlerVerdict::Nothing, 14_999));
         assert!(!did_not_start_dialog_due(HandlerVerdict::Nothing, 15_000));
         assert!(!did_not_start_dialog_due(HandlerVerdict::Shown, 0));
-        assert!(!did_not_start_dialog_due(HandlerVerdict::Ignored, 0));
+        assert!(did_not_start_dialog_due(HandlerVerdict::Ignored, 0));
+        assert!(!did_not_start_dialog_due(HandlerVerdict::Ignored, 15_000));
     }
 }

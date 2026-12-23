@@ -16,10 +16,7 @@ use std::time::Duration;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_signin::source::BoxFuture;
-use gamelib_signin::source::{
-    narrow_gog_answer, narrow_legendary_answer, probe_abort_id, GOG_PROBE_COMMAND,
-    LEGENDARY_PROBE_COMMAND,
-};
+use gamelib_signin::source::{narrow_gog_answer, narrow_legendary_answer, probe_abort_id};
 use gamelib_signin::store::{FlagStore, SignInProbeOutcome, SignInStore, VerdictStore};
 use gamelib_signin::verdict::flag_key;
 use gamelib_signin::{
@@ -1272,7 +1269,7 @@ fn probe_replays() -> Vec<(String, Value)> {
             json!({
                 "family": "pass",
                 "case": id,
-                "invokes": [[GOG_PROBE_COMMAND, []]],
+                "invokes": [["gog_probe_session", []]],
                 "result": {"outcome": outcome_str(outcome), "epoch": epoch},
             }),
         ));
@@ -1287,7 +1284,7 @@ fn probe_replays() -> Vec<(String, Value)> {
             json!({
                 "family": "pass",
                 "case": id,
-                "invokes": [[LEGENDARY_PROBE_COMMAND, []]],
+                "invokes": [["legendary_probe", []]],
                 "result": outcome_str(outcome),
             }),
         ));

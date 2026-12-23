@@ -88,6 +88,15 @@ pub(crate) fn app_root_and_asset_dir(app: &AppHandle) -> (PathBuf, &'static str)
     }
 }
 
+/// The shipped locales in the profile's language, read at each lookup: the engine's notices and dialogs and the download
+/// queue's notices.
+pub(crate) fn profile_catalog(app: &AppHandle) -> gamelib_i18n::LiveCatalog {
+    let (app_root, asset_dir) = app_root_and_asset_dir(app);
+    gamelib_i18n::LiveCatalog::following(app_root.join(asset_dir).join("locales"), || {
+        gamelib_steampoll::profile::SidecarProfile::current().and_then(|profile| profile.language())
+    })
+}
+
 /// The bundled `steam-bridge-helper` this shell ships. `None` off macOS.
 pub(crate) fn bundled_bridge_helper_path(app: &AppHandle) -> Option<PathBuf> {
     let (app_root, asset_dir) = app_root_and_asset_dir(app);

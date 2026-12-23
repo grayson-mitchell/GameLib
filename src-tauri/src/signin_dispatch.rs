@@ -26,7 +26,7 @@
 //! (`gamelib_signin::run_pass`), every probe is bounded at 45 s with `abort()` on its source, and the token ends it. Building the
 //! owner starts no pass, spawns nothing and waits on nothing.
 //!
-//! Logging: fixed labels only (`store:outcome` words, one fixed line for a dropped frame). The owner never reads, logs, stores or
+//! Logging: fixed labels only (one line per probe with its store, outcome and verdict words and its duration, one fixed line for a dropped frame). The owner never reads, logs, stores or
 //! forwards an account name, id, email or token from a frame or an answer (T-92.3-21).
 
 use super::*;
@@ -661,13 +661,16 @@ impl SignInOwner {
             epochs.clone(),
             Arc::new(ShellOutcomesEmitter::new(emitter, log.clone())),
         ));
-        let deps = Arc::new(PassDeps::new(
-            sources,
-            epochs.clone(),
-            outcomes.clone(),
-            flags.clone(),
-            shutdown,
-        ));
+        let deps = Arc::new(
+            PassDeps::new(
+                sources,
+                epochs.clone(),
+                outcomes.clone(),
+                flags.clone(),
+                shutdown,
+            )
+            .with_log(log.clone()),
+        );
         SignInOwner {
             pass: Pass::new(),
             deps,
@@ -1060,10 +1063,16 @@ pub(crate) mod tests {
                 vec![json!({ "outcomes": { "legendary": "expired" } })]
             )]
         );
-        assert_eq!(
-            lines.all(),
-            vec!["sign-in outcomes: legendary:expired".to_string()]
+        // The probe's own line (its duration varies), then the published outcome.
+        let logged = lines.all();
+        assert_eq!(logged.len(), 2, "{logged:?}");
+        assert!(
+            logged[0].starts_with(
+                "sign-in probe: legendary expired verdict=latched bound=false elapsedMs="
+            ),
+            "{logged:?}"
         );
+        assert_eq!(logged[1], "sign-in outcomes: legendary:expired");
 
         // The same store, now answering healthy: the flag is deleted.
         let (healthy, _, _, _) = owner_over(vec![legendary_stub(json!("healthy"))], &home);

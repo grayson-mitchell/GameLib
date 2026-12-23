@@ -257,11 +257,11 @@ impl ManagerHooks for NileHooks {
 
     fn wine_settings_write(
         &self,
-        _app_name: &str,
+        app_name: &str,
         write: WineSettingsWrite,
     ) -> BoxFuture<Result<(), HookError>> {
         let source = Arc::clone(&self.source);
-        let app_name = _app_name.to_string();
+        let app_name = app_name.to_string();
         Box::pin(async move {
             let ctx = source.ctx().ok_or(HookError("unavailable"))?;
             // Both values are narrowed before either is written, so a refusal writes nothing.

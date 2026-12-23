@@ -311,13 +311,15 @@ pub fn exit_stop(ctx: &SessionCtx, bound: Duration) -> bool {
 
 /// The quit kill of a taken [`Kind::Bridged`] record, only when it is for the app's own per-game bottle (T-96.4-42): the
 /// record's bottle is exactly `GameLibSteamBridge-<appId>`, is not the shared Steam bottle, and the kill's prefix ends in
-/// that bottle name. Anything else has no kill here, whatever the record carries.
+/// that bottle name. The binary is an absolute path, so nothing is looked up on `PATH` at quit time (96.4 review IN-05).
+/// Anything else has no kill here, whatever the record carries.
 fn own_bottle_kill(record: &Ended) -> Option<QuitKill> {
     let kill = record.quit_kill.as_ref()?;
     let own = bridge_bottle_name_for(&record.app_id)?;
     if record.bottle_name != own
         || record.bottle_name == STEAM_BOTTLE_DEFAULT_NAME
         || !kill.prefix.ends_with(&own)
+        || !std::path::Path::new(&kill.wineserver).is_absolute()
     {
         return None;
     }

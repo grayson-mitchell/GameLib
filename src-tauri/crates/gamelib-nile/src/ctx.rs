@@ -6,17 +6,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gamelib_core::clock::Clock;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
-use gamelib_launch::prepare::dialogs::LaunchDialogs;
 use gamelib_launch::prepare::installed_games::FailedSetups;
 
 use crate::auth::AuthState;
-use crate::http::Http;
 use crate::library::LibraryState;
 use crate::runner::{CallRunnerSeam, NileRunner};
 
@@ -82,8 +79,6 @@ pub struct NileCtx {
     pub platform: Platform,
     /// The one seam every nile run goes through (D-17): [`CallRunnerSeam`] unless a test replaces it.
     runner: Arc<dyn NileRunner>,
-    /// The one HTTP seam: the launch context's information `Http` unless a test replaces it.
-    http: Arc<dyn Http>,
     /// The shell's login window seam (the sign-out's cookie clear). [`NoLoginWindow`] until the shell installs one.
     login_window: Arc<dyn LoginWindow>,
     /// Whether [`NileCtx::with_login_window`] was called: the CLI installs none, and the sign-out then skips its cookie
@@ -99,7 +94,6 @@ impl NileCtx {
     pub fn new(launch: Arc<LaunchCtx>, paths: NilePaths, platform: Platform) -> NileCtx {
         NileCtx {
             runner: Arc::new(CallRunnerSeam::new(launch.clone())),
-            http: launch.info.http.clone(),
             launch,
             paths,
             platform,
@@ -119,17 +113,6 @@ impl NileCtx {
     /// Replaces the runner seam (the production runner, or a scripted one in a test).
     pub fn with_runner(mut self, runner: Arc<dyn NileRunner>) -> NileCtx {
         self.runner = runner;
-        self
-    }
-
-    /// The HTTP seam.
-    pub fn http(&self) -> &dyn Http {
-        self.http.as_ref()
-    }
-
-    /// Replaces the HTTP seam (a `Replay` in a test).
-    pub fn with_http(mut self, http: Arc<dyn Http>) -> NileCtx {
-        self.http = http;
         self
     }
 
@@ -175,19 +158,9 @@ impl NileCtx {
         self.launch.engine.ui.clone()
     }
 
-    /// The modal the prepare steps ask; `None` headless (every ask is then a dismissal).
-    pub fn dialogs(&self) -> Option<Arc<dyn LaunchDialogs>> {
-        self.launch.dialogs.clone()
-    }
-
     /// The launch context itself.
     pub fn launch(&self) -> &Arc<LaunchCtx> {
         &self.launch
-    }
-
-    /// The engine's clock.
-    pub fn clock(&self) -> Arc<dyn Clock> {
-        self.launch.engine.clock.clone()
     }
 
     /// The shutdown handle: an op holds a registrant of it and races its token.
