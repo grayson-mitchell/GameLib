@@ -1,8 +1,9 @@
 //! The `installed.json` poll (91.1-15, D-17): a change reaches `refresh_installed`, one new library `rev` and one
 //! `refreshLibrary`; the task is bounded by the shutdown token.
 //!
-//! The timings are real and short (a 20 ms poll, a 60 ms debounce): the watcher stats a real file, so a paused clock
-//! would prove nothing about the file side, and these durations keep the whole file under a second.
+//! The file is real and the clock is tokio's paused one, which moves only when every task is asleep: "nothing more was
+//! sent" is then a fixed number of polls, however slow the host (91.1 review IN-03). Each write changes the file's
+//! length ([`write_state`] holds it), so no test depends on how fine the filesystem's mtime is.
 
 #[allow(dead_code)]
 mod common;
@@ -61,7 +62,19 @@ fn write_installed(w: &Wired, app: &str, install_path: &str) {
             "version": "1.0.0"
         }
     });
-    std::fs::write(&w.rig.ctx.paths.installed_json, entry.to_string()).unwrap();
+    write_state(w, &entry.to_string());
+}
+
+/// Writes `installed.json`, whose length must differ from the one before.
+fn write_state(w: &Wired, text: &str) {
+    let path = &w.rig.ctx.paths.installed_json;
+    let before = std::fs::metadata(path).map(|meta| meta.len()).ok();
+    assert_ne!(
+        before,
+        Some(text.len() as u64),
+        "the write keeps the length"
+    );
+    std::fs::write(path, text).unwrap();
 }
 
 fn refresh_pushes(w: &Wired) -> usize {
@@ -86,16 +99,19 @@ fn installed_names(w: &Wired) -> Vec<String> {
         .collect()
 }
 
-/// Polls `check` until it holds or five seconds pass.
+/// Polls `check` until it holds or five seconds of the test's clock pass.
 async fn eventually(what: &str, mut check: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(5);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while !check() {
-        assert!(Instant::now() < deadline, "never happened: {what}");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "never happened: {what}"
+        );
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_write_to_installed_json_runs_one_refresh_one_rev_and_one_refresh_library() {
     let w = wired();
     write_installed(&w, "Alpha", "/Games/Alpha");
@@ -106,12 +122,11 @@ async fn a_write_to_installed_json_runs_one_refresh_one_rev_and_one_refresh_libr
     let handle = watch::start_with(Arc::clone(&ctx), w.shutdown.clone(), TIMING);
 
     // Legendary installs a second title.
-    std::thread::sleep(Duration::from_millis(30));
     let both = json!({
         "Alpha": serde_json::from_str::<Value>(&std::fs::read_to_string(&ctx.paths.installed_json).unwrap()).unwrap()["Alpha"],
         "Beta": { "app_name": "Beta", "install_path": "/Games/Beta", "platform": "Windows", "title": "Beta", "version": "1" }
     });
-    std::fs::write(&ctx.paths.installed_json, both.to_string()).unwrap();
+    write_state(&w, &both.to_string());
 
     eventually("refreshLibrary legendary", || refresh_pushes(&w) >= 1).await;
     // Give a spurious second refresh the time it would need.
@@ -124,7 +139,7 @@ async fn a_write_to_installed_json_runs_one_refresh_one_rev_and_one_refresh_libr
     handle.await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn ticks_over_an_unchanged_file_write_nothing() {
     let w = wired();
     write_installed(&w, "Alpha", "/Games/Alpha");
@@ -142,7 +157,7 @@ async fn ticks_over_an_unchanged_file_write_nothing() {
     handle.await.unwrap();
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn two_writes_inside_the_debounce_window_make_one_refresh() {
     let w = wired();
     write_installed(&w, "Alpha", "/Games/Alpha");
@@ -178,7 +193,7 @@ async fn two_writes_inside_the_debounce_window_make_one_refresh() {
 
 /// `watcher-absent-at-boot` (`golden/library/deltas.json`): the TS never started its watcher when `installed.json`
 /// did not exist, so the first install after a fresh sign-in was seen only after a restart.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn an_installed_json_created_after_boot_is_noticed() {
     let w = wired();
     let ctx = Arc::new(w.rig.ctx.clone());
@@ -201,7 +216,7 @@ async fn an_installed_json_created_after_boot_is_noticed() {
 /// `watcher-keeps-installed-on-corrupt` (`golden/library/deltas.json`, T-91.1-34): a poll can land on an `installed.json` that
 /// legendary has written only in part. The TS watcher read it as an empty list and emptied the installed set; Rust keeps the set
 /// and the `rev` as they were, sends no `refreshLibrary`, and refreshes when the write that completes the file lands.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_truncated_installed_json_keeps_the_installed_set_and_writes_nothing() {
     let w = wired();
     write_installed(&w, "Alpha", "/Games/Alpha");
@@ -212,12 +227,7 @@ async fn a_truncated_installed_json_keeps_the_installed_set_and_writes_nothing()
     let handle = watch::start_with(Arc::clone(&ctx), w.shutdown.clone(), TIMING);
 
     // Legendary is mid-write: the document stops half way and stays so for several debounce windows.
-    std::thread::sleep(Duration::from_millis(30));
-    std::fs::write(
-        &ctx.paths.installed_json,
-        "{\"Alpha\": {\"app_name\": \"Alp",
-    )
-    .unwrap();
+    write_state(&w, "{\"Alpha\": {\"app_name\": \"Alp");
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert_eq!(refresh_pushes(&w), 0, "nothing refreshed, nothing pushed");
     assert!(

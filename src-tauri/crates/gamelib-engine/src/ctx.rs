@@ -20,6 +20,7 @@ use crate::bottles::ledger::Ledger;
 use crate::bottles::per_game::PerGameFlights;
 use crate::bottles::registry::Registry;
 use crate::bottles::switch::InFlightSwitches;
+use crate::config::SettingsFacts;
 use crate::crossover::locate::{CrossoverDiscovery, CrossoverLocator, NoCrossoverDiscovery};
 use crate::dxvk::{DxvkInstaller, NoDxvk};
 use crate::fallback::Flights;
@@ -186,6 +187,10 @@ pub struct EngineCtx {
     pub dxvk: Arc<dyn DxvkInstaller>,
     /// The app's version, the `User-Agent` of every request (`fetch::user_agent`).
     pub app_version: String,
+    /// What the factory defaults read from the process (Flatpak, the Windows program files base), for every settings
+    /// read an op makes. The shell fills it once at build; the empty default is a process that is not a Flatpak. The Steam
+    /// root is not in it: a caller that needs `defaultSteamPath` discovers it and passes its own facts.
+    pub settings_facts: SettingsFacts,
     /// The default Wine for the global settings (D-25 (b)). Reports none until the shell's is set.
     pub default_wine: DefaultWineHook,
     /// The CrossOver bin directory (D-25). Reports none until the shell's is set.
@@ -265,6 +270,7 @@ impl EngineCtx {
             i18n: LiveCatalog::default(),
             dxvk: Arc::new(NoDxvk),
             app_version: DEFAULT_APP_VERSION.to_string(),
+            settings_facts: SettingsFacts::default(),
             default_wine: Arc::new(|| None),
             crossover_bin_dir: Arc::new(|| Box::pin(async { None })),
             online: Arc::new(AtomicBool::new(false)),
@@ -337,6 +343,11 @@ impl EngineCtx {
 
     pub fn with_app_version(mut self, app_version: impl Into<String>) -> EngineCtx {
         self.app_version = app_version.into();
+        self
+    }
+
+    pub fn with_settings_facts(mut self, settings_facts: SettingsFacts) -> EngineCtx {
+        self.settings_facts = settings_facts;
         self
     }
 

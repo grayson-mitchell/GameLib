@@ -740,3 +740,23 @@ async fn an_alternative_executable_runs_only_from_inside_the_install_folder() {
         );
     }
 }
+
+/// 91.1 review WR-01: in a Flatpak a game with no stored setting launches with GameMode on, the factory default there.
+#[test]
+fn a_flatpak_launch_reads_the_gamemode_default_as_on() {
+    use gamelib_sideload::launch::{GamelibLaunchSteps, LaunchHosts, LaunchSteps};
+
+    let rig = rig_edited("wine--darwin", |_| {});
+    let ctx = rig.world.ctx.clone();
+    let game_mode = |ctx: gamelib_sideload::ctx::SideloadCtx| {
+        GamelibLaunchSteps::new(ctx, LaunchHosts::default()).game_settings("NeverConfigured")
+            ["useGameMode"]
+            .clone()
+    };
+    assert_eq!(game_mode(ctx.clone()), json!(false), "not a Flatpak");
+    let mut flatpak = ctx;
+    let mut launch = (*flatpak.launch).clone();
+    launch.engine = gamelib_engine::testing::in_a_flatpak(&launch.engine);
+    flatpak.launch = std::sync::Arc::new(launch);
+    assert_eq!(game_mode(flatpak), json!(true), "a Flatpak");
+}

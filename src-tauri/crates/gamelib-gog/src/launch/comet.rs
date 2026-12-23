@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use gamelib_core::process::Pipe;
 use gamelib_core::shutdown::Registrant;
-use gamelib_engine::config::{global_settings_merged, SettingsFacts};
+use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_launch::runner::call_runner::{
     EnvList, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
@@ -189,7 +189,7 @@ fn username_or_skip(ctx: &GogCtx) -> Result<String, Skip> {
     let Some(username) = username else {
         return Err(Skip::NoUser);
     };
-    let settings = global_settings_merged(&ctx.launch.engine, &SettingsFacts::default());
+    let settings = global_settings_merged(&ctx.launch.engine, &ctx.launch.engine.settings_facts);
     let support = settings
         .get("experimentalFeatures")
         .and_then(|features| features.get("cometSupport"));
@@ -237,7 +237,7 @@ pub async fn start<'a>(ctx: &'a GogCtx, host: &'a RunnerHost) -> Option<Comet<'a
         );
         return None;
     };
-    let settings = global_settings_merged(&ctx.launch.engine, &SettingsFacts::default());
+    let settings = global_settings_merged(&ctx.launch.engine, &ctx.launch.engine.settings_facts);
     let disabled = settings.get("disableLogs").is_some_and(js_truthy);
     let sink = Arc::new(CometSink::new(
         ctx.launch.log_sink.clone(),

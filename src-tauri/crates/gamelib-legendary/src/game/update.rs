@@ -66,8 +66,8 @@ async fn update_claimed(
     let _clears = ClearsUpdating { ctx, app_name };
     let settings = run_settings(ctx).map_err(|_| FAILED.to_string())?;
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
-    // `install.platform!`: absent for a title that is not installed, which the argv builder leaves out (an empty
-    // text is skipped like the TS `undefined`).
+    // `install.platform!`: absent for a title that is not installed or has none recorded. `get_install_info` leaves
+    // `--platform` out for an empty one, as the TS did for `undefined`.
     let platform = game.install_platform.unwrap_or_default();
     let info = library::get_install_info(ctx, host, app_name, &platform).await?;
 

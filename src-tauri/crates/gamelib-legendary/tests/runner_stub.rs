@@ -294,3 +294,34 @@ async fn shutdown_an_op_answers_within_the_drain_budget_and_releases_its_registr
     })
     .await;
 }
+
+/// 91.1 review WR-01: in a Flatpak a game with no stored setting launches with GameMode on, the factory default there.
+#[test]
+fn a_flatpak_launch_reads_the_gamemode_default_as_on() {
+    use gamelib_legendary::launch::{GamelibLaunchSteps, LaunchHosts, LaunchSteps};
+
+    let rig = Rig::new();
+    let ctx = rig.ctx.clone();
+    let game_mode = |ctx: gamelib_legendary::ctx::LegendaryCtx| {
+        GamelibLaunchSteps::new(ctx, LaunchHosts::default()).game_settings("NeverConfigured")
+            ["useGameMode"]
+            .clone()
+    };
+    assert_eq!(game_mode(ctx.clone()), json!(false), "not a Flatpak");
+    let mut flatpak = ctx;
+    let mut launch = (*flatpak.launch).clone();
+    launch.engine = gamelib_engine::testing::in_a_flatpak(&launch.engine);
+    flatpak.launch = std::sync::Arc::new(launch);
+    assert_eq!(game_mode(flatpak), json!(true), "a Flatpak");
+}
+
+/// 91.1 review IN-01: an installed title with no recorded platform asks with no `--platform`, never an empty one.
+#[tokio::test]
+async fn an_empty_platform_is_left_out_of_the_info_argv() {
+    let rig = Rig::new();
+    let host = serde_json::from_value(rig.host(&transcript("info-json-installed"))).unwrap();
+    gamelib_legendary::library::get_install_info(&rig.ctx, &host, APP, "")
+        .await
+        .unwrap();
+    assert_eq!(rig.recorded()["argv"], json!(["info", APP, "--json"]));
+}

@@ -134,7 +134,7 @@ fn redist_ctx(frontend: Arc<dyn Frontend>, home: &Path, user_data: &Path) -> Red
     RedistCtx {
         wine: Arc::new(ProcWineRunner::new(
             || wine_dispatch::wine_ctx().cloned(),
-            || serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default(),
+            || crate::launch_dispatch::decoded_host(wine_dispatch::wine_run_host()),
         )),
         engine: Arc::new(ShellBridgeEngine),
         download: Arc::new(InProcessRedistDownload),
@@ -881,7 +881,7 @@ impl ShellWineLaunch {
     fn production() -> ShellWineLaunch {
         ShellWineLaunch::over(
             Box::new(|| launch_dispatch::launch_ctx().cloned()),
-            Box::new(|| serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default()),
+            Box::new(|| crate::launch_dispatch::decoded_host(wine_dispatch::wine_run_host())),
         )
     }
 
@@ -1933,7 +1933,7 @@ fn drm_parts_over(
     let tools: Arc<dyn RunToolPort> = Arc::new(ProdRunTool::new(Arc::clone(&engine)));
     let wine = Arc::new(ProdWineReg::new(
         || wine_dispatch::wine_ctx().cloned(),
-        || serde_json::from_value(wine_dispatch::wine_run_host()).unwrap_or_default(),
+        || crate::launch_dispatch::decoded_host(wine_dispatch::wine_run_host()),
         shutdown.clone(),
     ));
     let procs = Arc::new(ProdBottleProc::new(tools, bottle.clone(), facts()));

@@ -28,7 +28,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_engine::config::game_settings;
 use gamelib_engine::jsutil::js_to_string;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::wine_path::{get_wine_path, PathVariant};
@@ -75,7 +75,11 @@ impl LaunchSaveWine {
 
     /// `game.getSettings()` as the wine crate reads it.
     fn settings(&self, app_name: &str) -> Result<GameSettingsView, ()> {
-        let settings = game_settings(&self.launch.engine, &SettingsFacts::default(), app_name);
+        let settings = game_settings(
+            &self.launch.engine,
+            &self.launch.engine.settings_facts,
+            app_name,
+        );
         serde_json::from_value(Value::Object(settings)).map_err(|_| ())
     }
 }

@@ -38,19 +38,18 @@ use std::fs;
 use std::future::Future;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_depot::container::{unzip_entry_named, zip_listing, ZipEntryInfo};
 use gamelib_steamfiles::readers::{parse_valve_manifest, ValvePackage};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tokio::sync::OnceCell;
 
 use super::mode::{digits, drm_step_error, DrmStep, DrmStepError};
 use super::paths::{build_drm_paths, DrmPaths};
 use crate::clone::build::{random_partial_suffix, system_clock_ms};
 use crate::clone::fs::{guarded_remove, hex, is_abandoned, sha256_file};
+use crate::shared_flight::SharedFlights;
 
 /// The three Valve CDN bases, tried in this order (`VALVE_CLIENT_BASES`).
 pub const VALVE_CLIENT_BASES: [&str; 3] = [
@@ -277,36 +276,12 @@ fn ready_for(dir: &Path, manifest_version: &str, source: ValveSource) -> ValveCl
 }
 
 type Answer = Result<ValveClientReady, DrmStepError>;
-type Cell = Arc<OnceCell<Answer>>;
 
 /// The per-app-folder single-flight table (the TypeScript's per-instance `inFlight` map). Two [`ensure_valve_client`] calls
 /// for one Valve client root share one flight; a settled flight is forgotten, so a later call runs its own.
 #[derive(Default)]
 pub struct ValveClientFlights {
-    in_flight: Mutex<HashMap<String, Cell>>,
-}
-
-/// Removes the leader's entry when the leader's future ends, however it ends.
-struct Leader<'a> {
-    flights: &'a ValveClientFlights,
-    key: &'a str,
-    cell: Cell,
-}
-
-impl Drop for Leader<'_> {
-    fn drop(&mut self) {
-        let mut map = self
-            .flights
-            .in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if map
-            .get(self.key)
-            .is_some_and(|held| Arc::ptr_eq(held, &self.cell))
-        {
-            map.remove(self.key);
-        }
-    }
+    in_flight: SharedFlights<Answer>,
 }
 
 impl ValveClientFlights {
@@ -317,12 +292,7 @@ impl ValveClientFlights {
 
     /// The Valve client roots a flight is running for right now.
     pub fn in_flight_keys(&self) -> Vec<String> {
-        self.in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect()
+        self.in_flight.in_flight_keys()
     }
 
     async fn share<F, Fut>(&self, key: &str, run: F) -> Answer
@@ -330,23 +300,7 @@ impl ValveClientFlights {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Answer>,
     {
-        let (cell, leads) = {
-            let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
-            match map.get(key) {
-                Some(cell) => (Arc::clone(cell), false),
-                None => {
-                    let cell: Cell = Arc::new(OnceCell::new());
-                    map.insert(key.to_string(), Arc::clone(&cell));
-                    (cell, true)
-                }
-            }
-        };
-        let _leader = leads.then(|| Leader {
-            flights: self,
-            key,
-            cell: Arc::clone(&cell),
-        });
-        cell.get_or_init(run).await.clone()
+        self.in_flight.share(key, run).await
     }
 }
 
@@ -846,6 +800,7 @@ pub async fn ensure_valve_client(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared_flight::poll_once;
 
     const HEX40: &str = "1f91da2609327de9658146b01307e89a13cc1ef8";
 
@@ -1039,6 +994,20 @@ mod tests {
             fs::create_dir(dir.path().join(name)).expect("make a dir");
         }
         assert_eq!(list_version_dirs(dir.path()), ["1001", "1000", "999", "20"]);
+    }
+
+    #[tokio::test]
+    async fn a_key_stays_listed_while_any_caller_still_waits() {
+        let flights = ValveClientFlights::new();
+        let never = || std::future::pending::<Answer>();
+        let mut first = Box::pin(flights.share("a", never));
+        let mut second = Box::pin(flights.share("a", never));
+        assert!(poll_once(&mut first).await.is_none());
+        assert!(poll_once(&mut second).await.is_none());
+        drop(first);
+        assert_eq!(flights.in_flight_keys(), vec!["a".to_string()]);
+        drop(second);
+        assert!(flights.in_flight_keys().is_empty());
     }
 
     // The flights below run the real client over a counting network and the committed fixture zip, in a temp app folder.

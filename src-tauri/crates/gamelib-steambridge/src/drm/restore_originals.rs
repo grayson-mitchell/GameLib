@@ -16,7 +16,6 @@
 //! is the recorded `steaminstall_select_files` call).
 
 use std::fs;
-use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
@@ -167,23 +166,12 @@ fn resolve_contained_path(root: &Path, filename: &str) -> Option<PathBuf> {
     Some(dest)
 }
 
-/// `sha1File`: the lowercase hex sha1 of a file, streamed.
-fn sha1_file(path: &Path) -> std::io::Result<String> {
-    let mut file = fs::File::open(path)?;
-    let mut hasher = Sha1::new();
-    let mut chunk = vec![0u8; 64 * 1024];
-    loop {
-        let n = file.read(&mut chunk)?;
-        if n == 0 {
-            break;
-        }
-        hasher.update(&chunk[..n]);
-    }
-    Ok(hasher
-        .finalize()
+/// The lowercase hex sha1 of `bytes`.
+fn sha1_hex(bytes: &[u8]) -> String {
+    Sha1::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect())
+        .collect()
 }
 
 /// The state of a backup path (`backupPathState`): absent, a regular file, or something else (a link, a directory).
@@ -379,7 +367,9 @@ async fn restore_inner(
 }
 
 /// One shim's backup, written from its staged original after every check (the file the depot named, its sha1, no shim
-/// markers, and a free backup path inside the bottle).
+/// markers, and a free backup path inside the bottle). The staged file is read once, so the bytes that were hashed are the
+/// bytes that are written: the staging tree is inside the bottle, where another process can change the file between two
+/// reads.
 fn restore_one(
     app_id: &str,
     bottle_dir: &Path,
@@ -391,15 +381,13 @@ fn restore_one(
     let Some(staged) = resolve_contained_path(staged_install_root, &file.filename) else {
         return refused("a depot path escapes the staging folder");
     };
-    let Ok(sha) = sha1_file(&staged) else {
-        return refused("the staged file could not be read");
-    };
-    if sha.to_lowercase() != file.sha1 {
-        return refused("staged sha1 does not match the depot manifest");
-    }
     let Ok(bytes) = fs::read(&staged) else {
         return refused("the staged file could not be read");
     };
+    let sha = sha1_hex(&bytes);
+    if sha.to_lowercase() != file.sha1 {
+        return refused("staged sha1 does not match the depot manifest");
+    }
     if is_gamelib_shim_bytes(&bytes) {
         return refused("depot file carries GameLib shim markers");
     }
@@ -560,6 +548,12 @@ mod tests {
     }
 
     #[test]
+    fn sha1_hex_is_the_lowercase_hex_sha1_of_the_bytes() {
+        assert_eq!(sha1_hex(b"abc"), "a9993e364706816aba3e25717850c26c9cd0d89d");
+        assert_eq!(sha1_hex(b""), "da39a3ee5e6b4b0d3255bfef95601890afd80709");
+    }
+
+    #[test]
     fn a_depot_original_is_written_as_the_backup_only_and_the_staging_tree_goes() {
         let rig = rig();
         let shim = rig.install.join("steam_api64.dll");
@@ -568,7 +562,7 @@ mod tests {
         let staged = rig.bottle.join(".gamelib-restore/1/steamapps/common/Game");
         fs::create_dir_all(&staged).unwrap();
         fs::write(staged.join("steam_api64.dll"), "MZ-from-depot").unwrap();
-        let sha = sha1_file(&staged.join("steam_api64.dll")).unwrap();
+        let sha = sha1_hex(b"MZ-from-depot");
         let d = depot(json!({
             "status": "done",
             "files": [{ "filename": "steam_api64.dll", "size": 13, "sha1": sha }]
@@ -594,9 +588,7 @@ mod tests {
         let staged = rig.bottle.join(".gamelib-restore/1/steamapps/common/Game");
         fs::create_dir_all(&staged).unwrap();
         fs::write(staged.join("steam_api64.dll"), "MZ-from-depot").unwrap();
-        let sha = sha1_file(&staged.join("steam_api64.dll"))
-            .unwrap()
-            .to_uppercase();
+        let sha = sha1_hex(b"MZ-from-depot").to_uppercase();
         let d = depot(json!({
             "status": "done",
             "files": [{ "filename": "steam_api64.dll", "size": 13, "sha1": sha }]

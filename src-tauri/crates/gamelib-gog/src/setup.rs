@@ -40,7 +40,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_engine::config::game_settings;
 use gamelib_engine::launch::step::{
     end_engine_launch, select_engine_for_launch, CtxStepDeps, Purpose, SelectArgs, SelectKind,
     SelectReply,
@@ -332,7 +332,7 @@ impl SetupSteps for GamelibSetupSteps {
     fn game_settings(&self, app_name: &str) -> Value {
         Value::Object(game_settings(
             &self.ctx.launch.engine,
-            &SettingsFacts::default(),
+            &self.ctx.launch.engine.settings_facts,
             app_name,
         ))
     }

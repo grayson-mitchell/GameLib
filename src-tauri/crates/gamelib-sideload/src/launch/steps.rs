@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::paths::LogTarget;
-use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_engine::config::game_settings;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_info::umu::UmuArgs;
 use gamelib_knownfix::types::Runner;
@@ -463,7 +463,7 @@ impl LaunchSteps for GamelibLaunchSteps {
     fn game_settings(&self, app_name: &str) -> Value {
         Value::Object(game_settings(
             &self.ctx.launch.engine,
-            &SettingsFacts::default(),
+            &self.ctx.launch.engine.settings_facts,
             app_name,
         ))
     }

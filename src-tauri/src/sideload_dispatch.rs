@@ -351,11 +351,11 @@ const STEP_OPS: &[&str] = &["sideload_stop"];
 
 /// The launcher's process facts, read from this process and never taken from a caller: the environment a child inherits and the
 /// `PATH`, the prepare step's host and the tool facts the wine finish step runs under. A fact that does not read back (it cannot:
-/// the shell builds each as the crate's own shape, which the tests below hold) is left empty rather than failing a stop.
+/// the shell builds each as the crate's own shape, which the tests below hold) is logged and left empty rather than failing a stop.
 fn launch_hosts() -> LaunchHosts {
     LaunchHosts {
-        runner: serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default(),
-        prepare: serde_json::from_value(launch_dispatch::prepare_host()).unwrap_or_default(),
+        runner: launch_dispatch::decoded_host(launch_dispatch::runner_host()),
+        prepare: launch_dispatch::decoded_host(launch_dispatch::prepare_host()),
         tools: wine_dispatch::tools_host(),
     }
 }

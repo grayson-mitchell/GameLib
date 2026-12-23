@@ -556,7 +556,7 @@ pub(crate) fn on_online_transition() {
     let Some(ctx) = gog_ctx() else {
         return;
     };
-    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    let host = launch_dispatch::decoded_host(launch_dispatch::runner_host());
     drop(start_online_transition(
         Arc::clone(ctx),
         gamelib_core::shutdown::global().clone(),
@@ -710,7 +710,7 @@ pub(crate) fn production_probe(platform: Platform) -> Option<Arc<dyn MacArchProb
 
 /// The boot work over the production seams: the process's runner host and [`production_probe`].
 async fn boot(ctx: Arc<GogCtx>, shutdown: gamelib_core::shutdown::Shutdown) {
-    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    let host = launch_dispatch::decoded_host(launch_dispatch::runner_host());
     let probe = production_probe(ctx.platform);
     boot_with(
         ctx,
@@ -849,7 +849,7 @@ pub(crate) fn rpc_gog_op(op: &'static str, args: &[Value]) -> Result<Value, Stri
 /// dropped, not joined. Answers `true` when it overran, so the drain holds itself open and the deadline line names `gog-presence`.
 /// No context (before [`install`]) answers `false` at once. Runs on the drain's own thread, never inside a runtime.
 pub(crate) fn presence_exit_drain(bound: Duration) -> bool {
-    let host = serde_json::from_value(launch_dispatch::runner_host()).unwrap_or_default();
+    let host = launch_dispatch::decoded_host(launch_dispatch::runner_host());
     presence_exit_drain_over(gog_ctx(), &host, bound)
 }
 

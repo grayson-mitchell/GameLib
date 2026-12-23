@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::clock::Clock;
@@ -22,11 +22,31 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunner};
 use serde_json::{json, Value};
 
+use crate::config::SettingsFacts;
+use crate::ctx::EngineCtx;
 use crate::dxvk::{DxvkInstaller, DxvkRequest};
 use crate::sinks::{EngineLog, EngineUi};
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A fresh context over `engine`'s store, clock, paths and shutdown, in a process that is a Flatpak: the settings reads of
+/// a runner crate must see it (91.1 review WR-01).
+pub fn in_a_flatpak(engine: &EngineCtx) -> Arc<EngineCtx> {
+    Arc::new(
+        EngineCtx::new(
+            engine.host.clone(),
+            engine.clock.clone(),
+            engine.platform,
+            engine.paths.clone(),
+            engine.shutdown.clone(),
+        )
+        .with_settings_facts(SettingsFacts {
+            is_flatpak: true,
+            ..SettingsFacts::default()
+        }),
+    )
 }
 
 /// A clock a test controls. [`FixedClock::new`] always answers the same millisecond,

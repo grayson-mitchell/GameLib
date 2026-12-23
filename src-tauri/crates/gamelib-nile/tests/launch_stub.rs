@@ -181,3 +181,23 @@ async fn a_failed_run_answers_not_launched() {
     assert_eq!(world.spy.calls.lock().unwrap().len(), 1);
     assert_eq!(world.rig.spawn_count(), 1);
 }
+
+/// 91.1 review WR-01: in a Flatpak a game with no stored setting launches with GameMode on, the factory default there.
+#[test]
+fn a_flatpak_launch_reads_the_gamemode_default_as_on() {
+    use gamelib_nile::launch::LaunchSteps;
+
+    let rig = Rig::on_host_platform();
+    let ctx = rig.ctx.clone();
+    let game_mode = |ctx: gamelib_nile::ctx::NileCtx| {
+        GamelibLaunchSteps::new(ctx, LaunchHosts::default()).game_settings("NeverConfigured")
+            ["useGameMode"]
+            .clone()
+    };
+    assert_eq!(game_mode(ctx.clone()), json!(false), "not a Flatpak");
+    let mut flatpak = ctx;
+    let mut launch = (*flatpak.launch).clone();
+    launch.engine = gamelib_engine::testing::in_a_flatpak(&launch.engine);
+    flatpak.launch = std::sync::Arc::new(launch);
+    assert_eq!(game_mode(flatpak), json!(true), "a Flatpak");
+}
