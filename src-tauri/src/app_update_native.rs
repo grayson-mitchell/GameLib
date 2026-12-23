@@ -25,6 +25,7 @@
 use super::*;
 
 use std::future::Future;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Mutex;
 
@@ -32,6 +33,7 @@ use gamelib_app::app_update::{
     offer_from, run_offer, skip_reason, AppUpdatePorts, FailurePrompt, GateFacts, Offer,
     UpdateAnswer, UpdatePrompt, WorkEnded,
 };
+use gamelib_app::Platform;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
@@ -312,21 +314,58 @@ fn check_on_startup() -> Option<bool> {
     )
 }
 
-fn gate_facts(no_gui: bool) -> GateFacts {
-    GateFacts {
-        dev_build: tauri::is_dev(),
-        no_gui,
-        started_by_link: std::env::args()
-            .skip(1)
-            .any(|argument| argument.starts_with("gamelib://")),
-        check_on_startup: check_on_startup(),
-        updatable_in_place: cfg!(any(target_os = "macos", windows)),
+/// Whether this install can replace itself. macOS replaces the `.app` and Windows runs the installer; on Linux the plugin
+/// can only replace an AppImage, which `APPIMAGE` names, so a package or a plain build is left to its own package manager.
+fn updatable_in_place(platform: Platform, appimage: Option<&Path>) -> bool {
+    match platform {
+        Platform::Mac | Platform::Windows => true,
+        Platform::Linux => appimage.is_some_and(Path::is_file),
     }
+}
+
+/// The facts of one start over what it was started with. `arguments` are the program's, without its own name.
+fn gate_facts(
+    dev_build: bool,
+    no_gui: bool,
+    arguments: &[String],
+    check_on_startup: Option<bool>,
+    platform: Platform,
+    appimage: Option<&Path>,
+) -> GateFacts {
+    GateFacts {
+        dev_build,
+        no_gui,
+        started_by_link: arguments
+            .iter()
+            .any(|argument| argument.starts_with("gamelib://")),
+        check_on_startup,
+        updatable_in_place: updatable_in_place(platform, appimage),
+    }
+}
+
+/// [`gate_facts`] for this process.
+fn process_gate_facts(no_gui: bool) -> GateFacts {
+    let platform = if cfg!(target_os = "macos") {
+        Platform::Mac
+    } else if cfg!(windows) {
+        Platform::Windows
+    } else {
+        Platform::Linux
+    };
+    let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    gate_facts(
+        tauri::is_dev(),
+        no_gui,
+        &std::env::args().skip(1).collect::<Vec<_>>(),
+        check_on_startup(),
+        platform,
+        appimage.as_deref(),
+    )
 }
 
 /// Called once from `run_setup`: decides whether this start checks at all, and holds the check if it does. Makes no request.
 pub(crate) fn start(app: &AppHandle, no_gui: bool) {
-    if let Some(reason) = skip_reason(&gate_facts(no_gui)) {
+    if let Some(reason) = skip_reason(&process_gate_facts(no_gui)) {
         shell_log(&format!("updater: skipped ({})", reason.word()));
         return;
     }
@@ -418,7 +457,7 @@ fn offer_on_thread(app: AppHandle, offer: Offer, update: Update) {
 mod tests {
     use super::*;
     use crate::downloads_dispatch::STARTUP_DELAY;
-    use gamelib_app::app_update::{UpdateOutcome, UpdateStep};
+    use gamelib_app::app_update::{SkipReason, UpdateOutcome, UpdateStep};
     use gamelib_i18n::Catalog;
     use serde_json::Value;
     use std::collections::VecDeque;
@@ -848,6 +887,100 @@ mod tests {
             tokio::time::advance(Duration::from_secs(60)).await;
             assert_eq!(ran.load(Ordering::SeqCst), 0);
         });
+    }
+
+    // ---- The gate's facts per operating system (99-06 Task 3). ----
+
+    const EVERY_PLATFORM: [Platform; 3] = [Platform::Mac, Platform::Windows, Platform::Linux];
+
+    /// A file that exists, standing for the AppImage.
+    fn an_existing_file() -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")
+    }
+
+    /// The reason a start that is otherwise clear would be skipped.
+    fn skipped(
+        arguments: &[&str],
+        setting: Option<bool>,
+        platform: Platform,
+        appimage: Option<&Path>,
+    ) -> Option<SkipReason> {
+        let arguments: Vec<String> = arguments.iter().map(|a| a.to_string()).collect();
+        skip_reason(&gate_facts(
+            false, false, &arguments, setting, platform, appimage,
+        ))
+    }
+
+    #[test]
+    fn a_clear_start_checks_on_all_three_systems() {
+        let file = an_existing_file();
+        for platform in EVERY_PLATFORM {
+            assert_eq!(
+                skipped(&["--some-flag"], Some(true), platform, Some(&file)),
+                None,
+                "{platform:?}"
+            );
+        }
+        // Only Linux asks for the AppImage.
+        assert_eq!(skipped(&[], Some(true), Platform::Mac, None), None);
+        assert_eq!(skipped(&[], Some(true), Platform::Windows, None), None);
+    }
+
+    #[test]
+    fn linux_checks_only_as_an_appimage_that_exists() {
+        let missing = an_existing_file().with_file_name("no-such.AppImage");
+        let folder = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        for appimage in [
+            None,
+            Some(missing.as_path()),
+            Some(folder.as_path()),
+            Some(Path::new("")),
+        ] {
+            assert_eq!(
+                skipped(&[], Some(true), Platform::Linux, appimage),
+                Some(SkipReason::NotUpdatableInPlace),
+                "{appimage:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_start_by_a_link_is_skipped_on_all_three_systems() {
+        let file = an_existing_file();
+        for platform in EVERY_PLATFORM {
+            assert_eq!(
+                skipped(
+                    &["--some-flag", "gamelib://launch?appName=1"],
+                    Some(true),
+                    platform,
+                    Some(&file)
+                ),
+                Some(SkipReason::StartedByLink),
+                "{platform:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_setting_that_is_off_or_unreadable_is_skipped_on_all_three_systems() {
+        let file = an_existing_file();
+        for platform in EVERY_PLATFORM {
+            for setting in [None, Some(false)] {
+                assert_eq!(
+                    skipped(&[], setting, platform, Some(&file)),
+                    Some(SkipReason::SettingNotOn),
+                    "{platform:?} {setting:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_development_build_and_no_gui_reach_the_facts() {
+        let facts = gate_facts(true, false, &[], Some(true), Platform::Mac, None);
+        assert_eq!(skip_reason(&facts), Some(SkipReason::DevBuild));
+        let facts = gate_facts(false, true, &[], Some(true), Platform::Mac, None);
+        assert_eq!(skip_reason(&facts), Some(SkipReason::NoGui));
     }
 
     // ---- The exit an update causes (99-06 Task 2): source pins in the style of `sidecar_absent_proof.rs`. ----
