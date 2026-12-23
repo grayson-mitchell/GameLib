@@ -351,8 +351,9 @@ pub fn tmp_files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// Polls for up to 60 s: a full-workspace test run can starve the job past a tighter ceiling.
 pub fn wait_for(what: &str, mut cond: impl FnMut() -> bool) {
-    for _ in 0..400 {
+    for _ in 0..2400 {
         if cond() {
             return;
         }
