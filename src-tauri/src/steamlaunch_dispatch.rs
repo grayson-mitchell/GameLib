@@ -3556,10 +3556,11 @@ mod tests {
 
     /// The handler: a malformed engine answers its word and writes nothing; a well-formed one whose `bin` is not detected
     /// (an empty list, a detection that failed, the attacker's own literal) answers `unknown-bin` and writes nothing; a
-    /// detected one stores the rebuilt object alone and answers `done` (a toolkit engine included, the seam stays
-    /// permissive); a refused write is a word; and before the boot and after the quit it answers their words.
+    /// detected one stores the detected engine's own record, never the renderer's copy (96.3 review IN-03), and answers
+    /// `done` (a toolkit engine included, the seam stays permissive); a refused write is a word; and before the boot and
+    /// after the quit it answers their words.
     #[test]
-    fn persist_bottle_wine_version_stores_only_a_detected_engine_rebuilt() {
+    fn persist_bottle_wine_version_stores_the_detected_engines_own_record() {
         let _turn = crate::steambridge_dispatch::slot_turn();
         gamelib_steambridge::bottled::reset_for_test();
         let cx = json!({ "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover" });
@@ -3597,13 +3598,21 @@ mod tests {
         assert_eq!(persist(&attacker), error("unknown-bin"));
         assert_eq!(row.writes(), 0);
 
-        // Detected: stored rebuilt, nothing else rides along.
+        // Detected: the detected record is stored; a renamed copy or an added `lib` never rides along (IN-03).
+        let renamed = json!({
+            "bin": "/opt/cx/bin/wine", "name": "Renamed", "type": "crossover", "lib": "/evil/lib"
+        });
+        assert_eq!(persist(&renamed), done);
+        assert_eq!(
+            gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
+            Some(cx.clone())
+        );
         let polluted = json!({
             "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover",
             "lib": null, "polluted": "yes"
         });
         assert_eq!(persist(&polluted), done);
-        assert_eq!(row.writes(), 1);
+        assert_eq!(row.writes(), 2);
         assert_eq!(
             gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
             Some(cx.clone())
