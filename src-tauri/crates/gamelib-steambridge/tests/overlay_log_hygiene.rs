@@ -75,6 +75,7 @@ use gamelib_steambridge::overlay::seam::{ProdOverlaySeam, ProdOverlaySeamParts};
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, PushRefused};
 use gamelib_steambridge::overlay::wine_log::prepare_overlay_wine_log;
 use gamelib_steambridge::session::reactions::{ProdReactionEffects, ReactionPlan, Reactions};
+use gamelib_steambridge::session::registry::RunEvidence;
 use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use serde_json::{json, Map, Value};
 
@@ -803,7 +804,9 @@ fn drive_reactions(rt: &tokio::runtime::Runtime) {
     rt.block_on(async {
         overlay_exit.on_spawned(0, false);
         overlay_exit.on_first_match(1_000);
-        overlay_exit.on_stopped(5_000, true, None).await;
+        overlay_exit
+            .on_stopped(5_000, true, None, RunEvidence::default())
+            .await;
         overlay_exit.on_launcher_settled(Some(1)).await;
     });
     wait_for_line("overlay attach: attached");
@@ -811,13 +814,20 @@ fn drive_reactions(rt: &tokio::runtime::Runtime) {
 
     // A trace that is not there.
     let missing = home.path().join("trace").join("no-such-trace.log");
-    rt.block_on(reactions(plan(Some(missing), false, false)).on_stopped(100, true, None));
+    rt.block_on(reactions(plan(Some(missing), false, false)).on_stopped(
+        100,
+        true,
+        None,
+        RunEvidence::default(),
+    ));
     wait_for_line("not relogged (missing");
 
     // The without-Steam arm: the early exit, then a failure.
     let direct = reactions(plan(None, false, true));
     rt.block_on(async {
-        direct.on_stopped(100, true, Some(1_500)).await;
+        direct
+            .on_stopped(100, true, Some(1_500), RunEvidence::default())
+            .await;
         direct.on_launch_failed("wine-launch-failed").await;
     });
 

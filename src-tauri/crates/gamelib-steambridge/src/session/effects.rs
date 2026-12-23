@@ -525,7 +525,12 @@ pub fn on_game_stopped<'a>(
         if let Some(reactions) = &reactions {
             let direct_early_exit_ms =
                 early_without_steam_ms.filter(|_| direct_early_exit_reported);
-            let stopped = reactions.on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms);
+            let stopped = reactions.on_stopped(
+                ended.ended_ms,
+                on_its_own,
+                direct_early_exit_ms,
+                notes.evidence,
+            );
             stopped.await;
             forget_if_settled(ctx, app_id, generation, reactions);
         }
@@ -674,7 +679,10 @@ pub fn on_wine_exit<'a>(
             if exit.error.is_none() {
                 forget_ended_session(ctx, app_id, generation);
             }
-            log::info!("Steam {app_id}: the wine launcher of a superseded session exited; ignored");
+            log::info!(
+                "Steam {app_id}: the wine launcher of a superseded session exited (code {:?}); ignored",
+                exit.code
+            );
             return;
         }
         if let Some(word) = exit.error {

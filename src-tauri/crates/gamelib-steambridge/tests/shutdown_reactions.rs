@@ -36,7 +36,7 @@ use gamelib_steambridge::session::reactions::{
     NoReactionEffects, ProdReactionEffects, ReactionEffects, ReactionPlan, Reactions,
     ReactionsTable, GRACE_REGISTRANT, OVERLAY_EXIT_GRACE_MS,
 };
-use gamelib_steambridge::session::registry::Registry;
+use gamelib_steambridge::session::registry::{Registry, RunEvidence};
 use serde_json::{Map, Value};
 
 const WAIT: Duration = Duration::from_secs(15);
@@ -226,7 +226,9 @@ fn a_quit_with_the_grace_timer_and_the_watch_in_flight_ends_both_inside_the_budg
     runtime.block_on(async {
         reactions.on_spawned(0, true);
         reactions.on_first_match(1_000);
-        reactions.on_stopped(5_000, true, None).await;
+        reactions
+            .on_stopped(5_000, true, None, RunEvidence::default())
+            .await;
     });
     // The watch is past its first read: in flight, in its one-second wait, with its registrant held.
     wait_for("the watch never made a read", || {
@@ -284,7 +286,9 @@ fn a_quit_with_the_grace_timer_and_the_watch_in_flight_ends_both_inside_the_budg
     let later = reactions_of();
     runtime.block_on(async {
         later.on_first_match(1_000);
-        later.on_stopped(5_000, true, None).await;
+        later
+            .on_stopped(5_000, true, None, RunEvidence::default())
+            .await;
     });
     // (The watch its first match starts is asked after the quit, takes its name for an instant and answers aborted; the timer
     // is the one that must not be there.)

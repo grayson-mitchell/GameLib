@@ -555,3 +555,56 @@ async fn a_without_steam_game_with_no_window_is_still_reported() {
     assert!(names[0].starts_with("early "), "{names:?}");
     stop_all_monitors(&w.ctx);
 }
+
+/// How many overlay exit reports the run made.
+fn exit_reports(w: &World) -> usize {
+    w.effects.names().iter().filter(|n| *n == "exit").count()
+}
+
+/// An overlay launch whose game appears and is gone 5 s later, ended by its own monitor.
+async fn overlay_quit(w: &World) {
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    play_for(w, 5000).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_showed_its_window_is_not_reported_after_the_grace() {
+    let w = raising_world();
+    overlay_quit(&w).await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 0, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_showed_its_window_is_not_reported_for_a_failed_wrapper_code() {
+    let w = raising_world();
+    overlay_quit(&w).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(1)));
+    w.rig.settle().await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 0, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_with_no_window_is_still_reported_at_the_grace_and_at_a_failed_code() {
+    // The wrapper never settles: the grace reports it.
+    let w = world();
+    overlay_quit(&w).await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+
+    // A failed code inside the grace reports it at the settle.
+    let w = world();
+    overlay_quit(&w).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(1)));
+    w.rig.settle().await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}

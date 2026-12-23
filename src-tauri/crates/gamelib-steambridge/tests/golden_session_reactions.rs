@@ -29,6 +29,9 @@
 //! T-28-04). The TypeScript logged a refused exit push's thrown error after `could not be pushed:`; the Rust logs the line
 //! without it. A case that records the thrown text carries the delta, and the replay compares that line up to the colon.
 //!
+//! **No run evidence.** The recordings predate `RunEvidence` (quick 261224-e7i), so every stop is delivered with
+//! `RunEvidence::default()`, which is exactly the recorded rule.
+//!
 //! No unix gate: the replay opens no path.
 
 mod common;
@@ -50,7 +53,7 @@ use gamelib_steambridge::session::reactions::{
     report_overlay_exit_with, ReactionEffects, ReactionPlan, Reactions, ReactionsTable,
     OVERLAY_EXIT_GRACE_MS,
 };
-use gamelib_steambridge::session::registry::{Generation, Registry};
+use gamelib_steambridge::session::registry::{Generation, Registry, RunEvidence};
 use serde_json::{json, Map, Value};
 use tokio::time::Instant;
 
@@ -364,7 +367,7 @@ async fn deliver(
         "stopped" => {
             let own = frame["endedOnItsOwn"].as_bool().ok_or("endedOnItsOwn")?;
             reactions
-                .on_stopped(at, own, site.early_exit_ms(at, own))
+                .on_stopped(at, own, site.early_exit_ms(at, own), RunEvidence::default())
                 .await;
         }
         "launch-failed" => reactions.on_launch_failed(text(frame, "failure")?).await,

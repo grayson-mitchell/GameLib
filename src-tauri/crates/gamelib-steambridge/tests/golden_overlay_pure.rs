@@ -17,6 +17,9 @@
 //! case is named here and in the file with its reason, and the replay holds the Rust to the delta's own answer. A delta
 //! is never a re-record.
 //!
+//! **No run evidence.** The recordings predate `RunEvidence` (quick 261224-e7i), so every `is_abnormal_overlay_exit` step
+//! is replayed with `RunEvidence::default()`, which is exactly the recorded rule.
+//!
 //! No unix gate: the replay opens no path.
 
 mod common;
@@ -38,6 +41,7 @@ use gamelib_steambridge::overlay::tokens::{
     append_cx_env_tokens, build_overlay_cx_tokens, build_overlay_env_vars, merge_overlay_env_vars,
     OverlayEnvArgs,
 };
+use gamelib_steambridge::session::registry::RunEvidence;
 use gamelib_wine::wine_cmd::env::EnvEntry;
 use serde_json::{json, Value};
 
@@ -217,7 +221,7 @@ fn replay_step(case: &str, index: usize, step: &Step) -> Vec<String> {
             let code = whole(input, "wrapperCode")?
                 .map(|n| i32::try_from(n).map_err(|_| "wrapperCode does not fit"))
                 .transpose()?;
-            let found = is_abnormal_overlay_exit(first, stopped, code);
+            let found = is_abnormal_overlay_exit(first, stopped, code, RunEvidence::default());
             Ok(differs(&here, "the verdict", &json!(found), result))
         }
         "build_overlay_paths" => {

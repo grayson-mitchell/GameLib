@@ -3,6 +3,8 @@
 
 use serde_json::Value;
 
+use crate::session::registry::RunEvidence;
+
 /// A title's stored overlay override (`OverlayOverride`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayOverride {
@@ -71,13 +73,20 @@ pub fn resolve_overlay_enabled(
 /// is abnormal (D-10).
 pub const OVERLAY_ABNORMAL_EXIT_WINDOW_MS: u64 = 30_000;
 
-/// `isAbnormalOverlayExit` (D-10): a game seen and then gone within the window, with a non-zero or unknown wrapper code, is
-/// abnormal. A game never seen is Phase 59's deadline, not this. `wrapper_code` is `None` for the TypeScript's `null` and
-/// `undefined` alike. A stop recorded before the first sighting is a lifetime below the window, as the TypeScript read it.
+/// `isAbnormalOverlayExit` (D-10): a game seen and then gone within the window is abnormal when it never showed a window and
+/// its wrapper code is non-zero or unknown. A game never seen is Phase 59's deadline, not this. `wrapper_code` is `None` for
+/// the TypeScript's `null` and `undefined` alike. A stop recorded before the first sighting is a lifetime below the window,
+/// as the TypeScript read it.
+///
+/// **The window comes before the code (quick 261224-e7i).** Under CrossOver the wrapper outlives the game by 3 to 4 s, so
+/// at the reactions' 3 s grace the code is usually unknown and proves nothing: a player who quits a game that showed its
+/// window must not be told it closed soon after starting. With no evidence (`RunEvidence::default()`) the verdict is the
+/// TypeScript's.
 pub fn is_abnormal_overlay_exit(
     first_match_ms: Option<u64>,
     stopped_ms: u64,
     wrapper_code: Option<i32>,
+    evidence: RunEvidence,
 ) -> bool {
     let Some(first) = first_match_ms else {
         return false;
@@ -86,5 +95,47 @@ pub fn is_abnormal_overlay_exit(
     if lifetime > i128::from(OVERLAY_ABNORMAL_EXIT_WINDOW_MS) {
         return false;
     }
-    wrapper_code != Some(0)
+    evidence.looks_failed() && wrapper_code != Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NO_WINDOW: RunEvidence = RunEvidence { window_seen: false };
+    const WINDOW: RunEvidence = RunEvidence { window_seen: true };
+
+    #[test]
+    fn a_game_that_showed_its_window_is_not_abnormal_whatever_the_wrapper_code() {
+        for code in [None, Some(1), Some(0)] {
+            assert!(
+                !is_abnormal_overlay_exit(Some(1_000), 6_000, code, WINDOW),
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn with_no_window_the_wrapper_code_decides() {
+        for (code, abnormal) in [(None, true), (Some(1), true), (Some(0), false)] {
+            assert_eq!(
+                is_abnormal_overlay_exit(Some(1_000), 6_000, code, NO_WINDOW),
+                abnormal,
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_game_never_seen_or_gone_after_the_window_is_never_abnormal() {
+        for evidence in [NO_WINDOW, WINDOW] {
+            assert!(!is_abnormal_overlay_exit(None, 6_000, None, evidence));
+            assert!(!is_abnormal_overlay_exit(
+                Some(1_000),
+                1_001 + OVERLAY_ABNORMAL_EXIT_WINDOW_MS,
+                None,
+                evidence
+            ));
+        }
+    }
 }
