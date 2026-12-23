@@ -1,5 +1,5 @@
 ---
-status: awaiting_human_verify
+status: resolved
 trigger: "Epic at boot: four 2026-12-11 pending todos (isGameAvailable/getPlaytimeFromRunner called with an empty app name; \"Could not get game info\" for installed Epic titles; legendary library mirror full frame carries games=0 so an offline boot may show no Epic titles; unused Epic isLoggedIn/getEpicGamesStatus native channels). Check which still occur after Phase 99 removed the sidecar, then fix what remains"
 created: 2026-12-24T00:00:00Z
 updated: 2026-12-24T10:20:00Z
@@ -142,3 +142,7 @@ files_changed:
   - meta/__tests__/nativeChannelOwnership.test.ts
   - meta/__tests__/ipcDomainCensus.test.ts
   - meta/__tests__/genI18nGateScope.test.ts
+
+## Live verification (2026-12-24)
+
+Both owed checks passed on the dev build of `9d0e5487b4`: online boot 10:31 (A, B), offline boot 10:32:52 (C, Epic games listed).

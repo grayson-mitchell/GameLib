@@ -31,3 +31,8 @@ Cause: for a held title whose library entry could not be read, `getGameInfo` ans
 game page adopted. It now answers null, both calls skip an empty name, and a rejection is caught and logged. Close this when a signed-in
 `pnpm tauri:dev` boot, with an installed Epic game's page opened, leaves none of these in `gamelib.log`: `too_small`,
 `isGameAvailable failed`, `getPlaytimeFromRunner failed`, `Could not get game info`.
+
+## Resolution (2026-12-24): live check passed
+
+Dev build of `9d0e5487b4`, online boot at 10:31 with an installed Epic game page opened (`legendary info` ran at 10:32:21): none of
+the four lines above appear in `gamelib.log`.

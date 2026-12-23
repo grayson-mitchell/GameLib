@@ -31,3 +31,8 @@ refresh keeps the cached titles. Close this when a boot with the network off sti
 
 Read in the code, not tested: if legendary's metadata folder were missing while signed in, a refresh would replace the cached list with an
 empty one.
+
+## Resolution (2026-12-24): live check passed
+
+Dev build of `9d0e5487b4`, offline boot at 10:32:52: every connectivity probe failed, the log says `Epic is Offline right now, cannot
+update game list!` then `got 20 games & DLCs`, and the operator saw the Epic games listed.
