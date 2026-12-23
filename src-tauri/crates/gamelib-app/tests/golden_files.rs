@@ -139,11 +139,19 @@ fn replay_case(id: &str, golden: &Value) {
             if golden["unixOnly"].as_bool().unwrap() && !cfg!(unix) {
                 return;
             }
-            let flavour = Flavour::from_name(text(golden, "flavour")).expect("a known flavour");
+            let recorded = Flavour::from_name(text(golden, "flavour")).expect("a known flavour");
+            // A `{root}` case names a folder this test makes on the host's disk. A Windows folder is not a posix path,
+            // and the shell only ever reads the host's disk with the host's flavour, so there the case is replayed
+            // with the Win32 one (same expected outcome). The literal posix paths keep their own flavour.
+            let flavour = if cfg!(windows) && text(golden, "path").starts_with("{root}") {
+                Flavour::Win32
+            } else {
+                recorded
+            };
             let root = TempRoot::new(id);
             build_tree(&root.0, golden["tree"].as_array().unwrap());
             let path = text(golden, "path").replace("{root}", root.0.to_str().unwrap());
-            let result = match flavour {
+            let result = match recorded {
                 Flavour::Posix => classify_folder_target(&path, flavour, &RealProbe),
                 Flavour::Win32 => classify_folder_target(&path, flavour, &NothingThere),
             };
