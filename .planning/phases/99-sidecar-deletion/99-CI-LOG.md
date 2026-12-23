@@ -9,7 +9,7 @@ One `## Round N` section per CI round. Round 1 comes from plan 99-01; later roun
 Commit: 9b501f1c060df58f797be9166a69d290b9a59db9
 
 Run on 2026-12-23 on macOS (arm64), in the plan's own worktree after `pnpm install --frozen-lockfile`, `pnpm build:sidecar-sea`
-and `pnpm exec vite build`. Node 22.23.4, pnpm 10.28.0, cargo 1.99.1. Nothing was pushed, tagged or dispatched.
+and `pnpm exec vite build`. Node 22.23.4, pnpm 10.28.0, cargo 1.99.1. Task 1 pushed, tagged and dispatched nothing.
 
 The local remote-tracking `origin/main` is `26050b1473`; this commit is 1217 commits ahead of it and 0 behind (not fetched in
 this task). The plan measured 958 at `200bbb0706`.
@@ -62,3 +62,105 @@ commit (45 of 45); `25f3f946aa` changed the failing log line. No other jest suit
 
 The CI-only steps that are not among the nine checks (for example the clippy ratchet, the rest of jest, `smoke:sidecar`,
 `cargo deny`) were not run locally.
+
+### Operator answers
+
+The six questions of Task 2 (its item 3 asks for nothing) and one more, whether to fix the lint error and then push local
+`main` up to the tested commit plus that fix, were asked in one message on 2026-12-23. The whole reply, verbatim: "yes, fix and push".
+
+| #   | Question                                               | Answer                                                             |
+| --- | ------------------------------------------------------ | ------------------------------------------------------------------ |
+| 1   | Push `main` now, and who pushes                        | yes: the orchestrator, once (the lint question, answered "yes")    |
+| 2   | Later pushes for 99-26 and 99-18 authorised in advance | not answered, so each push is asked for                            |
+| 3   | Releases, tags and dispatches                          | not answered (nothing to decide; each is asked at its own step)    |
+| 4   | A Linux desktop that can run an AppImage               | not answered                                                       |
+| 5   | The Windows 11 machine, and owned EA/Ubisoft/GOG v1    | not answered                                                       |
+| 6   | Signed-in store accounts on each OS                    | not answered                                                       |
+| 7   | Add the library-empty bug to the macOS sitting         | not answered                                                       |
+
+### CI
+
+**The list of Rust reds is not complete. On Windows and Linux the multi-crate `cargo test` step never ran, so this round
+measures nothing about the 43 crates in it, including `gamelib-steambridge` on Windows (99-24).**
+
+Commit pushed and tested: `7856dbca72d32f6f37475ad2533d05f1d1639bae`, which is START (`9b501f1c06`) plus one commit that
+removes the lint error. The orchestrator committed it directly on START and pushed exactly that commit with the hook active, a
+plain fast-forward `26050b1473..7856dbca72`. Task 3 pushed nothing.
+
+| Workflow           | Job / OS                    | Run id      | Conclusion |
+| ------------------ | --------------------------- | ----------- | ---------- |
+| Rust test          | cargo-test (macos-latest)   | 51280648831 | failure    |
+| Rust test          | cargo-test (ubuntu-latest)  | 51280648831 | failure    |
+| Rust test          | cargo-test (windows-latest) | 51280648831 | failure    |
+| Test               | ci                          | 51280648664 | success    |
+| Lint               | lint                        | 51280648712 | success    |
+| Code check         | codecheck                   | 51280648669 | success    |
+| Supply-chain audit | pnpm-audit                  | 51280648661 | failure    |
+| Supply-chain audit | cargo-deny                  | 51280648661 | failure    |
+
+Dependabot's own update runs on the same commit also had two failures (51280597012, 51280597219); they are not in the tables.
+`Test` is green, so the jest red the plan expected for 99-02 did not occur.
+
+#### Which Rust steps ran, per OS
+
+| Step of `rust-test.yml`                           | macOS                    | Ubuntu                       | Windows                            |
+| ------------------------------------------------- | ------------------------ | ---------------------------- | ---------------------------------- |
+| 11: `-p gamelib-safety -p gamelib-testutil`       | passed                   | passed                       | **failed** (stopped at first red)  |
+| 12: `-p gamelib-proc`                             | passed                   | **failed** (stopped, at lib) | never ran                          |
+| 13: the 43 other crates, `--no-fail-fast`         | ran all, 2 targets red   | **never ran**                | **never ran**                      |
+| 14: static codec linkage (`gamelib-depot-cli`)    | never ran                | never ran                    | never ran                          |
+| 16: `cargo check --all-targets`                   | Linux only               | passed                       | Linux only                         |
+| 17: `--bin gamelib-shell`                         | passed (2152)            | failed (2123 pass, 1 fail)   | failed (2061 pass, 12 fail)        |
+| 19: clippy ratchet                                | passed                   | not on Linux                 | failed                             |
+
+Never ran, in detail:
+
+- Windows: `gamelib-safety` test target `trust_root_contract` and its doc tests, all of `gamelib-testutil`, all of
+  `gamelib-proc`, all of step 13, step 14.
+- Ubuntu: the `gamelib-proc` integration targets `exit_run`, `orphans`, `runner`, `spec_runner`, its `standin` binary tests and
+  doc tests, all of step 13, step 14.
+- macOS: step 14.
+
+Steps 12, 13 and 14 run only if the steps before them passed. So 99-26 sees no Windows or Linux result for step 13 until steps
+11 and 12 are green on that OS.
+
+#### Why macOS is red in CI and was green locally
+
+Same tests: CI counts 11536 passed and 2 failed, the local run 11538 passed. Both CI failures are timing-dependent tests that
+pending todos already describe. The hosted runner being slower than this Mac is the likely reason (inferred, not measured).
+
+#### Red tests and steps
+
+| OS      | Crate and target                                  | Test or step                                                                                  | First line of the failure                                                   | Owner                                                               |
+| ------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| macOS   | `gamelib-steambridge` `golden_launch_flow`        | `a_deadline_that_fires_between_steps_ends_the_launch_and_a_tampered_recording_of_it_fails`    | `engine_ledger_mark_stopped: recorded, but the Rust never made it`          | 99-14 (todo `2026-12-13-golden-launch-flow-deadline-fires-...`)     |
+| macOS   | `gamelib-steambridge` `helper_probe_loopback`     | `a_response_split_across_writes_is_reassembled`                                               | `the truncated frame waited for the rest`                                   | 99-14 (todo `2026-12-20-rust-ci-test-failures-...`)                 |
+| Ubuntu  | `gamelib-proc` lib                                | `kill_tree::unix::tests::end_game_tree_with_an_escaper_counts_it_and_reads_killed`            | `the count the diagnostic line states` (left 0, right 1)                    | 99-14 (new: no todo, file not in 99-14's list)                      |
+| Ubuntu  | `gamelib-proc` lib                                | `kill_tree::unix::tests::kill_game_tree_follows_a_descendant_out_of_the_group_and_spares_a_bystander` | `the premise: the grandchild sits outside the leader's group`       | 99-14 (new: no todo, file not in 99-14's list)                      |
+| Ubuntu  | `gamelib-shell`                                   | `steambridge_dispatch::session_tests::steambridge_bottled_script_raiser_answers_stdout_and_fixed_words` | `the argv is -e then the script, stdout trimmed`                  | 99-14                                                               |
+| Windows | `gamelib-safety` `golden_protected_roots`         | `every_recorded_case_replays`                                                                 | `setting-equals-user-folder.json` (two root lists differ)                   | 99-14 (new: no todo, not named in 99-14)                            |
+| Windows | `gamelib-shell`                                   | `app_shell_native::tests::app_management_status_is_granted_at_the_exact_probe_path`           | left and right differ by `\` against `/` before the probe file name         | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `settings_native::tests::a_boot_on_a_fresh_profile_writes_both_documents_and_says_so`         | `assertion left == right failed` (two settings documents differ)            | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `steam_refresh_facts::tests::steam_refresh_facts_roots_reproduce_every_recorded_case`         | `golden roots: Error("invalid escape", line: 1, column: 45)`                | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `steambridge_dispatch::session_tests::steambridge_bottled_script_raiser_answers_stdout_and_fixed_words` | `Err("osascript-not-started")` where an `Ok` was expected         | 99-14                                                               |
+| Windows | `gamelib-shell`                                   | `steambridge_dispatch::tests::boot_builds_the_helper_context_over_a_path_that_does_not_exist_and_spawns_nothing` | `assertion left == right failed` (helper path is `None`) | 99-14                                                               |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_a_per_game_bottle_removal_replaces_the_prefix_removal` | `index out of bounds: the len is 0 but the index is 0`                  | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_an_unreadable_census_is_sent_as_null_and_nothing_is_removed` | `canonicalize-failed` where `known-installs-unreadable` was expected | 99-14 (new)                                                       |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_another_install_inside_the_prefix_refuses_and_removes_nothing` | `Null` where `"GOG One"` was expected                        | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_shortcut_inputs_read_the_stored_library_and_settings_files` | the same path joined with `\` against `/`                      | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_gog_census_is_at_slot_two_and_a_refusal_removes_nothing` | `index out of bounds: the len is 0 but the index is 0`               | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `uninstall_native::tests::uninstall_native_the_prefix_requests_carry_the_census_and_the_self_key` | `assertion left == right failed` (1 against 2)                           | 99-14 (new)                                                         |
+| Windows | `gamelib-shell`                                   | `wine_facts::tests::a_sideload_title_runs_from_its_executables_folder_or_not_at_all`          | `Some("/games/quail/game.exe")`: left `None`                                | 99-14 (new)                                                         |
+| Windows | workspace, all targets                            | step 19, clippy ratchet: `dead_code` 34 (ceiling 5)                                           | `FAIL: 29 new warning(s) for dead_code`                                     | 99-14 (todo `2026-12-20-clippy-ratchet-...`)                        |
+| Windows | workspace, all targets                            | step 19, clippy ratchet: `unused_imports` 13 (no ceiling)                                     | `FAIL: 13 new warning(s) for unused_imports`                                | 99-14 (same todo)                                                   |
+| Windows | workspace, all targets                            | step 19, clippy ratchet: `unused_mut` 1 (`gamelib-steambridge/src/clone/build.rs:750`)        | `FAIL: 1 new warning(s) for unused_mut`                                     | 99-14 (same todo)                                                   |
+| all     | `src-tauri/Cargo.lock`                            | `cargo-deny`: RUSTSEC-2026-0649, -0650, -0659 (`serde_json`)                                  | `error[vulnerability]`                                                      | 99-14 (todo `2026-12-20-cargo-deny-...`)                            |
+| all     | npm production dependencies                       | `pnpm-audit`: 4 high (`axios`, `plist`, `domutils` twice under `sanitize-html`), 8 moderate   | `12 vulnerabilities found`                                                  | **no owner**: 99-14 wants the audit green, but no task there does it |
+
+No red is in a step that 99-15 removes. The sidecar build step passed on all three legs, and the sidecar startup smoke in `Test` passed.
+
+#### Not measured in this round: `gamelib-steambridge` on Windows (99-24)
+
+The last known result is stale (2026-12-17 to 2026-12-20): 37 lib test failures, two failures and a hang in `golden_drm_setup`.
+The names are in `2026-12-20-rust-ci-test-failures-outside-phase-92-2.md`. Clippy compiled every workspace target on Windows in
+this round, so the crate's test targets still compile there.
