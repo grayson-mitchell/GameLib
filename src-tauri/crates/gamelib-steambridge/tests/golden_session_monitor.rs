@@ -245,6 +245,7 @@ impl MonitorEvents for RigEvents {
 
 /// What one case's replay is made of.
 struct Rig {
+    quit: Shutdown,
     home: FakeHome,
     ctx: Arc<SessionCtx>,
     timeline: Arc<Timeline>,
@@ -314,7 +315,8 @@ impl Rig {
         let lister = ScriptedLister::new();
         let scripted = Scripted::new(case, &home);
         let deadline = DeadlineRig::new(timeline.clone(), scripted.clone(), &recorded_title(case));
-        let ctx = SessionCtx::new(Shutdown::new())
+        let quit = Shutdown::new();
+        let ctx = SessionCtx::new(quit.clone())
             .with_platform(case.platform())
             .with_frontend(timeline.clone())
             .with_raiser(timeline.clone())
@@ -331,6 +333,7 @@ impl Rig {
         Rig {
             home,
             ctx: Arc::new(ctx),
+            quit,
             timeline,
             lister,
             handles: HashMap::new(),
@@ -352,24 +355,38 @@ async fn settle() {
     }
 }
 
+/// The registrants a session effect holds while it runs, as in `session_rig`.
+const EFFECT_REGISTRANTS: &[&str] = &[
+    "steambridge-deadline",
+    "steambridge-drm-relog",
+    "steambridge-server-reap",
+    "steambridge-session-end",
+    "steambridge-wine-exit",
+];
+
 /// Lets a session effect run past an engine op. The ledger's stop mark (quick 261211-9uv, ported) runs on a plain thread
 /// (`off_runtime`); a task awaiting it is not done after a few yields, and a test task that awaited it would leave the
 /// runtime idle, so the paused clock would jump and the monitor poll. Real time passes instead, a millisecond at a time
-/// with the tasks let run between, until nothing new has crossed a boundary for five rounds in a row.
-async fn settle_past_engine_ops(timeline: &Timeline) {
+/// with the tasks let run between, until no effect holds its name and nothing new has crossed a boundary for five rounds
+/// in a row. A quiet spell alone is not enough: a busy machine may not schedule that thread within five rounds.
+async fn settle_past_engine_ops(quit: &Shutdown, timeline: &Timeline) {
     let (mut seen, mut quiet) = (timeline.order_len(), 0);
-    for _ in 0..2000 {
+    let started = std::time::Instant::now();
+    while quiet < 5 {
         settle().await;
         std::thread::sleep(std::time::Duration::from_millis(1));
         let now = timeline.order_len();
-        if now == seen {
+        let held = quit.held();
+        let busy = held.iter().any(|name| EFFECT_REGISTRANTS.contains(name));
+        if now == seen && !busy {
             quiet += 1;
-            if quiet >= 5 {
-                break;
-            }
         } else {
             (seen, quiet) = (now, 0);
         }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "the session effect did not end in 10 s; still held: {held:?}"
+        );
     }
     settle().await;
 }
@@ -568,7 +585,7 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
             // The timer's frame, delivered by hand as the TypeScript rig delivered it: the engine's own timer is held
             // by `gamelib-engine`'s tests. The effect hands its work to the session runtime.
             rig.deadline.fire(input["key"].as_str().unwrap_or_default());
-            settle_past_engine_ops(&rig.timeline).await;
+            settle_past_engine_ops(&rig.quit, &rig.timeline).await;
             if step.result()["delivered"] != json!(true) {
                 found.push(format!("{at}: the recording did not deliver the fire"));
             }
