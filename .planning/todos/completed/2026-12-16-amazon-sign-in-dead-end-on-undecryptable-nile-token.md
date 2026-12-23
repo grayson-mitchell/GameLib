@@ -68,3 +68,11 @@ checklist, with the live gate). The TypeScript `NileUser.getLoginData` still has
 92.2-16 fixed this in the Rust ops, but the app still signs in through the TS `NileUser.getLoginData`. The dead end remains in the running app until 92.3 repoints the Amazon auth channels at the Rust ops. It is `ready: blocked` on that repoint. Then run the live gate carried in 92.2-22's `## 92.3` checklist (sign in with a real stale `current_user.json`) and close this todo.
 
 92.3-15 (2026-12-17): the app path is repointed to Rust (`getAmazonLoginData` native over `nile_login_data`); automated proof in `nile_native` tests; live check is `92.3-HUMAN-UAT.md` item 1, pending.
+
+## Resolution (2026-12-23)
+
+Live check passed on the real profile (`pnpm tauri:dev`, quick 261223-ne2). With the stored token scrambled and no Amazon
+game installed, Amazon read `expired` at start, Sign in opened the login window without a sign-out first, and a full sign-in
+cleared the flag and listed 3 games. Getting there needed two more fixes, `e6898d6d7a` (the library sync also reports the
+unreadable token; with no game installed the probe never reaches it) and `abafe7055a` (any crash while nile reads the token
+counts; nile words it in several ways, and the first live try gave `PKCS#7 padding is incorrect.`).
