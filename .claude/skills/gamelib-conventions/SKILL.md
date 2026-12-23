@@ -155,7 +155,8 @@ Because exit is by drain, that one invariant carries the whole design — and it
 counts. `unref()` does not stop the handle working. It only says _"do not keep the process alive
 FOR ME."_ For the whole of the sidecar's real life stdin holds the loop open, so behaviour with a
 live Rust peer is unchanged; only the no-peer, stdin-EOF case can now exit. This half is derived
-from the in-situ comment at `installedJsonWatcher.ts:133-149`, which states it in full.
+from a comment in the Epic `installed.json` watcher, deleted with the Epic TypeScript in 91.2; `logger/forwarder.ts` is a
+surviving example.
 
 **2. Do not leave unbounded in-flight work at boot.** This is the half that gets missed, and
 `unref()` is the **wrong tool** for it. Parked, idle sockets are already unreferenced and hold
