@@ -120,6 +120,9 @@ only a crash or a Force Quit leaves one behind.
 6. **Passed.** Play it, Force Quit GameLib (a normal quit always ends the game). Chess stays open. Start GameLib again: Chess shows as playing, and Stop closes it.
 7. **Passed.** Play an ordinary sideloaded Mac game (Endless Sky). It starts and stops as before.
 
+Still unverified: clippy and the tests on Linux and Windows (CI), and a type check of `gamelib-launch` and
+`gamelib-sideload` for Linux and windows-msvc (the `ring` dependency needs a cross compiler this machine lacks).
+
 ## Known Stubs
 
 None.
