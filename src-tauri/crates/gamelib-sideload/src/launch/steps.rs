@@ -7,7 +7,7 @@
 //! scripted and records each call.
 //!
 //! **Where the spawns are.** The game itself is run by `run_game` (`call_runner`, a `SpawnClass::Game` child, D-17: the game
-//! outlives GameLib's helpers) or, for a game under wine, by `run_wine_game` (`launch_wine_command`, the same class). The two
+//! outlives GameLib's helpers) or, for a game under wine, by `run_wine_game` (`launch_wine_command`, the same class).
 //! An Apple system app is the same `run_game` with its bundle (`call_runner_opening_app`: the game is `/usr/bin/open`). The two
 //! helper spawns of `stop` (`wineserver -k`, `wineboot -k`) are `SpawnClass::Helper`, through the same crates. Nothing here
 //! starts a process itself.
