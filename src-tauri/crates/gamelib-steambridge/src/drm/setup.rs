@@ -38,14 +38,12 @@
 //! camelCase wire shape the goldens hold, in which a pass-through member is written by the fields that identify it (the
 //! sub-steps' full answers are pinned by their own families).
 
-use std::collections::HashMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use gamelib_core::shutdown::Shutdown;
 use serde_json::{json, Value};
-use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
 use super::component::ComponentReady;
@@ -64,6 +62,7 @@ use crate::head::notices::{notify_drm_mode_failed, send_launch_done};
 use crate::head::ports::NoticePorts;
 use crate::head::settings::RunnerRegistry;
 use crate::install::root::resolve_bridge_mode;
+use crate::shared_flight::SharedFlights;
 use crate::verdict::BridgeMode;
 use crate::walk::lexical_resolve;
 
@@ -222,37 +221,11 @@ impl DrmSetupResult {
     }
 }
 
-type Flight = Arc<OnceCell<DrmSetupResult>>;
-
 /// The per-app single-flight table (the TypeScript's `inFlight` map). Two [`run_setup`] calls for one app share one setup; a
 /// settled flight is forgotten, so a later call runs its own.
 #[derive(Default)]
 pub struct SetupFlights {
-    in_flight: Mutex<HashMap<String, Flight>>,
-}
-
-/// Removes the leader's entry when the leader's future ends, however it ends (a setup the quit token ended, or dropped by its
-/// caller, leaves no key behind).
-struct Leader<'a> {
-    flights: &'a SetupFlights,
-    key: &'a str,
-    cell: Flight,
-}
-
-impl Drop for Leader<'_> {
-    fn drop(&mut self) {
-        let mut map = self
-            .flights
-            .in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if map
-            .get(self.key)
-            .is_some_and(|held| Arc::ptr_eq(held, &self.cell))
-        {
-            map.remove(self.key);
-        }
-    }
+    in_flight: SharedFlights<DrmSetupResult>,
 }
 
 impl SetupFlights {
@@ -262,12 +235,7 @@ impl SetupFlights {
 
     /// The app ids a setup is running for right now.
     pub fn in_flight_keys(&self) -> Vec<String> {
-        self.in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect()
+        self.in_flight.in_flight_keys()
     }
 
     async fn share<F, Fut>(&self, key: &str, run: F) -> DrmSetupResult
@@ -275,23 +243,7 @@ impl SetupFlights {
         F: FnOnce() -> Fut,
         Fut: Future<Output = DrmSetupResult>,
     {
-        let (cell, leads) = {
-            let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
-            match map.get(key) {
-                Some(cell) => (Arc::clone(cell), false),
-                None => {
-                    let cell: Flight = Arc::new(OnceCell::new());
-                    map.insert(key.to_string(), Arc::clone(&cell));
-                    (cell, true)
-                }
-            }
-        };
-        let _leader = leads.then(|| Leader {
-            flights: self,
-            key,
-            cell: Arc::clone(&cell),
-        });
-        cell.get_or_init(run).await.clone()
+        self.in_flight.share(key, run).await
     }
 }
 
@@ -855,6 +807,7 @@ pub async fn ensure_downloads(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shared_flight::poll_once;
 
     fn args(app_id: &str) -> DrmSetupArgs {
         DrmSetupArgs {
@@ -957,6 +910,20 @@ mod tests {
         assert_eq!(a, DrmSetupResult::Aborted);
         assert_eq!(b, DrmSetupResult::Aborted);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(flights.in_flight_keys().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_key_stays_listed_while_any_caller_still_waits() {
+        let flights = SetupFlights::new();
+        let never = || std::future::pending::<DrmSetupResult>();
+        let mut first = Box::pin(flights.share("a", never));
+        let mut second = Box::pin(flights.share("a", never));
+        assert!(poll_once(&mut first).await.is_none());
+        assert!(poll_once(&mut second).await.is_none());
+        drop(first);
+        assert_eq!(flights.in_flight_keys(), vec!["a".to_string()]);
+        drop(second);
         assert!(flights.in_flight_keys().is_empty());
     }
 }
