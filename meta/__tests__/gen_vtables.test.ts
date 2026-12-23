@@ -4664,6 +4664,229 @@ describe('261113-spw SDK-spelling flat accessor aliases (Core Keeper EntryPointN
   })
 })
 
+describe('261223-vkt SteamTimeline v004 (All Will Fall EntryPointNotFound SteamAPI_SteamTimeline_v004)', () => {
+  const IFACE = 'STEAMTIMELINE_INTERFACE_V004'
+  const ACCESSOR = 'SteamAPI_SteamTimeline_v004'
+  const INSTANCE = 'g_steamtimeline_interface_v004_instance'
+
+  // Layout literals come from the Proton lsteamclient winISteamTimeline.c
+  // thiscall wrapper sizes (stackBytes = wrapper size - 4), written out
+  // here so the test checks the manifest tool rather than echoing it.
+  type Row = [
+    slot: number,
+    name: string,
+    returns: 'void' | 'uint64',
+    stackBytes: number,
+    params: Array<[string, string]>
+  ]
+  const U64 = 'uint64'
+  const STR = 'const char*'
+  const rows: Row[] = [
+    [
+      0,
+      'SetTimelineTooltip',
+      'void',
+      8,
+      [
+        ['pchDescription', STR],
+        ['flTimeDelta', 'float']
+      ]
+    ],
+    [1, 'ClearTimelineTooltip', 'void', 4, [['flTimeDelta', 'float']]],
+    [2, 'SetTimelineGameMode', 'void', 4, [['eMode', 'uint32']]],
+    [
+      3,
+      'AddInstantaneousTimelineEvent',
+      U64,
+      24,
+      [
+        ['pchTitle', STR],
+        ['pchDescription', STR],
+        ['pchIcon', STR],
+        ['unIconPriority', 'uint32'],
+        ['flStartOffsetSeconds', 'float'],
+        ['ePossibleClip', 'uint32']
+      ]
+    ],
+    [
+      4,
+      'AddRangeTimelineEvent',
+      U64,
+      28,
+      [
+        ['pchTitle', STR],
+        ['pchDescription', STR],
+        ['pchIcon', STR],
+        ['unIconPriority', 'uint32'],
+        ['flStartOffsetSeconds', 'float'],
+        ['flDuration', 'float'],
+        ['ePossibleClip', 'uint32']
+      ]
+    ],
+    [
+      5,
+      'StartRangeTimelineEvent',
+      U64,
+      24,
+      [
+        ['pchTitle', STR],
+        ['pchDescription', STR],
+        ['pchIcon', STR],
+        ['unPriority', 'uint32'],
+        ['flStartOffsetSeconds', 'float'],
+        ['ePossibleClip', 'uint32']
+      ]
+    ],
+    [
+      6,
+      'UpdateRangeTimelineEvent',
+      'void',
+      28,
+      [
+        ['ulEvent', U64],
+        ['pchTitle', STR],
+        ['pchDescription', STR],
+        ['pchIcon', STR],
+        ['unPriority', 'uint32'],
+        ['ePossibleClip', 'uint32']
+      ]
+    ],
+    [
+      7,
+      'EndRangeTimelineEvent',
+      'void',
+      12,
+      [
+        ['ulEvent', U64],
+        ['flEndOffsetSeconds', 'float']
+      ]
+    ],
+    [8, 'RemoveTimelineEvent', 'void', 8, [['ulEvent', U64]]],
+    [9, 'DoesEventRecordingExist', U64, 8, [['ulEvent', U64]]],
+    [10, 'StartGamePhase', 'void', 0, []],
+    [11, 'EndGamePhase', 'void', 0, []],
+    [12, 'SetGamePhaseID', 'void', 4, [['pchPhaseID', STR]]],
+    [13, 'DoesGamePhaseRecordingExist', U64, 4, [['pchPhaseID', STR]]],
+    [
+      14,
+      'AddGamePhaseTag',
+      'void',
+      16,
+      [
+        ['pchTagName', STR],
+        ['pchTagIcon', STR],
+        ['pchTagGroup', STR],
+        ['unPriority', 'uint32']
+      ]
+    ],
+    [
+      15,
+      'SetGamePhaseAttribute',
+      'void',
+      12,
+      [
+        ['pchAttributeGroup', STR],
+        ['pchAttributeValue', STR],
+        ['unPriority', 'uint32']
+      ]
+    ],
+    [16, 'OpenOverlayToGamePhase', 'void', 4, [['pchPhaseID', STR]]],
+    [17, 'OpenOverlayToTimelineEvent', 'void', 8, [['ulEvent', U64]]]
+  ]
+  const generated = (f: string, enc: BufferEncoding) =>
+    readFileSync(
+      join(__dirname, '..', '..', 'native', 'steam-bridge', 'generated', f),
+      enc
+    )
+  const m = real.find((x) => x.interface === IFACE)
+
+  it('A: identity -- SteamTimeline family, ordinal 79, x64 stub, SDK-spelling accessor', () => {
+    expect(m).toBeDefined()
+    const man = m as InterfaceManifestV2
+    expect(man.family).toBe('SteamTimeline')
+    expect(man.ordinal).toBe(79)
+    const ordinals = JSON.parse(
+      readFileSync(join(SDK_DIR, 'ordinals.json'), 'utf-8')
+    ) as Record<string, number>
+    expect(ordinals[IFACE]).toBe(79)
+    expect(ordinals['STEAMTIMELINE_INTERFACE_V001']).toBe(47)
+    expect(man.arches).toEqual(['x64'])
+    expect(man.mode).toBe('stub')
+    expect(man.complete).toBe(true)
+    expect(man.flatAccessor).toBe(ACCESSOR)
+    expect(man.methods.some((x) => x.mode === 'wire')).toBe(false)
+    expect(validateManifest(man, real)).toEqual([])
+  })
+
+  it('B: layout -- 18 slots in the pinned Proton order, stackBytes agree with computeRetN', () => {
+    const man = m as InterfaceManifestV2
+    expect(man.methods).toHaveLength(18)
+    for (const [slot, name, returns, stackBytes, params] of rows) {
+      const got = at(man.methods, slot)
+      expect(got.slot).toBe(slot)
+      expect(got.name).toBe(name)
+      expect(got.returns).toBe(returns)
+      expect(got.returnKind).toBe(returns === 'void' ? 'void' : 'int64')
+      expect(got.stackBytes).toBe(stackBytes)
+      expect(computeRetN(got)).toBe(stackBytes)
+      expect((got.params ?? []).map((p) => [p.name, p.type])).toEqual(params)
+    }
+  })
+
+  it('C: accessor and exports -- v004 beside v001, nothing on x86', () => {
+    const c = generateShimC(real)
+    expect(c).toContain(`void *${ACCESSOR}(void) { return &${INSTANCE}; }`)
+    const def64 = generateDefFile(real, 'x64').split(/\r?\n/)
+    expect(def64).toContain(ACCESSOR)
+    for (const [, name] of rows) {
+      expect(def64).toContain(`SteamAPI_ISteamTimeline_${name}`)
+    }
+    expect(def64).toContain('SteamAPI_STEAMTIMELINE_INTERFACE_V001')
+    for (const v1 of [
+      'AddTimelineEvent',
+      'ClearTimelineStateDescription',
+      'SetTimelineGameMode',
+      'SetTimelineStateDescription'
+    ]) {
+      expect(def64).toContain(`SteamAPI_ISteamTimeline_${v1}`)
+    }
+    const def86 = generateDefFile(real, 'x86')
+    expect(def86).not.toMatch(/Timeline/i)
+  })
+
+  it('D: the shared SetTimelineGameMode export dispatches v001 to slot 3 and v004 to slot 2', () => {
+    const c = generateShimC(real)
+    const decl = 'void SteamAPI_ISteamTimeline_SetTimelineGameMode('
+    expect(c.split(decl)).toHaveLength(2)
+    const body = c.slice(c.indexOf(decl), c.indexOf(decl) + 900)
+    const v001 = body.indexOf('g_steamtimeline_interface_v001_instance')
+    const v004 = body.indexOf(INSTANCE)
+    expect(v001).toBeGreaterThan(-1)
+    expect(v004).toBeGreaterThan(v001)
+    expect(body.slice(v001, v004)).toMatch(/vt\[3\]/)
+    expect(body.slice(v004)).toMatch(/vt\[2\]/)
+  })
+
+  it('E: the uint64-returning flat exports are uint64_t functions', () => {
+    const c = generateShimC(real)
+    for (const slot of [3, 4, 5, 9, 13]) {
+      const name = at(rows, slot)[1]
+      expect(c).toMatch(
+        new RegExp(`uint64_t SteamAPI_ISteamTimeline_${name}\\(void \\*self`)
+      )
+    }
+  })
+
+  it('F: the checked-in generated files carry the accessor', () => {
+    expect(generated('steam_api64.def', 'utf-8').split(/\r?\n/)).toContain(
+      ACCESSOR
+    )
+    expect(generated('steam_api_shim.c', 'latin1')).toContain(
+      `void *${ACCESSOR}(void) { return &${INSTANCE}; }`
+    )
+  })
+})
+
 describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes, shimLocal, helperCustom)', () => {
   function wireManifest(
     methods: Array<
@@ -6207,6 +6430,65 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
       'vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest'
     )
     expect(fn).toContain('return 0LL;')
+  })
+
+  // 261223-vkt: All Will Fall awaits DoesEventRecordingExist and
+  // DoesGamePhaseRecordingExist (SteamTimeline v004) the same way. Neither
+  // result struct has an m_eResult, so an all-zero body ("no recording") is
+  // the truthful answer.
+  describe('SteamTimeline v004 recording-exists calls (261223-vkt)', () => {
+    const timeline004 = real.find(
+      (x) => x.interface === 'STEAMTIMELINE_INTERFACE_V004'
+    ) as InterfaceManifestV2
+
+    it('DoesEventRecordingExist and DoesGamePhaseRecordingExist complete at once with no m_eResult', () => {
+      const c = generateShimC([timeline004])
+      const ev = body(
+        c,
+        'vt_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist'
+      )
+      expect(ev).toContain(
+        'return gl_stub_fail_call_result(6002, 16u, GL_STUB_CR_NO_ERESULT);'
+      )
+      expect(ev).not.toContain('return 0LL;')
+      const ph = body(
+        c,
+        'vt_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist'
+      )
+      expect(ph).toContain(
+        'return gl_stub_fail_call_result(6001, 88u, GL_STUB_CR_NO_ERESULT);'
+      )
+      expect(ph).not.toContain('return 0LL;')
+    })
+
+    it('the three event-creating methods still return the invalid handle 0', () => {
+      const c = generateShimC([timeline004])
+      for (const n of [
+        'AddInstantaneousTimelineEvent',
+        'AddRangeTimelineEvent',
+        'StartRangeTimelineEvent'
+      ]) {
+        expect(body(c, `vt_STEAMTIMELINE_INTERFACE_V004_${n}`)).toContain(
+          'return 0LL;'
+        )
+      }
+    })
+
+    it('the sentinel is defined and the m_eResult write is skipped and overflow-safe', () => {
+      const c = generateShimC([timeline004])
+      expect(c).toContain('#define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu')
+      const start = c.indexOf('static uint64_t gl_stub_fail_call_result(')
+      const fn = c.slice(start, c.indexOf('\n}\n', start))
+      expect(fn).toContain('eresult_off != GL_STUB_CR_NO_ERESULT')
+      expect(fn).toContain('eresult_off > cub - 4')
+      expect(fn).not.toContain('eresult_off + 4')
+    })
+
+    it('the 88-byte phase struct fits the held buffer', () => {
+      const c = generateShimC([timeline004])
+      const held = /#define GL_CR_HELD_MAX_BYTES (\d+)/.exec(c)
+      expect(Number(held?.[1])).toBeGreaterThanOrEqual(280)
+    })
   })
 })
 

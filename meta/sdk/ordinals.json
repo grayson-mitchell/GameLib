@@ -76,5 +76,6 @@
   "SteamUser020": 75,
   "STEAMUGC_INTERFACE_VERSION013": 76,
   "SteamController007": 77,
-  "SteamInput001": 78
+  "SteamInput001": 78,
+  "STEAMTIMELINE_INTERFACE_V004": 79
 }

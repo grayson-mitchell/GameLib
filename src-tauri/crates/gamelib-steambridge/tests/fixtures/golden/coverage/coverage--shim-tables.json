@@ -256,6 +256,11 @@
           "stub"
         ],
         [
+          "STEAMTIMELINE_INTERFACE_V004",
+          "SteamTimeline",
+          "stub"
+        ],
+        [
           "STEAMUGC_INTERFACE_VERSION007",
           "SteamUGC",
           "stub"
@@ -510,6 +515,7 @@
         "STEAMSCREENSHOTS_INTERFACE_VERSION002",
         "STEAMSCREENSHOTS_INTERFACE_VERSION003",
         "STEAMTIMELINE_INTERFACE_V001",
+        "STEAMTIMELINE_INTERFACE_V004",
         "STEAMUGC_INTERFACE_VERSION007",
         "STEAMUGC_INTERFACE_VERSION010",
         "STEAMUGC_INTERFACE_VERSION016",
@@ -647,8 +653,8 @@
         "digest": "sha256 of the sorted names joined by a newline"
       },
       "result": {
-        "count": 1139,
-        "sha256": "5e9b97377530c219ad2910843038e263bcdd6acb84e9fbfed05d3492ed49fe82"
+        "count": 1157,
+        "sha256": "e84a21abae79c6b71af5ca071e2281028bd2c12dec0e3cdef944dd8c79f2793a"
       },
       "rust": [],
       "emits": [],

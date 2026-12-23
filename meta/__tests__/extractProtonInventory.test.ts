@@ -95,6 +95,17 @@ describe('mapProtonCType', () => {
     expect(mapProtonCType('const char *')).toBe('const char*')
   })
 
+  it('drops a top-level const on a by-value scalar (261223-vkt: Proton spells ulEvent const uint64_t)', () => {
+    expect(mapProtonCType('const uint64_t')).toBe('uint64')
+    expect(mapProtonCType('const float')).toBe('float')
+    expect(mapProtonCType('const uint32_t')).toBe('uint32')
+  })
+
+  it('keeps const on a pointer type', () => {
+    expect(mapProtonCType('const char *')).toBe('const char*')
+    expect(mapProtonCType('const void *')).toBe('const void*')
+  })
+
   it('normalizes an unrecognized pointer type to end with a single *, never duplicating it', () => {
     expect(mapProtonCType('FriendGameInfo_t *')).toBe('FriendGameInfo_t*')
   })
