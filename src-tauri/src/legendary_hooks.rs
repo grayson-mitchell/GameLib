@@ -524,12 +524,7 @@ mod tests {
 
     /// Drives a future that is ready at its first poll (a `RecordingHooks` answer) to its answer.
     fn ready<F: Future>(future: F) -> F::Output {
-        struct Nobody;
-        impl std::task::Wake for Nobody {
-            fn wake(self: Arc<Self>) {}
-        }
-        let waker = std::task::Waker::from(Arc::new(Nobody));
-        let mut cx = std::task::Context::from_waker(&waker);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         match std::pin::pin!(future).as_mut().poll(&mut cx) {
             std::task::Poll::Ready(answer) => answer,
             std::task::Poll::Pending => panic!("a recording hook did not answer at once"),

@@ -46,7 +46,7 @@ use gamelib_legendary::{dispatch_sync, library, stores};
 use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{self, Json};
-use gamelib_testutil::FakeHome;
+use gamelib_testutil::{copy_tree, FakeHome};
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
@@ -158,18 +158,6 @@ fn launch_ctx(root: &Path, recorder: Arc<Recorder>, online: bool) -> Arc<LaunchC
         Arc::new(ReqwestHttp::new()),
     ));
     Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorder))
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
 }
 
 struct Rig {

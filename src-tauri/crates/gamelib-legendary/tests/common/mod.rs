@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
@@ -303,4 +304,51 @@ pub fn pid_alive(pid: u32) -> bool {
             .output()
             .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains(&pid.to_string()))
     }
+}
+
+/// The outer limit on a test: far above the bounds it passes.
+pub const OUTER: Duration = Duration::from_secs(30);
+
+pub async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
+    tokio::time::timeout(OUTER, future)
+        .await
+        .unwrap_or_else(|_| panic!("{what} did not answer within {OUTER:?}"))
+}
+
+/// A case the stub replays with no output and a clean exit.
+pub fn quiet_case(dir: &Path) -> PathBuf {
+    let case = dir.join("quiet");
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::write(case.join("chunks.json"), "[]").unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
+/// A case the stub replays with no output at all and then holds until it is killed: a wedged child.
+pub fn silent_case(dir: &Path) -> PathBuf {
+    let case = dir.join("silent-hold");
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::write(case.join("chunks.json"), "[]").unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
+/// Runs the stub once outside the crate so the first exec of a freshly built binary (the OS scans it) is not counted against a
+/// test's idle bound. It names no spawn file, so it is not counted.
+pub fn warm_up_the_stub(dir: &Path) {
+    let case = quiet_case(&dir.join("warm-up"));
+    let status = std::process::Command::new(STUB)
+        .env_clear()
+        .env("GAMELIB_LEGENDARY_STUB_CASE", &case)
+        .status()
+        .expect("the stub did not start");
+    assert!(status.success());
 }

@@ -279,15 +279,17 @@ async fn the_bounded_boot_init_runs_to_its_end_and_gives_way_to_the_exit() {
     let w = wired();
     write_installed(&w, "Alpha", "/Games/Alpha");
     let ctx = Arc::new(w.rig.ctx.clone());
-    assert!(
+    assert_eq!(
         gamelib_legendary::library::init_and_sweep_bounded(&ctx, Duration::from_secs(5)).await,
+        gamelib_legendary::library::InitEnd::Finished,
         "a quiet profile finishes"
     );
     assert!(ctx.library().installed_games.contains_key("Alpha"));
 
     w.shutdown.token().cancel();
-    assert!(
-        !gamelib_legendary::library::init_and_sweep_bounded(&ctx, Duration::from_secs(5)).await,
+    assert_eq!(
+        gamelib_legendary::library::init_and_sweep_bounded(&ctx, Duration::from_secs(5)).await,
+        gamelib_legendary::library::InitEnd::Cancelled,
         "an exit that began ends the boot init"
     );
 }

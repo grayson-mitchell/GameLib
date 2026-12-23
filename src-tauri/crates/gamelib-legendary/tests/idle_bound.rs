@@ -24,16 +24,15 @@ use gamelib_engine::fetch::{
 };
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
+use gamelib_legendary::eos::{self, EosError};
 use gamelib_legendary::extra::{self, ExtraInfoError};
+use gamelib_legendary::game::save_path::{default_save_path, SavePathWine};
 use gamelib_legendary::library::{self, LaunchOptionsError, ReadBounds, UpdateCheckError};
-use gamelib_legendary::runner::RunError;
+use gamelib_legendary::runner::{RunError, SeamFuture};
 use gamelib_legendary::testing::golden_dir;
-use gamelib_testutil::FakeHome;
+use gamelib_testutil::{copy_tree, FakeHome};
 use serde_json::json;
 use tokio_util::sync::CancellationToken;
-
-/// The outer limit on a test: far above the bounds it passes.
-const OUTER: Duration = Duration::from_secs(30);
 
 fn bounds(idle_ms: u64) -> ReadBounds {
     ReadBounds {
@@ -47,44 +46,12 @@ fn runner_host(rig: &Rig, case: &Path) -> RunnerHost {
     serde_json::from_value(rig.host(case)).unwrap()
 }
 
-/// A case the stub replays with no output at all and then holds until it is killed: a wedged child.
-fn silent_case(dir: &Path) -> PathBuf {
-    let case = dir.join("silent-hold");
-    std::fs::create_dir_all(&case).unwrap();
-    std::fs::write(case.join("chunks.json"), "[]").unwrap();
-    std::fs::write(
-        case.join("meta.json"),
-        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
-    )
-    .unwrap();
-    case
-}
-
-/// Runs the stub once outside the crate, so the first exec of a freshly built binary (the OS scans it, which can take
-/// hundreds of milliseconds) is not counted against a test's idle bound. It names no spawn file, so it is not counted.
-fn warm_up_the_stub(dir: &Path) {
-    let case = dir.join("warm-up");
-    std::fs::create_dir_all(&case).unwrap();
-    std::fs::write(case.join("chunks.json"), "[]").unwrap();
-    std::fs::write(
-        case.join("meta.json"),
-        json!({ "exit": { "code": 0, "signal": null } }).to_string(),
-    )
-    .unwrap();
-    let status = std::process::Command::new(STUB)
-        .env_clear()
-        .env("GAMELIB_LEGENDARY_STUB_CASE", &case)
-        .status()
-        .expect("the stub did not start");
-    assert!(status.success());
-}
-
-/// A case that prints a line every few milliseconds (the stub sleeps `delayMs`, capped at 5 ms) for well over a second,
+/// A case that prints a line every few milliseconds (the stub sleeps `delayMs`, capped at 5 ms) for about three seconds,
 /// then exits 0: a slow first-sign-in refresh. Synthetic: no transcript prints for that long.
 fn streaming_case(dir: &Path) -> PathBuf {
     let case = dir.join("streaming");
     std::fs::create_dir_all(&case).unwrap();
-    let chunks: Vec<_> = (0..300)
+    let chunks: Vec<_> = (0..600)
         .map(|n| json!({ "pipe": "stdout", "text": format!("line {n}\n"), "delayMs": 5 }))
         .collect();
     std::fs::write(
@@ -98,12 +65,6 @@ fn streaming_case(dir: &Path) -> PathBuf {
     )
     .unwrap();
     case
-}
-
-async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(OUTER, future)
-        .await
-        .unwrap_or_else(|_| panic!("{what} did not answer within {OUTER:?}"))
 }
 
 async fn wait_gone(pid: u32) {
@@ -205,7 +166,8 @@ async fn refresh_never_cuts_off_a_child_that_keeps_printing() {
     rig.sign_in();
     let case = streaming_case(rig.tmp.path());
     let host = runner_host(&rig, &case);
-    let bounds = bounds(500);
+    // Wide enough that a stalled CI runner is not read as silence, and still shorter than the stream.
+    let bounds = bounds(2000);
 
     let started = Instant::now();
     let answer = within(
@@ -217,7 +179,7 @@ async fn refresh_never_cuts_off_a_child_that_keeps_printing() {
     assert_eq!(answer, Ok(()));
     // It ran longer than the bound, so the bound is silence, not total time.
     assert!(
-        started.elapsed() > Duration::from_millis(500),
+        started.elapsed() > Duration::from_millis(2000),
         "{:?}",
         started.elapsed()
     );
@@ -273,18 +235,6 @@ async fn list_updateable_ends_a_silent_child_with_an_idle_timeout() {
     wait_gone(rig.spawned_pids()[0]).await;
 }
 
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
-}
-
 /// `launch_options` of an installed title asks `legendary info`; a silent child ends it with the idle timeout, worded as
 /// `getInstallInfo`'s error (the caller sees the one text).
 #[tokio::test]
@@ -315,6 +265,80 @@ async fn launch_options_ends_a_silent_child_with_an_idle_timeout() {
         ))
     );
     wait_gone(rig.spawned_pids()[0]).await;
+}
+
+/// The overlay check sits on the Linux launch path: a silent `eos-overlay info` is ended at the production bound (91.2 review
+/// WR-06; the clock is paused, so the wait is not real), and says that it timed out.
+#[tokio::test(start_paused = true)]
+async fn the_overlay_check_ends_a_silent_child_with_a_timeout() {
+    let rig = Rig::new();
+    let case = silent_case(rig.tmp.path());
+    let host = runner_host(&rig, &case);
+
+    let answer = tokio::time::timeout(
+        ReadBounds::DEFAULT.idle * 2,
+        eos::is_enabled(&rig.ctx, &host, None),
+    )
+    .await
+    .expect("the overlay check has no idle bound");
+
+    assert_eq!(
+        answer,
+        Err(EosError::TimedOut(
+            "legendary_eos-overlay:idle-timeout".to_string()
+        ))
+    );
+}
+
+/// The Wine steps of the default save path, answered with nothing to do.
+struct NoWine;
+
+impl SavePathWine for NoWine {
+    fn verify_prefix<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<(), String>> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn env<'a>(
+        &'a self,
+        _app_name: &'a str,
+        _host: &'a RunnerHost,
+    ) -> SeamFuture<'a, Result<Vec<(String, String)>, String>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+}
+
+/// 91.2 review WR-04: an `installed.json` that cannot be read when the save path is looked up (legendary writes it in
+/// pieces) leaves the installed games as they were, instead of showing every title as not installed.
+#[tokio::test]
+async fn a_save_path_lookup_over_a_truncated_installed_json_keeps_the_installed_games() {
+    let rig = Rig::new();
+    let ctx = rig.ctx.clone().with_save_path_wine(Arc::new(NoWine));
+    copy_tree(
+        &golden_dir("library_runner")
+            .join("seed")
+            .join("move-installed"),
+        &ctx.paths.config_dir,
+    );
+    library::load_games_in_account(&ctx);
+    library::refresh_installed(&ctx);
+    let before: Vec<String> = ctx.library().installed_games.keys().cloned().collect();
+    assert!(before.contains(&"OracleNormal".to_string()));
+    std::fs::write(&ctx.paths.installed_json, "{\"OracleNor").unwrap();
+    let host = runner_host(&rig, &quiet_case(rig.tmp.path()));
+
+    let answer = within(
+        "default_save_path",
+        default_save_path(&ctx, &host, "OracleNormal"),
+    )
+    .await;
+
+    assert_eq!(answer, Ok(String::new()));
+    let after: Vec<String> = ctx.library().installed_games.keys().cloned().collect();
+    assert_eq!(after, before);
 }
 
 /// A store fetch that never answers.

@@ -219,7 +219,9 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // `<op>:shutdown` through `guarded`.
         "legendary_library_init" => {
             decode::<NoArgs>(op, args)?;
-            if !library::init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT).await {
+            if library::init_and_sweep_bounded(ctx, library::LIBRARY_INIT_TIMEOUT).await
+                == library::InitEnd::TimedOut
+            {
                 ctx.log(
                     Level::Warning,
                     &format!(
@@ -386,7 +388,12 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         "legendary_logout" => {
             let (host,) = decode::<(RunnerHost,)>(op, args)?;
             let ctx = ctx.clone();
-            let task = tokio::spawn(async move { auth::logout::logout(&ctx, &host).await });
+            // Taken before the spawn: an exit that begins before the task's first poll must still wait for the wipe.
+            let registrant = ctx.launch.engine.shutdown.register("legendary-logout");
+            let task = tokio::spawn(async move {
+                let _registrant = registrant;
+                auth::logout::logout(&ctx, &host).await
+            });
             match task.await {
                 Ok(Ok(_)) => Ok(Value::Null),
                 Ok(Err(error)) => Err(error.text()),

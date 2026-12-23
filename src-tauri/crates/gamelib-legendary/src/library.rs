@@ -214,19 +214,32 @@ pub async fn init_and_sweep(ctx: &LegendaryCtx) -> Vec<(String, MacArchVerdict)>
     mac_arch_sweep(ctx).await
 }
 
+/// How [`init_and_sweep_bounded`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InitEnd {
+    Finished,
+    /// The bound passed first.
+    TimedOut,
+    /// An exit had begun.
+    Cancelled,
+}
+
 /// [`init_and_sweep`] under a bound and the exit signal (shutdown contract rule 4: boot work is bounded): ends when
 /// the init and the sweep end, when `bound` passes (the future is dropped, so a probe's child in flight is killed) or
-/// when the context's shutdown token is cancelled. True when it ran to its end, false when the bound or the exit cut
-/// it short. A cut sweep loses nothing: a title with no recorded verdict is probed again at the next boot.
+/// when the context's shutdown token is cancelled. Answers which of the three it was, so a caller
+/// does not log a timeout for an exit. A cut sweep loses nothing: a title with no recorded verdict is probed again at the next boot.
 /// Both callers (the shell's boot and the `legendary_library_init` op) pass [`LIBRARY_INIT_TIMEOUT`].
-pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Duration) -> bool {
+pub async fn init_and_sweep_bounded(ctx: &LegendaryCtx, bound: std::time::Duration) -> InitEnd {
     let token = ctx.launch.engine.shutdown.token();
     // `biased`: an exit that has begun must win even when the init is ready on its first poll (a quiet profile has nothing to
     // await), or an unbiased `select!` picks the ready init about half the time and an exit runs the sweep (91.1-17).
     tokio::select! {
         biased;
-        _ = token.cancelled() => false,
-        outcome = tokio::time::timeout(bound, init_and_sweep(ctx)) => outcome.is_ok(),
+        _ = token.cancelled() => InitEnd::Cancelled,
+        outcome = tokio::time::timeout(bound, init_and_sweep(ctx)) => match outcome {
+            Ok(_) => InitEnd::Finished,
+            Err(_) => InitEnd::TimedOut,
+        },
     }
 }
 

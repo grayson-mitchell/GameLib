@@ -926,7 +926,7 @@ fn decode_refresh_trigger(args: &[Value]) -> Result<RefreshTriggerArgs, String> 
     let bad = || "steamsvc_note_refresh_trigger:bad-args".to_string();
     let first = args.first().ok_or_else(bad)?;
     let parsed: RefreshTriggerArgs = serde_json::from_value(first.clone()).map_err(|_| bad())?;
-    let fits = |text: &Option<String>| text.as_ref().map_or(true, |t| t.len() <= SHORT_TEXT_MAX);
+    let fits = |text: &Option<String>| text.as_ref().is_none_or(|t| t.len() <= SHORT_TEXT_MAX);
     if fits(&parsed.runner) && fits(&parsed.origin) {
         Ok(parsed)
     } else {

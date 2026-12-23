@@ -10,7 +10,7 @@
 #[allow(dead_code)]
 mod common;
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use common::*;
@@ -20,53 +20,6 @@ use gamelib_legendary::library::{self, ReadBounds};
 use gamelib_legendary::stores;
 use gamelib_store::json::Json;
 use serde_json::json;
-
-/// The outer limit on a test: far above the bounds it passes.
-const OUTER: Duration = Duration::from_secs(30);
-
-async fn within<T>(what: &str, future: impl std::future::Future<Output = T>) -> T {
-    tokio::time::timeout(OUTER, future)
-        .await
-        .unwrap_or_else(|_| panic!("{what} did not answer within {OUTER:?}"))
-}
-
-/// A case the stub replays with no output and a clean exit.
-fn quiet_case(dir: &Path) -> PathBuf {
-    let case = dir.join("quiet");
-    std::fs::create_dir_all(&case).unwrap();
-    std::fs::write(case.join("chunks.json"), "[]").unwrap();
-    std::fs::write(
-        case.join("meta.json"),
-        json!({ "exit": { "code": 0, "signal": null } }).to_string(),
-    )
-    .unwrap();
-    case
-}
-
-/// A case the stub replays with no output at all and then holds until it is killed: a wedged child.
-fn silent_case(dir: &Path) -> PathBuf {
-    let case = dir.join("silent-hold");
-    std::fs::create_dir_all(&case).unwrap();
-    std::fs::write(case.join("chunks.json"), "[]").unwrap();
-    std::fs::write(
-        case.join("meta.json"),
-        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
-    )
-    .unwrap();
-    case
-}
-
-/// Runs the stub once outside the crate so the first exec of a freshly built binary (the OS scans it) is not counted against a
-/// test's idle bound. It names no spawn file, so it is not counted.
-fn warm_up_the_stub(dir: &Path) {
-    let case = quiet_case(&dir.join("warm-up"));
-    let status = std::process::Command::new(STUB)
-        .env_clear()
-        .env("GAMELIB_LEGENDARY_STUB_CASE", &case)
-        .status()
-        .expect("the stub did not start");
-    assert!(status.success());
-}
 
 /// Fills the three cache stores, and the files and the store a cache clear must not touch.
 struct Seeded {

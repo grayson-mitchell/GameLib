@@ -54,7 +54,7 @@ use gamelib_store::host::{Origin, Store, StoreHost};
 use gamelib_store::json::{self, Json, Obj};
 use gamelib_store::ops::Op;
 use gamelib_store::table::row_for_key;
-use gamelib_testutil::FakeHome;
+use gamelib_testutil::{copy_tree, FakeHome};
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 
@@ -224,18 +224,6 @@ struct Rig {
     recorder: Arc<Recorder>,
     /// What the renderer was pushed (`pushGameToLibrary`).
     emitter: Arc<RecordingEmitter>,
-}
-
-fn copy_tree(from: &Path, to: &Path) {
-    std::fs::create_dir_all(to).unwrap();
-    for entry in std::fs::read_dir(from).unwrap().filter_map(Result::ok) {
-        let target = to.join(entry.file_name());
-        if entry.path().is_dir() {
-            copy_tree(&entry.path(), &target);
-        } else {
-            std::fs::copy(entry.path(), &target).unwrap();
-        }
-    }
 }
 
 /// A context over a copy of `golden/library/seed/<seed>/`, as the TS rig made one over the fake profile.

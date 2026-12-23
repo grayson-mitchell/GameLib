@@ -24,8 +24,43 @@ fn eos_failure(error: EosError, op: &str) -> LaunchError {
     LaunchError::new(format!("Error: {}", error.text(op)))
 }
 
+/// What a failed overlay step means for the launch: `None` for one that went silent and was ended, because the game runs
+/// without its overlay and a wedged check must not stop it (91.2 review WR-06). Any other failure ends the launch, as in the TS.
+fn overlay_failure(error: EosError, op: &str) -> Option<LaunchError> {
+    match error {
+        EosError::TimedOut(_) => None,
+        other => Some(eos_failure(other, op)),
+    }
+}
+
 fn text_of<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
     value.get(key).and_then(Value::as_str)
+}
+
+/// Enables the overlay in the game's prefix when it is installed and not enabled yet. `Err` names the call that failed.
+async fn enable_overlay(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    log: &GameLogWriter,
+) -> Result<(), (EosError, &'static str)> {
+    // A launch asks quietly: a first launch has no prefix yet, and the launch's own flow reports (D-54).
+    let enabled = eos::is_enabled_reporting(ctx, host, Some(app_name), eos::Report::Silent)
+        .await
+        .map_err(|e| (e, "isEnabled"))?;
+    if enabled {
+        return Ok(());
+    }
+    let status = eos::status(ctx).map_err(|e| (e, "getStatus"))?;
+    if status["isInstalled"].as_bool() == Some(true) {
+        log.info("EOS Overlay: Enabling");
+        eos::enable_reporting(ctx, host, app_name, eos::Report::Silent)
+            .await
+            .map_err(|e| (e, "enable"))?;
+    } else {
+        log.info("EOS Overlay: Not Installed");
+    }
+    Ok(())
 }
 
 /// One `runWineCommand` of the setup: waited on, under the `run` verb.
@@ -193,21 +228,29 @@ pub async fn legendary_setup(
     // We only want to enable the EOS Overlay on Linux: on Windows the overlay is installed globally and on macOS it
     // does not work.
     if ctx.platform == Platform::Linux {
-        // A launch asks quietly: a first launch has no prefix yet, and the launch's own flow reports (D-54).
-        let enabled = eos::is_enabled_reporting(ctx, host, Some(app_name), eos::Report::Silent)
-            .await
-            .map_err(|e| eos_failure(e, "isEnabled"))?;
-        if !enabled {
-            let status = eos::status(ctx).map_err(|e| eos_failure(e, "getStatus"))?;
-            if status["isInstalled"].as_bool() == Some(true) {
-                log.info("EOS Overlay: Enabling");
-                eos::enable_reporting(ctx, host, app_name, eos::Report::Silent)
-                    .await
-                    .map_err(|e| eos_failure(e, "enable"))?;
-            } else {
-                log.info("EOS Overlay: Not Installed");
+        if let Err((error, op)) = enable_overlay(ctx, host, app_name, log).await {
+            match overlay_failure(error, op) {
+                Some(failure) => return Err(failure),
+                None => ctx.log(
+                    Level::Warning,
+                    "EOS Overlay: the check timed out, launching without it",
+                ),
             }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_an_overlay_step_that_timed_out_lets_the_launch_go_on() {
+        let timed_out = EosError::TimedOut("legendary_eos-overlay:idle-timeout".to_string());
+        assert!(overlay_failure(timed_out, "isEnabled").is_none());
+        let failure = overlay_failure(EosError::Run("no such file".to_string()), "isEnabled");
+        assert_eq!(failure.unwrap().general, "Error: no such file");
+        assert!(overlay_failure(EosError::Failed, "enable").is_some());
+    }
 }
