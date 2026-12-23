@@ -384,6 +384,56 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
 mod tests {
     use super::*;
 
+    /// What a log call must never carry: a path, an installdir name or an error's text (T-28-04).
+    const BANNED_IN_LOG: [&str; 5] = ["display()", "{e}", "{error}", "{failure}", "{segment}"];
+
+    /// The `log::` calls of `src` (through their closing `);`) that hold a banned token, comment lines removed.
+    fn log_calls_with_banned_text(src: &str) -> Vec<String> {
+        let code: String = src
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut hits = Vec::new();
+        let mut rest = code.as_str();
+        while let Some(start) = rest.find("log::") {
+            let call = &rest[start..];
+            let end = call.find(");").map_or(call.len(), |e| e + 2);
+            let text = &call[..end];
+            if BANNED_IN_LOG.iter().any(|b| text.contains(b)) {
+                hits.push(text.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+            rest = &call[end..];
+        }
+        hits
+    }
+
+    #[test]
+    fn bottle_delete_logs_name_the_app_id_and_a_word_only() {
+        let whole = include_str!("bottle_delete.rs");
+        let code = whole
+            .split("#[cfg(test)]")
+            .next()
+            .expect("the non-test part of the file");
+        assert!(
+            code.contains("pub fn uninstall_bottle_directly"),
+            "anti-vacuity: the real non-test code"
+        );
+        assert!(
+            code.matches("log::").count() >= 8,
+            "anti-vacuity: the file's log calls are in scope"
+        );
+        assert_eq!(log_calls_with_banned_text(code), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_bottle_delete_log_scan_can_fail() {
+        let planted = "    log::warn!(\"x \\\"{}\\\"\", manifest.display());\n    log::warn!(\n        \"y: {e}\"\n    );\n";
+        assert_eq!(log_calls_with_banned_text(planted).len(), 2, "{planted}");
+        let clean = "    log::info!(\"removed bottle install for appId {app_id}\");\n    // log::warn!(\"{e}\");\n";
+        assert!(log_calls_with_banned_text(clean).is_empty());
+    }
+
     #[test]
     fn bottle_delete_installdir_shape_is_one_plain_folder_or_a_refusal() {
         assert_eq!(installdir_shape("Hoard"), Shape::Single("Hoard".into()));
