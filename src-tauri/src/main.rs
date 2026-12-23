@@ -110,6 +110,7 @@ mod epic_embed_js_dialog;
 
 mod app_lifecycle;
 mod app_shell_native;
+mod app_update_native;
 mod art_scheme;
 mod boot_native;
 mod bridge_orchestrator;
@@ -712,6 +713,23 @@ fn hold_exit_drain_open() -> ! {
     }
 }
 
+/// Set by the first call of [`handle_exit`] in this process.
+static EXIT_WORK_RAN: AtomicBool = AtomicBool::new(false);
+
+/// Claims `ran`: `true` for the first caller only.
+fn first_exit(ran: &AtomicBool) -> bool {
+    !ran.swap(true, Ordering::SeqCst)
+}
+
+/// What the updater runs before it hands the process to the Windows installer (99-06, D-09): that install calls
+/// `std::process::exit`, so no `RunEvent::Exit` arrives. The plugin calls its hook on Windows only. `None` leaves the socket
+/// cleanup out, as Windows has no socket file. The plugin's own hook, `cleanup_before_exit`, is replaced by this one, so it
+/// is called here too.
+pub(crate) fn exit_work_before_installer(app: &AppHandle) {
+    handle_exit(None);
+    app.cleanup_before_exit();
+}
+
 /// `RunEvent::Exit`: the one app-wide exit budget (Phase 83, D-12, D-16;
 /// `gamelib_core::shutdown::ExitBudget::DEFAULT`, total 5 s with 1.5 s kept for children).
 ///
@@ -732,12 +750,17 @@ fn hold_exit_drain_open() -> ! {
 ///    (D-21, D-13 as amended). The logger holds no `Shutdown` registrant: a permanent one would
 ///    report `still running at exit deadline: logger` on every exit.
 ///
+/// Runs once per process: an update's installer hook and `RunEvent::Exit` may both ask (99-06).
+///
 /// Logs `exit finished in <ms> ms` always and `still running at exit deadline: <names> (<count>)`
 /// only when a drain overran; registrant names and counts, never job detail (D-12). The
 /// milliseconds are measured when finish starts, so they exclude the final flush, which is bounded
 /// by `ctx.remaining_now()` and not a stage of its own.
 fn handle_exit(single_instance_socket_path: Option<&std::path::Path>) {
     use gamelib_core::shutdown::{global, run_exit, Drain, ExitBudget, FinishContext};
+    if !first_exit(&EXIT_WORK_RAN) {
+        return;
+    }
     // Phase 90 (90-14, D-19): the Steam services stop opening sessions, before any drain starts. A flag and no wait: the
     // `steamcm` drain below closes the session and pays any owed go-online within its own bound.
     steamsvc_mark_shutting_down();
@@ -1761,6 +1784,8 @@ fn run_setup(
     app.manage(NativeRouter::new(native_ctx));
     signin_dispatch::activate();
     drop(boot_native::start(boot_host));
+    // 99-06 (D-09): GameLib's own update check. Facts only here: the first `frontendReady` releases the request.
+    app_update_native::start(app.handle(), no_gui);
     // 98.4-07: every `gamelib://` link is decided in Rust, so the three sources that can deliver one while this process runs start only
     // now that the native router (and so the link context) exists, and the cold-start link is dispatched from here, once.
     start_single_instance_accept_loop(app, primary_listener);
@@ -2184,6 +2209,7 @@ mod tests {
         "main.rs",
         "app_lifecycle.rs",
         "app_shell_native.rs",
+        "app_update_native.rs",
         "art_scheme.rs",
         "boot_native.rs",
         "bridge_orchestrator.rs",
@@ -2310,6 +2336,7 @@ mod tests {
         include_str!("main.rs"),
         include_str!("app_lifecycle.rs"),
         include_str!("app_shell_native.rs"),
+        include_str!("app_update_native.rs"),
         include_str!("art_scheme.rs"),
         include_str!("boot_native.rs"),
         include_str!("bridge_orchestrator.rs"),

@@ -38,7 +38,7 @@ static HANDLE: Slot = OnceLock::new();
 static STARTUP_LATCH: AtomicBool = AtomicBool::new(false);
 
 /// The wait between the first `frontendReady` and the resume of the persisted queue (D-04), as the TypeScript's was.
-const STARTUP_DELAY: Duration = Duration::from_secs(5);
+pub(crate) const STARTUP_DELAY: Duration = Duration::from_secs(5);
 
 /// The name the startup wait registers with the shutdown (what an exit-deadline line would print).
 const STARTUP_REGISTRANT: &str = "downloads-startup";
