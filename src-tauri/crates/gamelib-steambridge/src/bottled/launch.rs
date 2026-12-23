@@ -487,7 +487,7 @@ fn stop_leftover_server(
 /// only, so the name cannot step out of the directory.
 pub(crate) fn bottled_wine_log_path(steam_support_path: &Path, app_id: &str) -> Option<PathBuf> {
     let digits = (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit());
-    if !digits || !steam_support_path.is_absolute() {
+    if !digits || !steam_support_path.has_root() {
         return None;
     }
     Some(
@@ -979,8 +979,12 @@ mod tests {
 
         assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
-        let exe = bottle_dir(w.home.path(), "GameLibSteam")
-            .join("drive_c/Program Files (x86)/Steam/steam.exe");
+        // Joined segment by segment, as `steam_exe_path` joins it: the comparison is of the argv's text.
+        let exe = ["drive_c", "Program Files (x86)", "Steam", "steam.exe"]
+            .iter()
+            .fold(bottle_dir(w.home.path(), "GameLibSteam"), |dir, part| {
+                dir.join(part)
+            });
         assert_eq!(
             spec.parts,
             vec![

@@ -313,12 +313,12 @@ impl LaunchInput {
 /// That is the shape both heads send on the CrossOver arm, which carries the user's stored global prefix (CR-01). On
 /// every other wine (wine, proton, toolkit) the prefix becomes `WINEPREFIX`, so it must be exactly the game's own bottle
 /// folder under an absolute `home` ([`bottle_dir`], compared lexically); the empty prefix names no bottle and is refused
-/// there too.
+/// there too. `home` is a macOS path, so "absolute" is `has_root`, which does not ask for a Windows drive.
 pub fn prefix_confined(settings: &GameSettingsView, app_id: &str, home: &Path) -> bool {
     if settings.wine_version.kind == WineKind::Crossover {
         return true;
     }
-    home.is_absolute()
+    home.has_root()
         && bridge_bottle_name_for(app_id)
             .is_some_and(|name| Path::new(&settings.wine_prefix) == bottle_dir(home, &name))
 }

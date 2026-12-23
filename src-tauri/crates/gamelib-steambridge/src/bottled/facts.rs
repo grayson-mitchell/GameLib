@@ -189,7 +189,8 @@ pub struct WineserverTarget {
 pub fn wineserver_target(settings: &Value) -> Option<WineserverTarget> {
     let wine = settings.get("wineVersion").filter(|w| is_crossover(w))?;
     let bin = Path::new(wine.get("bin")?.as_str()?);
-    if !bin.is_absolute() {
+    // `has_root`, not `is_absolute`: a macOS path, on whatever host runs this (99-24). The two agree on macOS.
+    if !bin.has_root() {
         return None;
     }
     let bin_dir = bin.parent()?;
@@ -200,7 +201,7 @@ pub fn wineserver_target(settings: &Value) -> Option<WineserverTarget> {
     }
     Some(WineserverTarget {
         bottle: bottle.to_string(),
-        bin: bin_dir.join("wineserver").to_string_lossy().into_owned(),
+        bin: crate::clone::fs::join(&bin_dir.to_string_lossy(), "wineserver"),
         cx_root: cx_root.to_string_lossy().into_owned(),
     })
 }

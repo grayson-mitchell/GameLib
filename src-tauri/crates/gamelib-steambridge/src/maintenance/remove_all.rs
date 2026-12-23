@@ -429,6 +429,8 @@ fn remove_bridge_bottle(ictx: &InstallCtx, args: &RemoveAllCopiesArgs) {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use super::super::test_fakes::MFake;
     use super::*;
     use crate::install::ports::InstallPollOps;
@@ -706,10 +708,10 @@ mod tests {
                 "protectedRoots": [
                     "/protected",
                     HOME,
-                    format!("{HOME}/Desktop"),
-                    format!("{HOME}/Documents"),
-                    format!("{HOME}/Downloads"),
-                    format!("{HOME}/Applications"),
+                    Path::new(HOME).join("Desktop").to_string_lossy(),
+                    Path::new(HOME).join("Documents").to_string_lossy(),
+                    Path::new(HOME).join("Downloads").to_string_lossy(),
+                    Path::new(HOME).join("Applications").to_string_lossy(),
                 ]
             })
         );

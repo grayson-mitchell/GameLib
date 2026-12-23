@@ -55,7 +55,7 @@ use super::steps::DrmSteps;
 use super::valve_client::ValveClientReady;
 use crate::clone::build::CloneOutcome;
 use crate::clone::detect::CrossoverAllowed;
-use crate::clone::fs::{dirname, is_posix_absolute};
+use crate::clone::fs::dirname;
 use crate::clone::verify::{RunnerReady, RunnerSource};
 use crate::drm_stamp::Wrapper;
 use crate::head::notices::{notify_drm_mode_failed, send_launch_done};
@@ -421,9 +421,11 @@ fn invalid_input(args: &DrmSetupArgs) -> Option<&'static str> {
         Some("appId")
     } else if args.bottle_name.is_empty() {
         Some("bottleName")
-    } else if !is_posix_absolute(&args.app_folder) {
+    // `has_root`, not `is_absolute`: these are macOS paths, and Windows' `is_absolute` refuses `/…` for want of a drive.
+    // On macOS the two agree (99-24).
+    } else if !args.app_folder.has_root() {
         Some("appFolder")
-    } else if !is_posix_absolute(&args.exe_path) {
+    } else if !args.exe_path.has_root() {
         Some("exePath")
     } else {
         None
@@ -745,7 +747,7 @@ pub async fn ensure_downloads(
     if resolve_bridge_mode(input.wrapper, &input.ceg_markers) != BridgeMode::SteamclientLayer {
         return DrmDownloadsResult::NotApplicable;
     }
-    if !is_numeric_app_id(&input.app_id) || !is_posix_absolute(&input.app_folder) {
+    if !is_numeric_app_id(&input.app_id) || !input.app_folder.has_root() {
         return DrmDownloadsResult::Failed {
             stage: STAGE_COMPONENT,
             step: DrmStep::ComponentMissing,

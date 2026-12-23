@@ -40,7 +40,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -369,7 +369,8 @@ fn derive_windows_prefix(bottle_dir: &Path, install_path: &Path) -> Option<Strin
 pub fn derive_prefixes(bottle_dir: &Path, install_path: &Path) -> Option<Vec<String>> {
     let windows = derive_windows_prefix(bottle_dir, install_path)?;
     let host = install_path.to_string_lossy();
-    let host = format!("{}{MAIN_SEPARATOR}", host.trim_end_matches(['/', '\\']));
+    // `/` whatever the host: this is matched against a macOS `ps` listing (99-24).
+    let host = format!("{}/", host.trim_end_matches(['/', '\\']));
     Some(vec![windows.to_lowercase(), host.to_lowercase()])
 }
 
