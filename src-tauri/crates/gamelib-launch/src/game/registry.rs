@@ -17,16 +17,22 @@
 //! It counts for `games_running`, `games` and `contains`, so the quit dialog asks about it, and the kills reach it
 //! only through `gamelib_proc::kill_tree::kill_adopted_tree` over that proof, which proves the tree again before
 //! it signals (prohibition 5). An adopted game is never signalled by pid alone.
+//!
+//! **Apps macOS started (quick 261224-eqy).** A run that starts an app with `/usr/bin/open` tracks `open`, and the
+//! app is no part of `open`'s tree. The entry remembers the app's bundle and its kill ends the app too, after the
+//! tracked tree (`gamelib_proc::end_opened_app`). This lives here and not in a store's own stop because the quit, the
+//! abort id and a stream kill end games through this registry and never reach a store.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
 use gamelib_proc::adopt::{AdoptProof, Member};
 use gamelib_proc::kill_tree::kill_adopted_tree;
-use gamelib_proc::{GameHandle, KillOutcome};
+use gamelib_proc::{end_opened_app, GameHandle, KillOutcome};
 use tokio_util::sync::CancellationToken;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -100,6 +106,8 @@ pub struct GameEntry {
     pub ended: Arc<AtomicBool>,
     /// The run's abort token: an abort cancels it, a tracked kill does not.
     pub cancel: CancellationToken,
+    /// The bundle of the app this run had macOS start, when the tracked program is `open` or a wrapper around it.
+    pub opened_app: Option<PathBuf>,
 }
 
 impl GameEntry {
@@ -108,16 +116,24 @@ impl GameEntry {
         self.killed_by_us.load(Ordering::SeqCst)
     }
 
-    /// Ends the game's tree through its own handle (blocking: it polls the group up to `grace`). `true` when
-    /// this call ended it; `false` when the run had already reaped the leader or the tree was already gone.
+    /// Ends the game's tree through its own handle (blocking: it polls the group up to `grace`), and then the app
+    /// macOS started for it, within what is left of `grace`. `true` when this call ended the tree; `false` when the
+    /// run had already reaped the leader or the tree was already gone, and then no app is looked for either: `open`
+    /// stays for as long as its app does.
     fn kill(&self, grace: Duration, observer: Option<(KillCause, &KillObserver)>) -> bool {
         let mut handle = lock(&self.handle);
         if self.ended.load(Ordering::SeqCst) {
             return false;
         }
         let before = self.killed_by_us.swap(true, Ordering::SeqCst);
+        let began = Instant::now();
         match handle.kill_tree(grace) {
             KillOutcome::Killed => {
+                // The tracked tree goes first: `open` may still be about to start the app. The handle stays locked,
+                // so the run cannot report the game as over while the app is still there.
+                if let (Some(app), Some(stamp)) = (&self.opened_app, self.stamp) {
+                    end_opened_app(app, stamp, grace.saturating_sub(began.elapsed()));
+                }
                 // Still under this game's handle lock: the run cannot reap the leader, and so cannot carry on
                 // to the end of its launch, until the observer has finished (D-31).
                 if let Some((cause, observer)) = observer {
@@ -291,6 +307,21 @@ impl TrackedRegistry {
         cancel: CancellationToken,
         handle: GameHandle,
     ) -> EntryId {
+        self.register_game_opening(ids, started_at, cancel, handle, None)
+    }
+
+    /// [`register_game`] for a run whose `handle` stands for an app macOS started: `opened_app` is its bundle,
+    /// which a kill of this entry then ends too.
+    ///
+    /// [`register_game`]: TrackedRegistry::register_game
+    pub fn register_game_opening(
+        &self,
+        ids: RunIds,
+        started_at: u64,
+        cancel: CancellationToken,
+        handle: GameHandle,
+        opened_app: Option<PathBuf>,
+    ) -> EntryId {
         let pid = handle.pid;
         let stamp = handle.stamp;
         let mut inner = lock(&self.inner);
@@ -308,6 +339,7 @@ impl TrackedRegistry {
                 killed_by_us: Arc::new(AtomicBool::new(false)),
                 ended: Arc::new(AtomicBool::new(false)),
                 cancel,
+                opened_app,
             },
         );
         id

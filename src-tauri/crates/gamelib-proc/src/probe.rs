@@ -37,6 +37,32 @@ pub fn group_pids(pgid: u32) -> Vec<u32> {
     }
 }
 
+/// The live pids whose program file lies strictly inside `folder`, in no particular order. `folder` is resolved
+/// first and the comparison is by path component, so a sibling whose name only starts the same way is not inside.
+/// Empty when `folder` cannot be resolved, and always empty off macOS: the one caller looks for the program of an
+/// app bundle macOS started ([`crate::opened_app`]).
+pub fn pids_running_inside(folder: &std::path::Path) -> Vec<u32> {
+    #[cfg(target_os = "macos")]
+    {
+        let Ok(folder) = folder.canonicalize() else {
+            return Vec::new();
+        };
+        imp::all_pids()
+            .into_iter()
+            .filter(|&pid| {
+                imp::program_of(pid)
+                    .is_some_and(|program| program != folder && program.starts_with(&folder))
+            })
+            .filter(|&pid| is_alive(pid))
+            .collect()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = folder;
+        Vec::new()
+    }
+}
+
 /// The process group id of `pid`, `None` when the process does not exist or the call fails (and
 /// off unix, where there are no process groups).
 pub fn pgid_of(pid: u32) -> Option<u32> {
@@ -248,27 +274,28 @@ mod imp {
         Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
     }
 
-    /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>` (the `proc_listpids` selector that takes a
-    /// process group id as `typeinfo`); libc 0.2.186 does not export it.
+    /// `PROC_ALL_PIDS` and `PROC_PGRP_ONLY` from `<sys/proc_info.h>`, the `proc_listpids` selectors (the second
+    /// takes a process group id as `typeinfo`); libc 0.2.186 exports neither.
+    const PROC_ALL_PIDS: u32 = 1;
     const PROC_PGRP_ONLY: u32 = 2;
 
-    /// Lists the pids whose process group is `pgid` and keeps the ones that are not zombies.
-    pub fn group_pids(pgid: u32) -> Vec<u32> {
+    /// The pids `proc_listpids` answers for one selector, zombies included.
+    fn list_pids(selector: u32, typeinfo: u32) -> Vec<u32> {
         let unit = std::mem::size_of::<libc::c_int>();
         // SAFETY: a null buffer with size 0 only asks for the byte count `proc_listpids` needs.
-        let needed = unsafe { libc::proc_listpids(PROC_PGRP_ONLY, pgid, std::ptr::null_mut(), 0) };
+        let needed = unsafe { libc::proc_listpids(selector, typeinfo, std::ptr::null_mut(), 0) };
         if needed <= 0 {
             return Vec::new();
         }
-        // Headroom for members forked between the two calls.
+        // Headroom for processes forked between the two calls.
         let cap = needed as usize / unit + 8;
         let mut pids: Vec<libc::c_int> = vec![0; cap];
         // SAFETY: `pids` is `cap * unit` writable bytes and `proc_listpids` writes at most the
         // size it is given; it returns the number of bytes written (<= 0 on failure).
         let written = unsafe {
             libc::proc_listpids(
-                PROC_PGRP_ONLY,
-                pgid,
+                selector,
+                typeinfo,
                 pids.as_mut_ptr() as *mut libc::c_void,
                 (cap * unit) as libc::c_int,
             )
@@ -277,13 +304,44 @@ mod imp {
             return Vec::new();
         }
         let count = (written as usize / unit).min(cap);
-        let mut members: Vec<u32> = pids[..count]
+        pids[..count]
             .iter()
-            .filter(|&&p| p > 0 && is_alive(p as u32))
+            .filter(|&&p| p > 0)
             .map(|&p| p as u32)
+            .collect()
+    }
+
+    /// Lists the pids whose process group is `pgid` and keeps the ones that are not zombies.
+    pub fn group_pids(pgid: u32) -> Vec<u32> {
+        let mut members: Vec<u32> = list_pids(PROC_PGRP_ONLY, pgid)
+            .into_iter()
+            .filter(|&p| is_alive(p))
             .collect();
         members.sort_unstable();
         members
+    }
+
+    /// Every pid in the process table.
+    pub fn all_pids() -> Vec<u32> {
+        list_pids(PROC_ALL_PIDS, 0)
+    }
+
+    /// The resolved path of the program `pid` runs; `None` when the process is gone or is not ours to read.
+    pub fn program_of(pid: u32) -> Option<std::path::PathBuf> {
+        use std::os::unix::ffi::OsStringExt;
+        let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
+        // SAFETY: `path` is `path.len()` writable bytes and `proc_pidpath` writes at most the size it is
+        // given; it returns the length of the path written (<= 0 on failure).
+        let len = unsafe {
+            libc::proc_pidpath(
+                pid as libc::c_int,
+                path.as_mut_ptr() as *mut libc::c_void,
+                path.len() as u32,
+            )
+        };
+        let len = usize::try_from(len).ok().filter(|&len| len > 0)?;
+        path.truncate(len);
+        Some(std::ffi::OsString::from_vec(path).into())
     }
 
     pub fn group_alive(pgid: u32) -> bool {
@@ -442,6 +500,22 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_listing_of_a_folder_holds_what_runs_from_inside_it_only() {
+        let exe = std::env::current_exe().expect("the test binary");
+        let folder = exe.parent().expect("its folder");
+        assert!(pids_running_inside(folder).contains(&std::process::id()));
+        // The program itself is not inside itself.
+        assert!(!pids_running_inside(&exe).contains(&std::process::id()));
+        let empty =
+            std::env::temp_dir().join(format!("gamelib-probe-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&empty).expect("an empty folder");
+        let found = pids_running_inside(&empty);
+        std::fs::remove_dir(&empty).expect("remove the empty folder");
+        assert_eq!(found, Vec::<u32>::new());
+    }
 
     #[test]
     fn the_table_walk_follows_any_depth_skips_bad_lines_and_survives_a_cycle() {
