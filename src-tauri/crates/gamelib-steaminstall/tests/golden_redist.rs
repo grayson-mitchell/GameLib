@@ -10,7 +10,7 @@
 //!
 //! A scripted depot job writes the depot's files under its install root, as the oracle's did (and as
 //! Rust would): the depot table below is the oracle's `DEPOTS`, its installscripts the committed
-//! Rust-recorded fixtures the oracle read (`bridge/__tests__/fixtures/sharedRedists`), so the
+//! Rust-recorded fixtures the oracle read (`tests/fixtures/shared_redists`), so the
 //! installscript read here is a real `gamelib-steamfiles` parse of the same bytes. A `verify_only`
 //! job's `missing` is the recorded reply.
 
@@ -43,8 +43,7 @@ const DELTAS: [&str; 3] = [
 ];
 
 /// The oracle's installscript fixtures, relative to this crate.
-const FIXTURES: &str =
-    "../../../src/backend/storeManagers/steam/bridge/__tests__/fixtures/sharedRedists";
+const FIXTURES: &str = "tests/fixtures/shared_redists";
 
 const DX_SCRIPT: &str = "_CommonRedist\\DirectX\\Jun2010\\installscript.vdf";
 const VC_SCRIPT: &str = "_CommonRedist\\vcredist\\2015\\installscript.vdf";
