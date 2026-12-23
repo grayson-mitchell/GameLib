@@ -21,9 +21,10 @@
 //! and runs no install step. The bridge install with its forced mark is the TS half's (`installBottleOrBridge`,
 //! 90.2-19). The bottle's terminal and the notice run here since 96.3-13.
 //!
-//! The demoted native copy (`removeDemotedNativeOrphan`). Its removal needs the removal facts only the TS
+//! The demoted native copy (`removeDemotedNativeOrphan`). Its removal needs the removal facts only the shell
 //! holds (the known installs and protected roots that bound a delete), so the route only finds it and every
-//! answer carries `nativeOrphan`; the TS removes the copy when it is set. A finding never changes the route.
+//! answer carries `nativeOrphan`; the shell's download runner removes the copy, only for an answer that
+//! installs (96.3 review WR-05). A finding never changes the route.
 //!
 //! Shutdown (D-19). The op holds a Registrant for its whole run. The depot install runs in the install
 //! crate's run registry, so the existing `steaminstall_cancel` reaches it;
