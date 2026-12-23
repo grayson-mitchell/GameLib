@@ -40,7 +40,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
+use gamelib_steaminstall::bridge_facts::{self, sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -167,7 +167,9 @@ async fn on_plain_thread<T: Send + 'static>(
 
 /// A name the setup refuses on top of the TypeScript's guards (PD-10): a per-game bridge bottle (`GameLibSteamBridge-<digits>`)
 /// or the retired shared bridge bottle (`GameLibSteamBridge`). Compared without case, because the bottles folder is on a
-/// case-insensitive volume by default and `gamelibsteambridge-206060` is the same folder.
+/// case-insensitive volume by default and `gamelibsteambridge-206060` is the same folder. The fold stays ASCII because the
+/// compared prefix is ASCII: only an exotic fold (`ſ` for `s`) could reach past it, which 96.3 review WR-06 recorded as a
+/// non-goal.
 fn is_bridge_bottle_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     // The per-game prefix is the only form of the constant spelled here (G-95-3): the bare name is the prefix without
@@ -179,6 +181,32 @@ fn is_bridge_bottle_name(name: &str) -> bool {
     lower
         .strip_prefix(&prefix)
         .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Whether `requested` names the shared GOG/Epic bottle's folder (CR-01, WR-06). Two arms: the string arm compares the
+/// full-Unicode lowercase forms, on every platform; on unix the filesystem arm also compares the two folders' device and
+/// inode, so whatever the volume folds (APFS case and normalization form) and a symlink alias are the same folder too. The
+/// filesystem arm stats only a sanitized `shared` name (an unsafe stored value falls back to the string arm, and nothing
+/// outside the bottles folder is touched), and a stat that fails is "not the same": a folder that does not exist yet
+/// cannot be the shared bottle's.
+fn same_bottle_folder(home: &Path, requested: &str, shared: &str) -> bool {
+    if requested.to_lowercase() == shared.to_lowercase() {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let Some(shared) = sanitize_bottle_name(shared) else {
+            return false;
+        };
+        let stat = |name: &str| std::fs::metadata(bridge_facts::bottle_dir(home, name)).ok();
+        if let (Some(a), Some(b)) = (stat(requested), stat(shared)) {
+            return a.dev() == b.dev() && a.ino() == b.ino();
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = home;
+    false
 }
 
 /// `wineVersion.type` as the TypeScript's template string printed it: `undefined` when it holds no text.
@@ -278,12 +306,13 @@ async fn run(
     }
 
     // (1b) CR-01: never provision Steam into the shared GOG/Epic Wine bottle. Compared against the TRIMMED shared value,
-    // and an unset or empty one is inert. Compared without ASCII case, like PD-10's `is_bridge_bottle_name`, because the
-    // bottles folder is on a case-insensitive volume and `gamelib` is the shared `GameLib` folder (G-96.3-2).
+    // and an unset or empty one is inert. "The same folder" is decided by `same_bottle_folder` (G-96.3-2, 96.3 review
+    // WR-06): the bottles folder is on a volume that folds all of Unicode and ignores the normalization form, so an ASCII
+    // fold is not enough.
     let shared = bottled.global.settings();
     if let Some(shared) = shared.get("wineCrossoverBottle").and_then(Value::as_str) {
         let shared = shared.trim();
-        if !shared.is_empty() && bottle_name.eq_ignore_ascii_case(shared) {
+        if !shared.is_empty() && same_bottle_folder(&bottled.user_home, &bottle_name, shared) {
             log::error!(
                 "Steam bottled: setup: refusing to provision Steam into the shared GOG/Epic Wine bottle (CR-01)"
             );
