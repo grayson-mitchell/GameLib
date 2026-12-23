@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-22T23:17:02.135Z"
+last_updated: "2026-12-23T00:15:58.809Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: 500a800f94f78071beed12f32dc8626022d374e5
+state_head: 1bbdb42e8cb0811984af0bd6107d648283c32abf
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — READY TO EXECUTE
 Plan: 0 of 27
 Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-g2n: Phase 89 code review close-out
+Last activity: 2026-12-23 - Completed quick task 261223-hy4: 92.2 review leftovers: WR-32, IN-32, IN-33 and IN-16 fixed, ledger corrected (23 open), install-stub todo closed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2909,6 +2909,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261220-kcm | Steam direct launch sends done with no playing when the spawn never started | 2026-12-20 | 137fac7727 | — | .planning/quick/261220-kcm-steam-direct-launch-sends-done-with-no-playing-when-the-spaw |
 | 261223-g2n | Close out Phase 89 code review: fix WR-05, WR-07, IN-05 and disposition all 14 findings | 2026-12-23 | 2db9bcbf7d | — | [261223-g2n-close-out-phase-89-code-review-fix-wr-05](./quick/261223-g2n-close-out-phase-89-code-review-fix-wr-05/) |
 | 261223-gus | Refuse a second move or uninstall of one game (shared per-game in-flight set, 98.2 IN-01) | 2026-12-23 | e219288bbb | — | [261223-gus-refuse-a-second-move-or-uninstall-of-the](./quick/261223-gus-refuse-a-second-move-or-uninstall-of-the/) |
+| 261223-hy4 | 92.2 review leftovers: WR-32, IN-32, IN-33 and IN-16 fixed, ledger corrected (23 open), install-stub todo closed | 2026-12-23 | 1bbdb42e8c | Done | [261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in](./quick/261223-hy4-fix-92-2-review-leftovers-wr-32-in-32-in/) |
 
 ## Deferred Items
 
