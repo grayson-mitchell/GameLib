@@ -28,8 +28,8 @@ gamelib-log = { path = "../gamelib-log" }
 # A workspace crate (gamelib-engine and gamelib-shortcuts depend on it too); the crate list does not change.
 gamelib-safety = { path = "../gamelib-safety" }
 # The rsync and robocopy progress parsers (91-16). The version and feature set gamelib-legendary already locks. The
-# patterns in `src/move_install.rs` spell JS `\s` out and use `[0-9]`; nothing in the build rejects a shorthand,
-# because features are unified across the build graph.
+# patterns in `src/move_install.rs` spell JS `\s` out and use `[0-9]`; the source scan in
+# gamelib-legendary's `src/parse/progress.rs` rejects a shorthand there (the build cannot: features are unified).
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # Same feature set as the wine crate (the shell calls `dispatch_sync` from plain worker threads).
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "process", "fs", "io-util"] }

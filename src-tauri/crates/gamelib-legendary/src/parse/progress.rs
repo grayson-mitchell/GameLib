@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(state.pending().eta, "00:00:05");
     }
 
-    /// The non-comment lines of `text` that hold a backslash followed by one of `d D s S w W`. The single-backslash
+    /// The non-comment lines of `text` that hold a backslash followed by one of `d D s S w W b B`. The single-backslash
     /// match also catches the doubled form a normal string literal needs.
     fn class_shorthands_in(text: &str) -> Vec<String> {
         text.lines()
@@ -718,7 +718,7 @@ mod tests {
                 line.match_indices('\\').any(|(i, _)| {
                     matches!(
                         line[i + 1..].chars().next(),
-                        Some('d' | 'D' | 's' | 'S' | 'w' | 'W')
+                        Some('d' | 'D' | 's' | 'S' | 'w' | 'W' | 'b' | 'B')
                     )
                 })
             })
@@ -734,24 +734,44 @@ mod tests {
             r"// a comment holding \d",
             r"//! a doc line holding \s",
             r#"let c = "\t\n\x{0B}";"#,
+            r#"let d = r"\bword";"#,
         ]
         .join("\n");
         assert_eq!(
             class_shorthands_in(&text),
-            [r#"let a = r"\d+";"#, r#"let b = "x\\s";"#]
+            [
+                r#"let a = r"\d+";"#,
+                r#"let b = "x\\s";"#,
+                r#"let d = r"\bword";"#
+            ]
         );
     }
 
-    /// The guard on the patterns. It reads their source, so it does not depend on which `regex` features cargo unifies
-    /// into the build (`\d` compiles whenever gamelib-humble is in it).
+    /// The guard on the patterns of this crate and of the launch crate's mover. It reads their source, so it does not
+    /// depend on which `regex` features cargo unifies into the build (`\d` compiles whenever gamelib-humble is in it).
+    /// A new file with a pattern is added here.
     #[test]
-    fn no_progress_pattern_uses_a_class_shorthand() {
-        let source = include_str!("progress.rs");
-        let code: Vec<&str> = source
-            .lines()
-            .take_while(|line| !line.starts_with("#[cfg(test)]"))
-            .collect();
-        assert!(code.len() > 50, "the scan read the code above the tests");
-        assert_eq!(class_shorthands_in(&code.join("\n")), Vec::<String>::new());
+    fn no_pattern_uses_a_class_shorthand() {
+        for (name, source) in [
+            ("parse/progress.rs", include_str!("progress.rs")),
+            ("eos.rs", include_str!("../eos.rs")),
+            ("auth/mod.rs", include_str!("../auth/mod.rs")),
+            ("disk/metadata.rs", include_str!("../disk/metadata.rs")),
+            (
+                "gamelib-launch move_install.rs",
+                include_str!("../../../gamelib-launch/src/move_install.rs"),
+            ),
+        ] {
+            let code: Vec<&str> = source
+                .lines()
+                .take_while(|line| !line.starts_with("#[cfg(test)]"))
+                .collect();
+            let code = code.join("\n");
+            assert!(
+                code.contains("Regex::new("),
+                "{name}: the scan read no pattern above the tests"
+            );
+            assert_eq!(class_shorthands_in(&code), Vec::<String>::new(), "{name}");
+        }
     }
 }
