@@ -2522,6 +2522,10 @@ mod tests {
 
     /// The fallback never hands `mv` a folder that is there (it would nest the install): a folder CR-01 lets a mover
     /// write into is filled in-process, then the old folder goes through the guarded delete.
+    ///
+    /// Unix only: the rsync probe and the `mv` fallback are [`move_on_unix`]'s own. Windows moves with robocopy, which
+    /// merges, and never runs this mover; over a `C:\\` folder its posix destination rule builds a path no host holds.
+    #[cfg(unix)]
     #[test]
     fn the_fallback_fills_a_folder_it_may_merge_into_and_never_hands_mv_an_existing_one() {
         let guard = guard();
@@ -2604,7 +2608,7 @@ mod tests {
             }
         );
         assert_eq!(kinds(&mover), ["probe"]);
-        assert!(unix_matches(&folders, &folders.old, &folders.base));
+        assert!(host_matches(&folders, &folders.old, &folders.base));
 
         // (v) An unrecorded EMPTY folder: a fallback move cut off right after `mv` made it, whose record was then cleared.
         {
@@ -2940,9 +2944,13 @@ mod tests {
         ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
             self.recorded_first
                 .store(self.folders.records() == 1, Ordering::Relaxed);
-            let arriving_at = args
-                .last()
-                .map_or_else(|| self.folders.destination(), PathBuf::from);
+            // Where this command writes: robocopy takes `source destination /switches`, rsync and `mv` end in it.
+            let named = if command == "robocopy" {
+                args.get(1)
+            } else {
+                args.last()
+            };
+            let arriving_at = named.map_or_else(|| self.folders.destination(), PathBuf::from);
             std::fs::create_dir_all(&arriving_at).unwrap();
             std::fs::write(arriving_at.join("a.bin"), "a").unwrap();
             self.inner.spawn(command, args, on_data)
@@ -2978,25 +2986,40 @@ mod tests {
             recorded_first: AtomicBool::new(false),
         };
 
+        // 23 fails under both: a partial rsync transfer, and a robocopy code of 8 or more.
         let failed = arriving(23);
-        let got = block_on(move_on_unix(&failed, &sink, &folders.input(&guard))).unwrap();
+        let got = move_on_host(&failed, &sink, &folders.input(&guard));
         assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
         assert!(failed.recorded_first.load(Ordering::Relaxed));
         assert_eq!(folders.records(), 1, "an unfinished move keeps its record");
 
         let good = arriving(0);
-        let got = block_on(move_on_unix(&good, &sink, &folders.input(&guard))).unwrap();
+        let got = move_on_host(&good, &sink, &folders.input(&guard));
         assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
         assert_eq!(folders.records(), 0);
     }
 
-    /// The destination text the unix mover records for the game moved from `from` into `base`.
-    fn unix_destination(from: &str, base: &str) -> String {
-        destination_of(false, base, from).unwrap()
+    /// The mover this host's production runs (the runners choose it by their platform): robocopy on Windows, rsync or
+    /// `mv` elsewhere. The record tests use real folders, whose paths only the host's own mover reads.
+    fn move_on_host(
+        spawner: &dyn MoveSpawner,
+        sink: &Arc<dyn MoveSink>,
+        input: &MoveInput<'_>,
+    ) -> MoveOutcome {
+        if cfg!(windows) {
+            block_on(move_on_windows(spawner, sink, input)).unwrap()
+        } else {
+            block_on(move_on_unix(spawner, sink, input)).unwrap()
+        }
     }
 
-    fn unix_matches(folders: &Folders, from: &str, base: &str) -> bool {
-        let to = unix_destination(from, base);
+    /// The destination text this host's mover records for the game moved from `from` into `base`.
+    fn host_destination(from: &str, base: &str) -> String {
+        destination_of(cfg!(windows), base, from).unwrap()
+    }
+
+    fn host_matches(folders: &Folders, from: &str, base: &str) -> bool {
+        let to = host_destination(from, base);
         MoveRecord {
             app_folder: folders.root.path(),
             runner: "legendary",
@@ -3007,8 +3030,8 @@ mod tests {
         .matches()
     }
 
-    fn unix_record_file(folders: &Folders, from: &str, base: &str) -> PathBuf {
-        let to = unix_destination(from, base);
+    fn host_record_file(folders: &Folders, from: &str, base: &str) -> PathBuf {
+        let to = host_destination(from, base);
         MoveRecord {
             app_folder: folders.root.path(),
             runner: "legendary",
@@ -3019,7 +3042,7 @@ mod tests {
         .file()
     }
 
-    /// A rsync move of `from` into `base`, run through [`Arriving`], whose rsync exits with `code`.
+    /// This host's move of `from` into `base`, run through [`Arriving`], whose rsync or robocopy exits with `code`.
     fn arriving_move(folders: &Folders, from: &str, base: &str, code: i32) -> MoveOutcome {
         let guard = guard();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
@@ -3035,7 +3058,7 @@ mod tests {
             new_install_path: base,
             ..folders.input(&guard)
         };
-        block_on(move_on_unix(&arriving, &sink, &input)).unwrap()
+        move_on_host(&arriving, &sink, &input)
     }
 
     /// The user's decision (quick 261223-hqo): a record per destination, so a second move of the game somewhere else
@@ -3053,13 +3076,13 @@ mod tests {
         let got = arriving_move(&folders, &folders.old, &other, 23);
         assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
         assert_eq!(folders.records(), 2, "the second move replaced the first");
-        assert!(unix_matches(&folders, &folders.old, &folders.base));
-        assert!(unix_matches(&folders, &folders.old, &other));
+        assert!(host_matches(&folders, &folders.old, &folders.base));
+        assert!(host_matches(&folders, &folders.old, &other));
 
         let got = arriving_move(&folders, &folders.old, &folders.base, 0);
         assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
-        assert!(!unix_record_file(&folders, &folders.old, &folders.base).exists());
-        assert!(unix_record_file(&folders, &folders.old, &other).exists());
+        assert!(!host_record_file(&folders, &folders.old, &folders.base).exists());
+        assert!(host_record_file(&folders, &folders.old, &other).exists());
         assert_eq!(folders.records(), 1);
     }
 
@@ -3087,10 +3110,7 @@ mod tests {
             new_install_path: &other,
             ..folders.input(&guard)
         };
-        assert_eq!(
-            block_on(move_on_unix(&mover, &sink, &from_old)).unwrap(),
-            occupied_error()
-        );
+        assert_eq!(move_on_host(&mover, &sink, &from_old), occupied_error());
         assert!(mover.calls().is_empty(), "{:?}", mover.calls());
 
         let got = arriving_move(&folders, &install_path, &other, 0);
