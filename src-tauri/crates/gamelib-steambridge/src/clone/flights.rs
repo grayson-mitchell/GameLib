@@ -12,21 +12,19 @@
 //! any case). And they own the [`Removals`], so that no removal a flight left behind can reach into a later flight's
 //! runner.
 //!
-//! An entry lives exactly as long as its flight: the leader removes it when the flight settles or when the leader's own
-//! future is dropped, so an interrupted call never leaves a key behind that [`RunnerFlights::in_flight_keys`] would report
-//! (the prune skips a partial whose runner is in flight).
+//! An entry lives as long as a caller waits for its flight's answer (`shared_flight`, WR-06): it goes when the flight
+//! settles or when the last caller is dropped. So a second build never starts beside a takeover, and an interrupted call
+//! never leaves a key behind that [`RunnerFlights::in_flight_keys`] would report (the prune skips a partial whose runner is
+//! in flight).
 
-use std::collections::HashMap;
 use std::future::Future;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
-use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
 use super::build::CloneOutcome;
 use super::sign::Signer;
-
-type Cell = Arc<OnceCell<CloneOutcome>>;
+use crate::shared_flight::SharedFlights;
 
 /// What [`Removals::run`] answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,32 +90,9 @@ impl Removals {
 /// One single-flight map per boot, and the boot's entitlement signer.
 #[derive(Default)]
 pub struct RunnerFlights {
-    in_flight: Mutex<HashMap<String, Cell>>,
+    in_flight: SharedFlights<CloneOutcome>,
     signer: Signer,
     removals: Removals,
-}
-
-/// Removes the leader's entry when the leader's future ends, however it ends.
-struct Leader<'a> {
-    flights: &'a RunnerFlights,
-    key: &'a str,
-    cell: Cell,
-}
-
-impl Drop for Leader<'_> {
-    fn drop(&mut self) {
-        let mut map = self
-            .flights
-            .in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if map
-            .get(self.key)
-            .is_some_and(|held| Arc::ptr_eq(held, &self.cell))
-        {
-            map.remove(self.key);
-        }
-    }
 }
 
 impl RunnerFlights {
@@ -138,12 +113,7 @@ impl RunnerFlights {
 
     /// The runner directories a flight is running for right now.
     pub fn in_flight_keys(&self) -> Vec<String> {
-        self.in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect()
+        self.in_flight.in_flight_keys()
     }
 
     /// Runs `build` for `key` unless a flight for `key` is already running, in which case this call awaits that flight's
@@ -153,23 +123,7 @@ impl RunnerFlights {
         F: FnOnce() -> Fut,
         Fut: Future<Output = CloneOutcome>,
     {
-        let (cell, leads) = {
-            let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
-            match map.get(key) {
-                Some(cell) => (Arc::clone(cell), false),
-                None => {
-                    let cell: Cell = Arc::new(OnceCell::new());
-                    map.insert(key.to_string(), Arc::clone(&cell));
-                    (cell, true)
-                }
-            }
-        };
-        let _leader = leads.then(|| Leader {
-            flights: self,
-            key,
-            cell: Arc::clone(&cell),
-        });
-        cell.get_or_init(build).await.clone()
+        self.in_flight.share(key, build).await
     }
 }
 
@@ -183,6 +137,7 @@ mod tests {
     use tokio::sync::oneshot;
 
     use super::*;
+    use crate::shared_flight::poll_once;
 
     #[tokio::test]
     async fn two_callers_of_one_key_share_one_flight_and_the_entry_goes_when_it_settles() {
@@ -232,6 +187,20 @@ mod tests {
         let leader = flights.share("a", never);
         let timed = tokio::time::timeout(Duration::from_millis(20), leader).await;
         assert!(timed.is_err());
+        assert!(flights.in_flight_keys().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_key_stays_listed_while_any_caller_still_waits() {
+        let flights = RunnerFlights::new();
+        let never = || std::future::pending::<CloneOutcome>();
+        let mut first = Box::pin(flights.share("a", never));
+        let mut second = Box::pin(flights.share("a", never));
+        assert!(poll_once(&mut first).await.is_none());
+        assert!(poll_once(&mut second).await.is_none());
+        drop(first);
+        assert_eq!(flights.in_flight_keys(), vec!["a".to_string()]);
+        drop(second);
         assert!(flights.in_flight_keys().is_empty());
     }
 

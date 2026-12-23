@@ -69,6 +69,8 @@ pub mod prod;
 pub mod redist;
 /// The bridged launch session: its registry, generations and runtime (Phase 96.2, STM-04).
 pub mod session;
+/// The one async single-flight table of the clone core and the DRM mode (WR-06).
+mod shared_flight;
 /// The generated shim export and served-version tables (`meta/gen_vtables.ts`, 95-07).
 pub mod shim_tables;
 /// The `.bridge` verdict record's shape and zod rules.

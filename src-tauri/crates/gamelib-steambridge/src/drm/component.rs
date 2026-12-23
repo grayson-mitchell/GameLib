@@ -40,12 +40,11 @@
 //! TypeScript's fixed phrases, a fetch failure is a fixed word of the [`ComponentFetch`] port, and Node's own path-carrying
 //! error text (a `mkdir` or `rename` failure) is a fixed phrase here. A `codesign` failure never forwards the tool's stderr.
 
-use std::collections::HashMap;
 use std::fs;
 use std::future::Future;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_core::process::BoxFuture;
@@ -54,7 +53,6 @@ use gamelib_engine::ctx::EngineCtx;
 use gamelib_engine::fetch::{FetchError, FetchRequest};
 use gamelib_knownfix::overlay::archive::read_overlay_tar_gz;
 use sha2::{Digest, Sha256};
-use tokio::sync::OnceCell;
 
 use super::catalogue::{archive_url, lookup, SteamclientLayerEntry};
 use super::mode::{drm_step_error, DrmStep, DrmStepError};
@@ -63,6 +61,7 @@ use crate::clone::build::{random_partial_suffix, system_clock_ms};
 use crate::clone::fs::{guarded_remove, hex, is_abandoned};
 use crate::clone::ports::RunToolPort;
 use crate::clone::TOOL_CODESIGN;
+use crate::shared_flight::SharedFlights;
 
 /// The whole download is bounded by this (`STEAMCLIENT_LAYER_DOWNLOAD_TIMEOUT_MS`, 300 s).
 pub const COMPONENT_DOWNLOAD_TIMEOUT_MS: u64 = 300_000;
@@ -233,38 +232,12 @@ impl<'a> ComponentCtx<'a> {
 // Single flight
 // ---------------------------------------------------------------------------------------------
 
-type Cell = Arc<OnceCell<Answer>>;
-
 /// The per-component-directory single-flight table (the TypeScript's per-instance `inFlight` map, STM-05): two
 /// [`ensure_component`] calls for one target share one install, so one fetch; a settled flight is forgotten, so a later call
 /// runs its own (it finds the cache, or retries).
 #[derive(Default)]
 pub struct ComponentFlights {
-    in_flight: Mutex<HashMap<String, Cell>>,
-}
-
-/// Removes the leader's entry when the leader's future ends, however it ends (an install cancelled by the shutdown token, or
-/// dropped by its caller, leaves no key behind).
-struct Leader<'a> {
-    flights: &'a ComponentFlights,
-    key: &'a str,
-    cell: Cell,
-}
-
-impl Drop for Leader<'_> {
-    fn drop(&mut self) {
-        let mut map = self
-            .flights
-            .in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if map
-            .get(self.key)
-            .is_some_and(|held| Arc::ptr_eq(held, &self.cell))
-        {
-            map.remove(self.key);
-        }
-    }
+    in_flight: SharedFlights<Answer>,
 }
 
 impl ComponentFlights {
@@ -275,12 +248,7 @@ impl ComponentFlights {
 
     /// The component directories an install is running for right now.
     pub fn in_flight_keys(&self) -> Vec<String> {
-        self.in_flight
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .keys()
-            .cloned()
-            .collect()
+        self.in_flight.in_flight_keys()
     }
 
     /// Runs `run` for `key` unless an install for `key` is already running, in which case this call awaits that install's
@@ -290,23 +258,7 @@ impl ComponentFlights {
         F: FnOnce() -> Fut,
         Fut: Future<Output = Answer>,
     {
-        let (cell, leads) = {
-            let mut map = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
-            match map.get(key) {
-                Some(cell) => (Arc::clone(cell), false),
-                None => {
-                    let cell: Cell = Arc::new(OnceCell::new());
-                    map.insert(key.to_string(), Arc::clone(&cell));
-                    (cell, true)
-                }
-            }
-        };
-        let _leader = leads.then(|| Leader {
-            flights: self,
-            key,
-            cell: Arc::clone(&cell),
-        });
-        cell.get_or_init(run).await.clone()
+        self.in_flight.share(key, run).await
     }
 }
 
@@ -911,6 +863,7 @@ pub async fn ensure_for_app_folder(
 mod tests {
     use std::collections::VecDeque;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
 
     use gamelib_core::clock::SystemClock;
     use gamelib_engine::ctx::{EnginePaths, Platform};
@@ -923,6 +876,7 @@ mod tests {
     use crate::clone::fs::backdate;
     use crate::clone::ports::ToolRun;
     use crate::drm::catalogue::{SteamclientLayerFile, SteamclientLayerLicence};
+    use crate::shared_flight::poll_once;
 
     const BUILD: &str = "26.3.0.39832";
     const ID: &str = "steamclient-layer-cx26.3.0.39832";
@@ -1021,6 +975,20 @@ mod tests {
 
     fn component_dir(paths: &DrmPaths) -> PathBuf {
         paths.component_dir(ID).expect("a component dir")
+    }
+
+    #[tokio::test]
+    async fn a_key_stays_listed_while_any_caller_still_waits() {
+        let flights = ComponentFlights::new();
+        let never = || std::future::pending::<Answer>();
+        let mut first = Box::pin(flights.share("a", never));
+        let mut second = Box::pin(flights.share("a", never));
+        assert!(poll_once(&mut first).await.is_none());
+        assert!(poll_once(&mut second).await.is_none());
+        drop(first);
+        assert_eq!(flights.in_flight_keys(), vec!["a".to_string()]);
+        drop(second);
+        assert!(flights.in_flight_keys().is_empty());
     }
 
     #[tokio::test]
