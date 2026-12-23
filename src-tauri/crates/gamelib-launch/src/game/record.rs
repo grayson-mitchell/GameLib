@@ -131,6 +131,13 @@ pub struct LaunchRecord {
     /// fallback. `None` is not 0: a version-1 record must not resume from 0 and repeat what was already logged.
     #[serde(default)]
     pub capture_offset: Option<u64>,
+    /// The bundle of the app macOS started for this run (quick 261224-eqy): `open` outlives a GameLib that closes or
+    /// crashes, and a Stop after the next start has to end the app as well. A claim like the rest of the record:
+    /// whoever acts on it proves the process by where its program is and when it started. [`RECORD_VERSION`] did not
+    /// change for it: a record without an app is byte for byte what it was (the key is left out), and there is no
+    /// older release to protect from one with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opened_app: Option<PathBuf>,
 }
 
 /// Why a record was not written or not accepted. Fixed words only: a record's own text is never echoed.
@@ -407,6 +414,7 @@ pub fn record_game_spawn(
         capture_offset: launch_log_target(&facts.app_name, facts.runner)
             .is_some_and(|target| logs_to(&target))
             .then_some(0),
+        opened_app: entry.opened_app.clone(),
     };
     let mut written = write_atomic(&facts.record_path, &record);
     if written == Err(RecordError::TooLarge) && record.after_script.is_some() {
@@ -711,6 +719,7 @@ mod tests {
             killed_at_ms: None,
             after_script: None,
             capture_offset: None,
+            opened_app: None,
         }
     }
 

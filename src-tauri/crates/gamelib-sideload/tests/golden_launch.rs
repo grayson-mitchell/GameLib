@@ -18,6 +18,7 @@ use gamelib_sideload::launch::{
 };
 use gamelib_sideload::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 
 const FAMILY: &str = "launch";
 /// The cases the oracle records (`CASE_FLOOR` of `launch.oracle.test.ts`): the committed MANIFEST says no fewer.
@@ -186,6 +187,11 @@ async fn run_case(name: &str, golden: &Value) -> Result<(), String> {
     })?;
     check(golden["threw"].is_null(), || {
         format!("{name}: the recording threw {}", golden["threw"])
+    })?;
+    // No recorded launch is of an Apple system app, so no run is handed a bundle (quick 261224-eqy).
+    let bundles = rig.records.app_bundles.lock().unwrap().clone();
+    check(bundles.iter().all(Option::is_none), || {
+        format!("{name}: the run was handed an app bundle: {bundles:?}")
     })?;
     compare_effects(name, &rig, golden, &mode_before, false)
 }
@@ -654,6 +660,7 @@ fn the_launch_deltas_are_named_and_change_only_their_case() {
         "launch-flush-log-forwarder-is-ts-only",
         "sideload-launch-checks-the-program-is-there",
         "sideload-launch-checks-wine-prepare",
+        "sideload-launch-opens-a-system-app-through-macos",
         "sideload-launch-reads-the-run-result",
         "sideload-stop-unknown-app-is-a-no-op",
     ];
@@ -779,4 +786,222 @@ fn a_flatpak_launch_reads_the_gamemode_default_as_on() {
     launch.engine = gamelib_engine::testing::in_a_flatpak(&launch.engine);
     flatpak.launch = std::sync::Arc::new(launch);
     assert_eq!(game_mode(flatpak), json!(true), "a Flatpak");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Delta `sideload-launch-opens-a-system-app-through-macos` (quick 261224-eqy). Nothing is started: the run is scripted.
+// ---------------------------------------------------------------------------------------------------------
+
+const MAC_CASE: &str = "native-mac-file--darwin";
+const CHESS: &str = "/System/Applications/Chess.app";
+const CHESS_PROGRAM: &str = "/System/Applications/Chess.app/Contents/MacOS/Chess";
+
+/// The arguments `open` is given for Chess, before the game's own.
+const OPEN_CHESS: [&str; 4] = ["-W", "-n", "-a", CHESS];
+
+/// A launch of the Mac case whose program really is Chess's, after `edit`.
+async fn launch_system_app(edit: impl FnOnce(&mut Value)) -> (Rig, Value) {
+    launch_edited(MAC_CASE, |g| {
+        g["input"]["spec"]["realPath"] = json!(CHESS_PROGRAM);
+        edit(g);
+    })
+    .await
+}
+
+fn bundles_of(rig: &Rig) -> Vec<Option<PathBuf>> {
+    rig.records.app_bundles.lock().unwrap().clone()
+}
+
+fn only_runner_call(rig: &Rig) -> Value {
+    let calls = rig.records.runner_calls.lock().unwrap().clone();
+    assert_eq!(calls.len(), 1, "{calls:?}");
+    calls[0].clone()
+}
+
+/// `line` is in the general log at `general` level and in the game's own at `writer` level.
+fn assert_in_both_logs(rig: &Rig, general: &str, writer: &str, line: &str) {
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        lines
+            .iter()
+            .any(|l| l.starts_with(general) && l.ends_with(line)),
+        "{line}: {lines:?}"
+    );
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    assert!(
+        written
+            .iter()
+            .any(|l| l["level"] == writer && l["text"] == line),
+        "{line}: {written:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_is_run_through_open_with_its_bundle_and_no_permission_change() {
+    let variables = |g: &mut Value| {
+        g["input"]["launcher"]["setupEnvVars"] = json!({ "ORACLE_VARIABLE": "1" });
+    };
+    let (ordinary, _) = launch_edited(MAC_CASE, variables).await;
+    let (rig, answer) = launch_system_app(variables).await;
+    assert_eq!(answer["launched"], json!(true));
+
+    // Everything but the program and its arguments is what an ordinary launch of the same game hands over.
+    let mut want = only_runner_call(&ordinary);
+    assert!(want["env"].to_string().contains("ORACLE_VARIABLE"));
+    want["commandParts"] = json!(OPEN_CHESS);
+    want["runner"]["bin"] = json!("open");
+    want["runner"]["dir"] = json!("/usr/bin");
+    // The launch's own first line claims the game log's rotation, so the run's hand-off no longer does.
+    want["logTargets"][0]["rotate"] = json!(false);
+    let got = only_runner_call(&rig);
+    assert_eq!(
+        rig.world.roots.normalise_value(&got),
+        ordinary.world.roots.normalise_value(&want)
+    );
+    assert_eq!(got["spawnClass"], json!("game"));
+    assert_eq!(bundles_of(&rig), [Some(PathBuf::from(CHESS))]);
+
+    assert!(rig.records.chmod_calls.lock().unwrap().is_empty());
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        !lines.iter().any(|l| l.contains("File not executable")),
+        "{lines:?}"
+    );
+    assert_in_both_logs(&rig, "INFO", "INFO",
+        "This is an Apple system app: macOS starts it itself, and GameLib follows it until it closes",
+    );
+    assert!(
+        !lines.iter().any(|l| l.contains("wrapper commands")),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_gets_its_launch_arguments_after_args_in_their_order() {
+    let (rig, answer) = launch_system_app(|g| {
+        g["input"]["launch"]["launchArguments"] =
+            json!({ "type": "basic", "parameters": "-windowed \"two words\"" });
+        g["input"]["gameSettings"]["launcherArgs"] = json!("--from-settings");
+        g["input"]["launch"]["args"] = json!(["--caller"]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    let mut want: Vec<&str> = OPEN_CHESS.to_vec();
+    want.extend([
+        "--args",
+        "-windowed",
+        "two words",
+        "--from-settings",
+        "--caller",
+    ]);
+    assert_eq!(only_runner_call(&rig)["commandParts"], json!(want));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_with_wrappers_has_them_around_open_and_says_so() {
+    let (rig, answer) = launch_system_app(|g| {
+        g["input"]["launcher"]["setupWrappers"] = json!(["gamemoderun", "mangohud"]);
+        g["input"]["launch"]["args"] = json!(["--caller"]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    let call = only_runner_call(&rig);
+    assert_eq!(call["runner"]["bin"], json!("gamemoderun"));
+    let mut want = vec!["mangohud", "/usr/bin/open"];
+    want.extend(OPEN_CHESS);
+    want.extend(["--args", "--caller"]);
+    assert_eq!(call["commandParts"], json!(want));
+    assert_eq!(call["wrappers"], json!(["gamemoderun", "mangohud"]));
+    assert_eq!(bundles_of(&rig), [Some(PathBuf::from(CHESS))]);
+    assert!(rig.records.chmod_calls.lock().unwrap().is_empty());
+    assert_in_both_logs(
+        &rig,
+        "WARNING",
+        "WARNING",
+        "The wrapper commands run around open, not inside the app: they do not act on it",
+    );
+}
+
+/// `open` exits 0 however the app ended, so a code is about the start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_that_open_could_not_start_answers_not_launched() {
+    let (rig, answer) = launch_system_app(|g| {
+        g["input"]["reply"] = json!([{ "result": { "error": "Process exited with code 1" } }]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(false));
+    assert_in_both_logs(
+        &rig,
+        "ERROR",
+        "ERROR",
+        "Error launching game: the run did not start",
+    );
+    let lines = rig.world.recorded.log_lines();
+    let written = rig.world.recorded.writer_lines.lock().unwrap().clone();
+    let everything = format!("{lines:?}{written:?}");
+    assert!(!everything.contains("exited with code"), "{everything}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_whose_open_was_signalled_stays_launched_and_says_track_was_lost() {
+    let (rig, answer) = launch_system_app(|g| {
+        g["input"]["reply"] =
+            json!([{ "result": { "error": "Process terminated with signal SIGTERM" } }]);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    let line = "GameLib stopped following the app: open was ended by a signal";
+    assert_in_both_logs(&rig, "WARNING", "ERROR", line);
+    let lines = rig.world.recorded.log_lines();
+    assert!(
+        !lines.iter().any(|l| l.contains("The game was ended")),
+        "{lines:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_that_was_stopped_or_closed_stays_launched() {
+    for reply in [
+        json!([{ "result": { "error": "killed", "abort": true } }]),
+        json!([{ "result": { "stdout": "", "stderr": "" } }]),
+    ] {
+        let (rig, answer) = launch_system_app(|g| g["input"]["reply"] = reply.clone()).await;
+        assert_eq!(answer["launched"], json!(true), "{reply}");
+        let lines = rig.world.recorded.log_lines();
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.contains("the run did not start") || l.contains("stopped following")),
+            "{reply}: {lines:?}"
+        );
+    }
+}
+
+/// The rule is asked about the program that would run: a `targetExe` of Chess over an ordinary stored executable opens it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_as_the_target_executable_is_the_one_opened() {
+    let (rig, answer) = launch_system_app(|g| {
+        g["input"]["gameSettings"]["targetExe"] = json!(CHESS_PROGRAM);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    assert_eq!(
+        rig.records.real_path_checks.lock().unwrap().clone(),
+        [CHESS_PROGRAM]
+    );
+    assert_eq!(bundles_of(&rig), [Some(PathBuf::from(CHESS))]);
+    assert_eq!(only_runner_call(&rig)["runner"]["bin"], json!("open"));
+}
+
+/// The rule is a Mac one: the same resolved path in a Linux launch runs the program, and is never even asked for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_system_app_path_on_linux_is_run_directly() {
+    let (rig, answer) = launch_edited(TRACER, |g| {
+        g["input"]["spec"]["realPath"] = json!(CHESS_PROGRAM);
+    })
+    .await;
+    assert_eq!(answer["launched"], json!(true));
+    assert_eq!(only_runner_call(&rig)["runner"]["bin"], json!("game"));
+    assert_eq!(bundles_of(&rig), [None]);
+    assert!(rig.records.real_path_checks.lock().unwrap().is_empty());
 }

@@ -446,9 +446,12 @@ fn adopt(
         abort_id: app_name.clone(),
         stream_id: String::new(),
     };
-    let entry = ctx
-        .registry
-        .register_adopted(ids, ctx.engine.clock.now_ms(), proof);
+    let entry = ctx.registry.register_adopted(
+        ids,
+        ctx.engine.clock.now_ms(),
+        proof,
+        record.opened_app.clone(),
+    );
     ctx.sessions.attach_entry(session.id(), entry);
 
     // D-09: one line, appended to the log the crashed GameLib was writing. The resume is decided first: the line

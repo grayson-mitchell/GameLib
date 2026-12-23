@@ -616,6 +616,8 @@ struct Run {
     output: Arc<dyn OutputSink>,
     stdout: Arc<Mutex<ByteWindow>>,
     stderr: Arc<Mutex<ByteWindow>>,
+    /// The bundle of the app a game run has macOS start ([`call_runner_opening_app`]).
+    opened_app: Option<PathBuf>,
 }
 
 /// The log writers of a sanitized call: one [`SanitizedStream`] per pipe, so a line cut by a read waits
@@ -918,11 +920,12 @@ impl Run {
             }
         };
         self.output.spawned(handle.pid);
-        let id = self.ctx.registry.register_game(
+        let id = self.ctx.registry.register_game_opening(
             ids,
             self.ctx.engine.clock.now_ms(),
             self.abort.clone(),
             handle,
+            self.opened_app.clone(),
         );
         let _registered = GameGuard::new(Arc::clone(&self.ctx.registry), id);
         let Some(entry) = self.ctx.registry.entry(id) else {
@@ -1091,6 +1094,32 @@ pub async fn call_runner(
     host: &RunnerHost,
     sink: Arc<dyn OutputSink>,
 ) -> ExecResult {
+    run_call(ctx, args, host, sink, None).await
+}
+
+/// [`call_runner`] for a game run whose program is `/usr/bin/open`, or a wrapper around it: `app_bundle` is the app
+/// it has macOS start, which a registry kill of the run then ends too (the app is no part of `open`'s tree). A
+/// helper run is not registered as a game, so it ignores the bundle.
+///
+/// The bundle is an argument here and deliberately no field of [`RunnerCallArgs`]: that struct is decoded from a
+/// frame, and a frame must not be able to name an app for GameLib to end.
+pub async fn call_runner_opening_app(
+    ctx: &LaunchCtx,
+    args: RunnerCallArgs,
+    host: &RunnerHost,
+    sink: Arc<dyn OutputSink>,
+    app_bundle: PathBuf,
+) -> ExecResult {
+    run_call(ctx, args, host, sink, Some(app_bundle)).await
+}
+
+async fn run_call(
+    ctx: &LaunchCtx,
+    args: RunnerCallArgs,
+    host: &RunnerHost,
+    sink: Arc<dyn OutputSink>,
+    opened_app: Option<PathBuf>,
+) -> ExecResult {
     let runner = args.runner.name;
     let windows = ctx.engine.platform == Platform::Windows;
     // Read from the non-empty parts: the function skips empty parts itself (quick 261204-9n9).
@@ -1235,6 +1264,7 @@ pub async fn call_runner(
         output: sink,
         stdout: Arc::new(Mutex::new(ByteWindow::new())),
         stderr: Arc::new(Mutex::new(ByteWindow::new())),
+        opened_app,
     };
 
     // Node 18.20.2 and later (the project needs 22) refuses to start a batch file without a shell: `spawn` throws

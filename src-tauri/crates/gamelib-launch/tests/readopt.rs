@@ -32,7 +32,7 @@ use gamelib_launch::game::record::{
     RecordState, RECORD_MAX_BYTES, RECORD_VERSION,
 };
 use gamelib_launch::runner::call_runner::{
-    call_runner, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
+    call_runner, call_runner_opening_app, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::script::{ScriptRunArgs, ScriptStage};
 use gamelib_launch::runner::stream::{LaunchLogSink, NullSink};
@@ -186,6 +186,7 @@ fn sample() -> LaunchRecord {
         killed_at_ms: None,
         after_script: None,
         capture_offset: None,
+        opened_app: None,
     }
 }
 
@@ -723,6 +724,7 @@ fn running_record(app: &str, pid: u32, stamp: u64) -> LaunchRecord {
         killed_at_ms: None,
         after_script: None,
         capture_offset: None,
+        opened_app: None,
     }
 }
 
@@ -1675,4 +1677,128 @@ async fn a_resumed_tail_stopped_by_the_shutdown_leaves_its_offset_in_the_record(
     assert_eq!(kept.state, RecordState::Running);
     assert_eq!(kept.capture_offset, Some(18));
     assert!(capture.exists(), "the capture stays while the game runs");
+}
+
+// ---------------------------------------------------------------------------------------------
+// Apps macOS started (quick 261224-eqy): the record names the app, so a Stop after a restart ends it
+// ---------------------------------------------------------------------------------------------
+
+#[test]
+fn a_record_keeps_its_opened_app_and_has_no_key_without_one() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let path = record_path(dir.path(), RunnerName::Sideload, "alpha");
+    let mut record = sample();
+    let without = serde_json::to_value(&record).expect("value");
+    assert!(without.get("openedApp").is_none(), "{without}");
+    write_atomic(&path, &record).expect("writes");
+    assert_eq!(read_record(&path).expect("reads").opened_app, None);
+
+    record.opened_app = Some(PathBuf::from("/System/Applications/Chess.app"));
+    write_atomic(&path, &record).expect("writes");
+    assert_eq!(
+        read_record(&path).expect("reads").opened_app,
+        record.opened_app
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_record_of_a_run_names_its_opened_app() {
+    let home = FakeHome::new("readopt-opened_app-record-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    let app = "siteapp";
+    let _own = begin(&ctx, &home, RunnerName::Sideload, app);
+    // Nothing runs from the bundle: only what the record says is looked at.
+    let bundle = home.root().join("Fake.app");
+    let pids_file = home.root().join("pids.txt");
+    let pids = pids_file.to_string_lossy().into_owned();
+    let call = site_call(
+        RunnerName::Sideload,
+        None,
+        Some(app),
+        &["game", "--pids", &pids, "--exit-after-ms", "1200"],
+    );
+    let run = {
+        let (ctx, bundle) = (ctx.clone(), bundle.clone());
+        tokio::spawn(async move {
+            let host = RunnerHost {
+                env: BTreeMap::new(),
+                path: String::new(),
+            };
+            call_runner_opening_app(&ctx, call, &host, Arc::new(NullSink), bundle).await
+        })
+    };
+    let path = record_path(&app_folder(&home), RunnerName::Sideload, app);
+    wait_async("the record", || read_record(&path).is_ok()).await;
+    strays.add(first_pid(&pids_file).await);
+    assert_eq!(read_record(&path).expect("record").opened_app, Some(bundle));
+    tokio::time::timeout(LIMIT, run)
+        .await
+        .expect("the run settles")
+        .expect("task");
+}
+
+/// GameLib closed or crashed while the app ran: `open` outlived it, the next start adopts `open` from the record,
+/// and a Stop ends the app with it, sparing the copy that was open before the run.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_stop_of_an_adopted_run_ends_its_opened_app() {
+    use std::os::unix::process::CommandExt;
+    let home = FakeHome::new("readopt-opened_app-stop-");
+    let ctx = ctx_over(&home);
+    let mut strays = Strays(Vec::new());
+    // A fake bundle whose program is a copy of the stub, never of an Apple binary: macOS kills a copy of one.
+    let bundle = home.root().join("Fake.app");
+    let folder = bundle.join("Contents").join("MacOS");
+    std::fs::create_dir_all(&folder).expect("the fake bundle");
+    let program = folder.join("Fake");
+    std::fs::copy(STUB, &program).expect("copy the stub into the bundle");
+    // In a group of its own and no descendant of the run, as an app macOS starts is.
+    let start_app = |strays: &mut Strays| {
+        let mut cmd = std::process::Command::new(&program);
+        cmd.arg("idle")
+            .process_group(0)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        home.apply(&mut cmd);
+        let child = cmd.spawn().expect("spawn the fake app");
+        strays.add(child.id());
+        child
+    };
+
+    let mut already_open = start_app(&mut strays);
+    wait_async("the first copy to run from the bundle", || {
+        probe::pids_running_inside(&bundle).contains(&already_open.id())
+    })
+    .await;
+    // The stand-in for `open`.
+    let (_handle, pid, stamp) = spawn_idle_game(&home, &mut strays);
+    let mut opened = start_app(&mut strays);
+    wait_async("the run's copy to run from the bundle", || {
+        probe::pids_running_inside(&bundle).contains(&opened.id())
+    })
+    .await;
+    let mut record = running_record("stubapp", pid, stamp);
+    record.opened_app = Some(bundle.clone());
+    write_record(&home, &record);
+
+    let report = start_with_host(&ctx, &script_host());
+    assert_eq!(report.adopted, 1, "{report:?}");
+    let stopped = ctx
+        .registry
+        .kill_tracked(&ctx.engine.shutdown, Some("sideload"), Some("stubapp"))
+        .await;
+    assert_eq!(stopped, 1);
+    let opened_alive = probe::is_alive(opened.id());
+    assert!(!opened_alive, "the app of the adopted run was left running");
+    wait_async("the leader to end", || !probe::is_alive(pid)).await;
+    assert!(
+        probe::is_alive(already_open.id()),
+        "a copy of the app that was open before the run was ended"
+    );
+    wait_async("the session to finish", || !ctx.registry.games_running()).await;
+    let _ = opened.wait();
+    let _ = already_open.kill();
+    let _ = already_open.wait();
 }

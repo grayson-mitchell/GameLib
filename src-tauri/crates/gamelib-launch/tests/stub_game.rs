@@ -32,6 +32,8 @@ use gamelib_launch::game::registry::{GameEntry, RunIds, TrackedRegistry};
 use gamelib_launch::hooks::{
     HookError, LaunchFacts, LaunchHookArgs, LaunchHookReply, ManagerHooks,
 };
+#[cfg(target_os = "macos")]
+use gamelib_launch::runner::call_runner::call_runner_opening_app;
 #[cfg(unix)]
 use gamelib_launch::runner::call_runner::take_handler_verdict;
 use gamelib_launch::runner::call_runner::{
@@ -2142,4 +2144,282 @@ async fn force_quit_of_a_wine_shaped_game_re_adopts_by_its_member() {
     });
     assert!(stored_play_time(&user_data, "lastPlayed").is_some());
     wait_until("the after script's marker", || marker.exists());
+}
+
+// ---------------------------------------------------------------------------------------------
+// Apps macOS starts (quick 261224-eqy): the tracked program is `open`, the app is nobody's child
+// ---------------------------------------------------------------------------------------------
+
+/// A fake app bundle inside the fake home. Its program is a copy of the stub binary, never of an Apple one:
+/// macOS kills a copy of an Apple binary.
+#[cfg(target_os = "macos")]
+struct FakeApp {
+    bundle: std::path::PathBuf,
+    program: std::path::PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+fn plant_fake_app(home: &FakeHome) -> FakeApp {
+    let bundle = home.root().join("Fake.app");
+    let folder = bundle.join("Contents").join("MacOS");
+    std::fs::create_dir_all(&folder).expect("the fake bundle");
+    let program = folder.join("Fake");
+    std::fs::copy(STUB, &program).expect("copy the stub into the bundle");
+    FakeApp { bundle, program }
+}
+
+/// Starts `cmd` the way macOS starts an app, as far as a kill can tell: in a process group of its own and no
+/// descendant of the run.
+#[cfg(target_os = "macos")]
+fn start_detached(
+    home: &FakeHome,
+    mut cmd: std::process::Command,
+    strays: &mut Strays,
+) -> std::process::Child {
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    home.apply(&mut cmd);
+    let child = cmd.spawn().expect("spawn a detached process");
+    strays.add(child.id());
+    child
+}
+
+/// The fake app, running from inside its bundle when this returns.
+#[cfg(target_os = "macos")]
+fn start_app(home: &FakeHome, app: &FakeApp, strays: &mut Strays) -> std::process::Child {
+    let mut cmd = std::process::Command::new(&app.program);
+    cmd.arg("idle");
+    let child = start_detached(home, cmd, strays);
+    wait_until("the app to run from its bundle", || {
+        probe::pids_running_inside(&app.bundle).contains(&child.id())
+    });
+    child
+}
+
+/// The fake app ignoring SIGTERM, so ending it takes the whole grace: a run that did not wait for it would
+/// answer while it still runs. The shell sets the disposition, which `exec` keeps.
+#[cfg(target_os = "macos")]
+fn start_stubborn_app(home: &FakeHome, app: &FakeApp, strays: &mut Strays) -> std::process::Child {
+    let mut cmd = std::process::Command::new("/bin/sh");
+    cmd.arg("-c")
+        .arg("trap '' TERM; exec \"$0\" idle")
+        .arg(&app.program);
+    let child = start_detached(home, cmd, strays);
+    wait_until("the app to run from its bundle", || {
+        probe::pids_running_inside(&app.bundle).contains(&child.id())
+    });
+    child
+}
+
+/// A game run whose program stands in for `open`: `/bin/sleep`, which stays until it is ended. Answers the run
+/// and its leader's pid once it is registered.
+#[cfg(target_os = "macos")]
+async fn start_opener(
+    ctx: &LaunchCtx,
+    recorded: &Arc<Recorded>,
+    track_key: &str,
+    bundle: Option<std::path::PathBuf>,
+    strays: &mut Strays,
+) -> (tokio::task::JoinHandle<ExecResult>, u32) {
+    let mut call = game_call(track_key, &["60"]);
+    call.runner.bin = "/bin/sleep".to_string();
+    let host = RunnerHost {
+        env: BTreeMap::new(),
+        path: String::new(),
+    };
+    let run = {
+        let (ctx, recorded) = (ctx.clone(), recorded.clone());
+        tokio::spawn(async move {
+            match bundle {
+                Some(bundle) => call_runner_opening_app(&ctx, call, &host, recorded, bundle).await,
+                None => call_runner(&ctx, call, &host, recorded).await,
+            }
+        })
+    };
+    wait_async("the opener to be registered", || {
+        ctx.registry.games_running()
+    })
+    .await;
+    let leader = ctx.registry.games()[0].pid;
+    strays.add(leader);
+    (run, leader)
+}
+
+/// Ends and reaps a process the test itself started.
+#[cfg(target_os = "macos")]
+fn reap(mut child: std::process::Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// How the quit and a Stop reach the registry.
+#[cfg(target_os = "macos")]
+enum StopBy {
+    Tracked,
+    QuitAll,
+}
+
+/// The kill ends the leader and the app started after it, spares the copy that was already open and the same
+/// program run from outside the bundle, and the run answers only when the app is gone.
+#[cfg(target_os = "macos")]
+async fn a_kill_ends_the_app_of_its_run(prefix: &str, stop: StopBy) {
+    let home = FakeHome::new(prefix);
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let mut strays = Strays(Vec::new());
+    let app = plant_fake_app(&home);
+
+    let already_open = start_app(&home, &app, &mut strays);
+    let (run, leader) = start_opener(
+        &ctx,
+        &recorded,
+        "opened",
+        Some(app.bundle.clone()),
+        &mut strays,
+    )
+    .await;
+    let mut outside = std::process::Command::new(STUB);
+    outside.arg("idle");
+    let outside = start_detached(&home, outside, &mut strays);
+    let opened = start_stubborn_app(&home, &app, &mut strays);
+    let (opened_pid, open_pid, outside_pid) = (opened.id(), already_open.id(), outside.id());
+
+    let started = Instant::now();
+    match stop {
+        StopBy::Tracked => assert_eq!(
+            ctx.registry
+                .kill_tracked(&Shutdown::new(), Some("sideload"), Some("opened"))
+                .await,
+            1
+        ),
+        StopBy::QuitAll => assert_eq!(
+            dispatch("launch_tracked_kill_all", &[], &ctx).await,
+            Ok(serde_json::json!(1))
+        ),
+    }
+    let result = finished(run).await;
+    let opened_alive = probe::is_alive(opened_pid);
+    let elapsed = started.elapsed();
+
+    assert!(!opened_alive, "the run answered before the app was gone");
+    assert!(!probe::is_alive(leader), "the leader was left running");
+    assert_eq!(result.abort, Some(true), "{result:?}");
+    assert_eq!(result.error, None, "a kill is not an error: {result:?}");
+    assert!(
+        probe::is_alive(open_pid),
+        "a copy of the app that was open before the run was ended"
+    );
+    assert!(
+        probe::is_alive(outside_pid),
+        "a process from outside the bundle was ended"
+    );
+    // The app ignored the polite request, so the kill took the grace, and no more than it may.
+    assert!(
+        elapsed >= Duration::from_secs(1) && elapsed < Duration::from_secs(4),
+        "the kill took {elapsed:?}"
+    );
+    reap(opened);
+    reap(already_open);
+    reap(outside);
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opened_app_is_ended_by_the_tracked_kill_of_its_run() {
+    a_kill_ends_the_app_of_its_run("stub-game-opened-app-", StopBy::Tracked).await;
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opened_app_is_ended_by_the_kill_of_all_runs() {
+    a_kill_ends_the_app_of_its_run("stub-game-opened-app-all-", StopBy::QuitAll).await;
+}
+
+/// A Stop can land while `open` is still about to start the app.
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn opened_app_that_appears_after_the_kill_began_is_ended_too() {
+    let home = FakeHome::new("stub-game-opened-app-late-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let mut strays = Strays(Vec::new());
+    let app = plant_fake_app(&home);
+
+    // Started first: it also takes the slow first run of a fresh binary off the late one.
+    let already_open = start_app(&home, &app, &mut strays);
+    let (run, leader) = start_opener(
+        &ctx,
+        &recorded,
+        "late",
+        Some(app.bundle.clone()),
+        &mut strays,
+    )
+    .await;
+
+    let mut cmd = std::process::Command::new(&app.program);
+    cmd.arg("idle");
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+    }
+    home.apply(&mut cmd);
+    let late = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        let child = cmd.spawn().expect("spawn the late app");
+        (child, Instant::now())
+    });
+    let began = Instant::now();
+    let killed = ctx
+        .registry
+        .kill_tracked(&Shutdown::new(), Some("sideload"), Some("late"))
+        .await;
+    let returned = Instant::now();
+    let (late, appeared) = late.join().expect("the late app's thread");
+    strays.add(late.id());
+    let late_pid = late.id();
+
+    assert_eq!(killed, 1);
+    assert!(
+        began < appeared && appeared < returned,
+        "the premise: the app appeared while the kill ran"
+    );
+    assert!(!probe::is_alive(late_pid), "the late app was left running");
+    assert!(!probe::is_alive(leader));
+    assert!(probe::is_alive(already_open.id()));
+    assert_eq!(finished(run).await.abort, Some(true));
+    reap(late);
+    reap(already_open);
+}
+
+#[cfg(target_os = "macos")]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_without_an_opened_app_leaves_a_process_in_the_bundle_alone() {
+    let home = FakeHome::new("stub-game-no-opened-app-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let mut strays = Strays(Vec::new());
+    let app = plant_fake_app(&home);
+
+    let (run, leader) = start_opener(&ctx, &recorded, "plain", None, &mut strays).await;
+    let child = start_app(&home, &app, &mut strays);
+
+    assert_eq!(
+        ctx.registry
+            .kill_tracked(&Shutdown::new(), Some("sideload"), Some("plain"))
+            .await,
+        1
+    );
+    assert_eq!(finished(run).await.abort, Some(true));
+    assert!(!probe::is_alive(leader));
+    assert!(
+        probe::is_alive(child.id()),
+        "a run with no app ended a process in the bundle"
+    );
+    reap(child);
 }

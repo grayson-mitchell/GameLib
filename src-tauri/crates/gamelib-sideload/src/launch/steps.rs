@@ -7,12 +7,13 @@
 //! scripted and records each call.
 //!
 //! **Where the spawns are.** The game itself is run by `run_game` (`call_runner`, a `SpawnClass::Game` child, D-17: the game
-//! outlives GameLib's helpers) or, for a game under wine, by `run_wine_game` (`launch_wine_command`, the same class). The two
+//! outlives GameLib's helpers) or, for a game under wine, by `run_wine_game` (`launch_wine_command`, the same class).
+//! An Apple system app is the same `run_game` with its bundle (`call_runner_opening_app`: the game is `/usr/bin/open`). The two
 //! helper spawns of `stop` (`wineserver -k`, `wineboot -k`) are `SpawnClass::Helper`, through the same crates. Nothing here
 //! starts a process itself.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -31,7 +32,9 @@ use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, Prepar
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
 use gamelib_launch::raise::{start_install_raise, InstallRaiseArgs};
 use gamelib_launch::runner::call_runner::SpawnClassArg;
-use gamelib_launch::runner::call_runner::{call_runner, ExecResult, RunnerCallArgs, RunnerHost};
+use gamelib_launch::runner::call_runner::{
+    call_runner, call_runner_opening_app, ExecResult, RunnerCallArgs, RunnerHost,
+};
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, NullSink};
 use gamelib_launch::runner::wine_command::{launch_wine_command, LaunchWineCommandArgs};
@@ -204,6 +207,10 @@ pub trait LaunchSteps: Send + Sync {
     /// error, a folder in its way), are not missing: the launch goes on.
     fn program_missing(&self, path: &str) -> bool;
 
+    /// The real path of `path`, links resolved: what tells an Apple system app from any other program. `None` for a path that
+    /// is not absolute or does not resolve.
+    fn real_path(&self, path: &str) -> Option<PathBuf>;
+
     /// `access(path, X_OK)` succeeded.
     fn is_executable(&self, path: &str) -> bool;
 
@@ -215,11 +222,13 @@ pub trait LaunchSteps: Send + Sync {
     fn raise_window(&self, context: &str, install_path: &str);
 
     /// `commandRunner.callRunner`: the native game, a `SpawnClass::Game` child. It never fails: a failure is the result's
-    /// `error`, which the launch reads (delta `sideload-launch-reads-the-run-result`).
+    /// `error`, which the launch reads (delta `sideload-launch-reads-the-run-result`). `app_bundle` is the app the run has macOS
+    /// start, when `args` runs `open` for one: a kill of the run ends it too.
     fn run_game<'a>(
         &'a self,
         args: RunnerCallArgs,
         host: &'a RunnerHost,
+        app_bundle: Option<PathBuf>,
     ) -> SeamFuture<'a, ExecResult>;
 
     /// `commandRunner.runWineCommand` for the launch.
@@ -377,6 +386,11 @@ impl GameLogWriter {
     /// `logWriter.logInfo(text)`.
     pub fn info(&self, text: &str) {
         self.write(Level::Info, text);
+    }
+
+    /// `logWriter.logWarning(text)`.
+    pub fn warning(&self, text: &str) {
+        self.write(Level::Warning, text);
     }
 
     /// `logWriter.logError(text)`.
@@ -693,6 +707,14 @@ impl LaunchSteps for GamelibLaunchSteps {
             )
     }
 
+    fn real_path(&self, path: &str) -> Option<PathBuf> {
+        let path = Path::new(path);
+        // A relative path would resolve against GameLib's own folder, not the game's.
+        path.is_absolute()
+            .then(|| std::fs::canonicalize(path).ok())
+            .flatten()
+    }
+
     fn is_executable(&self, path: &str) -> bool {
         // `access(path, X_OK)`: on Unix an execute bit on a file that is there, on Windows the file being there.
         match std::fs::metadata(path) {
@@ -741,14 +763,15 @@ impl LaunchSteps for GamelibLaunchSteps {
         &'a self,
         args: RunnerCallArgs,
         host: &'a RunnerHost,
+        app_bundle: Option<PathBuf>,
     ) -> SeamFuture<'a, ExecResult> {
         // A `SpawnClass::Game` child: `args.spawn_class` is `Game`, which `call_runner` spawns through the game spawner.
-        Box::pin(call_runner(
-            &self.ctx.launch,
-            args,
-            host,
-            Arc::new(NullSink),
-        ))
+        let launch = &self.ctx.launch;
+        let sink = Arc::new(NullSink);
+        match app_bundle {
+            Some(bundle) => Box::pin(call_runner_opening_app(launch, args, host, sink, bundle)),
+            None => Box::pin(call_runner(launch, args, host, sink)),
+        }
     }
 
     fn run_wine_game<'a>(

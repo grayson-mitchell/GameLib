@@ -9,6 +9,7 @@ pub mod children;
 pub mod diag;
 pub mod job;
 pub mod kill_tree;
+pub mod opened_app;
 pub mod probe;
 pub mod proto;
 pub mod reaper;
@@ -23,6 +24,7 @@ pub use kill_tree::{
     kill_adopted_tree, signal_stamped_pid, terminate_stamped_pids, KillOutcome, StampedOutcome,
     StampedPid, StampedSignal,
 };
+pub use opened_app::end_opened_app;
 pub use runner::ProcRunner;
 pub use spawn::{
     spawn_game, spawn_game_tracked, spawn_helper, spawn_helper_tokio, spawn_helper_with_pipes,
