@@ -24,9 +24,9 @@
  *
  * Never widen an allow-list or lower a floor to turn a red run green.
  */
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { REPO_ROOT, walkStripped } from 'backend/testUtils/infoPortGate'
-import type { StrippedFile } from 'backend/testUtils/infoPortGate'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { REPO_ROOT, walkStripped } from '../testUtils/infoPortGate'
+import type { StrippedFile } from '../testUtils/infoPortGate'
 import {
   existsSync,
   mkdirSync,

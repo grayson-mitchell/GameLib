@@ -17,7 +17,7 @@ import {
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 
 /** Each retired name is built from two parts, so this file's own text is never a hit. */
 const RETIRED_NAMES: readonly string[] = [
