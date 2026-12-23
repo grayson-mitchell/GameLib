@@ -4,7 +4,11 @@
 //! A runner is an APFS clone of the installed CrossOver's inner `Contents/SharedSupport/CrossOver`, built under GameLib's
 //! own runners root and modified only there. The installed CrossOver is read and never written (D-07, T-97.1-14): the
 //! `cp` source is its one appearance in any argv, and every other path is inside the partial directory the clone is built
-//! in, which is renamed into place only after every check passed (T-97.1-15).
+//! in, which is renamed into place only after every check passed (T-97.1-15). A path inside the partial can still lead out
+//! of it through a link, so two checks enforce that claim (WR-05): the clone's root must be a real directory before
+//! anything in it is changed (`cp` copies a linked source as a link), and the fallback copy runs only when nothing is left
+//! of the first one (`cp -R -p` follows a link at its destination). A linked parent folder of the installed CrossOver is
+//! allowed: `cp` resolves it.
 //!
 //! The order of [`ensure_runner`], as the TypeScript's `runFront` ran it:
 //!
@@ -575,7 +579,8 @@ pub async fn prune_stale(
 // ---------------------------------------------------------------------------------------------
 
 /// `cloneCrossoverTree`: `cp -c -R <src> <dest>` (an APFS clone), then `cp -R -p` when that fails for a reason that is not
-/// a timeout or a cancel. The partial directory's half-made `dest` is removed between the two. A timeout or a cancel does
+/// a timeout or a cancel. The partial directory's half-made `dest` is removed between the two, and a `dest` that cannot be
+/// removed fails the clone. A timeout or a cancel does
 /// not retry. The run is named `cancel_id`, so a quit ends it: the call cancels it, gives it [`CANCEL_GRACE`] to end, and
 /// answers [`TreeFailure::Cancelled`].
 pub async fn clone_crossover_tree(
@@ -597,6 +602,13 @@ pub async fn clone_crossover_tree(
     let mut last = first.clone();
     if first.code != Some(0) && !first.timed_out && !first.aborted {
         remove_inside(partial, dest);
+        // `cp -R -p` copies into an existing destination, and follows it when it is a link (WR-05): nothing may be left.
+        if !matches!(fs::symlink_metadata(dest), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+        {
+            return Err(TreeFailure::Failed(
+                "clone failed (the first copy could not be cleared)".to_string(),
+            ));
+        }
         method = CloneMethod::CpR;
         last = run_cp(tools, token, cp(CLONE_ARGV_FALLBACK), cancel_id).await?;
         if last.code != Some(0) && !last.timed_out && !last.aborted {
@@ -1026,8 +1038,14 @@ fn component_id_of(input: &RunnerInput) -> String {
         .unwrap_or_default()
 }
 
-/// The checks every clone passes before anything is changed in it: the `bin` link and the four programs.
+/// The checks every clone passes before anything is changed in it: a real root directory, the `bin` link and the four
+/// programs.
 fn check_tree(dest: &str) -> Result<(), Fail> {
+    // `cp` copies a linked source as a link, and every change below would follow it into the installed tree (WR-05). A
+    // missing `dest` falls through to the `bin` check.
+    if fs::symlink_metadata(dest).is_ok_and(|meta| !meta.is_dir()) {
+        return clone_fail("clone root is not a real directory");
+    }
     let bin = join(dest, "bin");
     let points_right = fs::symlink_metadata(&bin)
         .ok()

@@ -8,11 +8,16 @@
 //!   `ntdll.dll` hashes to that row's clean sha256; anything else is `unsupported-crossover` (D-08, fail closed), and the
 //!   cause lists the supported builds;
 //! - [`Policy::Overlay`] allows any build shaped like a CrossOver version (`crossover-detect`, no allowlist: D-06 attempts
-//!   any CrossOver) and reads no file.
+//!   any CrossOver) and reads no file's content.
+//!
+//! Both policies refuse a `CrossOver` root that is itself a symlink, before any tool runs (WR-05): `cp` copies a linked
+//! source as a link, and every later write into the clone would follow it into the installed tree. A linked parent folder
+//! is fine, because `cp` resolves it.
 //!
 //! Every tool run goes through the [`RunToolPort`]; nothing here spawns a process. A refusal is a [`DetectRefusal`]
 //! with a fixed-shape cause (the build and the supported list are the only values in it, never a path, T-28-04).
 
+use std::fs;
 use std::path::Path;
 
 use super::fs::{dirname, is_contained, join, sha256_file, stat_regular};
@@ -200,6 +205,10 @@ pub async fn detect_crossover_with(
             ));
         }
     }
+    // An `lstat` that fails decides nothing: the version read and the ntdll checks below answer for a missing root.
+    if fs::symlink_metadata(&cx_root).is_ok_and(|meta| meta.file_type().is_symlink()) {
+        return Err(fail(with_list("CrossOver folder is a symlink")));
+    }
 
     let build = match read_crossover_bundle_version(tools, &app_path, RUNNER_TIMEOUTS.plutil).await
     {
@@ -264,4 +273,118 @@ pub async fn detect_crossover_with(
 /// asked Rust for this very answer). `None` when no CrossOver is installed.
 pub async fn resolve_crossover_root(ctx: &EngineCtx) -> Option<String> {
     ctx.crossover_locator.resolve_bin_dir(ctx, &[]).await
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use gamelib_core::process::BoxFuture;
+
+    use super::super::ports::ToolRun;
+    use super::*;
+
+    const BUILD: &str = "26.3.0.39832";
+    const ROOT: &str = "Applications/CrossOver.app/Contents/SharedSupport/CrossOver";
+
+    /// A `plutil` that answers a build, and counts the tools run.
+    #[derive(Default)]
+    struct Plutil {
+        runs: AtomicUsize,
+    }
+
+    impl RunToolPort for Plutil {
+        fn run(
+            &self,
+            _tool: &str,
+            _args: Vec<String>,
+            _timeout_ms: u64,
+            _cancel_id: Option<String>,
+        ) -> BoxFuture<ToolRun> {
+            self.runs.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { ToolRun::done(BUILD) })
+        }
+
+        fn cancel(&self, _cancel_id: &str) {}
+    }
+
+    /// A scratch directory with an installed CrossOver's `bin` under [`ROOT`].
+    fn installed() -> (tempfile::TempDir, PathBuf) {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let root = fs::canonicalize(scratch.path()).expect("a real path");
+        fs::create_dir_all(root.join(ROOT).join("bin")).expect("make the tree");
+        (scratch, root)
+    }
+
+    /// Moves `from` out of the way and links it back.
+    fn link_in_place(root: &Path, from: &str) {
+        let at = root.join(from);
+        let moved = root.join("Elsewhere").join(at.file_name().expect("a name"));
+        fs::create_dir_all(moved.parent().expect("a parent")).expect("make a directory");
+        fs::rename(&at, &moved).expect("move it");
+        symlink(&moved, &at).expect("link it back");
+    }
+
+    async fn detect(
+        tools: &Plutil,
+        policy: Policy,
+        root: &Path,
+    ) -> Result<CrossoverAllowed, DetectRefusal> {
+        let bin = root.join(ROOT).join("bin").to_string_lossy().into_owned();
+        let input = DetectInput {
+            bin_dir: Some(&bin),
+            app_folder: None,
+            is_mac: true,
+        };
+        detect_crossover(tools, policy, input).await
+    }
+
+    #[tokio::test]
+    async fn a_linked_crossover_root_is_refused_before_any_tool_runs() {
+        let (_scratch, root) = installed();
+        link_in_place(&root, ROOT);
+        for (policy, step) in [
+            (Policy::Drm, "unsupported-crossover"),
+            (Policy::Overlay, "crossover-detect"),
+        ] {
+            let tools = Plutil::default();
+            let refusal = detect(&tools, policy, &root)
+                .await
+                .expect_err("a linked root is refused");
+            assert_eq!(refusal.step, step);
+            assert!(
+                refusal.cause.starts_with("CrossOver folder is a symlink"),
+                "{}",
+                refusal.cause
+            );
+            assert!(!refusal.cause.contains('/'), "{}", refusal.cause);
+            if policy == Policy::Drm {
+                for build in supported_crossover_builds() {
+                    assert!(refusal.cause.contains(build), "{}", refusal.cause);
+                }
+            }
+            assert_eq!(tools.runs.load(Ordering::SeqCst), 0, "no tool ran");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_linked_parent_folder_is_still_allowed() {
+        let (_scratch, root) = installed();
+        link_in_place(&root, "Applications/CrossOver.app");
+        let found = detect(&Plutil::default(), Policy::Overlay, &root)
+            .await
+            .expect("a real root behind a linked app is allowed");
+        assert_eq!(found.crossover_build, BUILD);
+    }
+
+    #[tokio::test]
+    async fn a_missing_root_is_still_allowed_for_the_overlay() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        detect(&Plutil::default(), Policy::Overlay, scratch.path())
+            .await
+            .expect("the overlay policy reads no file");
+    }
 }
