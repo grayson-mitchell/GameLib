@@ -31,3 +31,7 @@ multi-file fixture (several files each reaching 100%) that asserts the figure ri
 
 The parse and arithmetic are testable on any OS from recorded robocopy output; the live look at the bar belongs to Phase 99's
 Windows check.
+
+## Resolution (2026-12-23, quick 261223-mnh)
+
+The user chose blank bytes and ETA, reversing D-48 D. `robocopy_bytes_and_eta`, the `tree_size` seam and the golden delta are deleted. The percent is still robocopy's own, per file.

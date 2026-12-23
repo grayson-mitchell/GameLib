@@ -28,3 +28,7 @@ chunk and the two race, or the production mover sends an initial progress messag
 source-tree size is summed. If the 0% message is real production behaviour, assert on the last
 message (or skip messages below 50%) instead of on every one. If it is the fake's timing, make the
 fake's output deterministic.
+
+## Resolution (2026-12-23, quick 261223-mnh)
+
+The flaky assertion is gone with the derived bytes: the test now checks that every message has blank bytes and a blank ETA, and does not assert the percent, which depends on how the pipe splits the output.
