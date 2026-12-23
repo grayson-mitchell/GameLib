@@ -4647,6 +4647,28 @@ mod session_tests {
         }
     }
 
+    /// A stand-in body that marks `mine`, waits for `theirs` to appear, then marks `<mine>.met`. It gives up after
+    /// at least 30 s, longer than `HANG_GUARD`.
+    #[cfg(unix)]
+    fn meet_script(mine: &Path, theirs: &Path) -> String {
+        format!(
+            ": > '{mine}'\n\
+             i=0\n\
+             while [ ! -e '{theirs}' ]; do\n\
+             i=$((i+1)); [ \"$i\" -gt 600 ] && exit 1\n\
+             sleep 0.05\n\
+             done\n\
+             : > '{mine}.met'\n",
+            mine = mine.display(),
+            theirs = theirs.display()
+        )
+    }
+
+    /// The bound for a kill that is meant to end by itself. No assertion depends on it: a passing run returns as soon
+    /// as the markers exist. It only limits how long a broken implementation takes to fail.
+    #[cfg(unix)]
+    const HANG_GUARD: Duration = Duration::from_secs(20);
+
     /// 96.4-16 (D-964-07, T-96.4-47): the quit's kill runs `<wineserver> -k` in the bottle's own prefix, the
     /// session's extra environment kept and a `WINEPREFIX` in it replaced by the bottle's directory.
     #[cfg(unix)]
@@ -4775,47 +4797,76 @@ mod session_tests {
         );
     }
 
-    /// 96.4-16: two bottles' kills run at once, not one after the other.
+    /// 96.4-16: two bottles' kills run at once, not one after the other. Each stand-in finishes only after it has
+    /// seen that the other started, so run one after the other the first could never finish.
     #[cfg(unix)]
     #[test]
     fn steambridge_quit_wineserver_runs_every_bottle_at_once() {
         use gamelib_steambridge::session::ports::QuitWineserver;
         let home = FakeHome::new("steambridge-quit-par-");
         let root = home.root().to_path_buf();
+        let one = root.join("one");
+        let two = root.join("two");
         let kills = vec![
-            quit_kill(&root, "GameLibSteamBridge-1", vec![], "sleep 0.4\n"),
-            quit_kill(&root, "GameLibSteamBridge-2", vec![], "sleep 0.4\n"),
+            quit_kill(
+                &root,
+                "GameLibSteamBridge-1",
+                vec![],
+                &meet_script(&one, &two),
+            ),
+            quit_kill(
+                &root,
+                "GameLibSteamBridge-2",
+                vec![],
+                &meet_script(&two, &one),
+            ),
         ];
-        let started = Instant::now();
-        let ran = ShellQuitWineserver.kill_all(kills, Duration::from_secs(2));
-        let took = started.elapsed();
+        let ran = ShellQuitWineserver.kill_all(kills, HANG_GUARD);
         assert_eq!(ran, 2, "both kills ran to an exit");
         assert!(
-            took < Duration::from_millis(1000),
-            "the kills ran at once, took {took:?}"
+            root.join("one.met").exists() && root.join("two.met").exists(),
+            "each stand-in was still running after the other had started"
         );
     }
 
-    /// 96.4-16: a wineserver that never ends is abandoned at the bound, and the call answers what ended.
+    /// 96.4-16: a wineserver that has not ended is abandoned at the bound, and the call answers what ended. The short
+    /// call came back while the same stand-in was still waiting under a longer bound, so the bound it was handed ended
+    /// it, not the child's own end. The long call's 1 also shows that the short call's 0 is not a failed start. How
+    /// tightly a call keeps to its bound is measured where the deadline is enforced, by
+    /// `an_overrunning_exit_helper_is_ended_with_its_group_inside_the_bound` in gamelib-proc.
     #[cfg(unix)]
     #[test]
     fn steambridge_quit_wineserver_stays_inside_its_bound() {
         use gamelib_steambridge::session::ports::QuitWineserver;
         let home = FakeHome::new("steambridge-quit-bound-");
         let root = home.root().to_path_buf();
-        let kills = vec![quit_kill(
+        let started = root.join("started");
+        let release = root.join("release");
+        let kill = quit_kill(
             &root,
             "GameLibSteamBridge-3",
             vec![],
-            "sleep 30\n",
-        )];
-        let started = Instant::now();
-        let ran = ShellQuitWineserver.kill_all(kills, Duration::from_millis(400));
-        let took = started.elapsed();
-        assert_eq!(ran, 0, "an overrun is not a run to an exit");
+            &meet_script(&started, &release),
+        );
+        let same = kill.clone();
+        let long = std::thread::spawn(move || ShellQuitWineserver.kill_all(vec![same], HANG_GUARD));
+        while !started.exists() && !long.is_finished() {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        let short = ShellQuitWineserver.kill_all(vec![kill], Duration::from_millis(400));
+        // Release and join before any assertion, so that a failure leaves nothing waiting.
+        let released = std::fs::write(&release, "");
+        let long = long.join();
+        released.unwrap();
+        assert_eq!(short, 0, "an overrun is not a run to an exit");
+        assert_eq!(
+            long.unwrap(),
+            1,
+            "the same kill, given longer, ran to an exit"
+        );
         assert!(
-            took < Duration::from_millis(650),
-            "the call stayed inside its bound, took {took:?}"
+            root.join("started.met").exists(),
+            "the stand-in was still waiting when the short call had returned"
         );
     }
 
