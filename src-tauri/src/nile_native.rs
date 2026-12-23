@@ -512,6 +512,37 @@ mod tests {
         // The first run says a stored session is in the way (nothing on stdout), the second gives the data.
         let runner = ScriptedRunner::new(vec![("", STALE_STDERR), (&login_data_text(), "")]);
         let ctx = test_ctx(&home, &sink, runner.clone());
+        // A file nile reads: its token is the one it cannot decrypt, so it answers "already logged in" (a file nile cannot
+        // parse at all crashes it, and is removed before the first run: the next test).
+        write_account(&ctx);
+
+        let noted = AtomicBool::new(false);
+        let answer = block_on(login_data_noting(
+            Some(ctx.clone()),
+            host,
+            &noted,
+            Vec::new(),
+        ))
+        .unwrap();
+
+        assert!(
+            !ctx.paths.user_json.exists(),
+            "the stale account file is removed"
+        );
+        assert_eq!(answer["client_id"], "synthetic-client");
+        assert_eq!(answer["serial"], "synthetic-serial");
+        assert!(answer["url"].as_str().unwrap().starts_with("https://"));
+        assert_eq!(runner.calls().len(), 2, "nile is asked once more");
+        assert_eq!(runner.calls()[0], ["auth", "--login", "--non-interactive"]);
+    }
+
+    #[test]
+    fn get_amazon_login_data_over_a_damaged_account_file_removes_it_before_nile_runs() {
+        let home = FakeHome::new("nile-native-damaged-");
+        let sink = Arc::new(RecordingLogSink::default());
+        // One scripted answer: nile is asked once, because the file it would crash on is gone before the first run.
+        let runner = ScriptedRunner::new(vec![(&login_data_text(), "")]);
+        let ctx = test_ctx(&home, &sink, runner.clone());
         std::fs::create_dir_all(&ctx.paths.nile_config).unwrap();
         std::fs::write(&ctx.paths.user_json, "not decryptable").unwrap();
 
@@ -526,13 +557,10 @@ mod tests {
 
         assert!(
             !ctx.paths.user_json.exists(),
-            "the stale account file stays"
+            "the damaged account file is removed"
         );
         assert_eq!(answer["client_id"], "synthetic-client");
-        assert_eq!(answer["serial"], "synthetic-serial");
-        assert!(answer["url"].as_str().unwrap().starts_with("https://"));
-        assert_eq!(runner.calls().len(), 2, "nile is asked once more");
-        assert_eq!(runner.calls()[0], ["auth", "--login", "--non-interactive"]);
+        assert_eq!(runner.calls().len(), 1, "nile runs once");
     }
 
     #[test]
