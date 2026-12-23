@@ -8,6 +8,9 @@
 //! an unloaded window and a stored download is running again when the person answers. One `updater:` line says what
 //! happened; the feed's release notes are neither shown nor logged, and the plugin's error text goes to stderr only.
 //!
+//! On Windows the install ends the process inside the plugin, so its hook runs the shell's one exit work
+//! (`exit_work_before_installer`), which runs once however the exit comes.
+//!
 //! Signatures: the feed and the public key are `tauri.conf.json`'s. The plugin verifies the package before it returns the
 //! bytes, and nothing here overrides the key, the feed or the version comparison.
 //!
@@ -342,9 +345,12 @@ fn check_when_online(app: AppHandle) {
 
 /// The one request to the feed. `None` is nothing newer than the running version.
 async fn ask_feed(app: &AppHandle) -> Result<Option<Update>, String> {
+    let hook = app.clone();
     let updater = app
         .updater_builder()
         .timeout(CHECK_TIMEOUT)
+        // Windows only: the installer ends the process itself, so the exit work runs here.
+        .on_before_exit(move || crate::exit_work_before_installer(&hook))
         .build()
         .map_err(|error| error.to_string())?;
     updater.check().await.map_err(|error| error.to_string())
