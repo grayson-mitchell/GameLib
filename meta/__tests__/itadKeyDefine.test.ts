@@ -3,7 +3,7 @@ import * as shared from '../esbuildWorkerBundleShared'
 
 // Phase 86 (86-17, D-25): the store search is Rust's and the shell bakes the key at compile time, so no
 // sidecar bundle carries an ITAD define any more. These are the guards that it stays gone; the source-level
-// ban on the `__ITAD_API_KEY__` identifier is `describe('storeSearchPortComplete')` in infoPortComplete.test.ts.
+// ban on the `__ITAD_API_KEY__` identifier is in rustSourceRules.test.ts.
 describe('the sidecar bundle carries no ITAD key define (D-25)', () => {
   test('the shared esbuild module no longer exports a define builder', () => {
     expect(Object.keys(shared)).not.toContain('itadKeyDefineFlag')

@@ -8,8 +8,7 @@
 //! path template only (never a query, header or id). Each builder is either recorded here or named in `UNRECORDED`.
 //!
 //! The two source scans of the TS (every request URL starts with a builder's prefix; the count of `axios` call sites is the
-//! one the builders cover) went with the TS in 92.1-16: the recordings above are the evidence, and `gogPortComplete.test.ts`
-//! holds the TS deleted.
+//! one the builders cover) went with the TS in 92.1-16: the recordings above are the evidence.
 //!
 //! `GogHttpError` and a builder's `Debug` hold no URL, token, header or body, whatever the transport said.
 #![cfg(feature = "harness")]

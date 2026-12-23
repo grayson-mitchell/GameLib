@@ -17,7 +17,7 @@
 //! the bottle's own server only.
 //!
 //! Every effect is a [`BridgeEngine::op`] string op over the engine's existing primitives: nothing here spawns,
-//! signals or deletes (the SC2 source rule in `steamBridgeInstallPortComplete.test.ts` holds that).
+//! signals or deletes (the SC2 source rule in `meta/__tests__/rustSourceRules.test.ts` holds that).
 //!
 //! Secret hygiene (T-28-04, T-96.1-05): a log line carries the app id and a reason word, never a path.
 

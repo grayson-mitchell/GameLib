@@ -1,8 +1,8 @@
 # The 92.2 Required-literals table
 
 A copy of the `## Required literals` table of `.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md` as of
-commit `bf2d777d1f`, owned by the two gate-literal tests (`nileGateLiterals.test.ts`, `gogGateLiterals.test.ts`) so they do not
-read a planning file at run time. The phase is complete and the contract is frozen.
+commit `bf2d777d1f`. The two gate-literal tests that read it (`nileGateLiterals.test.ts`, `gogGateLiterals.test.ts`) were
+removed in Phase 99 (99-12), so nothing reads this file now. The phase is complete and the contract is frozen.
 
 ## Required literals
 
