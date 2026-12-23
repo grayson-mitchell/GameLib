@@ -51,6 +51,9 @@ use crate::session::ports::{PidSink, WineLaunchSpec, WineSpawnClass};
 use crate::session::registry::Generation;
 use crate::session::SessionCtx;
 
+/// The answer of a second setup while one is in flight (WR-04).
+pub const BUSY: &str = "steambridge:busy";
+
 /// The registrant the setup holds for the whole call.
 pub const REGISTRANT_NAME: &str = "steambridge-bottled-provision";
 
@@ -647,6 +650,24 @@ mod tests {
         }
     }
 
+    /// A payload whose fetch parks until `release` is cancelled, so a setup can be held in flight (WR-04).
+    struct HeldPayload {
+        journal: Arc<Journal>,
+        release: tokio_util::sync::CancellationToken,
+    }
+
+    impl SetupPayload for HeldPayload {
+        fn fetch(&self, url: &str, dest: &Path) -> BoxFuture<Result<(), String>> {
+            self.journal.add(format!("fetch {url}"));
+            let release = self.release.clone();
+            let dest = dest.to_path_buf();
+            Box::pin(async move {
+                release.cancelled().await;
+                fs::write(dest, "MZ").map_err(|e| e.to_string())
+            })
+        }
+    }
+
     struct Check {
         journal: Arc<Journal>,
     }
@@ -703,6 +724,19 @@ mod tests {
     }
 
     fn rig(global: Value, detected: Vec<String>, payload_fails: bool) -> Rig {
+        rig_with_payload(global, detected, |journal| {
+            Arc::new(Payload {
+                journal: journal.clone(),
+                fails: payload_fails,
+            })
+        })
+    }
+
+    fn rig_with_payload(
+        global: Value,
+        detected: Vec<String>,
+        payload: impl FnOnce(&Arc<Journal>) -> Arc<dyn SetupPayload>,
+    ) -> Rig {
         let home = tempfile::tempdir().unwrap();
         let journal = Arc::new(Journal::default());
         let shutdown = Shutdown::new();
@@ -731,10 +765,7 @@ mod tests {
                 .with_global(Arc::new(Global(global)))
                 .with_crossover(Arc::new(Locator(Some(CX_BIN.to_string()))))
                 .with_steam_support_path(home.path().join("steam_store"))
-                .with_payload(Arc::new(Payload {
-                    journal: journal.clone(),
-                    fails: payload_fails,
-                }))
+                .with_payload(payload(&journal))
                 .with_wine_check(Arc::new(Check {
                     journal: journal.clone(),
                 }))
@@ -799,6 +830,83 @@ mod tests {
             rig.row.get("provisioned"),
             None,
             "steam.exe is not there yet"
+        );
+    }
+
+    /// WR-04: a second setup while one is in flight answers busy and starts nothing, whatever bottle it names.
+    #[tokio::test]
+    async fn a_second_setup_while_one_is_in_flight_answers_busy_and_starts_nothing() {
+        let release = tokio_util::sync::CancellationToken::new();
+        let held = release.clone();
+        let rig = rig_with_payload(cx_global(), Vec::new(), move |journal| {
+            Arc::new(HeldPayload {
+                journal: journal.clone(),
+                release: held,
+            })
+        });
+        let first = tokio::spawn({
+            let (session, bottled) = (rig.session.clone(), rig.bottled.clone());
+            async move { provision_with(&session, &bottled, args(None, None)).await }
+        });
+        // Wait until the first is parked in its fetch.
+        for _ in 0..500 {
+            if rig.journal.lines().iter().any(|l| l.starts_with("fetch ")) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let before = rig.journal.lines();
+        assert!(before.iter().any(|l| l.starts_with("fetch ")), "{before:?}");
+
+        let busy = ProvisionAnswer::failed(BUSY);
+        assert_eq!(
+            provision_with(&rig.session, &rig.bottled, args(None, None)).await,
+            busy
+        );
+        assert_eq!(
+            provision_with(&rig.session, &rig.bottled, args(Some("OtherSteam"), None)).await,
+            busy,
+            "a different name is the same Steam bottle row"
+        );
+        let after = rig.journal.lines();
+        assert_eq!(after, before, "the busy calls touched nothing");
+        assert_eq!(after.iter().filter(|l| l.starts_with("fetch ")).count(), 1);
+        assert_eq!(
+            after
+                .iter()
+                .filter(|l| *l == "engine engine_bottle_create_crossover")
+                .count(),
+            1
+        );
+        assert!(locked(&rig.wine.specs).is_empty());
+
+        release.cancel();
+        assert_eq!(first.await.unwrap(), ProvisionAnswer::done());
+        // The slot is free again.
+        assert_eq!(
+            provision_with(&rig.session, &rig.bottled, args(None, None)).await,
+            ProvisionAnswer::done()
+        );
+    }
+
+    /// WR-04: the slot is released after a failure too, and two contexts never answer each other busy.
+    #[tokio::test]
+    async fn the_busy_slot_is_released_after_a_success_and_after_a_failure() {
+        let failing = rig(cx_global(), Vec::new(), true);
+        let first = provision_with(&failing.session, &failing.bottled, args(None, None)).await;
+        assert!(!first.done);
+        assert!(first.error.as_deref() != Some(BUSY), "{first:?}");
+        let second = provision_with(&failing.session, &failing.bottled, args(None, None)).await;
+        assert_eq!(second, first, "the same download failure, not busy");
+
+        let ok = rig(cx_global(), Vec::new(), false);
+        assert_eq!(
+            provision_with(&ok.session, &ok.bottled, args(None, None)).await,
+            ProvisionAnswer::done()
+        );
+        assert_eq!(
+            provision_with(&ok.session, &ok.bottled, args(None, None)).await,
+            ProvisionAnswer::done()
         );
     }
 
