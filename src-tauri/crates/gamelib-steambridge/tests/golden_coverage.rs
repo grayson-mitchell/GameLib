@@ -37,7 +37,7 @@ use sha2::{Digest, Sha256};
 const COVERAGE_FLOOR: usize = 25;
 
 /// The x64 export set, by count and the sha256 of its sorted names joined by a newline.
-const X64_EXPORT_COUNT: usize = 1139;
+const X64_EXPORT_COUNT: usize = 1157;
 
 fn strs(v: &Value) -> Vec<String> {
     v.as_array()

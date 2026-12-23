@@ -1778,7 +1778,7 @@
     "unservedFamilyCount": 4
   },
   "shim_exports {\"arch\":\"x64\"}": {
-    "count": 1139,
+    "count": 1157,
     "exported": []
   },
   "shim_exports {\"arch\":\"x86\",\"symbols\":[\"SteamInternal_ContextInit\",\"SteamInternal_FindOrCreateUserInterface\",\"SteamAPI_ISteamClient_GetISteamUser\"]}": {
