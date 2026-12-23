@@ -27,10 +27,10 @@ import {
   existsSync
 } from 'fs'
 import { basename, dirname, join, relative } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 
-const CRATES_ROOT = join(__dirname, '..', '..', '..', 'src-tauri', 'crates')
+const CRATES_ROOT = join(__dirname, '..', '..', 'src-tauri', 'crates')
 
 /** The crates whose fixtures Phase 87 commits. */
 const SCANNED_CRATES = ['gamelib-engine', 'gamelib-wine'] as const

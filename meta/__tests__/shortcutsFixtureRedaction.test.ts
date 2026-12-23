@@ -14,12 +14,11 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 
 const FIXTURES_ROOT = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',
