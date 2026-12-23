@@ -63,6 +63,7 @@ const CASES = [
   'cr_max_per_run_and_backoff',
   'cr_buffer_zeroed',
   'stub_cr_handle_mint',
+  'stub_cr_no_eresult',
   'md_broadcast',
   'md_callresult',
   'md_callresult_failed_flag',

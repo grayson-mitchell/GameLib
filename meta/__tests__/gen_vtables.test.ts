@@ -6431,6 +6431,65 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
     )
     expect(fn).toContain('return 0LL;')
   })
+
+  // 261223-vkt: All Will Fall awaits DoesEventRecordingExist and
+  // DoesGamePhaseRecordingExist (SteamTimeline v004) the same way. Neither
+  // result struct has an m_eResult, so an all-zero body ("no recording") is
+  // the truthful answer.
+  describe('SteamTimeline v004 recording-exists calls (261223-vkt)', () => {
+    const timeline004 = real.find(
+      (x) => x.interface === 'STEAMTIMELINE_INTERFACE_V004'
+    ) as InterfaceManifestV2
+
+    it('DoesEventRecordingExist and DoesGamePhaseRecordingExist complete at once with no m_eResult', () => {
+      const c = generateShimC([timeline004])
+      const ev = body(
+        c,
+        'vt_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist'
+      )
+      expect(ev).toContain(
+        'return gl_stub_fail_call_result(6002, 16u, GL_STUB_CR_NO_ERESULT);'
+      )
+      expect(ev).not.toContain('return 0LL;')
+      const ph = body(
+        c,
+        'vt_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist'
+      )
+      expect(ph).toContain(
+        'return gl_stub_fail_call_result(6001, 88u, GL_STUB_CR_NO_ERESULT);'
+      )
+      expect(ph).not.toContain('return 0LL;')
+    })
+
+    it('the three event-creating methods still return the invalid handle 0', () => {
+      const c = generateShimC([timeline004])
+      for (const n of [
+        'AddInstantaneousTimelineEvent',
+        'AddRangeTimelineEvent',
+        'StartRangeTimelineEvent'
+      ]) {
+        expect(body(c, `vt_STEAMTIMELINE_INTERFACE_V004_${n}`)).toContain(
+          'return 0LL;'
+        )
+      }
+    })
+
+    it('the sentinel is defined and the m_eResult write is skipped and overflow-safe', () => {
+      const c = generateShimC([timeline004])
+      expect(c).toContain('#define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu')
+      const start = c.indexOf('static uint64_t gl_stub_fail_call_result(')
+      const fn = c.slice(start, c.indexOf('\n}\n', start))
+      expect(fn).toContain('eresult_off != GL_STUB_CR_NO_ERESULT')
+      expect(fn).toContain('eresult_off > cub - 4')
+      expect(fn).not.toContain('eresult_off + 4')
+    })
+
+    it('the 88-byte phase struct fits the held buffer', () => {
+      const c = generateShimC([timeline004])
+      const held = /#define GL_CR_HELD_MAX_BYTES (\d+)/.exec(c)
+      expect(Number(held?.[1])).toBeGreaterThanOrEqual(280)
+    })
+  })
 })
 
 describe('quick 261120-rdo: x86 modern lookup family and manifest-backed x86 null objects (D-53-09 tier 1)', () => {

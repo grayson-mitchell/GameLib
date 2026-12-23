@@ -2057,6 +2057,30 @@ static void case_stub_cr_handle_mint(void) {
   PASS();
 }
 
+/* A result struct with no m_eResult (SteamTimelineEventRecordingExists_t, id 6002, 16 bytes) completes
+ * at once with an all-zero body, which reads as "no recording". The offset argument GL_STUB_CR_NO_ERESULT
+ * means "write no m_eResult". Handle 0 is never complete, which is the hang this avoids (quick 261223-vkt). */
+static void case_stub_cr_no_eresult(void) {
+  uint64_t h;
+  uint8_t failed = 9;
+  uint8_t out[16];
+  g_case = "stub_cr_no_eresult";
+  reset();
+  h = gl_stub_fail_call_result(6002, 16, GL_STUB_CR_NO_ERESULT);
+  CHECK((h >> 48) == 0x474C);
+  CHECK(gl_md_is_api_call_completed(h, &failed) == 1);
+  CHECK(failed == 0);
+  memset(out, 0xAA, sizeof out);
+  CHECK(gl_md_get_api_call_result(h, out, 12, 6002, &failed) == 0);
+  CHECK(gl_md_get_api_call_result(h, out, 16, 6002, &failed) == 1);
+  CHECK(all_zero(out, sizeof out));
+  CHECK(gl_md_is_api_call_completed(0, &failed) == 0);
+  /* an eResult offset that does not fit its struct is still refused */
+  CHECK(gl_stub_fail_call_result(513, 8, 6) == 0);
+  CHECK(gl_stub_fail_call_result(513, 3, 0) == 0);
+  PASS();
+}
+
 int main(void) {
   pthread_mutexattr_t attr;
   uint32_t i;
@@ -2113,6 +2137,7 @@ int main(void) {
   case_cr_max_per_run_and_backoff();
   case_cr_buffer_zeroed();
   case_stub_cr_handle_mint();
+  case_stub_cr_no_eresult();
   case_md_broadcast();
   case_md_callresult();
   case_md_callresult_failed_flag();
