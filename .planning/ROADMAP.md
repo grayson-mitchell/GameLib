@@ -2667,7 +2667,7 @@ Plans:
   1. The bottled-Steam setup, install route, launch and uninstall run in Rust and match the TS goldens, with no widening of the route
   2. The bottled-Steam TypeScript scheduled for 96 is deleted or reduced to shims tagged with its last caller's phase
 
-**Plans:** 27/29 plans executed, plus 2 gap-closure plans (2026-12-12: 96.3-20 for UAT gaps G-96.3-1 and G-96.3-2, executed; 96.3-21 for UAT gap G-96.3-4, executed; UAT test 3's route narrowing is a deferred todo, not a gap; 2026-12-23: 96.3-22..29 close the open code-review findings, 8 plans in 4 waves, not yet executed)
+**Plans:** 28/29 plans executed, plus 2 gap-closure plans (2026-12-12: 96.3-20 for UAT gaps G-96.3-1 and G-96.3-2, executed; 96.3-21 for UAT gap G-96.3-4, executed; UAT test 3's route narrowing is a deferred todo, not a gap; 2026-12-23: 96.3-22..29 close the open code-review findings, 8 plans in 4 waves, not yet executed)
 
 Plans:
 **Wave 1**
@@ -2738,7 +2738,7 @@ Plans:
 - [x] 96.3-25-PLAN.md — Review gaps WR-04, WR-06, IN-08, IN-05: setup re-entrancy guard, filesystem-based shared-bottle check, exact-answer tests
 - [x] 96.3-26-PLAN.md — Review gaps IN-02, IN-09: the `steamBottleProvision` errorCode union and the `steamBottleStatus` comment
 - [x] 96.3-27-PLAN.md — Review gaps IN-03, WR-02 (setup half): detected engine records, the installer's raise loop cancelled on a refused spawn
-- [ ] 96.3-28-PLAN.md — Review gaps IN-10, IN-08: the write-only `provisioned` flag removed; two goldens become documented deltas
+- [x] 96.3-28-PLAN.md — Review gaps IN-10, IN-08: the write-only `provisioned` flag removed; two goldens become documented deltas
 - [ ] 96.3-29-PLAN.md — Disposition ledger close-out: 12 rows fixed, IN-04 and IN-07 deferred, open: 0
 
 ### Phase 96.4: Bridge launch cutover, TS deletion and live gate (INSERTED)
