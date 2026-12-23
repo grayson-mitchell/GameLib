@@ -3347,7 +3347,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 6/27 plans executed
+**Plans:** 10/27 plans executed
 
 Plans:
 **Wave 1**
@@ -3359,15 +3359,15 @@ Plans:
 **Wave 2** *(blocked on Wave 1 completion)*
 - [x] 99-05-PLAN.md — Shared test helpers to `meta/testUtils` and `src/common/testUtils`
 - [x] 99-06-PLAN.md — Update check wired into the shell and the exit path
-- [ ] 99-24-PLAN.md — Windows reds of `gamelib-steambridge`
+- [x] 99-24-PLAN.md — Windows reds of `gamelib-steambridge`
 
 **Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 99-08-PLAN.md — Test batch A: 25 source and config gates to `meta/`
-- [ ] 99-09-PLAN.md — Test batch B: 18 parity, absence and redaction gates to `meta/`
+- [x] 99-09-PLAN.md — Test batch B: 18 parity, absence and redaction gates to `meta/`
 - [ ] 99-10-PLAN.md — Test batch C: 22 IPC contract and shared-code tests
-- [ ] 99-11-PLAN.md — Test batch D: 8 native Steam helper tests
+- [x] 99-11-PLAN.md — Test batch D: 8 native Steam helper tests
 - [ ] 99-12-PLAN.md — Live Rust source rules kept; port-complete and dead tests deleted
-- [ ] 99-25-PLAN.md — Update rehearsal on macOS: a local build updates itself from the live feed, nothing published
+- [x] 99-25-PLAN.md — Update rehearsal on macOS: a local build updates itself from the live feed, nothing published
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 99-07-PLAN.md — Types, allowlist and fixtures out of `src/backend`
