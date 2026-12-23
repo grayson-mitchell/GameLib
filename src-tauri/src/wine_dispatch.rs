@@ -1452,7 +1452,7 @@ pub(crate) fn tools_host_value() -> Value {
 /// `engine_dispatch::ShellDxvk`), so the renderer's toggles, the launcher's DXVK step and the engine all
 /// run a tool under one set of facts.
 pub(crate) fn tools_host() -> ToolsHost {
-    serde_json::from_value(tools_host_value()).unwrap_or_default()
+    crate::launch_dispatch::decoded_host(tools_host_value())
 }
 
 /// The `wine_dxvk_install_remove` in-process op (the three DXVK toggles and the `dxvkInstallRemove`

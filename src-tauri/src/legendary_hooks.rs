@@ -39,7 +39,6 @@ use gamelib_launch::hooks::{
     HookError, LaunchFacts, LaunchHookArgs, LaunchHookReply, ManagerHooks, SyncSavesArgs,
     WineSettingsWrite,
 };
-use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::RunnerName;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_legendary::launch::{LaunchHosts, LaunchSource, LegendaryHooks};
@@ -57,6 +56,7 @@ use gamelib_sideload::launch::{
 };
 use serde_json::Value;
 
+use crate::launch_dispatch::decoded_host;
 use crate::{
     engine_dispatch, gog_dispatch, launch_dispatch, legendary_dispatch, nile_dispatch,
     settings_native, shell_log, sideload_dispatch, single_instance, wine_dispatch,
@@ -278,12 +278,6 @@ impl ManagerHooks for RoutedHooks {
 /// `--no-gui`. [`GogShellSource`] reads the same facts for GOG.
 struct ShellLaunchSource;
 
-/// Decodes one of the shell's own host values into the crate's type. The shell builds the value, so it always decodes; a
-/// failure falls back to the empty host rather than failing a launch over a fact.
-fn decoded<T: serde::de::DeserializeOwned + Default>(value: Value) -> T {
-    serde_json::from_value(value).unwrap_or_default()
-}
-
 impl LaunchSource for ShellLaunchSource {
     fn ctx(&self) -> Option<Arc<LegendaryCtx>> {
         legendary_dispatch::legendary_ctx().cloned()
@@ -291,8 +285,8 @@ impl LaunchSource for ShellLaunchSource {
 
     fn hosts(&self) -> LaunchHosts {
         LaunchHosts {
-            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
-            prepare: decoded(launch_dispatch::prepare_host()),
+            runner: decoded_host(launch_dispatch::runner_host()),
+            prepare: decoded_host(launch_dispatch::prepare_host()),
             tools: wine_dispatch::tools_host(),
         }
     }
@@ -326,8 +320,8 @@ impl GogLaunchSource for GogShellSource {
 
     fn hosts(&self) -> GogLaunchHosts {
         GogLaunchHosts {
-            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
-            prepare: decoded(launch_dispatch::prepare_host()),
+            runner: decoded_host(launch_dispatch::runner_host()),
+            prepare: decoded_host(launch_dispatch::prepare_host()),
             tools: wine_dispatch::tools_host(),
         }
     }
@@ -354,8 +348,8 @@ impl SideloadLaunchSource for SideloadShellSource {
 
     fn hosts(&self) -> SideloadLaunchHosts {
         SideloadLaunchHosts {
-            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
-            prepare: decoded(launch_dispatch::prepare_host()),
+            runner: decoded_host(launch_dispatch::runner_host()),
+            prepare: decoded_host(launch_dispatch::prepare_host()),
             tools: wine_dispatch::tools_host(),
         }
     }
@@ -404,7 +398,7 @@ async fn run_nile_setup(
     launch_settings: &Value,
 ) -> Result<(), ()> {
     let ctx = ctx.ok_or(())?;
-    let host = decoded::<RunnerHost>(launch_dispatch::runner_host());
+    let host = decoded_host(launch_dispatch::runner_host());
     let ports = gamelib_nile::setup::SetupPorts::production(ctx, &host);
     gamelib_nile::guarded("nile_hook_prefix_setup", ctx, async {
         // The TS `prepareLaunch` ignored the Windows programs that did not finish (`install` is what withdraws a game for
@@ -483,8 +477,8 @@ impl NileLaunchSource for NileShellSource {
 
     fn hosts(&self) -> NileLaunchHosts {
         NileLaunchHosts {
-            runner: decoded::<RunnerHost>(launch_dispatch::runner_host()),
-            prepare: decoded(launch_dispatch::prepare_host()),
+            runner: decoded_host(launch_dispatch::runner_host()),
+            prepare: decoded_host(launch_dispatch::prepare_host()),
             tools: wine_dispatch::tools_host(),
         }
     }

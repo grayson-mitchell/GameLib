@@ -718,12 +718,6 @@ fn launch_facts() -> (Value, Value) {
     )
 }
 
-/// One of the shell's own host values as the crate's type. The shell builds it, so it always decodes; a failure falls
-/// back to the empty host rather than failing a Stop over a fact.
-fn decoded<T: serde::de::DeserializeOwned + Default>(value: Value) -> T {
-    serde_json::from_value(value).unwrap_or_default()
-}
-
 fn gog_shutdown(app_name: &str) -> Result<(), String> {
     use gamelib_gog::launch::{shutdown_game_wine, GamelibLaunchSteps, LaunchHosts};
     let ctx = gog_dispatch::gog_ctx()
@@ -731,8 +725,8 @@ fn gog_shutdown(app_name: &str) -> Result<(), String> {
         .ok_or_else(|| KILL_NOT_READY.to_string())?;
     let (runner, prepare) = launch_facts();
     let hosts = LaunchHosts {
-        runner: decoded(runner),
-        prepare: decoded(prepare),
+        runner: crate::launch_dispatch::decoded_host(runner),
+        prepare: crate::launch_dispatch::decoded_host(prepare),
         tools: wine_dispatch::tools_host(),
     };
     let steps = GamelibLaunchSteps::new((*ctx).clone(), hosts);
@@ -747,8 +741,8 @@ fn legendary_shutdown(app_name: &str) -> Result<(), String> {
         .ok_or_else(|| KILL_NOT_READY.to_string())?;
     let (runner, prepare) = launch_facts();
     let hosts = LaunchHosts {
-        runner: decoded(runner),
-        prepare: decoded(prepare),
+        runner: crate::launch_dispatch::decoded_host(runner),
+        prepare: crate::launch_dispatch::decoded_host(prepare),
         tools: wine_dispatch::tools_host(),
     };
     let steps = GamelibLaunchSteps::new((*ctx).clone(), hosts);

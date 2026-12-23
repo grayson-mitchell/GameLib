@@ -358,6 +358,26 @@ fn prepare_host_over(
     })
 }
 
+/// One of the shell's own host values as the crate's type. The shell builds the value, so it always decodes; if a change to
+/// its shape ever breaks that, the run goes on with the empty host and the log says so, without the value (it holds the
+/// environment). Without the line the failure would look like the game's (91.1 review IN-02).
+pub(crate) fn decoded_host<T: serde::de::DeserializeOwned + Default>(value: Value) -> T {
+    decoded_host_with(value, &|line| shell_log(line))
+}
+
+fn decoded_host_with<T: serde::de::DeserializeOwned + Default>(
+    value: Value,
+    log: &dyn Fn(&str),
+) -> T {
+    serde_json::from_value(value).unwrap_or_else(|_| {
+        log(HOST_UNREADABLE);
+        T::default()
+    })
+}
+
+const HOST_UNREADABLE: &str =
+    "launch host: a host value did not decode, so the run has an empty environment";
+
 /// [`prepare_host_over`] over this process: its environment and the Flatpak manifest, built by the shell and never
 /// taken from the sidecar (T-88.1-26).
 pub(crate) fn prepare_host() -> Value {
@@ -486,7 +506,7 @@ pub(crate) fn start_readoption() {
     let started = std::thread::Builder::new()
         .name("launch-readopt".to_string())
         .spawn(move || {
-            let host = serde_json::from_value(runner_host()).unwrap_or_default();
+            let host = decoded_host(runner_host());
             readopt_over(&ctx, &host);
         });
     if started.is_err() {
@@ -605,6 +625,24 @@ impl LaunchRunnerAbortArgs {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// 91.1 review IN-02: a host value of another shape logs the one fixed line and falls back; the shell's own values
+    /// decode and log nothing.
+    #[test]
+    fn a_host_value_that_does_not_decode_is_logged_without_its_content() {
+        use gamelib_launch::prepare::launch::PrepareHost;
+        use gamelib_launch::runner::call_runner::RunnerHost;
+
+        let lines = std::cell::RefCell::new(Vec::new());
+        let log = |line: &str| lines.borrow_mut().push(line.to_string());
+        let _: RunnerHost = decoded_host_with(runner_host(), &log);
+        let _: PrepareHost = decoded_host_with(prepare_host(), &log);
+        assert!(lines.borrow().is_empty(), "{:?}", lines.borrow());
+
+        let host: RunnerHost = decoded_host_with(serde_json::json!({ "env": "secret" }), &log);
+        assert!(host.env.is_empty());
+        assert_eq!(*lines.borrow(), [HOST_UNREADABLE]);
+    }
 
     /// `launch_tracked_kill` over a given context, as the crate's own strict decode takes it (98.3-15: its `rustInvoke` channel is
     /// retired, so the generated decode and its arm are gone; the op still ends the registered runs for the shell's in-process callers).
