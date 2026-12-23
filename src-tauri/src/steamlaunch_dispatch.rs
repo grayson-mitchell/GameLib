@@ -1062,27 +1062,14 @@ fn decode_no_bottle_args(args: &[Value]) -> Result<(), ArgRejection> {
 /// The Steam bottle's status as the setup screen polls it: `{ provisioned, bottleName }`.
 ///
 /// `provisioned` is the bottle's readiness on disk alone (`facts::is_ready`: `cxbottle.conf` and the bottled
-/// `steam.exe`). The row's stored flag is only the heal marker: when the bottle is ready and the flag is not yet `true`,
-/// this poll heals the row with `provisioned: true` (never `false`, the Pitfall 8 rule), because the provision answers
-/// while SteamSetup.exe still runs and this poll is the first thing to see it finish (G-96.3-1 / WR-03). A stored
-/// `true` is never the answer: nothing clears it, so a re-setup after the bottle was removed or `bottleName`
-/// repointed would otherwise complete on the dialog's first poll (G-96.3-4 / WR-07). The facts reads themselves stay
-/// pure (Pitfall 2): the heal lives here. `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02:
-/// bottled-Steam auth stays opaque).
+/// `steam.exe`), and nothing is stored or written: no reader of a stored flag remains (96.3 review IN-10), so the
+/// provision answering while SteamSetup.exe still runs is no problem, because this poll is the first thing to see it
+/// finish, and a removed or repointed bottle answers `false` at once (G-96.3-4 / WR-07). The facts reads stay pure
+/// (Pitfall 2). `bottleName` is `facts::steam_bottle_name`. No `loggedIn` member (17-17/WR-02: bottled-Steam auth stays
+/// opaque).
 fn bottle_status_reply(bottled: &gamelib_steambridge::bottled::BottledCtx) -> Value {
     let name = gamelib_steambridge::bottled::facts::steam_bottle_name(&*bottled.config);
     let ready = gamelib_steambridge::bottled::facts::is_ready(&bottled.user_home, &name);
-    let stored = bottled.config.get("provisioned") == Some(Value::Bool(true));
-    if ready
-        && !stored
-        && bottled
-            .config
-            .set("provisioned", Value::Bool(true))
-            .is_err()
-    {
-        // A fixed line: no path, no bottle name, no error word (T-28-04).
-        shell_log("Steam bottled: status: the provisioned heal was refused");
-    }
     json!({ "provisioned": ready, "bottleName": name })
 }
 
@@ -1097,7 +1084,7 @@ pub(crate) fn steam_bottle_status(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nat
         drop(args);
         let bottled =
             gamelib_steambridge::bottled::current().ok_or_else(|| BRIDGE_NOT_READY.to_string())?;
-        // The row's store is opened on first use, and the reply stats the disk and may write once: a plain thread, as
+        // The row's store is opened on first use, and the reply stats the disk: a plain thread, as
         // every native read of this slice.
         crate::native_router::on_plain_thread("steambridge-bottle-status", move || {
             bottle_status_reply(&bottled)
@@ -3303,10 +3290,10 @@ mod tests {
         }
     }
 
-    /// G-96.3-1 / WR-03: `provisioned` is the bottle's readiness on disk, and the poll heals the row
-    /// once, only ever to `true`, so the setup screen's poll completes once SteamSetup.exe has finished.
+    /// G-96.3-1 / WR-03, 96.3 review IN-10: `provisioned` is the bottle's readiness on disk and the poll answers it and
+    /// writes nothing, so the setup screen's poll completes once SteamSetup.exe has finished without any stored flag.
     #[test]
-    fn steam_bottle_status_derives_provisioned_from_readiness_and_heals_the_row() {
+    fn steam_bottle_status_derives_provisioned_from_readiness_and_writes_nothing() {
         let _turn = crate::steambridge_dispatch::slot_turn();
         gamelib_steambridge::bottled::reset_for_test();
         let home = gamelib_testutil::FakeHome::new("steam-bottle-status-");
@@ -3327,21 +3314,21 @@ mod tests {
         );
         assert_eq!(row.writes(), 0, "a half-made bottle writes nothing");
 
-        // The installer finished: ready, the empty row is healed once.
+        // The installer finished: ready, and the empty row is left empty (IN-10).
         make_bottle(home.root(), "GameLibSteam", true);
         assert_eq!(
             native(steam_bottle_status, vec![]),
             Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" }))
         );
-        assert_eq!(row.writes(), 1, "the first ready poll heals the row");
-        assert_eq!(stored(&row), Some(json!(true)));
+        assert_eq!(row.writes(), 0, "a ready poll writes nothing");
+        assert_eq!(stored(&row), None);
         assert_eq!(
             native(steam_bottle_status, vec![]),
             Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" }))
         );
-        assert_eq!(row.writes(), 1, "no re-write once the flag is true");
+        assert_eq!(row.writes(), 0, "no write on the next poll either");
 
-        // A stored `false` and a custom name: ready on disk by that name, so healed to true.
+        // A stored `false` and a custom name: ready on disk by that name, the stored value left alone.
         make_bottle(home.root(), "MySteam", true);
         let custom = MapConfig::with(&[
             ("provisioned", json!(false)),
@@ -3352,10 +3339,10 @@ mod tests {
             native(steam_bottle_status, vec![]),
             Ok(json!({ "provisioned": true, "bottleName": "MySteam" }))
         );
-        assert_eq!(custom.writes(), 1);
-        assert_eq!(stored(&custom), Some(json!(true)));
+        assert_eq!(custom.writes(), 0);
+        assert_eq!(stored(&custom), Some(json!(false)));
 
-        // A row that refuses the write still answers ready.
+        // A row that refuses writes answers the same, and nothing is attempted.
         let refusing = Arc::new(MapConfig {
             refuse_writes: true,
             ..MapConfig::default()
@@ -3365,10 +3352,10 @@ mod tests {
             native(steam_bottle_status, vec![]),
             Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" }))
         );
-        assert_eq!(refusing.writes(), 0, "a refused heal is not a write");
+        assert_eq!(refusing.writes(), 0, "a poll never attempts a write");
         assert_eq!(stored(&refusing), None);
 
-        // An unsafe stored name is never ready, so it never heals (T-96.3-05).
+        // An unsafe stored name is never ready (T-96.3-05).
         let unsafe_name = MapConfig::with(&[("bottleName", json!("a/b"))]);
         install_bottled_at(&Shutdown::new(), home.root(), &unsafe_name, engines());
         assert_eq!(
@@ -3380,8 +3367,59 @@ mod tests {
         gamelib_steambridge::bottled::reset_for_test();
     }
 
-    /// G-96.3-4 / WR-07: after a completed setup has healed the row, the stored `true` is only a marker, so a removed,
-    /// half-rebuilt or repointed bottle answers `false` and nothing is written.
+    /// 96.3 review IN-08 / IN-10: whatever the row stores under `provisioned` (a number, a string, `false`, `null` or
+    /// nothing), a ready bottle answers `true` and the poll writes nothing; a stored `true` with the bottle absent
+    /// answers `false` (WR-07).
+    #[test]
+    fn steam_bottle_status_ignores_any_stored_flag_and_writes_nothing() {
+        let _turn = crate::steambridge_dispatch::slot_turn();
+        gamelib_steambridge::bottled::reset_for_test();
+        let home = gamelib_testutil::FakeHome::new("steam-bottle-ignores-");
+        let engines = || -> Arc<dyn gamelib_steambridge::bottled::DetectedEngines> {
+            Arc::new(ScriptedEngines(vec![]))
+        };
+        make_bottle(home.root(), "GameLibSteam", true);
+
+        let vectors: [Option<Value>; 5] = [
+            Some(json!(1)),
+            Some(json!("true")),
+            Some(json!(false)),
+            Some(Value::Null),
+            None,
+        ];
+        for vector in vectors {
+            let row = match &vector {
+                Some(v) => MapConfig::with(&[("provisioned", v.clone())]),
+                None => MapConfig::with(&[]),
+            };
+            install_bottled_at(&Shutdown::new(), home.root(), &row, engines());
+            assert_eq!(
+                native(steam_bottle_status, vec![]),
+                Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" })),
+                "a ready bottle answers true whatever the row stores: {vector:?}"
+            );
+            assert_eq!(row.writes(), 0, "the poll writes nothing: {vector:?}");
+        }
+
+        // The bottle is gone: a stored `true` is not the answer, and nothing is written.
+        std::fs::remove_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
+            home.root(),
+            "GameLibSteam",
+        ))
+        .unwrap();
+        let gone = MapConfig::with(&[("provisioned", json!(true))]);
+        install_bottled_at(&Shutdown::new(), home.root(), &gone, engines());
+        assert_eq!(
+            native(steam_bottle_status, vec![]),
+            Ok(json!({ "provisioned": false, "bottleName": "GameLibSteam" }))
+        );
+        assert_eq!(gone.writes(), 0);
+
+        gamelib_steambridge::bottled::reset_for_test();
+    }
+
+    /// G-96.3-4 / WR-07: a stored `true` is never the answer, so a removed, half-rebuilt or repointed bottle answers
+    /// `false`, and (96.3 review IN-10) no poll writes the row at any step.
     #[test]
     fn steam_bottle_status_answers_false_once_the_bottle_is_gone_whatever_the_row_stores() {
         let _turn = crate::steambridge_dispatch::slot_turn();
@@ -3394,7 +3432,7 @@ mod tests {
             gamelib_steambridge::bottled::BottleConfig::get(config, "provisioned")
         };
 
-        // A completed setup: ready on disk, the empty row is healed once.
+        // A completed setup: ready on disk, and the empty row stays empty.
         make_bottle(home.root(), "GameLibSteam", true);
         let row = MapConfig::with(&[]);
         install_bottled_at(&Shutdown::new(), home.root(), &row, engines());
@@ -3403,10 +3441,10 @@ mod tests {
             Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" })),
             "the completed setup answers true"
         );
-        assert_eq!(row.writes(), 1, "the completed setup heals the row");
-        assert_eq!(stored(&row), Some(json!(true)));
+        assert_eq!(row.writes(), 0, "the completed setup writes nothing");
+        assert_eq!(stored(&row), None);
 
-        // The bottle is removed: the stored true stays, but is not the answer.
+        // The bottle is removed: the answer follows the disk.
         std::fs::remove_dir_all(gamelib_steaminstall::bridge_facts::bottle_dir(
             home.root(),
             "GameLibSteam",
@@ -3417,12 +3455,7 @@ mod tests {
             Ok(json!({ "provisioned": false, "bottleName": "GameLibSteam" })),
             "the removed bottle answers false"
         );
-        assert_eq!(row.writes(), 1, "the removed bottle writes nothing");
-        assert_eq!(
-            stored(&row),
-            Some(json!(true)),
-            "the stored flag is never written false"
-        );
+        assert_eq!(row.writes(), 0, "the removed bottle writes nothing");
 
         // A re-setup's first poll: the bottle is back with `cxbottle.conf` but no `steam.exe` yet.
         make_bottle(home.root(), "GameLibSteam", false);
@@ -3431,16 +3464,17 @@ mod tests {
             Ok(json!({ "provisioned": false, "bottleName": "GameLibSteam" })),
             "a re-setup's first poll answers false"
         );
-        assert_eq!(row.writes(), 1, "a re-setup's first poll writes nothing");
+        assert_eq!(row.writes(), 0, "a re-setup's first poll writes nothing");
 
-        // The re-setup finished: ready again, and the flag is already true, so no re-heal.
+        // The re-setup finished: ready again, still nothing written.
         make_bottle(home.root(), "GameLibSteam", true);
         assert_eq!(
             native(steam_bottle_status, vec![]),
             Ok(json!({ "provisioned": true, "bottleName": "GameLibSteam" })),
             "the finished re-setup answers true"
         );
-        assert_eq!(row.writes(), 1, "no re-heal while the flag is already true");
+        assert_eq!(row.writes(), 0, "the finished re-setup writes nothing");
+        assert_eq!(stored(&row), None, "the flag is never written");
 
         // Repointed at a bottle that is not built: the stored true is not the answer.
         let repointed = MapConfig::with(&[

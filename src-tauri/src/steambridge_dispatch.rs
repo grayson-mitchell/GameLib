@@ -1198,7 +1198,7 @@ impl ProcessLister for ShellProcessLister {
 }
 
 /// The row of the Steam account document, which also holds the Steam bottle's config (`bottleName`,
-/// `wineCrossoverBottle`, `wineVersion`, `provisioned`).
+/// `wineCrossoverBottle`, `wineVersion`).
 const BOTTLE_CONFIG_ROW: &str = "steam_store/config";
 
 /// Where the bottled ports find the Steam config document at every call (opened on first use, never at boot).
