@@ -8,7 +8,7 @@
  * Implements:
  *   - The flat SteamAPI_* exports (acceptance-set superset, R3 finding #9).
  *   - Per-interface __thiscall C++ vtables (spike 006's proven ABI mechanism)
- *     for: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, STEAMREMOTESTORAGE_INTERFACE_VERSION005, SteamMatchMaking009, SteamMatchMakingServers002, SteamNetworking005, STEAMREMOTESTORAGE_INTERFACE_VERSION010, SteamClient017, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, STEAMREMOTESTORAGE_INTERFACE_VERSION013, SteamClient014, SteamNetworking006, STEAMREMOTESTORAGE_INTERFACE_VERSION016, SteamClient020, SteamClient021, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, SteamInput006, SteamGameServer014, SteamGameServer015, SteamGameServerStats001, STEAMSCREENSHOTS_INTERFACE_VERSION003, SteamMatchGameSearch001, STEAMAPPLIST_INTERFACE_VERSION001, STEAMMUSIC_INTERFACE_VERSION001, STEAMMUSICREMOTE_INTERFACE_VERSION001, STEAMPARENTALSETTINGS_INTERFACE_VERSION001, SteamParties002, STEAMREMOTEPLAY_INTERFACE_VERSION001, STEAMREMOTEPLAY_INTERFACE_VERSION002, STEAMVIDEO_INTERFACE_V002, STEAMVIDEO_INTERFACE_V007, STEAMTIMELINE_INTERFACE_V001, STEAMHTTP_INTERFACE_VERSION003, STEAMUGC_INTERFACE_VERSION016, STEAMUGC_INTERFACE_VERSION017, STEAMUGC_INTERFACE_VERSION020, STEAMHTMLSURFACE_INTERFACE_VERSION_005, STEAMINVENTORY_INTERFACE_V003, SteamUtils009, SteamController006, SteamGameServer012, SteamController008, STEAMUGC_INTERFACE_VERSION010, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, STEAMREMOTESTORAGE_INTERFACE_VERSION012, STEAMUGC_INTERFACE_VERSION007, STEAMHTTP_INTERFACE_VERSION002, STEAMSCREENSHOTS_INTERFACE_VERSION002, STEAMHTMLSURFACE_INTERFACE_VERSION_003, STEAMINVENTORY_INTERFACE_V001, STEAMVIDEO_INTERFACE_V001, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, STEAMREMOTESTORAGE_INTERFACE_VERSION008, SteamUser020, STEAMUGC_INTERFACE_VERSION013, SteamController007, SteamInput001.
+ *     for: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, STEAMREMOTESTORAGE_INTERFACE_VERSION005, SteamMatchMaking009, SteamMatchMakingServers002, SteamNetworking005, STEAMREMOTESTORAGE_INTERFACE_VERSION010, SteamClient017, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, STEAMREMOTESTORAGE_INTERFACE_VERSION013, SteamClient014, SteamNetworking006, STEAMREMOTESTORAGE_INTERFACE_VERSION016, SteamClient020, SteamClient021, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, SteamInput006, SteamGameServer014, SteamGameServer015, SteamGameServerStats001, STEAMSCREENSHOTS_INTERFACE_VERSION003, SteamMatchGameSearch001, STEAMAPPLIST_INTERFACE_VERSION001, STEAMMUSIC_INTERFACE_VERSION001, STEAMMUSICREMOTE_INTERFACE_VERSION001, STEAMPARENTALSETTINGS_INTERFACE_VERSION001, SteamParties002, STEAMREMOTEPLAY_INTERFACE_VERSION001, STEAMREMOTEPLAY_INTERFACE_VERSION002, STEAMVIDEO_INTERFACE_V002, STEAMVIDEO_INTERFACE_V007, STEAMTIMELINE_INTERFACE_V001, STEAMHTTP_INTERFACE_VERSION003, STEAMUGC_INTERFACE_VERSION016, STEAMUGC_INTERFACE_VERSION017, STEAMUGC_INTERFACE_VERSION020, STEAMHTMLSURFACE_INTERFACE_VERSION_005, STEAMINVENTORY_INTERFACE_V003, SteamUtils009, SteamController006, SteamGameServer012, SteamController008, STEAMUGC_INTERFACE_VERSION010, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, STEAMREMOTESTORAGE_INTERFACE_VERSION012, STEAMUGC_INTERFACE_VERSION007, STEAMHTTP_INTERFACE_VERSION002, STEAMSCREENSHOTS_INTERFACE_VERSION002, STEAMHTMLSURFACE_INTERFACE_VERSION_003, STEAMINVENTORY_INTERFACE_V001, STEAMVIDEO_INTERFACE_V001, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, STEAMREMOTESTORAGE_INTERFACE_VERSION008, SteamUser020, STEAMUGC_INTERFACE_VERSION013, SteamController007, SteamInput001, STEAMTIMELINE_INTERFACE_V004.
  *
  * ABI ground truth (24-RESEARCH.md Pattern 2): MSVC __thiscall -- `this` in
  * ECX, callee cleans the stack; ret N = summed non-`this` param widths (+4 for
@@ -22690,6 +22690,162 @@ static vfn g_x86null_steamnetworkingsockets012_vtbl[48] = {
 struct FakeX86Null_SteamNetworkingSockets012 { vfn *vptr; };
 static struct FakeX86Null_SteamNetworkingSockets012 g_x86null_steamnetworkingsockets012_instance = { g_x86null_steamnetworkingsockets012_vtbl };
 
+// === X86Null_STEAMTIMELINE_INTERFACE_V004 (x86 null object, family SteamTimeline) ===
+
+// slot 0: SetTimelineTooltip(const char* pchDescription, float flTimeDelta) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetTimelineTooltip(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "SetTimelineTooltip", 0, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 1: ClearTimelineTooltip(float flTimeDelta) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_ClearTimelineTooltip(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "ClearTimelineTooltip", 1, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 2: SetTimelineGameMode(uint32 eMode) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetTimelineGameMode(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "SetTimelineGameMode", 2, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 3: AddInstantaneousTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, uint32 ePossibleClip) -> uint64 | __thiscall ret 24 (STUB)
+static uint64_t THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddInstantaneousTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "AddInstantaneousTimelineEvent", 3, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 4: AddRangeTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, float flDuration, uint32 ePossibleClip) -> uint64 | __thiscall ret 28 (STUB)
+static uint64_t THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "AddRangeTimelineEvent", 4, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 5: StartRangeTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unPriority, float flStartOffsetSeconds, uint32 ePossibleClip) -> uint64 | __thiscall ret 24 (STUB)
+static uint64_t THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_StartRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "StartRangeTimelineEvent", 5, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 6: UpdateRangeTimelineEvent(uint64 ulEvent, const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unPriority, uint32 ePossibleClip) -> void | __thiscall ret 28 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_UpdateRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "UpdateRangeTimelineEvent", 6, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 7: EndRangeTimelineEvent(uint64 ulEvent, float flEndOffsetSeconds) -> void | __thiscall ret 12 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_EndRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "EndRangeTimelineEvent", 7, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 8: RemoveTimelineEvent(uint64 ulEvent) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_RemoveTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "RemoveTimelineEvent", 8, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 9: DoesEventRecordingExist(uint64 ulEvent) -> uint64 | __thiscall ret 8 (STUB)
+static uint64_t THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "DoesEventRecordingExist", 9, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 10: StartGamePhase() -> void | __thiscall ret 0 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_StartGamePhase(void *self) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "StartGamePhase", 10, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 11: EndGamePhase() -> void | __thiscall ret 0 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_EndGamePhase(void *self) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "EndGamePhase", 11, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 12: SetGamePhaseID(const char* pchPhaseID) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseID(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "SetGamePhaseID", 12, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 13: DoesGamePhaseRecordingExist(const char* pchPhaseID) -> uint64 | __thiscall ret 4 (STUB)
+static uint64_t THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "DoesGamePhaseRecordingExist", 13, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 14: AddGamePhaseTag(const char* pchTagName, const char* pchTagIcon, const char* pchTagGroup, uint32 unPriority) -> void | __thiscall ret 16 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddGamePhaseTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "AddGamePhaseTag", 14, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 15: SetGamePhaseAttribute(const char* pchAttributeGroup, const char* pchAttributeValue, uint32 unPriority) -> void | __thiscall ret 12 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseAttribute(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "SetGamePhaseAttribute", 15, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 16: OpenOverlayToGamePhase(const char* pchPhaseID) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToGamePhase(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "OpenOverlayToGamePhase", 16, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 17: OpenOverlayToTimelineEvent(uint64 ulEvent) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_X86Null_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "X86Null_STEAMTIMELINE_INTERFACE_V004", "OpenOverlayToTimelineEvent", 17, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+static vfn g_x86null_steamtimeline_interface_v004_vtbl[18] = {
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetTimelineTooltip, // slot 0
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_ClearTimelineTooltip, // slot 1
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetTimelineGameMode, // slot 2
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddInstantaneousTimelineEvent, // slot 3
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddRangeTimelineEvent, // slot 4
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_StartRangeTimelineEvent, // slot 5
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_UpdateRangeTimelineEvent, // slot 6
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_EndRangeTimelineEvent, // slot 7
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_RemoveTimelineEvent, // slot 8
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist, // slot 9
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_StartGamePhase, // slot 10
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_EndGamePhase, // slot 11
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseID, // slot 12
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist, // slot 13
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_AddGamePhaseTag, // slot 14
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseAttribute, // slot 15
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToGamePhase, // slot 16
+  (vfn)vt_X86Null_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToTimelineEvent, // slot 17
+};
+struct FakeX86Null_STEAMTIMELINE_INTERFACE_V004 { vfn *vptr; };
+static struct FakeX86Null_STEAMTIMELINE_INTERFACE_V004 g_x86null_steamtimeline_interface_v004_instance = { g_x86null_steamtimeline_interface_v004_vtbl };
+
 struct GLibX86NullRow { const char *version; void *instance; };
 static const struct GLibX86NullRow g_x86_null_table[] = {
   { "SteamClient017", &g_x86null_steamclient017_instance },
@@ -22745,6 +22901,7 @@ static const struct GLibX86NullRow g_x86_null_table[] = {
   { "SteamNetworkingUtils004", &g_x86null_steamnetworkingutils004_instance },
   { "SteamNetworkingMessages002", &g_x86null_steamnetworkingmessages002_instance },
   { "SteamNetworkingSockets012", &g_x86null_steamnetworkingsockets012_instance },
+  { "STEAMTIMELINE_INTERFACE_V004", &g_x86null_steamtimeline_interface_v004_instance },
 };
 static void *x86_null_object_for_version(const char *version) {
   size_t i;
@@ -52502,6 +52659,164 @@ struct FakeSteamInput001 { vfn *vptr; };
 static struct FakeSteamInput001 g_steaminput001_instance = { g_steaminput001_vtbl };
 #endif
 
+#if defined(__x86_64__)
+// === STEAMTIMELINE_INTERFACE_V004 (ordinal 79, family SteamTimeline) ===
+
+// slot 0: SetTimelineTooltip(const char* pchDescription, float flTimeDelta) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_SetTimelineTooltip(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "SetTimelineTooltip", 0, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 1: ClearTimelineTooltip(float flTimeDelta) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_ClearTimelineTooltip(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "ClearTimelineTooltip", 1, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 2: SetTimelineGameMode(uint32 eMode) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_SetTimelineGameMode(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "SetTimelineGameMode", 2, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 3: AddInstantaneousTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, uint32 ePossibleClip) -> uint64 | __thiscall ret 24 (STUB)
+static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_AddInstantaneousTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "AddInstantaneousTimelineEvent", 3, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 4: AddRangeTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unIconPriority, float flStartOffsetSeconds, float flDuration, uint32 ePossibleClip) -> uint64 | __thiscall ret 28 (STUB)
+static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_AddRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "AddRangeTimelineEvent", 4, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 5: StartRangeTimelineEvent(const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unPriority, float flStartOffsetSeconds, uint32 ePossibleClip) -> uint64 | __thiscall ret 24 (STUB)
+static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_StartRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "StartRangeTimelineEvent", 5, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 6: UpdateRangeTimelineEvent(uint64 ulEvent, const char* pchTitle, const char* pchDescription, const char* pchIcon, uint32 unPriority, uint32 ePossibleClip) -> void | __thiscall ret 28 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_UpdateRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "UpdateRangeTimelineEvent", 6, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 7: EndRangeTimelineEvent(uint64 ulEvent, float flEndOffsetSeconds) -> void | __thiscall ret 12 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_EndRangeTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "EndRangeTimelineEvent", 7, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 8: RemoveTimelineEvent(uint64 ulEvent) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_RemoveTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "RemoveTimelineEvent", 8, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 9: DoesEventRecordingExist(uint64 ulEvent) -> uint64 | __thiscall ret 8 (STUB)
+static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "DoesEventRecordingExist", 9, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 10: StartGamePhase() -> void | __thiscall ret 0 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_StartGamePhase(void *self) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "StartGamePhase", 10, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 11: EndGamePhase() -> void | __thiscall ret 0 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_EndGamePhase(void *self) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "EndGamePhase", 11, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 12: SetGamePhaseID(const char* pchPhaseID) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseID(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "SetGamePhaseID", 12, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 13: DoesGamePhaseRecordingExist(const char* pchPhaseID) -> uint64 | __thiscall ret 4 (STUB)
+static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "DoesGamePhaseRecordingExist", 13, GAMELIB_STUBCALL_KIND_STUB);
+  return 0LL;
+}
+
+// slot 14: AddGamePhaseTag(const char* pchTagName, const char* pchTagIcon, const char* pchTagGroup, uint32 unPriority) -> void | __thiscall ret 16 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_AddGamePhaseTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "AddGamePhaseTag", 14, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 15: SetGamePhaseAttribute(const char* pchAttributeGroup, const char* pchAttributeValue, uint32 unPriority) -> void | __thiscall ret 12 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseAttribute(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "SetGamePhaseAttribute", 15, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 16: OpenOverlayToGamePhase(const char* pchPhaseID) -> void | __thiscall ret 4 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToGamePhase(void *self, uint32_t dummy0) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "OpenOverlayToGamePhase", 16, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+// slot 17: OpenOverlayToTimelineEvent(uint64 ulEvent) -> void | __thiscall ret 8 (STUB)
+static void THISCALL vt_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToTimelineEvent(void *self, uint32_t dummy0, uint32_t dummy1) {
+  static volatile LONG gamelib_sc[2];
+  (void)self;
+  gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "OpenOverlayToTimelineEvent", 17, GAMELIB_STUBCALL_KIND_STUB);
+}
+
+static vfn g_steamtimeline_interface_v004_vtbl[18] = {
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_SetTimelineTooltip, // slot 0
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_ClearTimelineTooltip, // slot 1
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_SetTimelineGameMode, // slot 2
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_AddInstantaneousTimelineEvent, // slot 3
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_AddRangeTimelineEvent, // slot 4
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_StartRangeTimelineEvent, // slot 5
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_UpdateRangeTimelineEvent, // slot 6
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_EndRangeTimelineEvent, // slot 7
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_RemoveTimelineEvent, // slot 8
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist, // slot 9
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_StartGamePhase, // slot 10
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_EndGamePhase, // slot 11
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseID, // slot 12
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingExist, // slot 13
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_AddGamePhaseTag, // slot 14
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_SetGamePhaseAttribute, // slot 15
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToGamePhase, // slot 16
+  (vfn)vt_STEAMTIMELINE_INTERFACE_V004_OpenOverlayToTimelineEvent, // slot 17
+};
+struct FakeSTEAMTIMELINE_INTERFACE_V004 { vfn *vptr; };
+static struct FakeSTEAMTIMELINE_INTERFACE_V004 g_steamtimeline_interface_v004_instance = { g_steamtimeline_interface_v004_vtbl };
+#endif
+
 // === Legacy bare accessors (51-06 Task 2, selected per game via gamelib_bridge.cfg's iface.<Family>=<Version>) ===
 
 typedef struct { const char *version; const char *family; void *instance; } GIfaceTableEntry;
@@ -52717,6 +53032,9 @@ static const GIfaceTableEntry g_iface_table[] = {
 #endif
 #if defined(__i386__)
   { "SteamInput001", "SteamInput", &g_steaminput001_instance },
+#endif
+#if defined(__x86_64__)
+  { "STEAMTIMELINE_INTERFACE_V004", "SteamTimeline", &g_steamtimeline_interface_v004_instance },
 #endif
 };
 #define G_IFACE_TABLE_LEN (sizeof(g_iface_table) / sizeof(g_iface_table[0]))
@@ -61772,6 +62090,31 @@ uint32_t SteamAPI_ISteamScreenshots_WriteScreenshot(void *self, void * a1, uint3
   return 0;
 }
 
+void SteamAPI_ISteamTimeline_AddGamePhaseTag(void *self, const char * a1, const char * a2, const char * a3, uint32_t a4) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, const char *, const char *, const char *, uint32_t))vt[14])(self, (const char *)a1, (const char *)a2, (const char *)a3, (uint32_t)a4);
+    return;
+  }
+  return;
+}
+
+uint64_t SteamAPI_ISteamTimeline_AddInstantaneousTimelineEvent(void *self, const char * a1, const char * a2, const char * a3, uint32_t a4, float a5, uint32_t a6) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    return (uint64_t)((uint64_t (*)(void *, const char *, const char *, const char *, uint32_t, float, uint32_t))vt[3])(self, (const char *)a1, (const char *)a2, (const char *)a3, (uint32_t)a4, (float)a5, (uint32_t)a6);
+  }
+  return 0;
+}
+
+uint64_t SteamAPI_ISteamTimeline_AddRangeTimelineEvent(void *self, const char * a1, const char * a2, const char * a3, uint32_t a4, float a5, float a6, uint32_t a7) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    return (uint64_t)((uint64_t (*)(void *, const char *, const char *, const char *, uint32_t, float, float, uint32_t))vt[4])(self, (const char *)a1, (const char *)a2, (const char *)a3, (uint32_t)a4, (float)a5, (float)a6, (uint32_t)a7);
+  }
+  return 0;
+}
+
 void SteamAPI_ISteamTimeline_AddTimelineEvent(void *self, const char * a1, const char * a2, const char * a3, uint32_t a4, float a5, float a6, uint32_t a7) {
   if (self == (void *)&g_steamtimeline_interface_v001_instance) {
     vfn *vt = *(vfn **)self;
@@ -61790,10 +62133,103 @@ void SteamAPI_ISteamTimeline_ClearTimelineStateDescription(void *self, float a1)
   return;
 }
 
+void SteamAPI_ISteamTimeline_ClearTimelineTooltip(void *self, float a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, float))vt[1])(self, (float)a1);
+    return;
+  }
+  return;
+}
+
+uint64_t SteamAPI_ISteamTimeline_DoesEventRecordingExist(void *self, uint64_t a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    return (uint64_t)((uint64_t (*)(void *, uint64_t))vt[9])(self, (uint64_t)a1);
+  }
+  return 0;
+}
+
+uint64_t SteamAPI_ISteamTimeline_DoesGamePhaseRecordingExist(void *self, const char * a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    return (uint64_t)((uint64_t (*)(void *, const char *))vt[13])(self, (const char *)a1);
+  }
+  return 0;
+}
+
+void SteamAPI_ISteamTimeline_EndGamePhase(void *self) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *))vt[11])(self);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_EndRangeTimelineEvent(void *self, uint64_t a1, float a2) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, uint64_t, float))vt[7])(self, (uint64_t)a1, (float)a2);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_OpenOverlayToGamePhase(void *self, const char * a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, const char *))vt[16])(self, (const char *)a1);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_OpenOverlayToTimelineEvent(void *self, uint64_t a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, uint64_t))vt[17])(self, (uint64_t)a1);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_RemoveTimelineEvent(void *self, uint64_t a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, uint64_t))vt[8])(self, (uint64_t)a1);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_SetGamePhaseAttribute(void *self, const char * a1, const char * a2, uint32_t a3) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, const char *, const char *, uint32_t))vt[15])(self, (const char *)a1, (const char *)a2, (uint32_t)a3);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_SetGamePhaseID(void *self, const char * a1) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, const char *))vt[12])(self, (const char *)a1);
+    return;
+  }
+  return;
+}
+
 void SteamAPI_ISteamTimeline_SetTimelineGameMode(void *self, uint32_t a1) {
   if (self == (void *)&g_steamtimeline_interface_v001_instance) {
     vfn *vt = *(vfn **)self;
     ((void (*)(void *, uint32_t))vt[3])(self, (uint32_t)a1);
+    return;
+  }
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, uint32_t))vt[2])(self, (uint32_t)a1);
     return;
   }
   return;
@@ -61803,6 +62239,41 @@ void SteamAPI_ISteamTimeline_SetTimelineStateDescription(void *self, const char 
   if (self == (void *)&g_steamtimeline_interface_v001_instance) {
     vfn *vt = *(vfn **)self;
     ((void (*)(void *, const char *, float))vt[0])(self, (const char *)a1, (float)a2);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_SetTimelineTooltip(void *self, const char * a1, float a2) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, const char *, float))vt[0])(self, (const char *)a1, (float)a2);
+    return;
+  }
+  return;
+}
+
+void SteamAPI_ISteamTimeline_StartGamePhase(void *self) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *))vt[10])(self);
+    return;
+  }
+  return;
+}
+
+uint64_t SteamAPI_ISteamTimeline_StartRangeTimelineEvent(void *self, const char * a1, const char * a2, const char * a3, uint32_t a4, float a5, uint32_t a6) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    return (uint64_t)((uint64_t (*)(void *, const char *, const char *, const char *, uint32_t, float, uint32_t))vt[5])(self, (const char *)a1, (const char *)a2, (const char *)a3, (uint32_t)a4, (float)a5, (uint32_t)a6);
+  }
+  return 0;
+}
+
+void SteamAPI_ISteamTimeline_UpdateRangeTimelineEvent(void *self, uint64_t a1, const char * a2, const char * a3, const char * a4, uint32_t a5, uint32_t a6) {
+  if (self == (void *)&g_steamtimeline_interface_v004_instance) {
+    vfn *vt = *(vfn **)self;
+    ((void (*)(void *, uint64_t, const char *, const char *, const char *, uint32_t, uint32_t))vt[6])(self, (uint64_t)a1, (const char *)a2, (const char *)a3, (const char *)a4, (uint32_t)a5, (uint32_t)a6);
     return;
   }
   return;
@@ -66398,4 +66869,7 @@ void *SteamAPI_SteamController_v007(void) { return &g_steamcontroller007_instanc
 #endif
 #if defined(__i386__)
 void *SteamAPI_SteamInput_v001(void) { return &g_steaminput001_instance; }
+#endif
+#if defined(__x86_64__)
+void *SteamAPI_SteamTimeline_v004(void) { return &g_steamtimeline_interface_v004_instance; }
 #endif

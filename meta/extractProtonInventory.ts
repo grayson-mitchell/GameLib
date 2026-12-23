@@ -217,7 +217,9 @@ const SCALAR_TYPE_TOKENS: Readonly<Record<string, string>> = {
  * stub's generated C signature, see gen_vtables.ts `emitStubBody`'s doc
  * comment), purely documentary. */
 export function mapProtonCType(rawType: string): string {
-  const trimmed = rawType.trim()
+  let trimmed = rawType.trim()
+  // A top-level const on a by-value parameter is not part of its ABI type.
+  if (!trimmed.includes('*')) trimmed = trimmed.replace(/^const\s+/, '')
   if (POINTER_TYPE_TOKENS[trimmed]) return POINTER_TYPE_TOKENS[trimmed]
   if (SCALAR_TYPE_TOKENS[trimmed]) return SCALAR_TYPE_TOKENS[trimmed]
   if (trimmed.includes('*')) {

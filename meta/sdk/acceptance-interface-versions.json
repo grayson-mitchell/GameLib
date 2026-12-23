@@ -303,6 +303,12 @@
     "arches": ["x64"],
     "titles": ["1782460"]
   },
+  "STEAMTIMELINE_INTERFACE_V004": {
+    "family": "SteamTimeline",
+    "arches": ["x64"],
+    "titles": ["2706020"],
+    "flatAccessor": "SteamAPI_SteamTimeline_v004"
+  },
   "SteamUtils009": {
     "family": "SteamUtils",
     "arches": ["x86", "x64"],

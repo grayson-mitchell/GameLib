@@ -1,0 +1,353 @@
+{
+  "schemaVersion": 2,
+  "interface": "STEAMTIMELINE_INTERFACE_V004",
+  "family": "SteamTimeline",
+  "ordinal": 79,
+  "arches": ["x64"],
+  "mode": "stub",
+  "complete": true,
+  "flatAccessor": "SteamAPI_SteamTimeline_v004",
+  "source": {
+    "kind": "proton-lsteamclient",
+    "ref": "2c620c0fd7c2c424f6bd91898602bdc4d4260468",
+    "file": "lsteamclient/winISteamTimeline.c"
+  },
+  "methods": [
+    {
+      "slot": 0,
+      "name": "SetTimelineTooltip",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 8,
+      "params": [
+        {
+          "name": "pchDescription",
+          "type": "const char*"
+        },
+        {
+          "name": "flTimeDelta",
+          "type": "float"
+        }
+      ]
+    },
+    {
+      "slot": 1,
+      "name": "ClearTimelineTooltip",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 4,
+      "params": [
+        {
+          "name": "flTimeDelta",
+          "type": "float"
+        }
+      ]
+    },
+    {
+      "slot": 2,
+      "name": "SetTimelineGameMode",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 4,
+      "params": [
+        {
+          "name": "eMode",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 3,
+      "name": "AddInstantaneousTimelineEvent",
+      "returns": "uint64",
+      "returnKind": "int64",
+      "stackBytes": 24,
+      "params": [
+        {
+          "name": "pchTitle",
+          "type": "const char*"
+        },
+        {
+          "name": "pchDescription",
+          "type": "const char*"
+        },
+        {
+          "name": "pchIcon",
+          "type": "const char*"
+        },
+        {
+          "name": "unIconPriority",
+          "type": "uint32"
+        },
+        {
+          "name": "flStartOffsetSeconds",
+          "type": "float"
+        },
+        {
+          "name": "ePossibleClip",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 4,
+      "name": "AddRangeTimelineEvent",
+      "returns": "uint64",
+      "returnKind": "int64",
+      "stackBytes": 28,
+      "params": [
+        {
+          "name": "pchTitle",
+          "type": "const char*"
+        },
+        {
+          "name": "pchDescription",
+          "type": "const char*"
+        },
+        {
+          "name": "pchIcon",
+          "type": "const char*"
+        },
+        {
+          "name": "unIconPriority",
+          "type": "uint32"
+        },
+        {
+          "name": "flStartOffsetSeconds",
+          "type": "float"
+        },
+        {
+          "name": "flDuration",
+          "type": "float"
+        },
+        {
+          "name": "ePossibleClip",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 5,
+      "name": "StartRangeTimelineEvent",
+      "returns": "uint64",
+      "returnKind": "int64",
+      "stackBytes": 24,
+      "params": [
+        {
+          "name": "pchTitle",
+          "type": "const char*"
+        },
+        {
+          "name": "pchDescription",
+          "type": "const char*"
+        },
+        {
+          "name": "pchIcon",
+          "type": "const char*"
+        },
+        {
+          "name": "unPriority",
+          "type": "uint32"
+        },
+        {
+          "name": "flStartOffsetSeconds",
+          "type": "float"
+        },
+        {
+          "name": "ePossibleClip",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 6,
+      "name": "UpdateRangeTimelineEvent",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 28,
+      "params": [
+        {
+          "name": "ulEvent",
+          "type": "uint64"
+        },
+        {
+          "name": "pchTitle",
+          "type": "const char*"
+        },
+        {
+          "name": "pchDescription",
+          "type": "const char*"
+        },
+        {
+          "name": "pchIcon",
+          "type": "const char*"
+        },
+        {
+          "name": "unPriority",
+          "type": "uint32"
+        },
+        {
+          "name": "ePossibleClip",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 7,
+      "name": "EndRangeTimelineEvent",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 12,
+      "params": [
+        {
+          "name": "ulEvent",
+          "type": "uint64"
+        },
+        {
+          "name": "flEndOffsetSeconds",
+          "type": "float"
+        }
+      ]
+    },
+    {
+      "slot": 8,
+      "name": "RemoveTimelineEvent",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 8,
+      "params": [
+        {
+          "name": "ulEvent",
+          "type": "uint64"
+        }
+      ]
+    },
+    {
+      "slot": 9,
+      "name": "DoesEventRecordingExist",
+      "returns": "uint64",
+      "returnKind": "int64",
+      "stackBytes": 8,
+      "params": [
+        {
+          "name": "ulEvent",
+          "type": "uint64"
+        }
+      ]
+    },
+    {
+      "slot": 10,
+      "name": "StartGamePhase",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 0,
+      "params": []
+    },
+    {
+      "slot": 11,
+      "name": "EndGamePhase",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 0,
+      "params": []
+    },
+    {
+      "slot": 12,
+      "name": "SetGamePhaseID",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 4,
+      "params": [
+        {
+          "name": "pchPhaseID",
+          "type": "const char*"
+        }
+      ]
+    },
+    {
+      "slot": 13,
+      "name": "DoesGamePhaseRecordingExist",
+      "returns": "uint64",
+      "returnKind": "int64",
+      "stackBytes": 4,
+      "params": [
+        {
+          "name": "pchPhaseID",
+          "type": "const char*"
+        }
+      ]
+    },
+    {
+      "slot": 14,
+      "name": "AddGamePhaseTag",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 16,
+      "params": [
+        {
+          "name": "pchTagName",
+          "type": "const char*"
+        },
+        {
+          "name": "pchTagIcon",
+          "type": "const char*"
+        },
+        {
+          "name": "pchTagGroup",
+          "type": "const char*"
+        },
+        {
+          "name": "unPriority",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 15,
+      "name": "SetGamePhaseAttribute",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 12,
+      "params": [
+        {
+          "name": "pchAttributeGroup",
+          "type": "const char*"
+        },
+        {
+          "name": "pchAttributeValue",
+          "type": "const char*"
+        },
+        {
+          "name": "unPriority",
+          "type": "uint32"
+        }
+      ]
+    },
+    {
+      "slot": 16,
+      "name": "OpenOverlayToGamePhase",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 4,
+      "params": [
+        {
+          "name": "pchPhaseID",
+          "type": "const char*"
+        }
+      ]
+    },
+    {
+      "slot": 17,
+      "name": "OpenOverlayToTimelineEvent",
+      "returns": "void",
+      "returnKind": "void",
+      "stackBytes": 8,
+      "params": [
+        {
+          "name": "ulEvent",
+          "type": "uint64"
+        }
+      ]
+    }
+  ]
+}
