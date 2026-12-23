@@ -23,6 +23,7 @@ use gamelib_sideload::ctx::SideloadCtx;
 use gamelib_sideload::library::SideloadCensus;
 use gamelib_steamlib::census::SteamCensus;
 use gamelib_steamlib::owner::Owner;
+use gamelib_store::host::StoreHost;
 use serde::Deserialize;
 use std::path::PathBuf;
 
@@ -204,10 +205,15 @@ pub(crate) fn rpc_safety_check_removal(args: &[Value]) -> Result<Value, String> 
 }
 
 pub(crate) fn rpc_safety_remove_tree(args: &[Value]) -> Result<Value, String> {
+    remove_tree_evicting(args, crate::store_boot::host())
+}
+
+/// [`rpc_safety_remove_tree`] with the store host passed in.
+fn remove_tree_evicting(args: &[Value], host: &StoreHost) -> Result<Value, String> {
     SafetyRemoveTreeArgs::from_args(args)?;
     let reply = gamelib_safety::dispatch("safety_remove_tree", args)?;
     for target in removed_app_data_targets(args, &reply) {
-        crate::store_boot::host().evict_path(&target);
+        host.evict_path(&target);
     }
     Ok(reply)
 }
@@ -362,7 +368,7 @@ impl SafetyRemoveTreeArgs {
 pub(crate) mod tests {
     use super::*;
     use gamelib_core::shutdown::Shutdown;
-    use gamelib_store::host::{Origin, StoreHost};
+    use gamelib_store::host::Origin;
     use gamelib_store::json::{parse, Json};
     use gamelib_store::ops::Op;
     use gamelib_testutil::FakeHome;
@@ -438,14 +444,26 @@ pub(crate) mod tests {
     #[test]
     fn safety_a_refused_removal_evicts_nothing() {
         let home = FakeHome::new("gamelib-safety-evict-");
-        let config = home.root().join("config.json");
-        fs::write(&config, r#"{"version":"v2"}"#).unwrap();
-        // The trust root itself is refused (`is-trust-root`): nothing is deleted.
+        let host = StoreHost::new();
+        let games = home.root().join("GamesConfig");
+        fs::create_dir_all(&games).unwrap();
+        let doc = games.join("480.json");
+        let body = r#"{"480":{"maxSharpness":1},"version":"v2","explicit":true}"#;
+        fs::write(&doc, body).unwrap();
+        let open = host.open_doc("GamesConfig/480", doc.clone()).unwrap();
+
+        // The trust root itself is refused (`is-trust-root`): nothing is deleted. The open document
+        // is under it, so an eviction of the refused target would take it.
         let args = request(json!([app_data("config", home.root(), home.root())]));
-        let reply = gamelib_safety::dispatch("safety_remove_tree", &args).unwrap();
+        let reply = remove_tree_evicting(&args, &host).unwrap();
         assert_eq!(reply["outcome"], "refused");
-        assert!(removed_app_data_targets(&args, &reply).is_empty());
-        assert!(config.is_file());
+        assert!(doc.is_file());
+
+        let again = host.open_doc("GamesConfig/480", doc.clone()).unwrap();
+        assert!(Arc::ptr_eq(&open, &again), "the document is still cached");
+        let changed = r#"{"480":{"maxSharpness":2},"version":"v2","explicit":true}"#;
+        open.apply(Op::Replace(obj(changed)), Origin::Rust)
+            .expect("the document is still writable");
     }
 
     #[test]
