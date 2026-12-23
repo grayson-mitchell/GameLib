@@ -21,3 +21,9 @@ The base v0.15.3 log shows 4, so part of it predates 91.2. Nothing visibly faile
 
 Find which lookups miss (boot order against the library load, or app names the cache does not key), and stop the miss or
 lower the line when the miss is expected.
+
+## Resolution (2026-12-24, debug/epic-at-boot)
+
+Gone with the sidecar. The misses came from the TypeScript router answering from a mirror nothing had filled; both are deleted. The Rust
+lookup loads the title's file on a miss, pinned by `gamelib-legendary/tests/boot_library_cache.rs` (`2af14f14d3`). The 2026-12-24 05:38
+online boot logged no such line. It can still appear, correctly, for a title the library skips on purpose or one not in the account.

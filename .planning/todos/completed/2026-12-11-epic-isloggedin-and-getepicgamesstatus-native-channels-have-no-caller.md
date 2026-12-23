@@ -30,3 +30,8 @@ Option A: rows D3 and D5 were amended to IMPOSSIBLE (no caller; never scored) an
 evidence, so this no longer holds the gate or STO-01. What is left is the cleanup: delete the two unused native channels (the
 Rust handlers, their router registrations, the `native.ts` types and the preload's `isLoggedIn` invoker) together with the two
 note constants, or give them a real caller if one is wanted. Keep `getUserInfo` and its note.
+
+## Resolution (2026-12-24, debug/epic-at-boot)
+
+Both channels are deleted with their handlers, registrations, types, preload invoker and tests (`60b508f933`, `383c0ef21e`).
+`getUserInfo` and the shell's own `rpc_legendary_is_logged_in` stay.
