@@ -992,12 +992,18 @@ mod tests {
         assert!(run_setup(&rig_empty, args(Some("GameLib"), None)).done);
     }
 
-    /// G-96.3-2 / WR-01: the bottles folder is on a case-insensitive volume, so `gamelib` is the shared `GameLib` folder.
+    /// G-96.3-2 / WR-01 / WR-06: the bottles folder is on a case-insensitive volume that folds all of Unicode, so
+    /// `gamelib` and `été` are the shared `GameLib` and `Été` folders.
     #[test]
     fn the_shared_bottle_is_refused_whatever_the_case_of_its_name() {
         let refused =
             ProvisionAnswer::failed("Refusing to provision Steam into the shared Wine bottle.");
-        for (shared, requested) in [("GameLib", "gamelib"), (" gamelib ", "GAMELIB")] {
+        for (shared, requested) in [
+            ("GameLib", "gamelib"),
+            (" gamelib ", "GAMELIB"),
+            ("Été", "été"),
+            ("été", "ÉTÉ"),
+        ] {
             let rig_shared = rig(json!({ "wineCrossoverBottle": shared }), Vec::new(), false);
             assert_eq!(
                 run_setup(&rig_shared, args(Some(requested), None)),
@@ -1013,15 +1019,76 @@ mod tests {
                 "{requested:?}: nothing spawned"
             );
         }
-        // A different bottle is not refused by this rule.
+        // A different bottle gets past the guard and runs a fresh setup (IN-08: a concrete answer, not "anything but
+        // refused", which any other failure would also satisfy).
         let rig_other = rig(
             json!({ "wineCrossoverBottle": "GameLib" }),
             Vec::new(),
             false,
         );
-        assert_ne!(
+        assert_eq!(
             run_setup(&rig_other, args(Some("GameLibSteam"), None)),
-            refused
+            ProvisionAnswer::done()
+        );
+        assert_eq!(
+            rig_other.journal.lines().first().map(String::as_str),
+            Some("row bottleName")
+        );
+    }
+
+    /// WR-06: a symlink alias of the shared bottle's folder is the shared bottle.
+    #[cfg(unix)]
+    #[test]
+    fn a_symlink_alias_of_the_shared_bottle_is_refused() {
+        use gamelib_steaminstall::bridge_facts::bottle_dir;
+        let rig = rig(
+            json!({ "wineCrossoverBottle": "Shared" }),
+            Vec::new(),
+            false,
+        );
+        let shared = bottle_dir(rig.home.path(), "Shared");
+        fs::create_dir_all(&shared).unwrap();
+        std::os::unix::fs::symlink(&shared, bottle_dir(rig.home.path(), "Alias")).unwrap();
+        assert_eq!(
+            run_setup(&rig, args(Some("Alias"), None)),
+            ProvisionAnswer::failed("Refusing to provision Steam into the shared Wine bottle.")
+        );
+        assert!(rig.journal.lines().is_empty());
+        assert!(locked(&rig.wine.specs).is_empty());
+    }
+
+    /// WR-06: APFS ignores the Unicode normalization form, so the NFD spelling of the shared NFC folder is the shared
+    /// bottle. Only macOS's volume does this, so only macOS runs it.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_other_normalization_form_of_the_shared_bottle_is_refused() {
+        use gamelib_steaminstall::bridge_facts::bottle_dir;
+        let rig = rig(
+            json!({ "wineCrossoverBottle": "Caf\u{e9}" }),
+            Vec::new(),
+            false,
+        );
+        fs::create_dir_all(bottle_dir(rig.home.path(), "Caf\u{e9}")).unwrap();
+        assert_eq!(
+            run_setup(&rig, args(Some("Cafe\u{301}"), None)),
+            ProvisionAnswer::failed("Refusing to provision Steam into the shared Wine bottle.")
+        );
+        assert!(rig.journal.lines().is_empty());
+        assert!(locked(&rig.wine.specs).is_empty());
+    }
+
+    /// WR-06: an unsafe stored shared name is never stat'ed (the filesystem arm takes only a sanitized one), so it is
+    /// compared as text and refuses nothing here.
+    #[test]
+    fn an_unsafe_stored_shared_name_is_compared_as_text_only() {
+        let rig = rig(
+            json!({ "wineCrossoverBottle": "../GameLib" }),
+            Vec::new(),
+            false,
+        );
+        assert_eq!(
+            run_setup(&rig, args(Some("GameLibSteam"), None)),
+            ProvisionAnswer::done()
         );
     }
 
