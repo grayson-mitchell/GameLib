@@ -2582,7 +2582,7 @@ pub(crate) fn slot_turn() -> std::sync::MutexGuard<'static, ()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     // 98.3-15: the ten `rustInvoke` channels these tests drove are retired (the shell's orchestrator and the native handlers call
     // the crate ops in process), so the generated decode in front of each op is gone. The crate decodes strictly again, with the
     // same fixed `<op>:bad-args`, so each test still reaches the op through the same entry the shell uses: `run_op`.
@@ -2634,7 +2634,7 @@ mod tests {
     /// The bridge context is process-wide: tests that touch it take turns, and each starts with none.
     static SLOT: Mutex<()> = Mutex::new(());
 
-    pub(super) fn turn() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn turn() -> std::sync::MutexGuard<'static, ()> {
         let turn = SLOT.lock().unwrap_or_else(|e| e.into_inner());
         gamelib_steambridge::reset_for_test();
         turn
@@ -3720,6 +3720,21 @@ mod tests {
 
     fn prefetch_call(app_id: &str, wrapper: &str) -> Vec<Value> {
         vec![json!({ "appId": app_id, "drmWrapper": wrapper, "cegMarkers": [] })]
+    }
+
+    /// Installs the shell's prefetch host over the production steps, already shutting down: a call that passes every check on its
+    /// arguments answers the quit's cause before the first step, so nothing reads CrossOver or the network. Hold [`turn`].
+    pub(crate) fn install_quitting_prefetch_host(root: &Path) {
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        shutdown.token().cancel();
+        let engine = session_tests::engine_on(root, gamelib_engine::ctx::Platform::Linux, |e| e);
+        gamelib_steambridge::drm::prefetch::install_for_test(Arc::new(prefetch_host_over(
+            Arc::new(QuietFrontend),
+            root,
+            &root.join("home"),
+            move || Some(Arc::clone(&engine)),
+            shutdown,
+        )));
     }
 
     /// 97.1-11 (T-97.1-40, D-15): `steambridge_drm_prefetch` over the wire refuses a malformed payload before the crate (the
