@@ -856,7 +856,9 @@ export interface NativeAsync {
   // Phase 96.3 (96.3-09, STM-04): the bottled-Steam setup, answered by the Rust `steamlaunch` slice over the bottled
   // context (the setup runs on the session runtime and can outlast a minute). `options` is absent, `null` or strictly
   // `{ bottleName?, wineVersion? }` (the zod tuple it replaced); a failure is a `status: 'error'` answer, never a
-  // rejection, and `errorCode` is set only for the one failure the setup screen reacts to.
+  // rejection. `errorCode` names the coded failures: `crossover-missing` (CrossOver was not found; the setup screen
+  // offers it), `crossover-create-timeout` (the capped bottle create ran out of time) and `provision-aborted` (the
+  // quit ended the create), and is absent for any other failure (96.3 review IN-02).
   steamBottleProvision: (
     options?: {
       bottleName?: string
@@ -865,7 +867,10 @@ export interface NativeAsync {
   ) => Promise<{
     status: 'done' | 'error'
     error?: string
-    errorCode?: 'crossover-missing'
+    errorCode?:
+      | 'crossover-missing'
+      | 'crossover-create-timeout'
+      | 'provision-aborted'
   }>
   // The setup screen's progress poll, the same slice: the Steam bottle's row, `{ provisioned: row.provisioned ?? false,
   // bottleName: row.bottleName ?? 'GameLibSteam' }`, byte-equal to the sidecar's inline body it replaced, with no

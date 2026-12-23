@@ -2583,7 +2583,7 @@
           "note": "strict: an unknown member is refused; bottleName is 1 to 256 UTF-16 units; wineVersion is a WineInstallation (bin 1 to 4096 units, name up to 1024, type wine | proton | crossover | toolkit, lib, lib32 and wineserver up to 4096 units or null) and arrives rebuilt of those members only; an absent argument is {}"
         }
       ],
-      "returns": "{ status: 'done' | 'error', error?: string, errorCode?: 'crossover-missing' }"
+      "returns": "{ status: 'done' | 'error', error?: string, errorCode?: 'crossover-missing' | 'crossover-create-timeout' | 'provision-aborted' }"
     },
     {
       "channel": "steamBottleStatus",
