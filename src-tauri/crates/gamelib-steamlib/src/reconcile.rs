@@ -25,6 +25,10 @@
 //! A correction is an ordinary install-group op, so a pass that finds nothing to change moves no `rev`,
 //! pushes nothing and writes nothing.
 //!
+//! A pass lists its entries, then reads the disk, then writes. An entry whose install state something else wrote
+//! in between (a poll, a Move, a Refresh) is left as it is: that writer knows more than the reading, and a later
+//! pass decides.
+//!
 //! # The bound (D-21, Rust shutdown contract rule 4)
 //!
 //! A reconcile holds a `global()` registrant while it runs and no longer, watches the shutdown token, and
@@ -528,7 +532,7 @@ impl Owner {
         };
 
         let allow: HashSet<&str> = input.bridge_allowlist.iter().map(String::as_str).collect();
-        for (app_id, _) in targets {
+        for (app_id, listed) in targets {
             let bridge_authoritative =
                 self.is_bridge_authoritative(&app_id, allow.contains(app_id.as_str()));
             let key = parse_int_prefix(&app_id).map(|n| n.to_string());
@@ -542,6 +546,13 @@ impl Owner {
             let mut changed = false;
             let after =
                 self.edit_existing_when(&app_id, PersistClass::Coalesced, Vec::new(), |entry| {
+                    // Written since this pass listed it: the reading may be older than that write.
+                    if ["is_installed", "install"]
+                        .into_iter()
+                        .any(|member| entry.get(member) != listed.get(member))
+                    {
+                        return false;
+                    }
                     match &verdict {
                         Verdict::Undecided => false,
                         Verdict::NotInstalled => {

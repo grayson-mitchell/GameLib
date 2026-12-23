@@ -1,4 +1,5 @@
-//! The focus pass over real manifests in a temporary library: what it reports of Steam's uninstalling flag.
+//! The focus pass over real manifests in a temporary library: what it reports of Steam's uninstalling flag, and what
+//! it leaves alone when something else wrote an entry while it read the disk.
 //!
 //! Every root is under a `FakeHome`. Whether Steam writes that flag to a manifest on disk is not proven; these tests
 //! write it themselves.
@@ -6,13 +7,17 @@
 mod common;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use common::{game, Fixture};
+use common::{game, map_strings, Fixture};
 use gamelib_steamfiles::acf::{write_app_manifest, AppManifestParams};
+use gamelib_steamlib::groups::AcfSource;
 use gamelib_steamlib::owner::{HostPlatform, Owner};
 use gamelib_steamlib::persist::PersistClass;
-use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileMode, ReconcileReply};
-use gamelib_steampoll::acf_state::PollRoots;
+use gamelib_steamlib::reconcile::{
+    InstalledAcf, InstalledMap, ReconcileFs, ReconcileInput, ReconcileMode, ReconcileReply,
+};
+use gamelib_steampoll::acf_state::{AcfState, PollRoots};
 use gamelib_store::json::Json;
 use tokio::runtime::Handle;
 
@@ -155,4 +160,152 @@ async fn a_removed_manifest_flips_the_entry_and_reports_no_flag() {
     assert_eq!(reply.upserts.len(), 1);
     assert!(reply.uninstalling.is_empty());
     assert!(!installed(&owner));
+}
+
+// ---------------------------------------------------------------------------------------------
+// A pass something else overtook
+// ---------------------------------------------------------------------------------------------
+
+type Write = Box<dyn Fn(&ScriptedRead) + Send + Sync>;
+
+/// A read of the native root that writes through the owner while it runs, then answers what it was told to: the disk
+/// as it was before that write. Every manifest looked at on its own is absent.
+struct ScriptedRead {
+    owner: Owner,
+    roots: PollRoots,
+    answer: InstalledMap,
+    meanwhile: Write,
+}
+
+impl ReconcileFs for ScriptedRead {
+    fn installed(&self, _roots: &PollRoots, _source: AcfSource) -> Result<InstalledMap, String> {
+        (self.meanwhile)(self);
+        Ok(self.answer.clone())
+    }
+    fn downloading(&self, _roots: &PollRoots) -> Option<Vec<String>> {
+        Some(Vec::new())
+    }
+    fn breadcrumb_installed(&self, _steamapps_dir: &str, _app_id: &str) -> bool {
+        false
+    }
+    fn read_state(&self, _roots: &PollRoots, _app_id: &str, _source: AcfSource) -> AcfState {
+        AcfState::Absent
+    }
+}
+
+async fn focus_reading(
+    owner: &Owner,
+    roots: &PollRoots,
+    answer: InstalledMap,
+    meanwhile: Write,
+) -> ReconcileReply {
+    let fs = ScriptedRead {
+        owner: owner.clone(),
+        roots: roots.clone(),
+        answer,
+        meanwhile,
+    };
+    owner
+        .reconcile_with(
+            Arc::new(fs),
+            ReconcileInput::new(roots.clone(), ReconcileMode::Focus),
+        )
+        .await
+}
+
+fn install_path(owner: &Owner) -> Option<String> {
+    let entry = owner.get(APP)?;
+    let path = entry.get("install")?.get("install_path")?.as_str()?;
+    Some(path.to_string())
+}
+
+/// A reading that finds [`APP`] installed at `path`.
+fn reading(path: &str) -> InstalledMap {
+    InstalledMap::from([(
+        APP.to_string(),
+        InstalledAcf {
+            install_path: path.to_string(),
+            size_on_disk: "0".to_string(),
+            buildid: None,
+        },
+    )])
+}
+
+/// Replaces the string `from`, wherever [`APP`]'s entry holds it, as another writer of the library would.
+fn rewrite(owner: &Owner, from: &str, to: &str) {
+    let entry = owner.get(APP).expect("the entry");
+    let changed = map_strings(&entry, &|s| {
+        if s == from {
+            to.to_string()
+        } else {
+            s.to_string()
+        }
+    });
+    owner.replace_entries(vec![changed], PersistClass::Skip);
+}
+
+#[tokio::test]
+async fn a_pass_does_not_undo_what_the_uninstall_poll_wrote_while_it_read() {
+    let (_fx, library, owner) = installed_game().await;
+    let old = install_path(&owner).expect("an install path");
+
+    let reply = focus_reading(
+        &owner,
+        &library.roots,
+        reading(&old),
+        Box::new(|read| {
+            read.owner
+                .uninstall_observe_with(read, APP, AcfSource::Native, &read.roots, false);
+        }),
+    )
+    .await;
+
+    assert!(!installed(&owner));
+    assert!(reply.upserts.is_empty());
+}
+
+#[tokio::test]
+async fn a_pass_does_not_undo_a_new_install_path_written_while_it_read() {
+    let (_fx, library, owner) = installed_game().await;
+    let old = install_path(&owner).expect("an install path");
+    let (from, to) = (old.clone(), "/moved/G440".to_string());
+
+    let reply = focus_reading(
+        &owner,
+        &library.roots,
+        reading(&old),
+        Box::new(move |read| rewrite(&read.owner, &from, &to)),
+    )
+    .await;
+
+    assert_eq!(install_path(&owner).as_deref(), Some("/moved/G440"));
+    assert!(reply.upserts.is_empty());
+
+    // The next pass began after that write, so its reading counts.
+    let reply = focus_reading(
+        &owner,
+        &library.roots,
+        InstalledMap::new(),
+        Box::new(|_| {}),
+    )
+    .await;
+
+    assert!(!installed(&owner));
+    assert_eq!(reply.upserts.len(), 1);
+}
+
+#[tokio::test]
+async fn a_changed_title_does_not_hold_a_correction_back() {
+    let (_fx, library, owner) = installed_game().await;
+
+    let reply = focus_reading(
+        &owner,
+        &library.roots,
+        InstalledMap::new(),
+        Box::new(|read| rewrite(&read.owner, "Test Game 440", "Renamed")),
+    )
+    .await;
+
+    assert!(!installed(&owner));
+    assert_eq!(reply.upserts.len(), 1);
 }
