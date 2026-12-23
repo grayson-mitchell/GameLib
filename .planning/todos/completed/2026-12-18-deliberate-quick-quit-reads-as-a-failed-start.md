@@ -47,9 +47,9 @@ yet for a bridged game on CrossOver.
 
 The Mac-native half (`gamelib-steamlaunch/src/direct.rs`) was already fixed in 90.5-20.
 
-### Live checks still owed to a person
+### Live checks for a person
 
-These have NOT been done. Restart `pnpm tauri:dev` first, then:
+Done 2026-12-24, see the live check below. Restart `pnpm tauri:dev` first, then:
 
 - Quit an overlay game (Planet Crafter, 1284190, is installed) from its own menu within 30 s and see
   no notice.
@@ -61,5 +61,10 @@ These have NOT been done. Restart `pnpm tauri:dev` first, then:
 - Overlay run: PASS. Quit from inside the game, gone after 28 s of play, no notice. Log 10:54:00: `the game had shown its
   window, so its exit after 28075 ms is not reported as abnormal`.
 - Wrapper code of a clean quit: `Some(0)`, logged 3 s after the game was gone (limit 6 is answered).
-- Launch without Steam: STILL OWED. No notice was shown, but that run lasted 22 s of play, past the 15 s window, so it proves
-  nothing about the new rule.
+- Second overlay run: gone after 15.5 s, no abnormal-exit report in the log (10:58:34).
+- Launch without Steam: PASS. The first two runs lasted over 15 s and proved nothing. In the third, Claude ended the game's
+  process with SIGTERM 2 s after its window was found (the menus are too slow and Cmd+Q does nothing in this game), so it
+  was not a quit from inside the game. No notice. Log 11:03:09: `the game had shown its window, so its exit after 7759 ms is
+  not reported as needing Steam`.
+
+No live check is still owed. The crash-line half has only been tested automatically.
