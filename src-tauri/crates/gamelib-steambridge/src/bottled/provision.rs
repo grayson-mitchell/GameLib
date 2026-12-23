@@ -8,8 +8,8 @@
 //! bottle needs none), then the bottle's identity is written to its row, then a ready bottle answers `done` with nothing
 //! spawned, fetched or created. Otherwise: the create (skipped for a half-provisioned bottle, which resumes), the
 //! installer fetch, the Wine check of the reserved synthetic app, the installer's window raise loop, the installer's
-//! start and, only when `steam.exe` already exists, `provisioned: true` (Pitfall 8: never `true` before `steam.exe`,
-//! never `false` on a half-installed bottle).
+//! start. No readiness flag is stored (96.3 review IN-10): every reader asks `facts::is_ready`, which is only `true` once
+//! `steam.exe` is there (Pitfall 8).
 //!
 //! **Not the per-game bridge-bottle ops (Pitfall 7).** The shared Steam bottle hosts the Windows Steam client and other
 //! games' processes. The setup never goes through a bridge-bottle op, never loosens a shared-name guard and never stops
@@ -394,13 +394,6 @@ async fn run(
         return ProvisionAnswer::coded(CROSSOVER_MISSING, CROSSOVER_REQUIRED_MESSAGE);
     }
 
-    // The TypeScript's `isBottleReady` set `provisioned: true` on the first ready check, before the identity rows. A
-    // setup is a write path, so it owes that write here (the facts reads stay pure, Pitfall 2, and the shell's
-    // `steamBottleStatus` poll heals the same flag once SteamSetup.exe has finished, G-96.3-1).
-    if ready && bottled.config.get("provisioned") != Some(Value::Bool(true)) {
-        store(bottled, "provisioned", Value::Bool(true));
-    }
-
     // (2) The chosen identity is persisted before the settings are composed.
     store(bottled, "bottleName", Value::String(bottle_name.clone()));
     store(
@@ -514,12 +507,9 @@ async fn run(
         }
     }
 
-    // (8) Pitfall 8: `provisioned: true` only when the bottle was created and `steam.exe` is genuinely there. The installer
-    // runs on, so it almost never is yet; the flag is left untouched then, never written `false`.
+    // (8) The log notes whether `steam.exe` is already there (the installer runs on, so it almost never is yet). No
+    // readiness flag is stored, because every reader asks `facts::is_ready` (96.3 review IN-10).
     let steam_exe_ready = facts::is_ready(home, &bottle_name);
-    if steam_exe_ready {
-        store(bottled, "provisioned", Value::Bool(true));
-    }
     log::info!(
         "Steam bottled: setup: the bottle is made and SteamSetup.exe started non-silently (steamExeReady={steam_exe_ready})"
     );

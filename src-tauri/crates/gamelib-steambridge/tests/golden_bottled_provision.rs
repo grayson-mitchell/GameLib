@@ -24,6 +24,12 @@
 //! - the files the step created or removed under the fake HOME, and the step's own `atMs`;
 //! - every scripted answer consumed and none asked for that the case did not script.
 //!
+//! **Documented deltas.** Three cases differ from the recording. `stale-win32-recreate` is PD-03 (the recreate is not ported).
+//! `ready-bottle-short-circuits` and `steam-exe-present-sets-provisioned` recorded the TypeScript's `provisioned: true` write into
+//! the Steam bottle's row, which the Rust no longer makes (IN-10: `steamBottleStatus` answers `facts::is_ready` since 96.3-21,
+//! so no reader of the flag remains). `the_ready_and_steam_exe_cases_replay_without_a_readiness_flag_in10` removes only those
+//! recorded `provisioned` row events and the row's `provisioned` value and holds every other event.
+//!
 //! **Seam translations (not behaviour deltas).**
 //! - The create moved from a `cxbottle --create` spawn of the TypeScript to the engine's capped `engine_bottle_create_crossover`
 //!   op (120 s, it kills the wineserver and removes only a bottle it made). The recorded `spawn` event of `cxbottle --create
