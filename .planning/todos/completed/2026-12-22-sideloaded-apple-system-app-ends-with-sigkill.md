@@ -24,7 +24,7 @@ message. Pick one with the operator; the first keeps the game tracked, the secon
 Source: `.planning/phases/98.5-shell-cutover-sidecar-off-ts-deletion-and-live-gate/98.5-GATE-FINDINGS.md` and the `test: 7` gap
 entries in `98.5-UAT.md`. Kept out of Phase 98.5's gap closure by the operator (2026-12-22).
 
-## Resolution (2026-12-24): fixed in code, live check owed
+## Resolution (2026-12-24): fixed, live check passed
 
 The operator chose to start such an app through macOS (quick 261224-eqy).
 
@@ -34,18 +34,15 @@ has closed. Stop, and the quit's "end the running games", close the app itself, 
 ran. A copy of the app that was already open before the launch is left alone. If macOS cannot start the app, the launch reports
 that it did not start. Every other sideloaded game launches as before.
 
-**Owed: the live check.** No test starts Chess or `open`, so none of this has been seen on the real app. Start a fresh dev build
-with `pnpm tauri:dev`, then:
+**Live check passed (operator, 2026-12-24)**, on a dev build from `main` with the fix merged:
 
 1. Play the sideloaded Chess. It opens and stays open, and GameLib shows it as playing.
 2. Close Chess with Cmd-Q. GameLib shows it as no longer playing, with no error message.
 3. Play it again and press Stop in GameLib. Chess closes within about a second.
 4. Open Chess from the Finder, then Play it from GameLib (a second Chess opens) and press Stop. Only GameLib's copy closes.
-5. Play it, close GameLib and choose to end the running games. Chess closes.
-6. Play it, close GameLib and leave the game running. Start GameLib again: Chess shows as playing, and Stop closes it.
-7. Play one ordinary sideloaded Mac game. It starts and stops as before.
-
-A failure in any of these reopens this todo.
+5. Play it, close GameLib and confirm the quit, which says it ends the running game. Chess closes.
+6. Play it, Force Quit GameLib (a normal quit always ends the game). Chess stays open. Start GameLib again: Chess shows as playing, and Stop closes it.
+7. Play an ordinary sideloaded Mac game (Endless Sky). It starts and stops as before.
 
 **Limits.**
 

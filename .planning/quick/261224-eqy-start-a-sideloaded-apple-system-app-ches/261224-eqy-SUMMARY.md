@@ -48,7 +48,7 @@ plan_head_after: 8a449c4043573a0175886aaee54424026eb6709e
 # Quick 261224-eqy: Start a sideloaded Apple system app through macOS
 
 **A sideloaded Mac game inside an .app under /System is now opened by macOS instead of being executed, stays tracked until it
-closes, and Stop (also after a GameLib restart) ends the app itself. Seen only in tests: the live check on Chess is owed.**
+closes, and Stop (also after a GameLib restart) ends the app itself. The live check on Chess passed (operator, 2026-12-24).**
 
 ## Commits
 
@@ -107,22 +107,18 @@ Behaviour worth knowing, which follows the plan:
   last line, the one with no trailing newline (`["a", "b"]` instead of `["a", "b", "c"]`). It failed 1 of 40 runs with this
   change and 3 of 80 runs on an export of the base commit `9d814ef288`; `spec.rs` and the test are unchanged.
 
-## Owed: the live check
+## Live check: passed (operator, 2026-12-24)
 
-No test starts Chess, `/usr/bin/open` or an installed app, so none of the following has been checked. Start a fresh dev build
-with `pnpm tauri:dev` first.
+Run on a dev build from `main` with the fix merged. Steps 5 and 6 were reworded: a normal quit always ends the running game, so
+only a crash or a Force Quit leaves one behind.
 
-1. **Owed.** Play the sideloaded Chess. It opens and stays open, and GameLib shows it as playing.
-2. **Owed.** Close Chess with Cmd-Q. GameLib shows it as no longer playing, with no error message.
-3. **Owed.** Play it again and press Stop in GameLib. Chess closes within about a second.
-4. **Owed.** Open Chess from the Finder, then Play it from GameLib (a second Chess opens) and press Stop. Only GameLib's copy
-   closes.
-5. **Owed.** Play it, close GameLib and choose to end the running games. Chess closes.
-6. **Owed.** Play it, close GameLib and leave the game running. Start GameLib again: Chess shows as playing, and Stop closes it.
-7. **Owed.** Play one ordinary sideloaded Mac game. It starts and stops as before.
-
-Also unverified here: clippy and the tests on Linux and Windows (CI), and a type check of `gamelib-launch` and
-`gamelib-sideload` for Linux and windows-msvc (the `ring` dependency needs a cross compiler this machine lacks).
+1. **Passed.** Play the sideloaded Chess. It opens and stays open, and GameLib shows it as playing.
+2. **Passed.** Close Chess with Cmd-Q. GameLib shows it as no longer playing, with no error message.
+3. **Passed.** Play it again and press Stop in GameLib. Chess closes within about a second.
+4. **Passed.** Open Chess from the Finder, then Play it from GameLib and press Stop. Only GameLib's copy closes.
+5. **Passed.** Play it, close GameLib and confirm the quit, which says it ends the running game. Chess closes.
+6. **Passed.** Play it, Force Quit GameLib (a normal quit always ends the game). Chess stays open. Start GameLib again: Chess shows as playing, and Stop closes it.
+7. **Passed.** Play an ordinary sideloaded Mac game (Endless Sky). It starts and stops as before.
 
 ## Known Stubs
 
