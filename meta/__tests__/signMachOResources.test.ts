@@ -56,12 +56,12 @@ import {
   signMachOResources,
   HELPER_ENTITLEMENTS,
   MACHO_HEADER_BYTES
-} from '../../../meta/signMachOResources'
+} from '../signMachOResources'
 
 import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import { defined } from './helpers/defined'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 
 /** Builds an 8-byte header from a byte list, zero-padded. */
 function header(...bytes: number[]): Buffer {

@@ -11,14 +11,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defined } from './helpers/defined'
 
-const CARGO_TOML_PATH = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src-tauri',
-  'Cargo.toml'
-)
+const CARGO_TOML_PATH = join(__dirname, '..', '..', 'src-tauri', 'Cargo.toml')
 
 function loadCargoToml(): string {
   return readFileSync(CARGO_TOML_PATH, 'utf-8')
@@ -201,14 +194,7 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * (json5 1.3.8, the lenient `fuel.json` reader gamelib-nile needs because the TypeScript used JSON5.parse, and its one new
  * dependency ucd-trie; research Package Legitimacy Audit verdict OK).
  */
-const CARGO_LOCK_PATH = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src-tauri',
-  'Cargo.lock'
-)
+const CARGO_LOCK_PATH = join(__dirname, '..', '..', 'src-tauri', 'Cargo.lock')
 
 function loadCargoLock(): string {
   return readFileSync(CARGO_LOCK_PATH, 'utf-8')

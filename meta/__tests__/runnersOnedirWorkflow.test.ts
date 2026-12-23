@@ -4,7 +4,7 @@
  * workflow that builds the three macOS onedir runners (legendary/gogdl/nile)
  * and publishes them to the `runners-onedir-macos` rolling release.
  *
- * Modeled on src/backend/__tests__/releaseWorkflow.test.ts (the precedent):
+ * Modeled on meta/__tests__/releaseWorkflow.test.ts (the precedent):
  * uses ./helpers/workflowSteps's stripHashComments/extractRunBlock so a step
  * comment describing a behavior can never satisfy (or defeat) a test of that
  * behavior -- 34-REVIEW.md WR-04/WR-05 found exactly this defect class in an
@@ -35,7 +35,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { archiveName } from '../../../meta/buildRunnersOnedir'
+import { archiveName } from '../buildRunnersOnedir'
 import {
   extractRunBlock as extractRunBlockFrom,
   runStepScript,
@@ -47,7 +47,6 @@ import { defined } from './helpers/defined'
 
 const WORKFLOW_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   '.github',
@@ -424,7 +423,7 @@ describe('build-runners-onedir-macos.yml arch guard step', () => {
 describe('build-runners-onedir-macos.yml build-script guard step', () => {
   const GUARD_STEP_NAME =
     'Refuse to run from a ref without the onedir build script'
-  const REPO_ROOT = join(__dirname, '..', '..', '..')
+  const REPO_ROOT = join(__dirname, '..', '..')
   const DISPATCH_SHA = '0123456789abcdef0123456789abcdef01234567'
 
   let workdir: string

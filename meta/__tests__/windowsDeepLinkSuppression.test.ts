@@ -49,13 +49,11 @@ const BASE_CONF_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   'src-tauri',
   'tauri.conf.json'
 )
 const WINDOWS_CONF_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',
@@ -65,13 +63,11 @@ const MACOS_CONF_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   'src-tauri',
   'tauri.macos.conf.json'
 )
 const LINUX_CONF_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',

@@ -18,34 +18,18 @@ const TAURI_CONF_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   'src-tauri',
   'tauri.conf.json'
 )
 type OverlayPlatform = 'macos' | 'windows' | 'linux'
 const PLATFORM_CONF_PATHS: Record<OverlayPlatform, string> = {
-  macos: join(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    'src-tauri',
-    'tauri.macos.conf.json'
-  ),
-  windows: join(
-    __dirname,
-    '..',
-    '..',
-    '..',
-    'src-tauri',
-    'tauri.windows.conf.json'
-  ),
-  linux: join(__dirname, '..', '..', '..', 'src-tauri', 'tauri.linux.conf.json')
+  macos: join(__dirname, '..', '..', 'src-tauri', 'tauri.macos.conf.json'),
+  windows: join(__dirname, '..', '..', 'src-tauri', 'tauri.windows.conf.json'),
+  linux: join(__dirname, '..', '..', 'src-tauri', 'tauri.linux.conf.json')
 }
-const VITE_CONFIG_PATH = join(__dirname, '..', '..', '..', 'vite.config.ts')
+const VITE_CONFIG_PATH = join(__dirname, '..', '..', 'vite.config.ts')
 const PACKAGING_LIMITATIONS_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   '.planning',

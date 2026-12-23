@@ -1,7 +1,2 @@
-/** Narrows an indexed-access test value, throwing loudly instead of letting a missing element pass vacuously under `?.`. */
-export function defined<T>(value: T | undefined, what: string): T {
-  if (value === undefined) {
-    throw new Error(`expected ${what} to be defined`)
-  }
-  return value
-}
+// Temporary re-export for the tests plan 99-08 Task 2 moves; Task 2 deletes it.
+export * from '../../../../meta/__tests__/helpers/defined'
