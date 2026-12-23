@@ -42,6 +42,12 @@ interface Props {
 // 261003-u48), driven per tile off `openOverlay` so only the tile actually
 // signing in spins.
 //
+// AMENDED by quick task 261223-ne2 (operator report, 2026-12-23): `preparing`
+// left the Dialog set too, for the same reason as `finalizing`. The ~12.8s
+// cited below was the old one-file nile build; the wait is now about 1s, so
+// the Dialog only flashed up before the native window. The tile's spinner
+// covers it. The next paragraph is kept as history.
+//
 // `preparing` is DELIBERATELY left alone and stays in the Dialog set: it IS
 // measured, at ~12.8s, and is Amazon-only (the nile-auth subprocess spawn,
 // quick task 260806-teb) -- long enough, unlike `finalizing`, that the
@@ -70,7 +76,6 @@ interface Props {
 // added to the hook's union later fails CLOSED (renders nothing) instead of
 // silently falling into the Dialog branch.
 const DIALOG_PHASES: ReadonlySet<TauriOAuthLoginState['phase']> = new Set([
-  'preparing',
   'blocked',
   'error',
   'timeout'
@@ -117,11 +122,11 @@ const DIALOG_PHASES: ReadonlySet<TauriOAuthLoginState['phase']> = new Set([
  *
  * D-3 (phase split, amended 2026-10-03 by quick task 261003-u48 -- see the
  * block comment directly above `DIALOG_PHASES` for the full reasoning): a
- * Dialog mounts for the two still-windowless waits that are long enough to
- * justify one -- Amazon-only `preparing` (~12.8s) -- plus the three failure
- * phases (`blocked`, `error`, `timeout`). The post-window token-exchange
- * phase no longer mounts a Dialog here; that wait's feedback now lives on
- * the clicked Accounts-screen tile instead (`Runner/index.tsx`).
+ * Dialog mounts only for the three failure phases (`blocked`, `error`,
+ * `timeout`). The two windowless waits, before the native window opens and
+ * during the token exchange after it, are both short now (quick task
+ * 261223-ne2); their feedback lives on the clicked Accounts-screen tile
+ * instead (`Runner/index.tsx`).
  */
 export default function OAuthLogin({ runner, dismiss, onRetry }: Props) {
   const completeOAuthLogin = useAuthState((s) => s.completeOAuthLogin)
