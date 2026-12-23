@@ -254,10 +254,7 @@ describe('direct-launch-exit-steam-took-over', () => {
     const before = g.window
     g.window = { api: { setSetting, requestGameSettings } }
     try {
-      handleSteamRequestNoticeSignal(
-        evt,
-        make({ kind: KIND, seq: 3 }) as SteamRequestNoticePayload
-      )
+      handleSteamRequestNoticeSignal(evt, make({ kind: KIND, seq: 3 }))
       await flush()
       expect(setSetting).toHaveBeenCalledWith({
         appName: '730',
