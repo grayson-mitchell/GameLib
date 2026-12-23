@@ -1,6 +1,12 @@
 /**
  * Phase 66.4 plan 02 (D-66.3-05). Orphan / exit-latency checker for the sidecar.
  *
+ * Since Phase 98.5 `build/main/sidecar.js` is a stub (`src/sidecar/index.ts`) and the shell no
+ * longer spawns it, so this checker covers only the stub: `eof` mode measures how fast the stub
+ * drains, and `live` mode finds no sidecar process and reports INVALID. It says nothing about the
+ * app's own exit, which is the Rust shutdown contract. Phase 99 removes it with the stub. The
+ * description below is what the checker was built to measure.
+ *
  * 66.3's live smoke eyeballed `pgrep -fl sidecar`. This script measures what the sidecar exit
  * contract promises instead: it snapshots the sidecar's process tree before quit, waits a bounded
  * time after quit, and reports every surviving descendant (still alive, or reparented to PID 1)
@@ -23,10 +29,9 @@
  * Thresholds (see THRESHOLDS), justified against the exit contract:
  *  - eof: warn above 2000 ms, fail above 5000 ms. An empty-profile sidecar measured ~0.7 s after
  *    EOF; `smoke:sidecar`'s 30 s timeout cannot see slow exit.
- *  - live: the sidecar must be gone before the Rust shell's `shutdown_child` SIGKILL grace
- *    (2000 ms, `src-tauri/src/shell_state.rs`: SIGTERM to the process group, poll `try_wait` every
- *    50 ms for 2000 ms, then SIGKILL) is used up. Warn above 1500 ms; fail if the sidecar or any
- *    descendant is alive 5000 ms after the shell process is gone.
+ *  - live: warn above 1500 ms; fail if the sidecar or any descendant is alive 5000 ms after the
+ *    shell process is gone. The figures were set against the 2000 ms SIGKILL grace the shell gave
+ *    the sidecar while it still spawned one.
  *  - Unparseable or empty `ps` output, or a sidecar PID not found before quit, is INVALID, never
  *    clean.
  *
