@@ -11,6 +11,12 @@
 //! lowercase hex characters. The source is not in the name. The hash must stay stable (a test pins it): a change would
 //! orphan every record across an upgrade. The one-per-game file of before, `<runner>-<name>.json`, is never read: its
 //! name lacks the hash, so it vouches for nothing (no users yet, so no back-compat).
+//!
+//! A finished move from X to Y runs [`MoveRecord::complete`]: it removes its own record, re-bases every other record of
+//! the game whose source was X onto Y (the game's files now live at Y, so a later move from Y into that leftover
+//! resumes), removes the game's record whose destination is X (the folder just left), and removes the one-per-game file
+//! of before. Records of other games and runners are left as they are. A failed move settles nothing but its own record
+//! ([`MoveRecord::clear`]).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -21,6 +27,10 @@ use sha2::{Digest, Sha256};
 
 /// The folder of the records, inside the app data folder.
 pub const MOVE_RECORDS_DIR: &str = "moves-in-progress";
+
+/// How many entries of the records folder one finished move reads. A record past the cap is only left un-re-based,
+/// which errs toward refusing.
+pub const MOVE_RECORDS_SCAN_CAP: usize = 1_024;
 
 /// One move, as its record holds it.
 pub struct MoveRecord<'a> {
@@ -86,9 +96,66 @@ impl MoveRecord<'_> {
         })
     }
 
-    /// RED stub: settles nothing but its own record.
+    /// Settles the records of a game after a move of it from `from` to `to` finished (the user's per-destination
+    /// decision, quick 261223-hqo). Never fails and never panics: a finished move must not fail here.
+    ///
+    /// 1. This move's own record is removed.
+    /// 2. Of the game's other records, one whose destination is `from` is removed (the folder the game just left has no
+    ///    unfinished move into it left to take up), and one whose source is `from` is rewritten with `to` as its source
+    ///    (the leftover still holds this game's files, and the game now lives at `to`). A later move from `to` into that
+    ///    leftover resumes, and a move from any other folder is still refused. The undo of a move goes through the same
+    ///    rule, so the forward move re-bases onto `to` and the put-back re-bases back.
+    /// 3. A `.json` file naming this game that is not at the name its own fields compute (the one-per-game file of
+    ///    before, or a record with no destination) is removed. A file that does not parse, or names another game, is left.
+    /// 4. The records folder goes when that leaves it empty.
+    ///
+    /// The scan reads at most [`MOVE_RECORDS_SCAN_CAP`] entries of GameLib's own folder: no spawn, task or timer.
     pub fn complete(&self) {
-        self.clear();
+        let _ = std::fs::remove_file(self.file());
+        let dir = self.app_folder.join(MOVE_RECORDS_DIR);
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.take(MOVE_RECORDS_SCAN_CAP).flatten() {
+                self.settle(&entry.path());
+            }
+        }
+        let _ = std::fs::remove_dir(&dir);
+    }
+
+    /// One of the records folder's files, settled by the rules of [`MoveRecord::complete`].
+    fn settle(&self, path: &Path) {
+        if path.extension().and_then(|e| e.to_str()) != Some("json") {
+            return;
+        }
+        let Some(held) = std::fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        else {
+            return;
+        };
+        let text = |key: &str| held.get(key).and_then(Value::as_str);
+        if text("runner") != Some(self.runner) || text("appName") != Some(self.app_name) {
+            return;
+        }
+        let Some(to) = text("to") else {
+            let _ = std::fs::remove_file(path);
+            return;
+        };
+        let theirs = MoveRecord {
+            app_folder: self.app_folder,
+            runner: self.runner,
+            app_name: self.app_name,
+            from: text("from").unwrap_or_default(),
+            to,
+        };
+        if theirs.file() != path || to == self.from {
+            let _ = std::fs::remove_file(path);
+        } else if theirs.from == self.from {
+            let _ = MoveRecord {
+                from: self.to,
+                ..theirs
+            }
+            .write();
+        }
     }
 
     /// Removes the record, and the records folder when that leaves it empty. A record that stays behind only lets this

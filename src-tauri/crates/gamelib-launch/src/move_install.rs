@@ -43,7 +43,8 @@
 //! so a destination that exists and is not an empty folder is refused before anything is probed or run. The one way in
 //! is [`MoveRecord`]: GameLib's own record, in the app data folder, that this same game's move from the same source to
 //! that destination was started and never completed. The record is kept per destination, so a game with several
-//! unfinished moves has one record for each. `mv -f` cannot go on into a folder (it would nest), so it refuses
+//! unfinished moves has one record for each. A finished move re-bases the game's other records onto its new folder,
+//! removes the record of the folder it left, and removes the one-per-game file of before. `mv -f` cannot go on into a folder (it would nest), so it refuses
 //! whatever is there, record or not. The TS asked nothing.
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
@@ -865,7 +866,7 @@ pub async fn move_on_unix(
         };
         // D-35-19-08: any failure is a non-zero exit, not specifically 1.
         if moved.code == Some(0) {
-            arrival.record.clear();
+            arrival.record.complete();
             return Ok(MoveOutcome::Done {
                 install_path: destination,
             });
@@ -975,7 +976,7 @@ pub async fn move_on_unix(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
-    arrival.record.clear();
+    arrival.record.complete();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -1098,7 +1099,7 @@ pub async fn move_on_windows(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
-    arrival.record.clear();
+    arrival.record.complete();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
