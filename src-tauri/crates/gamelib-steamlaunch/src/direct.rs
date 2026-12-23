@@ -54,6 +54,7 @@
 //! Nothing here writes, copies or emulates a steam_api file (DRM boundary). The launch sends no free
 //! text to the frontend: the notice is a closed kind.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
@@ -1055,11 +1056,14 @@ fn verdict_and_input(
 
 /// `computeBridge`: the known-fix CEG flag, the Windows launch entry's arguments, the launch exe, its Steam
 /// DRM, its Steam API imports and the runtime-loaded Steam API files. Steam DRM is the only result that makes
-/// the setting not apply; an exe or PE the probes could not read applies with the `unknown` warning.
-fn compute_bridge(probes: &dyn BridgeProbes) -> Verdict {
+/// the setting not apply; an exe or PE the probes could not read applies with the `unknown` warning. `running` names the
+/// probe being asked, for the caller's line about one that panicked.
+fn compute_bridge(probes: &dyn BridgeProbes, running: &Cell<&'static str>) -> Verdict {
+    running.set("known_fix_ceg");
     if probes.known_fix_ceg() {
         return Verdict::No(Reason::SteamDrm);
     }
+    running.set("read_launch_entry");
     let entry = probes.read_launch_entry("windows");
     let launch = LaunchPlan {
         binary_path: None,
@@ -1071,23 +1075,36 @@ fn compute_bridge(probes: &dyn BridgeProbes) -> Verdict {
         warning,
         launch: launch.clone(),
     };
+    running.set("resolve_bridge_exe");
     let Some(exe) = probes.resolve_bridge_exe() else {
         return yes(Warning::Unknown);
     };
+    running.set("pe_drm");
     match probes.pe_drm(&exe) {
         None => return yes(Warning::Unknown),
         Some(PeDrm::Steamstub | PeDrm::Ceg) => return Verdict::No(Reason::SteamDrm),
         Some(PeDrm::None) => {}
     }
+    running.set("pe_imports");
     match probes.pe_imports(&exe) {
         PeImports::Error => return yes(Warning::Unknown),
         PeImports::SteamApi => return yes(Warning::SteamApi),
         PeImports::None => {}
     }
+    running.set("pe_steam_api_dlls");
     if probes.pe_steam_api_dlls(&exe) > 0 {
         return yes(Warning::SteamApi);
     }
     yes(Warning::None)
+}
+
+/// What a caught panic said: its message, or a fixed word for a payload that is not text.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload
+        .downcast_ref::<&'static str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
 }
 
 /// The bridge verdict over `install` (`getBridgeDirectLaunchVerdict`): the host and install gates, the v4
@@ -1117,18 +1134,24 @@ pub fn bridge_direct_launch_verdict(
     ) {
         return cached;
     }
-    let verdict = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compute_bridge(probes)))
-        .unwrap_or_else(|_| {
-            log::warn!(
-                "direct-launch verdict for appId {} failed: a probe failed",
-                install.app_id
-            );
-            Verdict::Applies {
-                kind,
-                warning: Warning::Unknown,
-                launch: LaunchPlan::default(),
-            }
-        });
+    // A panic here is a defect, so the line names the probe and the message (97 WR-05); the Play still gets an answer.
+    let running = Cell::new("");
+    let computed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        compute_bridge(probes, &running)
+    }));
+    let verdict = computed.unwrap_or_else(|payload| {
+        log::warn!(
+            "direct-launch verdict for appId {} failed: the probe {} panicked: {:?}",
+            install.app_id,
+            running.get(),
+            panic_message(payload.as_ref())
+        );
+        Verdict::Applies {
+            kind,
+            warning: Warning::Unknown,
+            launch: LaunchPlan::default(),
+        }
+    });
     log_and_store(
         ctx,
         &install.app_id,

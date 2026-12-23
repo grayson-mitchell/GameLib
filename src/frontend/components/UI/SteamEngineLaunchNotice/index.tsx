@@ -796,7 +796,7 @@ export default function SteamEngineLaunchNotice() {
       case 'uninstall-refused-installing':
         return t(
           'steam.uninstall.refusedInstalling',
-          '{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.',
+          'Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.',
           { game }
         )
       case 'uninstall-refused-unverified':

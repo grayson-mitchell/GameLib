@@ -385,7 +385,12 @@ impl Actor {
             status["folder"] = json!(path);
         }
         let is_gog = runner == "gog";
-        self.ctx.emitter.game_status(Json::from(status));
+        // Not while another operation holds the title: the frame would replace that operation's
+        // tile, and a busy run sends no `done` to take `queued` down again. The element is still
+        // queued and still runs its turn.
+        if !self.ctx.runner.busy(&element) {
+            self.ctx.emitter.game_status(Json::from(status));
+        }
 
         if self.queue.iter().any(|e| element::same_entry(e, &element)) {
             self.add(element, None).await;

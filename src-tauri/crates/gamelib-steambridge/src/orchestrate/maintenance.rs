@@ -13,11 +13,12 @@ use tokio_util::sync::CancellationToken;
 
 use super::cancel::{self, Run};
 use super::install::{
-    abort, cancel_ops_on_cancel, cancelled, capped, drm_tail, generic, read_prefetch, read_reply,
-    redist_settings, Owed, Prefetch, Terminal,
+    abort, busy_refusal, cancel_ops_on_cancel, cancelled, capped, drm_tail, generic, read_prefetch,
+    read_reply, redist_settings, Owed, Prefetch, Terminal,
 };
 use super::joined::{joined, Joined};
 use super::OrchestrateCtx;
+use crate::flight::FlightKind;
 use crate::install::FinishArgs;
 use crate::maintenance::update::UpdateArgs;
 use crate::maintenance::verify::VerifyArgs;
@@ -31,14 +32,6 @@ const UPDATE_REGISTRANT: &str = "bridge update run";
 
 /// What a rejection of the update op carries when it panicked: the op's own guard sent the one `done`.
 const UPDATE_PANIC: &str = "steambridge_update:panic";
-
-/// The update op's flight refusal: another bridge op (an uninstall) holds the title and owns its tile.
-const UPDATE_BUSY: &str = "steambridge_update:busy";
-
-/// What a busy update answers. It is not keyed copy: the queue only logs an update's error and shows its own
-/// "Update Failed" notification.
-const UPDATE_BUSY_ERROR: &str =
-    "another operation is running for this game; update it again when that finishes";
 
 /// What an unreadable verify reply reads as: a fixed word, so no copy is rendered here.
 const VERIFY_BAD_REPLY: &str = "steambridge_verify:bad-reply";
@@ -275,8 +268,9 @@ pub struct UpdateRunArgs {
 fn update_not_answered(ctx: &OrchestrateCtx, app_id: &str, word: &str) -> Value {
     let word = rejection_word(word);
     log::warn!("SteamGame: the Rust bridge update did not answer for appId {app_id} ({word})");
-    if word == UPDATE_BUSY {
-        return json!({ "status": "error", "error": UPDATE_BUSY_ERROR });
+    // The flight's refusal: another bridge op (an uninstall) holds the title and owns its tile.
+    if word == FlightKind::Update.busy() {
+        return busy_refusal();
     }
     if word != UPDATE_PANIC {
         ctx.events.done(app_id);
@@ -559,10 +553,9 @@ mod tests {
         let fake = Fake::new(script);
         let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
         let held = cancel::begin(app);
-        assert_eq!(
-            run_update(&ctx, &held, update_args()).await,
-            json!({ "status": "error", "error": UPDATE_BUSY_ERROR })
-        );
+        let answer = run_update(&ctx, &held, update_args()).await;
+        assert_eq!(answer["status"], "error");
+        assert_eq!(answer["busy"], true);
         assert_eq!(*fake.dones.lock().unwrap(), 0, "the other op owns the tile");
         assert!(
             fake.remaining().is_empty() && fake.problems.lock().unwrap().is_empty(),

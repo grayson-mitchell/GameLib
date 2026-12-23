@@ -55,12 +55,12 @@ export type SteamBottleConfig = {
   bottleName: string
   wineVersion?: WineInstallation
   wineCrossoverBottle?: string
-  provisioned: boolean
   // WR-02 (17-17): the former `loggedIn` field was removed — bottled-Steam auth
   // is opaque (D-04), so no backend point could ever truthfully write it; it
   // always reported false. Leaving a dead always-false signal only invited a
-  // future consumer to trust it. steamBottleStatus surfaces provisioned +
-  // bottleName only.
+  // future consumer to trust it. steamBottleStatus answers the bottle's
+  // readiness on disk and bottleName; the row stores no readiness flag (96.3
+  // review IN-10).
 }
 
 // D-17 (34.13-01): the return shape of the `isSteamBottleEligible` IPC

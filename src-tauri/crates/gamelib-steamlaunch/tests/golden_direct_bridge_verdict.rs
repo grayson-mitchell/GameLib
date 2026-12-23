@@ -586,6 +586,15 @@ fn a_probe_that_fails_applies_with_the_unknown_warning_and_is_not_cached() {
             .is_empty(),
         "an unknown verdict is never stored"
     );
+    // 97 WR-05: the warning names the probe and what it said.
+    let lines = take_verdict_lines();
+    assert!(
+        lines.iter().any(|l| l["level"] == "warn"
+            && l["message"].as_str().is_some_and(
+                |m| m.ends_with("the probe pe_drm panicked: \"scripted: the PE probe failed\"")
+            )),
+        "{lines:?}"
+    );
 }
 
 /// The scripted probes replay every recorded case: the gates, every reason, the PICS entry and each cache

@@ -43,6 +43,9 @@ const STOP_REGISTRANT: &str = "downloads-steam-stop";
 /// What of a queued Steam run goes to the bridge orchestrator. Production is
 /// [`crate::bridge_orchestrator::QueueRuns`]; a test records.
 pub(crate) trait BridgeRuns: Send + Sync + 'static {
+    /// Whether another operation holds `app`, so that a queued run of it now would be refused.
+    fn busy(&self, app: &str) -> bool;
+
     /// `removeDemotedNativeOrphan`: behind its three gates the native copy is removed. A failure is only logged.
     fn remove_orphan(&self, app: String) -> BoxFuture<()>;
 
@@ -81,9 +84,13 @@ fn installed(result: &Value) -> bool {
 
 /// Whether the Stop follows a bridge run. It ends a running game as well as a download, so it does not follow an
 /// update nobody cancelled (the game may be being played) or a native install that finished (Steam may own the rest
-/// of it).
+/// of it). A run refused as busy owes none either, as it would end what the other operation runs; a cancelled run
+/// still owes one.
 fn owes_stop(mode: Mode, result: &Value, cancelled: bool) -> bool {
-    cancelled || mode == Mode::Install || (mode != Mode::Update && result["status"] != "done")
+    let busy = result["busy"] == true;
+    cancelled
+        || (!busy
+            && (mode == Mode::Install || (mode != Mode::Update && result["status"] != "done")))
 }
 
 /// What the adapter asks of the Steam crates. Production is [`InstalledSteam`]; a test scripts it.
@@ -235,6 +242,7 @@ pub(crate) fn outcome_of_result(result: &Value, cancelled: bool) -> RunOutcome {
                 message: text("error").unwrap_or_default().to_owned(),
                 action: text("errorAction").map(str::to_owned),
                 timed_out: flag("timedOut"),
+                busy: flag("busy"),
             }),
             ..RunOutcome::of(DmStatus::Error)
         },
@@ -545,6 +553,11 @@ impl SteamRunner {
         })
     }
 
+    /// Whether another operation holds the Steam element's title ([`BridgeRuns::busy`]).
+    pub(crate) fn steam_busy(&self, element: &Json) -> bool {
+        SteamRunner::app(element).is_some_and(|app| self.bridge.busy(&app))
+    }
+
     /// The abort registry's question for a Steam element: a native install run of the app, or a run the
     /// orchestrator's cancel registry holds.
     pub(crate) fn steam_abortable(&self, element: &Json) -> bool {
@@ -717,6 +730,8 @@ mod tests {
         removal_held: Mutex<Option<CancellationToken>>,
         /// The run token of each bridge run.
         tokens: Mutex<Vec<CancellationToken>>,
+        /// The apps another operation holds.
+        busy: Mutex<Vec<String>>,
     }
 
     impl Recorder {
@@ -745,6 +760,10 @@ mod tests {
     }
 
     impl BridgeRuns for Recorder {
+        fn busy(&self, app: &str) -> bool {
+            self.busy.lock().unwrap().iter().any(|held| held == app)
+        }
+
         fn remove_orphan(&self, app: String) -> BoxFuture<()> {
             let held = self.removal_held.lock().unwrap().take();
             let log = Arc::clone(&self.log);
@@ -1007,6 +1026,26 @@ mod tests {
     }
 
     #[test]
+    fn a_bridge_install_refused_as_busy_runs_no_stop() {
+        for (app, answer, busy) in [
+            (
+                "6341",
+                json!({ "status": "error", "error": "another", "busy": true }),
+                true,
+            ),
+            ("6342", json!({ "status": "error", "error": "no" }), false),
+        ] {
+            let rig = bridged(app);
+            *rig.bridge.answer.lock().unwrap() = Some(Ok(answer));
+            let outcome = install_of(&rig, app);
+            assert_eq!(outcome.status, DmStatus::Error);
+            assert_eq!(outcome.is_busy(), busy, "{app}");
+            let stops: &[&str] = if busy { &[] } else { &[app] };
+            assert_eq!(*rig.steam.stops.lock().unwrap(), stops);
+        }
+    }
+
+    #[test]
     fn a_finished_install_with_a_flagged_orphan_is_settled_once_and_answers_its_own_result() {
         let rig = installing(Script::Answer(done(json!({ "status": "done" }), true)));
         assert_eq!(install_of(&rig, "623"), RunOutcome::of(DmStatus::Done));
@@ -1143,12 +1182,14 @@ mod tests {
             &json!({ "status": "error", "error": "sign in", "errorAction": "signIn" }),
             false,
         );
+        assert!(!refused.is_busy());
         assert_eq!(
             refused.error.unwrap(),
             RunError {
                 message: "sign in".to_owned(),
                 action: Some("signIn".to_owned()),
                 timed_out: false,
+                busy: false,
             }
         );
         let silent = outcome_of_result(
@@ -1156,6 +1197,36 @@ mod tests {
             false,
         );
         assert!(silent.error.unwrap().timed_out);
+    }
+
+    #[test]
+    fn a_busy_result_is_a_busy_error_and_a_cancelled_one_is_an_abort() {
+        let busy = json!({ "status": "error", "error": "another", "busy": true });
+        assert!(outcome_of_result(&busy, false).is_busy());
+        assert_eq!(
+            outcome_of_result(&busy, true),
+            RunOutcome::of(DmStatus::Abort)
+        );
+        let plain = json!({ "status": "error", "error": "another", "busy": false });
+        assert!(!outcome_of_result(&plain, false).is_busy());
+    }
+
+    #[test]
+    fn the_busy_question_goes_to_the_bridge_for_a_steam_app_only() {
+        use crate::downloads_runners::ShellRunner;
+        use gamelib_downloads::ports::Runner;
+        let rig = rig(Scripted::default());
+        rig.bridge.busy.lock().unwrap().push("632".to_owned());
+        rig.bridge.busy.lock().unwrap().push("../632".to_owned());
+        let shell = ShellRunner::new().with_steam(rig.runner.clone());
+        let of = |app: &str| element("update", json!({ "appName": app }));
+        assert!(shell.busy(&of("632")));
+        assert!(!shell.busy(&of("633")));
+        assert!(!shell.busy(&of("../632")), "not a Steam app id");
+        assert!(!shell.busy(&element(
+            "update",
+            json!({ "appName": "632", "runner": "gog" })
+        )));
     }
 
     #[test]

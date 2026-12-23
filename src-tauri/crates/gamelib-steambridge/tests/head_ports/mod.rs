@@ -721,6 +721,9 @@ pub fn launch_input_problems(
     problems
 }
 
+/// Hears each running-flag write.
+pub type OnSetRunning = Box<dyn Fn(bool) + Send + Sync>;
+
 /// What a head replay's flags say: whether the settle's first wait yields (to hold a run in flight), and whether the
 /// bottle's facts cannot be read (the recorded `head-step-throws`).
 #[derive(Default)]
@@ -731,6 +734,8 @@ pub struct HeadSwitches {
     pub hang_in_launch: AtomicBool,
     /// How many times the head reached the launch op.
     pub launch_calls: std::sync::atomic::AtomicU32,
+    /// Called with each running-flag write (97 WR-04).
+    pub on_set_running: Mutex<Option<OnSetRunning>>,
 }
 
 /// The scripted [`HeadOps`].
@@ -803,6 +808,9 @@ impl HeadOps for ReplayHeadOps {
     }
 
     fn set_running(&self, app_id: &str, running: bool) {
+        if let Some(on_set) = locked(&self.switches.on_set_running).as_ref() {
+            on_set(running);
+        }
         let op = if running { "set" } else { "clear" };
         let _ = self.scripted.take(
             "steamlib_bridge_running",

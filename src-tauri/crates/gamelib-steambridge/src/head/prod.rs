@@ -49,6 +49,7 @@ use super::ports::{
     NoticeHost, NoticePorts, PinFacts, SettingsSource, WineRun,
 };
 use super::settings::{runner_bin_dir, RunnerRegistry};
+use crate::app_id::is_steam_app_id;
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
@@ -522,11 +523,6 @@ impl NoticePorts for ProdNoticePorts {
 
 /// The Steam runner the engine's ops are keyed by (`runner: 'steam'` of the download request).
 const STEAM_RUNNER: &str = "steam";
-
-/// `^[0-9]{1,10}$`: the one shape `steambridge_session_phase` accepts.
-fn is_steam_app_id(app_id: &str) -> bool {
-    !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit())
-}
 
 /// `steamWineBinHints` (`persistedWineBins`): the wine binary the bottled Steam's config persisted, which the CrossOver
 /// lookup starts from. Empty before the bottled context is installed.
@@ -1063,17 +1059,22 @@ impl HeadOps for ProdHeadOps {
         Box::pin(async move {
             // A built input the op's own decode or path check refuses is a launch that did not start (the op answered
             // the same, D-11): the same confinement over the session context's home and app folder (WR-01).
-            let Some(input) = launch_input_with_plan(
+            let input = match launch_input_with_plan(
                 &parts,
                 &session.user_home,
                 &session.app_folder,
                 unix_ms_now(),
-            ) else {
-                return LaunchAnswer {
-                    started: false,
-                    generation: None,
-                    helper: None,
-                };
+            ) {
+                Ok(input) => input,
+                Err(word) => {
+                    // The word is fixed and names no path (T-28-04); without this line a refused Play leaves no trace.
+                    log::warn!("{}", refused_launch_line(&parts.app_id, &word));
+                    return LaunchAnswer {
+                        started: false,
+                        generation: None,
+                        helper: None,
+                    };
+                }
             };
             launch(&session, input).await
         })
@@ -1082,16 +1083,24 @@ impl HeadOps for ProdHeadOps {
 
 /// The launch op's input for `parts`, confined to the session's home and app folder, carrying the reaction plan built from
 /// `parts` with `started_ms`, the wall time taken just before the session launch (97.2-RESEARCH A6, carry-forward (c)).
-/// `None` when the op's own decode or path check would refuse the input.
+/// `Err` is the op's own fixed word, when its decode or path check refuses the input.
 fn launch_input_with_plan(
     parts: &LaunchParts,
     user_home: &Path,
     app_folder: &Path,
     started_ms: i64,
-) -> Option<crate::session::launch::LaunchInput> {
-    let mut input = build_confined_launch_input(parts, user_home, app_folder).ok()?;
+) -> Result<crate::session::launch::LaunchInput, String> {
+    let mut input = build_confined_launch_input(parts, user_home, app_folder)?;
     input.plan = parts.reaction_plan(started_ms);
-    Some(input)
+    Ok(input)
+}
+
+/// The line a refused launch input writes: the app id and the refusal's fixed word.
+fn refused_launch_line(app_id: &str, word: &str) -> String {
+    format!(
+        "SteamGame: appId {} bridge launch refused before it started: {word}",
+        notices::log_id(app_id)
+    )
 }
 
 /// Wall time in Unix milliseconds (the attach watch's console-log match reads it; it is not the session clock).
@@ -1411,6 +1420,23 @@ mod head_tests {
         let parts = plain_parts();
         let input = launch_input_with_plan(&parts, home, app, 5).expect("builds");
         assert!(!input.plan.overlay && !input.plan.without_steam && input.plan.drm_trace.is_none());
+    }
+
+    /// 97 WR-06: a launch the path check refuses keeps its fixed word, and its log line names no path.
+    #[test]
+    fn a_refused_launch_input_answers_its_word_and_the_line_names_no_path() {
+        let home = std::path::Path::new("/home");
+        let app = std::path::Path::new("/app");
+        let mut parts = plain_parts();
+        parts.wine_log = Some("/elsewhere/secret.wine.log".to_string());
+        let word = launch_input_with_plan(&parts, home, app, 5)
+            .err()
+            .expect("the path check refuses a log outside the trace roots");
+        assert_eq!(word, "steambridge_launch:bad-args");
+        assert_eq!(
+            refused_launch_line(&parts.app_id, &word),
+            "SteamGame: appId 206060 bridge launch refused before it started: steambridge_launch:bad-args"
+        );
     }
 
     #[test]

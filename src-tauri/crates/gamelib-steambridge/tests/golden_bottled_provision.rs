@@ -24,6 +24,12 @@
 //! - the files the step created or removed under the fake HOME, and the step's own `atMs`;
 //! - every scripted answer consumed and none asked for that the case did not script.
 //!
+//! **Documented deltas.** Three cases differ from the recording. `stale-win32-recreate` is PD-03 (the recreate is not ported).
+//! `ready-bottle-short-circuits` and `steam-exe-present-sets-provisioned` recorded the TypeScript's `provisioned: true` write into
+//! the Steam bottle's row, which the Rust no longer makes (IN-10: `steamBottleStatus` answers `facts::is_ready` since 96.3-21,
+//! so no reader of the flag remains). `the_ready_and_steam_exe_cases_replay_without_a_readiness_flag_in10` removes only those
+//! recorded `provisioned` row events and the row's `provisioned` value and holds every other event.
+//!
 //! **Seam translations (not behaviour deltas).**
 //! - The create moved from a `cxbottle --create` spawn of the TypeScript to the engine's capped `engine_bottle_create_crossover`
 //!   op (120 s, it kills the wineserver and removes only a bottle it made). The recorded `spawn` event of `cxbottle --create
@@ -104,8 +110,13 @@ const STEPS_TOTAL: usize = 19;
 /// The steps replayed: every one.
 const STEPS_REPLAYED: usize = 19;
 
-/// The cases replayed as a documented delta from the recording (`bottled_provision/deltas.json`): PD-03.
-const DELTAS: [&str; 1] = ["stale-win32-recreate"];
+/// The cases replayed as a documented delta from the recording (`bottled_provision/deltas.json`): PD-03 and the two IN-10
+/// cases (the recorded `provisioned: true` write the Rust no longer makes).
+const DELTAS: [&str; 3] = [
+    "ready-bottle-short-circuits",
+    "stale-win32-recreate",
+    "steam-exe-present-sets-provisioned",
+];
 
 /// The Steam bottle's row keys the recording holds after every step.
 const ROW_KEYS: [&str; 4] = [
@@ -877,14 +888,14 @@ fn the_bottled_provision_goldens_replay_through_the_rust_setup() {
     );
     report(FAMILY, cases_replayed, manifest.floor);
     common::print_line(&format!(
-        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} steps, {} documented delta)",
+        "golden {FAMILY}: replayed {cases_replayed} of {} cases ({steps} steps, {} documented deltas)",
         cases.len(),
         DELTAS.len()
     ));
 }
 
 /// PD-03: the stale-win32 bottle is treated like any ready bottle. The setup finds CrossOver, writes the two identity rows
-/// (the seeded row holds `provisioned: true` already, so that flag is not written) and answers `done`: no `wineserver -k`,
+/// (the seeded row holds `provisioned: true`, which the setup leaves as it was: it writes no readiness flag, IN-10) and answers `done`: no `wineserver -k`,
 /// reap, delete, create, fetch, Wine check or installer start, and the bottle's files are not touched.
 #[test]
 fn a_stale_win32_bottle_is_treated_like_any_ready_bottle_pd03() {
@@ -926,9 +937,50 @@ fn a_stale_win32_bottle_is_treated_like_any_ready_bottle_pd03() {
         assert_eq!(
             held,
             Some(Value::Bool(true)),
-            "the flag is never written false"
+            "the seeded flag is left as it was"
         );
     });
+}
+
+/// IN-10: the TypeScript wrote `provisioned: true` into the Steam bottle's row on the ready check and, when `steam.exe` was
+/// there at the end, after the installer start; the Rust stores no readiness flag. With only those recorded `provisioned`
+/// row events and the row's recorded `provisioned` value taken out, the two cases replay with no other difference, so every
+/// other event, answer, file and row value is still held.
+#[test]
+fn the_ready_and_steam_exe_cases_replay_without_a_readiness_flag_in10() {
+    let (cases, _) = load_family(FAMILY).expect("the family loads");
+    for name in [
+        "ready-bottle-short-circuits",
+        "steam-exe-present-sets-provisioned",
+    ] {
+        let mut case = cases
+            .iter()
+            .find(|c| c.id == id_of(name))
+            .expect("the case is recorded")
+            .clone();
+        let mut removed = 0;
+        for step in case.value["steps"].as_array_mut().expect("the steps") {
+            if let Some(events) = step["result"]["events"].as_array_mut() {
+                let before = events.len();
+                events.retain(|e| {
+                    !(e["kind"] == "row" && e["detail"]["key"] == json!("provisioned"))
+                });
+                removed += before - events.len();
+            }
+            if let Some(store) = step["result"]["bottleStore"].as_object_mut() {
+                store.remove("provisioned");
+            }
+        }
+        assert_eq!(
+            removed, 1,
+            "{name}: exactly the one recorded flag write is taken out"
+        );
+        let replayed = replay_case(&case);
+        assert!(
+            replayed.is_ok(),
+            "{name}: only the flag differs from the recording: {replayed:?}"
+        );
+    }
 }
 
 /// The replay can fail: one step of a case, with its recording tampered with, is reported naming the case.
@@ -1026,7 +1078,7 @@ fn a_recorded_case_that_is_not_listed_is_not_silently_skipped() {
     assert!(!listing_problems(&ids, &twice).is_empty());
 }
 
-/// `bottled_provision/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason that names PD-03.
+/// `bottled_provision/deltas.json` names exactly the cases [`DELTAS`] replays differently, each with a reason that names PD-03 or IN-10.
 #[test]
 fn the_documented_bottled_provision_deltas_are_exactly_those_this_replay_treats_differently() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -1053,6 +1105,17 @@ fn the_documented_bottled_provision_deltas_are_exactly_those_this_replay_treats_
             .is_some_and(|r| r.contains("PD-03")),
         "the stale-win32 delta names PD-03"
     );
+    for name in [
+        "ready-bottle-short-circuits",
+        "steam-exe-present-sets-provisioned",
+    ] {
+        assert!(
+            deltas[&id_of(name)]
+                .as_str()
+                .is_some_and(|r| r.contains("IN-10")),
+            "the {name} delta names IN-10"
+        );
+    }
 }
 
 /// The installer URL the replay records is the one the setup fetches.
