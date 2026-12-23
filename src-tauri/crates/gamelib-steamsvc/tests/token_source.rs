@@ -34,7 +34,7 @@ impl Clock for TestClock {
 }
 
 /// A source that counts calls, answers a script (then the default token), and can hold the next read's or
-/// write's answer.
+/// write's or clear's answer.
 struct CountingSource {
     reads: AtomicUsize,
     writes: AtomicUsize,
@@ -44,6 +44,7 @@ struct CountingSource {
     clear_result: Mutex<Result<(), TokenFailure>>,
     read_gate: Mutex<Option<oneshot::Receiver<()>>>,
     write_gate: Mutex<Option<oneshot::Receiver<()>>>,
+    clear_gate: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 impl CountingSource {
@@ -57,6 +58,7 @@ impl CountingSource {
             clear_result: Mutex::new(Ok(())),
             read_gate: Mutex::new(None),
             write_gate: Mutex::new(None),
+            clear_gate: Mutex::new(None),
         })
     }
     fn reads(&self) -> usize {
@@ -70,6 +72,11 @@ impl CountingSource {
     fn hold_next_write(&self) -> oneshot::Sender<()> {
         let (release, gate) = oneshot::channel();
         *locked(&self.write_gate) = Some(gate);
+        release
+    }
+    fn hold_next_clear(&self) -> oneshot::Sender<()> {
+        let (release, gate) = oneshot::channel();
+        *locked(&self.clear_gate) = Some(gate);
         release
     }
 }
@@ -101,6 +108,10 @@ impl TokenSource for CountingSource {
     fn clear(&self) -> PortFuture<'_, Result<(), TokenFailure>> {
         Box::pin(async move {
             self.clears.fetch_add(1, Ordering::SeqCst);
+            let gate = locked(&self.clear_gate).take();
+            if let Some(gate) = gate {
+                let _ = gate.await;
+            }
             *locked(&self.clear_result)
         })
     }
@@ -369,6 +380,70 @@ async fn a_write_invalidates_before_the_source_call_not_after() {
     assert_eq!(rig.source.reads(), 2, "the stale cache was already gone");
     let _ = release.send(());
     assert_eq!(write.await.unwrap(), Ok(()));
+}
+
+#[tokio::test]
+async fn a_read_that_raced_a_write_never_replaces_the_written_token() {
+    let rig = rig(vec![]);
+    let release_write = rig.source.hold_next_write();
+    let cached = Arc::clone(&rig.cached);
+    let write = tokio::spawn(async move { cached.write(OTHER).await });
+    settle().await;
+    // Begun while the write is in flight, so the source answers it with the token being replaced.
+    let release_read = rig.source.hold_next_read();
+    let reader = spawn_read(&rig.cached);
+    settle().await;
+    assert_eq!(rig.source.reads(), 1, "the read is in flight");
+
+    let _ = release_write.send(());
+    assert_eq!(write.await.unwrap(), Ok(()));
+    let _ = release_read.send(());
+    assert_eq!(reader.await.unwrap(), present(), "its own caller");
+
+    assert_eq!(
+        rig.cached.read("test").await,
+        TokenOutcome::Present(OTHER.to_string())
+    );
+    assert_eq!(rig.source.reads(), 1, "no further source read");
+}
+
+#[tokio::test]
+async fn a_read_that_raced_a_clear_never_brings_the_token_back() {
+    let rig = rig(vec![]);
+    let release_clear = rig.source.hold_next_clear();
+    let cached = Arc::clone(&rig.cached);
+    let clear = tokio::spawn(async move { cached.clear().await });
+    settle().await;
+    let release_read = rig.source.hold_next_read();
+    let reader = spawn_read(&rig.cached);
+    settle().await;
+    assert_eq!(rig.source.reads(), 1, "the read is in flight");
+
+    let _ = release_clear.send(());
+    assert_eq!(clear.await.unwrap(), Ok(()));
+    let _ = release_read.send(());
+    assert_eq!(reader.await.unwrap(), present(), "its own caller");
+
+    assert_eq!(rig.cached.read("test").await, TokenOutcome::Absent);
+    assert_eq!(rig.source.reads(), 1, "no further source read");
+}
+
+#[tokio::test]
+async fn what_was_seen_during_a_write_that_failed_is_not_kept() {
+    let rig = rig(vec![]);
+    *locked(&rig.source.write_result) = Err(TokenFailure::Unavailable);
+    let release_write = rig.source.hold_next_write();
+    let cached = Arc::clone(&rig.cached);
+    let write = tokio::spawn(async move { cached.write(OTHER).await });
+    settle().await;
+    assert_eq!(rig.cached.read("test").await, present());
+    assert_eq!(rig.source.reads(), 1, "begun and landed during the write");
+
+    let _ = release_write.send(());
+    assert_eq!(write.await.unwrap(), Err(TokenFailure::Unavailable));
+
+    assert_eq!(rig.cached.read("test").await, present());
+    assert_eq!(rig.source.reads(), 2, "the source is asked again");
 }
 
 #[tokio::test]

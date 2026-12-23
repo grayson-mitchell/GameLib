@@ -704,8 +704,9 @@ pub(crate) const NILE_SLICE: &str = "nile";
 
 /// The slice that owns the Steam sign-in, redeem, identity, client-setup and synced-at channels in
 /// `nativeChannels.json` (Phase 90, 90-15): the invoke handlers drive the installed `gamelib-steamsvc` services on
-/// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker too (a sign-out
-/// waits for the earlier one).
+/// the async runtime (never `block_on`, P-06). It has one send, `logoutSteam`, so it has a FIFO worker. The worker only
+/// starts the sign-out and returns, so two sign-outs may overlap. That is harmless: each deletes the same keys and
+/// token before it waits on the network, and a second delete changes nothing.
 pub(crate) const STEAMSVC_SLICE: &str = "steamsvc";
 
 /// The slice that owns the sideload library's renderer channels in `nativeChannels.json` (Phase 92.3, 92.3-11): one send, `addNewApp`,
@@ -1651,8 +1652,9 @@ impl NativeRouter {
             },
         );
         // Phase 90 (90-15, G-30-01): "Sign out" is a send of the `steamsvc` slice (the renderer fires it and awaits
-        // nothing), never an invoke: it takes no argument and is queued behind an earlier sign-out; the worker
-        // starts the services' sign-out on the async runtime. The sidecar no longer registers it (one owner).
+        // nothing), never an invoke: it takes no argument; the slice worker starts the services' sign-out on the
+        // async runtime and does not wait for it (see `STEAMSVC_SLICE`). The sidecar no longer registers it (one
+        // owner).
         send.insert(
             "logoutSteam",
             SendRoute {

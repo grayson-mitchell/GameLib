@@ -18,8 +18,8 @@
 //!   left out of the scripted CM (it is the shim's call in production, and a step that records one is checked to
 //!   be a `getProductInfo` step);
 //! - the sign-out sequence (90-11) is stood in for by the scenario in `session--signout-during-logon`: the order
-//!   is `sign_out_fence`, the trigger reset, `session_logout`, the keyring delete, the config deletes, then the
-//!   `SignedOut` change, as `golden/signout` records it.
+//!   is `sign_out_fence`, the trigger reset, the config deletes, the keyring delete, the `SignedOut` change, then
+//!   `session_logout`, as `golden/signout` replays it (the recording's order, less its quick 261223-h05 delta).
 //!
 //! The recorded epoch in an `applySignInVerdict` entry is the TypeScript counter's value and is not compared
 //! (the Rust epoch is its own, P-10); the fence is asserted by the tests at the end of this file.
@@ -355,19 +355,19 @@ async fn replay(case: &Case) -> Vec<String> {
             "acquireAuthenticated" | "acquireAuthenticatedWithToken" => {
                 let reply = if input["signOutWhileLogonPending"] == json!(true) {
                     // The logon is held in flight while the sign-out (90-11's part, stood in for here in the
-                    // order golden/signout records) runs, then it finishes.
+                    // order golden/signout replays) runs, then it finishes.
                     let finish = cm.hold("steamcm_session_acquire");
                     let acquire = policy.acquire(&reason);
                     let sign_out = async {
                         settle().await;
                         policy.sign_out_fence();
                         trigger.reset();
-                        let _ = cm.session_logout().await;
-                        let _ = token.clear().await;
                         for key in ["isLoggedIn", "userData", "credentialsMissing"] {
                             let _ = config.delete(key);
                         }
+                        let _ = token.clear().await;
                         sink.changed(SignInChange::SignedOut);
+                        let _ = cm.session_logout().await;
                         finish.notify_one();
                     };
                     tokio::join!(acquire, sign_out).0

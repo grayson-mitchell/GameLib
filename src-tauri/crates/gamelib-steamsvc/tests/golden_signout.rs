@@ -2,20 +2,24 @@
 //! sign-in state and anonymous client) against [`SignIn::sign_out`] (90-11, D-10, SC1).
 //!
 //! The order is the contract (Pitfall 4): the session fence, the one anonymous-session close, the sign-in slot
-//! reset, the trigger reset (before the first await), `steamcm_session_logout`, the token clear (invalidating the
-//! cache first), `isLoggedIn`, `userData` and `credentialsMissing` deleted, and `SignedOut` last. A case is a list
+//! reset, the trigger reset (before the first await), `isLoggedIn`, `userData` and `credentialsMissing` deleted,
+//! the token clear (invalidating the cache first), `SignedOut`, and `steamcm_session_logout` last. A case is a list
 //! of steps; the replay drives `acquire` (through [`SessionPolicy`]), `sign_out` and the token read over the
 //! scripted ports and compares per step the result, the call order, the state a sign-out resets, the config
 //! document and the sign-in changes.
 //!
-//! One difference from the recordings is replayed as a documented delta (quick 261203-chx,
-//! `signout/deltas.json`, the table [`DELTAS`]): after a sign-out both session states are `waiting`. The
-//! TypeScript reset the credential state to `error` (a recorded D-18 todo), so a credential poll before any start
-//! answered `error` for a flow nobody started. The recordings stay as the TypeScript wrote them and the replay
-//! expects what [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a
-//! logout that follows another one, is `waiting`. Quick 261205-2aj edited one thing into the recordings
-//! themselves: the trigger's `unlocked` member is gone with the latch it recorded (it had no reader), and
-//! `label` stays.
+//! Two differences from the recordings are replayed as documented deltas (`signout/deltas.json`, the table
+//! [`DELTAS`]).
+//!
+//! - quick 261223-h05 (90 WR-05): the TypeScript awaited the CM logout before it removed the token and the session
+//!   keys, so a quit during the logout left the user signed in. The Rust does the local sign-out first and the CM
+//!   logoff last ([`signed_out_case`] rewrites the tail of each logout step's order).
+//! - quick 261203-chx: after a sign-out both session states are `waiting`. The TypeScript reset the credential
+//!   state to `error` (a recorded D-18 todo), so a credential poll before any start answered `error` for a flow
+//!   nobody started. The recordings stay as the TypeScript wrote them and the replay expects what
+//!   [`signed_out_case`] derives: the `signIn.cred` of every logout's `after`, and of the `before` of a logout
+//!   that follows another one, is `waiting`. Quick 261205-2aj edited one thing into the recordings themselves:
+//!   the trigger's `unlocked` member is gone with the latch it recorded (it had no reader), and `label` stays.
 //!
 //! What is not compared, and why:
 //!
@@ -44,32 +48,32 @@ const PENDING: &[&str] = &[];
 const DELTAS: &[Delta] = &[
     Delta {
         id: "signout--already-signed-out",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[0, 1],
     },
     Delta {
         id: "signout--clear-token-fails",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1],
     },
     Delta {
         id: "signout--clears-credentials-missing",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[0],
     },
     Delta {
         id: "signout--rust-logout-rejects",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1],
     },
     Delta {
         id: "signout--signed-in-with-lease",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1],
     },
     Delta {
         id: "signout--then-acquire-refused",
-        quicks: &["261203-chx"],
+        quicks: &["261203-chx", "261223-h05"],
         steps: &[1],
     },
 ];
@@ -210,8 +214,11 @@ async fn replay(case: &Case) -> Replay {
                     ));
                 }
                 let order = h.order.take();
-                if order.last().map(String::as_str) != Some("noteSignedOut") {
-                    problems.push(format!("{at}: SignedOut was not last: {order:?}"));
+                let tail: Vec<&str> = order.iter().rev().take(2).map(String::as_str).collect();
+                if tail != ["steamcm_session_logout", "noteSignedOut"] {
+                    problems.push(format!(
+                        "{at}: the CM logoff was not last, after SignedOut: {order:?}"
+                    ));
                 }
                 sign_out_order.extend(order.clone());
                 let got = json!({ "order": order, "after": state_view(&h) });
@@ -309,19 +316,22 @@ async fn in_signed_in_with_lease_the_sink_hears_signed_out_after_the_config_dele
         .expect("the case");
     let run = replay(&signed_out_case(case)).await;
     assert!(run.problems.is_empty(), "{}", run.problems.join("\n"));
-    // The sink hears exactly one SignedOut, and the Rust order puts it after the three config deletes.
+    // The sink hears exactly one SignedOut, after the three config deletes and the token clear, and the CM logoff
+    // comes after all of them.
     assert_eq!(run.changes, vec![SignInChange::SignedOut]);
     let tail: Vec<&str> = run
         .sign_out_order
         .iter()
         .rev()
-        .take(4)
+        .take(6)
         .map(String::as_str)
         .collect();
     assert_eq!(
         tail,
         vec![
+            "steamcm_session_logout",
             "noteSignedOut",
+            "keyring_delete",
             "config.delete:credentialsMissing",
             "config.delete:userData",
             "config.delete:isLoggedIn"
@@ -359,7 +369,7 @@ fn call(channel: &str, args: Value, reply: Value) -> Value {
 }
 
 #[tokio::test(start_paused = true)]
-async fn the_trigger_is_reset_and_the_fence_moves_before_the_first_await() {
+async fn the_sign_out_is_done_locally_while_the_cm_logoff_is_in_flight() {
     let rust = vec![
         call(
             "steamcm_anon_close",
@@ -387,12 +397,17 @@ async fn the_trigger_is_reset_and_the_fence_moves_before_the_first_await() {
     );
     assert_eq!(h.signin.view().sign_out_count, 1);
     assert!(
-        h.sink.all().is_empty(),
-        "SignedOut was sent before the logout returned"
+        h.config.get("isLoggedIn").is_none(),
+        "isLoggedIn waited for the CM logout"
     );
     assert!(
-        h.config.get("isLoggedIn").is_some(),
-        "isLoggedIn was cleared early"
+        h.order.take().iter().any(|e| e == "keyring_delete"),
+        "the Keychain delete waited for the CM logout"
+    );
+    assert_eq!(
+        h.sink.all(),
+        vec![SignInChange::SignedOut],
+        "SignedOut waited for the CM logout"
     );
 
     finish.notify_one();
