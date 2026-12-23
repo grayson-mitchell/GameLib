@@ -30,23 +30,21 @@ import {
   writeStubExecutable
 } from './helpers/workflowSteps'
 import { defined } from './helpers/defined'
-import { stripSourceComments } from '../testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
 
 const TAURI_CONF_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   'src-tauri',
   'tauri.conf.json'
 )
 
-const SRC_TAURI_DIR = join(__dirname, '..', '..', '..', 'src-tauri')
+const SRC_TAURI_DIR = join(__dirname, '..', '..', 'src-tauri')
 
 const RELEASE_WORKFLOW_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   '.github',
@@ -56,7 +54,6 @@ const RELEASE_WORKFLOW_PATH = join(
 
 const PROMOTE_WORKFLOW_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   '.github',
@@ -301,7 +298,7 @@ describe('tauri.conf.json content security policy (quick task 261008-gf1)', () =
   })
 
   test('the art cache scheme is one name across the shell module, its registration, CachedImage and img-src (quick 261204-pn0)', () => {
-    const root = join(__dirname, '..', '..', '..')
+    const root = join(__dirname, '..', '..')
     const read = (...parts: string[]) =>
       stripSourceComments(readFileSync(join(root, ...parts), 'utf-8'))
     const scheme = read('src-tauri', 'src', 'art_scheme.rs').match(
@@ -351,7 +348,7 @@ describe('tauri.conf.json content security policy (quick task 261008-gf1)', () =
 
   test('the renderer forwards CSP violations to the sidecar log (src/frontend/index.tsx listens for securitypolicyviolation and calls window.api.logError)', () => {
     const entry = readFileSync(
-      join(__dirname, '..', '..', 'frontend', 'index.tsx'),
+      join(__dirname, '..', '..', 'src', 'frontend', 'index.tsx'),
       'utf8'
     )
       .split('\n')

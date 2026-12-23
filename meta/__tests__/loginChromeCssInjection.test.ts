@@ -19,11 +19,11 @@ import {
   readHandlerBodyWithSteps,
   readTauriShellProductionSource,
   readTauriShellSource
-} from 'backend/testUtils/tauriShellSource'
+} from '../testUtils/tauriShellSource'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 import { HUMBLE_LOGIN_CHROME_CSS } from 'common/humble/loginChromeCss'
 import { defined } from './helpers/defined'
 

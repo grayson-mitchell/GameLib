@@ -27,19 +27,18 @@ import {
   readTopLevelFnBody,
   readTopLevelFnStatements,
   stripRustTestModules
-} from 'backend/testUtils/tauriShellSource'
+} from '../testUtils/tauriShellSource'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   normalizeSourceWhitespace,
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from 'common/testUtils/stripSourceComments'
 import { defined } from './helpers/defined'
 
 const CAPABILITIES_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',
@@ -2062,7 +2061,7 @@ describe('Phase 34.4.2 Plan 08 — mandated close affordance (cancel strip + Esc
     const dialogs =
       loadMainRsCode(
         readFileSync(
-          join(__dirname, '..', '..', '..', 'src-tauri', 'src', 'dialogs.rs'),
+          join(__dirname, '..', '..', 'src-tauri', 'src', 'dialogs.rs'),
           'utf-8'
         )
       ).match(monitor) ?? []
@@ -4316,7 +4315,7 @@ describe('quick 260930-q11: both login-sheet paths resolve their NSWindow handle
  * a new module, or a new direct `main.rs` reader, from dropping out of scope silently.
  */
 describe('tauriShellSource helper scope', () => {
-  const REPO_ROOT = join(__dirname, '..', '..', '..')
+  const REPO_ROOT = join(__dirname, '..', '..')
   const SHELL_SRC = join(REPO_ROOT, 'src-tauri', 'src')
 
   it('lists main.rs LAST (its mod tests is the final item) and none of the pre-split sibling modules', () => {
@@ -4360,10 +4359,10 @@ describe('tauriShellSource helper scope', () => {
 
   it('no test or meta script reads main.rs directly (only the helper and two allowlisted files)', () => {
     const ALLOWED: Record<string, string> = {
-      'src/backend/testUtils/tauriShellSource.ts': 'the helper itself',
-      'src/backend/__tests__/tauriShellSource.test.ts':
+      'meta/testUtils/tauriShellSource.ts': 'the helper itself',
+      'meta/__tests__/tauriShellSource.test.ts':
         'this guard (names main.rs as the last listed file)',
-      'src/backend/__tests__/shellLogCategoryOnly.test.ts':
+      'meta/__tests__/shellLogCategoryOnly.test.ts':
         "names main.rs only to assert shell_log_at's definition there is not counted as a call (87-61), never reads it",
       'meta/__tests__/gamelibSteamcmCli.test.ts':
         "reads the gamelib-steamcm-cli crate's own src/main.rs, not the Tauri shell's"
@@ -4555,7 +4554,7 @@ describe('production-source reader (Phase 71 D-10)', () => {
 // Counts measured over the OLD slice (`readTauriShellSource()` cut at the first `mod tests {`) and
 // over the new production reader on the unmoved tree: identical for every needle.
 describe('D-10 production reader proof (Phase 71 wave 0)', () => {
-  const SHELL_SRC = join(__dirname, '..', '..', '..', 'src-tauri', 'src')
+  const SHELL_SRC = join(__dirname, '..', '..', 'src-tauri', 'src')
 
   // Topic-named test mods living in the combined (non-main) files today. main.rs's own `mod tests`
   // is handled separately below.
@@ -4688,13 +4687,13 @@ describe('D-10 production reader proof (Phase 71 wave 0)', () => {
 })
 
 describe('no reader slices the combined shell source on mod tests (D-10)', () => {
-  const REPO_ROOT = join(__dirname, '..', '..', '..')
+  const REPO_ROOT = join(__dirname, '..', '..')
 
   it('no test or meta script slices on `mod tests {` via indexOf/split', () => {
     const ALLOWED: Record<string, string> = {
-      'src/backend/testUtils/tauriShellSource.ts':
+      'meta/testUtils/tauriShellSource.ts':
         'the helper itself (documents the old idiom)',
-      'src/backend/__tests__/tauriShellSource.test.ts':
+      'meta/__tests__/tauriShellSource.test.ts':
         'this guard (its regex and fixtures name the idiom)'
     }
     const offenders: string[] = []
@@ -4726,8 +4725,8 @@ describe('no reader slices the combined shell source on mod tests (D-10)', () =>
 })
 
 describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => {
-  const REPO_ROOT = join(__dirname, '..', '..', '..')
-  const DEFINITIONS = 'src/backend/testUtils/tauriShellSource.ts'
+  const REPO_ROOT = join(__dirname, '..', '..')
+  const DEFINITIONS = 'meta/testUtils/tauriShellSource.ts'
 
   /** Raw (unstripped) readTauriShellSource/readTauriShellFile calls, minus imports and wrapped ones. */
   const countRawShellReads = (code: string): number => {
@@ -4748,12 +4747,12 @@ describe('raw shell-source readers are allow-listed (D-10, 71-19 WR-01)', () => 
     string,
     { count: number; reason: string }
   > = {
-    'src/backend/__tests__/tauriShellSource.test.ts': {
+    'meta/__tests__/tauriShellSource.test.ts': {
       count: 4,
       reason:
         'strip proofs and cutter cross-check must see the Rust test text they cut'
     },
-    'src/backend/__tests__/loginChromeCssInjection.test.ts': {
+    'meta/__tests__/loginChromeCssInjection.test.ts': {
       count: 1,
       reason: 'pins the survival of cargo test fns, which are test text'
     }
@@ -5178,6 +5177,7 @@ describe('Phase 85 plan 09: store boot wiring', () => {
           __dirname,
           '..',
           '..',
+          'src',
           'common',
           'types',
           'ipc',
@@ -5351,15 +5351,7 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     expect(text).not.toContain('links_native::dispatch_from_app(')
     const intake = loadMainRsCode(
       readFileSync(
-        join(
-          __dirname,
-          '..',
-          '..',
-          '..',
-          'src-tauri',
-          'src',
-          'deep_link_intake.rs'
-        ),
+        join(__dirname, '..', '..', 'src-tauri', 'src', 'deep_link_intake.rs'),
         'utf-8'
       ).split('#[cfg(test)]')[0]
     )
@@ -5395,7 +5387,7 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     const read = (name: string) =>
       loadMainRsCode(
         readFileSync(
-          join(__dirname, '..', '..', '..', 'src-tauri', 'src', name),
+          join(__dirname, '..', '..', 'src-tauri', 'src', name),
           'utf8'
         )
       )

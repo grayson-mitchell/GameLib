@@ -67,7 +67,7 @@
  * deflate, hand-rolled CRC32 per chunk) is all that is needed.
  *
  * Run with `pnpm gen-tray-icon-variants`. Importing this module (e.g. from
- * `src/backend/__tests__/trayIconAssets.test.ts`, which imports the
+ * `meta/__tests__/trayIconAssets.test.ts`, which imports the
  * production functions directly rather than reimplementing PNG decoding)
  * never triggers the CLI -- see the `JEST_WORKER_ID` guard at the bottom,
  * which mirrors `meta/i18nCatalogChurnGuard.ts` and

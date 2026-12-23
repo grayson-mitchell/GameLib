@@ -6,7 +6,7 @@
 //! request path and hands it to `gamelib_info::spawn_art_serve`, which answers from
 //! `<app_folder>/art-cache/` or fetches and stores the art (`gamelib_info::art_cache`). The scheme
 //! name is pinned across this file, `main.rs`, `CachedImage` and the CSP's `img-src` by
-//! `src/backend/__tests__/tauriConf.test.ts`.
+//! `meta/__tests__/tauriConf.test.ts`.
 //!
 //! The handler runs on the webview's thread (the main thread on macOS), so it never blocks: the serve
 //! runs on the info crate's own runtime, and its reply callback answers the responder exactly once.
