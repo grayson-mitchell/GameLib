@@ -28,7 +28,7 @@ use crate::ctx::{library_store, Platform, SideloadCtx};
 /// How long an add waits for the shell's shortcut writer (icon generation, `shortcuts.vdf`) once the game is stored.
 pub const SHORTCUT_ADD_BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// The fixed text of an op whose arguments are not the shape.
+/// The fixed text of an op whose arguments are not the shape. `add_new_app` also answers it for an empty `app_name`.
 pub const BAD_ARGS: &str = "sideload_add_new_app:bad-args";
 
 /// `install` of the game the caller sends: the fields `addNewApp` destructures.
@@ -173,7 +173,14 @@ fn app_name_of(entry: &Json) -> Option<&str> {
 
 /// `SideloadLibraryManager.addNewApp`. `Err` is what the TypeScript threw (the text of the Node error) or a store failure's fixed
 /// word; nothing is written then.
+///
+/// An empty `app_name` is refused with [`BAD_ARGS`] before anything else (92.2 review IN-16). The TypeScript stored such an entry;
+/// Rust refuses it, because the safety census (`CensusGame::from_entry`) cannot read a library that holds one, and then every
+/// guarded removal in every store answers `known-installs-unreadable`.
 pub async fn add_new_app(ctx: &SideloadCtx, input: SideloadGameInput) -> Result<(), String> {
+    if input.app_name.is_empty() {
+        return Err(BAD_ARGS.to_string());
+    }
     let mut entry = build_entry(&input);
 
     let is_bundle = ctx.platform == Platform::Mac
