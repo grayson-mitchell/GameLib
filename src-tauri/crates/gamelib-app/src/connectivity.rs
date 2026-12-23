@@ -5,8 +5,8 @@
 //! offline check on [`Effect::StartFreshCheck`], and feeds every outcome back as an [`Event`]. Elapsed milliseconds arrive
 //! in the event, never read here, so a replay is deterministic.
 //!
-//! Every behaviour is pinned to goldens recorded from the real `createOnlineMonitor` (the TS recorder is
-//! `src/backend/testUtils/onlineMonitorOracle`), replayed by `tests/golden_connectivity.rs`.
+//! The behaviour is pinned to goldens recorded from the real `createOnlineMonitor` (by a TypeScript recorder deleted with
+//! the sidecar), replayed by `tests/golden_connectivity.rs`; `deltas.json` names the deliberate differences.
 
 use std::fmt;
 
@@ -110,8 +110,6 @@ pub enum Event {
     FreshCheckDone { offline: bool },
     /// The fresh offline check failed; `error` is its text (the TS logs the error's stack).
     FreshCheckFailed { error: String },
-    /// A backend caller found a fresh offline reading at `reason` (for example `launch`) and names the `finding`.
-    Recheck { reason: String, finding: String },
 }
 
 /// Log severity: the TS `logInfo` and `logError`. Every line carries the `Connection` prefix.
@@ -285,17 +283,6 @@ impl Monitor {
                     level: LogLevel::Error,
                     line: format!("Connectivity: periodic check failed: {error}"),
                 });
-            }
-            Event::Recheck { reason, finding } => {
-                // Never set `offline` directly: nothing would ever leave it. Hand the decision back to the probe loop.
-                if self.status != ConnectivityStatus::Online {
-                    return out;
-                }
-                self.set_status(
-                    ConnectivityStatus::CheckOnline,
-                    Some(&format!("fresh check at {reason} found {finding}")),
-                    &mut out,
-                );
             }
         }
         out

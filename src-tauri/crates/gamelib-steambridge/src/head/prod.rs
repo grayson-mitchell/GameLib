@@ -385,8 +385,9 @@ impl ConnectivityPort for ProdConnectivity {
     }
 
     fn on_fresh_offline(&self, reason: &str, source: &str) -> Result<(), String> {
-        // Log only (97 WR-03). The monitor owns the engine's status and Rust never calls TS, so one false probe must
-        // not make winetricks, save sync and Epic prepare act offline; the head still refuses the launch it guards.
+        // Log only (97 WR-03). The connectivity monitor owns the engine's status, so one false probe here must not make
+        // winetricks, save sync and Epic prepare act offline; the head still refuses the launch it guards. If the
+        // machine really is offline, the monitor's own periodic check moves the status.
         (self.engine)().ok_or(NOT_READY)?;
         log::info!("Connectivity: fresh offline finding ({source}) for {reason}");
         Ok(())

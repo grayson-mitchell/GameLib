@@ -102,10 +102,9 @@ fn replay_case(id: &str, golden: &Value) {
                 status: ConnectivityStatus::Online,
                 source: Some(SOURCE_RENDERER.to_string()),
             }),
-            "recheck" => Some(Event::Recheck {
-                reason: text(input, "reason"),
-                finding: text(input, "finding"),
-            }),
+            // The machine has no recheck event: nothing in the shell reports one. A step the TS answered with
+            // nothing still replays; the case where the TS acted on it is a delta.
+            "recheck" => None,
             "probe-answered" => Some(Event::RoundAnswered {
                 round: number(input, "round"),
                 host: text(input, "host"),
@@ -235,21 +234,33 @@ fn replay_case(id: &str, golden: &Value) {
     }
 }
 
-/// The one deliberate difference: the TS stored any string the renderer sent as the status, and the Rust enum refuses a
-/// name outside the three. The case is not replayed; this keeps the difference true.
+/// The deliberate differences. A delta case is not replayed; this keeps each difference true, so none can go stale.
 fn check_delta_case(id: &str, golden: &Value) {
-    let unknown: Vec<&str> = golden["steps"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|step| step["input"]["kind"] == "renderer-status")
-        .filter_map(|step| step["input"]["status"].as_str())
-        .filter(|name| serde_json::from_value::<ConnectivityStatus>(json!(name)).is_err())
-        .collect();
-    assert!(
-        !unknown.is_empty(),
-        "{id}: a delta case sends the renderer a status outside the closed enum"
-    );
+    let steps = golden["steps"].as_array().unwrap();
+    match id {
+        // The TS stored any string the renderer sent as the status, and the Rust enum refuses a name outside the three.
+        "renderer-unknown-status-string" => {
+            let unknown: Vec<&str> = steps
+                .iter()
+                .filter(|step| step["input"]["kind"] == "renderer-status")
+                .filter_map(|step| step["input"]["status"].as_str())
+                .filter(|name| serde_json::from_value::<ConnectivityStatus>(json!(name)).is_err())
+                .collect();
+            assert!(
+                !unknown.is_empty(),
+                "{id}: a delta case sends the renderer a status outside the closed enum"
+            );
+        }
+        // The TS `recheckConnectivity` moved an `online` status to `check-online`; the machine has no such event.
+        "recheck-while-online-moves-to-check-online" => {
+            assert!(
+                steps.iter().any(|step| step["input"]["kind"] == "recheck"
+                    && step["statusChanges"] == json!(["check-online"])),
+                "{id}: a delta case records a recheck that moved the status"
+            );
+        }
+        other => panic!("{other}: a delta with no check"),
+    }
 }
 
 #[test]
