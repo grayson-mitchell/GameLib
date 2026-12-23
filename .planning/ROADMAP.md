@@ -3347,7 +3347,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 5/27 plans executed
+**Plans:** 6/27 plans executed
 
 Plans:
 **Wave 1**
@@ -3357,7 +3357,7 @@ Plans:
 - [x] 99-04-PLAN.md — One live checklist for macOS, Windows and Linux (`99-UAT.md`)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 99-05-PLAN.md — Shared test helpers to `meta/testUtils` and `src/common/testUtils`
+- [x] 99-05-PLAN.md — Shared test helpers to `meta/testUtils` and `src/common/testUtils`
 - [x] 99-06-PLAN.md — Update check wired into the shell and the exit path
 - [ ] 99-24-PLAN.md — Windows reds of `gamelib-steambridge`
 
