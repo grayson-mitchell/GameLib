@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gamelib_app::kill::{stop_cascade, StopSteps};
+use gamelib_app::uninstall::Runner as StoreRunner;
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::{self, Shutdown};
 use gamelib_downloads::ports::CancellationToken;
@@ -63,6 +64,7 @@ use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
 use crate::downloads_steam::BridgeRuns;
+use crate::game_in_flight::GamesInFlight;
 use crate::safety_dispatch::census_over;
 use crate::safety_native::protected_roots_now;
 use crate::steambridge_dispatch::{bottled_settings_facts, bridge_protected_names};
@@ -825,6 +827,16 @@ fn orphan_ports(
 pub(crate) struct QueueRuns {
     /// The context of one run, asked at the run.
     ctx: Arc<dyn Fn() -> Option<OrchestrateCtx> + Send + Sync>,
+    /// The shell's per-game claims of a move or an uninstall.
+    in_flight: GamesInFlight,
+}
+
+/// Whether a queued run of `app` would be refused: an uninstall or a move claims the game (`claimed`), or a bridge op
+/// holds its flight (`flights`) that no run of the orchestrator's registry (`orchestrated`) stands behind. That op is
+/// an uninstall. An install, update or verify is in both lists, and a queued run joins it.
+fn held_by_another(claimed: bool, flights: &[String], orchestrated: &[String], app: &str) -> bool {
+    let lists = |apps: &[String]| apps.iter().any(|held| held == app);
+    claimed || (lists(flights) && !lists(orchestrated))
 }
 
 impl QueueRuns {
@@ -832,6 +844,7 @@ impl QueueRuns {
     pub(crate) fn production() -> QueueRuns {
         QueueRuns {
             ctx: Arc::new(run_ctx),
+            in_flight: GamesInFlight::global(),
         }
     }
 
@@ -841,6 +854,15 @@ impl QueueRuns {
 }
 
 impl BridgeRuns for QueueRuns {
+    fn busy(&self, app_id: &str) -> bool {
+        held_by_another(
+            self.in_flight.is_held(StoreRunner::Steam, app_id),
+            &gamelib_steambridge::flight::apps_in_flight(),
+            &cancel::apps_in_flight(),
+            app_id,
+        )
+    }
+
     fn remove_orphan(&self, app_id: String) -> BoxFuture<()> {
         Box::pin(async move {
             let app = app_id.clone();
@@ -1787,6 +1809,7 @@ mod tests {
             ctx.verdicts = marks.clone();
             let runs = QueueRuns {
                 ctx: Arc::new(move || Some(ctx.clone())),
+                in_flight: GamesInFlight::default(),
             };
             let args = RunArgs {
                 install_args: serde_json::Map::new(),
@@ -1804,9 +1827,43 @@ mod tests {
     }
 
     #[test]
+    fn a_title_is_busy_under_a_claim_or_a_flight_no_queued_run_can_join() {
+        let none: [String; 0] = [];
+        let app = ["7626".to_string()];
+        // A bridge op that is not an orchestrated run is an uninstall.
+        assert!(held_by_another(false, &app, &none, "7626"));
+        // An install, update or verify is joined.
+        assert!(!held_by_another(false, &app, &app, "7626"));
+        assert!(!held_by_another(false, &none, &none, "7626"));
+        assert!(
+            !held_by_another(false, &app, &none, "7627"),
+            "another title"
+        );
+        // An uninstall or a move holds its claim whatever the lists say.
+        assert!(held_by_another(true, &none, &none, "7626"));
+        assert!(held_by_another(true, &app, &app, "7626"));
+    }
+
+    #[test]
+    fn the_queue_is_told_a_claimed_game_is_busy() {
+        let runs = QueueRuns {
+            ctx: Arc::new(|| None),
+            in_flight: GamesInFlight::default(),
+        };
+        assert!(!runs.busy("7628"));
+        let claim = runs
+            .in_flight
+            .claim(gamelib_app::uninstall::Runner::Steam, "7628");
+        assert!(runs.busy("7628"));
+        drop(claim);
+        assert!(!runs.busy("7628"));
+    }
+
+    #[test]
     fn a_run_with_no_installed_context_answers_the_bridges_word() {
         let runs = QueueRuns {
             ctx: Arc::new(|| None),
+            in_flight: GamesInFlight::default(),
         };
         let args = RunArgs {
             install_args: serde_json::Map::new(),

@@ -41,7 +41,7 @@ impl FlightKind {
         matches!(self, FlightKind::Install | FlightKind::Update)
     }
 
-    fn busy(self) -> String {
+    pub(crate) fn busy(self) -> String {
         format!("{}:busy", self.op())
     }
 

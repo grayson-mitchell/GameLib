@@ -31,8 +31,7 @@
     "steamBottleConfigStore": [
       "bottleName",
       "wineVersion",
-      "wineCrossoverBottle",
-      "provisioned"
+      "wineCrossoverBottle"
     ],
     "nileConfigStore": ["userData", "expired"],
     "legendaryConfigStore": ["expired"],

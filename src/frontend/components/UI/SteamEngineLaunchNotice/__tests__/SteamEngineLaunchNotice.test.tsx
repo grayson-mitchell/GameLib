@@ -700,7 +700,7 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     ],
     [
       { kind: 'uninstall-refused-installing', title: 'WazHack' },
-      'WazHack WazHack is being installed or updated, so it was not uninstalled. Try again when that finishes.'
+      'WazHack Another operation is running for WazHack, so it was not uninstalled. Try again when that finishes.'
     ],
     [
       { kind: 'uninstall-refused-unverified', title: 'WazHack' },

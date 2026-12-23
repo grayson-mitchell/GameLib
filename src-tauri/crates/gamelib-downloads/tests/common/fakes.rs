@@ -80,6 +80,8 @@ pub struct FakeRunner {
     controllers: Vec<String>,
     pending: Mutex<Vec<PendingRun>>,
     abort_on_cancel: AtomicBool,
+    /// The apps another operation holds.
+    busy: Mutex<BTreeSet<String>>,
 }
 
 /// The argument object the TS built for the runner call, read back out of the element the port was
@@ -161,6 +163,11 @@ impl FakeRunner {
         self.abort_on_cancel.store(true, Ordering::SeqCst);
     }
 
+    /// Makes the runner report that another operation holds `app`.
+    pub fn set_busy(&self, app: &str) {
+        self.busy.lock().unwrap().insert(app.to_owned());
+    }
+
     /// Ends the oldest pending call for `app` with a golden `settle` step's `result`.
     pub fn settle(&self, app: &str, result: &Value) {
         let call = {
@@ -209,6 +216,7 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
                 message: format!("Error: {}", reject["message"].as_str().unwrap()),
                 action: None,
                 timed_out: reject["isTimeout"] == json!(true),
+                busy: false,
             }),
             ..RunOutcome::of(element::DmStatus::Error)
         };
@@ -218,11 +226,14 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
         return RunOutcome::unreported();
     }
     let text = |key: &str| resolve.get(key).and_then(Value::as_str);
-    let error = (text("error").is_some() || text("errorAction").is_some()).then(|| RunError {
-        message: text("error").unwrap_or_default().to_owned(),
-        action: text("errorAction").map(str::to_owned),
-        timed_out: false,
-    });
+    let busy = resolve["busy"] == json!(true);
+    let error =
+        (text("error").is_some() || text("errorAction").is_some() || busy).then(|| RunError {
+            message: text("error").unwrap_or_default().to_owned(),
+            action: text("errorAction").map(str::to_owned),
+            timed_out: false,
+            busy,
+        });
     RunOutcome {
         status: element::DmStatus::parse(text("status").unwrap()).unwrap(),
         deferred_to_setup: resolve["deferredToSetup"] == json!(true),
@@ -252,6 +263,12 @@ impl Runner for FakeRunner {
         self.recorder
             .record(json!({ "kind": "abort", "appName": element::app_name(element).unwrap() }));
         self.abortable(element)
+    }
+
+    // Records nothing: a golden replay holds every effect of the recording.
+    fn busy(&self, element: &Json) -> bool {
+        let app = element::app_name(element).unwrap();
+        self.busy.lock().unwrap().contains(app)
     }
 
     fn stop(&self, element: &Json) {
@@ -683,6 +700,7 @@ impl Fakes {
                 .collect(),
             pending: Mutex::default(),
             abort_on_cancel: AtomicBool::new(false),
+            busy: Mutex::default(),
         });
         let host = Arc::new(FakeHost {
             recorder: recorder.clone(),
