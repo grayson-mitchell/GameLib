@@ -255,14 +255,9 @@ async fn cancelling_the_token_stops_the_task_and_drops_the_registrant_within_the
     // The default, slow poll: the task is asleep on a one-second sleep when the exit begins.
     let handle = watch::start(Arc::clone(&ctx), w.shutdown.clone());
 
-    let shutdown = w.shutdown.clone();
-    let held_while_armed = tokio::task::spawn_blocking(move || {
-        // A drain of no budget cancels the token and reports who still holds a name: the watcher, at that instant.
-        shutdown.drain(Duration::ZERO)
-    })
-    .await
-    .unwrap();
-    assert_eq!(held_while_armed, ["legendary-installed-watch"]);
+    // The names held now, cancelling nothing: a drain would cancel first, and the task, woken on another worker, can let
+    // go of its name before the drain reads the list.
+    assert_eq!(w.shutdown.held(), ["legendary-installed-watch"]);
 
     let started = Instant::now();
     let shutdown = w.shutdown.clone();
