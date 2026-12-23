@@ -5,7 +5,6 @@ export const requestAppSettings = makeHandlerInvoker('requestAppSettings')
 export const requestGameSettings = makeHandlerInvoker('requestGameSettings')
 
 // WR-04: the shell pushes this when a `setSetting` or `changeLanguage` write failed.
-// @public consumed through window.api (preload spread), not an import edge.
 export const handleSettingWriteFailed = frontendListenerSlot('settingWriteFailed')
 // Phase 68 D-05: one read-only stores notice per launch, pushed from frontendReady.
 // @public consumed through window.api (preload spread), not an import edge.
