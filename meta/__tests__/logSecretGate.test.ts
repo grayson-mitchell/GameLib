@@ -25,8 +25,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import * as gate from '../logSecretGate'
 import {
+  DEFAULT_SCOPE_ROOTS,
   EXCLUDED_IDENTIFIERS,
   FILE_EXEMPT_MARKER,
   PROCESS_OUTPUT_IDENTIFIERS,
@@ -402,10 +402,6 @@ describe('logSecretGate', () => {
     }
 
     it('names the renderer, preload and common roots', () => {
-      const { DEFAULT_SCOPE_ROOTS } = gate as {
-        DEFAULT_SCOPE_ROOTS?: readonly string[]
-      }
-
       expect(DEFAULT_SCOPE_ROOTS).toEqual([
         'src/frontend',
         'src/preload',
