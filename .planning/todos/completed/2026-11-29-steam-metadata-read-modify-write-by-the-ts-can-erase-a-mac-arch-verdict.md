@@ -28,3 +28,6 @@ Close it in Phase 97 by moving every `steam_metadata` writer to dot-path writes 
 No TypeScript writes `steam_metadata` any more; `src/backend` is gone. In Rust the owner writes sub-keys, and the enricher, which
 does write a whole entry, compares and sets against the entry it read and merges again when that changed
 (`gamelib-steamlaunch/src/enrich.rs`, `merge_and_write`), so a verdict that lands in between is kept.
+
+A Steam Refresh also writes whole entries, from an earlier snapshot. `apply_metadata_updates`
+(`gamelib-steamsvc/src/refresh_inputs.rs`) skips every entry that changed since that snapshot, pinned by `tests/refresh_inputs.rs`.
