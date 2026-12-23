@@ -110,9 +110,10 @@ fn replay_find(here: &str, step: &Step) -> Result<Vec<String>, String> {
 
 fn replay_console_path(here: &str, step: &Step) -> Result<Vec<String>, String> {
     let home = text(step.input(), "userHome")?;
+    // Joined for the host; the recording spells it with `/`.
     let found = mac_steam_console_log_path(Path::new(home))
         .to_string_lossy()
-        .into_owned();
+        .replace(std::path::MAIN_SEPARATOR, "/");
     Ok(differs(here, "the path", &json!(found), step.result()))
 }
 

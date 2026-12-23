@@ -6,7 +6,7 @@ mod common;
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use common::{
     build_ctx, build_install_ctx, build_maintenance_ctx, load_family, load_family_in,
@@ -331,8 +331,9 @@ fn the_scan_ports_and_the_cm_share_one_ordered_queue_of_recorded_calls() {
     let scripted = Scripted::new(&case, &home);
     let ctx = build_ctx(&scripted, &home);
     scripted.begin(&first_step(&case));
-    let exe = home.path().join("g").join("Game.exe");
-    let root = home.path().join("g");
+    // Spelled as the recording's `<HOME>/...` expands: a port call is compared as text.
+    let root = PathBuf::from(format!("{}/g", home.text()));
+    let exe = PathBuf::from(format!("{}/g/Game.exe", home.text()));
     assert_eq!(
         ctx.scans.steam_drm(&exe).expect("drm")["parsed"],
         json!(true)
@@ -504,7 +505,8 @@ fn the_install_ports_answer_from_the_recording_and_the_toast_is_compared() {
         "appId": "1000000", "bottleSettings": { "wineCrossoverBottle": "B" }, "allowLogon": true
     }))
     .expect("redist args");
-    let installed = home.path().join("g");
+    // Spelled as the recording's `<HOME>/g` expands: a port call is compared as text.
+    let installed = PathBuf::from(format!("{}/g", home.text()));
     let depot_args = json!({ "appId": "1000000", "os": "windows" });
     let finalized = json!({ "appId": "1000000", "finalized": true });
     scripted.begin(&first_step(&case));
