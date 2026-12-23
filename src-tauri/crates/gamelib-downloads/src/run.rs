@@ -97,6 +97,10 @@ impl Run<'_> {
         if cancel.is_cancelled() {
             return RunOutcome::of(DmStatus::Abort);
         }
+        // Asked before the first frame, which would replace what the other operation shows.
+        if ctx.runner.busy(self.element) {
+            return RunOutcome::busy();
+        }
         if self.runner == "gog" {
             ctx.host.remove_gog_manifest(self.app);
         }
@@ -173,6 +177,11 @@ impl Run<'_> {
                 )
             }
         };
+        // Refused after the run started. The abort, the Stop, the `done` and the dialog of
+        // `finish_install` would all hit the operation that holds the title.
+        if outcome.is_busy() {
+            return outcome;
+        }
         if outcome.status == DmStatus::Error {
             self.log_failure("Installation", &logged);
         }

@@ -1476,3 +1476,65 @@ async fn a_steam_update_that_fails_still_sends_done_and_update_failed() {
         Some("Title of 570: Update Failed")
     );
 }
+
+impl Queue {
+    /// How many times the runner was asked for `op` on `570`.
+    fn steam_calls(&mut self, op: &str) -> usize {
+        let calls = self.effects().iter();
+        calls
+            .filter(|e| e["kind"] == "runner" && e["op"] == op && e["appName"] == "570")
+            .count()
+    }
+}
+
+// A `queued` frame would replace the running operation's tile, and no `done` would take it down.
+#[tokio::test(start_paused = true)]
+async fn a_steam_install_of_a_busy_title_sends_no_frame_and_touches_nothing() {
+    let mut queue = Queue::new(json!({ "controllers": ["570"] }));
+    queue.scenario.enqueue("a", "gog").await;
+    queue.scenario.fakes.runner.set_busy("570");
+    queue.enqueue_steam("install").await;
+    queue.scenario.enqueue("b", "gog").await;
+    queue.settle("a", "done").await;
+
+    assert_eq!(queue.statuses("570"), Vec::<String>::new());
+    assert_eq!(queue.steam_calls("install"), 0);
+    assert_eq!(queue.steam_calls("stop"), 0);
+    assert_eq!(queue.count("abort"), 0);
+    assert_eq!(queue.count("dialog"), 0);
+    assert_eq!(queue.steam_notifications(), [BUSY_NOTICE]);
+    assert_eq!(queue.finished(), ["a:done", "570:error"]);
+    assert_eq!(queue.pending(), ["install:gog:b"], "the next one starts");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_steam_install_that_loses_the_race_leaves_the_other_operation_alone() {
+    let mut queue = Queue::new(json!({ "controllers": ["570"] }));
+    queue.enqueue_steam("install").await;
+    queue
+        .resolve_steam(json!({ "status": "error", "error": "busy", "busy": true }))
+        .await;
+
+    assert_eq!(queue.statuses("570"), ["queued", "installing"]);
+    assert_eq!(queue.steam_calls("stop"), 0);
+    assert_eq!(queue.count("abort"), 0);
+    assert_eq!(queue.count("dialog"), 0);
+    let notices = queue.steam_notifications();
+    assert_eq!(notices.last().map(String::as_str), Some(BUSY_NOTICE));
+    assert!(!notices.contains(&"Title of 570: Installation Failed".to_owned()));
+    assert_eq!(queue.finished(), ["570:error"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_steam_install_that_fails_still_aborts_stops_and_says_so() {
+    let mut queue = Queue::new(json!({ "controllers": ["570"] }));
+    queue.enqueue_steam("install").await;
+    queue
+        .resolve_steam(json!({ "status": "error", "error": "no" }))
+        .await;
+
+    assert_eq!(queue.statuses("570"), ["queued", "installing", "done"]);
+    assert_eq!(queue.steam_calls("stop"), 1);
+    assert_eq!(queue.count("abort"), 1);
+    assert_eq!(queue.count("dialog"), 1);
+}

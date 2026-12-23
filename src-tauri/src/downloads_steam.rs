@@ -76,9 +76,13 @@ enum Mode {
 
 /// Whether the Stop follows a bridge run. It ends a running game as well as a download, so it does not follow an
 /// update nobody cancelled (the game may be being played) or a native install that finished (Steam may own the rest
-/// of it).
+/// of it). A run refused as busy owes none either, as it would end what the other operation runs; a cancelled run
+/// still owes one.
 fn owes_stop(mode: Mode, result: &Value, cancelled: bool) -> bool {
-    cancelled || mode == Mode::Install || (mode != Mode::Update && result["status"] != "done")
+    let busy = result["busy"] == true;
+    cancelled
+        || (!busy
+            && (mode == Mode::Install || (mode != Mode::Update && result["status"] != "done")))
 }
 
 /// What the adapter asks of the Steam crates. Production is [`InstalledSteam`]; a test scripts it.
@@ -1005,6 +1009,26 @@ mod tests {
                 true
             )]
         );
+    }
+
+    #[test]
+    fn a_bridge_install_refused_as_busy_runs_no_stop() {
+        for (app, answer, busy) in [
+            (
+                "6341",
+                json!({ "status": "error", "error": "another", "busy": true }),
+                true,
+            ),
+            ("6342", json!({ "status": "error", "error": "no" }), false),
+        ] {
+            let rig = bridged(app);
+            *rig.bridge.answer.lock().unwrap() = Some(Ok(answer));
+            let outcome = install_of(&rig, app);
+            assert_eq!(outcome.status, DmStatus::Error);
+            assert_eq!(outcome.is_busy(), busy, "{app}");
+            let stops: &[&str] = if busy { &[] } else { &[app] };
+            assert_eq!(*rig.steam.stops.lock().unwrap(), stops);
+        }
     }
 
     #[test]

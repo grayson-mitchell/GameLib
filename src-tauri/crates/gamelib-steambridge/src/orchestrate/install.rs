@@ -14,7 +14,8 @@
 //! terminal `done` comes from Rust wherever an op ran (finish, or the op's own guard); the driver sends one wherever
 //! Rust may have sent none: a cancel before the op, an op that did not answer (a panic included, because the word
 //! does not prove the op's guard ran), a panic before the op. A lease refusal and a refused appId started no work and
-//! send none. A `done` on an already settled tile is harmless, a missing one is not.
+//! send none. A `done` on an already settled tile is harmless, a missing one is not. The one exception is the op's busy
+//! refusal (95.3 WR-02): another op holds the title, its tile is still live and it sends the terminal `done`.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -31,6 +32,7 @@ use super::joined::{joined, Joined};
 use super::ports::{EngineDownload, LeaseAnswer, RemovalRead};
 use super::provision::{provision_for_install, setup_required, InstallEngine, Provisioned, Stop};
 use super::OrchestrateCtx;
+use crate::flight::FlightKind;
 use crate::head::engine::{decision_from, prepare_bottle, Decision, Prepared};
 use crate::install::{FinishArgs, InstallArgs, RemovalFacts, REDIST_SKIPPED_MAX};
 
@@ -243,15 +245,22 @@ async fn flight(terminal: &mut Terminal<'_>, run: &Run, op: InstallArgs) -> Valu
         Ok(reply) => read_reply(&reply).unwrap_or_else(|| (generic(ctx), None)),
         Err(word) => {
             log::warn!("SteamGame: the Rust bridge install did not answer for appId {app_id}");
-            // Every rejection sends a `done`, the panic word too: the op's own guard sends one when it ran, but the
-            // word is also what a panic before the guard, the dispatch's own catch and a guard whose send failed
+            // The busy refusal sends no `done`: the op that holds the title owns the tile. A bottle this run made is
+            // left alone too, as that op may be working on it.
+            //
+            // Every other rejection sends a `done`, the panic word too: the op's own guard sends one when it ran, but
+            // the word is also what a panic before the guard, the dispatch's own catch and a guard whose send failed
             // answer, and a missing `done` leaves the tile stuck while a second one on a settled tile changes
             // nothing (IN-02).
-            ctx.events.done(app_id);
-            let result = if word == "steambridge:shutting-down" {
-                abort()
+            let result = if word == FlightKind::Install.busy() {
+                busy_refusal()
             } else {
-                generic(ctx)
+                ctx.events.done(app_id);
+                if word == "steambridge:shutting-down" {
+                    abort()
+                } else {
+                    generic(ctx)
+                }
             };
             (result, None)
         }
@@ -844,6 +853,24 @@ mod tests {
         assert_ne!(answer["status"], "done");
         // The guard may not have run, so the driver sends the one it cannot know was sent.
         assert_eq!(*fake.dones.lock().unwrap(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_op_refused_as_busy_sends_no_done_and_still_calls_the_finish() {
+        let mut steps = script("738");
+        steps[3] = json!({ "channel": "steambridge_install", "args": [],
+                           "reject": "steambridge_install:busy" });
+        steps[4]["reply"] = json!({ "sent": false });
+        let fake = Fake::new(steps);
+        let answer = run(&fake, "738", Shutdown::new()).await.expect("answers");
+        assert_eq!(answer, busy_refusal());
+        assert_eq!(answer["busy"], true);
+        assert_eq!(*fake.dones.lock().unwrap(), 0, "the other op owns the tile");
+        let calls = fake.calls.lock().unwrap().clone();
+        assert_eq!(
+            calls[calls.len() - 2..],
+            ["steambridge_install_finish", "lease_release"]
+        );
     }
 
     #[tokio::test]
