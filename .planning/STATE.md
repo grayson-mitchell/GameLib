@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T05:12:46.486Z"
+last_updated: "2026-12-23T04:09:00.203Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: b8254651b2d7a3f5ca9f01c5976ce6d1e00af4d7
+state_head: d8add4850e8a6888192028f0a5bbc128cb474169
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — READY TO EXECUTE
 Plan: 0 of 27
 Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-nv7: 91.2 review ledger at 0 open
+Last activity: 2026-12-23 - Completed quick task 261223-n3w: fixed the 97.1 review warnings WR-05, WR-02, WR-03 and WR-07
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2920,7 +2920,6 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-n3w | Fix the 97.1 review warnings WR-05, WR-02, WR-03 and WR-07 in gamelib-steambridge | 2026-12-23 | d8add4850e | — | [261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-](./quick/261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-/) |
 | 261223-nxh | Fix the 97.1 review findings WR-06, IN-01, IN-02 and IN-03 in gamelib-steambridge; defer IN-05 and IN-06 | 2026-12-23 | 6fabeeb05d | — | [261223-nxh-fix-97-1-review-findings-wr-06-in-01-in-](./quick/261223-nxh-fix-97-1-review-findings-wr-06-in-01-in-/) |
 | 261223-o1e | Fix the Phase 91.1 review findings and settle the ledger | 2026-12-23 | 5cab306775 | complete | [261223-o1e-fix-the-phase-91-1-review-findings](./quick/261223-o1e-fix-the-phase-91-1-review-findings/) |
-| 261223-nv7 | Settled the 23 open 91.2 review findings: 18 fixed, 5 no longer apply | 2026-12-23 | e7293549b8 | Done | [261223-nv7-settle-the-23-open-91-2-review-findings](./quick/261223-nv7-settle-the-23-open-91-2-review-findings/) |
 
 ## Deferred Items
 
