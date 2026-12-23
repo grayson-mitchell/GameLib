@@ -63,7 +63,10 @@
       "description": "Make the depot long-outage fetch test independent of a 200 ms first fetch (todo: .planning/todos/pending/2026-12-19-depot-long-outage-fetch-test-flakes-under-load.md)",
       "status": "pending",
       "depends_on": [],
-      "planned_files": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-depot/tests/fetch.rs",
+        "src-tauri/crates/gamelib-depot/src/fetch.rs"
+      ],
       "directory": null,
       "worktree": null,
       "dispatched_worktree": null,
