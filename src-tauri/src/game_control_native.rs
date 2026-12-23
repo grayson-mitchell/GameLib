@@ -544,8 +544,8 @@ pub(crate) struct QuitStops {
 enum Ended {
     /// The stop finished without an error.
     Stopped,
-    /// The stop finished with an error.
-    Failed(String),
+    /// The stop finished with an error. The store's fixed name only: the error text can hold a path, and this is logged.
+    Failed(&'static str),
     /// Nothing here could stop it (the launch path is not installed yet).
     Skipped,
 }
@@ -558,10 +558,10 @@ fn skipped_line(runner: &str) {
 }
 
 /// What a Steam game's stop outcome means for the quit: a game that is already gone (no folder, no process) is no failure.
-fn steam_quit_end(app_id: &str, word: &'static str) -> Ended {
+fn steam_quit_end(word: &'static str) -> Ended {
     match word {
         "stopped" | "no-process" | "no-folder" => Ended::Stopped,
-        other => Ended::Failed(format!("steam {app_id}: {other}")),
+        _ => Ended::Failed(Runner::Steam.as_str()),
     }
 }
 
@@ -591,12 +591,12 @@ pub(crate) fn stop_games_with(
                         let ended = match env.shell.steam_quit_stop(&app_id) {
                             Ok(word) => {
                                 shell_log(&format!("quit: Steam game {app_id}: {word}"));
-                                steam_quit_end(&app_id, word)
+                                steam_quit_end(word)
                             }
                             Err(error) if error == gamelib_steamlaunch::ports::NOT_READY => {
                                 Ended::Skipped
                             }
-                            Err(error) => Ended::Failed(error),
+                            Err(_) => Ended::Failed(Runner::Steam.as_str()),
                         };
                         let _ = sender.send(ended);
                     })
@@ -612,7 +612,7 @@ pub(crate) fn stop_games_with(
                         let answer = tauri::async_runtime::block_on(kill_with(env, request));
                         let _ = sender.send(match answer {
                             Ok(()) => Ended::Stopped,
-                            Err(error) => Ended::Failed(error),
+                            Err(_) => Ended::Failed(runner.as_str()),
                         });
                     })
             }
@@ -633,9 +633,9 @@ pub(crate) fn stop_games_with(
         let remaining = deadline.saturating_duration_since(Instant::now());
         match receiver.recv_timeout(remaining) {
             Ok(Ended::Stopped) => stops.stopped += 1,
-            Ok(Ended::Failed(error)) => {
+            Ok(Ended::Failed(store)) => {
                 stops.failed += 1;
-                shell_log(&format!("quit: a stop failed: {error}"));
+                shell_log(&format!("quit: the stop of a {store} game failed"));
             }
             Ok(Ended::Skipped) => {
                 stops.skipped += 1;

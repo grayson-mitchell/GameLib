@@ -197,7 +197,7 @@ mod tests {
     fn an_event_with_a_valid_link_gives_that_link() {
         let link = "gamelib://launch?appName=1207659037&runner=gog";
         assert_eq!(
-            next_step(0 * MS, None, Some(link)),
+            next_step(Duration::ZERO, None, Some(link)),
             Step::Done(Some(link.to_string()))
         );
     }

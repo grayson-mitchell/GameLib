@@ -1553,6 +1553,10 @@ mod tests {
             ),
             (
                 Some(json!({ "status": "refused", "reason": "install restarted" })),
+                CancelDelete::NothingToDelete,
+            ),
+            (
+                Some(json!({ "status": "refused", "reason": "contains another install" })),
                 CancelDelete::Refused,
             ),
             (Some(json!({})), CancelDelete::Refused),

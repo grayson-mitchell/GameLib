@@ -26,7 +26,7 @@ use std::process::Child;
 pub(crate) const WAKE_LOCK_KIND_DISPLAY: &str = "prevent-display-sleep";
 pub(crate) const WAKE_LOCK_KIND_SYSTEM: &str = "prevent-app-suspension";
 
-/// Which OS power assertion a `wake_lock_start` request asked for.
+/// Which OS power assertion a `wake_lock_start_shared` request asked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WakeLockKind {
     /// Keep the DISPLAY awake (a game is running).
@@ -56,7 +56,7 @@ pub(crate) fn wake_lock_kind(candidate: &str) -> Result<WakeLockKind, String> {
     }
 }
 
-/// Live wake locks, keyed by the id `wake_lock_start` handed back to the sidecar.
+/// Live wake locks, keyed by the id `wake_lock_start_shared` handed back.
 ///
 /// `held` is the PURE bookkeeping half (id -> kind) and is what the `#[cfg(test)]` module
 /// exercises. The platform-handle maps beside it are `#[cfg]`-selected and hold whatever the
@@ -200,25 +200,16 @@ fn wake_lock_sync_platform(_registry: &WakeLockRegistry) -> Result<(), String> {
 ///
 /// On any platform failure the id is NOT handed out and the bookkeeping entry is rolled back,
 /// so a failed acquire cannot leave a phantom id that a later `stop` would "release".
-pub(crate) fn wake_lock_start(kind_str: &str) -> Result<u32, String> {
-    // `only_if_free` is false, so the answer is always `Some`.
-    wake_lock_start_impl(kind_str, false)?.ok_or_else(|| "wake_lock_start:no-id".to_string())
-}
-
-/// Like [`wake_lock_start`], but a kind that ANY owner already holds is not taken a second time: the answer is `Ok(None)`
-/// and nothing was started. The launch funnel and the renderer's `lock` each take a display assertion for the same game,
+///
+/// A kind that ANY owner already holds is not taken a second time: the answer is `Ok(None)` and nothing was started. The launch funnel and the renderer's `lock` each take a display assertion for the same game,
 /// and each owner releases only its own id, so whichever starts second must not add an identical assertion (98.5-UAT #10).
 /// The check and the start share one registry lock, so the two cannot both pass it.
 pub(crate) fn wake_lock_start_shared(kind_str: &str) -> Result<Option<u32>, String> {
-    wake_lock_start_impl(kind_str, true)
-}
-
-fn wake_lock_start_impl(kind_str: &str, only_if_free: bool) -> Result<Option<u32>, String> {
     let kind = wake_lock_kind(kind_str)?;
     let mut registry = wake_locks()
         .lock()
         .map_err(|_| "wake_lock_start:registry-poisoned".to_string())?;
-    if only_if_free && registry.holds(kind) {
+    if registry.holds(kind) {
         return Ok(None);
     }
     let id = registry.allocate(kind);
@@ -486,11 +477,11 @@ mod tests {
     }
 
     #[test]
-    fn wake_lock_start_rejects_an_unknown_kind_before_touching_the_os() {
-        // Drives the real `wake_lock_start` (not just the pure helper) to prove the rejection
+    fn wake_lock_start_shared_rejects_an_unknown_kind_before_touching_the_os() {
+        // Drives the real `wake_lock_start_shared` (not just the pure helper) to prove the rejection
         // survives the wrapper. Safe against the process-global registry precisely because it
         // must never allocate: a kind this invalid may not reach the platform arm at all.
-        assert!(wake_lock_start("prevent-everything").is_err());
+        assert!(wake_lock_start_shared("prevent-everything").is_err());
     }
 
     #[test]
