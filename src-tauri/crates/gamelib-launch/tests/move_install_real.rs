@@ -16,8 +16,9 @@
 //! the real one is Windows only; it proves what the mover's argv does to real files, not robocopy itself (the live
 //! check is Phase 99's, D-44).
 //!
-//! When `rsync` is absent the move runs the `mv -f` branch and that is asserted instead; a rsync-only test prints
-//! why it is skipped. A child is the system's `rsync` or `mv`, so the file is unix only.
+//! When `rsync` is absent the move runs the `mv -f` branch, or the fallback's copy into a folder that is there, and
+//! that is asserted instead; a rsync-only test prints why it is skipped. A child is the system's `rsync` or `mv`, so
+//! the file is unix only.
 #![cfg(unix)]
 
 mod common;
@@ -622,6 +623,76 @@ impl MoveSpawner for FakeRobocopyMover {
     }
 }
 
+/// The production mover with rsync unable to start (Linux without rsync), so the move takes the `mv -f` fallback. What
+/// it is asked to spawn is kept, so a test can see that no `mv` ran.
+struct FallbackMover {
+    inner: LaunchMover,
+    spawned: Mutex<Vec<String>>,
+}
+
+impl FallbackMover {
+    fn new(rig: &Rig) -> FallbackMover {
+        FallbackMover {
+            inner: mover(rig),
+            spawned: Mutex::new(Vec::new()),
+        }
+    }
+
+    fn spawned(&self) -> Vec<String> {
+        self.spawned.lock().unwrap().clone()
+    }
+}
+
+impl MoveSpawner for FallbackMover {
+    fn probe<'a>(
+        &'a self,
+        _command: &'a str,
+        _args: &'a [String],
+        _timeout: Duration,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        Box::pin(async { Err(StartFailure) })
+    }
+
+    fn spawn<'a>(
+        &'a self,
+        command: &'a str,
+        args: &'a [String],
+        on_data: Option<OnData>,
+    ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+        self.spawned
+            .lock()
+            .unwrap()
+            .push(format!("{command} {}", args.join(" ")));
+        self.inner.spawn(command, args, on_data)
+    }
+
+    fn tree_size<'a>(&'a self, path: &'a str) -> MoveFuture<'a, Option<u64>> {
+        self.inner.tree_size(path)
+    }
+
+    fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        self.inner.copy_complete(source, destination)
+    }
+
+    fn copy_into<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        self.inner.copy_into(source, destination)
+    }
+
+    fn check_removal<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::Reply> {
+        self.inner.check_removal(request)
+    }
+
+    fn remove_tree<'a>(
+        &'a self,
+        request: &'a gamelib_safety::wire::Request,
+    ) -> MoveFuture<'a, gamelib_safety::wire::RemoveReply> {
+        self.inner.remove_tree(request)
+    }
+}
+
 /// The move the fake robocopy sees: the same install, the mover's real argv.
 fn windows_move(rig: &Rig, tree: &Tree) -> (MoveOutcome, PathBuf) {
     windows_move_with(rig, tree, FakeRobocopyMover::new(rig))
@@ -1027,13 +1098,10 @@ fn a_second_interrupted_move_elsewhere_keeps_both_leftovers() {
     .matches());
 }
 
-/// The same over the real rsync: what a cut-off transfer left is completed, not refused.
+/// The same over the real rsync, or the fallback's copy where rsync is absent: what a cut-off transfer left is
+/// completed, not refused.
 #[test]
 fn a_recorded_rsync_move_completes_into_what_it_left() {
-    if !has_rsync() {
-        eprintln!("SKIPPED: rsync is absent, and mv refuses any folder that is there");
-        return;
-    }
     let rig = Rig::new();
     let tree = build_tree(&rig);
     let destination = tree.new_base.join("Oracle");
@@ -1056,6 +1124,91 @@ fn a_recorded_rsync_move_completes_into_what_it_left() {
     assert!(!tree.old.exists());
     assert!(destination.join("data").join("pak0.bin").is_file());
     assert!(!record.file().exists());
+}
+
+/// What a cross-filesystem `mv` leaves when it is cut off is taken up by the fallback's copy, into the folder itself.
+#[test]
+fn an_interrupted_fallback_move_is_taken_up_again_into_the_folder_it_left() {
+    use std::os::unix::fs::PermissionsExt;
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    fs::write(tree.old.join("data").join("run.sh"), "#!/bin/sh\nexit 0\n").unwrap();
+    fs::set_permissions(
+        tree.old.join("data").join("run.sh"),
+        fs::Permissions::from_mode(0o755),
+    )
+    .unwrap();
+    let destination = tree.new_base.join("Oracle");
+    // What the cut-off copy left: a whole file, a file cut short under its real name, and one the install lacks.
+    fs::create_dir_all(destination.join("data")).unwrap();
+    fs::write(destination.join("Game.sh"), "#!/bin/sh\n").unwrap();
+    fs::write(destination.join("data").join("pak0.bin"), vec![7u8; 100]).unwrap();
+    fs::write(destination.join("notes.txt"), "mine\n").unwrap();
+    let record = MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: destination.to_str().unwrap(),
+    };
+    record.write().unwrap();
+    let guard = guard(&rig, Vec::new());
+    let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+    let fallback = FallbackMover::new(&rig);
+
+    let got = block_on(move_on_unix(&fallback, &sink, &input(&tree, &guard))).unwrap();
+
+    assert_eq!(
+        got,
+        MoveOutcome::Done {
+            install_path: destination.to_str().unwrap().to_string()
+        }
+    );
+    assert_eq!(
+        fs::read(destination.join("data").join("pak0.bin")).unwrap(),
+        vec![7u8; 4096]
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("data").join("nested").join("deep.txt")).unwrap(),
+        "deep\n"
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("Game.sh")).unwrap(),
+        "#!/bin/sh\n"
+    );
+    let run = fs::metadata(destination.join("data").join("run.sh")).unwrap();
+    assert_ne!(run.permissions().mode() & 0o111, 0, "run.sh lost its mode");
+    let link = destination.join("outside-link");
+    assert!(fs::symlink_metadata(&link)
+        .unwrap()
+        .file_type()
+        .is_symlink());
+    assert_eq!(fs::read_link(&link).unwrap(), tree.outside_file);
+    assert_eq!(
+        fs::read_to_string(&tree.outside_file).unwrap(),
+        "not part of the install\n"
+    );
+    assert_eq!(
+        fs::read_to_string(destination.join("notes.txt")).unwrap(),
+        "mine\n"
+    );
+    assert!(!destination.join("Oracle").exists(), "the install nested");
+    assert!(!tree.old.exists());
+    assert!(!record.file().exists());
+    assert!(
+        fallback.spawned().is_empty(),
+        "mv ran: {:?}",
+        fallback.spawned()
+    );
+    for folder in [destination.clone(), destination.join("data")] {
+        for entry in fs::read_dir(&folder).unwrap() {
+            let name = entry.unwrap().file_name();
+            assert!(
+                !name.to_string_lossy().starts_with(".gamelib-copy-"),
+                "a temporary file was left in {folder:?}"
+            );
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
