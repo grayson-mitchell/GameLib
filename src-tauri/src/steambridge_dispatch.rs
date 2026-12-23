@@ -3599,9 +3599,11 @@ pub(crate) mod tests {
     /// is the lexically guarded one.
     #[test]
     fn boot_builds_the_helper_context_over_a_path_that_does_not_exist_and_spawns_nothing() {
-        let user_data = PathBuf::from("/gamelib-steambridge-test-user-data");
-        let bundled =
-            PathBuf::from("/gamelib-steambridge-test-app/bin/arm64/darwin/steam-bridge-helper");
+        // The guard wants an absolute path, and a root alone is not one on Windows.
+        let root = if cfg!(windows) { "C:\\" } else { "/" };
+        let absolute = |rest: &str| PathBuf::from(format!("{root}{rest}"));
+        let user_data = absolute("gamelib-steambridge-test-user-data");
+        let bundled = absolute("gamelib-steambridge-test-app/bin/arm64/darwin/steam-bridge-helper");
         let ctx = inert_helper_ctx(Some(&bundled), &user_data);
         assert_eq!(ctx.state_root, user_data.join("steam-bridge"));
         assert_eq!(ctx.helper_path.as_deref(), Some(bundled.as_path()));
@@ -3609,12 +3611,12 @@ pub(crate) mod tests {
         assert!(["darwin", "linux", "win32"].contains(&ctx.platform));
         // A relative, climbing or wrongly named path is no helper.
         for bad in [
-            "steam-bridge-helper",
-            "/a/../steam-bridge-helper",
-            "/a/other",
+            PathBuf::from("steam-bridge-helper"),
+            absolute("a/../steam-bridge-helper"),
+            absolute("a/other"),
         ] {
-            let ctx = inert_helper_ctx(Some(Path::new(bad)), &user_data);
-            assert_eq!(ctx.helper_path, None, "{bad}");
+            let ctx = inert_helper_ctx(Some(&bad), &user_data);
+            assert_eq!(ctx.helper_path, None, "{}", bad.display());
         }
         assert_eq!(inert_helper_ctx(None, &user_data).helper_path, None);
     }
@@ -4504,6 +4506,7 @@ mod session_tests {
     use gamelib_store::host::StoreHost;
     use gamelib_testutil::FakeHome;
     use gamelib_wine::ctx::WineCtx;
+    #[cfg(unix)]
     use gamelib_wine::wine_cmd::env::GameSettingsView;
     use serde_json::json;
     use std::time::{Duration, Instant};
@@ -5292,15 +5295,23 @@ mod session_tests {
                 .expect("the session runtime builds")
                 .block_on(future)
         };
-        assert_eq!(
-            run("/bin/echo", "return \"Game.exe pid=4242\""),
-            Ok("-e return \"Game.exe pid=4242\"".to_string()),
-            "the argv is -e then the script, stdout trimmed"
-        );
-        assert_eq!(
-            run("/usr/bin/false", "x"),
-            Err("osascript-failed".to_string())
-        );
+        // The stand-ins for `osascript` are unix programs (the raise is macOS only). A committed script prints
+        // its arguments: GNU `echo` takes `-e` as its own flag, and writing one here could meet ETXTBSY.
+        #[cfg(unix)]
+        {
+            assert_eq!(
+                run(
+                    concat!(env!("CARGO_MANIFEST_DIR"), "/test-fixtures/print-argv.sh"),
+                    "return \"Game.exe pid=4242\""
+                ),
+                Ok("2\n-e\nreturn \"Game.exe pid=4242\"".to_string()),
+                "the argv is -e then the script, stdout trimmed"
+            );
+            assert_eq!(
+                run("/usr/bin/false", "x"),
+                Err("osascript-failed".to_string())
+            );
+        }
         assert_eq!(
             run("/nonexistent-dir/osascript", "secret script text"),
             Err("osascript-not-started".to_string()),

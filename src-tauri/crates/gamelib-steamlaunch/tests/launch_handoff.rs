@@ -777,13 +777,16 @@ impl Rig {
     }
 
     /// The leader exits `after_ms` after it started, by itself unless `killed_by_us`.
-    fn leader_exits(&self, after_ms: u64, killed_by_us: bool) {
+    fn leader_exits(&self, after_ms: u64, killed_by_us: bool) -> u64 {
         self.world.advance(after_ms);
+        // Read before the exit is told: the follow it starts advances the clock on a thread of its own.
+        let exited = self.world.elapsed();
         let on_exit = locked(&self.world.exits).remove(0);
         on_exit(DirectExit {
             code: Some(0),
             killed_by_us,
         });
+        exited
     }
 
     /// Waits until no watch or follow is registered for `app_id`.
@@ -1046,8 +1049,7 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
         with_grace(3_000, 1_000),
     );
     rig.launch("910030");
-    rig.leader_exits(1_000, false);
-    let origin = rig.world.elapsed();
+    let origin = rig.leader_exits(1_000, false);
     rig.wait_follow_over("910030");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(
@@ -1101,8 +1103,7 @@ fn a_successor_after_the_grace_is_still_followed() {
     rig.world
         .script(5088, &format!("{}/Game", folder_of("910031")), 3_000, 4_000);
     rig.launch("910031");
-    rig.leader_exits(1_000, false);
-    let origin = rig.world.elapsed();
+    let origin = rig.leader_exits(1_000, false);
     rig.wait_follow_over("910031");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(
@@ -1132,8 +1133,7 @@ fn a_declared_launcher_offers_play_only_at_the_window_end() {
     let rig = rig_with("910032", vec![vec![]], vec![false], with_grace(3_000, 500));
     rig.declare_launcher();
     rig.launch("910032");
-    rig.leader_exits(1_000, false);
-    let origin = rig.world.elapsed();
+    let origin = rig.leader_exits(1_000, false);
     rig.wait_follow_over("910032");
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);

@@ -13,9 +13,11 @@ use std::fs;
 use std::path::Path;
 
 use common::{load_family, report};
+#[cfg(unix)]
+use gamelib_steambridge::redist::ledger::write_ledger_at;
 use gamelib_steambridge::redist::ledger::{
-    decode_ledger, encode_ledger, read_ledger, write_ledger, write_ledger_at, DisplayDriver,
-    FailureRecord, Ledger, LedgerWriteError, Settled, LEDGER_FILE,
+    decode_ledger, encode_ledger, read_ledger, write_ledger, DisplayDriver, FailureRecord, Ledger,
+    LedgerWriteError, Settled, LEDGER_FILE,
 };
 
 /// The lowest count of TypeScript-written ledger texts the redist_run family holds (measured 71 when this

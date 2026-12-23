@@ -924,14 +924,18 @@ fn clone_real_build_overlay() {
 // The prefetch arm (97.1-11): the Rust verifiers over a copy of this Mac's warm DRM caches
 // ---------------------------------------------------------------------------------------------
 
+#[cfg(unix)]
 /// Grim Dawn: a SteamStub title, the one the research measured the warm caches with.
 const GRIM_DAWN: &str = "219990";
 
+#[cfg(unix)]
 /// Every log line the test binary's tests produce, so the prefetch's `ready` line can be read back.
 static LOG_LINES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
+#[cfg(unix)]
 struct LineCapture;
 
+#[cfg(unix)]
 impl log::Log for LineCapture {
     fn enabled(&self, _: &log::Metadata) -> bool {
         true
@@ -945,6 +949,7 @@ impl log::Log for LineCapture {
     fn flush(&self) {}
 }
 
+#[cfg(unix)]
 fn capture_logs() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -1023,12 +1028,14 @@ impl gamelib_steambridge::clone::ports::RunToolPort for ReadOnlyTools {
     }
 }
 
+#[cfg(unix)]
 /// The network ports of the prefetch's real arm: every call is refused and counted.
 #[derive(Default)]
 struct NoNetwork {
     calls: std::sync::atomic::AtomicUsize,
 }
 
+#[cfg(unix)]
 impl gamelib_steambridge::drm::valve_client::ValveNet for NoNetwork {
     fn get(
         &self,
@@ -1057,6 +1064,7 @@ impl gamelib_steambridge::drm::valve_client::ValveNet for NoNetwork {
     }
 }
 
+#[cfg(unix)]
 impl gamelib_steambridge::drm::component::ComponentFetch for NoNetwork {
     fn get(
         &self,
@@ -1096,6 +1104,7 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+#[cfg(unix)]
 /// The ready line of the newest prefetch of `app_id` the log holds.
 fn ready_line_of(app_id: &str) -> Option<String> {
     let prefix = format!("drm prefetch: appId {app_id} ready ");

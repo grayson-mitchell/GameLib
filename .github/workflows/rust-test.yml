@@ -143,7 +143,7 @@ jobs:
       - name: cargo test (gamelib-safety and gamelib-testutil, run first so an earlier red crate cannot mask them; Phase 82 D-18)
         shell: bash
         working-directory: src-tauri
-        run: cargo test -p gamelib-safety -p gamelib-testutil
+        run: cargo test -p gamelib-safety -p gamelib-testutil --no-fail-fast
       # Phase 83 D-13: the process-lifetime harness. A stand-in shell spawns helpers, a helper with a
       # grandchild and a Game-class tree through gamelib-proc; after a graceful quit (and, on
       # Windows, TerminateProcess of the parent) every helper must be gone and the game tree alive.
@@ -151,7 +151,7 @@ jobs:
       - name: cargo test (gamelib-proc process-lifetime harness, run before the multi-crate step so an earlier red crate cannot mask it; Phase 83 D-13)
         shell: bash
         working-directory: src-tauri
-        run: cargo test -p gamelib-proc
+        run: cargo test -p gamelib-proc --no-fail-fast
       - name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary, gamelib-gog, gamelib-nile, gamelib-signin, gamelib-sideload, gamelib-downloads and gamelib-app crates)
         shell: bash
         working-directory: src-tauri
@@ -160,6 +160,7 @@ jobs:
       # Phase 73 D-15: the depot codecs (xz2/lzma-sys, zstd, zlib-rs) must be statically linked so the
       # shipped binary needs no system liblzma/zstd/zlib. Fails if the CLI links any of them dynamically.
       - name: static codec linkage (gamelib-depot-cli)
+        if: ${{ !cancelled() }}
         shell: bash
         working-directory: src-tauri
         run: |
@@ -248,7 +249,7 @@ jobs:
         if: ${{ !cancelled() }}
         shell: bash
         working-directory: src-tauri
-        run: cargo test --bin gamelib-shell
+        run: cargo test --bin gamelib-shell --no-fail-fast
 
       # Both matrix legs run clippy natively. Each leg's host triple equals the triple its ceilings
       # were measured on: macos-latest is aarch64-apple-darwin, as on the measuring Mac, and

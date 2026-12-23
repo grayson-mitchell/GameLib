@@ -286,24 +286,35 @@ impl FrontendEmitter for AfterStoreChanges {
     }
 }
 
+/// The folders the context works under, which the shell resolves.
+pub(crate) struct EngineDirs {
+    /// The user-data directory, which is also the app folder.
+    pub user_data: PathBuf,
+    /// The home folder.
+    pub user_home: PathBuf,
+    /// The temporary directory.
+    pub temp: PathBuf,
+}
+
 /// Builds the context from its parts. Split from [`install`] so a unit test can build one without an
 /// `AppHandle`. Nothing here spawns, connects or waits.
 ///
 /// `i18n` is the catalog every notice and dialog of the context resolves through. Without it the app
 /// showed the English default of each one, although the 49 locale files carry the translations
 /// (G-92.2-2).
-// One argument per injected part: a parameter struct would only restate the list at each call site.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn build_ctx(
     host: Arc<StoreHost>,
-    user_data: &Path,
-    user_home: PathBuf,
-    temp: PathBuf,
+    dirs: EngineDirs,
     emitter: Arc<dyn FrontendEmitter>,
     ui: Arc<dyn EngineUi>,
     shutdown: Shutdown,
     i18n: LiveCatalog,
 ) -> EngineCtx {
+    let EngineDirs {
+        user_data,
+        user_home,
+        temp,
+    } = dirs;
     let clock = Arc::new(SystemClock);
     let emitter: Arc<dyn FrontendEmitter> = Arc::new(AfterStoreChanges {
         host: Arc::clone(&host),
@@ -319,9 +330,9 @@ pub(crate) fn build_ctx(
         EnginePaths {
             // `user_data` is both the user-data directory and the app folder (store_boot), and the
             // tools live under it exactly as `appPaths.ts` resolves them: `<appFolder>/tools`.
-            app_folder: user_data.to_path_buf(),
-            user_data: user_data.to_path_buf(),
+            app_folder: user_data.clone(),
             tools_path: user_data.join("tools"),
+            user_data,
             user_home,
             temp,
         },
@@ -466,9 +477,11 @@ pub(crate) fn install(app: &AppHandle, user_data: &Path) {
     let i18n = steampoll_dispatch::profile_catalog(app);
     let ctx = build_ctx(
         Arc::clone(store_boot::host()),
-        user_data,
-        user_home,
-        std::env::temp_dir(),
+        EngineDirs {
+            user_data: user_data.to_path_buf(),
+            user_home,
+            temp: std::env::temp_dir(),
+        },
         emitter,
         ui,
         gamelib_core::shutdown::global().clone(),
@@ -858,9 +871,11 @@ mod tests {
     fn built_with(emitter: Arc<dyn FrontendEmitter>, i18n: LiveCatalog) -> EngineCtx {
         build_ctx(
             Arc::new(StoreHost::new()),
-            Path::new("/fake/userData"),
-            PathBuf::from("/fake/home"),
-            PathBuf::from("/fake/tmp"),
+            EngineDirs {
+                user_data: PathBuf::from("/fake/userData"),
+                user_home: PathBuf::from("/fake/home"),
+                temp: PathBuf::from("/fake/tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
@@ -966,9 +981,11 @@ mod tests {
         let home = gamelib_testutil::FakeHome::new("engine-sweep-boot-");
         let ctx = build_ctx(
             Arc::new(StoreHost::new()),
-            &home.root().join("userData"),
-            home.root().to_path_buf(),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().join("userData"),
+                user_home: home.root().to_path_buf(),
+                temp: home.root().join("tmp"),
+            },
             Arc::new(Pushes::default()),
             Arc::new(ShellEngineUi::silent(Arc::new(Pushes::default()))),
             Shutdown::new(),
@@ -1245,9 +1262,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::clone(&frames) as Arc<dyn FrontendEmitter>;
         let ctx = build_ctx(
             Arc::new(StoreHost::new()),
-            home.root(),
-            home.root().join("home"),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().to_path_buf(),
+                user_home: home.root().join("home"),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
@@ -1275,9 +1294,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::clone(&frames) as Arc<dyn FrontendEmitter>;
         let ctx = build_ctx(
             Arc::new(StoreHost::new()),
-            home.root(),
-            home.root().join("home"),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().to_path_buf(),
+                user_home: home.root().join("home"),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(recording_ui(emitter, &seen)),
             Shutdown::new(),
@@ -1353,9 +1374,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::new(gamelib_engine::sinks::NullEmitter);
         let ctx = build_ctx(
             Arc::new(StoreHost::new()),
-            &home.root().join("userData"),
-            home.root().to_path_buf(),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().join("userData"),
+                user_home: home.root().to_path_buf(),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
@@ -1548,9 +1571,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::new(Pushes::default());
         Arc::new(build_ctx(
             Arc::new(StoreHost::new()),
-            home.root(),
-            home.root().join("home"),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().to_path_buf(),
+                user_home: home.root().join("home"),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
@@ -1678,9 +1703,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::new(Pushes::default());
         let ctx = build_ctx(
             Arc::new(StoreHost::new()),
-            home.root(),
-            home.root().join("home"),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().to_path_buf(),
+                user_home: home.root().join("home"),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             Shutdown::new(),
@@ -2203,9 +2230,11 @@ mod tests {
         let emitter: Arc<dyn FrontendEmitter> = Arc::new(gamelib_engine::sinks::NullEmitter);
         let mut ctx = build_ctx(
             Arc::new(gamelib_store::host::StoreHost::new()),
-            &home.root().join("userData"),
-            home.root().to_path_buf(),
-            home.root().join("tmp"),
+            EngineDirs {
+                user_data: home.root().join("userData"),
+                user_home: home.root().to_path_buf(),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(ShellEngineUi::silent(emitter)),
             gamelib_core::shutdown::Shutdown::new(),

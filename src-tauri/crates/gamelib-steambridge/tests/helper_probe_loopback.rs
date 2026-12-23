@@ -21,6 +21,8 @@ use gamelib_steambridge::helper::protocol::{
 const SECRET: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const STAGE: Duration = Duration::from_millis(250);
 const WHOAMI_STAGE: Duration = Duration::from_millis(1_500);
+/// The size of the probe's read buffer: an answer larger than this cannot arrive in one read.
+const PROBE_READ_BYTES: usize = 4096;
 
 /// What the stand-in does with the next request frame it reads.
 enum Step {
@@ -295,21 +297,25 @@ fn a_refused_connection_is_all_false() {
 
 #[test]
 fn a_response_split_across_writes_is_reassembled() {
-    // A hand-rolled stand-in: it answers HEALTH one byte at a time, then goes quiet.
+    // A hand-rolled stand-in: it answers HEALTH in pieces, then goes quiet. The split is made by size, not by timing:
+    // the answer is three times what the probe reads at once, so it takes several reads however the writes arrive,
+    // and the length prefix goes a byte at a time.
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bind loopback");
     let port = listener.local_addr().expect("local addr").port();
     let server = std::thread::spawn(move || {
         let (mut conn, _) = listener.accept().expect("accept");
         conn.set_read_timeout(Some(Duration::from_secs(10))).ok();
+        conn.set_nodelay(true).ok();
         let mut chunk = [0u8; 64];
         let n = conn.read(&mut chunk).expect("read HEALTH");
         let request = decode_request(&chunk[..n]).expect("HEALTH frame");
-        let frame = encode_response(request.request_id, STATUS_OK, &[]).expect("frame");
-        for byte in frame {
-            conn.write_all(&[byte]).expect("write byte");
-            conn.flush().ok();
-            std::thread::sleep(Duration::from_millis(5));
+        let blob = vec![0xA5u8; 3 * PROBE_READ_BYTES];
+        let frame = encode_response(request.request_id, STATUS_OK, &blob).expect("frame");
+        let (prefix, body) = frame.split_at(4);
+        for byte in prefix {
+            conn.write_all(&[*byte]).expect("write byte");
         }
+        conn.write_all(body).expect("write body");
         while matches!(conn.read(&mut chunk), Ok(n) if n > 0) {}
     });
     let r = probe(port);

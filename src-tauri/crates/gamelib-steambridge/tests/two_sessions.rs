@@ -113,17 +113,10 @@ impl World {
     }
 }
 
-/// Lets the session tasks run.
-async fn settle() {
-    for _ in 0..64 {
-        tokio::task::yield_now().await;
-    }
-}
-
 /// Moves the paused clock on by `ms` and lets what became due run.
-async fn tick(ms: u64) {
+async fn tick(rig: &Rig, ms: u64) {
     tokio::time::advance(Duration::from_millis(ms)).await;
-    settle().await;
+    rig.settle().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -225,7 +218,7 @@ async fn stopping_one_game_leaves_the_other_running_with_its_monitor_deadline_an
     let mark = w.rig.calls().len();
 
     assert!(stop_session(&w.ctx, FIRST).await.stopped);
-    settle().await;
+    w.rig.settle().await;
 
     let since = w.calls_since(mark);
     assert!(
@@ -266,7 +259,7 @@ async fn one_games_deadline_firing_leaves_the_other_game_untouched() {
         w.rig.fire_deadline(SECOND),
         "the second app's deadline fires"
     );
-    settle().await;
+    w.rig.settle().await;
 
     let since = w.calls_since(mark);
     assert!(
@@ -306,9 +299,9 @@ async fn an_appid_that_is_a_prefix_of_another_never_crosses_with_it() {
         let (a, b) = tokio::join!(w.launch(FIRST), w.launch(LONG));
         assert!(a.started && b.started);
         // Both monitors have begun their first wait before the clock moves.
-        settle().await;
+        w.rig.settle().await;
         w.rig.set_listing(&ps_line(&w, running, 4242));
-        tick(POLL_INTERVAL_MS + 10).await;
+        tick(&w.rig, POLL_INTERVAL_MS + 10).await;
 
         assert_eq!(
             monitor_phase(&w.ctx, running),
@@ -324,7 +317,7 @@ async fn an_appid_that_is_a_prefix_of_another_never_crosses_with_it() {
         // A Stop of the idle app touches nothing of the running one, whichever app is the longer id.
         let mark = w.rig.calls().len();
         assert!(stop_session(&w.ctx, idle).await.stopped);
-        settle().await;
+        w.rig.settle().await;
         let since = w.calls_since(mark);
         assert!(
             since
@@ -366,7 +359,7 @@ async fn a_bridged_and_a_bottled_session_are_two_records_each_treated_by_its_own
     let a = w.launch(FIRST).await;
     assert!(a.started);
     assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
-    settle().await;
+    w.rig.settle().await;
 
     let registry = &w.ctx.registry;
     assert_eq!(registry.kind_of(FIRST), Some(Kind::Bridged));
@@ -402,13 +395,13 @@ async fn ending_the_bottled_session_never_touches_the_bridged_one() {
     let bottled = bottled_over(&w);
     let a = w.launch(FIRST).await;
     assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
-    settle().await;
+    w.rig.settle().await;
     let mark = w.rig.calls().len();
 
     // The bottled game ends: its monitor stops and its record goes, as its own monitor's end does.
     stop_monitor(&w.ctx, BOTTLED);
     assert!(w.ctx.registry.take(BOTTLED).is_some());
-    settle().await;
+    w.rig.settle().await;
 
     let since = w.calls_since(mark);
     assert!(
@@ -433,11 +426,11 @@ async fn stopping_the_bridged_session_never_touches_the_bottled_one() {
     let a = w.launch(FIRST).await;
     assert!(a.started);
     assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
-    settle().await;
+    w.rig.settle().await;
     let mark = w.rig.calls().len();
 
     assert!(stop_session(&w.ctx, FIRST).await.stopped);
-    settle().await;
+    w.rig.settle().await;
 
     let since = w.calls_since(mark);
     assert!(

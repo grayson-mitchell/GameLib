@@ -394,6 +394,27 @@ mod tests {
         (facts, home_text)
     }
 
+    /// `value` with every string put through `rewrite`.
+    fn rewritten(value: &Value, rewrite: &dyn Fn(&str) -> String) -> Value {
+        match value {
+            Value::String(text) => Value::String(rewrite(text)),
+            Value::Array(items) => items.iter().map(|v| rewritten(v, rewrite)).collect(),
+            Value::Object(map) => Value::Object(
+                map.iter()
+                    .map(|(key, v)| (key.clone(), rewritten(v, rewrite)))
+                    .collect(),
+            ),
+            other => other.clone(),
+        }
+    }
+
+    /// `roots` with this host's separator written `/`, as the goldens record the paths. A no-op on unix.
+    fn slashed(roots: &RefreshRoots) -> Value {
+        rewritten(&serde_json::to_value(roots).expect("roots"), &|text| {
+            text.replace(std::path::MAIN_SEPARATOR, "/")
+        })
+    }
+
     #[test]
     fn steam_refresh_facts_roots_reproduce_every_recorded_case() {
         let cases = goldens();
@@ -401,10 +422,13 @@ mod tests {
         for (id, case) in cases {
             let temp = FakeHome::new("gamelib-refresh-roots-");
             let (facts, home) = replayed(&case, temp.root());
+            // The home goes into each string, not into the JSON text: a Windows path's backslashes are no escape.
             let expected: RefreshRoots =
-                serde_json::from_str(&case["roots"].to_string().replace(HOME_TOKEN, &home))
-                    .expect("golden roots");
-            assert_eq!(refresh_roots(&facts), expected, "{id}");
+                serde_json::from_value(rewritten(&case["roots"], &|text| {
+                    text.replace(HOME_TOKEN, &home)
+                }))
+                .expect("golden roots");
+            assert_eq!(slashed(&refresh_roots(&facts)), slashed(&expected), "{id}");
         }
     }
 

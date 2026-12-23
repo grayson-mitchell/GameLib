@@ -40,7 +40,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use gamelib_steaminstall::bridge_facts::{self, sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
+#[cfg(unix)]
+use gamelib_steaminstall::bridge_facts;
+use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

@@ -1504,9 +1504,12 @@ pub(crate) mod tests {
         assert_eq!(game.title, "Sideload One");
         assert_eq!(
             game.executable,
+            // Joined a part at a time, as the rig stores it: the text holds the host's separators.
             Some(
                 rig.root()
-                    .join("Games/Side/run.sh")
+                    .join("Games")
+                    .join("Side")
+                    .join("run.sh")
                     .to_string_lossy()
                     .into_owned()
             )
