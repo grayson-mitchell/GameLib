@@ -29,7 +29,13 @@
       "description": "Stop the jest runTs signal probe race and its load flakes at the root (todo: .planning/todos/pending/2026-12-10-jest-probe-file-race-flakes-seam-and-signals-suites-under-load.md)",
       "status": "pending",
       "depends_on": [],
-      "planned_files": [],
+      "planned_files": [
+        "meta/__tests__/runTsSignals.test.ts",
+        "meta/__tests__/rustSourceRules.test.ts",
+        "meta/__tests__/sharedBridgeBottleRetired.test.ts",
+        "meta/__tests__/fakeHomeIsolation.test.ts",
+        "src/frontend/screens/Login/components/SteamLogin/__tests__/steamLoginPollLifecycle.test.tsx"
+      ],
       "directory": null,
       "worktree": null,
       "dispatched_worktree": null,
