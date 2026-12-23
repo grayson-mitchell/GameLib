@@ -1,8 +1,8 @@
-import { runnerMiscAsyncArgs } from 'common/types/ipc/runnerMisc'
+import { runnerMiscAsyncArgs } from '../../../src/common/types/ipc/runnerMisc'
 import {
   engineAsyncArgs,
   engineFrontendMessagesArgs
-} from 'common/types/ipc/engine'
+} from '../../../src/common/types/ipc/engine'
 import {
   expectFixtureCoverage,
   runFixtureTable,

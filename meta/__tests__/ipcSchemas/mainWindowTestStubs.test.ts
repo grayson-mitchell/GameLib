@@ -1,10 +1,13 @@
 import { defined } from '../fixtures/indexed'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   testStubsAsyncArgs,
   testStubsSyncArgs
-} from 'common/types/ipc/testStubs'
-import { windowAsyncArgs, windowSyncArgs } from 'common/types/ipc/window'
+} from '../../../src/common/types/ipc/testStubs'
+import {
+  windowAsyncArgs,
+  windowSyncArgs
+} from '../../../src/common/types/ipc/window'
 import {
   expectFixtureCoverage,
   runFixtureTable,

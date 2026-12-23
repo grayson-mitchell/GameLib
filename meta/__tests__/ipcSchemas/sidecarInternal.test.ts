@@ -5,12 +5,12 @@ import {
   nileGameInfoFixture,
   steamGameInfoFixture
 } from '../../testUtils/gameInfoFixtures'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   legendaryLibraryChanged,
   sidecarInternalInvokeArgs,
   sidecarInternalSendArgs
-} from 'common/types/ipc/sidecarInternal'
+} from '../../../src/common/types/ipc/sidecarInternal'
 import {
   expectFixtureCoverage,
   runFixtureTable,

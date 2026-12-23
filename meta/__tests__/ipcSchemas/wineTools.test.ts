@@ -1,7 +1,7 @@
 import {
   wineToolsAsyncArgs,
   wineToolsFrontendMessagesArgs
-} from 'common/types/ipc/wineTools'
+} from '../../../src/common/types/ipc/wineTools'
 import {
   expectFixtureCoverage,
   runFixtureTable,

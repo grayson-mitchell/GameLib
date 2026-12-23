@@ -1,5 +1,5 @@
-import { humbleFrontendMessagesArgs } from 'common/types/ipc/humble'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { humbleFrontendMessagesArgs } from '../../../src/common/types/ipc/humble'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   expectFixtureCoverage,
   runFixtureTable,

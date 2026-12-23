@@ -1,5 +1,5 @@
-import { loggerFrontendMessagesArgs } from 'common/types/ipc/logger'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { loggerFrontendMessagesArgs } from '../../../src/common/types/ipc/logger'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   expectFixtureCoverage,
   runFixtureTable,

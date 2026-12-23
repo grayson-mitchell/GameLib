@@ -4,7 +4,7 @@
  */
 // Member shapes are named through GameInfoByRunner; the ratchet counts that indexed access
 // (meta/gameInfoNarrowingCeiling.cjs), so this helper is allowlisted in its baseline.
-import type { GameInfoByRunner, GameInfoCore } from 'common/types'
+import type { GameInfoByRunner, GameInfoCore } from '../../src/common/types'
 
 function core(appName: string, title: string) {
   return {

@@ -30,13 +30,6 @@ export interface DomainPart {
 
 const REPO_ROOT = join(__dirname, '..', '..')
 export const IPC_DIR = join(REPO_ROOT, 'src', 'common', 'types', 'ipc')
-const TRANSPORT = join(
-  REPO_ROOT,
-  'src',
-  'common',
-  'types',
-  'sidecarTransport.ts'
-)
 
 /**
  * Channel names the Rust native router owns (Phase 83): the keys of `nativeChannels.json`. Read
@@ -89,15 +82,6 @@ export function parseDomainFile(source: string): DomainPart[] {
     parts.push({ name, kind, keys: memberKeys(group(m, 2)) })
   }
   return parts
-}
-
-export function sharedConstants(): Record<string, string> {
-  const out: Record<string, string> = {}
-  const src = readFileSync(TRANSPORT, 'utf-8')
-  for (const m of src.matchAll(/export const ([A-Z][A-Z0-9_]*) = '([^']+)'/g)) {
-    out[group(m, 1)] = group(m, 2)
-  }
-  return out
 }
 
 export function domainSources(): Record<string, string> {

@@ -23,7 +23,7 @@ import { nativeChannelNames } from '../testUtils/ipcDomainParse'
 import {
   channelSchemas,
   collidingPushSchemas
-} from 'common/types/ipc/channelSchemas'
+} from '../../src/common/types/ipc/channelSchemas'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 

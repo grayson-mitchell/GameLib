@@ -7,8 +7,8 @@
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
-import * as transport from 'common/types/sidecarTransport'
+import { channelSchemas } from '../../src/common/types/ipc/channelSchemas'
+import * as transport from '../../src/common/types/sidecarTransport'
 import { nativeChannelNames } from '../testUtils/ipcDomainParse'
 import { defined } from './fixtures/indexed'
 
