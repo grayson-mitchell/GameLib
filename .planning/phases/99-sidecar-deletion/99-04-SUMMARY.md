@@ -109,3 +109,7 @@ None. Every item is `result: pending` by design.
 
 99-20 can start the draft sittings from this file. RET-02 is not complete: other plans of the phase declare it too, and
 `REQUIREMENTS.md`, `STATE.md` and `ROADMAP.md` were not touched.
+
+## Self-Check: PASSED
+
+Both files exist, and `f5ad3b50d9` and `556675a431` are ancestors of HEAD.
