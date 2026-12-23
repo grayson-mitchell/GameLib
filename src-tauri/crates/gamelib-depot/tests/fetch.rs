@@ -433,13 +433,31 @@ async fn dropping_addr() -> String {
 /// at 15 s, so no slow machine can turn a fetch into an outage.
 const OUTAGE_QUIET: Duration = Duration::from_secs(600);
 
-/// Moves the tokio clock, which the outage rule reads, past `OUTAGE_QUIET`. The clock is frozen
-/// only for the jump: while frozen it auto-advances to the attempt timeout whenever a real socket
-/// is still pending.
-async fn skip_past_the_quiet_window() {
+/// Moves the tokio clock, which the outage rule and the transient budget read, one second past
+/// `window`. The clock is frozen only for the jump: while frozen it auto-advances to the attempt
+/// timeout whenever a real socket is still pending.
+async fn skip_the_clock_past(window: Duration) {
     tokio::time::pause();
-    tokio::time::advance(OUTAGE_QUIET + Duration::from_secs(1)).await;
+    tokio::time::advance(window + Duration::from_secs(1)).await;
     tokio::time::resume();
+}
+
+/// A `dropping_addr` host that ends a transient budget by an event instead of by real time: before
+/// it drops its fifth connection it moves the tokio clock past `budget`.
+async fn budget_ending_addr(budget: Duration) -> String {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        let mut connections = 0u32;
+        while let Ok((conn, _)) = l.accept().await {
+            connections += 1;
+            if connections == 5 {
+                skip_the_clock_past(budget).await;
+            }
+            drop(conn);
+        }
+    });
+    addr
 }
 
 #[tokio::test]
@@ -516,14 +534,17 @@ async fn permanent_http_failure_still_fails_after_the_attempt_budget() {
 /// failure message must carry the real attempt count, not the configured budget.
 #[tokio::test]
 async fn outage_exhaustion_reports_the_real_attempt_count() {
-    let addr = dropping_addr().await;
+    let budget = Duration::from_secs(60);
+    let addr = budget_ending_addr(budget).await;
     let f = fetcher(
         Arc::new(FakeHost::new()),
         vec![host_ref(&addr, "SteamCache", false)],
     )
-    .with_budget(3, Duration::from_secs(15))
+    // The attempt timeout is far above the clock jump, so the jump cannot expire the attempt
+    // in flight.
+    .with_budget(3, Duration::from_secs(600))
     .with_backoff(1, 3)
-    .with_transient_budget(Duration::from_millis(300));
+    .with_transient_budget(budget);
     let fail = failed(
         f.fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
             .await
@@ -582,7 +603,7 @@ async fn errors_before_any_success_still_demote_a_dead_host_after_a_late_start()
     .with_transient_budget(Duration::ZERO)
     .with_outage_quiet(OUTAGE_QUIET);
     // Longer than the quiet window passes between construction and the first fetch.
-    skip_past_the_quiet_window().await;
+    skip_the_clock_past(OUTAGE_QUIET).await;
     let _ = f
         .fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
         .await
@@ -610,7 +631,7 @@ async fn a_long_outage_after_fetching_began_demotes_no_host() {
         .await
         .unwrap_err();
     assert_eq!(f.host_stats(&addr).unwrap().attempts, 1);
-    skip_past_the_quiet_window().await;
+    skip_the_clock_past(OUTAGE_QUIET).await;
     let _ = f
         .fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
         .await
