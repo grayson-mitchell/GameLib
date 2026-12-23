@@ -23,7 +23,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use gamelib_engine::config::{game_settings, SettingsFacts};
+use gamelib_engine::config::game_settings;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_launch::builders::env::{setup_wine_env_vars, verify_wine_prefix};
 use gamelib_launch::ctx::LaunchCtx;
@@ -79,7 +79,11 @@ impl LaunchSavePathWine {
 
     /// `game.getSettings()` as the wine crate reads it.
     fn settings(&self, app_name: &str) -> Result<GameSettingsView, String> {
-        let settings = game_settings(&self.launch.engine, &SettingsFacts::default(), app_name);
+        let settings = game_settings(
+            &self.launch.engine,
+            &self.launch.engine.settings_facts,
+            app_name,
+        );
         serde_json::from_value(Value::Object(settings)).map_err(|_| "settings-unreadable".into())
     }
 }

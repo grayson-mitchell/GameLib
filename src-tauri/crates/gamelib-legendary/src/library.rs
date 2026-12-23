@@ -1340,9 +1340,11 @@ async fn install_info_pass(
     }
 
     ctx.log(Level::Info, "Getting more details with 'legendary info'");
-    let mut command = LegendaryCommand::info(app_name)
-        .flag("--json")
-        .text("--platform", install_platform);
+    let mut command = LegendaryCommand::info(app_name).flag("--json");
+    // The builder keeps an empty text (91.1-13), and an installed title may have no recorded platform.
+    if !install_platform.is_empty() {
+        command = command.text("--platform", install_platform);
+    }
     if ctx.epic().offline().await {
         command = command.flag("--offline");
     }

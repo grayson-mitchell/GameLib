@@ -205,8 +205,9 @@ pub fn global_settings(ctx: &EngineCtx) -> Map<String, Value> {
     settings
 }
 
-/// What `GlobalConfig.getFactoryDefaults()` reads from process state that [`EngineCtx`] does not
-/// carry (D-24). The shell fills it once; a test injects it.
+/// What `GlobalConfig.getFactoryDefaults()` reads from process state (D-24). The shell fills
+/// [`EngineCtx::settings_facts`] once, and an op's settings read takes it from there, never a default of its own
+/// (91.1 review WR-01: a launch that did lost the Flatpak GameMode default). A test injects it.
 ///
 /// The home directory is not here: `ctx.paths.user_home` is the one source of it.
 #[derive(Debug, Clone, Default)]

@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use gamelib_engine::config::{global_settings_merged, SettingsFacts};
+use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_knownfix::jsvalue::JsValue;
 use gamelib_launch::runner::call_runner::RunnerHost;
@@ -301,7 +301,7 @@ pub async fn update_redist(
     host: &RunnerHost,
     sink: Arc<dyn OutputSink>,
 ) -> RedistStatus {
-    let settings = global_settings_merged(&ctx.launch.engine, &SettingsFacts::default());
+    let settings = global_settings_merged(&ctx.launch.engine, &ctx.launch.engine.settings_facts);
     let max_workers = settings
         .get("maxWorkers")
         .filter(|value| js_truthy(value))

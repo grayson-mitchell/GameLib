@@ -334,6 +334,9 @@ pub(crate) fn build_ctx(
     .with_log(Arc::new(engine_log))
     .with_i18n_source(i18n)
     .with_app_version(native_handlers::app_version())
+    .with_settings_facts(crate::legendary_dispatch::settings_facts(&|key| {
+        std::env::var(key).ok()
+    }))
     .with_dxvk(Arc::new(ShellDxvk::new()))
     .with_default_wine(default_wine_hook(Arc::new(|| std::env::var("PATH").ok())))
     .with_crossover_bin_dir(crossover_bin_dir_hook())

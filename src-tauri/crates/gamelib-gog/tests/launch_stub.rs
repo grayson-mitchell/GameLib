@@ -783,3 +783,23 @@ async fn run_abort_ends_a_held_game_and_the_launch_answers_launched() {
     wait_gone(game[0], "the held game").await;
     wait_gone(comet[0], "comet").await;
 }
+
+/// 91.1 review WR-01: in a Flatpak a game with no stored setting launches with GameMode on, the factory default there.
+#[test]
+fn a_flatpak_launch_reads_the_gamemode_default_as_on() {
+    use gamelib_gog::launch::LaunchSteps;
+
+    let world = world("osx");
+    let ctx = world.ctx.clone();
+    let game_mode = |ctx: gamelib_gog::ctx::GogCtx| {
+        GamelibLaunchSteps::new(ctx, LaunchHosts::default()).game_settings("NeverConfigured")
+            ["useGameMode"]
+            .clone()
+    };
+    assert_eq!(game_mode(ctx.clone()), json!(false), "not a Flatpak");
+    let mut flatpak = ctx;
+    let mut launch = (*flatpak.launch).clone();
+    launch.engine = gamelib_engine::testing::in_a_flatpak(&launch.engine);
+    flatpak.launch = std::sync::Arc::new(launch);
+    assert_eq!(game_mode(flatpak), json!(true), "a Flatpak");
+}
