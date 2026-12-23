@@ -48,8 +48,8 @@ use gamelib_steambridge::session::monitor::{
 };
 use gamelib_steambridge::session::ports::{
     BottleControl, EnsureAnswer, HelperControl, PlaySessions, ProcessLister, RaiseTarget,
-    RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser, WineChild, WineExit,
-    WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
+    RaisedSink, RedistRun, SessionDeadline, SessionDialogs, SessionLibrary, WindowRaiser,
+    WineChild, WineExit, WineLaunch, WineLaunchSpec, LISTING_UNAVAILABLE,
 };
 use gamelib_steambridge::session::registry::Registry;
 use gamelib_steambridge::session::server_watch::ServerWatch;
@@ -213,7 +213,7 @@ impl Frontend for Timeline {
 }
 
 impl WindowRaiser for Timeline {
-    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
+    fn raise(&self, _app_id: &str, target: &RaiseTarget, _raised: RaisedSink) {
         self.add(
             "raise",
             json!({

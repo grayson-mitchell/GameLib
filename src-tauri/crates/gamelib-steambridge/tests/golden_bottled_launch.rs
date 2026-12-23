@@ -72,7 +72,8 @@ use gamelib_steambridge::bottled::BottledCtx;
 use gamelib_steambridge::bottled::ScriptRaiser;
 use gamelib_steambridge::session::monitor::{monitor_phase, stop_all_monitors};
 use gamelib_steambridge::session::ports::{
-    PlaySessions, RaiseTarget, WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+    PlaySessions, RaiseTarget, RaisedSink, WindowRaiser, WineChild, WineExit, WineLaunch,
+    WineLaunchSpec,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::Frontend;
@@ -186,7 +187,7 @@ impl Frontend for Timeline {
 }
 
 impl WindowRaiser for Timeline {
-    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
+    fn raise(&self, _app_id: &str, target: &RaiseTarget, _raised: RaisedSink) {
         self.add(
             "raise",
             json!({

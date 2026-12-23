@@ -67,9 +67,13 @@ pub struct RaiseTarget {
 /// Brings the game's window to the front (quick/261024-g3m). Best effort: it never fails and never blocks the monitor.
 pub trait WindowRaiser: Send + Sync + 'static {
     /// Fire and forget: an implementation that waits for a window starts its own task and ends it on the shutdown
-    /// token.
-    fn raise(&self, app_id: &str, target: &RaiseTarget);
+    /// token. It calls `raised` once, at the first window it raised, and never when it raised none.
+    fn raise(&self, app_id: &str, target: &RaiseTarget, raised: RaisedSink);
 }
+
+/// What a [`WindowRaiser`] calls at the first window it raised (quick 261224-e7i). Called from any thread; quick, never
+/// blocking.
+pub type RaisedSink = Arc<dyn Fn() + Send + Sync>;
 
 /// The runs-for-me session record (quick 261029-mkz, U-2).
 pub trait PlaySessions: Send + Sync + 'static {
@@ -337,7 +341,7 @@ impl ProcessLister for NoLister {
 pub(crate) struct NoRaiser;
 
 impl WindowRaiser for NoRaiser {
-    fn raise(&self, _app_id: &str, _target: &RaiseTarget) {}
+    fn raise(&self, _app_id: &str, _target: &RaiseTarget, _raised: RaisedSink) {}
 }
 
 /// The play-session record of a context nobody filled.

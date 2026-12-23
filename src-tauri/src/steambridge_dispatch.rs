@@ -39,8 +39,8 @@ use gamelib_steambridge::prod::{
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
-    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, WindowRaiser,
-    WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
+    PlaySessions, ProcessLister, RaiseTarget, RaisedSink, SessionDeadline, SessionDialogs,
+    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -1123,7 +1123,7 @@ impl SessionDialogs for ShellSessionDialogs {
     }
 }
 
-/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window` (96.2-10): the raise (up to twelve attempts, then a
+/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window_with` (96.2-10): the raise (up to twelve attempts, then a
 /// settle re-raise) runs as a task of its own on the session runtime, holding the launch context's `wine-window-raise`
 /// registrant and ending on the shutdown token. Nothing happens before the launch context exists. Best effort: it never
 /// fails and never blocks the monitor.
@@ -1132,8 +1132,8 @@ struct ShellWindowRaiser {
 }
 
 impl WindowRaiser for ShellWindowRaiser {
-    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
-        use gamelib_launch::raise::{raise_wine_window, RaiseArgs};
+    fn raise(&self, _app_id: &str, target: &RaiseTarget, raised: RaisedSink) {
+        use gamelib_launch::raise::{raise_wine_window_with, RaiseArgs};
         let Some(launch) = (self.launch)() else {
             return;
         };
@@ -1144,7 +1144,7 @@ impl WindowRaiser for ShellWindowRaiser {
         };
         // The answer (a future of the task's end) is not read: the raise is fire and forget.
         let _ = gamelib_steambridge::session::runtime::spawn_joined(async move {
-            raise_wine_window(&launch, args).await;
+            raise_wine_window_with(&launch, args, move || raised()).await;
         });
     }
 }
@@ -5673,16 +5673,77 @@ mod session_tests {
             process_names: Vec::new(),
         };
         // No pid and no name: the raise ends at once, whatever the platform.
-        raiser.raise("206060", &target);
+        raiser.raise("206060", &target, Arc::new(|| {}));
 
         let waiting = ShellWindowRaiser {
             launch: Box::new(|| None),
         };
-        waiting.raise("206060", &target);
+        waiting.raise("206060", &target, Arc::new(|| {}));
         ShellPlaySessions {
             launch: Box::new(|| None),
         }
         .record("206060", 90_000);
+    }
+
+    /// A spawn seam that answers every `osascript` with a raised window.
+    struct RaisingOsascript;
+
+    impl gamelib_core::process::SpecRunner for RaisingOsascript {
+        fn run(
+            &self,
+            spec: gamelib_core::process::ProcSpec,
+            _on_line: Option<gamelib_core::process::LineSink>,
+        ) -> gamelib_core::process::BoxFuture<gamelib_core::process::SpecOutput> {
+            let out = if spec.program.ends_with("osascript") {
+                gamelib_core::process::SpecOutput {
+                    code: Some(0),
+                    stdout: "4242 Game\n".to_string(),
+                    ..Default::default()
+                }
+            } else {
+                gamelib_core::process::SpecOutput::default()
+            };
+            Box::pin(async move { out })
+        }
+    }
+
+    /// quick 261224-e7i: the production raiser tells the monitor's sink when the raise finds a window, and only then.
+    #[test]
+    fn the_production_window_raiser_reports_a_raised_window_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let home = FakeHome::new("steambridge-raise-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let engine = engine_on(&root, Platform::Mac, |e| {
+            e.with_proc(Arc::new(RaisingOsascript))
+        });
+        let launch = launch_over_engine(&root, engine, Arc::new(Recorded::default()));
+        let raiser = ShellWindowRaiser {
+            launch: Box::new(move || Some(Arc::clone(&launch))),
+        };
+        let raised = Arc::new(AtomicUsize::new(0));
+        let sink = |count: &Arc<AtomicUsize>| -> RaisedSink {
+            let count = Arc::clone(count);
+            Arc::new(move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        let target = |pids: Vec<String>| RaiseTarget {
+            context: "bridge:206060".to_string(),
+            pids,
+            process_names: Vec::new(),
+        };
+
+        // No pid and no name: nothing is run, so nothing is told.
+        let nothing = Arc::new(AtomicUsize::new(0));
+        raiser.raise("206060", &target(Vec::new()), sink(&nothing));
+
+        raiser.raise("206060", &target(vec!["4242".to_string()]), sink(&raised));
+        wait_for("the raised window is reported", || {
+            raised.load(Ordering::SeqCst) > 0
+        });
+        assert_eq!(raised.load(Ordering::SeqCst), 1);
+        assert_eq!(nothing.load(Ordering::SeqCst), 0);
     }
 
     /// 96.2-10: the production lister answers the engine's `ps` listing through the engine context's spawn seam, and a

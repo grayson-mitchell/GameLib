@@ -35,7 +35,8 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::raise::{
-    raise_wine_window, windows_exe_name_from_command, RaiseArgs, RAISE_SCRIPT,
+    raise_wine_window, raise_wine_window_with, windows_exe_name_from_command, RaiseArgs,
+    RAISE_SCRIPT,
 };
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_log::{Level, Prefix, TargetBatch};
@@ -556,4 +557,72 @@ fn the_window_raise_deltas_file_records_the_exe_name_rule() {
     assert!(deltas[EXE_NAME_DELTA]
         .as_str()
         .is_some_and(|t| t.starts_with("quick 261128-r55:")));
+}
+
+/// Runs one native (unrecorded) raise on a paused clock over `answers`, and answers when `on_raised` ran (virtual
+/// milliseconds) and how many spawns had happened by then.
+fn raised_at(answers: Vec<Step>) -> Vec<(u64, usize)> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .expect("runtime");
+    rt.block_on(async {
+        let rig = Rig::new();
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let started = Instant::now();
+        let runner = Arc::new(TimedRunner {
+            inner: CaseRunner::new(answers),
+            events: Arc::clone(&events),
+            started,
+        });
+        let ctx = rig
+            .launch_ctx(Platform::Mac, runner, Arc::new(RecordingLog::new()))
+            .with_log_sink(Arc::new(EventLogSink {
+                events: Arc::clone(&events),
+            }));
+        let calls: Arc<Mutex<Vec<(u64, usize)>>> = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&calls);
+        let so_far = Arc::clone(&events);
+        let args = RaiseArgs {
+            context: "bridge:206060".to_string(),
+            pids: Some(vec!["4242".to_string()]),
+            process_names: None,
+        };
+        raise_wine_window_with(&ctx, args, move || {
+            let spawns = lock(&so_far)
+                .iter()
+                .filter(|e| e["event"] == "spawn")
+                .count();
+            lock(&seen).push((elapsed_ms(started), spawns));
+        })
+        .await;
+        let calls = lock(&calls).clone();
+        calls
+    })
+}
+
+fn said(line: &str) -> Step {
+    step_of(&Answer {
+        stdout: Some(line.to_string()),
+        rejects: None,
+    })
+}
+
+/// quick 261224-e7i: the caller is told at the first hit, before the settle wait and its re-raise.
+#[test]
+fn a_hit_after_a_miss_tells_the_caller_once_before_the_settle_wait() {
+    assert_eq!(
+        raised_at(vec![said("none"), said("4242 Game"), said("4242 Game")]),
+        vec![(1500, 2)]
+    );
+}
+
+/// A raise that found no window tells nobody.
+#[test]
+fn twelve_misses_never_tell_the_caller() {
+    assert_eq!(
+        raised_at((0..12).map(|_| said("none")).collect()),
+        Vec::new()
+    );
 }

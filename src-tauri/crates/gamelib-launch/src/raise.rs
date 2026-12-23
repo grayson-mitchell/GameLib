@@ -199,6 +199,17 @@ async fn try_raise(
 /// `createWineWindowRaiser().raise`: the whole raise, answering when it is over (a hit and its settle re-raise,
 /// twelve misses, a no-op or the shutdown). Never an error.
 pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
+    raise_wine_window_with(ctx, args, || {}).await;
+}
+
+/// [`raise_wine_window`], telling the caller at the first hit. `on_raised` runs once, after the `raised` line and before
+/// the settle wait, and never when no window was raised (twelve misses, a no-op or a shutdown before a hit). The settle
+/// re-raise does not call it.
+pub async fn raise_wine_window_with(
+    ctx: &LaunchCtx,
+    args: RaiseArgs,
+    on_raised: impl FnOnce() + Send,
+) {
     if ctx.engine.platform != Platform::Mac {
         return;
     }
@@ -246,6 +257,7 @@ pub async fn raise_wine_window(ctx: &LaunchCtx, args: RaiseArgs) {
                 Level::Info,
                 &format!("{prefix} raised ({found})"),
             );
+            on_raised();
             if !wait(&token, SETTLE).await {
                 return;
             }

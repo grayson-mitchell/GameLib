@@ -126,6 +126,21 @@ pub struct WrapperEnd {
     pub code: Option<i32>,
 }
 
+/// What the run showed about the game itself (quick 261224-e7i): the failure notices read it beside the run's length.
+/// The default (nothing recorded) is the rule by run length and wrapper code alone.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RunEvidence {
+    /// The window raiser raised a window of the game, so the game put one on screen.
+    pub window_seen: bool,
+}
+
+impl RunEvidence {
+    /// `true` when nothing says the game got as far as running: a quick exit is then a failed start.
+    pub fn looks_failed(self) -> bool {
+        !self.window_seen
+    }
+}
+
 /// What the session learned as it went (96.2-09): the exit reactions read it back. Times are milliseconds on the
 /// session's own clock, from the instant its record began.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -140,6 +155,8 @@ pub struct SessionNotes {
     pub first_match_ms: Option<u64>,
     /// The wine launcher's end, once it settled.
     pub wrapper: Option<WrapperEnd>,
+    /// What the run showed about the game itself.
+    pub evidence: RunEvidence,
 }
 
 /// One live session. It derives no formatting trait: the facts hold paths.
@@ -354,6 +371,14 @@ impl Registry {
             notes.wrapper = Some(WrapperEnd { code });
             now
         })
+    }
+
+    /// Notes that a window of the game was raised. A late note for another generation or an ended session changes
+    /// nothing.
+    pub fn note_window_seen(&self, app_id: &str, generation: Generation) {
+        self.edit_notes(app_id, generation, |notes, _| {
+            notes.evidence.window_seen = true;
+        });
     }
 
     /// What `generation`'s session has learned, `None` when the generation is not current.
@@ -862,6 +887,33 @@ mod tests {
         assert!(!reg.set_phase("206060", g1, Phase::Running));
         assert!(!reg.record_pid("206060", g1, pid(PidKind::Game, 7)));
         assert!(!reg.has_live());
+    }
+
+    #[test]
+    fn a_window_note_reaches_only_the_current_generation_of_a_live_session() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let seen = |generation| {
+            reg.notes_of("206060", generation)
+                .map(|notes| notes.evidence.window_seen)
+        };
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        let g2 = begin(&reg, &shutdown, "206060").generation;
+        reg.note_window_seen("206060", g1);
+        assert_eq!(seen(g2), Some(false), "a superseded generation's note");
+        reg.note_window_seen("206060", g2);
+        assert_eq!(seen(g2), Some(true));
+        assert!(reg.end_if_current("206060", g2).is_some());
+        reg.note_window_seen("206060", g2);
+        let g3 = begin(&reg, &shutdown, "206060").generation;
+        reg.note_window_seen("206060", g2);
+        assert_eq!(seen(g3), Some(false), "an ended session's note");
+    }
+
+    #[test]
+    fn a_run_with_no_window_looks_failed_and_one_with_a_window_does_not() {
+        assert!(RunEvidence::default().looks_failed());
+        assert!(!RunEvidence { window_seen: true }.looks_failed());
     }
 
     #[test]

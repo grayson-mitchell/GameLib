@@ -41,6 +41,10 @@
 //! CrossOver the wrapper can exit while the game keeps running), so a clean exit leaves the record and the helper to a
 //! Stop or the quit drain, as the TypeScript did (96.2 WR-04).
 //!
+//! **A quick end is not always a failed start (quick 261224-e7i).** The without-Steam early exit is reported for a game
+//! that ended on its own within [`DIRECT_LAUNCH_EARLY_EXIT_MS`] and never showed a window. The window raiser's first hit
+//! is that evidence, kept on the session's notes ([`super::registry::RunEvidence`]).
+//!
 //! **The reactions run in Rust** (97.3-13): every launch carries a reaction plan (a plain launch the default one, which
 //! reacts to nothing), the five hooks below hand each event to that session's reactions, and the session sends the
 //! sidecar no frame about it. No deadline effect is ever a frame.
@@ -93,7 +97,9 @@ const END_REGISTRANT: &str = "steambridge-session-end";
 const WINE_EXIT_REGISTRANT: &str = "steambridge-wine-exit";
 
 /// A game launched without Steam whose process is gone sooner than this after it started probably needed the Steam
-/// app (`DIRECT_LAUNCH_EARLY_EXIT_MS` of `bridgeDirectLaunchOutcome.ts`).
+/// app (`DIRECT_LAUNCH_EARLY_EXIT_MS` of `bridgeDirectLaunchOutcome.ts`), when the run also
+/// [looks failed](super::registry::RunEvidence::looks_failed): a game that showed its window and was closed is not
+/// reported (quick 261224-e7i).
 pub const DIRECT_LAUNCH_EARLY_EXIT_MS: u64 = 15_000;
 
 /// The `[engine-notice]` tag of the exited-before-start dialog.
@@ -476,15 +482,23 @@ pub fn on_game_stopped<'a>(
             ctx.bottle.settle_schedule(app_id, &ended.bottle_name);
         }
 
-        // 6. The notices. A without-Steam game that ends on its own within 15 s of its start probably needed the client:
-        //    the reactions report that from this stop's times, and the didn't-start notice stands aside for it.
+        // 6. The notices. A without-Steam game that ends on its own within 15 s of its start probably needed the client,
+        //    unless it got as far as putting a window on screen: then the quick end says nothing by itself (the player quit
+        //    it). The reactions report the early exit from this stop's times, and the didn't-start notice stands aside for it.
         // An unknown start (no spawn and no match noted) is not time zero: it reports no early exit (the TypeScript's
         // `startedAtMs !== undefined`, 97.2 IN-01).
         let started_ms = notes.first_match_ms.or(notes.spawned_ms);
-        let direct_early_exit_reported = notes.arms.without_steam
-            && on_its_own
-            && started_ms
-                .is_some_and(|started| is_direct_launch_early_exit(started, ended.ended_ms));
+        let early_without_steam_ms = started_ms
+            .filter(|_| notes.arms.without_steam && on_its_own)
+            .filter(|&started| is_direct_launch_early_exit(started, ended.ended_ms))
+            .map(|started| ended.ended_ms.saturating_sub(started));
+        let direct_early_exit_reported =
+            early_without_steam_ms.is_some() && notes.evidence.looks_failed();
+        if let Some(elapsed_ms) = early_without_steam_ms.filter(|_| !direct_early_exit_reported) {
+            log::info!(
+                "Steam {app_id}: the game had shown its window, so its exit after {elapsed_ms} ms is not reported as needing Steam"
+            );
+        }
         let facts = ExitFacts {
             reason,
             ended_on_its_own: on_its_own,
@@ -509,9 +523,8 @@ pub fn on_game_stopped<'a>(
         // The reactions run here, from the one `direct_early_exit_reported` computation above (so the dialog's skip and
         // the notice cannot disagree).
         if let Some(reactions) = &reactions {
-            let direct_early_exit_ms = started_ms
-                .filter(|_| direct_early_exit_reported)
-                .map(|started| ended.ended_ms.saturating_sub(started));
+            let direct_early_exit_ms =
+                early_without_steam_ms.filter(|_| direct_early_exit_reported);
             let stopped = reactions.on_stopped(ended.ended_ms, on_its_own, direct_early_exit_ms);
             stopped.await;
             forget_if_settled(ctx, app_id, generation, reactions);
@@ -790,6 +803,7 @@ mod tests {
     use crate::session::ports::{
         BottleControl, EnsureAnswer, HelperControl, SessionDeadline, SessionDialogs, SessionLibrary,
     };
+    use crate::session::reactions::ReactionEffects;
 
     /// Every port a fired deadline reaches, in one fake: each call is one line of `calls`, in order.
     #[derive(Default)]
@@ -1403,6 +1417,66 @@ mod tests {
         .await;
         // The didn't-start notice stands aside for the direct-launch one (a session that ended on its own within 15 s).
         assert!(!probe.calls().iter().any(|c| c.starts_with("dialog")));
+    }
+
+    /// Keeps the elapsed time of every without-Steam early exit the reactions report.
+    #[derive(Default)]
+    struct EarlyExits(Mutex<Vec<u64>>);
+
+    impl ReactionEffects for EarlyExits {
+        fn relog_drm_trace(&self, _app_id: &str, _trace: &std::path::Path) {}
+        fn start_attach_watch(&self, _app_id: &str, _launch_started_ms: i64, _timeout_ms: u64) {}
+        fn report_overlay_exit(&self, _app_id: &str) -> BoxFuture<()> {
+            Box::pin(async {})
+        }
+        fn report_direct_launch_early_exit(&self, _app_id: &str, elapsed_ms: u64) {
+            self.0.lock().unwrap().push(elapsed_ms);
+        }
+        fn push_direct_launch_failed(&self, _app_id: &str) {}
+        fn notify_drm_launch_failed(&self, _app_id: &str, _failure: &str) {}
+    }
+
+    /// The early exits reported for a without-Steam game that ran and closed at once, with or without a raised window.
+    async fn early_exits_of_a_quick_stop(window_seen: bool) -> usize {
+        let probe = Probe::new();
+        let exits = Arc::new(EarlyExits::default());
+        let ctx = Arc::new(
+            SessionCtx::new(Shutdown::new())
+                .with_frontend(probe.clone())
+                .with_deadline(probe.clone())
+                .with_bottle(probe.clone())
+                .with_helper(probe.clone())
+                .with_library(probe.clone())
+                .with_dialogs(probe.clone())
+                .with_engine(probe.clone())
+                .with_task_handle(Handle::current())
+                .with_reaction_effects(exits.clone()),
+        );
+        let generation = begin(&ctx, BottleFacts::default());
+        ctx.registry
+            .note_launch("206060", generation, arms_without_steam(), true);
+        crate::session::launch::register_reactions(
+            &ctx,
+            "206060",
+            generation,
+            crate::session::reactions::ReactionPlan {
+                without_steam: true,
+                ..Default::default()
+            },
+        );
+        ctx.registry.note_spawned("206060", generation);
+        if window_seen {
+            ctx.registry.note_window_seen("206060", generation);
+        }
+        on_game_stopped(&ctx, "206060", generation, StopReason::GameGone).await;
+        let count = exits.0.lock().unwrap().len();
+        count
+    }
+
+    #[tokio::test]
+    async fn a_without_steam_exit_after_a_window_appeared_reports_no_early_exit() {
+        assert_eq!(early_exits_of_a_quick_stop(true).await, 0);
+        assert_eq!(early_exits_of_a_quick_stop(false).await, 1);
     }
 
     #[tokio::test]
