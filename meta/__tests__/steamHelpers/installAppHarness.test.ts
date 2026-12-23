@@ -10,9 +10,9 @@ import { join, resolve } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from 'backend/testUtils/fakeHomeProfile'
+} from '../../testUtils/fakeHomeProfile'
 
-const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 const HEADER_DIR = join(REPO_ROOT, 'native', 'steam-bridge', 'helper')
 const FIXTURE = join(__dirname, 'fixtures', 'installapp_harness.c')
 

@@ -9,8 +9,8 @@
  */
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
+import { assertAtOrAboveFloor } from '../censusFloor'
+import { REPO_ROOT } from '../infoPortGate'
 import {
   BRIDGE_SECRET_ENV,
   BRIDGE_SECRET_HEX_LEN,
@@ -32,7 +32,7 @@ import {
   encodeHello,
   encodeRequest,
   encodeResponse
-} from 'backend/testUtils/steamBridgeHelperWire'
+} from '../steamBridgeHelperWire'
 
 /** The committed golden families of `gamelib-steambridge`. */
 const GOLDEN_ROOT = join(

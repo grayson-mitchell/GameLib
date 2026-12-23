@@ -4,11 +4,11 @@ import { join, resolve } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from 'backend/testUtils/fakeHomeProfile'
+} from '../../testUtils/fakeHomeProfile'
 
-import { buildHelperCompileArgv } from '../../../../../../meta/buildSteamBridgeShims'
+import { buildHelperCompileArgv } from '../../buildSteamBridgeShims'
 
-const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 const DRIVER = join(__dirname, 'fixtures', 'net_harness_driver.c')
 
 // The harness #includes the Mach-O helper source and resolves fakes through

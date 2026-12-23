@@ -11,14 +11,12 @@ import { join, resolve } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from 'backend/testUtils/fakeHomeProfile'
+} from '../../testUtils/fakeHomeProfile'
 
-// Outside src/'s tsconfig include; same reviewed relative import as
-// helperIntegration.test.ts.
-import { buildHelperCompileArgv } from '../../../../../meta/buildSteamBridgeShims'
-import { at } from './fixtures/indexed'
+import { buildHelperCompileArgv } from '../../buildSteamBridgeShims'
+import { at } from '../fixtures/indexed'
 
-const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 const describeDarwinOnly =
   process.platform === 'darwin' ? describe : describe.skip
 

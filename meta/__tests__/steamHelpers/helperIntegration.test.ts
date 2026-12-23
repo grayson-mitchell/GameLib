@@ -9,7 +9,7 @@
  *
  * Phase 96-18 (D-02): the suite no longer goes through the production TypeScript helper (deleted in
  * 96-21). `spawnCompiledHelper` below reproduces the argv, per-app state dir and secret hand-off that
- * the launch spawn used; the frame codec is the test-only `backend/testUtils/steamBridgeHelperWire`
+ * the launch spawn used; the frame codec is the test-only `meta/testUtils/steamBridgeHelperWire`
  * (held to the recorded `helper_protocol` goldens by its own test). What a WHOAMI reason means for a
  * launch (hold, wait, "Steam not signed in", offline by choice) is the Rust launch machine's, proven by
  * `golden_helper_ready` and `helper_real`; this file asserts the raw bytes the C helper answers.
@@ -40,7 +40,7 @@ import { join, resolve } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from 'backend/testUtils/fakeHomeProfile'
+} from '../../testUtils/fakeHomeProfile'
 import {
   BRIDGE_SECRET_ENV,
   HELLO_ROLE_PROBE,
@@ -54,16 +54,11 @@ import {
   STATUS_OK,
   WHOAMI_ERR_REASON_NOT_SIGNED_IN,
   WHOAMI_ERR_REASON_NOT_LOGGED_ON
-} from 'backend/testUtils/steamBridgeHelperWire'
-import { at } from '../../__tests__/fixtures/indexed'
+} from '../../testUtils/steamBridgeHelperWire'
+import { at } from '../fixtures/indexed'
+import { buildHelperCompileArgv } from '../../buildSteamBridgeShims'
 
-// outside src/'s tsconfig `include`; other real-build suites (e.g. the
-// former lzmaNativeBinding.test.ts, deleted in 73-20) crossed this same
-// boundary with a relative import, so this is the established, reviewed
-// pattern -- not a new exception.
-import { buildHelperCompileArgv } from '../../../../../../meta/buildSteamBridgeShims'
-
-const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..', '..')
 const HELPER_SOURCE_PATH = join(
   REPO_ROOT,
   'native',
@@ -747,6 +742,12 @@ describeDarwinOnly(
             verFrame(1, Buffer.from('SteamUser024', 'ascii'))
           )
           expect(ok.status).toBe(STATUS_OK)
+
+          // stderr is a different pipe from the reply socket, so this report's line can land after
+          // its reply: wait for it before marking where the malformed frames start.
+          for (let i = 0; i < 200 && !stderr.includes('ver=SteamUser024'); i++)
+            await new Promise((r) => setTimeout(r, 10))
+          expect(stderr).toMatch(/NOVER .*ver=SteamUser024/)
 
           const before = stderr.length
           expect(

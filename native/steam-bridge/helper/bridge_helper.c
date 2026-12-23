@@ -44,7 +44,7 @@
  * Still ONE persistent `127.0.0.1` loopback-only connection per game
  * process, speaking the SAME binary frame defined in
  * `src-tauri/crates/gamelib-steambridge/src/helper/protocol.rs`
- * (the TS side is now the test-only `src/backend/testUtils/steamBridgeHelperWire.ts`)
+ * (the TS side is now the test-only `meta/testUtils/steamBridgeHelperWire.ts`)
  * (24-RESEARCH.md Pattern 3) that the generated shim's own
  * `bridge_transact()` speaks (native/steam-bridge/generated/steam_api_shim.c).
  *
