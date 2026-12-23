@@ -76,3 +76,48 @@ impl MoveRecord<'_> {
         let _ = std::fs::remove_dir(self.app_folder.join(MOVE_RECORDS_DIR));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn record<'a>(app_folder: &'a Path, runner: &'a str, to: &'a str) -> MoveRecord<'a> {
+        MoveRecord {
+            app_folder,
+            runner,
+            app_name: "app",
+            from: "/x/old/app",
+            to,
+        }
+    }
+
+    /// The name must stay stable: a change would orphan every record across an upgrade.
+    #[test]
+    fn the_record_file_is_one_per_destination_and_its_name_is_pinned() {
+        let af = Path::new("/af");
+        let dir = af.join(MOVE_RECORDS_DIR);
+        let first = record(af, "legendary", "/x/new/app").file();
+        assert_eq!(first.parent().unwrap(), dir);
+        assert_eq!(
+            first.file_name().unwrap(),
+            "legendary-app-1e2ca8547c4c.json"
+        );
+        let second = record(af, "legendary", "/x/other/app").file();
+        assert_eq!(second.parent().unwrap(), dir);
+        assert_eq!(
+            second.file_name().unwrap(),
+            "legendary-app-75bf777116ad.json"
+        );
+        let other_source = MoveRecord {
+            from: "/y/somewhere/app",
+            ..record(af, "legendary", "/x/new/app")
+        };
+        assert_eq!(other_source.file(), first, "the source is not in the name");
+        let gog = record(af, "gog", "/x/new/app").file();
+        assert!(gog
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("gog-app-"));
+    }
+}

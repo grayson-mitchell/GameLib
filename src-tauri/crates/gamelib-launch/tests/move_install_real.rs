@@ -953,6 +953,69 @@ fn an_interrupted_move_is_taken_up_again_only_by_its_own_record() {
     assert!(!record.file().exists(), "a completed move kept its record");
 }
 
+/// The user's decision (quick 261223-hqo): one record per destination. A second interrupted move of the game into
+/// another folder leaves both leftovers recorded, and finishing into the first removes only its own record.
+#[test]
+fn a_second_interrupted_move_elsewhere_keeps_both_leftovers() {
+    let rig = Rig::new();
+    let tree = build_tree(&rig);
+    let other_base = rig.root().join("Other");
+    fs::create_dir_all(&other_base).unwrap();
+    let guard = guard(&rig, Vec::new());
+    let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+    let win32 = |base: &Path| base.join("Oracle").to_str().unwrap().replace('/', "\\");
+    let moved = win32(&tree.new_base);
+    let other = win32(&other_base);
+    let record = |to: &str| -> bool {
+        MoveRecord {
+            app_folder: &tree.app_folder,
+            runner: "legendary",
+            app_name: "oracle",
+            from: tree.old.to_str().unwrap(),
+            to,
+        }
+        .matches()
+    };
+    let file_of = |to: &str| {
+        MoveRecord {
+            app_folder: &tree.app_folder,
+            runner: "legendary",
+            app_name: "oracle",
+            from: tree.old.to_str().unwrap(),
+            to,
+        }
+        .file()
+    };
+
+    let (first, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::exiting(&rig, 8));
+    assert!(matches!(first, MoveOutcome::Error { .. }), "{first:?}");
+    let elsewhere = MoveInput {
+        new_install_path: other_base.to_str().unwrap(),
+        ..input(&tree, &guard)
+    };
+    let second = block_on(move_on_windows(
+        &FakeRobocopyMover::exiting(&rig, 8),
+        &sink,
+        &elsewhere,
+    ))
+    .unwrap();
+    assert!(matches!(second, MoveOutcome::Error { .. }), "{second:?}");
+    assert!(record(&moved), "the second move replaced the first record");
+    assert!(record(&other));
+
+    let (done, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::new(&rig));
+    assert!(matches!(done, MoveOutcome::Done { .. }), "{done:?}");
+    assert!(!tree.old.exists());
+    assert!(tree
+        .new_base
+        .join("Oracle")
+        .join("data")
+        .join("pak0.bin")
+        .is_file());
+    assert!(!file_of(&moved).exists());
+    assert!(file_of(&other).exists());
+}
+
 /// The same over the real rsync: what a cut-off transfer left is completed, not refused.
 #[test]
 fn a_recorded_rsync_move_completes_into_what_it_left() {
