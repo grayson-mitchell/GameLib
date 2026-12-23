@@ -16,8 +16,9 @@
 //! the real one is Windows only; it proves what the mover's argv does to real files, not robocopy itself (the live
 //! check is Phase 99's, D-44).
 //!
-//! When `rsync` is absent the move runs the `mv -f` branch and that is asserted instead; a rsync-only test prints
-//! why it is skipped. A child is the system's `rsync` or `mv`, so the file is unix only.
+//! When `rsync` is absent the move runs the `mv -f` branch, or the fallback's copy into a folder that is there, and
+//! that is asserted instead; a rsync-only test prints why it is skipped. A child is the system's `rsync` or `mv`, so
+//! the file is unix only.
 #![cfg(unix)]
 
 mod common;
@@ -1097,13 +1098,10 @@ fn a_second_interrupted_move_elsewhere_keeps_both_leftovers() {
     .matches());
 }
 
-/// The same over the real rsync: what a cut-off transfer left is completed, not refused.
+/// The same over the real rsync, or the fallback's copy where rsync is absent: what a cut-off transfer left is
+/// completed, not refused.
 #[test]
 fn a_recorded_rsync_move_completes_into_what_it_left() {
-    if !has_rsync() {
-        eprintln!("SKIPPED: rsync is absent, and mv refuses any folder that is there");
-        return;
-    }
     let rig = Rig::new();
     let tree = build_tree(&rig);
     let destination = tree.new_base.join("Oracle");

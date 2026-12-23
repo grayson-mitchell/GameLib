@@ -12,14 +12,16 @@
 //!
 //! Unix: `rsync --version` decides gnu or openrsync (macOS 15 ships openrsync as `/usr/bin/rsync`, which rejects two
 //! of GNU's flags); a probe that fails, times out or cannot start falls back to `mv -f`. An rsync move reads its
-//! progress per chunk into `moving` messages, and only an exit code of exactly 0 removes the old folder.
+//! progress per chunk into `moving` messages, and only an exit code of exactly 0 removes the old folder. When the probe
+//! fails and a real folder is at the destination, `mv -f` is not run: that folder is filled by [`copy_into`], then
+//! [`copy_is_complete`] is checked, then the old folder goes through the guarded delete, as on Windows.
 //!
 //! **D-30, the third deliberate delta from the TypeScript** (`golden/move/deltas.json`,
 //! `move-old-folder-delete-through-safety`): the TS removed the old folder with `rm -rf`. Here the old folder goes
 //! through `gamelib-safety` (`check_removal`, then `remove_tree`, README section 2b): only a `Yes` deletes, a symlink is
 //! unlinked and never followed, and a refusal or an `Unknown` leaves the folder in place with one fixed warning that
 //! names the reason category. The move still answers done with the new path, as the TS ignored `rm`'s result.
-//! Nothing in this file deletes a path itself.
+//! Nothing in this file deletes a path itself, except the temporary file [`copy_into`] made and could not finish.
 //!
 //! Windows: `robocopy /E /R:2 /W:5 /NJH /NJS /NDL`, a copy with no move flag and no purge flag, its retries bounded
 //! (98.2 review WR-01, `move-windows-robocopy-bounds-its-retries`). The old folder is deleted only
@@ -44,8 +46,10 @@
 //! is [`MoveRecord`]: GameLib's own record, in the app data folder, that this same game's move from the same source to
 //! that destination was started and never completed. The record is kept per destination, so a game with several
 //! unfinished moves has one record for each. A finished move re-bases the game's other records onto its new folder,
-//! removes the record of the folder it left, and removes the one-per-game file of before. `mv -f` cannot go on into a folder (it would nest), so it refuses
-//! whatever is there, record or not. The TS asked nothing.
+//! removes the record of the folder it left, and removes the one-per-game file of before. `mv -f` is only run where
+//! nothing is at the destination: into a folder it would put the install inside it (`<dst>/<name>`) while `<dst>` is
+//! recorded. A folder the check lets through is filled by [`copy_into`] instead, and a file or a link there is refused.
+//! The TS asked nothing.
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
@@ -777,7 +781,8 @@ fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool
 
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
 ///
-/// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, a robocopy followed by the delete), so
+/// The movers take the source's files (`rsync --remove-source-files`, `mv -f`, the fallback's copy followed by the
+/// delete, a robocopy followed by the delete), so
 /// the delete guard's answer afterwards comes too late for them. Two questions go to `gamelib-safety` here, read-only and
 /// over the recorded path and, when it is a link, the folder it names: is it a protected folder or does it hold one, and
 /// does it hold the destination or the folder the user chose. The second is data loss on its own: a destination that is
