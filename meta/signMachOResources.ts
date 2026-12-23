@@ -154,7 +154,7 @@ export const HELPER_ENTITLEMENTS: Record<string, string> = {
  *
  * The upward walk exists because CI invokes `pnpm sign:macos-resources` with
  * the repo root as cwd (a bare cwd-join would be enough there), but a local
- * invocation from a subdirectory (e.g. `src/backend`) would otherwise resolve
+ * invocation from a subdirectory (e.g. `src/frontend`) would otherwise resolve
  * to a nonexistent path.
  *
  * Throws, naming EVERY directory it tried, if none of them contain the file
