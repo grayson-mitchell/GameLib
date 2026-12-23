@@ -98,18 +98,59 @@ pub enum SkipReason {
 impl SkipReason {
     /// The fixed English word for the log.
     pub fn word(self) -> &'static str {
-        ""
+        match self {
+            SkipReason::DevBuild => "development build",
+            SkipReason::NoGui => "no-gui",
+            SkipReason::StartedByLink => "started by a link",
+            SkipReason::SettingNotOn => "setting off or unreadable",
+            SkipReason::NotUpdatableInPlace => "cannot update in place",
+        }
     }
 }
 
 /// The first reason to skip the check, in the order of [`SkipReason`]'s variants; `None` means check.
-pub fn skip_reason(_facts: &GateFacts) -> Option<SkipReason> {
-    None
+pub fn skip_reason(facts: &GateFacts) -> Option<SkipReason> {
+    [
+        (facts.dev_build, SkipReason::DevBuild),
+        (facts.no_gui, SkipReason::NoGui),
+        (facts.started_by_link, SkipReason::StartedByLink),
+        (
+            facts.check_on_startup != Some(true),
+            SkipReason::SettingNotOn,
+        ),
+        (!facts.updatable_in_place, SkipReason::NotUpdatableInPlace),
+    ]
+    .into_iter()
+    .find_map(|(applies, reason)| applies.then_some(reason))
 }
 
-/// The offer for what the feed answered.
-pub fn offer_from(_version: Option<&str>) -> Option<Offer> {
-    None
+/// The longest version the box will name.
+const MAX_VERSION_LEN: usize = 64;
+
+/// `digits.digits.digits`, with an optional `-` pre-release suffix of dot-separated letters, digits and hyphens.
+fn is_version(version: &str) -> bool {
+    let (core, pre_release) = match version.split_once('-') {
+        Some((core, pre_release)) => (core, Some(pre_release)),
+        None => (version, None),
+    };
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let identifier = |part: &str| {
+        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    version.len() <= MAX_VERSION_LEN
+        && core.split('.').count() == 3
+        && core.split('.').all(number)
+        && pre_release.map_or(true, |suffix| suffix.split('.').all(identifier))
+}
+
+/// The offer for what the feed answered: the version of a newer release, or `None` when it offers nothing newer. The feed
+/// is a public file and its text reaches the box and the log, so only a well-formed version is offered (T-99-08).
+pub fn offer_from(version: Option<&str>) -> Option<Offer> {
+    version
+        .filter(|version| is_version(version))
+        .map(|version| Offer {
+            version: version.to_string(),
+        })
 }
 
 /// What an update asks of the outside. Each call may block: the shell runs an offer on a thread of its own.
@@ -155,31 +196,71 @@ fn update_prompt(version: &str) -> UpdatePrompt {
 }
 
 /// The box for a step that failed.
-fn failure_prompt(_step: UpdateStep) -> FailurePrompt {
+fn failure_prompt(step: UpdateStep) -> FailurePrompt {
+    let message = match step {
+        UpdateStep::Download => Text::plain(
+            "gamelib:box.update.failed.download",
+            "GameLib couldn't download the update. Check your internet connection. GameLib will offer the update again the next time it starts.",
+        ),
+        UpdateStep::EndWork => Text::plain(
+            "gamelib:box.update.failed.work",
+            "GameLib couldn't check what is still running, so it didn't install the update. GameLib will offer it again the next time it starts.",
+        ),
+        UpdateStep::Install => Text::plain(
+            "gamelib:box.update.failed.install",
+            "GameLib couldn't install the update, so you still have the previous version. If this keeps happening, download the new version from the GameLib releases page.",
+        ),
+    };
     FailurePrompt {
-        title: Text::plain("", ""),
-        message: Text::plain("", ""),
+        title: Text::plain("gamelib:box.update.failed.title", "Update failed"),
+        message,
     }
+}
+
+/// Logs the failed step's raw error and shows the box that names the step.
+fn fail<P: AppUpdatePorts + ?Sized>(
+    ports: &P,
+    step: UpdateStep,
+    what: &str,
+    error: &str,
+) -> UpdateOutcome {
+    ports.log_error(&format!("updater: {what} failed: {error}"));
+    ports.show_failure(&failure_prompt(step));
+    UpdateOutcome::Failed(step)
 }
 
 /// Runs one offered update. The package is over 100 MB, so the person is asked first: nothing is fetched or held in memory
 /// without a yes. Nothing is ended before the download succeeded, and nothing is installed unless
 /// [`AppUpdatePorts::end_app_work`] answered that the app may go, so an update never cuts a running game or download short
 /// unasked. Every answer but `Install`, an error included, is a no.
+///
+/// A failed step is logged and shown. When the install fails after running work was ended, the app restarts the version it
+/// already has: the download queue is marked as quitting and the games are stopped, so it cannot carry on as it is.
 pub fn run_offer<P: AppUpdatePorts + ?Sized>(ports: &P, offer: &Offer) -> UpdateOutcome {
     if ports.ask_install(&update_prompt(&offer.version)) != Ok(UpdateAnswer::Install) {
         return UpdateOutcome::Declined;
     }
-    if ports.download().is_err() {
-        return UpdateOutcome::Failed(UpdateStep::Download);
+    if let Err(error) = ports.download() {
+        return fail(ports, UpdateStep::Download, "the download", &error);
     }
-    match ports.end_app_work() {
-        Ok(WorkEnded::NothingRunning | WorkEnded::Ended) => {}
+    let work = match ports.end_app_work() {
         Ok(WorkEnded::Stayed) => return UpdateOutcome::Stayed,
-        Err(_) => return UpdateOutcome::Failed(UpdateStep::EndWork),
-    }
-    if ports.install().is_err() {
-        return UpdateOutcome::Failed(UpdateStep::Install);
+        Ok(work) => work,
+        Err(error) => {
+            return fail(
+                ports,
+                UpdateStep::EndWork,
+                "ending the running work",
+                &error,
+            )
+        }
+    };
+    if let Err(error) = ports.install() {
+        let outcome = fail(ports, UpdateStep::Install, "the install", &error);
+        if work == WorkEnded::Ended {
+            ports.restart();
+        }
+        return outcome;
     }
     ports.restart();
     UpdateOutcome::Restarting
