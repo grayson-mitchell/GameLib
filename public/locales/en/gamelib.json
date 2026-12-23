@@ -1326,7 +1326,7 @@
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
             "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
-            "refusedInstalling": "{{game}} is being installed or updated, so it was not uninstalled. Try again when that finishes.",
+            "refusedInstalling": "Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.",
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
             "removeAllCopiesConfirmMessage": "This removes every installed copy of this game across all install locations. This cannot be undone.",
             "removeAllCopiesConfirmTitle": "Remove all copies?",
