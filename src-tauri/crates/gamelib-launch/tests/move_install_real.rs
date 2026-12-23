@@ -600,10 +600,6 @@ impl MoveSpawner for FakeRobocopyMover {
         self.inner.spawn(script, args, on_data)
     }
 
-    fn tree_size<'a>(&'a self, path: &'a str) -> MoveFuture<'a, Option<u64>> {
-        self.inner.tree_size(path)
-    }
-
     fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
         self.inner.copy_complete(source, destination)
     }
@@ -664,10 +660,6 @@ impl MoveSpawner for FallbackMover {
             .unwrap()
             .push(format!("{command} {}", args.join(" ")));
         self.inner.spawn(command, args, on_data)
-    }
-
-    fn tree_size<'a>(&'a self, path: &'a str) -> MoveFuture<'a, Option<u64>> {
-        self.inner.tree_size(path)
     }
 
     fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
@@ -769,10 +761,10 @@ fn a_windows_move_never_deletes_a_file_the_destination_already_holds() {
     );
 }
 
-/// D-48 D: through the production mover the source tree's size is summed on the blocking pool before robocopy starts
-/// (a symlink out of the install is not counted), and a chunk at 50% sends half of it as bytes with an ETA.
+/// 91 review WR-02: through the production mover every progress message has blank bytes and a blank ETA. The percent is not
+/// asserted: how the pipe splits the fake's output into chunks is not fixed.
 #[test]
-fn a_windows_move_progress_carries_the_bytes_and_an_eta_of_the_real_source_tree() {
+fn a_windows_move_progress_has_blank_bytes_and_a_blank_eta() {
     let rig = Rig::new();
     let tree = build_tree(&rig);
     let guard = guard(&rig, Vec::new());
@@ -783,17 +775,11 @@ fn a_windows_move_progress_carries_the_bytes_and_an_eta_of_the_real_source_tree(
     let got = block_on(move_on_windows(&mover, &sink, &input(&tree, &guard))).unwrap();
 
     assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
-    // 10 + 4096 + 5 bytes of files; half of 4111 is 2055, which is 2.01 KiB.
     let progress = recorded.progress.lock().unwrap();
     assert!(!progress.is_empty(), "no progress was sent");
     for message in progress.iter() {
-        assert_eq!(message["progress"]["percent"], 50, "{message}");
-        assert_eq!(message["progress"]["bytes"], "2.01 KiB", "{message}");
-        let eta = message["progress"]["eta"].as_str().unwrap();
-        assert!(
-            eta.matches(':').count() == 2,
-            "an ETA was expected: {message}"
-        );
+        assert_eq!(message["progress"]["bytes"], "", "{message}");
+        assert_eq!(message["progress"]["eta"], "", "{message}");
     }
 }
 
