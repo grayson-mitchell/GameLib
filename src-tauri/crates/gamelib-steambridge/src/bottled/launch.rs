@@ -277,7 +277,7 @@ pub fn dispatch_with(
         );
     }
     // 96.4-10-G1: the pre-flight's non-msync wineserver must be gone before the msync launcher starts.
-    stop_leftover_server(session, bottled, app_id, wineserver);
+    stop_leftover_server(session, bottled, app_id, &bottle_name, wineserver);
 
     let record_nothing: PidSink = Arc::new(|_pid| {});
     let spec = WineLaunchSpec {
@@ -392,12 +392,19 @@ fn stop_leftover_server(
     session: &Arc<SessionCtx>,
     bottled: &BottledCtx,
     app_id: &str,
+    bottle_name: &str,
     target: Option<facts::WineserverTarget>,
 ) {
     let Some(target) = target else {
         log::info!("Steam bottled: launch {app_id}: no CrossOver wineserver to name, none stopped");
         return;
     };
+    // The kill ends everything in its bottle, and the target's name is a key of its own in the row: only the bottle this
+    // Play proved ready is ever stopped (96.4 review WR-03).
+    if target.bottle != bottle_name {
+        log::warn!("Steam bottled: launch {app_id}: the wineserver target is not the Steam bottle of this Play, none stopped");
+        return;
+    }
     if other_bottled_session_live(session, app_id) {
         log::info!("Steam bottled: launch {app_id}: another bottled session is live, the bottle's wineserver is left alone");
         return;
@@ -416,8 +423,18 @@ fn stop_leftover_server(
             let held = registrant;
             let ran = (|| {
                 let runtime = crate::session::runtime::runtime().ok()?;
-                let listing = runtime
-                    .block_on(async { tokio::time::timeout(LISTING_BOUND, lister.list()).await });
+                // A quit during the listing ends it: stopping the server for a Play that is ending is worth no wait
+                // (96.4 review WR-04). The kill after it is a blocking op, bounded inside the exit budget.
+                let listing = runtime.block_on(async {
+                    tokio::select! {
+                        biased;
+                        () = token.cancelled() => None,
+                        listing = tokio::time::timeout(LISTING_BOUND, lister.list()) => Some(listing),
+                    }
+                });
+                let Some(listing) = listing else {
+                    return Some(Leftover::ShuttingDown);
+                };
                 let Ok(Ok(listing)) = listing else {
                     return Some(Leftover::ListingUnavailable);
                 };
@@ -684,6 +701,8 @@ mod tests {
         listing: Mutex<String>,
         /// The process listing fails (`ps` and the `pgrep` fallback both).
         listing_fails: Mutex<bool>,
+        /// The process listing never answers.
+        listing_hangs: Mutex<bool>,
         /// Every engine op the Play asked, with how many events were noted when it was asked: `(events so far, op, args)`.
         engine_calls: Mutex<Vec<(usize, String, Value)>>,
         /// The engine refuses every op.
@@ -766,7 +785,11 @@ mod tests {
         fn list(&self) -> BoxFuture<Result<String, &'static str>> {
             let text = self.listing.lock().unwrap().clone();
             let fails = *self.listing_fails.lock().unwrap();
+            let hangs = *self.listing_hangs.lock().unwrap();
             Box::pin(async move {
+                if hangs {
+                    std::future::pending::<()>().await;
+                }
                 if fails {
                     Err("listing-unavailable")
                 } else {
@@ -1085,6 +1108,53 @@ mod tests {
 
         assert!(kills(&w).is_empty(), "{:?}", kills(&w));
         assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+    }
+
+    /// 96.4 review WR-03: the kill ends everything in its bottle, so a row whose `wineCrossoverBottle` is not the bottle this
+    /// Play proved ready stops nothing.
+    #[tokio::test(start_paused = true)]
+    async fn the_bottled_launch_never_stops_the_wineserver_of_another_bottle() {
+        struct OtherBottle;
+        impl BottleConfig for OtherBottle {
+            fn get(&self, key: &str) -> Option<Value> {
+                match key {
+                    "bottleName" => Some(json!("GameLibSteam")),
+                    "wineCrossoverBottle" => Some(json!("Mine")),
+                    _ => Row.get(key),
+                }
+            }
+            fn set(&self, key: &str, value: Value) -> Result<(), String> {
+                Row.set(key, value)
+            }
+        }
+        let mut w = world(Some("Fixture Game"), true);
+        w.bottled = w.bottled.with_config(Arc::new(OtherBottle));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        settle().await;
+
+        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
+        assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
+    }
+
+    /// 96.4 review WR-04: a quit during the listing ends it, so the exit does not wait out its bound.
+    #[tokio::test]
+    async fn a_quit_during_the_listing_ends_the_leftover_stop_at_once() {
+        let w = world(Some("Fixture Game"), true);
+        *w.log.listing_hangs.lock().unwrap() = true;
+        let shutdown = w.session.shutdown.clone();
+        let quit = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(100));
+            shutdown.drain(Duration::ZERO);
+        });
+        let began = std::time::Instant::now();
+        let _ = play_with(&w.session, &w.bottled, "200510");
+        quit.join().unwrap();
+        assert!(
+            began.elapsed() < LISTING_BOUND / 2,
+            "waited {:?}",
+            began.elapsed()
+        );
+        assert!(kills(&w).is_empty(), "{:?}", kills(&w));
     }
 
     #[tokio::test(start_paused = true)]
