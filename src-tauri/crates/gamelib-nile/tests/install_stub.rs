@@ -5,10 +5,11 @@
 //!
 //! The stub is the user's alternative binary (`altNileBin`), as in `runner_stub.rs`; the real 92.2-06 install transcript
 //! (`golden/install/install-real--darwin`'s `delivered`) reaches it as its script. **A pipe may coalesce chunks**: the stub's
-//! paced writes can reach the runner merged, and a merge can add or change updates, so the frames are not compared here.
+//! paced writes can reach the runner merged, and a merge can add or change updates, so the frames are not compared with the
+//! recording here: they are compared with what a new parser makes from the pieces this run delivered.
 //! `golden_install.rs` pins the recorded cut's exact frames deterministically; this test pins that a real child's whole output
-//! reaches the sink, that its updates are well-formed on both sinks, in order, with percent never going down, and the log
-//! lines and state the install leaves.
+//! reaches the sink, that the updates sent are exactly the parser's output over those pieces, that they are well-formed on both
+//! sinks, in order, with percent never going down, and the log lines and state the install leaves.
 #![cfg(feature = "harness")]
 
 mod replay;
@@ -80,6 +81,16 @@ fn assert_cut_independent(updates: &[Value]) {
             pair[1]
         );
     }
+}
+
+/// The updates a new parser makes from these pieces, in order, as the payloads the renderer gets.
+fn parsed_updates<'a>(pieces: impl IntoIterator<Item = &'a str>) -> Vec<Value> {
+    let mut parser = ProgressParser::new();
+    pieces
+        .into_iter()
+        .filter_map(|piece| parser.on_chunk(piece))
+        .map(|update| update.payload(APP, Action::Installing))
+        .collect()
 }
 
 /// The pipe and text of each piece the runner handed the sink.
@@ -271,11 +282,13 @@ async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
 }
 
 /// The tracer: a real child prints the real install transcript and the install streams its progress to the renderer and the
-/// install observer, answers done and records the game as installed. It checks only what pipe merges keep
-/// ([`assert_cut_independent`]) and that the child's whole output reached the sink; it compares no frames with the recording.
+/// install observer, answers done and records the game as installed. The child's whole output reaches the sink, and the
+/// updates sent are exactly those a new parser makes from the pieces this run delivered, so a lost, extra or changed update
+/// fails on any cut. It compares no frames with the recording (a pipe may merge the stub's writes), and it checks what pipe
+/// merges keep ([`assert_cut_independent`]).
 /// A current-thread runtime: the observer recording is the test thread's own.
 #[tokio::test]
-async fn the_real_install_transcript_streams_the_progress_golden_install_pins() {
+async fn the_real_install_transcript_reaches_the_sink_whole_and_streams_progress() {
     let mut stub = Stub::new(true);
     let pieces = Pieces::default();
     stub.world.ctx = stub.world.ctx.clone().with_runner(Arc::new(DrainProbe {
@@ -340,6 +353,18 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
     );
     assert!(stub.world.recorder.sidecar_on("nileProgress").is_empty());
     assert_cut_independent(&sent);
+    // The sink chain drops, adds or changes nothing: what the renderer got is what a new parser makes from the delivered pieces.
+    let expected = parsed_updates(pieces.iter().map(|(_, text)| text.as_str()));
+    let first_difference = (0..sent.len().max(expected.len()))
+        .find(|&at| sent.get(at) != expected.get(at))
+        .map_or_else(|| "none".to_string(), |at| at.to_string());
+    assert!(
+        sent == expected,
+        "the progress updates the renderer got are not the parser's output over the delivered pieces: {} sent, {} expected, \
+         first difference at index {first_difference}",
+        sent.len(),
+        expected.len()
+    );
     println!(
         "install_stub: {} updates from a real child, in {} pipe pieces",
         sent.len(),
@@ -368,20 +393,14 @@ async fn the_real_install_transcript_streams_the_progress_golden_install_pins() 
 }
 
 /// On any host: the stub test's checks hold on the recorded cut, on every single adjacent merge and on the whole transcript
-/// as one piece, and the frame comparisons it no longer makes did not.
+/// as one piece, and the frame comparisons it no longer makes did not. Two comparisons are shown to break: reading chunks 2
+/// and 3 together adds an update the recording lacks, and the whole transcript as one piece ends on a different update.
 #[test]
 fn the_stub_checks_hold_for_every_merge_of_the_transcript() {
     let chunks = delivered_chunks(&real_install_golden(), 0);
     assert!(chunks.iter().all(|(pipe, _)| *pipe == Pipe::Stderr));
     let texts: Vec<String> = chunks.into_iter().map(|(_, text)| text).collect();
-    let updates = |pieces: &[String]| -> Vec<Value> {
-        let mut parser = ProgressParser::new();
-        pieces
-            .iter()
-            .filter_map(|piece| parser.on_chunk(piece))
-            .map(|update| update.payload(APP, Action::Installing))
-            .collect()
-    };
+    let updates = |pieces: &[String]| parsed_updates(pieces.iter().map(String::as_str));
     // The cut with pieces `at` and `at + 1` read as one.
     let merged = |at: usize| {
         let mut pieces = texts.clone();
@@ -395,7 +414,13 @@ fn the_stub_checks_hold_for_every_merge_of_the_transcript() {
     for at in 0..texts.len() - 1 {
         assert_cut_independent(&updates(&merged(at)));
     }
-    assert_cut_independent(&updates(&[texts.concat()]));
+    let whole = updates(&[texts.concat()]);
+    assert_cut_independent(&whole);
+    assert_ne!(
+        whole.last(),
+        recorded.last(),
+        "the whole transcript as one piece ends on the recording's last update"
+    );
 
     // The CI case (run 50469773343): chunks 2 and 3 in one read give an extra all-zero first update.
     let ci = updates(&merged(2));
