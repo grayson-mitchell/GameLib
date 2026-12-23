@@ -3027,6 +3027,7 @@ mod tests {
             &AtomicBool::new(false)
         ));
         assert!(copy_into(&source, &destination, 2, &AtomicBool::new(false)));
+        assert_eq!(snapshot(&source), before, "the source is untouched");
 
         let (_root, source, destination) = copy_pair();
         std::fs::write(source.join("a.bin"), "a").unwrap();
