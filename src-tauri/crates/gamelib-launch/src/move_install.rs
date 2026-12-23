@@ -2530,6 +2530,41 @@ mod tests {
         assert_eq!(folders.records(), 1);
     }
 
+    /// After the game moved on from a leftover, a move from its new folder into the other leftover resumes, and a move
+    /// from the old folder is refused: the record follows the install.
+    #[test]
+    fn a_move_from_the_new_folder_into_the_other_leftover_resumes() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let other = folders.root.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let other = other.to_str().unwrap().to_string();
+
+        arriving_move(&folders, &folders.old, &folders.base, 23);
+        arriving_move(&folders, &folders.old, &other, 23);
+        let MoveOutcome::Done { install_path } =
+            arriving_move(&folders, &folders.old, &folders.base, 0)
+        else {
+            panic!("the move into the first leftover did not finish");
+        };
+
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let from_old = MoveInput {
+            new_install_path: &other,
+            ..folders.input(&guard)
+        };
+        assert_eq!(
+            block_on(move_on_unix(&mover, &sink, &from_old)).unwrap(),
+            occupied_error()
+        );
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+
+        let got = arriving_move(&folders, &install_path, &other, 0);
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        assert_eq!(folders.records(), 0);
+    }
+
     /// No back-compat (no users yet): the one-per-game file of before vouches for nothing.
     #[test]
     fn the_one_per_game_record_of_before_never_vouches() {

@@ -1004,7 +1004,9 @@ fn a_second_interrupted_move_elsewhere_keeps_both_leftovers() {
     assert!(record(&other));
 
     let (done, _) = windows_move_with(&rig, &tree, FakeRobocopyMover::new(&rig));
-    assert!(matches!(done, MoveOutcome::Done { .. }), "{done:?}");
+    let MoveOutcome::Done { install_path } = &done else {
+        panic!("{done:?}");
+    };
     assert!(!tree.old.exists());
     assert!(tree
         .new_base
@@ -1014,6 +1016,15 @@ fn a_second_interrupted_move_elsewhere_keeps_both_leftovers() {
         .is_file());
     assert!(!file_of(&moved).exists());
     assert!(file_of(&other).exists());
+    // The game now lives where the move took it, and the other leftover's record follows it there.
+    assert!(MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: install_path,
+        to: &other,
+    }
+    .matches());
 }
 
 /// The same over the real rsync: what a cut-off transfer left is completed, not refused.

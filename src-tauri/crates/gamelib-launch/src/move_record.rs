@@ -86,6 +86,11 @@ impl MoveRecord<'_> {
         })
     }
 
+    /// RED stub: settles nothing but its own record.
+    pub fn complete(&self) {
+        self.clear();
+    }
+
     /// Removes the record, and the records folder when that leaves it empty. A record that stays behind only lets this
     /// same move go on.
     pub fn clear(&self) {
@@ -136,5 +141,119 @@ mod tests {
             .unwrap()
             .to_string_lossy()
             .starts_with("gog-app-"));
+    }
+
+    fn write_record(
+        app_folder: &Path,
+        runner: &str,
+        app_name: &str,
+        from: &str,
+        to: &str,
+    ) -> PathBuf {
+        let record = MoveRecord {
+            app_folder,
+            runner,
+            app_name,
+            from,
+            to,
+        };
+        record.write().unwrap();
+        record.file()
+    }
+
+    #[test]
+    fn a_completed_move_moves_the_games_other_records_onto_its_new_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let af = dir.path();
+        let own = write_record(af, "legendary", "app", "/x/a", "/x/b");
+        let rebased = write_record(af, "legendary", "app", "/x/a", "/x/c");
+        let elsewhere = write_record(af, "legendary", "app", "/x/w", "/x/d");
+        let left = write_record(af, "legendary", "app", "/x/v", "/x/a");
+        let other_game = write_record(af, "legendary", "other", "/x/a", "/x/e");
+        let other_runner = write_record(af, "gog", "app", "/x/a", "/x/f");
+        let kept = [&elsewhere, &other_game, &other_runner].map(|f| std::fs::read(f).unwrap());
+
+        MoveRecord {
+            app_folder: af,
+            runner: "legendary",
+            app_name: "app",
+            from: "/x/a",
+            to: "/x/b",
+        }
+        .complete();
+
+        assert!(!own.exists());
+        assert!(rebased.exists(), "a re-based record keeps its file");
+        assert!(MoveRecord {
+            app_folder: af,
+            runner: "legendary",
+            app_name: "app",
+            from: "/x/b",
+            to: "/x/c",
+        }
+        .matches());
+        assert!(
+            !MoveRecord {
+                app_folder: af,
+                runner: "legendary",
+                app_name: "app",
+                from: "/x/a",
+                to: "/x/c",
+            }
+            .matches(),
+            "the source it had no longer vouches"
+        );
+        assert!(
+            !left.exists(),
+            "the record of the folder just left was kept"
+        );
+        for (file, bytes) in [&elsewhere, &other_game, &other_runner].iter().zip(kept) {
+            assert_eq!(std::fs::read(file).unwrap(), bytes);
+        }
+    }
+
+    #[test]
+    fn a_completed_move_deletes_the_one_per_game_file_of_before_and_leaves_what_it_cannot_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let af = dir.path();
+        let records = af.join(MOVE_RECORDS_DIR);
+        let own = MoveRecord {
+            app_folder: af,
+            runner: "legendary",
+            app_name: "app",
+            from: "/x/a",
+            to: "/x/b",
+        };
+        own.write().unwrap();
+        let old_shape = records.join("legendary-app.json");
+        std::fs::write(
+            &old_shape,
+            json!({"runner":"legendary","appName":"app","from":"/x/a","to":"/x/z"}).to_string(),
+        )
+        .unwrap();
+        let other = records.join("legendary-other.json");
+        std::fs::write(
+            &other,
+            json!({"runner":"legendary","appName":"other","from":"/x/a","to":"/x/z"}).to_string(),
+        )
+        .unwrap();
+        let junk = records.join("junk.json");
+        std::fs::write(&junk, "not json").unwrap();
+        let other_bytes = std::fs::read(&other).unwrap();
+
+        own.complete();
+
+        assert!(!old_shape.exists());
+        assert_eq!(std::fs::read(&other).unwrap(), other_bytes);
+        assert_eq!(std::fs::read(&junk).unwrap(), b"not json");
+
+        let alone = tempfile::tempdir().unwrap();
+        let own = MoveRecord {
+            app_folder: alone.path(),
+            ..own
+        };
+        own.write().unwrap();
+        own.complete();
+        assert!(!alone.path().join(MOVE_RECORDS_DIR).exists());
     }
 }
