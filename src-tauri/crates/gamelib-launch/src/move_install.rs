@@ -42,7 +42,9 @@
 //! into or over what is already there (rsync and robocopy write over same-named files, `mv` puts the folder inside it),
 //! so a destination that exists and is not an empty folder is refused before anything is probed or run. The one way in
 //! is [`MoveRecord`]: GameLib's own record, in the app data folder, that this same game's move from the same source to
-//! that destination was started and never completed. `mv -f` cannot go on into a folder (it would nest), so it refuses
+//! that destination was started and never completed. The record is kept per destination, so a game with several
+//! unfinished moves has one record for each. A finished move re-bases the game's other records onto its new folder,
+//! removes the record of the folder it left, and removes the one-per-game file of before. `mv -f` cannot go on into a folder (it would nest), so it refuses
 //! whatever is there, record or not. The TS asked nothing.
 //!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
@@ -864,7 +866,7 @@ pub async fn move_on_unix(
         };
         // D-35-19-08: any failure is a non-zero exit, not specifically 1.
         if moved.code == Some(0) {
-            arrival.record.clear();
+            arrival.record.complete();
             return Ok(MoveOutcome::Done {
                 install_path: destination,
             });
@@ -974,7 +976,7 @@ pub async fn move_on_unix(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
-    arrival.record.clear();
+    arrival.record.complete();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -1097,7 +1099,7 @@ pub async fn move_on_windows(
         input.new_install_path,
     );
     remove_old_install(spawner, sink.as_ref(), &request).await;
-    arrival.record.clear();
+    arrival.record.complete();
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
@@ -2406,8 +2408,11 @@ mod tests {
         ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
             self.recorded_first
                 .store(self.folders.records() == 1, Ordering::Relaxed);
-            std::fs::create_dir_all(self.folders.destination()).unwrap();
-            std::fs::write(self.folders.destination().join("a.bin"), "a").unwrap();
+            let arriving_at = args
+                .last()
+                .map_or_else(|| self.folders.destination(), PathBuf::from);
+            std::fs::create_dir_all(&arriving_at).unwrap();
+            std::fs::write(arriving_at.join("a.bin"), "a").unwrap();
             self.inner.spawn(command, args, on_data)
         }
 
@@ -2451,6 +2456,144 @@ mod tests {
         let got = block_on(move_on_unix(&good, &sink, &folders.input(&guard))).unwrap();
         assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
         assert_eq!(folders.records(), 0);
+    }
+
+    /// The destination text the unix mover records for the game moved from `from` into `base`.
+    fn unix_destination(from: &str, base: &str) -> String {
+        destination_of(false, base, from).unwrap()
+    }
+
+    fn unix_matches(folders: &Folders, from: &str, base: &str) -> bool {
+        let to = unix_destination(from, base);
+        MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from,
+            to: &to,
+        }
+        .matches()
+    }
+
+    fn unix_record_file(folders: &Folders, from: &str, base: &str) -> PathBuf {
+        let to = unix_destination(from, base);
+        MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from,
+            to: &to,
+        }
+        .file()
+    }
+
+    /// A rsync move of `from` into `base`, run through [`Arriving`], whose rsync exits with `code`.
+    fn arriving_move(folders: &Folders, from: &str, base: &str, code: i32) -> MoveOutcome {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let arriving = Arriving {
+            inner: ScriptedMover::new()
+                .probing(rsync_found())
+                .spawning(ScriptedRun::exiting(Some(code))),
+            folders,
+            recorded_first: AtomicBool::new(false),
+        };
+        let input = MoveInput {
+            install_path: Some(from),
+            new_install_path: base,
+            ..folders.input(&guard)
+        };
+        block_on(move_on_unix(&arriving, &sink, &input)).unwrap()
+    }
+
+    /// The user's decision (quick 261223-hqo): a record per destination, so a second move of the game somewhere else
+    /// leaves the first attempt's record alone.
+    #[test]
+    fn a_second_move_to_another_folder_keeps_the_first_attempts_record() {
+        let folders = folders();
+        let other = folders.root.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let other = other.to_str().unwrap().to_string();
+
+        let got = arriving_move(&folders, &folders.old, &folders.base, 23);
+        assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+        assert_eq!(folders.records(), 1);
+        let got = arriving_move(&folders, &folders.old, &other, 23);
+        assert!(matches!(got, MoveOutcome::Error { .. }), "{got:?}");
+        assert_eq!(folders.records(), 2, "the second move replaced the first");
+        assert!(unix_matches(&folders, &folders.old, &folders.base));
+        assert!(unix_matches(&folders, &folders.old, &other));
+
+        let got = arriving_move(&folders, &folders.old, &folders.base, 0);
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        assert!(!unix_record_file(&folders, &folders.old, &folders.base).exists());
+        assert!(unix_record_file(&folders, &folders.old, &other).exists());
+        assert_eq!(folders.records(), 1);
+    }
+
+    /// After the game moved on from a leftover, a move from its new folder into the other leftover resumes, and a move
+    /// from the old folder is refused: the record follows the install.
+    #[test]
+    fn a_move_from_the_new_folder_into_the_other_leftover_resumes() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let other = folders.root.path().join("other");
+        std::fs::create_dir_all(&other).unwrap();
+        let other = other.to_str().unwrap().to_string();
+
+        arriving_move(&folders, &folders.old, &folders.base, 23);
+        arriving_move(&folders, &folders.old, &other, 23);
+        let MoveOutcome::Done { install_path } =
+            arriving_move(&folders, &folders.old, &folders.base, 0)
+        else {
+            panic!("the move into the first leftover did not finish");
+        };
+
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let from_old = MoveInput {
+            new_install_path: &other,
+            ..folders.input(&guard)
+        };
+        assert_eq!(
+            block_on(move_on_unix(&mover, &sink, &from_old)).unwrap(),
+            occupied_error()
+        );
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+
+        let got = arriving_move(&folders, &install_path, &other, 0);
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        assert_eq!(folders.records(), 0);
+    }
+
+    /// No back-compat (no users yet): the one-per-game file of before vouches for nothing.
+    #[test]
+    fn the_one_per_game_record_of_before_never_vouches() {
+        let guard = guard();
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        std::fs::create_dir_all(folders.destination()).unwrap();
+        std::fs::write(folders.destination().join("theirs.bin"), "theirs").unwrap();
+        let records = folders
+            .root
+            .path()
+            .join(crate::move_record::MOVE_RECORDS_DIR);
+        std::fs::create_dir_all(&records).unwrap();
+        std::fs::write(
+            records.join("legendary-app.json"),
+            json!({
+                "runner": "legendary",
+                "appName": "app",
+                "from": folders.old,
+                "to": folders.destination().to_str().unwrap(),
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let mover = ScriptedMover::new().probing(rsync_found());
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert_eq!(got, occupied_error());
+        assert!(mover.calls().is_empty(), "{:?}", mover.calls());
     }
 
     /// With nothing at the destination there is nothing to take up again: a record left behind would later vouch for
