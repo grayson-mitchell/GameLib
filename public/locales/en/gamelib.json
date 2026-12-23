@@ -86,6 +86,18 @@
                 "title": "32-bit macOS build detected"
             }
         },
+        "update": {
+            "failed": {
+                "download": "GameLib couldn't download the update. Check your internet connection. GameLib will offer the update again the next time it starts.",
+                "install": "GameLib couldn't install the update, so you still have the previous version. If this keeps happening, download the new version from the GameLib releases page.",
+                "title": "Update failed",
+                "work": "GameLib couldn't check what is still running, so it didn't install the update. GameLib will offer it again the next time it starts."
+            },
+            "install": "Install",
+            "message": "GameLib {{version}} is available. If you install it, GameLib downloads the update, closes and starts again.",
+            "notNow": "Not now",
+            "title": "Update available"
+        },
         "warning": {
             "eosPrefixNotReady": "The game's Wine prefix is not set up yet. Run the game once, then try again."
         }
