@@ -26,3 +26,9 @@ scanner is right; the fixture is not a CEG PE. The replay is proven against a re
 
 Build the `ceg` exe with a real resource directory (the tree that test writes into the import PE's section), re-record
 the case from the TypeScript, and drop `CEG_FIXTURE` from the replay so the real-probe tests expect no finding.
+
+## Resolution (2026-12-24)
+
+Fixed in `c40e85d2e3` (quick 261224-fjd). The case's exe is now the clean case's exe with a real `RT_RCDATA` resource named by the
+marker, and `CEG_FIXTURE` is gone, so the real-probe tests expect no finding. The exe was rebuilt by a Rust builder instead of being
+re-recorded from the TypeScript; the recorded answers are unchanged and the real scan agrees with them.

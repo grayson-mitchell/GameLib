@@ -2931,6 +2931,11 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261224-dt3 | A failed setting or language save now shows one "Settings not saved" dialog and the settings screens go back to the stored value; Tools buttons no longer stick on running | 2026-12-24 | 4decec1092 | Tests pass; no live check | [261224-dt3-report-failed-global-setting-language-an](./quick/261224-dt3-report-failed-global-setting-language-an/) |
 | 258 | Greyed out the Steam overlay setting while Launch without Steam is on (help icon says why; stored choice kept; DRM games unaffected) | 2026-12-24 | e6fabe33b5 | — | — |
 | 261224-eqy | Start a sideloaded Apple system app (Chess) through macOS's open; Stop ends the app itself | 2026-12-24 | 377023dacb | live check passed | [261224-eqy-start-a-sideloaded-apple-system-app-ches](./quick/261224-eqy-start-a-sideloaded-apple-system-app-ches/) |
+| 261224-fj9 | Give the real PowerShell .lnk tests a 120 s bound of their own (the shipped 30 s cap is unchanged) | 2026-12-24 | 810514b522 | — | .planning/quick/261224-fj9-give-the-real-powershell-lnk-golden-test-its-own-wider-bound |
+| 261224-fja | Keep the runTs probe out of the repo and make the signal and Steam login poll suites independent of load | 2026-12-24 | 60ff89599d | — | .planning/quick/261224-fja-stop-the-jest-runts-signal-probe-race-and-its-load-flakes-at |
+| 261224-fjb | Prove the quit wineserver kills overlap, and end at their bound, by order instead of time | 2026-12-24 | eddbcea4e0 | — | .planning/quick/261224-fjb-make-the-quit-wineserver-concurrency-test-structural-instead |
+| 261224-fjc | Make three depot outage tests independent of machine speed by moving the tokio clock | 2026-12-24 | ca5cc25528 | — | .planning/quick/261224-fjc-make-the-depot-long-outage-fetch-test-independent-of-a-200-m |
+| 261224-fjd | Give the direct bridge verdict CEG case a real CEG resource and drop its named finding | 2026-12-24 | c40e85d2e3 | — | .planning/quick/261224-fjd-give-the-direct-bridge-verdict-ceg-golden-a-real-ceg-resourc |
 
 ## Deferred Items
 

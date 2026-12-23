@@ -20,3 +20,10 @@ quiet window, so its error is already treated as an outage and no attempt is rec
 ## Done when
 
 The test no longer depends on the first fetch finishing within 200 ms.
+
+## Resolution (2026-12-24)
+
+Fixed in `714212caa6` and `ca5cc25528` (quick 261224-fjc). The likely cause above was right: a 250 ms stall reproduces the
+failure exactly. The tests use a 600 s quiet window and move the tokio clock past it. `errors_before_any_success_still_demote...` and
+`outage_exhaustion_reports_the_real_attempt_count` had the same weakness and were fixed too. All three pass under the stall and in
+100 loaded runs.

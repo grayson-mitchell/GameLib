@@ -37,3 +37,15 @@ suite that walks `meta/` without the skip can still hit it.
   `*.__probe__.*` / tolerate ENOENT on files that vanish between list and read.
 - Give runTsSignals T8 and the login poll suite more headroom under load (fake timers or a
   longer bound), or mark them for a serial project.
+
+## Resolution (2026-12-24)
+
+Fixed in `3af2269b62` and `60ff89599d` (quick 261224-fja). No timeout was raised and no assertion was dropped.
+
+- The probe is written to a temp folder laid out like the repo, so the last three scan skips are gone.
+- T8 sends its signal only after the wrapper says it is inside the window, and each test has its own temp dir. T7 no longer waits
+  20 s for its orphan.
+- The Steam login suite already used fake timers. The slow part was the async way of advancing them, which waits about a real
+  millisecond for every timer fired.
+
+T8 and the login suite were made to fail before the fix, by background priority and by a 2.5 s limit. Both pass after it.
