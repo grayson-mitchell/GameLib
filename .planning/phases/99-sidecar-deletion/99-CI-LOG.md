@@ -164,3 +164,44 @@ No red is in a step that 99-15 removes. The sidecar build step passed on all thr
 The last known result is stale (2026-12-17 to 2026-12-20): 37 lib test failures, two failures and a hang in `golden_drm_setup`.
 The names are in `2026-12-20-rust-ci-test-failures-outside-phase-92-2.md`. Clippy compiled every workspace target on Windows in
 this round, so the crate's test targets still compile there.
+
+## Round 2
+
+**All seven push checks pass on this commit. Nothing has been pushed yet: Task 2 of 99-26 asks the operator first (Round 1's
+answer 2 authorised no later push).**
+
+Commit: 8d15a868ca346efe5ee83f205d51269aca26aedb
+
+`origin/main` on GitHub is `7856dbca72d32f6f37475ad2533d05f1d1639bae` (read with `git ls-remote` on 2026-12-24), an ancestor of
+this commit. `origin/main..C` holds **128 commits**, so the push is a plain fast-forward.
+
+Phase 99 plans in the range: 99-01 (what followed the Round 1 push), 99-02 to 99-14, 99-24 and 99-25, plus the post-wave fixes
+and two orchestrator commits (`c3408cee31`, `66d7cb9bef`). `src/backend` has no tracked file at C.
+
+Other work in the range, which the push also publishes:
+
+| Work                  | What it is                                                                        |
+| --------------------- | --------------------------------------------------------------------------------- |
+| quick 261223-ujg      | bottled Steam setup notice joins the toast stack; the deferred install resumes    |
+| quick 261223-vkt      | `SteamTimeline` v004 in the bridge shim                                           |
+| quick 261224-854      | sideloaded Wine games are raised by folder, not exe name                          |
+| `ad1decdce9`          | Humble: retry the Steam refresh after a key redeem until the new game appears     |
+| `8c18dcd4d7`          | depot: higher test `wait_for` ceiling                                             |
+| phase 96.3, todo docs | planning documents only                                                           |
+
+### Pre-push checks
+
+Run on 2026-12-24 on macOS (arm64), in the plan's own worktree after `pnpm install --frozen-lockfile`. Node 22.23.4,
+pnpm 10.28.0. These are the seven commands of `.husky/pre-push` as it stands at C.
+
+| Check                             | Exit | Note                                                |
+| --------------------------------- | ---- | --------------------------------------------------- |
+| `pnpm codecheck`                  | 0    |                                                     |
+| `pnpm lint`                       | 0    | 0 errors; warnings only                             |
+| `pnpm prettier`                   | 0    |                                                     |
+| `pnpm i18n --fail-on-update`      | 0    | run after the others; left no change in the tree    |
+| `pnpm find-deadcode`              | 0    |                                                     |
+| `pnpm jest-mock-ceiling`          | 0    | 582 calls in 149 files                              |
+| `pnpm gameinfo-narrowing-ceiling` | 0    | 569 files scanned, 31 allowlisted                   |
+
+Beside the hook: `pnpm planning-gates` passed 12 of 12. Jest and the Rust tests were not run in this task.
