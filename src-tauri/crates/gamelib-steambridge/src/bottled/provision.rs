@@ -494,6 +494,7 @@ async fn run(
         wine_log: None,
         forward_shim_trace: false,
         pid_sink: record_nothing,
+        crash_sink: Arc::new(|| {}),
         // The installer is what the user is clicking through, and it starts the Windows Steam client that stays, so it is
         // a Game spawn and outlives GameLib. That is its own reason and independent of PD-02, which was decided
         // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.

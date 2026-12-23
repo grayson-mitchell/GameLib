@@ -16,6 +16,8 @@
 //! - **The table is bounded (97.2 WR-01).** A Stop and the launch deadline each leave no entry behind.
 //! - **Pitfall 3, the wire.** A launch with no plan keeps sending the `steamBridgeSessionEvent` frames and runs no reaction;
 //!   one with a plan sends no frame.
+//! - **A window on screen (quick 261224-e7i).** A game that the monitor matched and the raiser raised is not reported as a
+//!   failed start when the player closes it quickly; one that never showed a window still is.
 #![cfg(unix)]
 
 mod session_rig;
@@ -27,7 +29,10 @@ use std::time::Duration;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steambridge::session::effects::SessionEvents;
 use gamelib_steambridge::session::launch::{launch, LaunchAnswer, LaunchInput};
-use gamelib_steambridge::session::monitor::{stop_all_monitors, MonitorEvents, StopReason};
+use gamelib_steambridge::session::monitor::{
+    stop_all_monitors, MonitorEvents, StopReason, POLL_INTERVAL_MS,
+};
+use gamelib_steambridge::session::ports::{RaiseTarget, RaisedSink, WindowRaiser};
 use gamelib_steambridge::session::reactions::ReactionPlan;
 use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::stop::stop_session;
@@ -50,20 +55,39 @@ struct World {
 }
 
 /// A rig whose wine launcher ends only when the test says so, over a fixture game folder, with the recording effects as the
-/// context's reaction effects. Built inside the test's runtime.
+/// context's reaction effects. Built inside the test's runtime. Its raiser is the context's own, which never reports a
+/// window.
 fn world() -> World {
+    world_over(|ctx| ctx)
+}
+
+/// A raiser that finds the game's window at once.
+struct HitRaiser;
+
+impl WindowRaiser for HitRaiser {
+    fn raise(&self, _app_id: &str, _target: &RaiseTarget, raised: RaisedSink) {
+        raised();
+    }
+}
+
+/// [`world`] with a raiser that reports a window for every game the monitor matches.
+fn raising_world() -> World {
+    world_over(|ctx| ctx.with_raiser(Arc::new(HitRaiser)))
+}
+
+fn world_over(ports: impl FnOnce(SessionCtx) -> SessionCtx) -> World {
     let home = tempfile::tempdir().expect("temp dir");
     let shutdown = Shutdown::new();
     let rig = Rig::new(shutdown.clone(), Launcher::Steered);
     let effects = RecordingEffects::new();
-    let ctx = Arc::new(
-        rig.ctx(
+    let ctx = rig
+        .ctx(
             shutdown,
             home.path(),
             Some(tokio::runtime::Handle::current()),
         )
-        .with_reaction_effects(effects.clone()),
-    );
+        .with_reaction_effects(effects.clone());
+    let ctx = Arc::new(ports(ctx));
     let (root, exe) = make_game(home.path(), APP);
     World {
         rig,
@@ -475,5 +499,147 @@ async fn a_deadline_session_leaves_no_reactions_entry() {
         0,
         "the deadline left its entry behind"
     );
+    stop_all_monitors(&w.ctx);
+}
+
+fn direct_plan() -> ReactionPlan {
+    ReactionPlan {
+        drm_trace: None,
+        overlay: false,
+        without_steam: true,
+        launch_started_ms: 0,
+    }
+}
+
+/// Lets the session's own monitor see the game's process, and `lived_ms` later see it gone: the whole path from the first
+/// match through the raise to the stop, with no event handed to the session by the test.
+async fn play_for(w: &World, lived_ms: u64) {
+    w.rig.settle().await;
+    w.rig
+        .set_listing(&format!("4242 {} -windowed\n", w.exe.to_string_lossy()));
+    tick(&w.rig, POLL_INTERVAL_MS + 100).await;
+    tick(&w.rig, lived_ms).await;
+    w.rig.set_listing("");
+    tick(&w.rig, POLL_INTERVAL_MS + 100).await;
+    assert!(
+        w.ctx.registry.live_app_ids().is_empty(),
+        "the monitor saw the game go and the session ended"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_without_steam_game_that_showed_its_window_and_was_quit_is_not_reported() {
+    let w = raising_world();
+    w.started(w.input((true, false, false), true, Some(direct_plan())))
+        .await;
+    w.effects.zero();
+
+    play_for(&w, 4000).await;
+
+    assert_eq!(w.effects.lines(), Vec::<String>::new());
+    assert!(w.rig.calls_starting("dialog").is_empty());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_without_steam_game_with_no_window_is_still_reported() {
+    let w = world();
+    w.started(w.input((true, false, false), true, Some(direct_plan())))
+        .await;
+    w.effects.zero();
+
+    play_for(&w, 4000).await;
+
+    let names = w.effects.names();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].starts_with("early "), "{names:?}");
+    stop_all_monitors(&w.ctx);
+}
+
+/// How many overlay exit reports the run made.
+fn exit_reports(w: &World) -> usize {
+    w.effects.names().iter().filter(|n| *n == "exit").count()
+}
+
+/// An overlay launch whose game appears and is gone 5 s later, ended by its own monitor.
+async fn overlay_quit(w: &World) {
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    play_for(w, 5000).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_showed_its_window_is_not_reported_after_the_grace() {
+    let w = raising_world();
+    overlay_quit(&w).await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 0, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_showed_its_window_is_not_reported_for_a_failed_wrapper_code() {
+    let w = raising_world();
+    overlay_quit(&w).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(1)));
+    w.rig.settle().await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 0, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_with_no_window_is_still_reported_at_the_grace_and_at_a_failed_code() {
+    // The wrapper never settles: the grace reports it.
+    let w = world();
+    overlay_quit(&w).await;
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+
+    // A failed code inside the grace reports it at the settle.
+    let w = world();
+    overlay_quit(&w).await;
+    assert!(w.rig.settle_wrapper(APP, 0, Some(1)));
+    w.rig.settle().await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    tick(&w.rig, 6000).await;
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_without_steam_game_that_wine_reports_as_crashed_is_reported_although_its_window_appeared(
+) {
+    let w = raising_world();
+    w.started(w.input((true, false, false), true, Some(direct_plan())))
+        .await;
+    w.effects.zero();
+    assert!(w.rig.report_crash(APP, 0));
+
+    play_for(&w, 4000).await;
+
+    let names = w.effects.names();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].starts_with("early "), "{names:?}");
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_wine_reports_as_crashed_is_reported_although_its_window_appeared() {
+    let w = raising_world();
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    assert!(w.rig.report_crash(APP, 0));
+
+    play_for(&w, 5000).await;
+    // Even a wrapper that ends cleanly inside the grace says nothing against Wine's own report.
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    w.rig.settle().await;
+    tick(&w.rig, 6000).await;
+
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
     stop_all_monitors(&w.ctx);
 }

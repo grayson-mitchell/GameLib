@@ -62,7 +62,9 @@ use gamelib_steambridge::session::monitor::{
     monitor_phase, start_monitor, stop_all_monitors, MonitorEvents, MonitorHandle, MonitorSpec,
     StopReason,
 };
-use gamelib_steambridge::session::ports::{GameKiller, PlaySessions, RaiseTarget, WindowRaiser};
+use gamelib_steambridge::session::ports::{
+    GameKiller, PlaySessions, RaiseTarget, RaisedSink, WindowRaiser,
+};
 use gamelib_steambridge::session::registry::Generation;
 use gamelib_steambridge::session::stop::stop_session;
 use gamelib_steambridge::session::SessionCtx;
@@ -206,7 +208,7 @@ impl Frontend for Timeline {
 }
 
 impl WindowRaiser for Timeline {
-    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
+    fn raise(&self, _app_id: &str, target: &RaiseTarget, _raised: RaisedSink) {
         self.add(
             "raise",
             json!({

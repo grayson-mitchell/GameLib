@@ -297,6 +297,7 @@ pub fn dispatch_with(
         wine_log,
         forward_shim_trace: false,
         pid_sink: record_nothing,
+        crash_sink: Arc::new(|| {}),
         // PD-02, decided 2026-12-12 (96.4-02): keep `Game`. This is an operator preference, not TypeScript parity: the
         // expectation is that of every other launcher, where a game outlives the launcher that started it (restart
         // Steam and the game does not stop), so a bottled game started from GameLib survives a GameLib quit. The OD-D

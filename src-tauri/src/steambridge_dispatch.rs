@@ -31,16 +31,16 @@ use gamelib_steambridge::install::InstallCtx;
 use gamelib_steambridge::maintenance::MaintenanceCtx;
 use gamelib_steambridge::ports::{BridgeCtx, BridgeEngine, BridgePaths};
 use gamelib_steambridge::prod::{
-    BoundedWineLog, CatalogCopies, InProcessRedistDownload, InProcessScans, InProcessSteps,
-    KnownFixRedistOptIn, OwnerBridgeStore, OwnerInstallLibrary, OwnerMaintenanceLibrary,
-    OwnerSessionLibrary, ProcHelperSpawner, ProcWineRunner, ProdBottleControl, ProdHelperControl,
-    ProdRedistRun, ShimLineForwarder, SteaminstallDepot, SteaminstallMaintenance,
-    SystemHelperClock,
+    BoundedWineLog, CatalogCopies, CrashLineScanner, InProcessRedistDownload, InProcessScans,
+    InProcessSteps, KnownFixRedistOptIn, OwnerBridgeStore, OwnerInstallLibrary,
+    OwnerMaintenanceLibrary, OwnerSessionLibrary, ProcHelperSpawner, ProcWineRunner,
+    ProdBottleControl, ProdHelperControl, ProdRedistRun, ShimLineForwarder, SteaminstallDepot,
+    SteaminstallMaintenance, SystemHelperClock,
 };
 use gamelib_steambridge::redist::RedistCtx;
 use gamelib_steambridge::session::ports::{
-    PlaySessions, ProcessLister, RaiseTarget, SessionDeadline, SessionDialogs, WindowRaiser,
-    WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
+    PlaySessions, ProcessLister, RaiseTarget, RaisedSink, SessionDeadline, SessionDialogs,
+    WindowRaiser, WineChild, WineExit, WineLaunch, WineLaunchSpec, WineSpawnClass,
 };
 use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::ports::{Frontend, HelperRun, Opener};
@@ -819,7 +819,8 @@ type WineHostFacts = Box<dyn Fn() -> gamelib_wine::wine_cmd::WineHost + Send + S
 /// The wine launcher's output as the bridge handles it (96.2-10, T-96.2-23): the whole of it goes to the bounded
 /// per-launch wine log when the launch named one, and, when the launch is an overlay one, the shim's own trace lines go
 /// to the shell log by the TypeScript rule ([`ShimLineForwarder`]: at most 50 lines of at most 512 characters, control
-/// characters stripped). Nothing else is logged: the game's output is not the log's to keep.
+/// characters stripped). Every chunk is also read for Wine's crash line ([`CrashLineScanner`]): the first one is told to
+/// the session and logged as one fixed line. Nothing else is logged: the game's output is not the log's to keep.
 struct WineOutput {
     log: Mutex<Option<BoundedWineLog>>,
     shim: Option<Mutex<ShimLineForwarder>>,
@@ -827,6 +828,11 @@ struct WineOutput {
     app_id: String,
     /// Where the launcher's stamped pid goes once the child has started (96.2-13).
     pid_sink: gamelib_steambridge::session::ports::PidSink,
+    /// Watches every chunk for Wine's crash line, for every launch: a without-Steam launch has no wine log and no shim
+    /// forwarder (quick 261224-e7i).
+    crash: Mutex<CrashLineScanner>,
+    /// Told once when the line is seen.
+    crash_sink: gamelib_steambridge::session::ports::CrashSink,
 }
 
 impl gamelib_launch::runner::stream::OutputSink for WineOutput {
@@ -839,7 +845,21 @@ impl gamelib_launch::runner::stream::OutputSink for WineOutput {
         }
     }
 
-    fn chunk(&self, _pipe: gamelib_core::process::Pipe, text: &str) {
+    fn chunk(&self, pipe: gamelib_core::process::Pipe, text: &str) {
+        // The scanner's lock is released at the end of this statement, before the sink is called.
+        let crashed = self
+            .crash
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(pipe, text);
+        if crashed {
+            self.launch.log_sink.general(
+                gamelib_log::Prefix::Steam,
+                gamelib_log::Level::Info,
+                &format!("SteamGame: appId {} Wine reported a crash", self.app_id),
+            );
+            (self.crash_sink)();
+        }
         if let Some(log) = self.log.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
             log.append(text);
         }
@@ -911,6 +931,7 @@ impl WineLaunch for ShellWineLaunch {
         let wine_log = spec.wine_log.clone();
         let shim_lines = spec.forward_shim_trace;
         let pid_sink = spec.pid_sink.clone();
+        let crash_sink = spec.crash_sink.clone();
         let spawn_class = spawn_class_arg(spec.spawn_class);
         let args = LaunchWineCommandArgs {
             stream_id: String::new(),
@@ -947,6 +968,8 @@ impl WineLaunch for ShellWineLaunch {
                 launch: Arc::clone(&launch),
                 app_id,
                 pid_sink,
+                crash: Mutex::new(CrashLineScanner::new()),
+                crash_sink,
             });
             let result = launch_wine_command(&launch, args, &host, sink).await;
             if result.ran {
@@ -1123,7 +1146,7 @@ impl SessionDialogs for ShellSessionDialogs {
     }
 }
 
-/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window` (96.2-10): the raise (up to twelve attempts, then a
+/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window_with` (96.2-10): the raise (up to twelve attempts, then a
 /// settle re-raise) runs as a task of its own on the session runtime, holding the launch context's `wine-window-raise`
 /// registrant and ending on the shutdown token. Nothing happens before the launch context exists. Best effort: it never
 /// fails and never blocks the monitor.
@@ -1132,8 +1155,8 @@ struct ShellWindowRaiser {
 }
 
 impl WindowRaiser for ShellWindowRaiser {
-    fn raise(&self, _app_id: &str, target: &RaiseTarget) {
-        use gamelib_launch::raise::{raise_wine_window, RaiseArgs};
+    fn raise(&self, _app_id: &str, target: &RaiseTarget, raised: RaisedSink) {
+        use gamelib_launch::raise::{raise_wine_window_with, RaiseArgs};
         let Some(launch) = (self.launch)() else {
             return;
         };
@@ -1144,7 +1167,7 @@ impl WindowRaiser for ShellWindowRaiser {
         };
         // The answer (a future of the task's end) is not read: the raise is fire and forget.
         let _ = gamelib_steambridge::session::runtime::spawn_joined(async move {
-            raise_wine_window(&launch, args).await;
+            raise_wine_window_with(&launch, args, move || raised()).await;
         });
     }
 }
@@ -4892,6 +4915,7 @@ mod session_tests {
                     wine_log: Some(wine_log.to_string_lossy().into_owned()),
                     forward_shim_trace: true,
                     pid_sink: Arc::new(|_| {}),
+                    crash_sink: Arc::new(|| {}),
                     spawn_class: WineSpawnClass::Helper,
                 })
                 .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
@@ -4982,6 +5006,7 @@ mod session_tests {
                 wine_log: None,
                 forward_shim_trace: false,
                 pid_sink: sink,
+                crash_sink: Arc::new(|| {}),
                 spawn_class: WineSpawnClass::Helper,
             })
             .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
@@ -5029,6 +5054,79 @@ mod session_tests {
         );
     }
 
+    /// quick 261224-e7i: the production launch tells the spec's sink when its launcher prints Wine's crash line, once, with
+    /// no wine log named, and no log line carries any of the line.
+    #[cfg(unix)]
+    #[test]
+    fn the_production_spawn_reports_wines_crash_line_once_and_logs_none_of_it() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let home = FakeHome::new("steambridge-wine-crash-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let wine = root.join("wine");
+        let wineserver = root.join("wineserver");
+        let crash =
+            "echo 'wine: Unhandled page fault on read access to 0000000000000010 at address \
+                     0000000140001234 (thread 00f4), starting debugger...' >&2\n";
+        script(&wine, &format!("{crash}{crash}sleep 0.2\n"));
+        script(&wineserver, "exit 0\n");
+        let log = Arc::new(Recorded::default());
+        let launch = launch_over(&root, log.clone());
+        let port = ShellWineLaunch::over(
+            Box::new(move || Some(launch.clone())),
+            Box::new(|| {
+                serde_json::from_value(json!({ "env": { "PATH": "/usr/bin:/bin" } })).unwrap()
+            }),
+        );
+        let settings: GameSettingsView = serde_json::from_value(json!({
+            "winePrefix": root.join("prefix"),
+            "wineVersion": { "bin": wine, "name": "stand-in", "type": "wine", "wineserver": wineserver }
+        }))
+        .unwrap();
+        let crashes = Arc::new(AtomicUsize::new(0));
+        let crash_sink = {
+            let crashes = crashes.clone();
+            Arc::new(move || {
+                crashes.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        let child = port
+            .spawn(WineLaunchSpec {
+                app_id: "206060".to_string(),
+                generation: a_generation(),
+                settings,
+                command_parts: vec!["C:\\game\\game.exe".to_string()],
+                start_folder: root.to_string_lossy().into_owned(),
+                wait: false,
+                proton_verb: "run",
+                skip_prefix_check: true,
+                wine_log: None,
+                forward_shim_trace: false,
+                pid_sink: Arc::new(|_| {}),
+                crash_sink,
+                spawn_class: WineSpawnClass::Helper,
+            })
+            .unwrap_or_else(|word| panic!("the spawn is refused: {word}"));
+        let exit = gamelib_steambridge::session::runtime::runtime()
+            .expect("the session runtime builds")
+            .block_on(child.exit);
+        assert_eq!(exit.code, Some(0), "{exit:?}");
+        assert_eq!(crashes.load(Ordering::SeqCst), 1);
+        let lines = log.0.lock().unwrap();
+        assert!(
+            lines
+                .iter()
+                .any(|l| l == "SteamGame: appId 206060 Wine reported a crash"),
+            "{lines:?}"
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|l| l.contains("page fault") || l.contains("0000000140001234")),
+            "{lines:?}"
+        );
+    }
+
     /// 96.2-10: before the boot installed the launch context the spawn is refused by name, and a refused wine
     /// command (no usable wine) answers an exit that carries an error word, so the session rejects the launch at once.
     #[test]
@@ -5053,6 +5151,7 @@ mod session_tests {
             wine_log: None,
             forward_shim_trace: false,
             pid_sink: Arc::new(|_| {}),
+            crash_sink: Arc::new(|| {}),
             spawn_class: WineSpawnClass::Helper,
         };
         let before = ShellWineLaunch::over(Box::new(|| None), Box::new(Default::default));
@@ -5673,16 +5772,77 @@ mod session_tests {
             process_names: Vec::new(),
         };
         // No pid and no name: the raise ends at once, whatever the platform.
-        raiser.raise("206060", &target);
+        raiser.raise("206060", &target, Arc::new(|| {}));
 
         let waiting = ShellWindowRaiser {
             launch: Box::new(|| None),
         };
-        waiting.raise("206060", &target);
+        waiting.raise("206060", &target, Arc::new(|| {}));
         ShellPlaySessions {
             launch: Box::new(|| None),
         }
         .record("206060", 90_000);
+    }
+
+    /// A spawn seam that answers every `osascript` with a raised window.
+    struct RaisingOsascript;
+
+    impl gamelib_core::process::SpecRunner for RaisingOsascript {
+        fn run(
+            &self,
+            spec: gamelib_core::process::ProcSpec,
+            _on_line: Option<gamelib_core::process::LineSink>,
+        ) -> gamelib_core::process::BoxFuture<gamelib_core::process::SpecOutput> {
+            let out = if spec.program.ends_with("osascript") {
+                gamelib_core::process::SpecOutput {
+                    code: Some(0),
+                    stdout: "4242 Game\n".to_string(),
+                    ..Default::default()
+                }
+            } else {
+                gamelib_core::process::SpecOutput::default()
+            };
+            Box::pin(async move { out })
+        }
+    }
+
+    /// quick 261224-e7i: the production raiser tells the monitor's sink when the raise finds a window, and only then.
+    #[test]
+    fn the_production_window_raiser_reports_a_raised_window_once() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let home = FakeHome::new("steambridge-raise-");
+        let root = home.root().to_path_buf();
+        std::fs::create_dir_all(&root).unwrap();
+        let engine = engine_on(&root, Platform::Mac, |e| {
+            e.with_proc(Arc::new(RaisingOsascript))
+        });
+        let launch = launch_over_engine(&root, engine, Arc::new(Recorded::default()));
+        let raiser = ShellWindowRaiser {
+            launch: Box::new(move || Some(Arc::clone(&launch))),
+        };
+        let raised = Arc::new(AtomicUsize::new(0));
+        let sink = |count: &Arc<AtomicUsize>| -> RaisedSink {
+            let count = Arc::clone(count);
+            Arc::new(move || {
+                count.fetch_add(1, Ordering::SeqCst);
+            })
+        };
+        let target = |pids: Vec<String>| RaiseTarget {
+            context: "bridge:206060".to_string(),
+            pids,
+            process_names: Vec::new(),
+        };
+
+        // No pid and no name: nothing is run, so nothing is told.
+        let nothing = Arc::new(AtomicUsize::new(0));
+        raiser.raise("206060", &target(Vec::new()), sink(&nothing));
+
+        raiser.raise("206060", &target(vec!["4242".to_string()]), sink(&raised));
+        wait_for("the raised window is reported", || {
+            raised.load(Ordering::SeqCst) > 0
+        });
+        assert_eq!(raised.load(Ordering::SeqCst), 1);
+        assert_eq!(nothing.load(Ordering::SeqCst), 0);
     }
 
     /// 96.2-10: the production lister answers the engine's `ps` listing through the engine context's spawn seam, and a

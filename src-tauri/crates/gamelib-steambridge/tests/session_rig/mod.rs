@@ -29,8 +29,9 @@ use gamelib_steambridge::helper::secret::new_secret;
 use gamelib_steambridge::ports::BridgeEngine;
 use gamelib_steambridge::session::launch::{decode_launch_input, LaunchInput};
 use gamelib_steambridge::session::ports::{
-    BottleControl, EnsureAnswer, HelperControl, ProcessLister, RedistRun, SessionDeadline,
-    SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch, WineLaunchSpec,
+    BottleControl, CrashSink, EnsureAnswer, HelperControl, ProcessLister, RedistRun,
+    SessionDeadline, SessionDialogs, SessionLibrary, WineChild, WineExit, WineLaunch,
+    WineLaunchSpec,
 };
 use gamelib_steambridge::session::reactions::{ReactionEffects, ReactionPlan};
 use gamelib_steambridge::session::SessionCtx;
@@ -97,6 +98,8 @@ pub struct Rig {
     refuse_ensure_for: AtomicBool,
     /// The exit of each [`Launcher::Steered`] child, per app, in spawn order; `None` once delivered.
     exits: Mutex<HashMap<String, Vec<Option<tokio::sync::oneshot::Sender<WineExit>>>>>,
+    /// The crash sink of each spec, per app, in spawn order.
+    crash_sinks: Mutex<HashMap<String, Vec<CrashSink>>>,
 }
 
 impl Rig {
@@ -112,6 +115,7 @@ impl Rig {
             spawns: Mutex::new(Vec::new()),
             refuse_ensure_for: AtomicBool::new(false),
             exits: Mutex::new(HashMap::new()),
+            crash_sinks: Mutex::new(HashMap::new()),
         })
     }
 
@@ -126,6 +130,16 @@ impl Rig {
             Some(sender) => sender.send(WineExit { code, error: None }).is_ok(),
             None => false,
         }
+    }
+
+    /// Reports Wine's crash line from the `nth` (from 0, in spawn order) launcher of `app_id`, as its output would.
+    /// `false` when there is no such launcher.
+    pub fn report_crash(&self, app_id: &str, nth: usize) -> bool {
+        let sink = locked(&self.crash_sinks)
+            .get(app_id)
+            .and_then(|children| children.get(nth))
+            .cloned();
+        sink.map(|sink| sink()).is_some()
     }
 
     /// A context over this rig as every port, on `shutdown`, with the user's home at `home` and the platform the monitor
@@ -402,6 +416,10 @@ impl WineLaunch for Rig {
     fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
         self.note(format!("spawn {}", spec.app_id));
         locked(&self.spawns).push(spec.app_id.clone());
+        locked(&self.crash_sinks)
+            .entry(spec.app_id.clone())
+            .or_default()
+            .push(spec.crash_sink.clone());
         match self.launcher {
             Launcher::Pending => {
                 let exit: BoxFuture<WineExit> = Box::pin(std::future::pending());

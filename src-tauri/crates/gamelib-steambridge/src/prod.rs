@@ -25,7 +25,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-use gamelib_core::process::{BoxFuture, PostExit, ProcSpec, SpecRunner};
+use gamelib_core::process::{BoxFuture, Pipe, PostExit, ProcSpec, SpecRunner};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_i18n::Catalog;
@@ -1032,10 +1032,7 @@ impl ShimLineForwarder {
     }
 
     fn handle(&mut self, raw: &str, on_line: &mut impl FnMut(&str)) {
-        let cleaned: String = raw
-            .chars()
-            .filter(|c| !matches!(*c, '\u{0}'..='\u{1f}' | '\u{7f}'))
-            .collect();
+        let cleaned = without_controls(raw);
         let line = cleaned.trim();
         if !line.starts_with("overlay_shim") {
             return;
@@ -1052,6 +1049,13 @@ impl ShimLineForwarder {
     }
 }
 
+/// `raw` without its control characters (U+0000 to U+001F and U+007F), so a CR or a colour code never hides a line's start.
+fn without_controls(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !matches!(*c, '\u{0}'..='\u{1f}' | '\u{7f}'))
+        .collect()
+}
+
 /// `text` cut to at most `max` UTF-16 code units, never inside a character.
 fn cut_utf16(text: &str, max: usize) -> &str {
     let mut units = 0;
@@ -1062,6 +1066,69 @@ fn cut_utf16(text: &str, max: usize) -> &str {
         }
     }
     text
+}
+
+/// How Wine begins its own messages.
+const WINE_LINE_PREFIX: &str = "wine: ";
+
+/// What Wine says when it hands an unhandled exception to its debugger.
+const WINE_DEBUGGER_PHRASE: &str = "starting debugger";
+
+/// Finds Wine's own crash line in the wine launcher's output (quick 261224-e7i). The text is Wine's own message when it
+/// hands an unhandled exception to its debugger, such as `wine: Unhandled page fault on read access to ... (thread 00f4),
+/// starting debugger...`.
+///
+/// A complete line, with its control characters removed and trimmed as [`ShimLineForwarder`] cleans one, is a hit when it
+/// starts with `wine: ` and contains `starting debugger`. One unterminated tail is kept per pipe (the two pipes' halves are
+/// never one line) and is dropped when it passes [`SHIM_PARTIAL_MAX_UNITS`]. After the hit nothing is kept and no work is
+/// done. The line's text is never returned or stored: the answer is a `bool` (T-28-04).
+#[derive(Default)]
+pub struct CrashLineScanner {
+    stdout: String,
+    stderr: String,
+    hit: bool,
+}
+
+impl CrashLineScanner {
+    /// A scanner that has seen nothing.
+    pub fn new() -> CrashLineScanner {
+        CrashLineScanner::default()
+    }
+
+    /// Takes one chunk of `pipe`'s output. `true` exactly once, at the first crash line.
+    pub fn push(&mut self, pipe: Pipe, chunk: &str) -> bool {
+        if self.hit {
+            return false;
+        }
+        let partial = match pipe {
+            Pipe::Stdout => &mut self.stdout,
+            Pipe::Stderr => &mut self.stderr,
+        };
+        partial.push_str(chunk);
+        let mut rest = partial.as_str();
+        while let Some((line, after)) = rest.split_once('\n') {
+            if is_wine_crash_line(line) {
+                self.hit = true;
+                self.stdout = String::new();
+                self.stderr = String::new();
+                return true;
+            }
+            rest = after;
+        }
+        let read = partial.len() - rest.len();
+        partial.drain(..read);
+        if partial.encode_utf16().count() > SHIM_PARTIAL_MAX_UNITS {
+            *partial = String::new();
+        }
+        false
+    }
+}
+
+/// `true` for one complete line of output that is Wine's crash message.
+fn is_wine_crash_line(raw: &str) -> bool {
+    let cleaned = without_controls(raw);
+    let line = cleaned.trim();
+    line.starts_with(WINE_LINE_PREFIX) && line.contains(WINE_DEBUGGER_PHRASE)
 }
 
 /// The most bytes one launch's wine log keeps (`openOverlayWineLog`'s `maxBytes`).
@@ -1163,6 +1230,67 @@ impl BoundedWineLog {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Wine's message for an unhandled exception, as the launcher prints it.
+    const CRASH: &str = "wine: Unhandled page fault on read access to 0000000000000010 at address 0000000140001234 (thread 00f4), starting debugger...";
+
+    /// How many of `chunks`, fed in order to one scanner, are hits.
+    fn hits(chunks: &[(Pipe, &str)]) -> usize {
+        let mut scanner = CrashLineScanner::new();
+        chunks
+            .iter()
+            .filter(|(pipe, chunk)| scanner.push(*pipe, chunk))
+            .count()
+    }
+
+    #[test]
+    fn a_crash_line_is_one_hit_however_it_arrives() {
+        let err = Pipe::Stderr;
+        let line = format!("{CRASH}\n");
+        assert_eq!(hits(&[(err, &line)]), 1);
+        let (first, second) = line.split_at(20);
+        assert_eq!(hits(&[(err, first), (err, second)]), 1, "split over chunks");
+        assert_eq!(hits(&[(err, &format!("{CRASH}\r\n"))]), 1, "CR LF");
+        assert_eq!(hits(&[(err, &line), (err, &line)]), 1, "a second one");
+        assert_eq!(hits(&[(err, &format!("{line}{line}"))]), 1, "in one chunk");
+        assert_eq!(hits(&[(Pipe::Stdout, &line)]), 1, "either pipe");
+    }
+
+    #[test]
+    fn other_output_is_no_hit_and_the_two_pipes_are_never_joined() {
+        let err = Pipe::Stderr;
+        for line in [
+            "overlay_shim: hello\n",
+            "[UnityMemory] Configuration Parameters - Can be set up in boot.config\n",
+            "wine: configuration in '/h/bottle' has been updated.\n",
+            "0024:err:seh wine: Unhandled page fault, starting debugger...\n",
+            "log: said \"wine: ... starting debugger\"\n",
+        ] {
+            assert_eq!(hits(&[(err, line)]), 0, "{line}");
+        }
+        assert_eq!(hits(&[(err, CRASH)]), 0, "an unterminated line waits");
+        let (first, second) = CRASH.split_at(20);
+        assert_eq!(
+            hits(&[(Pipe::Stdout, first), (err, &format!("{second}\n"))]),
+            0
+        );
+    }
+
+    #[test]
+    fn a_tail_past_the_cap_is_dropped_and_a_later_crash_line_is_still_found() {
+        let err = Pipe::Stderr;
+        let mut scanner = CrashLineScanner::new();
+        let long = "x".repeat(SHIM_PARTIAL_MAX_UNITS + 1);
+        assert!(!scanner.push(err, "wine: "));
+        assert!(!scanner.push(err, &long));
+        assert!(scanner.stderr.is_empty(), "the tail is dropped");
+        assert!(!scanner.push(err, "starting debugger\n"));
+        assert!(scanner.push(err, &format!("{CRASH}\n")));
+        assert!(
+            scanner.stdout.is_empty() && scanner.stderr.is_empty(),
+            "nothing is kept after the hit"
+        );
+    }
 
     #[test]
     fn the_cancel_forward_reaches_the_child_when_a_cancel_lands_between_its_two_steps() {

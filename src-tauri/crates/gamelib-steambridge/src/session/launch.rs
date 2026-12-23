@@ -85,7 +85,7 @@ use super::effects::{
     stand_down_without_monitor, SessionEvents, FAILURE_WINE_SPAWN,
 };
 use super::monitor::{start_monitor, MonitorSpec};
-use super::ports::{EnsureAnswer, PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
+use super::ports::{CrashSink, EnsureAnswer, PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
 use super::reactions::{ReactionPlan, Reactions};
 use super::registry::{Generation, PidKind, SessionArms, SessionPid};
 use super::server_watch::{off_runtime, BridgeServerWatch, ServerWatch};
@@ -799,6 +799,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
         wine_log: input.wine_log.map(|log| log.path),
         forward_shim_trace: input.arms.overlay,
         pid_sink: wine_pid_sink(ctx, app_id, generation),
+        crash_sink: wine_crash_sink(ctx, app_id, generation),
         // D-07: a bridged game's launcher stops with GameLib.
         spawn_class: WineSpawnClass::Helper,
     };
@@ -851,6 +852,14 @@ fn wine_pid_sink(ctx: &SessionCtx, app_id: &str, generation: Generation) -> PidS
             end_orphan(&app_id, pid);
         }
     })
+}
+
+/// Where the launcher's output reports Wine's crash line (quick 261224-e7i): on `generation`'s record, so a line of a
+/// superseded or ended session marks nothing. Holds the registry only, as [`wine_pid_sink`] does.
+fn wine_crash_sink(ctx: &SessionCtx, app_id: &str, generation: Generation) -> CrashSink {
+    let registry = ctx.registry.clone();
+    let app_id = app_id.to_string();
+    Arc::new(move || registry.note_crash_logged(&app_id, generation))
 }
 
 /// Ends a wine launcher whose session is gone: one stamped, non-blocking signal to exactly that pid (never a group, never

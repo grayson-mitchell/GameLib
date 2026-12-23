@@ -21,14 +21,16 @@
 //! | `spawned` | record the spawn and whether a monitor runs; with no monitor, start the attach watch |
 //! | `first-match` | record the first match once; start the attach watch (once; only with the overlay arm) |
 //! | `launcher-settled` | the wrapper has settled, with its code; decide the overlay exit; relog the DRM trace when no monitor runs |
-//! | `stopped` | relog once; the without-Steam early exit once; the overlay: record the stop, arm the 3 s grace, decide |
+//! | `stopped` | relog once; the without-Steam early exit once; the overlay: record the stop and the run evidence, arm the 3 s grace, decide |
 //! | `launch-failed` | the wrapper has settled; decide the overlay exit; relog once; report the failure once |
 //! | the grace | decide the overlay exit with the grace fired |
 //!
 //! **The overlay's abnormal-exit decision** is made once, at the first moment the stop and the wrapper's settle are both
 //! known or the grace has passed ([`OVERLAY_EXIT_GRACE_MS`]); an abnormal exit
 //! ([`crate::overlay::policy::is_abnormal_overlay_exit`]) logs the `[bridge-notice]` line and then reports (the in-app push,
-//! the pushed line, the OS notification: [`ReactionEffects::report_overlay_exit`]).
+//! the pushed line, the OS notification: [`ReactionEffects::report_overlay_exit`]). It reads the run evidence handed to
+//! `stopped` as well as the time and the wrapper's code (quick 261224-e7i): a crash Wine reported is abnormal; else a game
+//! that showed its window is not, and one info line says when only that kept the notice quiet.
 //!
 //! **The Rust shutdown contract (D-09).** The grace timer is a task on the handle the reactions were built with. It holds a
 //! [`GRACE_REGISTRANT`] for its whole life, races the shutdown token, and is aborted when the decision is made first.
@@ -44,7 +46,7 @@ use serde_json::Map;
 use tokio::runtime::Handle;
 use tokio::task::AbortHandle;
 
-use super::registry::Generation;
+use super::registry::{Generation, RunEvidence};
 use crate::drm::mode::drm_step_error;
 use crate::drm::trace::relog_drm_trace;
 use crate::head::notices::{
@@ -126,6 +128,8 @@ struct State {
     monitored: Option<bool>,
     first_match_ms: Option<u64>,
     stopped_ms: Option<u64>,
+    /// What the run showed about the game, as of the stop.
+    evidence: RunEvidence,
     wrapper_settled: bool,
     wrapper_code: Option<i32>,
     relogged: bool,
@@ -289,12 +293,14 @@ impl Reactions {
     }
 
     /// `stopped`: the game is gone. `direct_early_exit_ms` is the elapsed time the session's stop site decided for the
-    /// without-Steam early exit, `None` when the game ran longer (or its start is unknown).
+    /// without-Steam early exit, `None` when the game ran longer (or its start is unknown, or its run does not look
+    /// failed). `evidence` is what the run showed about the game, which the overlay's decision reads.
     pub async fn on_stopped(
         &self,
         at_ms: u64,
         ended_on_its_own: bool,
         direct_early_exit_ms: Option<u64>,
+        evidence: RunEvidence,
     ) {
         self.relog_once();
         let report_early_exit = {
@@ -315,6 +321,7 @@ impl Reactions {
             let mut state = locked(&self.state);
             if self.plan.overlay && state.stopped_ms.is_none() {
                 state.stopped_ms = Some(at_ms);
+                state.evidence = evidence;
                 if !state.wrapper_settled && !state.overlay_exit_decided {
                     state.grace = self.arm_grace();
                 }
@@ -390,7 +397,7 @@ impl Reactions {
     /// The overlay arm's abnormal-exit decision (`maybeReportOverlayAbnormalExit`): needs the arm, no earlier decision, the
     /// stop, and the wrapper's settle or the grace. Decides once; an abnormal exit is logged and reported.
     async fn maybe_report_overlay_abnormal_exit(&self, grace_fired: bool) {
-        let abnormal = {
+        let (abnormal, quiet_lifetime_ms) = {
             let mut state = locked(&self.state);
             if !self.plan.overlay || state.overlay_exit_decided {
                 return;
@@ -408,8 +415,28 @@ impl Reactions {
                     grace.abort();
                 }
             }
-            is_abnormal_overlay_exit(state.first_match_ms, stopped_ms, state.wrapper_code)
+            let verdict = |evidence| {
+                is_abnormal_overlay_exit(
+                    state.first_match_ms,
+                    stopped_ms,
+                    state.wrapper_code,
+                    evidence,
+                )
+            };
+            let abnormal = verdict(state.evidence);
+            // The lifetime, when only the evidence keeps this exit quiet.
+            let quiet = state
+                .first_match_ms
+                .filter(|_| !abnormal && verdict(RunEvidence::default()))
+                .map(|first| stopped_ms.saturating_sub(first));
+            (abnormal, quiet)
         };
+        if let Some(lifetime_ms) = quiet_lifetime_ms {
+            log::info!(
+                "Steam {}: the game had shown its window, so its exit after {lifetime_ms} ms is not reported as abnormal",
+                self.app_id
+            );
+        }
         if !abnormal {
             return;
         }
@@ -815,7 +842,9 @@ mod tests {
         let (reactions, names) = build(overlay_plan(), &shutdown);
         reactions.on_spawned(0, true);
         reactions.on_first_match(1000);
-        reactions.on_stopped(5000, true, None).await;
+        reactions
+            .on_stopped(5000, true, None, RunEvidence::default())
+            .await;
         settle_tasks().await;
         // The wrapper has not settled: the timer holds its name for as long as it waits.
         let held = shutdown.drain(Duration::ZERO);
@@ -832,7 +861,9 @@ mod tests {
         let shutdown = Shutdown::new();
         let (reactions, names) = build(overlay_plan(), &shutdown);
         reactions.on_first_match(1000);
-        reactions.on_stopped(5000, true, None).await;
+        reactions
+            .on_stopped(5000, true, None, RunEvidence::default())
+            .await;
         settle_tasks().await;
         reactions.on_launcher_settled(Some(1)).await;
         settle_tasks().await;
@@ -854,7 +885,9 @@ mod tests {
         let shutdown = Shutdown::new();
         let (reactions, names) = build(overlay_plan(), &shutdown);
         reactions.on_first_match(1000);
-        reactions.on_stopped(5000, true, None).await;
+        reactions
+            .on_stopped(5000, true, None, RunEvidence::default())
+            .await;
         tokio::time::sleep(Duration::from_millis(OVERLAY_EXIT_GRACE_MS + 1)).await;
         settle_tasks().await;
         assert_eq!(
@@ -871,7 +904,9 @@ mod tests {
         let (reactions, names) = build(overlay_plan(), &shutdown);
         reactions.on_first_match(1000);
         assert!(shutdown.drain(Duration::ZERO).is_empty());
-        reactions.on_stopped(5000, true, None).await;
+        reactions
+            .on_stopped(5000, true, None, RunEvidence::default())
+            .await;
         // Nothing was registered for a timer that was never armed.
         assert!(shutdown.drain(Duration::ZERO).is_empty());
         tokio::time::sleep(Duration::from_millis(OVERLAY_EXIT_GRACE_MS * 2)).await;
@@ -903,7 +938,8 @@ mod tests {
             &shutdown,
         );
         assert!(!drm.settled());
-        drm.on_stopped(1000, true, None).await;
+        drm.on_stopped(1000, true, None, RunEvidence::default())
+            .await;
         assert!(drm.settled());
         // Without Steam: until a stop or a failure.
         let (direct, _) = build(
@@ -921,7 +957,9 @@ mod tests {
         // Overlay: until the decision.
         let (overlay, _) = build(overlay_plan(), &shutdown);
         assert!(!overlay.settled());
-        overlay.on_stopped(1000, true, None).await;
+        overlay
+            .on_stopped(1000, true, None, RunEvidence::default())
+            .await;
         overlay.on_launcher_settled(Some(0)).await;
         assert!(overlay.settled());
     }
@@ -957,7 +995,9 @@ mod tests {
         let (reactions, names) = build(overlay_plan(), &shutdown);
         reactions.on_spawned(0, false);
         reactions.on_first_match(10);
-        reactions.on_stopped(100, true, None).await;
+        reactions
+            .on_stopped(100, true, None, RunEvidence::default())
+            .await;
         reactions.on_launcher_settled(Some(2)).await;
         reactions.on_launch_failed("wine-launch-failed").await;
         assert_eq!(
@@ -989,14 +1029,14 @@ mod tests {
         assert!(names.all().is_empty());
         b.on_spawned(0, false);
         assert_eq!(names.all(), vec!["relog".to_string()]);
-        b.on_stopped(10, true, None).await;
+        b.on_stopped(10, true, None, RunEvidence::default()).await;
         assert_eq!(names.all(), vec!["relog".to_string()]);
         // A monitored spawn after the settle relogs nothing: the stop does, once.
         let (c, names) = build(drm_plan(), &shutdown);
         c.on_launcher_settled(Some(0)).await;
         c.on_spawned(0, true);
         assert!(names.all().is_empty());
-        c.on_stopped(10, true, None).await;
+        c.on_stopped(10, true, None, RunEvidence::default()).await;
         assert_eq!(names.all(), vec!["relog".to_string()]);
     }
 

@@ -51,7 +51,7 @@ use serde_json::json;
 use tokio::time::{timeout, Instant};
 use tokio_util::sync::CancellationToken;
 
-use super::ports::RaiseTarget;
+use super::ports::{RaiseTarget, RaisedSink};
 use super::registry::{Generation, Kind, Phase, PidKind, SessionPid};
 use super::server_watch::{listed_pids, ServerState, ServerStep, ServerWatch};
 use super::{runtime, SessionCtx};
@@ -869,7 +869,18 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
             pids: matches.iter().map(|m| m.pid.clone()).collect(),
             process_names,
         },
+        raised_sink(ctx, shared),
     );
+}
+
+/// What the raiser calls when it raised a window: the game had one, so its quick exit is not by itself a failed start
+/// (quick 261224-e7i). Holds the registry, the app id and the generation only, never the context, so the raise task does
+/// not keep the session alive.
+fn raised_sink(ctx: &SessionCtx, shared: &Shared) -> RaisedSink {
+    let registry = ctx.registry.clone();
+    let app_id = shared.app_id.clone();
+    let generation = shared.generation;
+    Arc::new(move || registry.note_window_seen(&app_id, generation))
 }
 
 /// Records each newly matched pid on the session with its start-time stamp (T-96.2-05). A pid that is not a number or
@@ -1104,7 +1115,7 @@ mod tests {
     }
 
     impl WindowRaiser for Rec {
-        fn raise(&self, _app_id: &str, _target: &RaiseTarget) {
+        fn raise(&self, _app_id: &str, _target: &RaiseTarget, _raised: RaisedSink) {
             self.0.push("raise");
         }
     }
