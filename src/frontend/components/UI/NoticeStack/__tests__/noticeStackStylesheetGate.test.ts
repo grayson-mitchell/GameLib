@@ -58,6 +58,12 @@ const SLOTS: SlotEntry[] = [
     rootBase: 'steamEngineLaunchNotice'
   },
   {
+    name: 'SteamBottleSetupNotice',
+    tsx: `${UI}/SteamBottleSetupNotice/index.tsx`,
+    scss: `${UI}/SteamBottleSetupNotice/index.scss`,
+    rootBase: 'steamBottleSetupNotice'
+  },
+  {
     name: 'ReadOnlyStoresNotice',
     tsx: `${UI}/ReadOnlyStoresNotice/index.tsx`,
     scss: `${UI}/ReadOnlyStoresNotice/index.scss`,

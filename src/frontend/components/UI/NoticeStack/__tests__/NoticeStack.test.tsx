@@ -7,6 +7,7 @@ import type { ReactElement } from 'react'
 // The real notice modules are loaded; the test checks element-type identity
 // only, so nothing renders.
 import SteamEngineLaunchNotice from 'frontend/components/UI/SteamEngineLaunchNotice'
+import SteamBottleSetupNotice from 'frontend/components/UI/SteamBottleSetupNotice'
 import ReadOnlyStoresNotice from 'frontend/components/UI/ReadOnlyStoresNotice'
 import ThemeSaveFailedNotice from 'frontend/components/UI/ThemeSaveFailedNotice'
 import RemovalRefusedNotice from 'frontend/components/UI/RemovalRefusedNotice'
@@ -15,16 +16,17 @@ import NoticeStack, { AppNoticeStack } from '../index'
 import { at } from '../../../__tests__/fixtures/indexed'
 
 describe('NoticeStack', () => {
-  it('AppNoticeStack renders Steam first, then read-only stores, the theme save failure, removal refusals and the Humble refresh failure inside one region', () => {
+  it('AppNoticeStack renders Steam first (engine launch, then bottle setup), then read-only stores, the theme save failure, removal refusals and the Humble refresh failure inside one region', () => {
     const root = AppNoticeStack() as ReactElement<{ children: ReactElement[] }>
     expect(root.type).toBe(NoticeStack)
     const kids = root.props.children
-    expect(kids).toHaveLength(5)
+    expect(kids).toHaveLength(6)
     expect(at(kids, 0).type).toBe(SteamEngineLaunchNotice)
-    expect(at(kids, 1).type).toBe(ReadOnlyStoresNotice)
-    expect(at(kids, 2).type).toBe(ThemeSaveFailedNotice)
-    expect(at(kids, 3).type).toBe(RemovalRefusedNotice)
-    expect(at(kids, 4).type).toBe(HumbleRefreshFailedNotice)
+    expect(at(kids, 1).type).toBe(SteamBottleSetupNotice)
+    expect(at(kids, 2).type).toBe(ReadOnlyStoresNotice)
+    expect(at(kids, 3).type).toBe(ThemeSaveFailedNotice)
+    expect(at(kids, 4).type).toBe(RemovalRefusedNotice)
+    expect(at(kids, 5).type).toBe(HumbleRefreshFailedNotice)
   })
 
   it('NoticeStack renders its children in a single .noticeStack div', () => {

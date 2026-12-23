@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 
 import SteamEngineLaunchNotice from 'frontend/components/UI/SteamEngineLaunchNotice'
+import SteamBottleSetupNotice from 'frontend/components/UI/SteamBottleSetupNotice'
 import ReadOnlyStoresNotice from 'frontend/components/UI/ReadOnlyStoresNotice'
 import ThemeSaveFailedNotice from 'frontend/components/UI/ThemeSaveFailedNotice'
 import RemovalRefusedNotice from 'frontend/components/UI/RemovalRefusedNotice'
@@ -13,7 +14,9 @@ export default function NoticeStack({ children }: { children: ReactNode }) {
   return <div className="noticeStack">{children}</div>
 }
 
-// Steam first: the transient Steam notices appear and collapse above the rest.
+// Steam first: the transient Steam notices appear and collapse above the rest. The bottled-Steam
+// setup progress (quick 261223-ujg) follows the engine-launch notice: also a Steam notice, but it stays
+// until the setup is acknowledged.
 // The read-only stores notice (phase 68, data integrity) follows them, then the
 // theme save-failure notice (phase 64): also data that did not reach disk, also
 // dismissed by hand. The removal-refusal toasts (phase 82) follow: also
@@ -26,6 +29,7 @@ export function AppNoticeStack() {
   return (
     <NoticeStack>
       <SteamEngineLaunchNotice />
+      <SteamBottleSetupNotice />
       <ReadOnlyStoresNotice />
       <ThemeSaveFailedNotice />
       <RemovalRefusedNotice />

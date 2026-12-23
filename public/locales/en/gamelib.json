@@ -1031,6 +1031,20 @@
             "quitTimeout": "Steam didn't quit, so {{game}} couldn't be set up. Quit Steam and try again."
         },
         "bottle": {
+            "setupNotice": {
+                "cancelInstall": "Cancel install",
+                "close": "Close",
+                "dismiss": "Dismiss",
+                "errorTitle": "Steam setup stopped",
+                "provisioningBody": "Finish the Steam installer that opened. On its last screen, untick \"Run Steam\", then click Finish.",
+                "provisioningContinue": "GameLib continues your install once Steam is in place.",
+                "provisioningTitle": "Setting up Steam",
+                "readyBodyIdle": "Steam is installed in its bottle. Windows Steam games can now install and play.",
+                "readyBodyResumed": "Steam is installed in its bottle. GameLib has started your install.",
+                "readyFirstPlay": "The first time you play, Steam updates itself and asks you to sign in. That can take a few minutes. Use the same Steam account as in GameLib.",
+                "readyTitle": "Steam is ready",
+                "retry": "Try again"
+            },
             "statusPollTimeout": "GameLib stopped hearing back about the Steam bottle setup. It may still be running — check for a Steam installer window, then try again.",
             "waiting": {
                 "cause": {
