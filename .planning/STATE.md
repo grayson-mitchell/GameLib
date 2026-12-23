@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T05:48:19.854Z"
+last_updated: "2026-12-23T06:25:31.772Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: b59e6d9a45eac5522c3a3b6b2ed716dac7baaadb
+state_head: "0bf8357f39f9ed192eb7a00be2e3f8390e25cbeb"
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — READY TO EXECUTE
 Plan: 0 of 27
 Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-pjm: shell tests and lints on main are green
+Last activity: 2026-12-23 - Completed quick task 261223-qn6: 92.2 and 96.4 review findings settled
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2922,6 +2922,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-o1e | Fix the Phase 91.1 review findings and settle the ledger | 2026-12-23 | 5cab306775 | complete | [261223-o1e-fix-the-phase-91-1-review-findings](./quick/261223-o1e-fix-the-phase-91-1-review-findings/) |
 | 261223-nv7 | Settled the 23 open 91.2 review findings: 18 fixed, 5 no longer apply | 2026-12-23 | e7293549b8 | Done | [261223-nv7-settle-the-23-open-91-2-review-findings](./quick/261223-nv7-settle-the-23-open-91-2-review-findings/) |
 | 261223-pjm | Fixed the shell tests and lints that were red on main; a quit's failed stop no longer logs raw error text | 2026-12-23 | 25f3f946aa | Done | [261223-pjm-fix-the-red-shell-tests-and-lints-on-main](./quick/261223-pjm-fix-the-red-shell-tests-and-lints-on-main/) |
+| 261223-qn6 | Settled the 28 open 92.2 and 96.4 review findings: 24 fixed, 3 skipped, 1 deferred to its todo | 2026-12-23 | 14aff53170 | Done | [261223-qn6-settle-the-open-92-2-and-96-4-review-findings](./quick/261223-qn6-settle-the-open-92-2-and-96-4-review-findings/) |
 
 ## Deferred Items
 
