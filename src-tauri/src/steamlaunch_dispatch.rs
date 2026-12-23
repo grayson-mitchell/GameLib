@@ -919,7 +919,8 @@ impl WineAt {
 
 /// A fresh `WineInstallation` of the known members only, each only when it holds text (a `null` `lib` is dropped), so an
 /// unknown member of the renderer's object never rides along into the row or the engine hints. Called after validation.
-fn rebuilt_wine(map: &Map<String, Value>) -> Value {
+/// The bottled setup's engine detector (`ShellDetectedEngines`) rebuilds each detected engine with it too.
+pub(crate) fn rebuilt_wine(map: &Map<String, Value>) -> Value {
     let mut out = Map::new();
     for key in ["bin", "name", "type", "lib", "lib32", "wineserver"] {
         if let Some(Value::String(text)) = map.get(key) {
@@ -1194,10 +1195,16 @@ async fn persist_engine_with(
         .unwrap_or_default()
         .to_string();
     let engines = Arc::clone(&bottled.engines);
-    let detected =
-        crate::native_router::on_plain_thread("steambridge-detect-engines", move || engines.bins())
-            .await;
-    if !detected.is_ok_and(|bins| bins.contains(&bin)) {
+    let detected = crate::native_router::on_plain_thread("steambridge-detect-engines", move || {
+        engines.detected()
+    })
+    .await;
+    let vouched = detected.ok().and_then(|records| {
+        records
+            .into_iter()
+            .find(|record| record.get("bin").and_then(Value::as_str) == Some(bin.as_str()))
+    });
+    if vouched.is_none() {
         shell_log(
             "Steam bottled: persist: rejected an engine that was not detected (T-34.13-07-02 provenance half)",
         );
@@ -3186,11 +3193,11 @@ mod tests {
     }
 
     /// The engines GameLib "detects", scripted.
-    struct ScriptedEngines(Vec<&'static str>);
+    struct ScriptedEngines(Vec<Value>);
 
     impl gamelib_steambridge::bottled::DetectedEngines for ScriptedEngines {
-        fn bins(&self) -> Vec<String> {
-            self.0.iter().map(|bin| (*bin).to_string()).collect()
+        fn detected(&self) -> Vec<Value> {
+            self.0.clone()
         }
     }
 
@@ -3198,7 +3205,7 @@ mod tests {
     struct FailingEngines;
 
     impl gamelib_steambridge::bottled::DetectedEngines for FailingEngines {
-        fn bins(&self) -> Vec<String> {
+        fn detected(&self) -> Vec<Value> {
             panic!("the detection failed")
         }
     }
@@ -3574,7 +3581,7 @@ mod tests {
         install_bottled(
             &shutdown,
             &row,
-            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine", "/gptk/wine"])),
+            Arc::new(ScriptedEngines(vec![cx.clone(), gptk.clone()])),
         );
 
         // Malformed: the word, and nothing written.
@@ -3623,7 +3630,7 @@ mod tests {
         install_bottled(
             &shutdown,
             &refusing,
-            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine"])),
+            Arc::new(ScriptedEngines(vec![cx.clone()])),
         );
         assert_eq!(persist(&cx), error("persist-failed"));
 
