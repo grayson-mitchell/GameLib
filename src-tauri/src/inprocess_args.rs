@@ -2455,37 +2455,6 @@ impl HumbleLoginClearStorageArgs {
 }
 
 #[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreReadOnlyNoticeArgs {
-    #[serde(rename = "tsEntries")]
-    pub(crate) ts_entries: Vec<StoreReadOnlyNoticeArgsTsEntriesItem>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-pub(crate) enum StoreReadOnlyNoticeArgsTsEntriesItemReason {
-    #[serde(rename = "newer")]
-    Newer,
-    #[serde(rename = "failed")]
-    Failed,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub(crate) struct StoreReadOnlyNoticeArgsTsEntriesItem {
-    #[serde(rename = "storeKey")]
-    pub(crate) store_key: String,
-    pub(crate) reason: StoreReadOnlyNoticeArgsTsEntriesItemReason,
-}
-
-impl StoreReadOnlyNoticeArgs {
-    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
-        let first = args
-            .first()
-            .ok_or_else(|| "store_read_only_notice:bad-args".to_string())?;
-        serde_json::from_value(first.clone())
-            .map_err(|_| "store_read_only_notice:bad-args".to_string())
-    }
-}
-
-#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct SteamlaunchPlayArgs {
     #[serde(rename = "appId")]
     pub(crate) app_id: String,

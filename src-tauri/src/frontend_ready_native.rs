@@ -42,7 +42,6 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::process::{ProcSpec, SpecOutput, SpecRunner};
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
-use serde_json::json;
 
 use crate::in_app_dialog::{self, DialogButton, DialogFrame, RaisePolicy};
 use crate::links_native::render_text;
@@ -248,8 +247,8 @@ impl ReadyHost for DispatchReadyHost {
     }
 
     fn read_only_notice(&self, emitter: &dyn FrontendEmitter) -> Result<(), String> {
-        // The shell reports its own stores (the games layer's), and the sidecar reported none.
-        crate::store_native::read_only_notice(&[json!({ "tsEntries": [] })], emitter).map(|_| ())
+        crate::store_native::read_only_notice(emitter);
+        Ok(())
     }
 
     fn catalog(&self) -> Arc<Catalog> {
@@ -639,7 +638,7 @@ mod tests {
 
     use crate::native_router::{NativeHost, NativeRouter};
     use gamelib_core::shutdown::Shutdown;
-    use serde_json::Value;
+    use serde_json::{json, Value};
 
     struct NoHost;
     impl NativeHost for NoHost {

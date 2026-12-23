@@ -17,11 +17,10 @@
 //! Rust read it (0 for a policy store no file backs). The values are wrapped rather than given a `rev`
 //! sibling because a `"*"` store's top-level keys are arbitrary strings.
 //!
-//! The read-only stores notice (D-12) is raised here too, once per process:
-//! `store_read_only_notice` (rustInvoke, from the sidecar's `frontendReady`) brings the stores TS
-//! still reports read-only; they are merged with `StoreHost`'s, mapped to areas by
-//! [`area_for_store_key`], de-duplicated in first-seen order and pushed as `readOnlyStoresNotice`
-//! with the unchanged ids-only payload `{entries: [{area, reason}]}`.
+//! The read-only stores notice (D-12) is raised here too, once per process: [`read_only_notice`],
+//! which the shell's `frontendReady` calls, takes `StoreHost`'s read-only stores, maps them to areas
+//! by [`area_for_store_key`], de-duplicates them in first-seen order and pushes
+//! `readOnlyStoresNotice` with the ids-only payload `{entries: [{area, reason}]}`.
 //!
 //! The boot snapshot (`sidecar_store_snapshot`, every `bootSetStores` store) is built the same way:
 //! each store read from `StoreHost` and filtered, plus one extra key, [`STORE_REV_KEY`] (`"@rev"`,
@@ -40,7 +39,6 @@ use gamelib_store::ops::Op;
 use gamelib_store::table::{row_for_key, table, TableRow};
 use serde_json::{json, Map, Value};
 
-use crate::inprocess_args::{StoreReadOnlyNoticeArgs, StoreReadOnlyNoticeArgsTsEntriesItemReason};
 use crate::native_router::{
     invalid_args, CheckedReply, NativeCtx, NativeFuture, NativeSendJob, SendPayload,
 };
@@ -616,11 +614,6 @@ pub(crate) fn install_renderer_push(host: &StoreHost, emitter: Arc<dyn FrontendE
 /// The renderer push the read-only notice rides (`frontendMessage` channel).
 const READ_ONLY_NOTICE_CHANNEL: &str = "readOnlyStoresNotice";
 
-/// The most TS entries one notice call accepts, and the longest store key: the generated args type
-/// takes no length keywords, so the bounds live here.
-const NOTICE_MAX_ENTRIES: usize = 1024;
-const NOTICE_KEY_MAX: usize = 256;
-
 /// Set by the first notice of the process: later calls send nothing (D-12, once per launch).
 static NOTICE_SENT: AtomicBool = AtomicBool::new(false);
 
@@ -631,57 +624,29 @@ fn reason_word(reason: ReadOnlyReason) -> &'static str {
     }
 }
 
-/// `store_read_only_notice`: merge TS's read-only stores with the host's and push the notice, once
-/// per process. Resolves the number of entries sent.
-pub(crate) fn read_only_notice(
-    args: &[Value],
-    emitter: &dyn FrontendEmitter,
-) -> Result<Value, String> {
-    let rust_entries = crate::store_boot::host().read_only_entries();
-    read_only_notice_with(args, &rust_entries, emitter, &NOTICE_SENT, &|line| {
+/// Push the notice for the host's read-only stores, once per process. Returns the number of
+/// entries sent.
+pub(crate) fn read_only_notice(emitter: &dyn FrontendEmitter) -> usize {
+    let entries = crate::store_boot::host().read_only_entries();
+    read_only_notice_with(&entries, emitter, &NOTICE_SENT, &|line| {
         crate::shell_log(line)
     })
 }
 
 /// [`read_only_notice`] with the host's entries, the once-flag and the log sink passed in.
 pub(crate) fn read_only_notice_with(
-    args: &[Value],
-    rust_entries: &[(String, ReadOnlyReason, String)],
+    read_only: &[(String, ReadOnlyReason, String)],
     emitter: &dyn FrontendEmitter,
     sent: &AtomicBool,
     log: &dyn Fn(&str),
-) -> Result<Value, String> {
-    const BAD: &str = "store_read_only_notice:bad-args";
-    if args.len() != 1 {
-        return Err(BAD.to_string());
-    }
-    let parsed = StoreReadOnlyNoticeArgs::from_args(args)?;
-    if parsed.ts_entries.len() > NOTICE_MAX_ENTRIES
-        || parsed
-            .ts_entries
-            .iter()
-            .any(|e| e.store_key.is_empty() || e.store_key.len() > NOTICE_KEY_MAX)
-    {
-        return Err(BAD.to_string());
-    }
+) -> usize {
     if sent.swap(true, Ordering::SeqCst) {
-        return Ok(json!(0));
+        return 0;
     }
-    // Rust's stores first, then TS's, each mapped to its area; the first (area, reason) wins.
-    let ts_entries = parsed.ts_entries.iter().map(|e| {
-        let reason = match e.reason {
-            StoreReadOnlyNoticeArgsTsEntriesItemReason::Newer => "newer",
-            StoreReadOnlyNoticeArgsTsEntriesItemReason::Failed => "failed",
-        };
-        (e.store_key.as_str(), reason)
-    });
-    let all = rust_entries
-        .iter()
-        .map(|(key, reason, _detail)| (key.as_str(), reason_word(*reason)))
-        .chain(ts_entries);
+    // Each store mapped to its area; the first (area, reason) wins.
     let mut seen: Vec<(&'static str, &'static str)> = Vec::new();
-    for (key, reason) in all {
-        let pair = (area_for_store_key(key), reason);
+    for (key, reason, _detail) in read_only {
+        let pair = (area_for_store_key(key), reason_word(*reason));
         if !seen.contains(&pair) {
             seen.push(pair);
         }
@@ -698,7 +663,7 @@ pub(crate) fn read_only_notice_with(
         );
     }
     log(&format!("store read-only notice: {count} entries"));
-    Ok(json!(count))
+    count
 }
 
 /// The `sidecar:store-fetch` invoke handler.
@@ -955,37 +920,27 @@ pub(crate) mod tests {
         }
     }
 
-    fn notice_args(entries: Value) -> Vec<Value> {
-        vec![json!({ "tsEntries": entries })]
+    fn read_only(key: &str, reason: ReadOnlyReason) -> (String, ReadOnlyReason, String) {
+        (key.to_string(), reason, "detail".to_string())
     }
 
     #[test]
-    fn store_native_the_notice_merges_dedupes_and_is_sent_once() {
+    fn store_native_the_notice_dedupes_by_area_and_reason_and_is_sent_once() {
         let emitter = RecordingEmitter(Mutex::new(Vec::new()));
         let sent = AtomicBool::new(false);
         let lines = Mutex::new(Vec::<String>::new());
         let log = |l: &str| lines.lock().unwrap().push(l.to_string());
-        let rust = vec![
-            (
-                "store_cache/steam_library".to_string(),
-                ReadOnlyReason::Newer,
-                "v3 > v2".to_string(),
-            ),
-            (
-                "GamesConfig/480".to_string(),
-                ReadOnlyReason::Failed,
-                "parse".to_string(),
-            ),
+        let host = vec![
+            read_only("store_cache/steam_library", ReadOnlyReason::Newer),
+            read_only("GamesConfig/480", ReadOnlyReason::Failed),
+            read_only("store/migrations", ReadOnlyReason::Newer),
+            // The same area and reason as the second entry: one notice entry.
+            read_only("settings/game", ReadOnlyReason::Failed),
+            read_only("store_cache/humble_revealed", ReadOnlyReason::Failed),
+            read_only("store_cache/humble_audit", ReadOnlyReason::Failed),
         ];
-        let ts = notice_args(json!([
-            {"storeKey": "store/migrations", "reason": "newer"},
-            // The same area and reason as a Rust entry: one notice entry.
-            {"storeKey": "settings/game", "reason": "failed"},
-            {"storeKey": "store_cache/humble_revealed", "reason": "failed"},
-            {"storeKey": "store_cache/humble_audit", "reason": "failed"}
-        ]));
-        let n = read_only_notice_with(&ts, &rust, &emitter, &sent, &log).unwrap();
-        assert_eq!(n, json!(4));
+        let n = read_only_notice_with(&host, &emitter, &sent, &log);
+        assert_eq!(n, 4);
         let pushed = emitter.0.lock().unwrap().clone();
         assert_eq!(pushed.len(), 1);
         assert_eq!(pushed[0].0, "readOnlyStoresNotice");
@@ -1004,8 +959,8 @@ pub(crate) mod tests {
         );
 
         // A second call in the same process sends nothing.
-        let again = read_only_notice_with(&ts, &rust, &emitter, &sent, &log).unwrap();
-        assert_eq!(again, json!(0));
+        let again = read_only_notice_with(&host, &emitter, &sent, &log);
+        assert_eq!(again, 0);
         assert_eq!(emitter.0.lock().unwrap().len(), 1);
     }
 
@@ -1013,35 +968,10 @@ pub(crate) mod tests {
     fn store_native_an_empty_notice_pushes_nothing_but_still_uses_the_one_shot() {
         let emitter = RecordingEmitter(Mutex::new(Vec::new()));
         let sent = AtomicBool::new(false);
-        let n =
-            read_only_notice_with(&notice_args(json!([])), &[], &emitter, &sent, &|_| {}).unwrap();
-        assert_eq!(n, json!(0));
+        let n = read_only_notice_with(&[], &emitter, &sent, &|_| {});
+        assert_eq!(n, 0);
         assert!(emitter.0.lock().unwrap().is_empty());
         assert!(sent.load(Ordering::SeqCst));
-    }
-
-    #[test]
-    fn store_native_bad_notice_args_are_refused_and_do_not_spend_the_one_shot() {
-        let emitter = RecordingEmitter(Mutex::new(Vec::new()));
-        let sent = AtomicBool::new(false);
-        let long = "k".repeat(NOTICE_KEY_MAX + 1);
-        let too_many: Vec<Value> = (0..=NOTICE_MAX_ENTRIES)
-            .map(|i| json!({"storeKey": format!("k{i}"), "reason": "newer"}))
-            .collect();
-        for args in [
-            vec![],
-            vec![json!({})],
-            vec![json!({"tsEntries": [{"storeKey": "a", "reason": "corrupt"}]})],
-            vec![json!({"tsEntries": [{"storeKey": "", "reason": "newer"}]})],
-            vec![json!({"tsEntries": [{"storeKey": long, "reason": "newer"}]})],
-            vec![json!({"tsEntries": too_many})],
-            vec![json!({"tsEntries": []}), json!("extra")],
-        ] {
-            let err = read_only_notice_with(&args, &[], &emitter, &sent, &|_| {}).unwrap_err();
-            assert_eq!(err, "store_read_only_notice:bad-args", "{args:?}");
-        }
-        assert!(!sent.load(Ordering::SeqCst));
-        assert!(emitter.0.lock().unwrap().is_empty());
     }
 
     // ---- renderer writes (85-17) ----------------------------------------------------------------

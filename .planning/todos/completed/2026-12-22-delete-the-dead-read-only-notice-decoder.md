@@ -26,3 +26,10 @@ their tests, and update the module docs. Per Phase 98 D-10 the dead surface is d
 
 Source: `.planning/phases/98.5-shell-cutover-sidecar-off-ts-deletion-and-live-gate/98.5-REVIEW.md` WR-03. The operator's gap
 closure for 98.5 covered WR-01 and WR-02 only.
+
+## Resolution (2026-12-23)
+
+Done as the 98.5 review fix for WR-03. `store_native::read_only_notice` takes only the emitter, `StoreReadOnlyNoticeArgs` and its
+reason enum and item struct are deleted from `inprocess_args.rs`, the entry-count, key-length, `bad-args` and merge code is gone,
+and the module docs describe the host's entries as the only source. The merge/de-duplication test now feeds
+`read_only_notice_with` host entries only; the bad-args test is deleted with the path it drove.
