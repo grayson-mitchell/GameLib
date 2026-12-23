@@ -100,7 +100,16 @@ fn cancelled_during(case: &Case, channels: &[Value]) -> Option<&'static str> {
 }
 
 /// The cases replayed as a documented delta from the recording (`bridge_install/deltas.json`).
-const DELTAS: [&str; 1] = ["bridge_install--abort-while-reading-settings"];
+const DELTAS: [&str; 2] = [
+    "bridge_install--abort-while-reading-settings",
+    "bridge_install--op-panics",
+];
+
+/// The words each delta's reason must hold, in [`DELTAS`] order.
+const DELTA_REASONS: [&[&str]; 2] = [
+    &["WR-03", "standing rule", "discard"],
+    &["IN-02", "standing rule", "done"],
+];
 
 /// The recording's calls, with a delta's one change. The TypeScript left the bottle it had just made when a cancel
 /// landed after provisioning and before the install op; the Rust discards it (98.3 WR-03), so the run's last call
@@ -194,6 +203,18 @@ async fn replay(case: &Case) -> Vec<String> {
                 expected["answers"]
             ));
         }
+        // 95.2 IN-02: the TypeScript took the panic word as proof the op had sent its `done` and sent none; the Rust
+        // driver sends one there too, which is also the one frame the frontend hears from it.
+        let mut expected_emits = step.emits();
+        if case.id == "op-panics" {
+            assert_eq!(expected["terminal"]["driverDone"], 0);
+            assert!(expected_emits.is_empty());
+            expected["terminal"]["driverDone"] = json!(1);
+            expected_emits.push(json!({
+                "channel": "gameStatusUpdate",
+                "args": [{ "appName": app, "runner": "steam", "status": "done" }],
+            }));
+        }
         let dones = *fake.dones.lock().unwrap();
         if json!(dones) != expected["terminal"]["driverDone"] {
             problems.push(format!(
@@ -212,8 +233,12 @@ async fn replay(case: &Case) -> Vec<String> {
             problems.push(format!("metadata {entry} != {}", expected["metadataEntry"]));
         }
         let emits = fake.emits.lock().unwrap().clone();
-        if emits != step.emits() {
-            problems.push(format!("emits {} != {}", json!(emits), json!(step.emits())));
+        if emits != expected_emits {
+            problems.push(format!(
+                "emits {} != {}",
+                json!(emits),
+                json!(expected_emits)
+            ));
         }
         problems.extend(fake.problems.lock().unwrap().iter().cloned());
         if !fake.remaining().is_empty() {
@@ -259,7 +284,11 @@ fn the_documented_install_deltas_are_exactly_those_this_replay_treats_differentl
     for (case, reason) in deltas {
         let reason = reason.as_str().unwrap_or_default();
         assert!(reason.len() > 80, "{case}: a delta carries its reason");
-        for needle in ["WR-03", "standing rule", "discard"] {
+        let at = DELTAS
+            .iter()
+            .position(|named| named == case)
+            .expect("a named delta");
+        for needle in DELTA_REASONS[at] {
             assert!(reason.contains(needle), "{case}: the reason names {needle}");
         }
     }
