@@ -30,6 +30,7 @@
 use std::path::Path;
 
 use gamelib_core::process::BoxFuture;
+use gamelib_core::shutdown::Registrant;
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use serde_json::{json, Value};
 
@@ -239,8 +240,9 @@ pub fn end_session_with(
 /// `WINEMSYNC=1`, met the demo-status probe's non-msync wineserver that was never ended, and exited 1 on every Play).
 ///
 /// Like `spawn_blocking`'s task, the thread is not cancelled when the future is dropped and ends by the engine's own
-/// bounds, and it holds no registrant: each caller holds its own for as long as it waits. `false` also when the thread
-/// could not start or was lost.
+/// bounds. So a caller that exit must wait for passes its registrant as `held`: the thread keeps it for exactly the end,
+/// whether or not anyone still waits, and lets it go before it answers (WR-03). A caller that passes `None` holds its own
+/// for as long as it waits. `false` also when the thread could not start or was lost.
 pub(crate) fn end_session_with_off_runtime(
     ctx: BottleCtx,
     app_id: String,
@@ -248,6 +250,7 @@ pub(crate) fn end_session_with_off_runtime(
     facts: BottleFacts,
     runner_bin_dir: Option<String>,
     timeout_ms: u64,
+    held: Option<Registrant>,
 ) -> BoxFuture<bool> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     let id = app_id.clone();
@@ -262,6 +265,8 @@ pub(crate) fn end_session_with_off_runtime(
                 runner_bin_dir.as_deref(),
                 timeout_ms,
             );
+            // Released before the answer goes, so a caller that has its answer never still sees it registered.
+            drop(held);
             // Nobody waits any more (a quit): the end has still run.
             let _ = tx.send(killed);
         });
@@ -276,7 +281,8 @@ pub(crate) fn end_session_with_off_runtime(
 /// stage's port). A fake that answers on any thread cannot see the defect these callers had.
 #[cfg(test)]
 pub(crate) mod shell_rule {
-    use std::sync::Mutex;
+    use std::sync::{mpsc, Arc, Mutex};
+    use std::time::Duration;
 
     use serde_json::{json, Value};
 
@@ -314,6 +320,54 @@ pub(crate) mod shell_rule {
                 "engine_bottle_kill_wineserver" => json!(true),
                 _ => Value::Null,
             })
+        }
+    }
+
+    /// [`ShellRuleEngine`]'s rule, with a `wineserver -k` that stays inside the engine until the test releases it.
+    pub(crate) struct HeldKill {
+        rule: ShellRuleEngine,
+        inside: mpsc::Sender<()>,
+        release: Mutex<mpsc::Receiver<()>>,
+    }
+
+    /// The test's end of a [`HeldKill`].
+    pub(crate) struct Hold {
+        /// Hears the kill arrive inside the engine.
+        pub(crate) inside: mpsc::Receiver<()>,
+        /// Lets the kill return.
+        pub(crate) release: mpsc::Sender<()>,
+    }
+
+    impl HeldKill {
+        pub(crate) fn new() -> (Arc<HeldKill>, Hold) {
+            let (inside, on_inside) = mpsc::channel();
+            let (release, released) = mpsc::channel();
+            let engine = HeldKill {
+                rule: ShellRuleEngine::default(),
+                inside,
+                release: Mutex::new(released),
+            };
+            let hold = Hold {
+                inside: on_inside,
+                release,
+            };
+            (Arc::new(engine), hold)
+        }
+    }
+
+    impl BridgeEngine for HeldKill {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            let answer = self.rule.op(op, args)?;
+            if op == "engine_bottle_kill_wineserver" {
+                let _ = self.inside.send(());
+                // The bound only keeps a broken build from hanging; a passing test releases it first.
+                let _ = self
+                    .release
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .recv_timeout(Duration::from_secs(5));
+            }
+            Ok(answer)
         }
     }
 }

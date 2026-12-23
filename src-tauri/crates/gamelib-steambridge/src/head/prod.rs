@@ -932,7 +932,7 @@ pub struct ProdHeadOps {
 }
 
 /// The registrant the head's blocking reads hold while they run.
-const HEAD_BLOCKING_REGISTRANT: &str = "steambridge-head-blocking";
+pub(super) const HEAD_BLOCKING_REGISTRANT: &str = "steambridge-head-blocking";
 
 impl ProdHeadOps {
     pub fn new(

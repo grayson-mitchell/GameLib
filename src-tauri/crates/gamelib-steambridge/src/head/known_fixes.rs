@@ -52,8 +52,10 @@ use gamelib_knownfix::reader::{read_known_fix_profile, read_known_fixes};
 use gamelib_knownfix::types::Runner;
 use gamelib_wine::wine_cmd::env::{EnvEntry, GameSettingsView};
 use serde_json::{json, Map, Value};
+use tokio_util::sync::CancellationToken;
 
 use super::ports::KnownFixPorts;
+use super::prod::HEAD_BLOCKING_REGISTRANT;
 
 /// `GAMEMAKER_MSAA_PROBE`: the string the GameMaker D3D11 runner's MSAA probe leaves in its exe.
 pub const GAMEMAKER_MSAA_PROBE: &str = "GR_D3D_Device->CheckMultisampleQualityLevels";
@@ -434,27 +436,55 @@ impl GameMakerSignals {
     }
 }
 
+/// What a scan of the exe for the probe answered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Probe {
+    Found,
+    Absent,
+    /// The scan was told to stop before it reached an answer.
+    Stopped,
+}
+
 /// Whether `path` holds [`GAMEMAKER_MSAA_PROBE`] (`buffer.includes(probe, 0, 'latin1')`), read one chunk at a time with
-/// the last bytes of each chunk carried over, so a probe that straddles two reads is still found.
-fn file_contains_probe(path: &Path) -> std::io::Result<bool> {
+/// the last bytes of each chunk carried over, so a probe that straddles two reads is still found. `stop` is read before
+/// each chunk.
+fn file_contains_probe(path: &Path, stop: &CancellationToken) -> std::io::Result<Probe> {
     let needle = GAMEMAKER_MSAA_PROBE.as_bytes();
     let mut file = File::open(path)?;
     let mut window: Vec<u8> = Vec::with_capacity(PROBE_CHUNK + needle.len());
     let mut chunk = vec![0u8; PROBE_CHUNK];
     loop {
+        if stop.is_cancelled() {
+            return Ok(Probe::Stopped);
+        }
         let read = file.read(&mut chunk)?;
         if read == 0 {
-            return Ok(false);
+            return Ok(Probe::Absent);
         }
         window.extend_from_slice(&chunk[..read]);
         if window.windows(needle.len()).any(|w| w == needle) {
-            return Ok(true);
+            return Ok(Probe::Found);
         }
         let keep = needle.len() - 1;
         if window.len() > keep {
             window.drain(..window.len() - keep);
         }
     }
+}
+
+/// [`file_contains_probe`] on the blocking pool (WR-07: the exe may be [`MAX_EXE_SCAN_BYTES`] long), holding a shutdown
+/// registrant while it reads. A quit stops it, and so does a dropped caller.
+async fn scan_for_probe(fix: &KnownFixCtx, exe: &Path) -> std::io::Result<Probe> {
+    let stop = fix.engine.shutdown.token().child_token();
+    let _stops_the_scan = stop.clone().drop_guard();
+    let held = fix.engine.shutdown.register(HEAD_BLOCKING_REGISTRANT);
+    let exe = exe.to_path_buf();
+    tokio::task::spawn_blocking(move || {
+        let _held = held;
+        file_contains_probe(&exe, &stop)
+    })
+    .await
+    .unwrap_or_else(|_| Err(std::io::Error::other("the scan task was lost")))
 }
 
 /// A missing path: not there, or a parent that is no directory.
@@ -469,7 +499,8 @@ fn is_absent(error: &std::io::Error) -> bool {
 /// `GR_D3D_Device->CheckMultisampleQualityLevels`, which fails under CrossOver's D3DMetal; DXVK answers it. ALL THREE
 /// signals must hold: a `data.win` file beside the exe, `d3d11.dll` in the exe's PE import table (case-insensitive, read
 /// through the port), and the MSAA probe string in the exe's bytes (bounded by [`MAX_EXE_SCAN_BYTES`]). Never fails: a
-/// failure logs a warning and reports no match.
+/// failure logs a warning and reports no match. A quit during the scan of the bytes answers `data.win` only, so no match,
+/// logs nothing and asks for no import scan: the head run is dropped by the same token, so nothing uses the answer.
 pub async fn detect_gamemaker_d3d11_runner(
     ports: &dyn KnownFixPorts,
     fix: &KnownFixCtx,
@@ -516,8 +547,10 @@ pub async fn detect_gamemaker_d3d11_runner(
     }
     // The exe's bytes are read first and the import scan second, as the TypeScript did; a read that fails keeps the
     // scan from being asked.
-    let msaa_probe = match file_contains_probe(exe) {
-        Ok(found) => found,
+    let msaa_probe = match scan_for_probe(fix, exe).await {
+        Ok(Probe::Found) => true,
+        Ok(Probe::Absent) => false,
+        Ok(Probe::Stopped) => return GameMakerSignals::of(true, false, false),
         Err(error) => {
             log_warn(
                 fix,
@@ -977,7 +1010,19 @@ pub async fn apply(
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Seek, SeekFrom, Write};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+
+    use gamelib_core::clock::SystemClock;
+    use gamelib_core::process::BoxFuture;
+    use gamelib_core::shutdown::Shutdown;
+    use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+    use gamelib_engine::sinks::EngineLog;
+    use gamelib_store::host::StoreHost;
+
     use super::*;
+    use crate::head::ports::WineRun;
 
     #[test]
     fn a_wgl_pattern_is_one_to_sixty_two_name_characters_and_an_optional_star() {
@@ -1028,10 +1073,138 @@ mod tests {
         bytes.extend_from_slice(b"tail");
         let found = dir.path().join("found.exe");
         std::fs::write(&found, &bytes).unwrap();
-        assert!(file_contains_probe(&found).unwrap());
+        let live = CancellationToken::new();
+        assert_eq!(file_contains_probe(&found, &live).unwrap(), Probe::Found);
         let missing = dir.path().join("missing.exe");
         std::fs::write(&missing, vec![b'x'; PROBE_CHUNK * 2]).unwrap();
-        assert!(!file_contains_probe(&missing).unwrap());
+        assert_eq!(file_contains_probe(&missing, &live).unwrap(), Probe::Absent);
+    }
+
+    #[test]
+    fn a_scan_asked_after_the_quit_reads_nothing_and_says_it_was_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("game.exe");
+        std::fs::write(&exe, GAMEMAKER_MSAA_PROBE).unwrap();
+        let stop = CancellationToken::new();
+        stop.cancel();
+        assert_eq!(file_contains_probe(&exe, &stop).unwrap(), Probe::Stopped);
+    }
+
+    /// Answers a `d3d11.dll` import and counts the scans asked; nothing else is reached by the detector.
+    #[derive(Default)]
+    struct Imports(AtomicUsize);
+
+    impl KnownFixPorts for Imports {
+        fn run_wine(
+            &self,
+            _: Value,
+            _: Vec<String>,
+            _: bool,
+        ) -> BoxFuture<Result<WineRun, String>> {
+            Box::pin(async { Err(String::new()) })
+        }
+        fn winetricks_install(
+            &self,
+            _: Value,
+            _: String,
+            _: Vec<String>,
+        ) -> BoxFuture<Result<Vec<String>, String>> {
+            Box::pin(async { Err(String::new()) })
+        }
+        fn apply_registry(
+            &self,
+            _: String,
+            _: String,
+            _: Value,
+            _: Option<PathBuf>,
+        ) -> BoxFuture<Result<(), String>> {
+            Box::pin(async { Err(String::new()) })
+        }
+        fn resolve_overlay_env(
+            &self,
+            _: String,
+            _: String,
+            _: Option<String>,
+            _: BTreeMap<String, String>,
+        ) -> BoxFuture<Result<Value, String>> {
+            Box::pin(async { Err(String::new()) })
+        }
+        fn pe_imported_dlls(&self, _: PathBuf) -> BoxFuture<Result<Value, String>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok(json!({ "names": ["d3d11.dll"] })) })
+        }
+        fn send_status(&self, _: Value) {}
+        fn process_env(&self, _: &str) -> Option<String> {
+            None
+        }
+    }
+
+    /// Keeps every line.
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<String>>);
+
+    impl EngineLog for Lines {
+        fn info(&self, line: &str) {
+            self.0.lock().unwrap().push(line.to_string());
+        }
+        fn warn(&self, line: &str) {
+            self.info(line);
+        }
+        fn error(&self, line: &str) {
+            self.info(line);
+        }
+    }
+
+    /// WR-07: the scan runs off the async worker, so a quit is heard while it reads, and it stops.
+    #[test]
+    fn a_quit_during_the_exe_scan_stops_it_with_no_match_no_line_and_no_import_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("data.win"), b"data").unwrap();
+        let exe = dir.path().join("game.exe");
+        let len = 64 * 1024 * 1024_u64;
+        let mut file = File::create(&exe).unwrap();
+        file.set_len(len).unwrap();
+        file.seek(SeekFrom::Start(len - GAMEMAKER_MSAA_PROBE.len() as u64))
+            .unwrap();
+        file.write_all(GAMEMAKER_MSAA_PROBE.as_bytes()).unwrap();
+        drop(file);
+        let lines = Arc::new(Lines::default());
+        let root = dir.path().to_path_buf();
+        let engine = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Mac,
+            EnginePaths {
+                tools_path: root.join("tools"),
+                user_data: root.join("app"),
+                app_folder: root.join("app"),
+                user_home: root.clone(),
+                temp: root.join("tmp"),
+            },
+            Shutdown::new(),
+        )
+        .with_log(lines.clone());
+        let fix = KnownFixCtx::new(Arc::new(engine), None, "https://relay.test", "0.0.0");
+        let ports = Imports::default();
+        let token = fix.engine.shutdown.token();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+
+        let (signals, ()) = runtime.block_on(async {
+            tokio::join!(detect_gamemaker_d3d11_runner(&ports, &fix, &exe), async {
+                token.cancel();
+            })
+        });
+
+        assert_eq!(signals, GameMakerSignals::of(true, false, false));
+        assert_eq!(ports.0.load(Ordering::SeqCst), 0, "no import scan asked");
+        assert!(lines.0.lock().unwrap().is_empty());
+        assert!(fix
+            .engine
+            .shutdown
+            .drain(std::time::Duration::from_secs(5))
+            .is_empty());
     }
 
     #[test]

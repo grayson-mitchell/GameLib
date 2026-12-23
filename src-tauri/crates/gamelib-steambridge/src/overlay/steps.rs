@@ -191,7 +191,7 @@ impl OverlaySteps for ProdOverlaySteps {
             };
             // `wineserver -k` and the reap block, and the engine refuses them on any thread with a runtime entered, so they run
             // on a plain thread. A quit abandons the wait (the thread ends by its own bound), so the registrant is released
-            // inside the exit budget.
+            // inside the exit budget. The thread is handed no registrant for that reason (97.2 WR-04): this one is the only one.
             let work = end_session_with_off_runtime(
                 ctx,
                 app_id,
@@ -202,6 +202,7 @@ impl OverlaySteps for ProdOverlaySteps {
                     .and_then(Path::to_str)
                     .map(str::to_string),
                 timeout_ms,
+                None,
             );
             tokio::select! {
                 biased;
