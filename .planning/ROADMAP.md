@@ -3347,14 +3347,14 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 27 plans
+**Plans:** 3/27 plans executed
 
 Plans:
 **Wave 1**
 - [ ] 99-01-PLAN.md — Local push gates, operator decisions (push, machines, accounts), first CI round
-- [ ] 99-02-PLAN.md — Test baseline; retire the ratchets that count files under `src/backend`
-- [ ] 99-03-PLAN.md — Update check: the tested ask → teardown → install sequence in `gamelib-app`
-- [ ] 99-04-PLAN.md — One live checklist for macOS, Windows and Linux (`99-UAT.md`)
+- [x] 99-02-PLAN.md — Test baseline; retire the ratchets that count files under `src/backend`
+- [x] 99-03-PLAN.md — Update check: the tested ask → teardown → install sequence in `gamelib-app`
+- [x] 99-04-PLAN.md — One live checklist for macOS, Windows and Linux (`99-UAT.md`)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 99-05-PLAN.md — Shared test helpers to `meta/testUtils` and `src/common/testUtils`
