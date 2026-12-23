@@ -23,3 +23,9 @@ re-baselining CI at the start of 91.1 (91.1-01); not caused by any 91.1 file.
 Owner: the phase that last touched `steamlaunch_dispatch.rs` (90.2-34, `ea5998180`). Diagnose from the assertion at
 :2318: the test name says the route reads the root, the setting and the record, so start with which of the three
 differs on a CI runner (no Steam install, no user profile). 91.1-24's CI proof lists this as a pre-existing red and does not fix it.
+
+## Resolution (2026-12-23)
+
+One of four todos for the same failing test. The test was wrong, not the route: it planted a Linux system library path. `b8a6dca2f5`
+gives it its own Steam library in a temporary home. In `Rust test` run 51280648831 (`7856dbca72`) it passes on macOS, Ubuntu and
+Windows, including the case where an unset `enableSteamNativeDelete` follows `enableSteamNativeInstall`.

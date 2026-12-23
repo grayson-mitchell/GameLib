@@ -38,3 +38,9 @@ ready: code
 1: log a fixed category, not the error. 2 and 3: update the expectation to the new behaviour. 4: add the three files to both
 lists, then fix whatever the source gates report in them. 5: find out why the partial body is not on disk on this Mac before
 changing the test. 6: remove the assertion.
+
+## Resolution (2026-12-23)
+
+Items 1 to 4 were fixed by quick 261223-pjm (item 2 by `6dfdf1fb1b`), item 6 by `7856dbca72`. Item 5 was not changed and its cause was
+not found: it passes in the full local workspace run and in the macOS job of `Rust test` run 51280648831 (`99-CI-LOG.md`, Round 1).
+Reopen it as its own todo if it fails again.

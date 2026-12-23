@@ -32,3 +32,9 @@ the test fixture may no longer match the new reply shape. `delegated: false` tog
 
 The fallback is restored, or the test is updated with the reason, after checking which one the
 design intends. The full `cargo test -p gamelib-shell --bin gamelib-shell` run is green.
+
+## Resolution (2026-12-23)
+
+One of four todos for the same failing test. The test was wrong, not the route: it planted a Linux system library path. `b8a6dca2f5`
+gives it its own Steam library in a temporary home. In `Rust test` run 51280648831 (`7856dbca72`) it passes on macOS, Ubuntu and
+Windows, including the case where an unset `enableSteamNativeDelete` follows `enableSteamNativeInstall`.

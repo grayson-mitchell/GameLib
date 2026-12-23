@@ -24,3 +24,9 @@ Found during the 92.2 re-verification. No 92.2 commit touches this file or `game
 
 Whether the product route or only the test is wrong, and on which OSes. The test's install path is
 `/usr/share/steam/...`, a Linux path, so a platform-dependent root resolution is one guess to check.
+
+## Resolution (2026-12-23)
+
+One of four todos for the same failing test. The test was wrong, not the route: it planted a Linux system library path. `b8a6dca2f5`
+gives it its own Steam library in a temporary home. In `Rust test` run 51280648831 (`7856dbca72`) it passes on macOS, Ubuntu and
+Windows, including the case where an unset `enableSteamNativeDelete` follows `enableSteamNativeInstall`.

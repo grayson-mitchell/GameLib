@@ -45,3 +45,9 @@ third batch. Phase 98 is separate, in `.claude/worktrees/phase-98`.
 - `fix/move-onto-itself` and `fix/uninstall-keeps-data-on-failure` showed unmerged into `main`; check
   whether their changes landed another way.
 - `../GameLib-gate-target` is 281 GB or more; clear it once phase 98 no longer uses it.
+
+## Resolution (2026-12-23)
+
+Superseded by the 2026-12-23 triage of all pending todos. This was a hand-off note, not a defect. Its merge checks were overtaken by
+Phase 99's Round 1 (`99-CI-LOG.md`), which also pushed `main`; the leftover worktree is gone. Not checked here: the size of
+`../GameLib-gate-target`, and the unfiled GOG "Failed to import" double log.

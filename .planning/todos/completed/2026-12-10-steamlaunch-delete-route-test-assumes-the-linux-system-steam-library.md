@@ -30,3 +30,9 @@ Pre-existing, found by 96-13 and confirmed by 96-26: `git log fd168a544..HEAD` o
 Give the test a library root that resolves on every host (a root the fake lists, not the Linux system path), or
 gate the system-library arm with `#[cfg(target_os = "linux")]` and add a host-neutral twin for the rest of the
 route's reads (the setting, the pending record).
+
+## Resolution (2026-12-23)
+
+One of four todos for the same failing test. The test was wrong, not the route: it planted a Linux system library path. `b8a6dca2f5`
+gives it its own Steam library in a temporary home. In `Rust test` run 51280648831 (`7856dbca72`) it passes on macOS, Ubuntu and
+Windows, including the case where an unset `enableSteamNativeDelete` follows `enableSteamNativeInstall`.
