@@ -1,43 +1,55 @@
 import fs from 'fs'
 import path from 'path'
 
-// Phase 17-10 gap closure (MACSTEAM-02) regression guard: the guided-setup
-// banner (.steamBottleSetupToast) previously had zero CSS rules and rendered
-// as plain unstyled text over the window. This repo has no scss
-// moduleNameMapper and testEnvironment is 'node', so we deliberately do NOT
-// import the component or the scss (would require a scss/jsdom transform).
-// Instead we assert against the raw file text, same approach as would be
-// used for the Humble session-expired toast's stylesheet (removed by quick 261212-9us).
+// Phase 17-10 gap closure (MACSTEAM-02) once guarded the guided-setup banner
+// (.steamBottleSetupToast): it had zero CSS rules and rendered as unstyled text over the
+// window. Quick 261223-ujg retired that self-positioned banner: provisioning, ready and
+// error render as SteamBottleSetupNotice inside the shared NoticeStack (sketch 006: one
+// region, no notice positions itself). This guard now asserts the opposite regression: the
+// banner and its fixed positioning must not come back to SteamBottleSetup.scss.
+//
+// This repo has no scss moduleNameMapper and testEnvironment is 'node', so we do NOT import
+// the component or the scss; we assert against the raw file text.
 const componentDir = path.resolve(__dirname, '..')
 const scssPath = path.join(componentDir, 'SteamBottleSetup.scss')
 const tsxPath = path.join(componentDir, 'SteamBottleSetup.tsx')
+const noticePath = path.resolve(
+  __dirname,
+  '../../../../../components/UI/SteamBottleSetupNotice/index.tsx'
+)
+
+const stripComments = (text: string) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
 
 describe('SteamBottleSetup styling', () => {
-  const scssContent = fs.readFileSync(scssPath, 'utf-8')
+  const scssContent = stripComments(fs.readFileSync(scssPath, 'utf-8'))
   const tsxContent = fs.readFileSync(tsxPath, 'utf-8')
+  const noticeContent = fs.readFileSync(noticePath, 'utf-8')
 
   it('imports the co-located stylesheet from the component', () => {
     expect(tsxContent).toMatch(/import\s+['"]\.\/SteamBottleSetup\.scss['"]/)
   })
 
-  it('defines the toast container selector', () => {
-    expect(scssContent).toMatch(/\.steamBottleSetupToast\s*{/)
+  it('keeps the consent dialog engine-label rule', () => {
+    expect(scssContent).toMatch(/\.steamBottleSetupEngineLabel\s*{/)
   })
 
-  it('defines the message, action, and dismiss selectors', () => {
-    expect(scssContent).toMatch(/\.steamBottleSetupMessage\s*{/)
-    expect(scssContent).toMatch(/\.steamBottleSetupAction\s*{/)
-    expect(scssContent).toMatch(/\.steamBottleSetupDismiss\s*{/)
+  it('declares no fixed positioning (no notice positions itself)', () => {
+    expect(scssContent).not.toMatch(/position:\s*fixed/)
   })
 
-  it('gives the toast a visible background, elevated z-index, and padding (the exact regression)', () => {
-    const toastRuleMatch = scssContent.match(
-      /\.steamBottleSetupToast\s*{([^}]*)}/
-    )
-    expect(toastRuleMatch).not.toBeNull()
-    const toastRule = toastRuleMatch ? toastRuleMatch[1] : ''
-    expect(toastRule).toMatch(/background:/)
-    expect(toastRule).toMatch(/z-index:/)
-    expect(toastRule).toMatch(/padding:/)
+  it('declares none of the retired banner rules', () => {
+    expect(scssContent).not.toMatch(/\.steamBottleSetupToast\b/)
+    expect(scssContent).not.toMatch(/\.steamBottleSetupMessage\b/)
+    expect(scssContent).not.toMatch(/\.steamBottleSetupAction\b/)
+    expect(scssContent).not.toMatch(/\.steamBottleSetupDismiss\b/)
+  })
+
+  it('the component no longer renders the banner', () => {
+    expect(tsxContent).not.toMatch(/steamBottleSetupToast/)
+  })
+
+  it('the setup progress renders through the shared notice slot', () => {
+    expect(noticeContent).toContain('renderNoticeSlot(')
   })
 })

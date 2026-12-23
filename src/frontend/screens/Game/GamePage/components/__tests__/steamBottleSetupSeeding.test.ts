@@ -60,11 +60,12 @@ function findSeedingGuardStatement(source: string): string {
  * Slices out `handleConfirm`'s body so the C-02 gate below measures THAT
  * handler and not the file's other, correctly-guarded promises (the poll's
  * `.catch`, the persisted-lookup's `.catch`). Bounded by the next top-level
- * `const handleDone`, which immediately follows it.
+ * statement that now follows it: the render guard that returns null outside
+ * the consent phase (quick 261223-ujg replaced the old `handleDone` there).
  */
 function sliceHandleConfirm(source: string): string {
   const start = source.indexOf('const handleConfirm')
-  const end = source.indexOf('const handleDone', start)
+  const end = source.indexOf("if (phase !== 'consent')", start)
   if (start === -1 || end === -1 || end <= start) {
     throw new Error('sliceHandleConfirm: handleConfirm body not locatable')
   }
@@ -251,15 +252,17 @@ describe('C-20: the provisioning poll has a TERMINAL bound, and phase is reset o
     )
   })
 
-  it('handleDone resets phase before closing — phase must never describe an unobserved operation', () => {
+  it('the component renders nothing outside the consent phase and has no dismissal path other than the store close()', () => {
+    // quick 261223-ujg: the Done handler is gone with the banner. The stacked notice dismisses
+    // through the store's close(), and the store test 'close() resets the phase, the error and
+    // the pending resume' (state/__tests__/SteamBottleSetup.test.ts) proves close() resets the
+    // phase, so "phase never describes an unobserved operation" lives there now.
     const flattened = stripped.replace(/\s+/g, ' ')
-    const start = flattened.indexOf('const handleDone = () => {')
-    expect(start).toBeGreaterThan(-1)
-    const body = flattened.slice(start, flattened.indexOf('}', start) + 1)
-    expect(body).toContain("setPhase('consent')")
-    expect(body.indexOf("setPhase('consent')")).toBeLessThan(
-      body.indexOf('close()')
-    )
+    expect(flattened).toMatch(/if \(phase !== 'consent'\) \{ return null \}/)
+    expect(flattened).not.toContain('handleDone')
+    // Every close() call site is the consent dialog's own cancel path.
+    const closeCalls = flattened.match(/\bclose\(\)/g) ?? []
+    expect(closeCalls).toHaveLength(1)
   })
 
   it('RED: a copy DERIVED FROM THE REAL SOURCE with the bound removed fails every obligation above', () => {
@@ -515,6 +518,8 @@ describe('SteamBottleSetup.tsx seeding wiring (D-15 read half, 34.13-09)', () =>
 
   it('D-15: the guided consent surface is NOT bypassed', () => {
     expect(stripped).toMatch(/steamBottleProvision\(/)
-    expect(stripped).toMatch(/phase === 'consent'/)
+    // quick 261223-ujg: the Dialog now renders after a guard that returns null
+    // for every phase other than 'consent'.
+    expect(stripped).toMatch(/phase !== 'consent'/)
   })
 })

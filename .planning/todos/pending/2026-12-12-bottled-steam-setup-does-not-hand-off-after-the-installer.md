@@ -45,3 +45,26 @@ ready" state, update the game page without Done, and resume the deferred install
 start bottled Steam for its first-run update + login with visible progress. Spike first whether
 SteamSetup.exe (NSIS) can run silently (`/S`) in the CrossOver bottle and whether the first-run
 self-update's progress can be read (e.g. bootstrap log under the bottle's `Steam/logs`).
+
+## Progress
+
+Quick 261223-ujg closed items 1 to 3 and the deferred-install half of item 4:
+
+- Item 1 (weak ready signal): the setup notice now reads "Steam is ready" with a body that agrees,
+  and no installer instructions under it.
+- Item 2 (no stacking): the notice is a slot in the shared bottom-right `NoticeStack`; the
+  self-positioned banner is gone.
+- Item 3 (stuck game page): the page button leaves "Setting up Steam…" on its own once the bottle
+  is ready or setup errors, with no Done click.
+- Item 4, deferred install: the install that triggered Setup resumes once, with its
+  Windows-via-bottle override and opt-in DLC list, when the bottle becomes ready.
+
+Owed: a live re-run of 96.3 UAT tests 8 and 9 on the forced bottled route (for example Grim Dawn)
+with a fresh `pnpm tauri:dev`. Not run by the quick task.
+
+Still open:
+
+- Starting bottled Steam after the installer (the rest of item 4).
+- Progress for Steam's first-run self-update (spike first: is the bootstrap log under the bottle's
+  `Steam/logs` readable?).
+- Item 5, a silent SteamSetup.exe install.

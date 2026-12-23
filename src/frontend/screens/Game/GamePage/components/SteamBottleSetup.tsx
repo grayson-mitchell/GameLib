@@ -36,27 +36,20 @@ const STATUS_POLL_INTERVAL_MS = 3000
 // instead of looping with a "this can take a while" banner forever.
 const MAX_STATUS_POLL_ATTEMPTS = 200
 
-// Phase 17 (17-06), D-07/D-09: guided consent + engine-choice + login-prompt
-// surface, opened exclusively by the global SteamBottleSetup store (which is
-// itself only ever opened by the backend `steamBottleSetupRequired` signal —
-// D-11-safe, see SteamBottleSetup.ts). Per RESEARCH.md Open Question 4 / D-09
-// this is a consent-dialog + background-task pattern: the initial consent +
-// engine-choice step is a blocking MUI Dialog (explicit confirmation is the
-// whole point), but once the user confirms, the surface switches to a
-// non-blocking banner (modelled on the Humble session-expired toast, removed by quick 261212-9us — there is no
-// toast/snackbar library in this codebase) so it never fights Steam's own
-// installer/progress window for focus. Visual treatment here is intentionally
-// minimal and is flagged as /gsd-ui-phase-refinable.
+// Phase 17 (17-06), D-07/D-09: guided consent + engine-choice surface, opened
+// exclusively by the global SteamBottleSetup store (which is itself only ever
+// opened by the backend `steamBottleSetupRequired` signal — D-11-safe, see
+// SteamBottleSetup.ts). This component renders ONLY the consent step: a
+// blocking MUI Dialog (explicit confirmation is the whole point). Once the user
+// confirms, it renders nothing: the store owns the phase, the stacked
+// SteamBottleSetupNotice shows provisioning / ready / error in the shared
+// bottom-right region (sketch 006), and this component's status poll hands the
+// ready bottle to handleSteamBottleProvisioned, which resumes the install that
+// triggered Setup (quick 261223-ujg).
 const SteamBottleSetup = () => {
   const { t } = useTranslation('gamepage')
   const { t: tGamelib } = useTranslation('gamelib')
-  const {
-    isOpen,
-    appName,
-    phase,
-    error: provisionError,
-    close
-  } = useSteamBottleSetup()
+  const { isOpen, appName, phase, close } = useSteamBottleSetup()
 
   const [winePrefix, setWinePrefix] = useState('')
   const [wineVersion, setWineVersion] = useState<WineInstallation>()
@@ -232,9 +225,11 @@ const SteamBottleSetup = () => {
 
   // Background-task progress: poll steamBottleStatus while provisioning is
   // underway (D-02 — SteamSetup.exe runs non-silently / wait:false, so we
-  // have no direct completion event to await). Stops polling once
-  // provisioned flips true; the user still closes the surface manually so
-  // they have time to read the login-prompt/same-account guidance below.
+  // have no direct completion event to await). On provisioned the poll hands
+  // over to handleSteamBottleProvisioned (store phase -> 'ready', and the
+  // deferred install resumes once); the phase leaving 'provisioning' tears this
+  // effect down. The stacked notice owns what the user reads and dismisses
+  // (quick 261223-ujg).
   //
   // 34.13 review C-05: keyed on `isOpen` as well as `phase`. This component
   // is mounted PERMANENTLY in App.tsx -- `isOpen: false` only makes it
@@ -381,144 +376,71 @@ const SteamBottleSetup = () => {
     }
   }
 
-  const handleDone = () => {
-    // 34.13 review C-20 (second half): the session effect that resets `phase`
-    // begins `if (!isOpen) return`, so it resets on OPEN and never on close.
-    // Without this, dismissing the banner left `phase === 'provisioning'`
-    // describing an operation nobody is observing any more — the invariant
-    // "`phase` reflects a live operation" was false between sessions. Benign
-    // today only because `isOpen` gates every consumer; reset it explicitly
-    // rather than relying on that.
-    setPhase('consent')
-    close()
+  // quick 261223-ujg: the stacked SteamBottleSetupNotice owns provisioning, ready
+  // and error; this component renders only the consent Dialog. Its buttons call
+  // the store's close(), which resets the phase (C-20) and drops the pending
+  // install (C-17).
+  if (phase !== 'consent') {
+    return null
   }
 
-  if (phase === 'consent') {
-    return (
-      <Dialog
-        onClose={handleCancel}
-        showCloseButton
-        className="steamBottleSetupDialog"
-      >
-        <DialogHeader onClose={handleCancel}>
-          {t('bottle.setup.title', 'Set up Steam for macOS')}
-        </DialogHeader>
-        <DialogContent>
-          <p>
-            {t(
-              'bottle.setup.consent',
-              'This game needs the Windows version of Steam, which does not run natively on macOS. GameLib will download and install a full Windows Steam client (several GB) inside a dedicated CrossOver/Wine bottle, one time only. Future installs and launches of Windows-only Steam games will reuse this bottle automatically.'
-            )}
-          </p>
-          <p className="steamBottleSetupEngineLabel">
-            <b>{t('bottle.setup.engine', 'Compatibility engine')}:</b>
-          </p>
-          <WineSelector
-            appName={appName ?? 'steam-bottle'}
-            runner="steam"
-            winePrefix={winePrefix}
-            setWinePrefix={setWinePrefix}
-            wineVersion={wineVersion}
-            setWineVersion={setWineVersion}
-            wineVersionList={wineVersionList}
-            crossoverBottle={crossoverBottle}
-            setCrossoverBottle={setCrossoverBottle}
-            sharedPrefixNote={t(
-              'bottle.setup.sharedPrefixNote',
-              'Reuses your global shared prefix/bottle instead of a dedicated one. Not recommended for Steam — the Windows Steam client should stay in its own dedicated GameLibSteam bottle.'
-            )}
-            // CR-01 (17-17): remove the shared-prefix escape hatch entirely on
-            // the Steam setup path — the shared GameLib GOG/Epic bottle must
-            // never be selectable for the dedicated Steam bottle. The Task 1
-            // backend guard remains the authoritative stop; this removes the
-            // reachable UI source that fed globalConfig.wineCrossoverBottle in.
-            hideSharedPrefixToggle
-            initiallyOpen
-          />
-        </DialogContent>
-        <DialogFooter>
-          {/* C-02: `void` on the JSX attribute so no promise floats off an
-              event handler -- the try/catch inside handleConfirm makes it
-              non-rejecting, and this states that intent at the call site. */}
-          <button
-            onClick={() => void handleConfirm()}
-            className="button is-primary"
-          >
-            {t('bottle.setup.confirm', 'Set up Steam')}
-          </button>
-          <button
-            onClick={handleCancel}
-            className="button is-secondary outline"
-          >
-            {t('bottle.setup.cancel', 'Not now')}
-          </button>
-        </DialogFooter>
-      </Dialog>
-    )
-  }
-
-  // Background-task banner (D-09) — deliberately not a MUI Dialog so it
-  // never blocks/competes with the real Steam installer/login window.
   return (
-    <div className="steamBottleSetupToast" role="status">
-      {phase === 'error' ? (
-        <>
-          <span className="steamBottleSetupMessage">
-            {t('bottle.setup.errorMessage', {
-              defaultValue: 'Steam setup could not start: {{error}}',
-              error: provisionError ?? ''
-            })}
-          </span>
-          <button
-            className="steamBottleSetupAction"
-            onClick={() => setPhase('consent')}
-          >
-            {t('bottle.setup.retry', 'Try again')}
-          </button>
-        </>
-      ) : (
-        <>
-          <span className="steamBottleSetupMessage">
-            {phase === 'ready'
-              ? t(
-                  'bottle.setup.readyForLogin',
-                  'Steam is installed in the bottle.'
-                )
-              : t(
-                  'bottle.setup.provisioning',
-                  'Setting up Steam — this can take a while on first run.'
-                )}
-          </span>
-          <span className="steamBottleSetupMessage">
-            {t(
-              'bottle.setup.uncheckRunSteam',
-              'On the final Steam installer screen, UNTICK "Run Steam" before clicking Finish — GameLib will start Steam itself once the bottle is ready.'
-            )}
-          </span>
-          <span className="steamBottleSetupMessage">
-            {t(
-              'bottle.setup.login',
-              'Finish by logging in to Steam in the window that opens.'
-            )}
-          </span>
-          <span className="steamBottleSetupMessage">
-            {t(
-              'bottle.setup.sameAccount',
-              'Tip: use the same Steam account you use elsewhere in GameLib.'
-            )}
-          </span>
-          <span className="steamBottleSetupMessage">
-            {t(
-              'bottle.setup.hangHint',
-              'If Steam appears stuck on "Updating Steam", it may be waiting on its own self-update — give it a few minutes before assuming it\'s frozen.'
-            )}
-          </span>
-        </>
-      )}
-      <button className="steamBottleSetupDismiss" onClick={handleDone}>
-        {t('bottle.setup.done', 'Done')}
-      </button>
-    </div>
+    <Dialog
+      onClose={handleCancel}
+      showCloseButton
+      className="steamBottleSetupDialog"
+    >
+      <DialogHeader onClose={handleCancel}>
+        {t('bottle.setup.title', 'Set up Steam for macOS')}
+      </DialogHeader>
+      <DialogContent>
+        <p>
+          {t(
+            'bottle.setup.consent',
+            'This game needs the Windows version of Steam, which does not run natively on macOS. GameLib will download and install a full Windows Steam client (several GB) inside a dedicated CrossOver/Wine bottle, one time only. Future installs and launches of Windows-only Steam games will reuse this bottle automatically.'
+          )}
+        </p>
+        <p className="steamBottleSetupEngineLabel">
+          <b>{t('bottle.setup.engine', 'Compatibility engine')}:</b>
+        </p>
+        <WineSelector
+          appName={appName ?? 'steam-bottle'}
+          runner="steam"
+          winePrefix={winePrefix}
+          setWinePrefix={setWinePrefix}
+          wineVersion={wineVersion}
+          setWineVersion={setWineVersion}
+          wineVersionList={wineVersionList}
+          crossoverBottle={crossoverBottle}
+          setCrossoverBottle={setCrossoverBottle}
+          sharedPrefixNote={t(
+            'bottle.setup.sharedPrefixNote',
+            'Reuses your global shared prefix/bottle instead of a dedicated one. Not recommended for Steam — the Windows Steam client should stay in its own dedicated GameLibSteam bottle.'
+          )}
+          // CR-01 (17-17): remove the shared-prefix escape hatch entirely on
+          // the Steam setup path — the shared GameLib GOG/Epic bottle must
+          // never be selectable for the dedicated Steam bottle. The Task 1
+          // backend guard remains the authoritative stop; this removes the
+          // reachable UI source that fed globalConfig.wineCrossoverBottle in.
+          hideSharedPrefixToggle
+          initiallyOpen
+        />
+      </DialogContent>
+      <DialogFooter>
+        {/* C-02: `void` on the JSX attribute so no promise floats off an
+            event handler -- the try/catch inside handleConfirm makes it
+            non-rejecting, and this states that intent at the call site. */}
+        <button
+          onClick={() => void handleConfirm()}
+          className="button is-primary"
+        >
+          {t('bottle.setup.confirm', 'Set up Steam')}
+        </button>
+        <button onClick={handleCancel} className="button is-secondary outline">
+          {t('bottle.setup.cancel', 'Not now')}
+        </button>
+      </DialogFooter>
+    </Dialog>
   )
 }
 
