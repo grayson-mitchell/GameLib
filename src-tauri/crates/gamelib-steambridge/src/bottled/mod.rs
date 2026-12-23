@@ -9,8 +9,9 @@
 //! [`crate::session::registry::Kind::Bottled`] record in the session registry, watched by the 96.2 process monitor and
 //! spawned through the session's [`crate::session::ports::WineLaunch`] port, all reached through
 //! [`crate::session::current`]. This module adds only what is bottled-specific: the facts a Play reads ([`facts`]), the
-//! Play itself ([`launch`]) and the four ports below, which stand for the stores and engine lookups the TypeScript
-//! `getSteamBottleSettings` / `isBottleReady` reached.
+//! Play itself ([`launch`]), the setup ([`provision`]), the window raise ([`raise`]), the waiting-for-Steam classifier
+//! ([`waiting`]) and the ports below, each with a no-op default in [`BottledCtx::new`], which stand for the stores, engine
+//! lookups and fetches the TypeScript `getSteamBottleSettings` / `isBottleReady` / `provisionBottle` reached.
 //!
 //! **Pure reads, no write-through (Pitfall 2).** The TypeScript `isBottleReady` set `provisioned: true` on a first ready
 //! check, and `getSteamBottleSettings` persisted a corrected CrossOver `wineVersion` on read. Neither happens on a read

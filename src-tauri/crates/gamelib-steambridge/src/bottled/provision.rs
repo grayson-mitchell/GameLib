@@ -571,22 +571,6 @@ async fn create_bottle(
     }
 }
 
-/// The folder of a path as the text the setup runs with. Kept for the tests' readability.
-#[cfg(test)]
-fn redist_of(support: &Path) -> std::path::PathBuf {
-    support.join("redist")
-}
-
-/// Awaits `future` on a throwaway current-thread runtime (a test helper).
-#[cfg(test)]
-fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()
-        .expect("a runtime")
-        .block_on(future)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::HashMap;
@@ -605,6 +589,15 @@ mod tests {
     use super::*;
     use crate::ports::BridgeEngine;
     use crate::session::ports::{WineChild, WineLaunch};
+
+    /// Awaits `future` on a throwaway current-thread runtime.
+    fn block_on<T>(future: impl std::future::Future<Output = T>) -> T {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .expect("a runtime")
+            .block_on(future)
+    }
 
     fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
         m.lock().unwrap_or_else(|e| e.into_inner())
@@ -871,7 +864,7 @@ mod tests {
                 "spawn",
             ]
         );
-        let redist = redist_of(&rig.home.path().join("steam_store"));
+        let redist = rig.home.path().join("steam_store").join("redist");
         let specs = locked(&rig.wine.specs).clone();
         assert_eq!(
             specs,
