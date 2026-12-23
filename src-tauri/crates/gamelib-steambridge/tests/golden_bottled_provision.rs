@@ -39,8 +39,10 @@
 //! - The TypeScript read the CrossOver install through two locators (one recorded as the Rust call `engine_cx_resolve_bin_dir`,
 //!   the other a TypeScript lookup the rig answered with nothing). The Rust setup has the one `CrossoverLocator` port: its
 //!   first call in a step is the recorded `rust` event, a later one (the settings composition) finds nothing, as the rig's did.
-//! - The replay's `DetectedEngines` holds the one engine a case's `opts.wineVersion` names: the TypeScript took any engine,
-//!   the Rust takes a detected one (PD-10), and the recorded engine is the detected one.
+//! - The replay's `DetectedEngines` holds the case's own `opts.wineVersion` record (its `bin` home-expanded) as the one
+//!   detected engine, because the recording kept only what the TypeScript was given: the TypeScript took any engine, the Rust
+//!   takes a detected one (PD-10) and stores the detected record (96.3 review IN-03), which here is that same object, so the
+//!   row events are the recorded ones.
 //! - The recorded `steam_store/config.json` is the TypeScript store's own file; the row is a port here, so that file is not held.
 //! - The Wine check's synthetic `GameInfo` is the shell port's own construction; the replay rebuilds its fixed shape from the
 //!   app name the setup hands the port.
@@ -162,7 +164,7 @@ struct Timeline {
     /// The last virtual time a runtime thread read.
     seen_ms: std::sync::atomic::AtomicU64,
     /// The engines the case's `opts.wineVersion` names.
-    detected: Mutex<Vec<String>>,
+    detected: Mutex<Vec<Value>>,
     global: Value,
 }
 
@@ -251,7 +253,7 @@ impl CrossoverLocator for Locator {
 struct Engines(Arc<Timeline>);
 
 impl DetectedEngines for Engines {
-    fn bins(&self) -> Vec<String> {
+    fn detected(&self) -> Vec<Value> {
         locked(&self.0.detected).clone()
     }
 }
@@ -646,10 +648,15 @@ fn script_step(rig: &Rig, step: &Step, expected_created: &BTreeSet<String>) {
         .map(|path| PathBuf::from(home.expand_text(path)))
         .collect();
     drop(script);
-    let given = input["opts"]["wineVersion"]["bin"]
-        .as_str()
-        .map(|bin| home.expand_text(bin));
-    *locked(&rig.timeline.detected) = given.into_iter().collect();
+    let mut record = input["opts"]["wineVersion"].clone();
+    if let Some(bin) = record["bin"].as_str().map(|bin| home.expand_text(bin)) {
+        record["bin"] = Value::String(bin);
+    }
+    *locked(&rig.timeline.detected) = if record.is_object() {
+        vec![record]
+    } else {
+        Vec::new()
+    };
 }
 
 /// One step: drives the Rust setup or the raise loop as the recorded step drove the TypeScript, then answers every difference.

@@ -919,7 +919,8 @@ impl WineAt {
 
 /// A fresh `WineInstallation` of the known members only, each only when it holds text (a `null` `lib` is dropped), so an
 /// unknown member of the renderer's object never rides along into the row or the engine hints. Called after validation.
-fn rebuilt_wine(map: &Map<String, Value>) -> Value {
+/// The bottled setup's engine detector (`ShellDetectedEngines`) rebuilds each detected engine with it too.
+pub(crate) fn rebuilt_wine(map: &Map<String, Value>) -> Value {
     let mut out = Map::new();
     for key in ["bin", "name", "type", "lib", "lib32", "wineserver"] {
         if let Some(Value::String(text)) = map.get(key) {
@@ -1178,9 +1179,10 @@ fn persist_answer(error: Option<&str>) -> Value {
 }
 
 /// PROVENANCE (34.13 review A-04/A-15, T-96.3-23): the engine's `bin` must be one GameLib itself detected, or nothing is
-/// written. The detection may block on discovery, so it runs on a plain thread; a detection that could not run cannot vouch
-/// for anything and fails closed, as the TypeScript's rejecting detector did. The row stores the rebuilt engine as given
-/// (a non-CrossOver one is accepted and warned about, as the seam stayed permissive: the settings read corrects it).
+/// written, and the detected engine's own record (its known members) is what is stored, never the renderer's copy (96.3
+/// review IN-03). The detection may block on discovery, so it runs on a plain thread; a detection that could not run cannot
+/// vouch for anything and fails closed, as the TypeScript's rejecting detector did. A non-CrossOver engine is accepted and
+/// warned about, as the seam stayed permissive: the settings read corrects it.
 async fn persist_engine_with(
     bottled: Arc<gamelib_steambridge::bottled::BottledCtx>,
     engine: Value,
@@ -1194,15 +1196,21 @@ async fn persist_engine_with(
         .unwrap_or_default()
         .to_string();
     let engines = Arc::clone(&bottled.engines);
-    let detected =
-        crate::native_router::on_plain_thread("steambridge-detect-engines", move || engines.bins())
-            .await;
-    if !detected.is_ok_and(|bins| bins.contains(&bin)) {
+    let detected = crate::native_router::on_plain_thread("steambridge-detect-engines", move || {
+        engines.detected()
+    })
+    .await;
+    let vouched = detected.ok().and_then(|records| {
+        records
+            .into_iter()
+            .find(|record| record.get("bin").and_then(Value::as_str) == Some(bin.as_str()))
+    });
+    let Some(engine) = vouched else {
         shell_log(
             "Steam bottled: persist: rejected an engine that was not detected (T-34.13-07-02 provenance half)",
         );
         return persist_answer(Some(UNKNOWN_BIN));
-    }
+    };
     if engine.get("type").and_then(Value::as_str) != Some("crossover") {
         shell_log(
             "Steam bottled: persist: storing a non-CrossOver engine for the Steam bottle; the settings read corrects it",
@@ -1219,8 +1227,8 @@ async fn persist_engine_with(
 }
 
 /// The native `persistBottleWineVersion` handler (the install form's chosen engine, D-14): the TypeScript seam's shape
-/// checks and words, the provenance check against the detected engines, then a fresh object of the known members stored
-/// as the Steam bottle row's `wineVersion`; `{ status, error? }`.
+/// checks and words, the provenance check against the detected engines, then the detected engine's own record stored as
+/// the Steam bottle row's `wineVersion`; `{ status, error? }`.
 pub(crate) fn persist_bottle_wine_version(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         const CHANNEL: &str = "persistBottleWineVersion";
@@ -3186,11 +3194,11 @@ mod tests {
     }
 
     /// The engines GameLib "detects", scripted.
-    struct ScriptedEngines(Vec<&'static str>);
+    struct ScriptedEngines(Vec<Value>);
 
     impl gamelib_steambridge::bottled::DetectedEngines for ScriptedEngines {
-        fn bins(&self) -> Vec<String> {
-            self.0.iter().map(|bin| (*bin).to_string()).collect()
+        fn detected(&self) -> Vec<Value> {
+            self.0.clone()
         }
     }
 
@@ -3198,7 +3206,7 @@ mod tests {
     struct FailingEngines;
 
     impl gamelib_steambridge::bottled::DetectedEngines for FailingEngines {
-        fn bins(&self) -> Vec<String> {
+        fn detected(&self) -> Vec<Value> {
             panic!("the detection failed")
         }
     }
@@ -3549,10 +3557,11 @@ mod tests {
 
     /// The handler: a malformed engine answers its word and writes nothing; a well-formed one whose `bin` is not detected
     /// (an empty list, a detection that failed, the attacker's own literal) answers `unknown-bin` and writes nothing; a
-    /// detected one stores the rebuilt object alone and answers `done` (a toolkit engine included, the seam stays
-    /// permissive); a refused write is a word; and before the boot and after the quit it answers their words.
+    /// detected one stores the detected engine's own record, never the renderer's copy (96.3 review IN-03), and answers
+    /// `done` (a toolkit engine included, the seam stays permissive); a refused write is a word; and before the boot and
+    /// after the quit it answers their words.
     #[test]
-    fn persist_bottle_wine_version_stores_only_a_detected_engine_rebuilt() {
+    fn persist_bottle_wine_version_stores_the_detected_engines_own_record() {
         let _turn = crate::steambridge_dispatch::slot_turn();
         gamelib_steambridge::bottled::reset_for_test();
         let cx = json!({ "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover" });
@@ -3574,7 +3583,7 @@ mod tests {
         install_bottled(
             &shutdown,
             &row,
-            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine", "/gptk/wine"])),
+            Arc::new(ScriptedEngines(vec![cx.clone(), gptk.clone()])),
         );
 
         // Malformed: the word, and nothing written.
@@ -3590,13 +3599,21 @@ mod tests {
         assert_eq!(persist(&attacker), error("unknown-bin"));
         assert_eq!(row.writes(), 0);
 
-        // Detected: stored rebuilt, nothing else rides along.
+        // Detected: the detected record is stored; a renamed copy or an added `lib` never rides along (IN-03).
+        let renamed = json!({
+            "bin": "/opt/cx/bin/wine", "name": "Renamed", "type": "crossover", "lib": "/evil/lib"
+        });
+        assert_eq!(persist(&renamed), done);
+        assert_eq!(
+            gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
+            Some(cx.clone())
+        );
         let polluted = json!({
             "bin": "/opt/cx/bin/wine", "name": "CrossOver 24", "type": "crossover",
             "lib": null, "polluted": "yes"
         });
         assert_eq!(persist(&polluted), done);
-        assert_eq!(row.writes(), 1);
+        assert_eq!(row.writes(), 2);
         assert_eq!(
             gamelib_steambridge::bottled::BottleConfig::get(&*row, "wineVersion"),
             Some(cx.clone())
@@ -3623,7 +3640,7 @@ mod tests {
         install_bottled(
             &shutdown,
             &refusing,
-            Arc::new(ScriptedEngines(vec!["/opt/cx/bin/wine"])),
+            Arc::new(ScriptedEngines(vec![cx.clone()])),
         );
         assert_eq!(persist(&cx), error("persist-failed"));
 

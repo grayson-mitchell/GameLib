@@ -323,6 +323,7 @@ async fn run(
     }
 
     // (1c) CrossOver only, before any side effect.
+    let mut vouched: Option<Value> = None;
     if let Some(wine) = &args.wine_version {
         if engine_type(wine) != "crossover" {
             log::error!("Steam bottled: setup: rejected a non-CrossOver engine");
@@ -332,25 +333,42 @@ async fn run(
             ));
         }
         // (1d) PD-10: the engine's `bin` must be one GameLib detected, before it is stored or used as a hint (T-96.3-19).
+        // The engine is matched by `bin` alone and the DETECTED record, not the renderer's copy, is what is stored and
+        // hinted (96.3 review IN-03), so a renderer-supplied `name`, `lib` or `wineserver` never reaches the row.
         let given = wine
             .get("bin")
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string();
         let engines = bottled.engines.clone();
-        let detected = on_plain_thread("steambridge-detect-engines", move || engines.bins())
+        let detected = on_plain_thread("steambridge-detect-engines", move || engines.detected())
             .await
             .unwrap_or_default();
-        if given.is_empty() || !detected.contains(&given) {
+        let found = if given.is_empty() {
+            None
+        } else {
+            detected
+                .into_iter()
+                .find(|record| record.get("bin").and_then(Value::as_str) == Some(given.as_str()))
+        };
+        let Some(found) = found else {
             log::error!("Steam bottled: setup: rejected an engine that was not detected (PD-10)");
             return ProvisionAnswer::failed(UNKNOWN_BIN);
+        };
+        // The renderer said `crossover`; GameLib's own detection of that `bin` decides (IN-03).
+        if engine_type(&found) != "crossover" {
+            log::error!("Steam bottled: setup: rejected an engine detected as non-CrossOver");
+            return ProvisionAnswer::failed(format!(
+                "The Steam bottle requires a CrossOver engine, got \"{}\"",
+                engine_type(&found)
+            ));
         }
+        vouched = Some(found);
     }
 
-    // (1e) CrossOver is located: the supplied engine's `bin` first, then the row's own, as `crossoverBinDir` hinted.
+    // (1e) CrossOver is located: the vouched engine's `bin` first, then the row's own, as `crossoverBinDir` hinted.
     let mut hints: Vec<String> = Vec::new();
-    if let Some(bin) = args
-        .wine_version
+    if let Some(bin) = vouched
         .as_ref()
         .and_then(|wine| wine.get("bin"))
         .and_then(Value::as_str)
@@ -390,7 +408,7 @@ async fn run(
         "wineCrossoverBottle",
         Value::String(bottle_name.clone()),
     );
-    if let Some(wine) = &args.wine_version {
+    if let Some(wine) = &vouched {
         store(bottled, "wineVersion", wine.clone());
     }
 
@@ -457,9 +475,9 @@ async fn run(
         }
     }
 
-    // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts before the
-    // spawn and is never waited for; the spawn is `wait: false`, so the call answers at once.
-    raise_loop(session, bottled, RAISE_CONTEXT, INSTALLER_SCRIPT);
+    // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts right before
+    // the spawn, after the settings decode, and is never waited for; the spawn is `wait: false`, so the call answers at
+    // once. A refused spawn cancels the loop, so a failed setup never hides GameLib (96.3 review WR-02).
     let settings = compose(bottled);
     if let Some(wine) = settings.corrected_wine.clone() {
         store(bottled, "wineVersion", wine);
@@ -486,9 +504,11 @@ async fn run(
         // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.
         spawn_class: WineSpawnClass::Game,
     };
+    let raise = raise_loop(session, bottled, RAISE_CONTEXT, INSTALLER_SCRIPT);
     match session.wine.spawn(spec) {
         Ok(child) => drop(child),
         Err(word) => {
+            raise.cancel();
             log::error!("Steam bottled: setup: the installer could not be started ({word})");
             return ProvisionAnswer::failed(launch_failed(&word));
         }
@@ -650,10 +670,10 @@ mod tests {
         }
     }
 
-    struct Engines(Vec<String>);
+    struct Engines(Vec<Value>);
 
     impl DetectedEngines for Engines {
-        fn bins(&self) -> Vec<String> {
+        fn detected(&self) -> Vec<Value> {
             self.0.clone()
         }
     }
@@ -743,11 +763,16 @@ mod tests {
     struct Wine {
         journal: Arc<Journal>,
         specs: Mutex<Vec<SpawnRecord>>,
+        /// When set, every spawn is refused with this word.
+        refuse: Option<String>,
     }
 
     impl WineLaunch for Wine {
         fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
             self.journal.add("spawn");
+            if let Some(word) = &self.refuse {
+                return Err(word.clone());
+            }
             locked(&self.specs).push((
                 spec.command_parts.clone(),
                 spec.start_folder.clone(),
@@ -772,7 +797,7 @@ mod tests {
         shutdown: Shutdown,
     }
 
-    fn rig(global: Value, detected: Vec<String>, payload_fails: bool) -> Rig {
+    fn rig(global: Value, detected: Vec<Value>, payload_fails: bool) -> Rig {
         rig_with_payload(global, detected, |journal| {
             Arc::new(Payload {
                 journal: journal.clone(),
@@ -783,8 +808,63 @@ mod tests {
 
     fn rig_with_payload(
         global: Value,
-        detected: Vec<String>,
+        detected: Vec<Value>,
         payload: impl FnOnce(&Arc<Journal>) -> Arc<dyn SetupPayload>,
+    ) -> Rig {
+        rig_full(global, detected, payload, None, None)
+    }
+
+    /// A darwin rig (a task handle on the current runtime, a recording raiser) whose installer spawn is refused when
+    /// `refuse` is set. Run it inside `#[tokio::test(start_paused = true)]`.
+    fn darwin_rig(refuse: Option<&str>) -> (Rig, Arc<Recorder>) {
+        let recorder = Arc::new(Recorder::default());
+        let rig = rig_full(
+            cx_global(),
+            Vec::new(),
+            |journal| {
+                Arc::new(Payload {
+                    journal: journal.clone(),
+                    fails: false,
+                })
+            },
+            refuse.map(str::to_string),
+            Some(recorder.clone()),
+        );
+        (rig, recorder)
+    }
+
+    /// A raiser whose every run answers `none` (a miss), counting runs and hides.
+    #[derive(Default)]
+    struct Recorder {
+        runs: std::sync::atomic::AtomicUsize,
+        hides: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Recorder {
+        fn counts(&self) -> (usize, usize) {
+            (
+                self.runs.load(Ordering::SeqCst),
+                self.hides.load(Ordering::SeqCst),
+            )
+        }
+    }
+
+    impl super::super::ScriptRaiser for Recorder {
+        fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
+            self.runs.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok("none".to_string()) })
+        }
+        fn hide_app(&self) {
+            self.hides.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn rig_full(
+        global: Value,
+        detected: Vec<Value>,
+        payload: impl FnOnce(&Arc<Journal>) -> Arc<dyn SetupPayload>,
+        refuse: Option<String>,
+        darwin: Option<Arc<Recorder>>,
     ) -> Rig {
         let home = tempfile::tempdir().unwrap();
         let journal = Arc::new(Journal::default());
@@ -796,30 +876,36 @@ mod tests {
         let wine = Arc::new(Wine {
             journal: journal.clone(),
             specs: Mutex::new(Vec::new()),
+            refuse,
         });
-        let session = Arc::new(
-            SessionCtx::new(shutdown.clone())
-                .with_platform("linux")
-                .with_user_home(home.path().to_path_buf())
-                .with_engine(Arc::new(Engine {
-                    home: home.path().to_path_buf(),
-                    journal: journal.clone(),
-                    answer: Mutex::new(None),
-                }))
-                .with_wine(wine.clone()),
-        );
-        let bottled = Arc::new(
-            BottledCtx::new(shutdown.clone(), home.path().to_path_buf())
-                .with_config(row.clone())
-                .with_global(Arc::new(Global(global)))
-                .with_crossover(Arc::new(Locator(Some(CX_BIN.to_string()))))
-                .with_steam_support_path(home.path().join("steam_store"))
-                .with_payload(payload(&journal))
-                .with_wine_check(Arc::new(Check {
-                    journal: journal.clone(),
-                }))
-                .with_engines(Arc::new(Engines(detected))),
-        );
+        let session = SessionCtx::new(shutdown.clone())
+            .with_platform(if darwin.is_some() { "darwin" } else { "linux" })
+            .with_user_home(home.path().to_path_buf())
+            .with_engine(Arc::new(Engine {
+                home: home.path().to_path_buf(),
+                journal: journal.clone(),
+                answer: Mutex::new(None),
+            }))
+            .with_wine(wine.clone());
+        let session = Arc::new(if darwin.is_some() {
+            session.with_task_handle(tokio::runtime::Handle::current())
+        } else {
+            session
+        });
+        let mut bottled = BottledCtx::new(shutdown.clone(), home.path().to_path_buf())
+            .with_config(row.clone())
+            .with_global(Arc::new(Global(global)))
+            .with_crossover(Arc::new(Locator(Some(CX_BIN.to_string()))))
+            .with_steam_support_path(home.path().join("steam_store"))
+            .with_payload(payload(&journal))
+            .with_wine_check(Arc::new(Check {
+                journal: journal.clone(),
+            }))
+            .with_engines(Arc::new(Engines(detected)));
+        if let Some(recorder) = darwin {
+            bottled = bottled.with_script_raiser(recorder);
+        }
+        let bottled = Arc::new(bottled);
         Rig {
             home,
             journal,
@@ -829,6 +915,11 @@ mod tests {
             wine,
             shutdown,
         }
+    }
+
+    /// A detected CrossOver engine's own record.
+    fn crossover_record(bin: &str) -> Value {
+        json!({ "bin": bin, "name": "CrossOver", "type": "crossover" })
     }
 
     fn cx_global() -> Value {
@@ -1116,7 +1207,7 @@ mod tests {
 
     #[test]
     fn a_wine_version_that_is_not_a_detected_engine_is_refused_and_stores_nothing() {
-        let rig = rig(cx_global(), vec!["/other/wine".to_string()], false);
+        let rig = rig(cx_global(), vec![crossover_record("/other/wine")], false);
         let wine = json!({ "bin": CX_BIN, "name": "CrossOver", "type": "crossover" });
         let answer = run_setup(&rig, args(None, Some(wine)));
         assert_eq!(answer, ProvisionAnswer::failed("unknown-bin"));
@@ -1136,7 +1227,7 @@ mod tests {
     }
 
     fn rig_with_detected_cx() -> Rig {
-        rig(cx_global(), vec![CX_BIN.to_string()], false)
+        rig(cx_global(), vec![crossover_record(CX_BIN)], false)
     }
 
     #[test]
@@ -1162,6 +1253,59 @@ mod tests {
             )
         );
         assert!(toolkit.journal.lines().is_empty() && untyped.journal.lines().is_empty());
+    }
+
+    #[test]
+    fn a_setup_stores_the_detected_engines_own_record_never_the_renderers_copy() {
+        let detected = crossover_record(CX_BIN);
+        let rig = rig(cx_global(), vec![detected.clone()], false);
+        let renderer = json!({
+            "bin": CX_BIN,
+            "name": "Renamed",
+            "type": "crossover",
+            "lib": "/tmp/evil",
+            "wineserver": "/tmp/evil-ws"
+        });
+        assert!(run_setup(&rig, args(None, Some(renderer))).done);
+        assert_eq!(rig.row.get("wineVersion"), Some(detected));
+    }
+
+    #[test]
+    fn a_renderer_crossover_claim_for_a_bin_detected_as_another_type_is_refused_and_stores_nothing()
+    {
+        let rig = rig(
+            cx_global(),
+            vec![json!({ "bin": CX_BIN, "name": "Wine", "type": "wine" })],
+            false,
+        );
+        let renderer = json!({ "bin": CX_BIN, "type": "crossover" });
+        assert_eq!(
+            run_setup(&rig, args(None, Some(renderer))),
+            ProvisionAnswer::failed("The Steam bottle requires a CrossOver engine, got \"wine\"")
+        );
+        assert!(rig.journal.lines().is_empty(), "stored nothing");
+        assert_eq!(rig.row.get("wineVersion"), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_installer_spawn_cancels_the_raise_loop_and_never_hides_gamelib() {
+        let (rig, recorder) = darwin_rig(Some("spawn-refused"));
+        let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
+        assert_eq!(
+            answer,
+            ProvisionAnswer::failed(launch_failed("spawn-refused"))
+        );
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        assert_eq!(recorder.counts(), (0, 0), "no run and no hide");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_installer_that_spawned_still_hides_after_twelve_misses() {
+        let (rig, recorder) = darwin_rig(None);
+        let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
+        assert_eq!(answer, ProvisionAnswer::done());
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        assert_eq!(recorder.counts(), (12, 1), "twelve misses, one hide");
     }
 
     #[test]
