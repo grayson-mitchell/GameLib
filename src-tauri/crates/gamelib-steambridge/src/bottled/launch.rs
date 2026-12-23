@@ -72,6 +72,7 @@ use gamelib_core::process::BoxFuture;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 
 use super::waiting::WaitingSpec;
 use super::{facts, BottledCtx};
@@ -216,7 +217,10 @@ pub fn dispatch_with(
     };
 
     // The window raise starts before the monitor and the spawn, as the TypeScript fired it (fire and forget).
-    super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
+    // It returns the loop's own cancel: every failure arm below ends the loop so GameLib is not hidden for a launch that
+    // did not happen (96.3 review WR-02).
+    let raise =
+        super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
 
     // The session and its monitor come first: the monitor's `launching` frame and phase precede the spawn (Pitfall 6).
     let generation = session
@@ -270,6 +274,7 @@ pub fn dispatch_with(
         if let Some(handle) = monitor {
             handle.cancel();
         }
+        raise.cancel();
         return BottledAnswer::Error(dispatch_failed("session-ended"));
     }
 
@@ -317,7 +322,14 @@ pub fn dispatch_with(
         Ok(child) => {
             // The call never waits on the launcher: the monitor owns the game's lifetime, and `steam.exe` may outlive
             // the call. Only a launch wine refused ends the record (WR-02); a code alone is logged.
-            watch_launcher_exit(session, app_id, generation, monitor.clone(), child.exit);
+            watch_launcher_exit(
+                session,
+                app_id,
+                generation,
+                monitor.clone(),
+                raise.clone(),
+                child.exit,
+            );
             if monitor.is_none() {
                 // Nothing would ever end the record, and an unwatched game is not a session GameLib tracks.
                 session.registry.end_if_current(app_id, generation);
@@ -334,6 +346,7 @@ pub fn dispatch_with(
                 handle.stop();
             }
             session.registry.end_if_current(app_id, generation);
+            raise.cancel();
             BottledAnswer::Error(dispatch_failed(&word))
         }
     }
@@ -530,12 +543,15 @@ fn prepare_wine_log(steam_support_path: &Path, app_id: &str) -> Option<String> {
 /// word) stops the monitor, which sends its one `done`, and ends the record; any other exit is logged and changes
 /// nothing, because `-applaunch` may hand off to a running Steam and exit while the game starts. It holds no
 /// `Registrant` (the launcher may be the Steam client, running for hours, and would stall every quit) and returns at once
-/// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it.
+/// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it. A
+/// refused launch also cancels the Play's raise loop (`raise`), so GameLib is not hidden for a launcher that did not
+/// run (96.3 review WR-02).
 fn watch_launcher_exit(
     session: &Arc<SessionCtx>,
     app_id: &str,
     generation: Generation,
     monitor: Option<MonitorHandle>,
+    raise: CancellationToken,
     exit: BoxFuture<WineExit>,
 ) {
     let registry = session.registry.clone();
@@ -553,6 +569,7 @@ fn watch_launcher_exit(
                     handle.stop();
                 }
                 registry.end_if_current(&id, generation);
+                raise.cancel();
             }
             (None, Some(0)) => {
                 log::info!("Steam bottled: launch {id}: the wine launcher exited with code 0");
