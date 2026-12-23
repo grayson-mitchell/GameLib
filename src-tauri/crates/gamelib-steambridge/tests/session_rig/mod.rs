@@ -51,6 +51,20 @@ pub struct Hold {
 }
 
 impl Hold {
+    /// Yields until the launch is inside the held ensure. A launch passes work on plain threads on the way there, which
+    /// no count of yields covers, so the bound is real time. It only yields: awaiting a timer would move a paused clock.
+    pub async fn wait_entered(&self) {
+        let started = std::time::Instant::now();
+        while !self.entered.load(Ordering::SeqCst) {
+            assert!(
+                started.elapsed() < EFFECT_WAIT,
+                "waited {EFFECT_WAIT:?} for the launch to reach its helper ensure"
+            );
+            yields().await;
+            std::thread::yield_now();
+        }
+    }
+
     /// Lets the held ensure answer.
     pub fn release(&self) {
         self.released.notify_one();
