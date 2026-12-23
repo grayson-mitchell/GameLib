@@ -41,7 +41,6 @@ impl GamesInFlight {
     }
 
     /// Whether the game is held right now.
-    #[cfg(test)]
     pub(crate) fn is_held(&self, runner: Runner, app_name: &str) -> bool {
         self.0
             .lock()

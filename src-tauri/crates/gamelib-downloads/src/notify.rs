@@ -70,6 +70,17 @@ pub fn process_notification(
                 .log(Level::Warning, &format!("{action} of {app} {word}!"));
             notify(key, default);
         }
+        // A refused run touched nothing: neither an install nor an update of it failed.
+        DmStatus::Error if outcome.is_busy() => {
+            ctx.host.log(
+                Level::Warning,
+                &format!("{action} of {app} refused: another operation is running for it"),
+            );
+            notify(
+                "gamelib:notify.operationRunning",
+                "Another operation is running for this game. Try again when it finishes.",
+            );
+        }
         DmStatus::Error => {
             ctx.host
                 .log(Level::Warning, &format!("{action} of {app} failed!"));

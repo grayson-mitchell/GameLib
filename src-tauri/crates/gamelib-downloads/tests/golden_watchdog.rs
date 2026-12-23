@@ -67,6 +67,10 @@ impl Runner for ScriptedRunner {
         true
     }
 
+    fn busy(&self, _element: &Json) -> bool {
+        false
+    }
+
     fn stop(&self, _element: &Json) {
         panic!("the watchdog stops nothing: it only aborts");
     }

@@ -36,6 +36,9 @@ pub struct RunError {
     /// The runner gave up on a request that never answered (the TS `isTimeoutError`). The run
     /// sequence shows its own reason for this instead of `message`.
     pub timed_out: bool,
+    /// Another operation holds the title and the run touched nothing, so whatever that operation
+    /// shows stays, and the user is told to try again when it finishes.
+    pub busy: bool,
 }
 
 /// The catalogue in the user's language now. It is asked at each use and never held, so a language
@@ -82,6 +85,22 @@ impl RunOutcome {
         }
     }
 
+    /// The refusal of a run whose title another operation holds: an error with [`RunError::busy`].
+    pub fn busy() -> RunOutcome {
+        RunOutcome {
+            error: Some(RunError {
+                busy: true,
+                ..RunError::default()
+            }),
+            ..RunOutcome::of(DmStatus::Error)
+        }
+    }
+
+    /// Whether the run was refused because another operation holds the title.
+    pub fn is_busy(&self) -> bool {
+        self.status == DmStatus::Error && self.error.as_ref().is_some_and(|error| error.busy)
+    }
+
     /// An answer that carries no status.
     pub fn unreported() -> RunOutcome {
         RunOutcome {
@@ -99,6 +118,10 @@ pub trait Runner: Send + Sync {
 
     /// Updates `element`, with the same token contract as [`Runner::install`].
     fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome>;
+
+    /// Whether another operation holds the element's title, so that a run of it now would be
+    /// refused. A run of the same title that this one would join is not one.
+    fn busy(&self, element: &Json) -> bool;
 
     /// Whether an abort is registered for the element's app (the TS `aborts.has`). The stall
     /// watchdog asks before it signals one, so a trip with nothing to signal says so.
