@@ -1038,7 +1038,11 @@ pub async fn move_on_unix(
         ];
         // `mv` cannot merge: into a folder that is there it would nest the install, so it is never handed one.
         if let Ok(there) = std::fs::symlink_metadata(&arrival.host) {
-            if there.file_type().is_dir() && arrival.may_merge(input) {
+            if there.file_type().is_dir() {
+                // CR-01 again: the probe can take 5 s, and a folder something else filled in that time is not ours.
+                if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
+                    return Ok(refused);
+                }
                 return Ok(fill_existing_folder(
                     spawner,
                     sink.as_ref(),
