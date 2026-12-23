@@ -5,6 +5,10 @@ application: the Steam depot pipeline (`gamelib-depot`, Phase 73). History lives
 `.planning/phases/63-rust-migration-pattern-and-executable-scanners/`; this file is the recipe, not
 the record.
 
+The `*PortComplete.test.ts` deletion gates named below were removed in Phase 99 (99-12), once the
+TypeScript tree they guarded was gone. The source rules from them that still apply are enforced by
+`meta/__tests__/rustSourceRules.test.ts`.
+
 ## 1. Layout
 
 The app crate (`src-tauri`) stays the workspace root. Each port adds:

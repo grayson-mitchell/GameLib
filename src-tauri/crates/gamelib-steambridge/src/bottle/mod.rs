@@ -12,7 +12,7 @@
 //! Inputs are data (D-06). The caller names the app id, the protected bottle names and the engine hints; this module
 //! reads none of them from a store, and Rust never calls TS. Every effect on a bottle goes through
 //! [`crate::ports::BridgeEngine::op`] (the engine's existing string ops): nothing under this module spawns, signals or
-//! deletes itself, and `steamBridgeInstallPortComplete.test.ts` holds that as a source rule.
+//! deletes itself, and `meta/__tests__/rustSourceRules.test.ts` holds that as a source rule.
 //!
 //! The context is a slot like the redist runner's: [`install`] does no I/O. The shell installs it at boot (96.1-06),
 //! beside the redist and helper contexts, and the stop family and the exit settle are on the wire as

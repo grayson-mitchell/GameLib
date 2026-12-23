@@ -75,6 +75,6 @@ These are not in the golden because the TS writer does the opposite:
 The TS oracle (`logGolden.test.ts`) was deleted in Phase 84 plan 07 together with the TS writer it drove
 (`log_writer.ts`, `formatter.ts`, `paths.ts`). The fixtures in this directory stay: `cases.json`,
 `entries.json`, `expected/` and this file are what the Rust golden (`cargo test -p gamelib-log --test golden`)
-keeps asserting against, and `src/backend/__tests__/loggerPortComplete.test.ts` fails if they go. With no
+keeps asserting against. With no
 oracle left, new cases are written by hand with a Rust-verified value and a note
 (`src-tauri/crates/README.md` section 6), as `shell-line` was.

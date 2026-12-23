@@ -57,7 +57,7 @@
  * its argument: that is the isolated half. The census spawns no objdump; the
  * steam_api import table comes from scan-cli's `scan_steam_api_imports`, so
  * this tool is held to the same no-objdump rule as the app
- * (`scannerPortComplete.test.ts`).
+ * (`meta/__tests__/rustSourceRules.test.ts`).
  * The declared real-profile arm (named here because the convention asks every
  * real-profile arm to name itself in its own docblock) is not a spawn: this
  * tool's entire purpose is READING the OPERATOR'S REAL, populated CrossOver

@@ -331,7 +331,7 @@ const POLL_DIRS = [
 const POLL_MUST_READ = [
   `${POLL}/src/lib.rs`,
   'src-tauri/crates/gamelib-steampoll-cli/src/main.rs',
-  'src-tauri/src/main.rs'
+  'src-tauri/src/native_router.rs'
 ]
 
 /** Phase 81 D-11: restart-on-Play replaced the Steam restart hold, so no hold or re-arm path returns. */
@@ -381,7 +381,7 @@ describeRule({
   roots: ['src-tauri/src'],
   ext: RUST,
   floor: 40,
-  mustRead: ['src-tauri/src/main.rs'],
+  mustRead: ['src-tauri/src/native_router.rs'],
   needles: [
     ['shell_diag', /shell_diag/, 'shell_diag("boot");'],
     [
@@ -853,7 +853,10 @@ describe('retired rollback flags', () => {
     assertAtOrAboveFloor('flag scan crate files', crates.length, 300)
     assertAtOrAboveFloor('flag scan files and tests', withTests.length, 700)
     expect(shipped.map((f) => f.path)).toEqual(
-      expect.arrayContaining(['src-tauri/src/main.rs', 'meta/genStoreTable.ts'])
+      expect.arrayContaining([
+        'src-tauri/src/native_router.rs',
+        'meta/genStoreTable.ts'
+      ])
     )
     expect(withTests.some((f) => f.path.includes('/__tests__/'))).toBe(true)
     assertAtOrAboveFloor('native channel slices', nativeSlices.length, 15)
