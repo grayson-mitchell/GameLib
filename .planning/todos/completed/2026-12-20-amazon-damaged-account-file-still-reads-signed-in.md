@@ -33,3 +33,6 @@ nile runs (nile 1.2.0 crashes on such a file, which used to end the sign-in as `
 be read (a permission or sharing error) keeps the copy and the file. Fixed in `082ab6c2df` (quick 261223-m5k) and proved by
 Rust tests over the stub nile and the golden replay, not in the running app. The related todo about an undecryptable token
 (`2026-12-16-amazon-sign-in-dead-end-on-undecryptable-nile-token.md`) stays open.
+
+Confirmed in the running app on 2026-12-23 (`pnpm tauri:dev`, real profile): with `current_user.json` set to `stale`, Amazon
+read signed out at start, and Sign in removed the file, opened the login window and completed.
