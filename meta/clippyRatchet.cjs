@@ -70,7 +70,7 @@ const CLIPPY_CEILINGS = {
   // handlers moved to their domain modules; entry deleted. The 17 index-0 accessor (get_first) warnings were
   // removed at the generator, so they have no entry.
   // 2026-12-10 91.2-01: win32 re-measured from CI run 48360092800 (windows-latest, toolchain
-  // 1.99.1, the first Windows run to reach the ratchet since 91.1: the step is now `if: always()`).
+  // 1.99.1, the first Windows run to reach the ratchet since 91.1: the step is now `if: !cancelled()`).
   // Only dead_code stands at 5 (third_party.rs names_in_config_dir, humble_helpers.rs
   // website_data_record_matches_domain, single_instance.rs x2, wake_lock.rs wake_lock_reason);
   // the other nine entries measured 0 and are deleted.
