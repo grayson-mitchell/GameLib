@@ -144,15 +144,6 @@ fn dispatch_failed(word: &str) -> String {
     format!("Failed to dispatch launch to bottled Steam: {word}")
 }
 
-/// The bottled launch over the installed contexts: `Error(steambridge:not-ready)` before the shell installed either
-/// context, otherwise [`dispatch_with`]. Nothing outside this module calls it (`tests/bottled_no_widening.rs`).
-pub fn dispatch(app_id: &str) -> BottledAnswer {
-    let (Some(session), Some(bottled)) = (crate::session::current(), super::current()) else {
-        return BottledAnswer::Error(NOT_READY.to_string());
-    };
-    dispatch_with(&session, &bottled, app_id)
-}
-
 /// The bottled Play over the installed contexts: `Err` carries `steambridge:not-ready` before the shell installed
 /// either context and `steambridge:shutting-down` once the quit began; otherwise [`play_with`].
 pub fn play(app_id: &str) -> Result<bool, String> {
