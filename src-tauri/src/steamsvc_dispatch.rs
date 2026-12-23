@@ -650,37 +650,16 @@ fn open_store(host: &StoreHost, user_data: &Path, key: &str) -> Option<Arc<Store
     host.open_row(row, path).ok()
 }
 
-/// T-79-104, T-90-59: the Mac Steam source of the in-process Refresh spawns this helper, so only the shell's own
-/// bundled `steam-bridge-helper` may reach it. The path must be absolute, must not climb, must be named
-/// `steam-bridge-helper`, and must resolve to the same file as `bundled`. With no bundled helper known, nothing
-/// passes. No `steamsvc_*` channel carries a helper path (TypeScript cannot name one): the shell builds the Refresh
-/// host's path itself, from the bundle, and this is the check that path passes.
-fn helper_path_ok(helper_path: &str, bundled: Option<&Path>) -> bool {
-    let p = Path::new(helper_path);
-    let climbs = p
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir));
-    if !p.is_absolute()
-        || climbs
-        || p.file_name().and_then(|n| n.to_str()) != Some("steam-bridge-helper")
-    {
-        return false;
-    }
-    let Some(bundled) = bundled else {
-        return false;
-    };
-    match (std::fs::canonicalize(p), std::fs::canonicalize(bundled)) {
-        (Ok(got), Ok(want)) => got == want,
-        _ => false,
-    }
-}
-
-/// The helper path the Refresh host holds: the bundled helper when it passes [`helper_path_ok`], else `None`, which
-/// the Refresh reads as "no Mac Steam source" and answers from the CM path.
-fn guarded_helper_path(bundled: Option<PathBuf>) -> Option<String> {
-    let bundled = bundled?;
-    let path = bundled.to_str()?;
-    helper_path_ok(path, Some(&bundled)).then(|| path.to_string())
+/// The helper path the Refresh host holds (T-79-104, T-90-59): the shell's own bundled `steam-bridge-helper` as text,
+/// else `None`, which the Refresh reads as "no Mac Steam source" and answers from the CM path. The check,
+/// [`steaminstall_dispatch::guarded_bundled_helper`], is a sanity check (absolute, no parent step, the expected
+/// name, present on disk) on a path the shell builds itself from the bundle. What stops a foreign helper is that no
+/// `steamsvc_*` channel carries a helper path, so TypeScript cannot name one.
+fn refresh_helper_path(bundled: Option<PathBuf>) -> Option<String> {
+    steaminstall_dispatch::guarded_bundled_helper(bundled.as_deref())?
+        .into_os_string()
+        .into_string()
+        .ok()
 }
 
 /// The configure folder, the stores and the facts [`install_steamsvc`] builds the services from.
@@ -716,7 +695,7 @@ fn build_services(
             is_mac: cfg!(target_os = "macos"),
             apple_silicon: is_apple_silicon(),
             mac_path_enabled: std::env::var("GAMELIB_STEAM_MAC_PATH").as_deref() != Ok("off"),
-            helper_path: guarded_helper_path(bundled_bridge_helper_path(app)),
+            helper_path: refresh_helper_path(bundled_bridge_helper_path(app)),
             known_fix,
         },
         client: ClientConfig {
@@ -1270,8 +1249,10 @@ pub(crate) fn steam_client_setup_recheck(_ctx: Arc<NativeCtx>, args: Vec<Value>)
 }
 
 /// The `logoutSteam` send's job, run on the `steamsvc` slice worker (G-30-01: a send, never an invoke). The sign-out
-/// is spawned onto the async runtime and holds a shutdown registrant while it runs, so this returns at once. A
-/// failure is logged by kind only: no services installed, or the spawned task ending abnormally.
+/// is spawned onto the async runtime and holds a shutdown registrant while it runs, so this returns at once. Two
+/// sign-outs may therefore overlap, which is harmless: each deletes the same keys and token before it waits on the
+/// network, and a second delete changes nothing. A failure is logged by kind only: no services installed, or the
+/// spawned task ending abnormally.
 pub(crate) fn steam_logout() -> Result<(), String> {
     let svc = installed()?;
     let task =
@@ -2822,49 +2803,27 @@ mod tests {
     }
 
     #[test]
-    fn the_refresh_host_refuses_any_helper_but_the_bundled_one() {
+    fn the_refresh_host_takes_the_bundled_helper_that_is_on_disk() {
         let root = std::env::temp_dir().join(format!("gamelib-t9059-{}", std::process::id()));
         let bundled_dir = root.join("app/public/bin/arm64/darwin");
-        let planted_dir = root.join("planted");
         std::fs::create_dir_all(&bundled_dir).unwrap();
-        std::fs::create_dir_all(&planted_dir).unwrap();
         let bundled = bundled_dir.join("steam-bridge-helper");
-        let planted = planted_dir.join("steam-bridge-helper");
+        let other = bundled_dir.join("not-steam-bridge-helper");
         std::fs::write(&bundled, b"").unwrap();
-        std::fs::write(&planted, b"").unwrap();
+        std::fs::write(&other, b"").unwrap();
 
         // The bundled helper reaches the host, as the same string.
         assert_eq!(
-            guarded_helper_path(Some(bundled.clone())),
+            refresh_helper_path(Some(bundled.clone())),
             Some(bundled.to_string_lossy().into_owned())
         );
-        // No bundled helper known, or one that is not on disk: no Mac Steam source.
-        assert_eq!(guarded_helper_path(None), None);
+        // No bundled helper known, one that is not on disk, or a file of another name: no Mac Steam source.
+        assert_eq!(refresh_helper_path(None), None);
         assert_eq!(
-            guarded_helper_path(Some(bundled_dir.join("steam-bridge-helper-missing"))),
+            refresh_helper_path(Some(bundled_dir.join("missing/steam-bridge-helper"))),
             None
         );
-        // Anything else the shell could be handed is refused by the check itself.
-        let ok = |p: &str, b: Option<&Path>| helper_path_ok(p, b);
-        for path in [
-            "steam-bridge-helper",
-            "/bin/sh",
-            "/tmp/steam-bridge-helper/../sh",
-            "/tmp/../steam-bridge-helper",
-            "/tmp/not-steam-bridge-helper",
-            "/tmp/x/steam-bridge-helper",
-            "",
-        ] {
-            assert!(!ok(path, Some(&bundled)), "{path}");
-        }
-        assert!(
-            !ok(planted.to_str().unwrap(), Some(&bundled)),
-            "a planted copy under the helper's name passed"
-        );
-        assert!(
-            !ok(bundled.to_str().unwrap(), None),
-            "no bundled helper known, yet a path passed"
-        );
+        assert_eq!(refresh_helper_path(Some(other)), None);
         let _ = std::fs::remove_dir_all(&root);
     }
 

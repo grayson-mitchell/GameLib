@@ -219,9 +219,10 @@ fn vet_spawn(argv: &[String], helper: Option<&Path>) -> Option<Spawn> {
     }
 }
 
-/// The bundled helper when it is the shell's own: absolute, not climbing, named `steam-bridge-helper`
-/// and resolving to an existing file (T-79-104, the steamsvc check).
-fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
+/// The bundled helper when it looks like the shell's own: absolute, not climbing, named `steam-bridge-helper`
+/// and resolving to an existing file (T-79-104). A sanity check on a path the shell builds itself, shared by the two
+/// Mac helper hosts (the installs here and the Refresh of `steamsvc_dispatch`).
+pub(crate) fn guarded_bundled_helper(bundled: Option<&Path>) -> Option<PathBuf> {
     let p = lexically_guarded_bundled_helper(bundled)?;
     std::fs::canonicalize(&p).ok().map(|_| p)
 }
