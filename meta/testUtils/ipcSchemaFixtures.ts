@@ -4,7 +4,7 @@
  * A fixture is an args array copied from a real call site. It is JSON round-tripped before
  * parsing because that is what the sidecar actually receives (undefined becomes null, etc.).
  */
-import type { ArgsMap } from 'common/types/ipc/schemaTypes'
+import type { ArgsMap } from '../../src/common/types/ipc/schemaTypes'
 
 interface Fixtures {
   valid: unknown[][]

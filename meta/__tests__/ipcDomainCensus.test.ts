@@ -1,39 +1,36 @@
 /**
  * Census for the per-domain IPC channel declarations (Phase 62 Plan 11, D-09/D-10/D-11).
  *
- * `src/common/types/ipc/<domain>.ts` declares the channels that
- * `src/backend/sidecar/<domain>FlowRegistration.ts` registers, and `ipc/index.ts` assembles the
- * four umbrella types as intersections of the per-domain parts. Nothing but this census stops a
+ * `src/common/types/ipc/<domain>.ts` declares the channels, and `ipc/index.ts` assembles the
+ * umbrella types as intersections of the per-domain parts. Nothing but this census stops a
  * channel drifting back into one file, or a part silently falling out of an intersection.
  *
- *   (a) PAIRING: every channel a FlowRegistration registers is declared in its paired domain file.
  *   (b) UNIQUENESS: per umbrella kind, a channel is declared in exactly one domain file.
  *   (c) COMPLETENESS: every part interface is named in the matching index intersection.
- *   (d) OWNER-LESS TRIPWIRE: declared channels with no FlowRegistration owner are an explicit,
- *       dated allowlist (push-only FrontendMessages, window controls, test stubs, main-process
- *       handlers registered through addHandler/addListener). A channel in nativeChannels.json is
- *       owned by the Rust native router (Phase 83), so it is excluded rather than listed.
+ *   (d) OWNER-LESS TRIPWIRE: declared channels the native manifest does not own are an explicit,
+ *       dated allowlist (push-only FrontendMessages, window controls, test stubs). A channel in
+ *       nativeChannels.json is owned by the Rust native router (Phase 83), so it is excluded
+ *       rather than listed.
  *   (e) NATIVE DECLARATIONS: native.ts declares exactly the manifest's channels (Async for
  *       invoke, Sync for send), and no manifest channel is declared in any other domain file.
  *
- * Plain fs reads rooted at __dirname; no backend module is imported or executed.
+ * The letters date from when (a) paired each sidecar registration with its domain file; that half
+ * went with the sidecar. Plain fs reads; no backend module is imported or executed.
  */
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { defined } from 'backend/testUtils/indexed'
-import { readdirSync, readFileSync } from 'fs'
+import { readFileSync } from 'fs'
 import { join } from 'path'
+
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
 import {
   IPC_DIR,
   KINDS,
   parseDomainFile,
-  sharedConstants,
   domainSources,
   nativeChannelNames,
   type DomainPart,
   type Kind
-} from 'backend/testUtils/ipcDomainParse'
-
-const SIDECAR_DIR = join(__dirname, '..')
+} from '../testUtils/ipcDomainParse'
+import { defined } from './fixtures/indexed'
 
 const UMBRELLA: Record<Kind, string> = {
   Sync: 'SyncIPCFunctions',
@@ -42,9 +39,9 @@ const UMBRELLA: Record<Kind, string> = {
 }
 
 // Phase 62 Plan 11 (2026-11-06): initial census, 65 channels. Key is `<Kind>:<channel>`, value is
-// the unpaired-or-paired domain file that declares it. A channel appears here exactly when no
-// *FlowRegistration.ts registers it. Adding a registration for one of these, or declaring a new
-// owner-less channel, must change this table in the same commit.
+// the domain file that declares it. A channel appears here exactly when the native manifest does
+// not own it. Giving one of these a native owner, or declaring a new owner-less channel, must
+// change this table in the same commit.
 const NO_REGISTRATION_OWNER: Record<string, string> = {
   'Sync:setZoomFactor': 'window',
   'Sync:createNewWindow': 'testStubs',
@@ -111,33 +108,6 @@ const NO_REGISTRATION_OWNER: Record<string, string> = {
   'FrontendMessages:message': 'appShell'
 }
 
-/** Channels registered through ipcMain.handle / ipcMain.on (literal or shared constant). */
-function registeredChannels(
-  source: string,
-  constants: Record<string, string>
-): string[] {
-  const out: string[] = []
-  const re =
-    /(?:ipcMain|deps\.ipc)\.(?:handle|on)\(\s*(?:'([^']+)'|([A-Z][A-Z0-9_]*)\s*,)/g
-  for (const m of source.matchAll(re)) {
-    const ch = m[1] ?? (m[2] === undefined ? undefined : constants[m[2]])
-    if (ch) out.push(ch)
-  }
-  return out
-}
-
-/** Channels the registration source registers that its domain parts do not declare. */
-function undeclaredChannels(
-  registrationSource: string,
-  parts: DomainPart[],
-  constants: Record<string, string>
-): string[] {
-  const declared = new Set(parts.flatMap((p) => p.keys))
-  return registeredChannels(registrationSource, constants).filter(
-    (c) => !declared.has(c)
-  )
-}
-
 /** For each kind, channels declared in more than one domain file. */
 function duplicateDeclarations(
   domains: Record<string, DomainPart[]>
@@ -160,26 +130,19 @@ function parsedDomains(): Record<string, DomainPart[]> {
   )
 }
 
-function registrationFiles(): string[] {
-  return readdirSync(SIDECAR_DIR)
-    .filter((f) => f.endsWith('FlowRegistration.ts'))
-    .sort()
-}
-
 /**
- * Declared channels no FlowRegistration registers and no native manifest owns, keyed
- * `<Kind>:<channel>` -> domain file. A manifest-owned channel is owned by Rust, not owner-less.
+ * Declared channels no native manifest owns, keyed `<Kind>:<channel>` -> domain file. A
+ * manifest-owned channel is owned by Rust, not owner-less.
  */
 function ownerlessChannels(
   domains: Record<string, DomainPart[]>,
-  registered: ReadonlySet<string>,
   native: ReadonlySet<string>
 ): Record<string, string> {
   const computed: Record<string, string> = {}
   for (const [domain, parts] of Object.entries(domains)) {
     for (const p of parts) {
       for (const key of p.keys) {
-        if (!registered.has(key) && !native.has(key)) {
+        if (!native.has(key)) {
           computed[`${p.kind}:${key}`] = domain
         }
       }
@@ -188,77 +151,8 @@ function ownerlessChannels(
   return computed
 }
 
-/**
- * Floors (D-05). Never lower: a parse miss must turn the census red, not shrink it.
- *
- * Phase 84 Plan 06 (2026-11-21): FILES_FLOOR 22 -> 21. The drop is the deliberate deletion of
- * `loggerFlowRegistration.ts` (a measured file, not a parse miss): its last two invokes moved to
- * the Rust native router, so the module registered nothing and was removed. The scan reads 21
- * `*FlowRegistration.ts` files, the same count as the on-disk listing, so the parse-miss margin is
- * unchanged. The declaration total stays 289 (the two channels moved from `logger.ts` into
- * `native.ts`).
- *
- * Phase 87 Plan 36 (2026-11-24): FILES_FLOOR 21 -> 20. The drop is the deliberate deletion of
- * `wineToolsFlowRegistration.ts` (a measured file, not a parse miss): its last channel moved to the
- * scheduled resolvers of `engineWineResolvers.ts`. The scan reads 20 `*FlowRegistration.ts` files,
- * the same count as the on-disk listing. The declaration total is unchanged.
- *
- * Phase 87 Plan 53 (2026-11-24): FILES_FLOOR 20 -> 19. The drop is the deliberate deletion of
- * `engineFlowRegistration.ts` (a measured file, not a parse miss): `getEngineState`, its last handle, became a
- * scheduled resolver in 87-52. The scan reads 19 `*FlowRegistration.ts` files, the same count as the on-disk
- * listing. The declaration total is unchanged.
- *
- * Phase 94 Plan 22 (2026-11-24): FILES_FLOOR 19 -> 18. The drop is the deliberate deletion of
- * `shortcutsFlowRegistration.ts` (a measured file, not a parse miss): its five invoke channels are scheduled
- * resolvers (`humbleshortcuts/shortcuts.ts`) and its hotkey channel moved to `appShellFlowRegistration.ts`. The scan
- * reads 18 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total is unchanged.
- *
- * Phase 94 Plan 29 (2026-12-07): FILES_FLOOR 18 -> 16. The drop is the deliberate deletion of
- * `humbleFlowRegistration.ts` and `humbleLoginFlowRegistration.ts` (measured files, not a parse miss): every Humble
- * renderer channel is a native `humble` channel (nativeChannels.json), so neither registration remains. The scan reads
- * 16 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total moves 296 -> 295.
- *
- * Phase 91.1 Plan 22 (2026-12-09): FILES_FLOOR 16 -> 15. The drop is the deliberate deletion of `eosOverlayFlowRegistration.ts` (a
- * measured file, not a parse miss): all eight EOS overlay channels are native `legendary` channels (nativeChannels.json), so its
- * registration and its `ipc/eosOverlay.ts` declaration file are gone. The scan reads 15 `*FlowRegistration.ts` files, the same count as the
- * on-disk listing.
- *
- * Phase 93 Plan 17 (2026-12-17): FILES_FLOOR 14 -> 13. The drop is the deliberate deletion of `downloadQueueFlowRegistration.ts`.
- * Phase 92.3 Plan 15 (2026-12-17): FILES_FLOOR 15 -> 14. The drop is the deliberate deletion of `runnerAuthFlowRegistration.ts` (a measured
- * file, not a parse miss): its last five channels are native `nile` and `legendary` channels (nativeChannels.json), so its registration and
- * its `ipc/runnerAuth.ts` declaration file are gone. The scan reads 14 `*FlowRegistration.ts` files, the same count as the on-disk listing.
- *
- * Phase 98 Plan 01 (2026-12-18): FILES_FLOOR 13 -> 12. The drop is the deliberate deletion of `clipboardFlowRegistration.ts` (a measured file,
- * not a parse miss): its last two channels, `clipboardReadText` and `clipboardWriteText`, are native `app-shell` channels (nativeChannels.json),
- * so its registration and its `ipc/clipboard.ts` declaration file are gone. The scan reads 12 `*FlowRegistration.ts` files, the same count as
- * the on-disk listing. The declaration total stays 294: the five channels this plan moved (those two, `getMaxCpus`, `getAppManagementStatus`
- * and `openAppManagementSettings`) moved into native.ts, net 0.
- *
- * Phase 98 Plan 06 (2026-12-18): FILES_FLOOR 12 -> 11. The drop is the deliberate deletion of `dialogFlowRegistration.ts` (a measured file, not a
- * parse miss): its one channel, `openDialog`, is a native `app-shell` channel (nativeChannels.json), so its registration and its
- * `ipc/dialog.ts` declaration file are gone. The scan reads 11 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
- * declaration total stays 290: `openDialog` moved into native.ts (NativeAsync), net 0.
- *
- * Phase 98 Plan 07 (2026-12-18): FILES_FLOOR 11 -> 10. The drop is the deliberate deletion of `storeEmbedFlowRegistration.ts` (a measured file, not a
- * parse miss): its ten channels are native `app-shell` channels (nativeChannels.json), so its registration and its `ipc/storeEmbed.ts`
- * declaration file are gone. The scan reads 10 `*FlowRegistration.ts` files, the same count as the on-disk listing. The declaration total
- * stays 290: `ipc/storeEmbed.ts` declared none (its zod tables were not declarations), net 0.
- *
- * Phase 98.1 Plan 17 / 98.1-17 (2026-12-19): FILES_FLOOR 10 -> 9. The drop is the deliberate deletion of `settingsFlowRegistration.ts` (a
- * measured file, not a parse miss): its channels are native `settings` channels (nativeChannels.json), so its registration and its
- * `ipc/settings.ts` declaration file are gone. The scan reads 9 `*FlowRegistration.ts` files, the same count as the on-disk listing. The
- * declaration total stays 290: `writeConfig`, `showUpdateSetting` and `hasExecutable` moved into native.ts (NativeAsync), net 0.
- */
-// 9 -> 8 at Phase 98.1 plan 98.1-10 (2026-12-19): `runsForMe/{index,stores}.ts`, `info/crossover.ts`, `sidecar/enrichmentFlowRegistration.ts` and their domain file and tests deleted (the three compatibility-mark channels are native); measured 8.
-// 8 -> 7 at 98.1-11 (2026-12-19): `runnerMiscFlowRegistration.ts` is deleted; measured 7.
-// 7 -> 6 at 98.2-17 (2026-12-20): `steamFlowRegistration.ts` is deleted; measured 6.
-// 98.2-22 (2026-12-20): `installFlowRegistration.ts` is deleted, and `autoUpdateAttempts.ts` and `mirror/updateShims.ts`; 6 -> 3, measured 3.
-// 98.3-10 (2026-12-21): `gameDetailsFlowRegistration.ts` and `ipc/gameDetails.ts`'s declarations are deleted (`kill` moved to
-// `native.ts`, net 0); 3 -> 2, measured 2.
-// 98.4-09 (2026-12-21): `appShellFlowRegistration.ts` is deleted (its channels are native, `frontendReady` and the three invokes into native.ts,
-// net 0); 2 -> 1, measured 1 (`oauthLoginFlowRegistration.ts`).
-// 98.4-10 (2026-12-21): `oauthLoginFlowRegistration.ts` and `ipc/oauthLogin.ts` are deleted (`oauthCaptureLogin` moved to native.ts, net 0);
-// 1 -> 0. The files floor is retired with the family: `assertAtOrAboveFloor` refuses a zero floor, so the scan asserts the family is empty.
+// Floors (D-05). Never lower: a parse miss must turn the census red, not shrink it. The scanned-files floor counted the
+// sidecar's `*FlowRegistration.ts` files (22 at its highest) and was retired at 98.4-10, when the last one was deleted.
 
 const DECLARATIONS_FLOOR = 284
 
@@ -282,17 +176,7 @@ function checkCensusNotVacuous(scan: { total: number }): void {
 }
 
 describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
-  const constants = sharedConstants()
   const domains = parsedDomains()
-
-  it('(a) every channel a FlowRegistration registers is declared in its paired ipc/<domain>.ts', () => {
-    // 98.4-10 (2026-12-21): the sidecar holds no `*FlowRegistration.ts` (the last, `oauthLoginFlowRegistration.ts`, is deleted with
-    // `oauthCaptureLogin` going native), so no registration is left to pair. A module that appears again fails here first; the
-    // near-miss tests below keep the pairing logic itself honest. History of the count: 1 before 98.4-10, 2 before 98.4-09, 3 before
-    // 98.3-10, 4 before 98.3-03, 5 before 98.2-24, 6 before 98.2-22, 7 before 98.2-17, 8 before 98.1-11, 9 before 98.1-10, 10 before
-    // 98.1-17, 11 before 98-07, 12 before 98-06, 13 before 98-01, 14 before 93-17, 15 before 92.3-15, 16 before 91.1-22.
-    expect(registrationFiles()).toEqual([])
-  })
 
   it('(b) per umbrella kind, a channel is declared in exactly one domain file', () => {
     expect(duplicateDeclarations(domains)).toEqual([])
@@ -403,20 +287,7 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
   })
 
   it('(d) the owner-less channel allowlist equals the computed set', () => {
-    const registered = new Set<string>()
-    for (const f of registrationFiles()) {
-      for (const c of registeredChannels(
-        readFileSync(join(SIDECAR_DIR, f), 'utf-8'),
-        constants
-      )) {
-        registered.add(c)
-      }
-    }
-    const computed = ownerlessChannels(
-      domains,
-      registered,
-      nativeChannelNames()
-    )
+    const computed = ownerlessChannels(domains, nativeChannelNames())
     expect(computed).toEqual(NO_REGISTRATION_OWNER)
     // Phase 87 Plan 35 (D-23): +3 Async (winetricksApply, winetricksAvailable, winetricksInstalled, now scheduled
     // resolvers); owner-less allowlist 64 -> 67. winetricksQueueState and winetricksCancelRemaining became native channels.
@@ -443,16 +314,12 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
         { kind: 'Async', name: 'FakeAsync', keys: ['nativeOwned', 'orphan'] }
       ]
     }
-    const none = ownerlessChannels(fakeDomains, new Set(), new Set())
+    const none = ownerlessChannels(fakeDomains, new Set())
     expect(none).toEqual({
       'Async:nativeOwned': 'fake',
       'Async:orphan': 'fake'
     })
-    const withNative = ownerlessChannels(
-      fakeDomains,
-      new Set(),
-      new Set(['nativeOwned'])
-    )
+    const withNative = ownerlessChannels(fakeDomains, new Set(['nativeOwned']))
     expect(withNative).toEqual({ 'Async:orphan': 'fake' })
   })
 
@@ -500,17 +367,6 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
       'export const fooAsyncArgs = {\n  a: z.tuple([])\n} satisfies ArgsMap\n'
     )
     expect(sat).toEqual([{ name: 'FooAsync', kind: 'Async', keys: ['a'] }])
-  })
-
-  it('near-miss: (a) fails for a registration of an undeclared channel', () => {
-    const parts = parseDomainFile(
-      'export interface FooAsync {\n  known: () => void\n}\n'
-    )
-    const source = "ipcMain.handle('known', f)\nipcMain.handle('rogue', f)"
-    expect(undeclaredChannels(source, parts, constants)).toEqual(['rogue'])
-    expect(
-      undeclaredChannels("ipcMain.on('known', f)", parts, constants)
-    ).toEqual([])
   })
 
   it('near-miss: (b) fails for the same Async key declared in two domain files', () => {

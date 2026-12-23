@@ -9,16 +9,16 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import type { GameInfo, InstallArgs } from 'common/types'
 import type { SteamBottleEligibilityVerdict } from 'common/types/steam'
 
 const commonTypesSource = stripSourceComments(
-  readFileSync(join(__dirname, '../../../../common/types.ts'), 'utf8')
+  readFileSync(join(__dirname, '../../types.ts'), 'utf8')
 )
 
 const steamCommonTypesSource = stripSourceComments(
-  readFileSync(join(__dirname, '../../../../common/types/steam.ts'), 'utf8')
+  readFileSync(join(__dirname, '../steam.ts'), 'utf8')
 )
 
 describe('D-17: Windows-via-bottle install override', () => {

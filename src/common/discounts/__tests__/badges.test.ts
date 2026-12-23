@@ -1,8 +1,7 @@
 /**
  * Unit tests for the pure Discounts-screen ownership badge resolver
  * (D-78..D-85, HSTORE-01). The helper lives in common/discounts/badges.ts
- * (no React/i18n/I/O); this test sits in the backend suite because jest's
- * project roots only cover src/backend.
+ * (no React/i18n/I/O).
  */
 
 import { HumbleKey } from 'common/types/humble'

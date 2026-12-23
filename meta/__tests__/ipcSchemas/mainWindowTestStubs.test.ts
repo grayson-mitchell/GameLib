@@ -1,15 +1,18 @@
-import { defined } from 'backend/testUtils/indexed'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { defined } from '../fixtures/indexed'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   testStubsAsyncArgs,
   testStubsSyncArgs
-} from 'common/types/ipc/testStubs'
-import { windowAsyncArgs, windowSyncArgs } from 'common/types/ipc/window'
+} from '../../../src/common/types/ipc/testStubs'
+import {
+  windowAsyncArgs,
+  windowSyncArgs
+} from '../../../src/common/types/ipc/window'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 

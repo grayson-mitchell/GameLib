@@ -19,7 +19,7 @@
  * comment) -- this file imports no `react` and no `react-i18next` mock.
  * Every instance below is a fresh `i18next.createInstance()`, never the
  * process-wide singleton, following the precedent in
- * `src/backend/sidecar/__tests__/gamelibNamespaceLoad.test.ts`. The
+ * `meta/__tests__/gamelibNamespaceLoad.test.ts`. The
  * Frontend jest project (`src/frontend/jest.config.js`) has no
  * `__mocks__/i18next.ts` shadowing the real package (unlike the backend
  * project), so no `jest.unmock('i18next')` call is needed here.
@@ -36,8 +36,7 @@ import type { ActiveFilterDescriptor } from 'frontend/types'
 // Seven levels up from
 // src/frontend/screens/Library/components/FilterChipRow/__tests__/ is the
 // repository root (__tests__ -> FilterChipRow -> components -> Library ->
-// screens -> frontend -> src -> root), matching the depth-4 precedent in
-// gamelibNamespaceLoad.test.ts (which starts three directories shallower).
+// screens -> frontend -> src -> root).
 const REPO_ROOT = join(__dirname, '..', '..', '..', '..', '..', '..', '..')
 const LOCALES_DIR = join(REPO_ROOT, 'public', 'locales')
 const GAMELIB_CATALOG_PATH = join(LOCALES_DIR, 'en', 'gamelib.json')

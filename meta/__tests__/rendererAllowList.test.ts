@@ -4,15 +4,15 @@
  * silently blocks (T-67-62). Also guards the generator's filter against the same computation
  * done here (T-67-63).
  */
-import { defined } from 'backend/testUtils/indexed'
-import { nativeChannelNames } from 'backend/testUtils/ipcDomainParse'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
-import * as transport from 'common/types/sidecarTransport'
+import { channelSchemas } from '../../src/common/types/ipc/channelSchemas'
+import * as transport from '../../src/common/types/sidecarTransport'
+import { nativeChannelNames } from '../testUtils/ipcDomainParse'
+import { defined } from './fixtures/indexed'
 
-const ROOT = join(__dirname, '../../../..')
+const ROOT = join(__dirname, '../..')
 const PRELOAD = join(ROOT, 'src/preload')
 
 /** Strip block and line comments so doc examples are not read as bindings. */

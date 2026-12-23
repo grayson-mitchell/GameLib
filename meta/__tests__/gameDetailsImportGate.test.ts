@@ -13,7 +13,7 @@ describe('getInstallInfo argument order (REQ-34.5-10)', () => {
   // reads the REAL frontend wrapper and the REAL native manifest and asserts they agree on build-then-branch order.
   it('REQ-34.5-10 source-text cross-check: the wrapper forwards build before branch, and the native manifest takes build at position 3 and branch at position 4', () => {
     const wrapperSource = readFileSync(
-      join(__dirname, '..', '..', '..', 'frontend', 'helpers', 'index.ts'),
+      join(__dirname, '..', '..', 'src', 'frontend', 'helpers', 'index.ts'),
       'utf-8'
     )
     const manifest = JSON.parse(
@@ -22,7 +22,7 @@ describe('getInstallInfo argument order (REQ-34.5-10)', () => {
           __dirname,
           '..',
           '..',
-          '..',
+          'src',
           'common',
           'types',
           'ipc',

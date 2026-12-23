@@ -2,13 +2,13 @@ import {
   appShellAsyncArgs,
   appShellFrontendMessagesArgs,
   appShellSyncArgs
-} from 'common/types/ipc/appShell'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+} from '../../../src/common/types/ipc/appShell'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 

@@ -1,10 +1,10 @@
-import { humbleFrontendMessagesArgs } from 'common/types/ipc/humble'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { humbleFrontendMessagesArgs } from '../../../src/common/types/ipc/humble'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 // Phase 94 (94-29, D-16): every Humble renderer channel is a native `humble` channel (nativeChannels.json); the vectors
 // that pinned their zod schemas moved to the manifest, and the Rust decode (`native_args.rs`) pins the no-echo rule.

@@ -21,22 +21,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// DEFEAT Jest's project-wide automatic manual mock: `src/backend/__mocks__/i18next.ts` sits
-// adjacent to this jest project's `roots` (`src/backend`) and Jest substitutes it for the
-// real npm `i18next` package in EVERY backend test file automatically (no explicit
-// `jest.mock('i18next', ...)` call required anywhere — see bootstrapWirings.test.ts's
-// header for the full precedent). That stub is `{ t: (key) => key }` — exactly the
-// key-echoing behaviour this suite exists to distinguish from a real catalog resolution, so
-// running against it would prove nothing. `jest.unmock` (not `jest.mock`) restores default
-// (real) module resolution rather than substituting a different replacement.
-jest.unmock('i18next')
-
 import i18next from 'i18next'
 import Backend from 'i18next-fs-backend'
 
-// Four levels up from src/backend/sidecar/__tests__/ is the repository
-// root, matching appRootResolution.test.ts's own REPO_ROOT computation.
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const LOCALES_DIR = join(REPO_ROOT, 'public', 'locales')
 
 const GAMELIB_CATALOG = JSON.parse(

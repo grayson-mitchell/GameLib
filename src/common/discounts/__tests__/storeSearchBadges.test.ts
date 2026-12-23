@@ -2,9 +2,7 @@
  * Unit tests for the pure store-search ownership badge resolver
  * (STORESEARCH-05/06, Phase 20 D-01/D-02/D-04/D-06/D-07). The helper lives
  * in common/discounts/badges.ts (no React/i18n/I/O), as a NEW sibling
- * export alongside the unchanged Discounts-screen `resolveDiscountBadge`;
- * this test sits in the backend suite because jest's project roots only
- * cover src/backend.
+ * export alongside the unchanged Discounts-screen `resolveDiscountBadge`.
  */
 
 import { HumbleKey } from 'common/types/humble'

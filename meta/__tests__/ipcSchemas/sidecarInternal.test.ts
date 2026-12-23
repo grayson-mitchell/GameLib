@@ -1,21 +1,21 @@
-import { defined } from 'backend/testUtils/indexed'
+import { defined } from '../fixtures/indexed'
 import {
   gogGameInfoFixture,
   legendaryGameInfoFixture,
   nileGameInfoFixture,
   steamGameInfoFixture
-} from 'backend/testUtils/gameInfoFixtures'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+} from '../../testUtils/gameInfoFixtures'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   legendaryLibraryChanged,
   sidecarInternalInvokeArgs,
   sidecarInternalSendArgs
-} from 'common/types/ipc/sidecarInternal'
+} from '../../../src/common/types/ipc/sidecarInternal'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 

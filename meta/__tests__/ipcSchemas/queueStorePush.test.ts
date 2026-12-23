@@ -1,13 +1,13 @@
-import { downloadQueueFrontendMessagesArgs } from 'common/types/ipc/downloadQueue'
-import { steamFrontendMessagesArgs } from 'common/types/ipc/steam'
-import { legendaryFrontendMessagesArgs } from 'common/types/ipc/legendary'
-import { gogFrontendMessagesArgs } from 'common/types/ipc/gog'
-import { channelSchemas } from 'common/types/ipc/channelSchemas'
+import { downloadQueueFrontendMessagesArgs } from '../../../src/common/types/ipc/downloadQueue'
+import { steamFrontendMessagesArgs } from '../../../src/common/types/ipc/steam'
+import { legendaryFrontendMessagesArgs } from '../../../src/common/types/ipc/legendary'
+import { gogFrontendMessagesArgs } from '../../../src/common/types/ipc/gog'
+import { channelSchemas } from '../../../src/common/types/ipc/channelSchemas'
 import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
   changedDMQueueInformation: {

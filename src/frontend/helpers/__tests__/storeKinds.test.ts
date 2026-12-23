@@ -12,11 +12,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { stripSourceComments } from '../testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
 type Kind = 'cache' | 'user-state'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
 const FRONTEND_STORES = join(
   REPO_ROOT,
   'src',

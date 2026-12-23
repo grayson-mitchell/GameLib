@@ -5,8 +5,8 @@
  */
 import type { z } from 'zod'
 
-import type { GameInfo } from 'common/types'
-import type { GogGameInfo } from 'common/types/gog'
+import type { GameInfo } from '../../../src/common/types'
+import type { GogGameInfo } from '../../../src/common/types/gog'
 import {
   gameInfoSchema,
   gogGameInfoSchema,
@@ -14,11 +14,11 @@ import {
   nileGameInfoSchema,
   sideloadGameInfoSchema,
   steamGameInfoSchema
-} from 'common/types/ipc/gameInfoSchema'
-import type { LegendaryGameInfo } from 'common/types/legendary'
-import type { NileGameInfo } from 'common/types/nile'
-import type { SideloadGameInfo } from 'common/types/sideload'
-import type { SteamGameInfo } from 'common/types/steam'
+} from '../../../src/common/types/ipc/gameInfoSchema'
+import type { LegendaryGameInfo } from '../../../src/common/types/legendary'
+import type { NileGameInfo } from '../../../src/common/types/nile'
+import type { SideloadGameInfo } from '../../../src/common/types/sideload'
+import type { SteamGameInfo } from '../../../src/common/types/steam'
 
 // Identity equality, not mutual assignability.
 type Equal<X, Y> =
