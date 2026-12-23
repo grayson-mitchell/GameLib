@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T04:01:51.039Z"
+last_updated: "2026-12-23T04:09:00.203Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 98.5 complete
-state_head: 729e7fbfd6fa10ba9e94f6fa282f31b549329189
+state_head: d8add4850e8a6888192028f0a5bbc128cb474169
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — READY TO EXECUTE
 Plan: 0 of 27
 Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-ne2: an unreadable Amazon token offers Sign in; both 92.3 Amazon live checks passed
+Last activity: 2026-12-23 - Completed quick task 261223-n3w: fixed the 97.1 review warnings WR-05, WR-02, WR-03 and WR-07
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2917,6 +2917,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-mnh | Fix the Phase 91 review findings and settle the ledger | 2026-12-23 | f877669898 | complete | [261223-mnh-fix-phase-91-review-findings-wr-01-wr-02](./quick/261223-mnh-fix-phase-91-review-findings-wr-01-wr-02/) |
 | 261223-m5k | Fix 92.3 leftovers: a damaged Amazon account file offers Sign in, IN-07 and IN-06, five small review items, ledger to 0 open, three todos closed | 2026-12-23 | 898b1191e0 | Done | [261223-m5k-fix-92-3-leftovers-damaged-amazon-accoun](./quick/261223-m5k-fix-92-3-leftovers-damaged-amazon-accoun/) |
 | 261223-ne2 | An unreadable Amazon token offers Sign in even with no games installed; no dialog flash before the login window; both Amazon live checks passed | 2026-12-23 | abafe7055a | Done | [261223-ne2-amazon-undecryptable-token-with-no-games](./quick/261223-ne2-amazon-undecryptable-token-with-no-games/) |
+| 261223-n3w | Fix the 97.1 review warnings WR-05, WR-02, WR-03 and WR-07 in gamelib-steambridge | 2026-12-23 | d8add4850e | — | [261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-](./quick/261223-n3w-fix-97-1-review-warnings-wr-05-wr-02-wr-/) |
 
 ## Deferred Items
 
