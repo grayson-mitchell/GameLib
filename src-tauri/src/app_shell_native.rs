@@ -502,7 +502,7 @@ where
     }
 }
 
-/// `lock` (send job, slice `app-shell`): the OS power assertion, over `wake_lock_start`. The exit path's `wake_lock_release_all` still
+/// `lock` (send job, slice `app-shell`): the OS power assertion, over `wake_lock_start_shared`. The exit path's `wake_lock_release_all` still
 /// releases whatever is held.
 pub(crate) fn run_lock(playing: bool) -> Result<(), String> {
     lock_over(&HELD_WAKE_LOCKS, playing, wake_lock_start_shared)

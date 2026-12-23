@@ -1449,7 +1449,7 @@ pub(crate) mod tests {
         let shell = &source[start..end];
         for call in [
             "app_lifecycle::rpc_main_window_hide(&self.app)",
-            "wake_lock::wake_lock_start(kind)",
+            "wake_lock::wake_lock_start_shared(kind)",
             "wake_lock::wake_lock_stop(id)",
             "app_lifecycle::rpc_app_exit(&self.app)",
         ] {
