@@ -16,9 +16,17 @@ export const handleRemovalRefusedNotice = frontendListenerSlot('removalRefusedNo
 
 const setSettingIpc = makeListenerCaller('setSetting')
 
+// Changes the live window only and writes nothing: for `setSetting` below, and to put the frame
+// back after a failed write of it.
+// @public consumed through window.api (preload spread), not an import edge.
+export const applyFrameless = (frameless: boolean) => {
+  applyFramelessDecorations(frameless)
+  notifyFramelessChanged(frameless)
+}
+
 // D-05 (Phase 34.1 Plan 03): writing `settings.framelessWindow` (the `default` app
 // scope -- game-scoped settings never affect the app window) re-applies window
-// decorations immediately via `applyFramelessDecorations()`.
+// decorations immediately via `applyFrameless()`.
 // WR-05 (Phase 34.1 code review): the destructure below is null-safe by construction
 // (`args[0] ?? {}`), so it is safe to run unconditionally after the IPC send has gone
 // out, regardless of whether `appName`/`key`/`value` are present.
@@ -30,8 +38,7 @@ export const setSetting = (...args: Parameters<typeof setSettingIpc>) => {
   setSettingIpc(...args)
   const { appName, key, value } = args[0] ?? {}
   if (appName === 'default' && key === 'framelessWindow') {
-    applyFramelessDecorations(Boolean(value))
-    notifyFramelessChanged(Boolean(value))
+    applyFrameless(Boolean(value))
   }
 }
 export const getLegendaryVersion = makeHandlerInvoker('getLegendaryVersion')

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSetting from 'frontend/hooks/useSetting'
 import { PathSelectionBox } from 'frontend/components/UI'
@@ -10,16 +10,23 @@ const AltLegendaryBin = () => {
     'altLegendaryBin',
     ''
   )
+  // A failed clear brings the path back; clearing it again would loop.
+  const clearedPath = useRef<string | null>(null)
 
   useEffect(() => {
     const getMoreInfo = async () => {
       const legendaryVer = await window.api.getLegendaryVersion()
       if (legendaryVer === 'invalid') {
         setLegendaryVersion('Invalid')
-        setTimeout(() => {
-          setAltLegendaryBin('')
-          return setLegendaryVersion('')
-        }, 3000)
+        if (altLegendaryBin !== clearedPath.current) {
+          setTimeout(() => {
+            if (altLegendaryBin !== '') {
+              clearedPath.current = altLegendaryBin
+              setAltLegendaryBin('')
+            }
+            return setLegendaryVersion('')
+          }, 3000)
+        }
       }
       return setLegendaryVersion(legendaryVer)
     }

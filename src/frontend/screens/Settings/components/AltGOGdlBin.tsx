@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import useSetting from 'frontend/hooks/useSetting'
 import { PathSelectionBox } from 'frontend/components/UI'
@@ -7,16 +7,23 @@ const AltGOGdlBin = () => {
   const { t } = useTranslation()
   const [gogdlVersion, setGogdlVersion] = useState('')
   const [altGogdlBin, setAltGogdlBin] = useSetting('altGogdlBin', '')
+  // A failed clear brings the path back; clearing it again would loop.
+  const clearedPath = useRef<string | null>(null)
 
   useEffect(() => {
     const getGogdlVersion = async () => {
       const gogdlVersion = await window.api.getGogdlVersion()
       if (gogdlVersion === 'invalid') {
         setGogdlVersion('Invalid')
-        setTimeout(() => {
-          setAltGogdlBin('')
-          return setGogdlVersion('')
-        }, 3000)
+        if (altGogdlBin !== clearedPath.current) {
+          setTimeout(() => {
+            if (altGogdlBin !== '') {
+              clearedPath.current = altGogdlBin
+              setAltGogdlBin('')
+            }
+            return setGogdlVersion('')
+          }, 3000)
+        }
       }
       return setGogdlVersion(gogdlVersion)
     }
