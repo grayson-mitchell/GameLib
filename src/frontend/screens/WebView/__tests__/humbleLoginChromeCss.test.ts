@@ -26,7 +26,7 @@
  *
  * `common/humble/loginChromeCss.ts` itself SURVIVES this plan untouched -- it has three other
  * importers (`src/backend/humble/__tests__/loginChromeCss.test.ts`,
- * `src/backend/__tests__/loginChromeCssInjection.test.ts`, and the backend CSS-injection path)
+ * `meta/__tests__/loginChromeCssInjection.test.ts`, and the backend CSS-injection path)
  * and is exercised by ITS OWN test files, not this one. Nothing in this file touched it in
  * isolation from the deleted renderer helper, so there is no assertion here that "only touches
  * `common/humble/loginChromeCss`" to carry forward unedited.

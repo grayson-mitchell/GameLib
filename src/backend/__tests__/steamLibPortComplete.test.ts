@@ -165,7 +165,7 @@ const KEPT = [
 const EXEMPT = [
   'src/backend/__tests__/steamLibPortComplete.test.ts',
   'src/backend/__tests__/steamPollsPortComplete.test.ts',
-  'src/backend/__tests__/tauriShellSource.test.ts',
+  'meta/__tests__/tauriShellSource.test.ts',
   // The Rust replay of golden/reconcile matches the recorded op id `restoreLocalSteamLibrary` (89-17): the name of the
   // TS function the golden was recorded from, kept as the fixture's own key.
   'src-tauri/crates/gamelib-steamlib/tests/golden_reconcile.rs',

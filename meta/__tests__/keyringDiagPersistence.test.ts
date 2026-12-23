@@ -30,8 +30,8 @@ import {
   readHandlerBody,
   readTauriShellProductionSource,
   readTopLevelFnBody
-} from 'backend/testUtils/tauriShellSource'
-import { stripSourceComments } from '../testUtils/stripSourceComments'
+} from '../testUtils/tauriShellSource'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 function loadMainRsRaw(): string {
   return readTauriShellProductionSource()

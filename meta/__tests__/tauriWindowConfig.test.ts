@@ -61,14 +61,12 @@ const TAURI_CONF_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   'src-tauri',
   'tauri.conf.json'
 )
 
 const CAPABILITIES_DEFAULT_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',

@@ -56,13 +56,12 @@ import { join } from 'node:path'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 
-const SHELL_SRC = join(__dirname, '..', '..', '..', 'src-tauri', 'src')
+const SHELL_SRC = join(__dirname, '..', '..', 'src-tauri', 'src')
 const GENERATED = ['ipc_contract.rs']
 const STEAMCM_SRC = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',

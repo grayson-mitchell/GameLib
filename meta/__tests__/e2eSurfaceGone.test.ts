@@ -119,7 +119,7 @@ describe('e2e surface gone (Phase 82 D-19)', () => {
     it('lets a test pin the Rust shell guard string without tripping the shipped-only tier', () => {
       expect(
         matchedPatterns(
-          'src/backend/__tests__/tauriShellSource.test.ts',
+          'meta/__tests__/tauriShellSource.test.ts',
           "test('the CI=e2e guard', () => expect(s).toContain('Ok(\"e2e\")'))"
         )
       ).toEqual([])

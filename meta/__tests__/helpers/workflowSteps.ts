@@ -17,6 +17,7 @@
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createFakeHomeProfile } from '../../testUtils/fakeHomeProfile'
 import { defined } from './defined'
 
 /**
@@ -116,7 +117,9 @@ interface StepRunResult {
  * Runs an extracted run block exactly the way GitHub's `shell: bash` does
  * (`bash --noprofile --norc -eo pipefail {0}`), in a throwaway working
  * directory, so a failing guard inside the script surfaces as a non-zero
- * status here too.
+ * status here too. The script runs under a fresh fake HOME profile: the Meta
+ * project has no jest-wide containment, and a workflow step must never see the
+ * operator's real one.
  */
 export function runStepScript(
   script: string,
@@ -125,11 +128,21 @@ export function runStepScript(
 ): StepRunResult {
   const scriptPath = join(cwd, `step-${Math.random().toString(36).slice(2)}.sh`)
   writeFileSync(scriptPath, script)
-  const result = spawnSync(
-    'bash',
-    ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath],
-    { cwd, env: { ...process.env, ...env }, encoding: 'utf-8' }
-  )
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-workflow-step-' })
+  let result
+  try {
+    result = spawnSync(
+      'bash',
+      ['--noprofile', '--norc', '-eo', 'pipefail', scriptPath],
+      {
+        cwd,
+        env: profile.childEnv({ ...process.env, ...env }),
+        encoding: 'utf-8'
+      }
+    )
+  } finally {
+    profile.dispose()
+  }
   if (result.error) {
     throw result.error
   }

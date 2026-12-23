@@ -227,7 +227,7 @@ pub(crate) fn gamelib_protocol_exe_is_dev_build(current_exe: &str, build_dirs: &
 /// construction, exactly like `shell_log`. A missing key, an access-denied, a failed read, a
 /// failed write -- every one logs a warning and moves on. There is no `unwrap()`, `expect(`,
 /// `panic!` or `?` anywhere in this body (pinned by a region-scoped source gate in
-/// `src/backend/__tests__/tauriShellSource.test.ts`), because a protocol registration that could
+/// `meta/__tests__/tauriShellSource.test.ts`), because a protocol registration that could
 /// not be repaired must degrade deep links, never abort startup.
 ///
 /// `CI=e2e` returns BEFORE the first registry call (T-UOK-02). That guard is load-bearing HERE in

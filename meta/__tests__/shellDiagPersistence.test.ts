@@ -8,8 +8,8 @@
  *
  * COMMENT-STRIPPED, so a doc comment quoting the doubled form cannot convict.
  */
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
-import { stripSourceComments } from '../testUtils/stripSourceComments'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
+import { stripSourceComments } from '../../src/common/testUtils/stripSourceComments'
 
 describe('double-prefix guard: no shell_log call anywhere in the shell passes a literal beginning with [shell] ', () => {
   const DOUBLE_PREFIX_RE = /shell_log\(\s*(?:&format!\(\s*)?"\[shell\]/

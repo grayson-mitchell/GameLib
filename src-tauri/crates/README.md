@@ -163,7 +163,7 @@ That a new call site uses `gamelib-proc` at all is discipline; nothing checks it
 8. Caller tests mock `requestRustInvoke` (see `bridge/__tests__/fixtures/stubRustScan.ts`); parser
    behaviour is tested in Rust only.
 9. A new crate changes `Cargo.lock`: add the new names to `EXPECTED_LOCKFILE_CRATE_NAMES` in
-   `src/backend/__tests__/cargoFeatures.test.ts` in the same commit.
+   `meta/__tests__/cargoFeatures.test.ts` in the same commit.
 
 ## 4. Headless path
 

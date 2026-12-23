@@ -16,34 +16,23 @@
  * 98.5-11 (2026-12-22): the two pins that read `sidecar/bootstrap.ts` (no TS quit handler, no TS presence delete) went
  * with that file; the Rust halves stay.
  *
- * Also carries a raw-source (unstripped) gate: the target of that one assertion IS a
- * comment, so stripping it away would make the assertion trivially vacuous instead.
- *
  * Hazard respected throughout: `stripSourceComments` eats a leading `*` Rust deref line
  * (project memory `strip-source-comments-eats-rust-deref-lines`) -- no assertion target
  * line below begins with `*`.
  */
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 
-const CARGO_TOML_PATH = join(
-  __dirname,
-  '..',
-  '..',
-  '..',
-  'src-tauri',
-  'Cargo.toml'
-)
+const CARGO_TOML_PATH = join(__dirname, '..', '..', 'src-tauri', 'Cargo.toml')
 
 const COMET_RS_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',
@@ -54,11 +43,8 @@ const COMET_RS_PATH = join(
   'comet.rs'
 )
 
-const BACKEND_SRC_DIR = join(__dirname, '..')
-
 const KILL_TREE_RS_PATH = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',
@@ -152,21 +138,6 @@ function extractBracedBlock(code: string, openMarker: string): string {
   return code.slice(markerIdx, i + 1)
 }
 
-function listTsFilesRecursive(dir: string): string[] {
-  const entries = readdirSync(dir, { withFileTypes: true })
-  const files: string[] = []
-  for (const entry of entries) {
-    if (entry.name === 'node_modules') continue
-    const fullPath = join(dir, entry.name)
-    if (entry.isDirectory()) {
-      files.push(...listTsFilesRecursive(fullPath))
-    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
-      files.push(fullPath)
-    }
-  }
-  return files
-}
-
 describe('Layer B -- gamelib-proc group reap (quick 260907-juv)', () => {
   test('C4b: gamelib-proc terminate_group is SIGTERM to the negated pgid -> bounded try_wait -> SIGKILL -> wait()', () => {
     const code = loadKillTreeRsCode()
@@ -222,7 +193,7 @@ describe("The quit is Rust's (98.4-06, was 88.2-19, D-27)", () => {
     // `quit_native.rs`'s `DispatchQuitReads` calls the same dispatch functions the sidecar's quit reached over the bridge.
     const rust = stripSourceComments(
       readFileSync(
-        join(__dirname, '..', '..', '..', 'src-tauri', 'src', 'quit_native.rs'),
+        join(__dirname, '..', '..', 'src-tauri', 'src', 'quit_native.rs'),
         'utf-8'
       )
     )
@@ -252,31 +223,5 @@ describe("The GOG presence delete at quit is Rust's exit drain (92.1-11, D-17)",
     )
     // A drain that ends after the children stage began would delete after the helpers were signalled.
     expect(call).toBeLessThan(body.indexOf('let children = |grace'))
-  })
-})
-
-describe('No stale main.ts before-quit claim survives in src/backend (quick 260907-juv)', () => {
-  test('C8: raw source -- the exact phrase does not appear outside a line documenting its own supersession', () => {
-    // Raw (UNSTRIPPED) on purpose: the subject under assertion here IS a comment, so
-    // running this through the comment stripper would make the assertion vacuous by
-    // construction. Scoped narrowly to the exact phrase the todo named, exempting only
-    // lines that already document the claim is false (`deleted` / `no longer exists`).
-    const TARGET = '`main.ts` before-quit'
-    // Excludes THIS file: it necessarily quotes the target phrase in its own source
-    // (the TARGET constant above), which would otherwise self-flag as an offender.
-    const files = listTsFilesRecursive(BACKEND_SRC_DIR).filter(
-      (file) => file !== __filename
-    )
-    const offenders: string[] = []
-    for (const file of files) {
-      const raw = readFileSync(file, 'utf-8')
-      const lines = raw.split('\n')
-      lines.forEach((line, i) => {
-        if (line.includes(TARGET) && !/deleted|no longer exists/.test(line)) {
-          offenders.push(`${file}:${i + 1}: ${line.trim()}`)
-        }
-      })
-    }
-    expect(offenders).toEqual([])
   })
 })

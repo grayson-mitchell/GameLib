@@ -7,8 +7,8 @@
  * pins, the `timeout_for` test-module pins and the deadline-implies-membership guard. The quote
  * balance checks below read the shell as it is, so they stay.
  */
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
-import { stripTrailingLineComment } from '../testUtils/stripSourceComments'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
+import { stripTrailingLineComment } from '../../src/common/testUtils/stripSourceComments'
 import {
   findUnbalancedQuoteLines,
   joinContinuedLogicalLines,

@@ -43,9 +43,9 @@ import {
   isMonochromeTemplate,
   isUniformFill,
   opaqueFraction
-} from '../../../meta/trayIconVariants'
+} from '../trayIconVariants'
 
-const PUBLIC_DIR = join(__dirname, '..', '..', '..', 'public')
+const PUBLIC_DIR = join(__dirname, '..', '..', 'public')
 
 function loadAsset(filename: string): Buffer {
   return readFileSync(join(PUBLIC_DIR, filename))

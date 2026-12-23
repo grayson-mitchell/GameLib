@@ -5,10 +5,10 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defined } from 'backend/testUtils/indexed'
-import { readTauriShellProductionSource } from 'backend/testUtils/tauriShellSource'
+import { defined } from './fixtures/indexed'
+import { readTauriShellProductionSource } from '../testUtils/tauriShellSource'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const dispatchRs = readFileSync(
   join(ROOT, 'src-tauri/crates/gamelib-steampoll/src/dispatch.rs'),
   'utf8'

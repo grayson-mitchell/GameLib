@@ -15,11 +15,11 @@
  * plus the string-aware trailing-`//` pass `tauriShellSource.test.ts` uses), because the module's
  * own doc comments name most of the tokens asserted on here.
  */
-import { readMacosEpicEmbedSource } from 'backend/testUtils/tauriShellSource'
+import { readMacosEpicEmbedSource } from '../testUtils/tauriShellSource'
 import {
   stripSourceComments,
   stripTrailingLineComment
-} from '../testUtils/stripSourceComments'
+} from '../../src/common/testUtils/stripSourceComments'
 
 function loadCode(source?: string): string {
   const raw = source ?? readMacosEpicEmbedSource()

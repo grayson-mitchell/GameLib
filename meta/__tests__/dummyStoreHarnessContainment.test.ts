@@ -28,7 +28,7 @@
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const REPO_ROOT = resolve(__dirname, '..', '..', '..')
+const REPO_ROOT = resolve(__dirname, '..', '..')
 const SRC_DIR = join(REPO_ROOT, 'src')
 const SRC_TAURI_SRC_DIR = join(REPO_ROOT, 'src-tauri', 'src')
 const PACKAGE_JSON_PATH = join(REPO_ROOT, 'package.json')

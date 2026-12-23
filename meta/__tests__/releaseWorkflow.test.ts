@@ -37,7 +37,6 @@ const RELEASE_WORKFLOW_PATH = join(
   __dirname,
   '..',
   '..',
-  '..',
   '.github',
   'workflows',
   'release-tauri.yml'
@@ -374,7 +373,7 @@ describe('release-tauri.yml steam-bridge target arch (CR-01 regression guard)', 
     expect(source).toContain('GAMELIB_BRIDGE_TARGET_ARCH:')
 
     const buildScript = readFileSync(
-      join(__dirname, '..', '..', '..', 'meta', 'buildSteamBridgeShims.ts'),
+      join(__dirname, '..', '..', 'meta', 'buildSteamBridgeShims.ts'),
       'utf-8'
     )
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -657,7 +656,7 @@ describe('release-tauri.yml updater signing key preflight (WR-03 regression guar
   function updaterArtifactsEnabled(): boolean {
     const conf = JSON.parse(
       readFileSync(
-        join(__dirname, '..', '..', '..', 'src-tauri', 'tauri.conf.json'),
+        join(__dirname, '..', '..', 'src-tauri', 'tauri.conf.json'),
         'utf-8'
       )
     ) as { bundle?: { createUpdaterArtifacts?: boolean } }
@@ -742,7 +741,7 @@ describe('release-tauri.yml updater signing key preflight (WR-03 regression guar
 
   test('GAP-B: package.json really defines a verify:updater-key script', () => {
     const packageJson = JSON.parse(
-      readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf-8')
+      readFileSync(join(__dirname, '..', '..', 'package.json'), 'utf-8')
     ) as { scripts?: Record<string, string> }
     expect(packageJson.scripts?.['verify:updater-key']).toBeDefined()
     expect(packageJson.scripts?.['verify:updater-key']).toContain(
@@ -1115,7 +1114,7 @@ describe('release-tauri.yml job-level env has no APPLE_ keys (GAP-A regression g
 // DELIBERATE CONVENTION DEVIATION, declared rather than silent. This file's
 // header states it uses raw-text assertions and no YAML parser. This block
 // uses one (`js-yaml`, already a direct devDependency and already imported by
-// src/backend/__tests__/runnersOnedirWorkflow.test.ts, so it adds nothing).
+// meta/__tests__/runnersOnedirWorkflow.test.ts, so it adds nothing).
 //
 // The reason is the ORDERING invariant. A raw-text `indexOf(a) < indexOf(b)`
 // over this file is UNSOUND here: the step comment this task added

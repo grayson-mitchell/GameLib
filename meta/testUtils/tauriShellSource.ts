@@ -37,7 +37,7 @@ export const PRE_SPLIT_SIBLING_MODULES: readonly string[] = [
  */
 export const GENERATED_MODULES: readonly string[] = ['ipc_contract.rs']
 
-const DEFAULT_REPO_ROOT = join(__dirname, '..', '..', '..')
+const DEFAULT_REPO_ROOT = join(__dirname, '..', '..')
 const SHELL_SRC_REL = 'src-tauri/src'
 
 function walk(dirAbs: string, relPrefix: string, out: string[]): void {

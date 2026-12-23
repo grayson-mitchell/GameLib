@@ -1030,7 +1030,7 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
     //     `plugins.deep-link.desktop`, sourced from the base `tauri.conf.json` now that
     //     `tauri.windows.conf.json` no longer overrides `schemes` to `[]` (that
     //     quick-260922-nx4 override was removed -- see
-    //     `src/backend/__tests__/windowsDeepLinkSuppression.test.ts`). Re-running the
+    //     `meta/__tests__/windowsDeepLinkSuppression.test.ts`). Re-running the
     //     installer overwrites the stale 2026-07-20 Electron-era HKCU key
     //     unconditionally (`WriteRegStr` is not a conditional write), self-healing it
     //     with no extra code (RESEARCH.md Q7) -- but only for someone who re-runs the
@@ -1050,7 +1050,7 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
     //     (no portable/zip target), so `register_all()`'s AppImage-shaped justification
     //     still has no Windows analogue here. That decision remains
     //     operator-overridable -- the REQ-46-06 pin and its override recipe in
-    //     `src/backend/__tests__/tauriShellSource.test.ts` are unchanged and still
+    //     `meta/__tests__/tauriShellSource.test.ts` are unchanged and still
     //     accurate; what changed is only WHY Windows does not need the widening.
     //   - The evidence that the install-time half alone was insufficient: the
     //     2026-09-25 live-gate hijack during plan 46-07
@@ -1117,7 +1117,7 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
     //   (i)   AFTER the `#[cfg(target_os = "linux")]` block above, never before it, so
     //         the nearest `#[cfg(...)]` ABOVE the file's sole `register_all()`
     //         occurrence is still the Linux one and `cfgGuardAboveRegisterAll()` in
-    //         `src/backend/__tests__/tauriShellSource.test.ts` keeps returning
+    //         `meta/__tests__/tauriShellSource.test.ts` keeps returning
     //         `'#[cfg(target_os = "linux")]'` (REQ-46-06).
     //   (ii)  in `.setup()` rather than in `main()`, because by this point the
     //         single-instance decision has already run and every secondary has
