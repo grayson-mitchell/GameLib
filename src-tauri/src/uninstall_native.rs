@@ -1337,7 +1337,7 @@ pub(crate) mod tests {
         let rig = Rig::new();
         *rig.shell.route_reply.lock().unwrap() =
             json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
-        *rig.shell.bridge_reply.lock().unwrap() = Err("steambridge_uninstall:busy".to_string());
+        *rig.shell.bridge_reply.lock().unwrap() = Err("steambridge_uninstall:panic".to_string());
         rig.run(Runner::Steam, "440", true, false);
 
         let facts = &rig.shell.called("route")[0]["facts"];
@@ -1350,6 +1350,24 @@ pub(crate) mod tests {
             rig.pushed("steamRequestNotice"),
             [
                 json!({ "appId": "440", "title": "Steam One", "kind": "uninstall-failed", "seq": 41 })
+            ]
+        );
+        assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+        assert!(rig.shell.called("remove").is_empty());
+    }
+
+    #[test]
+    fn uninstall_native_a_busy_bridge_uninstall_says_why_and_is_not_a_failed_removal() {
+        let rig = Rig::new();
+        *rig.shell.route_reply.lock().unwrap() =
+            json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
+        *rig.shell.bridge_reply.lock().unwrap() = Err("steambridge_uninstall:busy".to_string());
+        rig.run(Runner::Steam, "440", true, false);
+
+        assert_eq!(
+            rig.pushed("steamRequestNotice"),
+            [
+                json!({ "appId": "440", "title": "Steam One", "kind": "uninstall-refused-installing", "seq": 41 })
             ]
         );
         assert_eq!(rig.statuses(), ["uninstalling", "done"]);
