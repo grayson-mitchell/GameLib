@@ -1316,7 +1316,8 @@
                 "label": "Steam overlay",
                 "off": "Off",
                 "on": "On",
-                "summary": "Steam overlay (advanced)"
+                "summary": "Steam overlay (advanced)",
+                "withoutSteam": "Not available while Launch without Steam is on: the overlay needs the Steam app."
             },
             "step": {
                 "clone": "The overlay copy of CrossOver could not be prepared.",

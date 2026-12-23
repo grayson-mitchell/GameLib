@@ -1,4 +1,4 @@
-import { useContext, useEffect } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MenuItem, SelectChangeEvent } from '@mui/material'
 import SelectField from 'frontend/components/UI/SelectField'
@@ -27,6 +27,8 @@ const SteamOverlayOverride = () => {
     'steamOverlayOverride',
     'automatic'
   )
+  const [withoutSteam] = useSetting('launchWithoutSteam', false)
+  const [withoutSteamApplies, setWithoutSteamApplies] = useState(true)
   const state = useEngineState((s) => s.byGame[engineStateKey(runner, appName)])
   const hasState = state !== undefined
   // Eligibility is computed by the backend (bridge install on macOS, DRM-mode
@@ -47,20 +49,45 @@ const SteamOverlayOverride = () => {
     }
   }, [appName, runner, hasState])
 
+  // The stored setting alone is not enough: a Steam DRM game ignores it and keeps its overlay.
+  useEffect(() => {
+    let cancelled = false
+    window.api
+      .steamDirectLaunchVerdict(appName)
+      .then((view) => {
+        if (!cancelled) setWithoutSteamApplies(view.applies)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [appName])
+
   if (!eligible) return null
+
+  // A launch without Steam has no overlay. The stored choice is kept for when it is turned off.
+  const unavailable = withoutSteam === true && withoutSteamApplies
 
   return (
     <div className="steamOverlayOverride">
       <SelectField
         htmlId="steamOverlayOverride"
-        value={parseOverlayValue(override)}
+        value={unavailable ? 'off' : parseOverlayValue(override)}
+        disabled={unavailable}
         label={t('steam.overlay.override.label', 'Steam overlay')}
         labelHelp={
           <InfoIcon
-            text={t(
-              'steam.overlay.override.help',
-              "Shift+Tab opens Mac Steam's overlay in this game. Turn it off if the game crashes or draws wrongly with it."
-            )}
+            text={
+              unavailable
+                ? t(
+                    'steam.overlay.override.withoutSteam',
+                    'Not available while Launch without Steam is on: the overlay needs the Steam app.'
+                  )
+                : t(
+                    'steam.overlay.override.help',
+                    "Shift+Tab opens Mac Steam's overlay in this game. Turn it off if the game crashes or draws wrongly with it."
+                  )
+            }
           />
         }
         onChange={(e: SelectChangeEvent) =>

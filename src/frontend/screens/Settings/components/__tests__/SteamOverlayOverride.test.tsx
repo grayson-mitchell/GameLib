@@ -4,11 +4,15 @@ import type { ReactElement } from 'react'
 // hooks stubbed (effects run synchronously).
 let mockStore: Record<string, unknown> = {}
 let mockStored: unknown = 'automatic'
+let mockWithoutSteam = false
+let mockApplies = true
+const mockSetApplies = jest.fn()
 const mockSetter = jest.fn()
 const mockSet = jest.fn()
 jest.mock('react', () => ({
   ...jest.requireActual('react'),
   useContext: () => ({ appName: '1', runner: 'steam' }),
+  useState: () => [mockApplies, mockSetApplies],
   useEffect: (fn: () => void) => {
     fn()
   }
@@ -27,7 +31,10 @@ jest.mock('frontend/screens/Settings/SettingsContext', () => ({
 }))
 jest.mock('frontend/hooks/useSetting', () => ({
   __esModule: true,
-  default: () => [mockStored, mockSetter]
+  default: (key: string) =>
+    key === 'launchWithoutSteam'
+      ? [mockWithoutSteam, jest.fn()]
+      : [mockStored, mockSetter]
 }))
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (_k: string, d: string) => d })
@@ -47,6 +54,7 @@ import SteamOverlayOverride, {
 
 type Props = Record<string, unknown> & { children?: unknown }
 const getState = jest.fn()
+const verdict = jest.fn()
 
 const render = (): ReactElement | null =>
   (SteamOverlayOverride as unknown as () => ReactElement | null)()
@@ -58,11 +66,15 @@ const select = (el: ReactElement): ReactElement => {
 beforeEach(() => {
   mockStore = { 'steam:1': { overlayEligible: true } }
   mockStored = 'automatic'
+  mockWithoutSteam = false
+  mockApplies = true
+  mockSetApplies.mockClear()
+  verdict.mockReset().mockResolvedValue({ applies: true })
   mockSetter.mockClear()
   mockSet.mockClear()
   getState.mockReset().mockResolvedValue(null)
   ;(globalThis as unknown as { window: unknown }).window = {
-    api: { getEngineState: getState }
+    api: { getEngineState: getState, steamDirectLaunchVerdict: verdict }
   }
 })
 
@@ -121,6 +133,32 @@ describe('SteamOverlayOverride', () => {
     expect(render()).toBeNull()
     expect(getState).toHaveBeenCalledTimes(1)
     expect(getState).toHaveBeenCalledWith({ runner: 'steam', appName: '1' })
+  })
+
+  it('is greyed out as Off while Launch without Steam is on, keeping the stored choice', () => {
+    mockStored = 'on'
+    mockWithoutSteam = true
+    const props = select(render()!).props as Props
+    expect(props.disabled).toBe(true)
+    expect(props.value).toBe('off')
+    expect((props.labelHelp as ReactElement<Props>).props.text).toContain(
+      'Launch without Steam is on'
+    )
+    expect(mockSetter).not.toHaveBeenCalled()
+    mockWithoutSteam = false
+    const back = select(render()!).props as Props
+    expect(back.disabled).toBe(false)
+    expect(back.value).toBe('on')
+  })
+
+  it('stays usable for a DRM game that ignores a stored Launch without Steam', async () => {
+    verdict.mockResolvedValue({ applies: false, reason: 'steam-drm' })
+    mockWithoutSteam = true
+    render()
+    await Promise.resolve()
+    expect(mockSetApplies).toHaveBeenCalledWith(false)
+    mockApplies = false
+    expect((select(render()!).props as Props).disabled).toBe(false)
   })
 
   it('uses an icon-only help on the label line', () => {
