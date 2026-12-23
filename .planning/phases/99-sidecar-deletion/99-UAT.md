@@ -1,0 +1,1400 @@
+---
+status: pending
+phase: 99-sidecar-deletion
+source:
+  [
+    99-CONTEXT.md,
+    99-RESEARCH.md,
+    88-VALIDATION.md,
+    91.2-CONTEXT.md,
+    94-VALIDATION.md,
+    2026-12-17-phase-99-finished-list-survives-an-upgrade.md,
+    2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md,
+    2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build.md
+  ]
+started: 2026-12-23T00:00:00Z
+updated: 2026-12-23T00:00:00Z
+---
+
+## How this gate runs
+
+This is the one live checklist for Phase 99. There is one sitting for each operating system: macOS (M), Windows (W) and
+Linux (L). Each machine is visited for the same four steps, in this order:
+
+1. Version 0.15.6 (the last one with the sidecar) is installed from its draft release, signed in, and its state is noted.
+2. The 0.16.0 draft is installed over it.
+3. The other checks run on that same 0.16.0.
+4. After 0.16.0 and 0.16.1 are both published, 0.16.0 updates itself to 0.16.1.
+
+The five items whose heading starts with "Update to 0.16.1" are step 4. In the draft sitting, skip over them and run every
+other item of the sitting, in the order written.
+
+**Who does what.** You click, install and say what you see. Claude asks for one step at a time, says what should happen,
+runs the commands, reads the log and writes the result down. Claude says "human required" out loud before it waits for you.
+
+**Which rule an item has.**
+
+- `must pass`: the update test and the packaging checks. A failure stops the phase until it is fixed.
+- `triage`: a failure becomes a todo that is accepted as an open gap, unless it loses data or stops a game or GameLib from
+  starting. Then it is treated as `must pass`.
+- `if to hand`: the check needs something you may not have (a tool, a title, an account). Without it, it is recorded as
+  `skipped — not run: needs <what>`, a todo keeps it, and the phase goes on.
+- `extra`: not part of this phase's decisions. It runs only if you said yes to it.
+
+**Rules that always apply.**
+
+- Every step that closes GameLib ends "then reply done". Close GameLib the normal way (Cmd+Q on the Mac, the window or tray
+  menu elsewhere) unless the step says otherwise.
+- If a step needs the network off, turn it off only for the action being tested and turn it back on before you reply.
+- Use only disposable games, ones you choose and do not mind moving or uninstalling. Touch no other installed game.
+- Never reveal or redeem a Humble key in this gate, above all not the two test games bought on 2026-12-03. Humble checks
+  are sync only, reveal nothing.
+- Nothing secret goes into this file: no token, no account name, no e-mail address. Paste only command names, exit codes and
+  log lines with such parts removed.
+- A problem is written down and the sitting carries on. Nothing is repaired during a sitting.
+
+**The log.** Each start of GameLib begins a new `gamelib.log` and renames the old one, so Claude copies it after each close.
+Where it is: macOS `~/Library/Logs/GameLib/gamelib.log`; Windows `%LOCALAPPDATA%\GameLib\logs\gamelib.log`; Linux
+`~/.local/state/GameLib/logs/gamelib.log`.
+
+## Sitting M: macOS
+
+### 1. Version 0.15.6 is installed, signed in and noted
+
+steps:
+
+1. Download the 0.15.6 disk image from its draft release on GitHub, drag GameLib into Applications and open it.
+2. Sign in to Epic, GOG, Amazon, Steam and Humble. In Settings, save your SteamGridDB and IsThereAnyDeal keys if you have
+   them.
+3. In Settings, set and write down these five values: Choose App Language, Select Theme, Default Installation Path,
+   Maximum Number of Workers when downloading, Add desktop shortcuts automatically. Make at least two of them differ from
+   what they were. Leave "Check for GameLib Updates on Startup" on.
+4. Have one installed game from each of Epic, GOG, Amazon and Steam.
+5. Have at least two finished downloads under Completed in the Download Manager, and one download that waits: an Epic, GOG
+   or Amazon download you paused by hand, or a Steam download. Any other download goes on by itself at the next start.
+6. Tell Claude the Completed entries and the waiting entry. Claude writes the noted list down.
+7. Close GameLib with Cmd+Q, then reply done.
+
+expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
+
+### 2. Install the 0.16.0 draft over 0.15.6
+
+steps:
+
+1. Download the 0.16.0 disk image from its draft release. Do not uninstall 0.15.6.
+2. Drag GameLib into Applications, choose Replace, then open it. A box saying the app was downloaded from the internet is
+   normal. Watch this first start for a box asking for your password or the Keychain (item 3), and answer nothing on such a
+   box before you have said what it says.
+3. Open Settings, then System Information, and read the version.
+
+expected: the old app is replaced without any extra step, the new one starts and shows its library, and System Information shows GameLib 0.16.0.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 3. No Keychain box on the first start of 0.16.0
+
+steps:
+
+1. From the first start on, watch for any box that asks for your password or for access to the Keychain. If one appears, say
+   what it says before you press anything.
+2. Open each store's library, press Refresh, open Humble Keys and press "Sync now" (reveal nothing), and open the Settings
+   page that holds the SteamGridDB and IsThereAnyDeal keys.
+
+expected: macOS never asks for your password or for Keychain access, neither at the start nor during any of these actions.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01; 99-RESEARCH.md "Credential and settings carry-over"
+
+### 4. Every store is still signed in
+
+steps:
+
+1. Look at each store's sign-in state in GameLib.
+2. Refresh the libraries and press "Sync now" on Humble Keys (sync only, reveal nothing).
+3. Claude reads Steam's stored user data on disk, without printing it, and compares it with what was there before the
+   install. The Steam tile hides the account name on purpose, so the tile proves nothing.
+4. Check that both saved API keys still read as saved.
+
+log: a Humble sync that shows no keys and no error is a known open problem (todo about a Humble session held only in the
+vault); record it as seen, with what a new Humble sign-in did.
+
+expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, Refresh and Humble sync work, and the SteamGridDB and IsThereAnyDeal keys you saved are still saved.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01; 99-RESEARCH.md "Credential and settings carry-over"
+
+### 5. Settings and library are unchanged
+
+steps:
+
+1. Open Settings and compare the five values with the ones noted in item 1.
+2. Look through the library and compare the installed games with the noted ones.
+
+expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 6. The finished list and the queue are the same
+
+steps:
+
+1. Open the Download Manager.
+2. Compare Completed and the waiting entry with the list noted in item 1.
+
+expected: the Completed entries and the waiting download look exactly as noted before the install.
+result: pending
+rule: must pass
+source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
+
+### 7. A running download goes on by itself after a restart
+
+steps:
+
+1. Start the download of a large Epic, GOG or Amazon game (not Steam) and do not pause it.
+2. While it runs, close GameLib with Cmd+Q. When it asks about the download, answer Yes, then reply done.
+3. Start GameLib again and touch nothing for one minute.
+4. Afterwards remove the download from the queue, or let it finish, before the next item.
+
+expected: within about half a minute, with no click at all, the download is running again from where it left off.
+result: pending
+rule: triage
+source: 99-CONTEXT.md D-02 (item 15 can only be done if this works)
+
+### 8. No Node and no sidecar while GameLib runs
+
+steps:
+
+1. With GameLib open, Claude lists the processes GameLib started.
+2. Claude looks inside the installed app for a sidecar or Node program.
+
+log: a `gamelib-shell` child is the clean-up helper and is expected. Node programs of other tools on the Mac do not count;
+only processes GameLib started do.
+
+expected: no process started by GameLib is called `node` or `gamelib-sidecar`, and the installed app holds neither program.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-07; 99-RESEARCH.md live check row 1
+
+### 9. The installed app is signed, notarized and stapled
+
+steps:
+
+1. Claude runs, on the installed app:
+   `codesign --verify --deep --strict --verbose=2 /Applications/GameLib.app`,
+   `spctl --assess --type execute --verbose=4 /Applications/GameLib.app` and
+   `xcrun stapler validate /Applications/GameLib.app`.
+
+expected: all three accept the app: the signature is valid, macOS names it a notarized Developer ID app, and the stapled notarization ticket validates.
+result: pending
+rule: must pass
+source: 99-RESEARCH.md live check row 1
+
+### 10. A start against today's feed offers no update
+
+steps:
+
+1. Check that "Check for GameLib Updates on Startup" is on.
+2. Close GameLib with Cmd+Q, then reply done.
+3. Start it again and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears, and GameLib's log says it is up to date.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-09
+
+### 11. A move is refused when the folder holds another store's game
+
+steps:
+
+1. Pick a small disposable Epic game that is installed. Install a small disposable GOG game into a folder inside that Epic
+   game's install folder (choose that folder as the GOG install path). If GameLib will not install there, say so and Claude
+   helps to place it.
+2. On the Epic game's page, open the Install tab, press "Move…" and pick an empty folder somewhere else.
+3. Start both games once.
+
+log: `Refused to move the install folder: nested-known-install`.
+
+expected: GameLib refuses, saying the install folder holds another game's install; both games are where they were and both still start.
+result: pending
+rule: triage
+source: 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md
+
+### 12. A game with an installed DLC can still be moved
+
+steps:
+
+1. Pick a disposable Epic game that has a DLC installed.
+2. On its page, open the Install tab, press "Move…" and pick an empty folder.
+
+expected: the move is not refused, and the game and its DLC are in the new folder and start from there.
+result: pending
+rule: if to hand
+source: 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md
+
+### 13. Update to 0.16.1: the box appears and "Not now" changes nothing
+
+steps:
+
+1. 0.16.0 is installed and closed, and 0.16.1 is published. Start GameLib and wait about 15 seconds after the window is
+   ready. Nothing else in the window can be used while the box is open.
+2. Read the box out, then press "Not now".
+3. Check the version in Settings, System Information, and look at the Download Manager.
+4. Close GameLib with Cmd+Q, then reply done.
+
+log: `updater: 0.16.1 offered`.
+
+expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-09
+
+### 14. Update to 0.16.1: closing GameLib right after "Install" leaves a working app
+
+steps:
+
+1. Start GameLib and wait for the box.
+2. Press "Install" and close GameLib at once with Cmd+Q, then reply done.
+3. Start GameLib again. When the box comes, press "Not now", close GameLib with Cmd+Q, then reply done.
+4. If the update was faster than you and 0.16.1 came up, that is not a failure: install 0.16.0 again from its file and try
+   this item once more.
+
+expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 15. Update to 0.16.1: the new version is installed and running
+
+steps:
+
+1. Start GameLib, wait for the box and press "Not now".
+2. Start the download of a large Epic, GOG or Amazon game (not Steam: a Steam download waits for you after a restart).
+3. While it runs, close GameLib with Cmd+Q. When it asks about the download, answer Yes, then reply done.
+4. Start GameLib again and touch nothing: the download goes on by itself, then the box comes.
+5. Press "Install". GameLib first fetches the update, then asks about the running download. Answer Yes and wait.
+6. Check the version, the signed-in stores (sync only on Humble, reveal nothing), the five settings, the library and the
+   Download Manager. Watch for a Keychain box. Claude runs the checks of items 8 and 9 on the updated app.
+7. Close GameLib with Cmd+Q (answer Yes if it asks about the download), then reply done.
+
+log: in the order `updater: 0.16.1 offered`, the download going on before it, and the question about the download only after
+the package was fetched.
+
+expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back by itself as 0.16.1, with the same stores signed in, the same settings, library and Completed list, no Keychain box, and the game still in the download list.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
+
+### 16. Update to 0.16.1: a second start shows no box
+
+steps:
+
+1. Start the updated GameLib and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears and GameLib is still 0.16.1.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 17. Update to 0.16.1: a gamelib link opens the running copy
+
+steps:
+
+1. Leave the updated GameLib open.
+2. Claude writes out the line `open 'gamelib://launch?appName=<installed game>&runner=<store>'` with a real game; run it.
+3. If another copy of GameLib opens, say which one: the Mac may have several copies that claim these links.
+4. Stop the game.
+
+expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 18. Games show right after signing back in to GOG and Amazon
+
+steps:
+
+1. Run this only if you said yes to it when Phase 99 asked about this bug; otherwise it is recorded as skipped.
+2. Sign out of GOG and sign in again, then look at the library without restarting. Do the same for Amazon.
+
+log: if games are missing, Claude reads the trace lines with the guide "How to read a failing run" in
+`.planning/debug/library-empty-after-sign-in.md`, and copies the log before GameLib is started again.
+
+expected: after each sign-in the store's games appear without restarting GameLib.
+result: pending
+rule: extra
+source: 2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build.md
+
+## Sitting W: Windows
+
+The Windows builds are unsigned: a SmartScreen warning ("More info", then "Run anyway") is expected and is not a failure.
+If closing the window only hides GameLib, close it from the tray icon menu.
+
+### 19. Version 0.15.6 is installed, signed in and noted
+
+steps:
+
+1. Download the 0.15.6 setup file from its draft release and install it.
+2. Do steps 2 to 6 of item 1 here: sign in to all five stores, save the two API keys, note the five settings values, one
+   installed game per store, the Completed downloads and one waiting download (paused by hand, or a Steam download).
+3. Close GameLib, then reply done.
+
+expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
+
+### 20. Install the 0.16.0 draft over 0.15.6
+
+steps:
+
+1. Download the 0.16.0 setup file from its draft release. Do not uninstall 0.15.6.
+2. Run it, then start GameLib and open Settings, System Information. Watch this first start for any sign-in or password box
+   (item 21).
+
+expected: the installer replaces the old version without any extra step, GameLib starts and shows its library, System Information shows 0.16.0, and Windows lists one installed GameLib.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 21. No password or sign-in box on the first start
+
+steps:
+
+1. From the first start on, watch for any box that asks you to sign in or to enter a password.
+2. Open each store's library, press Refresh, open Humble Keys and press "Sync now" (sync only, reveal nothing), and open the
+   Settings page with the two API keys.
+
+expected: no box asks for a password or a sign-in, neither at the start nor during any of these actions.
+result: pending
+rule: must pass
+source: 85-CONTEXT.md D-10
+
+### 22. Every store is still signed in
+
+steps:
+
+1. Look at each store's sign-in state, Refresh, and press "Sync now" on Humble Keys (sync only, reveal nothing).
+2. Claude reads Steam's stored user data on disk, without printing it, and compares it with what was there before.
+
+expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, and both saved API keys still read as saved.
+result: pending
+rule: must pass
+source: 85-CONTEXT.md D-10; 99-CONTEXT.md D-01
+
+### 23. Settings and library are unchanged
+
+steps:
+
+1. Compare the five settings values and the installed games with the ones noted in item 19.
+
+expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 24. The finished list and the queue are the same
+
+steps:
+
+1. Open the Download Manager and compare Completed and the waiting entry with the list noted in item 19.
+
+expected: the Completed entries and the waiting download look exactly as noted before the install.
+result: pending
+rule: must pass
+source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md; 99-CONTEXT.md D-03
+
+### 25. A running download goes on by itself after a restart
+
+steps:
+
+1. Start the download of a large Epic, GOG or Amazon game (not Steam) and do not pause it.
+2. While it runs, close GameLib and answer Yes to the question about the download, then reply done.
+3. Start GameLib again and touch nothing for one minute. Afterwards remove the download, or let it finish.
+
+expected: within about half a minute, with no click at all, the download is running again from where it left off.
+result: pending
+rule: triage
+source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
+
+### 26. No Node and no sidecar while GameLib runs
+
+steps:
+
+1. With GameLib open, open Task Manager, Details tab, and look for `node.exe` and `gamelib-sidecar.exe`.
+2. If there is a `node.exe`, Claude checks whether GameLib started it or another program did.
+
+expected: GameLib has started no `node.exe` and no `gamelib-sidecar.exe`.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-07
+
+### 27. No old sidecar file is left in the install folder
+
+steps:
+
+1. Open the folder GameLib is installed in and search it, with its subfolders, for `gamelib-sidecar.exe`.
+
+expected: the file left over from 0.15.6 is gone: no `gamelib-sidecar.exe` anywhere in the install folder.
+result: pending
+rule: triage
+source: 99-CONTEXT.md D-07
+
+### 28. A start against today's feed offers no update
+
+steps:
+
+1. Check that "Check for GameLib Updates on Startup" is on, close GameLib, then reply done.
+2. Start it again and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears, and GameLib's log says it is up to date.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-09
+
+### 29. A real game starts from Play, shows its status and stops
+
+steps:
+
+1. Press Play on an installed game that is a real title, not a test program.
+2. Watch the game page while it starts and runs, then stop it with the Playing (Stop) button.
+
+expected: the game starts, GameLib shows it as launching and then playing, and Stop closes the game and returns the button to Play.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
+
+### 30. Closing GameLib while a game runs asks first
+
+steps:
+
+1. Start a game, wait until it shows as playing, then close GameLib.
+2. Read the question and say yes, then reply done.
+
+expected: GameLib asks before closing and names the running game; after yes, both the game and GameLib are gone.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
+
+### 31. Play time is recorded and the after-exit script runs
+
+steps:
+
+1. Start GameLib again. In the game's settings, in the Scripts card, set "After exit" to a script Claude writes out, which creates a small file.
+2. Note the play time, play for about two minutes, then close the game from inside the game.
+3. Look at the play time and for the file. Remove the script setting afterwards.
+
+expected: the play time has grown by about the time you played, and the script's file exists with the time the game closed.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
+
+### 32. A running game is picked up again after GameLib is force-ended
+
+steps:
+
+1. Start a game and wait until it shows as playing (the after-exit script of item 31 can stay on for this).
+2. In Task Manager, Details tab, end only `GameLib.exe` (End task, not End process tree). The game must keep running. Then
+   reply done.
+3. Start GameLib again, then close the game from inside the game.
+
+expected: the game survives, GameLib shows it as playing again, and when it closes the play time is recorded and the after-exit script runs.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 2
+
+### 33. A game with its own launcher counts as running until the whole game closes
+
+steps:
+
+1. Start a game whose first program opens a second one (a launcher window, then the game).
+2. Let the launcher close, play a moment, then close the game.
+
+expected: GameLib shows it as playing until the game itself is closed, not only the launcher.
+result: pending
+rule: if to hand
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 3
+
+### 34. Desktop and Start menu shortcuts are made and removed
+
+steps:
+
+1. On a game's Install tab, turn on "Desktop & Start menu shortcuts".
+2. Start the game from the desktop shortcut, then close it.
+3. Turn the switch off again.
+
+expected: a shortcut with the game's icon appears on the desktop and in the Start menu, starts the game, and both are gone after turning it off.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 94-CONTEXT.md D-11
+
+### 35. "Show in Steam" adds and removes a Steam shortcut
+
+steps:
+
+1. Close Steam. On a non-Steam game's Install tab, turn on "Show in Steam".
+2. Start Steam and look in the library, then close Steam, turn the switch off and look again.
+
+expected: Steam lists the game as a non-Steam game after the first start and no longer lists it after the switch is off.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
+
+### 36. A GOG game's shortcut carries the game's own icon
+
+steps:
+
+1. Make the desktop shortcut for an installed GOG game, look at its icon, then remove it.
+
+expected: the shortcut shows the game's own icon, not a folder or a blank one, and removing it leaves nothing behind.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
+
+### 37. Moving a game with a locked file fails quickly and loses nothing
+
+steps:
+
+1. Pick a small disposable installed game. Claude writes a PowerShell line that holds one of its files locked; run it and leave it
+   open.
+2. On the Install tab, press "Move…" and pick an empty folder. Time how long the answer takes.
+3. Check the old folder. Then close the PowerShell window and move the game again.
+
+expected: with the file locked, the move ends quickly, without hanging, with a failure message and the old folder is still complete; without the lock it succeeds, and the old folder is removed only after the whole game is in the new one.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.2-UAT.md test 9
+
+### 38. A link handed to a second copy reaches the open GameLib
+
+steps:
+
+1. With GameLib open, run the line Claude writes out: the installed `GameLib.exe` with
+   `"gamelib://launch?appName=<installed game>&runner=<store>"`.
+2. Stop the game.
+
+log: the `link` line in `gamelib.log` names the source "windows pipe".
+
+expected: the open GameLib starts the game, no second window appears, and the log shows the link arrived through the Windows pipe.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 16
+
+### 39. No Visual C++ box on a machine that has the runtime
+
+steps:
+
+1. Start GameLib on your machine, which has the Microsoft Visual C++ 2022 runtimes, and wait one minute.
+
+expected: no box about Microsoft Visual C++ runtimes appears.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 17
+
+### 40. The Visual C++ box appears on a machine without the runtime
+
+steps:
+
+1. On a Windows without the Visual C++ 2022 runtimes (a fresh virtual machine or Windows Sandbox), install and start 0.16.0.
+
+expected: a box says the Visual C++ runtimes are missing and offers "Download now".
+result: pending
+rule: if to hand
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 17
+
+### 41. Covers and artwork show, also after a restart
+
+steps:
+
+1. Look at covers in the library and at the pictures on a game page for each store.
+2. If a game page lets you choose other artwork, choose one.
+3. Close GameLib, then reply done.
+4. Start it again and look once more.
+
+expected: every cover and picture shows, none is a broken image, and a chosen picture is still there after the restart.
+result: pending
+rule: triage
+source: 86-CONTEXT.md D-16
+
+### 42. Humble sync through the hidden window shows your keys
+
+steps:
+
+1. Open Humble Keys and press "Sync now". Sync only, reveal nothing: do not press reveal or redeem on any key.
+2. If no keys appear and no error either, disconnect Humble, sign in again and sync once more; say that you had to.
+3. If a Cloudflare check page, or an error naming one, appears, say so.
+
+expected: the sync ends and lists your Humble keys without opening a visible window.
+result: pending
+rule: triage
+source: 94-CONTEXT.md D-11; 94-VALIDATION.md (WebView2, the 2 MB address limit, the referrer)
+
+### 43. A real Steam game: library, install, play, uninstall
+
+steps:
+
+1. Refresh the Steam library and check that installed games are marked installed, matching the Steam client.
+2. Install a small disposable Steam game from GameLib, play it for a minute and close it.
+3. Uninstall it from GameLib.
+
+expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
+result: pending
+rule: triage
+source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
+
+### 44. The Epic overlay works in a game
+
+steps:
+
+1. In the store settings, install the EOS Overlay, then turn "EOS overlay" on for an Epic game that supports it.
+2. Play the game and press Shift+F3.
+3. Turn it off again and start the game once more.
+
+expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
+result: pending
+rule: triage
+source: 91-CONTEXT.md D-05 and D-06
+
+### 45. What `eos-overlay info` prints on Windows
+
+steps:
+
+1. After item 44, Claude writes a line that runs GameLib's own legendary with `eos-overlay info`; run it and paste only the
+   line names, the Yes or No values and the exit code, with paths and account data removed.
+2. Open the EOS Overlay panel in Settings and compare what it says.
+
+expected: the command succeeds, and the panel's installed state, version and enabled state agree with what the command prints.
+result: pending
+rule: triage
+source: 91.2-CONTEXT.md D-54
+
+### 46. Real Epic output is read correctly
+
+steps:
+
+1. Install a small Epic game, watch the progress, then run Verify and Repair on it and uninstall it.
+2. Claude reads the Epic runner log in the `runners` folder beside `gamelib.log`.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
+result: pending
+rule: triage
+source: 91-CONTEXT.md D-05
+
+### 47. Real GOG output is read correctly, with one permission prompt
+
+steps:
+
+1. Install a small GOG game that runs a setup step, count the Windows permission prompts, play it, then uninstall it.
+2. Claude reads the GOG runner log.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: progress shows sensible numbers, setup asks for Windows permission once, the game starts, and uninstall removes it with no error in the GOG log.
+result: pending
+rule: triage
+source: 92-CONTEXT.md D-15
+
+### 48. Real Amazon output is read correctly
+
+steps:
+
+1. Install a small Amazon game, play it, then uninstall it.
+2. Claude reads the Amazon runner log.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
+result: pending
+rule: triage
+source: 92-CONTEXT.md D-15
+
+### 49. An old GOG game (version 1) sets up correctly
+
+steps:
+
+1. Install an older GOG game whose download list says version 1. Claude confirms the version from the GOG log.
+2. Claude writes out the setup step GameLib ran, and the same step with the game's product id in place of the language word;
+   run the second by hand and compare.
+
+expected: the game's setup finishes and the game starts; whether the two forms of the setup step behave differently is written down.
+result: pending
+rule: if to hand
+source: 2026-12-12-gog-v1-setup-passes-the-language-as-productid.md
+
+### 50. The installer signature check reads a signed program
+
+steps:
+
+1. This needs a checkout of the repository, the Rust toolchain and PowerShell 7 at `C:\Program Files\PowerShell\7\pwsh.exe`.
+   Without that exact program the test passes without checking anything, so look for it first and record "not run" if it is
+   missing.
+2. In `src-tauri`, run
+   `cargo test -p gamelib-legendary --test golden_flows_install -- --ignored the_production_signer_check_reads_a_signed_program`.
+
+expected: one test runs and passes: the check reads Microsoft Corporation as the signer of PowerShell.
+result: pending
+rule: if to hand
+source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
+
+### 51. An EA or Ubisoft title installs its launcher after the signature check
+
+steps:
+
+1. Install an Epic game that needs the EA App or Ubisoft Connect.
+2. Claude reads the Epic runner log and `gamelib.log`.
+
+expected: the launcher's installer is downloaded fresh, passes the signature check and runs, and the game is recorded as installed.
+result: pending
+rule: if to hand
+source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
+
+### 52. The tests build and pass on Windows
+
+steps:
+
+1. This needs a checkout of the released code and the developer tools. Claude gives the commands for the Rust and the
+   TypeScript tests and reads the summary lines.
+
+expected: both sets of tests build and finish with no failure.
+result: pending
+rule: if to hand
+source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
+
+### 53. Update to 0.16.1: the box appears and "Not now" changes nothing
+
+steps:
+
+1. 0.16.0 is installed and closed, and 0.16.1 is published. Start GameLib and wait about 15 seconds after the window is
+   ready.
+2. Read the box out, then press "Not now".
+3. Check the version in Settings, System Information, and look at the Download Manager.
+4. Close GameLib, then reply done.
+
+log: `updater: 0.16.1 offered`.
+
+expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-09
+
+### 54. Update to 0.16.1: closing GameLib right after "Install" leaves a working app
+
+steps:
+
+1. Start GameLib and wait for the box.
+2. Press "Install" and close GameLib at once, then reply done.
+3. Start GameLib again. When the box comes, press "Not now", close GameLib, then reply done.
+4. If the update was faster than you and 0.16.1 came up, that is not a failure: install 0.16.0 again from its setup file and
+   try this item once more.
+
+expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 55. Update to 0.16.1: the new version is installed and running
+
+steps:
+
+1. Start GameLib, wait for the box and press "Not now".
+2. Start the download of a large Epic, GOG or Amazon game (not Steam: a Steam download waits for you after a restart).
+3. While it runs, close GameLib and answer Yes to the question about the download, then reply done.
+4. Start GameLib again and touch nothing: the download goes on by itself, then the box comes.
+5. Press "Install". GameLib first fetches the update, then asks about the running download. Answer Yes and wait. The
+   installer's own window appears for a moment; SmartScreen may warn.
+6. Check the version, the signed-in stores (sync only on Humble, reveal nothing), the five settings, the library and the
+   Download Manager. In Windows' list of installed programs look for GameLib, and in Task Manager repeat item 26.
+7. Close GameLib (answer Yes if it asks about the download), then reply done.
+
+log: in the order `updater: 0.16.1 offered`, the download going on before it, and the question about the download only after
+the package was fetched.
+
+expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back as 0.16.1, with the same stores signed in, the same settings, library and Completed list, the game still in the download list, one GameLib in the installed programs and no old process.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
+
+### 56. Update to 0.16.1: a second start shows no box
+
+steps:
+
+1. Start the updated GameLib and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears and GameLib is still 0.16.1.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 57. Update to 0.16.1: a gamelib link opens the running copy
+
+steps:
+
+1. Leave the updated GameLib open.
+2. Claude writes out the line `Start-Process 'gamelib://launch?appName=<installed game>&runner=<store>'`; run it in
+   PowerShell.
+3. Stop the game.
+
+expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+## Sitting L: Linux
+
+Keep the AppImage in a folder you can write to, under one fixed name, and make it executable (`chmod +x`). If closing the
+window only hides GameLib, close it from the tray icon menu.
+
+### 58. Version 0.15.6 is installed, signed in and noted
+
+steps:
+
+1. Download the 0.15.6 AppImage from its draft release, put it at its fixed place and start it.
+2. Do steps 2 to 6 of item 1 here: sign in to all five stores, save the two API keys, note the five settings values, one
+   installed game per store, the Completed downloads and one waiting download (paused by hand, or a Steam download).
+3. Close GameLib, then reply done.
+
+expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
+
+### 59. Put the 0.16.0 draft in place of 0.15.6
+
+steps:
+
+1. Download the 0.16.0 AppImage from its draft release, copy it over the old file under the same name and make it executable.
+2. Start it and open Settings, System Information. Watch this first start for any sign-in, password or keyring box (item 60).
+
+expected: GameLib starts from the same place, shows its library, and System Information shows 0.16.0.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 60. No password or sign-in box on the first start
+
+steps:
+
+1. From the first start on, watch for any box that asks you to sign in or to unlock the keyring. A keyring that your desktop
+   normally unlocks at login and asks for anyway is worth noting; say what it says before you answer it.
+2. Open each store's library, press Refresh, open Humble Keys and press "Sync now" (sync only, reveal nothing), and open the
+   Settings page with the two API keys.
+
+expected: no box asks for a password or a sign-in, neither at the start nor during any of these actions.
+result: pending
+rule: must pass
+source: 85-CONTEXT.md D-10
+
+### 61. Every store is still signed in
+
+steps:
+
+1. Look at each store's sign-in state, Refresh, and press "Sync now" on Humble Keys (sync only, reveal nothing).
+2. Claude reads Steam's stored user data on disk, without printing it, and compares it with what was there before.
+
+expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, and both saved API keys still read as saved.
+result: pending
+rule: must pass
+source: 85-CONTEXT.md D-10; 99-CONTEXT.md D-01
+
+### 62. Settings and library are unchanged
+
+steps:
+
+1. Compare the five settings values and the installed games with the ones noted in item 58.
+
+expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-01
+
+### 63. The finished list and the queue are the same
+
+steps:
+
+1. Open the Download Manager and compare Completed and the waiting entry with the list noted in item 58.
+
+expected: the Completed entries and the waiting download look exactly as noted before the new file was put in place.
+result: pending
+rule: must pass
+source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md; 99-CONTEXT.md D-03
+
+### 64. A running download goes on by itself after a restart
+
+steps:
+
+1. Start the download of a large Epic, GOG or Amazon game (not Steam) and do not pause it.
+2. While it runs, close GameLib and answer Yes to the question about the download, then reply done.
+3. Start GameLib again and touch nothing for one minute. Afterwards remove the download, or let it finish.
+
+expected: within about half a minute, with no click at all, the download is running again from where it left off.
+result: pending
+rule: triage
+source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
+
+### 65. No Node and no sidecar while GameLib runs
+
+steps:
+
+1. With GameLib open, Claude gives a line that lists the processes GameLib started; run it and paste the names.
+
+expected: GameLib has started no `node` and no `gamelib-sidecar` process.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-07
+
+### 66. A start against today's feed offers no update
+
+steps:
+
+1. Check that "Check for GameLib Updates on Startup" is on, close GameLib, then reply done.
+2. Start the AppImage again and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears, and GameLib's log says it is up to date.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-09
+
+### 67. A real Linux game starts from Play, shows its status and stops
+
+steps:
+
+1. Press Play on an installed native Linux game that is a real title.
+2. Watch the game page while it starts and runs, then stop it with the Playing (Stop) button.
+
+expected: the game starts, GameLib shows it as launching and then playing, and Stop closes the game and returns the button to Play.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
+
+### 68. Closing GameLib while a game runs asks first
+
+steps:
+
+1. Start a game, wait until it shows as playing, then close GameLib.
+2. Read the question and say yes, then reply done.
+
+expected: GameLib asks before closing and names the running game; after yes, both the game and GameLib are gone.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
+
+### 69. Play time is recorded and the after-exit script runs
+
+steps:
+
+1. Start GameLib again. In the game's settings, in the Scripts card, set "After exit" to a script Claude writes out, which creates a small file.
+2. Note the play time, play for about two minutes, then close the game from inside the game.
+3. Look at the play time and for the file. Remove the script setting afterwards.
+
+expected: the play time has grown by about the time you played, and the script's file exists with the time the game closed.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
+
+### 70. A running Linux game is picked up again after GameLib is force-ended
+
+steps:
+
+1. Start a native game and wait until it shows as playing.
+2. Claude gives a line that force-ends only GameLib; run it. The game must keep running. Then reply done.
+3. Start GameLib again, then close the game from inside the game.
+
+expected: the game survives, GameLib shows it as playing again, and when it closes the play time is recorded.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
+
+### 71. A Windows game starts under Wine or Proton and is picked up again
+
+steps:
+
+1. Press Play on an installed Windows game with a Proton (or Wine) version chosen, on a fresh Wine prefix if you can.
+2. When it is playing, force-end only GameLib with the line from item 70, then reply done.
+3. Start GameLib again, then close the game from inside the game.
+
+expected: the prefix is made, the game starts, and after GameLib comes back it shows the game as playing and records the play time when the game closes.
+result: pending
+rule: triage
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 5
+
+### 72. A game runs inside gamescope
+
+steps:
+
+1. With gamescope installed, turn on gamescope in a game's settings and press Play.
+
+expected: the game runs inside a gamescope window with the chosen size, and closing it returns the button to Play.
+result: pending
+rule: if to hand
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
+
+### 73. A Proton game starts through umu
+
+steps:
+
+1. With umu available and "Disable umu" off, start a Windows game with a Proton version. Claude reads the game's launch log.
+
+expected: the game starts, and its launch log shows it was started through `umu-run`.
+result: pending
+rule: if to hand
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
+
+### 74. MangoHud and GameMode are applied
+
+steps:
+
+1. With both installed, turn on "Enable Mangohud" and "Use GameMode" in a game's settings and press Play.
+2. While it runs, run the line Claude gives to ask whether GameMode is active.
+
+expected: the MangoHud overlay shows over the game, and GameMode reports that it is active.
+result: pending
+rule: if to hand
+source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
+
+### 75. Wine Manager downloads Proton and Wine versions
+
+steps:
+
+1. Open the Wine Manager, download one GE-Proton and one Wine-GE version, and start a game with one of them.
+2. Remove the ones you downloaded only for this.
+
+expected: each download shows progress, ends as installed, can be chosen for a game, and removal deletes it.
+result: pending
+rule: triage
+source: 87-CONTEXT.md D-13
+
+### 76. The anti-cheat runtimes download
+
+steps:
+
+1. In a game's settings, turn on the EAC Runtime and the BattlEye Runtime. Answer a GameMode question as you like.
+
+expected: each runtime is downloaded and installed with a progress message and no error.
+result: pending
+rule: triage
+source: 87-CONTEXT.md D-13
+
+### 77. ProtonDB and Steam Deck ratings show
+
+steps:
+
+1. Open the Ratings tab of a few Windows games, among them a well-known one.
+
+expected: games that have a rating show a ProtonDB tier and a Steam Deck rating, and games without one show no wrong or empty value.
+result: pending
+rule: triage
+source: 86-CONTEXT.md D-16 and D-30
+
+### 78. Anti-cheat information shows only where it exists
+
+steps:
+
+1. Open one game known to use anti-cheat and one that does not.
+
+expected: the first shows its anti-cheat status, and the second shows no anti-cheat line at all.
+result: pending
+rule: triage
+source: 86-CONTEXT.md D-16
+
+### 79. A real Steam game: library, install, play, uninstall
+
+steps:
+
+1. Refresh the Steam library and check that installed games are marked installed, matching the Steam client.
+2. Install a small disposable Steam game from GameLib, play it for a minute and close it.
+3. Uninstall it from GameLib.
+
+expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
+result: pending
+rule: triage
+source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
+
+### 80. Desktop and app menu shortcuts, and "Show in Steam"
+
+steps:
+
+1. On a game's Install tab, turn on "Desktop & app menu shortcuts", start the game from the shortcut, then turn it off.
+2. Close Steam, turn on "Show in Steam" for a non-Steam game, start Steam and look, then turn it off again.
+
+expected: the shortcuts appear with the game's icon, start the game and are gone when turned off; Steam lists the game while "Show in Steam" is on.
+result: pending
+rule: triage
+source: 94-CONTEXT.md D-11
+
+### 81. Humble sync through the hidden window shows your keys
+
+steps:
+
+1. Open Humble Keys and press "Sync now". Sync only, reveal nothing: do not press reveal or redeem on any key.
+2. If no keys appear and no error either, disconnect Humble, sign in again and sync once more; say that you had to.
+3. If a Cloudflare check page, or an error naming one, appears, say so.
+
+expected: the sync ends and lists your Humble keys without opening a visible window.
+result: pending
+rule: triage
+source: 94-CONTEXT.md D-11; 94-VALIDATION.md (WebKitGTK, the 2 MB address limit, the referrer)
+
+### 82. The Epic overlay works in a game
+
+steps:
+
+1. In the store settings, install the EOS Overlay, then turn "EOS overlay" on for an Epic game that has already been run once.
+2. Play the game and press Shift+F3, then turn the overlay off again and start the game once more.
+
+expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
+result: pending
+rule: triage
+source: 91-CONTEXT.md D-05 and D-06
+
+### 83. Turning the overlay on before the game's first run says why it cannot
+
+steps:
+
+1. Install an Epic game, or give one a new empty Wine prefix folder, and do not start it.
+2. Turn "EOS overlay" on for it.
+
+expected: a warning says the game's Wine prefix is not set up yet and to run the game once first; nothing else breaks, and after one run the switch works.
+result: pending
+rule: triage
+source: 91.2-CONTEXT.md D-54
+
+### 84. What `eos-overlay info` prints on Linux
+
+steps:
+
+1. After item 82, Claude writes a line that runs GameLib's own legendary with `eos-overlay info`; run it and paste only the
+   line names, the Yes or No values and the exit code, with paths and account data removed.
+2. Open the EOS Overlay panel in Settings and compare what it says.
+
+expected: the command succeeds, and the panel's installed state, version and enabled state agree with what the command prints.
+result: pending
+rule: triage
+source: 91.2-CONTEXT.md D-54
+
+### 85. Real Epic output is read correctly
+
+steps:
+
+1. Install a small Epic game, watch the progress, then run Verify and Repair on it and uninstall it.
+2. Claude reads the Epic runner log in the `runners` folder beside `gamelib.log`.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
+result: pending
+rule: triage
+source: 91-CONTEXT.md D-05
+
+### 86. Real GOG output is read correctly
+
+steps:
+
+1. Install a small GOG game, play it, then uninstall it. Claude reads the GOG runner log.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the GOG log.
+result: pending
+rule: triage
+source: 92-CONTEXT.md D-15
+
+### 87. Real Amazon output is read correctly
+
+steps:
+
+1. Install a small Amazon game, play it, then uninstall it. Claude reads the Amazon runner log.
+
+log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
+
+expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
+result: pending
+rule: triage
+source: 92-CONTEXT.md D-15
+
+### 88. The tests build and pass on Linux
+
+steps:
+
+1. This needs a checkout of the released code and the developer tools. Claude gives the commands for the Rust and the
+   TypeScript tests and reads the summary lines.
+
+expected: both sets of tests build and finish with no failure.
+result: pending
+rule: if to hand
+source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
+
+### 89. A normal start shows no Snap warning
+
+steps:
+
+1. Start the AppImage and wait one minute.
+
+expected: no box says that GameLib is running as a Snap.
+result: pending
+rule: triage
+source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
+
+### 90. A start from a Snap shows the Snap warning once
+
+steps:
+
+1. Start GameLib from a Snap package, if one can be had, then close it and reply done.
+2. Start it from the Snap again.
+
+expected: each start shows the Snap warning exactly once.
+result: pending
+rule: if to hand
+source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
+
+### 91. Update to 0.16.1: the box appears and "Not now" changes nothing
+
+steps:
+
+1. 0.16.0 is at its fixed place and closed, and 0.16.1 is published. Start the AppImage and wait about 15 seconds after the
+   window is ready.
+2. Read the box out, then press "Not now".
+3. Check the version in Settings, System Information, and look at the Download Manager.
+4. Close GameLib, then reply done.
+
+log: `updater: 0.16.1 offered`.
+
+expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-09
+
+### 92. Update to 0.16.1: closing GameLib right after "Install" leaves a working app
+
+steps:
+
+1. Start GameLib and wait for the box.
+2. Press "Install" and close GameLib at once, then reply done.
+3. Start GameLib again. When the box comes, press "Not now", close GameLib, then reply done.
+4. If the update was faster than you and 0.16.1 came up, that is not a failure: put the 0.16.0 file back at the same place and
+   try this item once more.
+
+expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 93. Update to 0.16.1: the new version is installed and running
+
+steps:
+
+1. Start GameLib, wait for the box and press "Not now".
+2. Start the download of a large Epic, GOG or Amazon game (not Steam: a Steam download waits for you after a restart).
+3. While it runs, close GameLib and answer Yes to the question about the download, then reply done.
+4. Start GameLib again and touch nothing: the download goes on by itself, then the box comes.
+5. Press "Install". GameLib first fetches the update, then asks about the running download. Answer Yes and wait.
+6. Check the version, the signed-in stores (sync only on Humble, reveal nothing), the five settings, the library and the
+   Download Manager. Check that the file at the old place is the new version and still executable, and repeat item 65.
+7. Close GameLib (answer Yes if it asks about the download), then reply done.
+
+log: in the order `updater: 0.16.1 offered`, the download going on before it, and the question about the download only after
+the package was fetched.
+
+expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back as 0.16.1 from the same file, with the same stores signed in, the same settings, library and Completed list, and the game still in the download list.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
+
+### 94. Update to 0.16.1: a second start shows no box
+
+steps:
+
+1. Start the updated GameLib and wait one minute.
+
+log: `updater: up to date`.
+
+expected: no update box appears and GameLib is still 0.16.1.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+### 95. Update to 0.16.1: a gamelib link opens the running copy
+
+steps:
+
+1. Leave the updated GameLib open.
+2. Claude writes out the line `xdg-open 'gamelib://launch?appName=<installed game>&runner=<store>'`; run it.
+3. Stop the game.
+
+expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
+result: pending
+rule: must pass
+source: 99-CONTEXT.md D-02
+
+## Already done
+
+Checks handed to Phase 99 that were closed before this file was written.
+
+| Check | Closed by | What it did not cover |
+|---|---|---|
+| Windows host check of the Epic install, update, move and overlay paths (91.2 D-44) | 91-UAT test 5, pass 2026-12-08, Windows 11, legendary 0.21.0 | It ran through `gamelib-legendary-cli`, not through the app. Items 37 and 44 run the move and the overlay in the app |
+| GOG Windows permission prompt (92 D-15) | `completed/2026-11-20-gog-windows-elevation-live-check.md`, status CLOSED: 4 of 5 pass on 2026-11-27, the saves failure fixed by quick 261127-v8b and re-checked the same night | It ran on the TypeScript setup, before the Rust port. Item 47 counts the prompts again |
+| Signature check of the EA and Ubisoft installers, the code itself (91.2 D-54) | quick task 261220-gst | The Windows arm has never run: items 50 and 51 |
+| Humble hidden window and Mac shortcuts on macOS (94 D-11, macOS half) | 94-VALIDATION "Live gate (94-32)" | Windows and Linux: items 34 to 36, 42, 80 and 81 |
+
+## Coverage
+
+Every source of a handed-over check, and where it went. The research rows are the 19 rows of 99-RESEARCH.md, "Live checks
+handed to Phase 99".
+
+| Source | Items |
+|---|---|
+| Research row 1: update test, package inspection, signature | 8, 9, 10, 13 to 17, 26, 28, 53 to 57, 65, 66, 91 to 95 |
+| Research row 2: finished list and queue survive the upgrade | 6, 15, 24, 55, 63, 93 |
+| Research row 3: move refusal, DLC move | 11, 12 |
+| Research row 4: credential upgrade | 3, 4, 21, 22, 60, 61 |
+| Research row 5: real title through the Rust funnel | 29, 30, 31, 67, 68, 69 |
+| Research row 6: Windows game re-adopted after a force end | 32 |
+| Research row 7: launcher-style title | 33 |
+| Research row 8: gamescope, umu, MangoHud, GameMode | 72, 73, 74 |
+| Research row 9: Wine or Proton launch and re-adoption | 71 |
+| Research row 10: Windows checks of the 98 family | 34 to 40, 52 |
+| Research row 11: Linux checks of the 98 family | 88, 89, 90 |
+| Research row 12: Wine Manager and runtime downloads | 75, 76 |
+| Research row 13: ProtonDB, Steam Deck, anti-cheat, artwork paths | 41, 77, 78 |
+| Research row 14: Epic overlay in a game, real Epic output | 44, 46, 82, 85 |
+| Research row 15: `eos-overlay info`, declined prefix | 45, 83, 84 |
+| Research row 16: real GOG and Amazon output, GOG permission prompt | 47, 48, 86, 87; Already done |
+| Research row 17: shortcuts, Humble hidden window | 34 to 36, 42, 80, 81; Already done (macOS) |
+| Research row 18: real-title checks of 89 and 90 | 43, 79 |
+| Research row 19: signature test, EA or Ubisoft install | 50, 51 |
+| 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows | 29 to 33 |
+| 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux | 67 to 74 |
+| 2026-12-21-phase-99-windows-checks-carried-from-the-98-family | 34 to 40, 52 |
+| 2026-12-21-phase-99-linux-checks-carried-from-the-98-family | 88, 89, 90 |
+| 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install | 11, 12 |
+| 2026-12-17-phase-99-finished-list-survives-an-upgrade | 6, 15, 24, 55, 63, 93 |
+| 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked | 50, 51; Already done (the code) |
+| 85-CONTEXT D-10 | 19, 21, 22, 58, 60, 61 (macOS: 3, 4) |
+| 86-CONTEXT D-16 and D-30 | 41, 77, 78 |
+| 87-CONTEXT D-13 | 75, 76 |
+| 89-CONTEXT D-23 | 43, 79 |
+| 90-CONTEXT D-21 | 43, 79 |
+| 91-CONTEXT D-05 | 44, 46, 82, 85 |
+| 91-CONTEXT D-06 | 44, 82 |
+| 91.2-CONTEXT D-44 | Already done |
+| 91.2-CONTEXT D-54 | 45, 50, 51, 83, 84 |
+| 92-CONTEXT D-15 | 47, 48, 86, 87; Already done |
+| 94-CONTEXT D-11 | 34, 42, 80, 81; Already done (macOS) |
+| 2026-12-12-gog-v1-setup-passes-the-language-as-productid (names Phase 99's live check) | 49 |
+| 2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build (operator's choice) | 18 |
