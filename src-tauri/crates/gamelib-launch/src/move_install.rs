@@ -2723,6 +2723,31 @@ mod tests {
         assert_eq!(kinds(&mover), ["probe"]);
         assert!(unix_matches(&folders, &folders.old, &folders.base));
 
+        // (v) An unrecorded EMPTY folder: a fallback move cut off right after `mv` made it, whose record was then cleared.
+        {
+            let folders = self::folders();
+            std::fs::create_dir(folders.destination()).unwrap();
+            let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+            let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+            assert_eq!(kinds(&mover), ["probe", "check", "remove"]);
+            assert_eq!(folders.records(), 0);
+        }
+
+        // (vi) A link to an empty folder is not a folder to copy into: refused after the probe, nothing written.
+        #[cfg(unix)]
+        {
+            let folders = self::folders();
+            let elsewhere = folders.root.path().join("elsewhere");
+            std::fs::create_dir(&elsewhere).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, folders.destination()).unwrap();
+            let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+            let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(got, occupied_error());
+            assert_eq!(kinds(&mover), ["probe"]);
+            assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
+        }
+
         // rsync copies into an empty folder.
         let folders = self::folders();
         std::fs::create_dir(folders.destination()).unwrap();
