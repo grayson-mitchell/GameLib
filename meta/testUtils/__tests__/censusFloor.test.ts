@@ -1,4 +1,4 @@
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { assertAtOrAboveFloor } from '../censusFloor'
 
 describe('assertAtOrAboveFloor (D-05)', () => {
   it('passes when scanned equals the floor', () => {

@@ -17,7 +17,7 @@ import {
   scanSource
 } from '../hardcodedStringGate'
 import { at } from './fixtures/indexed'
-import { assertAtOrAboveFloor } from '../../src/backend/testUtils/censusFloor'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
 
 const EMPTY_GLOSSARY = { glossary: [] as string[] }
 

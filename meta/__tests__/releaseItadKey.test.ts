@@ -12,8 +12,8 @@
 import { load } from 'js-yaml'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertAtOrAboveFloor } from '../../src/backend/testUtils/censusFloor'
-import { walkStripped } from '../../src/backend/testUtils/infoPortGate'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { walkStripped } from '../testUtils/infoPortGate'
 
 const REPO_ROOT = join(__dirname, '..', '..')
 

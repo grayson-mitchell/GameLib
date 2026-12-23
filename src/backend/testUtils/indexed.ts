@@ -1,10 +1,2 @@
-/**
- * Narrows an indexed-access test value, throwing loudly instead of letting a
- * missing element pass vacuously under `?.` (noUncheckedIndexedAccess).
- */
-export function defined<T>(value: T | undefined, what: string): T {
-  if (value === undefined) {
-    throw new Error(`expected ${what} to be defined`)
-  }
-  return value
-}
+// Re-export for the backend tests that have not moved yet; 99-13 deletes it with the tree.
+export * from '../../../meta/__tests__/fixtures/indexed'
