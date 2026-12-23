@@ -143,9 +143,6 @@ function toRepoRel(abs: string): string {
 function walk(dir: string, out: string[]): void {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (PRUNED_DIRS.has(entry.name)) continue
-    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that lists the file and
-    // then reads it after the unlink would die with ENOENT under full-suite load (96-26).
-    if (entry.name.includes('.__probe__.')) continue
     const full = join(dir, entry.name)
     if (entry.isDirectory()) {
       walk(full, out)
