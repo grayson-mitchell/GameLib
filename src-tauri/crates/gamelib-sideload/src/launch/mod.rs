@@ -53,6 +53,7 @@ use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_launch::runner::RunnerName;
 use gamelib_launch::wine_shutdown::{self, ShutdownFuture, WineShutdownSteps};
 use gamelib_log::{Level, Prefix};
+use gamelib_safety::safe_path::{fold_key, is_strictly_inside};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::path::{Component, Path, PathBuf};
@@ -237,10 +238,28 @@ fn lexical(path: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+/// `child` lies strictly inside `parent`, compared by component (never by string prefix), case-folded when `insensitive`. The
+/// Windows verbatim prefix (`\\?\`) is stripped first, so a resolved path compares against a plain one.
+fn is_inside(child: &Path, parent: &Path, insensitive: bool) -> bool {
+    is_strictly_inside(
+        &fold_key(child, insensitive),
+        &fold_key(parent, insensitive),
+    )
+}
+
 /// An alternative executable the launch may run: `candidate` (absolute, or relative to `folder`) resolved by name, when it lies
 /// strictly inside `folder`, the game's install folder. Anything else (an empty or NUL-bearing value, a relative `folder`, a path
 /// that climbs out through `..`, the folder itself) is `None`, so a launch option from a protocol link or another window can
 /// never name a program elsewhere on the disk (T-92.3-09).
+///
+/// Two checks, both needed (92.3 IN-06). By name: the resolved path lies inside the folder as stored, or inside the folder's real
+/// path (another spelling of the same folder, such as macOS `/var` for `/private/var`). By real path: when the candidate exists,
+/// its real path must lie inside the folder's real path, so a link in the folder that leads out of it is refused. A candidate that
+/// is not there (not-found) has nothing to run: the by-name answer stands and the launch's missing-program check handles it. Any
+/// other error (a path below a plain file, a permission) refuses. The answer is the by-name path, so a link keeps its own spelling.
+/// A link swapped in between this check and the start is not defended against: whoever can do that can already replace the
+/// game's own program (T-m5k-04). On macOS and Linux a Windows-style candidate such as `C:\x.exe` is one relative name that names
+/// nothing.
 fn alt_executable_inside(folder: &str, candidate: &str) -> Option<String> {
     if candidate.is_empty() || candidate.contains('\0') || folder.is_empty() {
         return None;
@@ -256,7 +275,25 @@ fn alt_executable_inside(folder: &str, candidate: &str) -> Option<String> {
     } else {
         lexical(&root.join(wanted))?
     };
-    (full != root && full.starts_with(&root)).then(|| full.to_string_lossy().into_owned())
+    let insensitive = cfg!(windows);
+    let real_root = std::fs::canonicalize(&root).ok();
+    let by_name = is_inside(&full, &root, insensitive)
+        || real_root
+            .as_deref()
+            .is_some_and(|real| is_inside(&full, real, insensitive));
+    if !by_name {
+        return None;
+    }
+    match std::fs::canonicalize(&full) {
+        Ok(real) => {
+            if !is_inside(&real, real_root.as_deref()?, insensitive) {
+                return None;
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return None,
+    }
+    Some(full.to_string_lossy().into_owned())
 }
 
 /// The entry's `install` object: an app the library lacks (an empty entry) has none.
@@ -848,6 +885,119 @@ mod tests {
         // No folder, or a relative one, names nothing to be inside of.
         assert_eq!(alt_executable_inside("", "bin/x"), None);
         assert_eq!(alt_executable_inside("relative/dir", "bin/x"), None);
+    }
+
+    /// A real file at `dir/rel`, folders made on the way.
+    #[cfg(unix)]
+    fn touch(dir: &Path, rel: &str) -> PathBuf {
+        let path = dir.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "#!/bin/sh\n").unwrap();
+        path
+    }
+
+    fn text(path: &Path) -> String {
+        path.to_string_lossy().into_owned()
+    }
+
+    /// 92.3 IN-06: a link inside the folder that leads out of it is not inside it.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_folder_to_a_file_outside_it_is_refused() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+        let outside = touch(tmp.path(), "outside/evil.sh");
+        std::os::unix::fs::symlink(&outside, game.join("alt.sh")).unwrap();
+        // A link to the outside folder, then a file below it.
+        std::os::unix::fs::symlink(outside.parent().unwrap(), game.join("out")).unwrap();
+
+        assert_eq!(alt_executable_inside(&text(&game), "alt.sh"), None);
+        assert_eq!(alt_executable_inside(&text(&game), "out/evil.sh"), None);
+    }
+
+    /// A link inside the folder to a file inside it is fine, and the answer keeps the link's own spelling.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_inside_the_folder_to_a_file_inside_it_is_accepted_by_its_own_path() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        let real = touch(&game, "bin/real.sh");
+        std::os::unix::fs::symlink(&real, game.join("alias.sh")).unwrap();
+
+        assert_eq!(
+            alt_executable_inside(&text(&game), "alias.sh"),
+            Some(text(&game.join("alias.sh")))
+        );
+    }
+
+    /// The folder is itself a link (macOS `/var` is `/private/var`): a relative candidate is accepted spelled through the
+    /// link, and so is a candidate given in the resolved spelling.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_that_is_a_link_or_is_spelled_differently_still_runs_what_is_inside_it() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let real_folder = tmp.path().join("real");
+        let file = touch(&real_folder, "bin/x.sh");
+        let linked_folder = tmp.path().join("linked");
+        std::os::unix::fs::symlink(&real_folder, &linked_folder).unwrap();
+
+        assert_eq!(
+            alt_executable_inside(&text(&linked_folder), "bin/x.sh"),
+            Some(text(&linked_folder.join("bin").join("x.sh")))
+        );
+        let resolved = std::fs::canonicalize(&file).unwrap();
+        assert_eq!(
+            alt_executable_inside(&text(&linked_folder), &text(&resolved)),
+            Some(text(&resolved))
+        );
+    }
+
+    /// A candidate below a plain file fails with an error other than not-found: refused.
+    #[cfg(unix)]
+    #[test]
+    fn a_candidate_below_a_plain_file_is_refused() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        touch(&game, "file.txt");
+
+        assert_eq!(alt_executable_inside(&text(&game), "file.txt/child"), None);
+    }
+
+    /// A file that is not there is still accepted by name: the launch's own missing-program check answers for it (the golden
+    /// `the_program_checked_is_the_one_that_would_run` relies on it).
+    #[test]
+    fn a_missing_file_inside_the_folder_is_accepted_by_name() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let game = tmp.path().join("game");
+        std::fs::create_dir_all(&game).unwrap();
+
+        assert_eq!(
+            alt_executable_inside(&text(&game), "bin/missing.sh"),
+            Some(text(&game.join("bin").join("missing.sh")))
+        );
+    }
+
+    #[test]
+    fn the_comparison_is_by_component_and_case_only_when_asked() {
+        let folder = Path::new("/games/foo");
+        let child = Path::new("/Games/Foo/bin/x");
+        assert!(is_inside(child, folder, true));
+        assert!(!is_inside(child, folder, false));
+        assert!(is_inside(Path::new("/games/foo/bin/x"), folder, false));
+        // Equal is not inside, and a sibling that shares a prefix is not inside.
+        assert!(!is_inside(folder, folder, true));
+        assert!(!is_inside(Path::new("/games/foo-other/x"), folder, true));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_verbatim_prefix_path_is_compared_with_a_plain_one() {
+        assert!(is_inside(
+            Path::new(r"\\?\C:\Games\Foo\bin\x.exe"),
+            Path::new(r"C:\games\foo"),
+            true
+        ));
     }
 
     #[test]
