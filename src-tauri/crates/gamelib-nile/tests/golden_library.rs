@@ -70,6 +70,7 @@ const DELTAS: &[&str] = &[
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
     "nile-sync-error-line-is-not-a-proven-session",
+    "nile-sync-undecryptable-token-is-expired",
     "nile-unresolvable-nile-makes-no-recorded-call",
     "nile-verdict-log-line-is-the-ts-owners",
 ];

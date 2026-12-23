@@ -212,6 +212,52 @@ async fn an_error_line_on_exit_zero_leaves_the_latch_and_still_publishes_the_lis
     }
 }
 
+/// Quick 261223-ne2, delta `nile-sync-undecryptable-token-is-expired`: with no Amazon game installed the sign-in probe never
+/// reaches the token (`No games installed`, exit 0), so the sync is the only run that finds out it cannot be decrypted.
+#[tokio::test]
+async fn a_sync_that_cannot_decrypt_the_token_sends_expired_and_any_other_crash_is_unknown() {
+    let trace =
+        "Traceback (most recent call last):\n  File \"nile/utils/config.py\", line 1, in get\n";
+    for (name, stderr, code, outcome) in [
+        (
+            "undecryptable",
+            format!("{trace}ValueError: Padding is incorrect.\n"),
+            1,
+            "expired",
+        ),
+        (
+            "other-crash",
+            format!("{trace}KeyError: 'tokens'\n"),
+            1,
+            "unknown",
+        ),
+        // The words without a failed run prove nothing.
+        (
+            "exit-zero",
+            format!("{trace}ValueError: Padding is incorrect.\n"),
+            0,
+            "unknown",
+        ),
+    ] {
+        let (rig, _log, frames) = observed();
+        signed_in_with_a_library(&rig);
+        let run = script(&rig, name, "", &stderr, code);
+
+        op(&rig, "nile_refresh", vec![], &run).await.unwrap();
+
+        assert_eq!(
+            frames.verdicts(),
+            vec![json!({ "kind": "verdict", "outcome": outcome })],
+            "{name}"
+        );
+        assert!(
+            !stores::expired(&rig.ctx),
+            "{name}: the crate never writes the latch"
+        );
+        assert_eq!(stores::stored_library(&rig.ctx).len(), 1, "{name}");
+    }
+}
+
 #[tokio::test]
 async fn a_library_json_that_is_not_a_list_loads_nothing_and_says_so_in_fixed_words() {
     let (rig, log, _frames) = observed();

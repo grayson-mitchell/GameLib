@@ -14,8 +14,8 @@
 //! refreshes anew. Differs on `refresh-concurrent--*` only.
 //!
 //! **The verdict.** The sync already proves the Amazon credential on every successful run, so it carries the sign-in latch's
-//! only clear path (quick 261016-n7s): the output is classified (`classify_nile_library_sync`, never `expired`). The sign-in
-//! epoch is captured before the run; a sign-in or sign-out that lands meanwhile makes the verdict stale and it is not sent.
+//! only clear path (quick 261016-n7s): the output is classified (`classify_nile_library_sync`, never `expired`; one shape is added
+//! to it, see `nile-sync-undecryptable-token-is-expired`). The sign-in epoch is captured before the run; a sign-in or sign-out that lands meanwhile makes the verdict stale and it is not sent.
 //! A non-stale verdict goes out as the `nileSignInChanged` frame (`verdict`) and nothing else: the crate never writes the
 //! `expired` flag itself. The shell's sign-in owner (D-19, 92.3-14) is the one writer: it applies the verdict to the flag
 //! behind its epoch fence and records and publishes the outcome (92.3 CR-01, delta `nile-latch-clear-is-the-shell-owners`).
@@ -30,6 +30,11 @@
 //! `ERROR [..]` lines and still exits 0, and a sync whose output held both would clear the latch. Rust is `unknown` for any
 //! sync whose output holds an ERROR line, so only a clean sync carrying `Successfully synced the library` clears it. Differs
 //! on no recorded case: `refresh-sync-fails` holds an ERROR line and no success line, which is `unknown` in the TS too.
+//!
+//! **Delta `nile-sync-undecryptable-token-is-expired`.** A sync that crashes because nile cannot decrypt its stored token
+//! (`ValueError: Padding is incorrect`) was `unknown`, which latches nothing. The sign-in probe catches the same crash, but
+//! only when an Amazon game is installed: with none, `list-updates` exits 0 before it reads the token, and Amazon went on
+//! reading as signed in with every sync failing. Rust answers `expired` for that one shape. Differs on no recorded case.
 //!
 //! **Delta `nile-unresolvable-nile-makes-no-recorded-call`.** With no nile binary the TS recorded the call it attempted
 //! before `runRunnerCommand` rejected; Rust resolves the binary first and makes none. Both swallow the failure and go on.
@@ -48,7 +53,7 @@ use super::load::{load_games_inner, refresh_installed_inner};
 use super::log;
 use super::stores;
 use crate::auth::frame::{send_sign_in_change, NileSignInChange};
-use crate::auth::probe::ProbeCapture;
+use crate::auth::probe::{token_is_undecryptable, ProbeCapture};
 use crate::auth::{epoch, user};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
@@ -92,15 +97,20 @@ async fn refresh_nile(ctx: &NileCtx, host: &RunnerHost) {
         );
     }
     let (output, observed) = capture.take();
-    let mut outcome = classify_nile_library_sync(ClassifierInput {
+    let input = ClassifierInput {
         output: &output,
         observed,
         errored: res.error.is_some(),
         aborted: res.abort == Some(true),
-    });
+    };
+    let mut outcome = classify_nile_library_sync(input);
     // delta nile-sync-error-line-is-not-a-proven-session
     if outcome == SignInProbeOutcome::Healthy && has_error_line(&output) {
         outcome = SignInProbeOutcome::Unknown;
+    }
+    // delta nile-sync-undecryptable-token-is-expired
+    if token_is_undecryptable(input) {
+        outcome = SignInProbeOutcome::Expired;
     }
     // A stale verdict is not sent.
     if epoch(ctx) != began_at {
