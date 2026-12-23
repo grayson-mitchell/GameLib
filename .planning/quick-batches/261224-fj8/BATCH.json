@@ -45,7 +45,9 @@
       "description": "Make the quit-wineserver concurrency test structural instead of wall-clock (todo: .planning/todos/pending/2026-12-17-steambridge-quit-wineserver-test-intermittent.md)",
       "status": "pending",
       "depends_on": [],
-      "planned_files": [],
+      "planned_files": [
+        "src-tauri/src/steambridge_dispatch.rs"
+      ],
       "directory": null,
       "worktree": null,
       "dispatched_worktree": null,
@@ -77,7 +79,10 @@
       "description": "Give the direct bridge verdict CEG golden a real CEG resource and drop its named finding (todo: .planning/todos/pending/2026-12-13-bridge-verdict-ceg-fixture-is-appended-ascii-not-a-ceg-resource.md)",
       "status": "pending",
       "depends_on": [],
-      "planned_files": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-steambridge/tests/fixtures/golden/direct_bridge_verdict/direct_bridge_verdict--ceg-markers-steam-drm.json",
+        "src-tauri/crates/gamelib-steamlaunch/tests/golden_direct_bridge_verdict.rs"
+      ],
       "directory": null,
       "worktree": null,
       "dispatched_worktree": null,
