@@ -1318,8 +1318,9 @@ mod tests {
         assert!(locked(&rig.wine.specs).is_empty());
     }
 
+    /// 96.3 review IN-10: the setup stores no readiness flag; every reader asks `facts::is_ready`.
     #[test]
-    fn a_ready_bottle_is_marked_provisioned_then_answers_done_with_nothing_started() {
+    fn a_ready_bottle_answers_done_with_nothing_started_and_no_flag_written() {
         let rig = rig(cx_global(), Vec::new(), false);
         let dir = gamelib_steaminstall::bridge_facts::bottle_dir(rig.home.path(), "GameLibSteam");
         fs::create_dir_all(dir.join("drive_c/Program Files (x86)/Steam")).unwrap();
@@ -1332,19 +1333,17 @@ mod tests {
         assert!(run_setup(&rig, args(None, None)).done);
         assert_eq!(
             rig.journal.lines(),
-            [
-                "row provisioned",
-                "row bottleName",
-                "row wineCrossoverBottle"
-            ]
+            ["row bottleName", "row wineCrossoverBottle"]
         );
-        // A second setup finds the flag already true and does not write it again.
+        assert_eq!(rig.row.get("provisioned"), None);
+        // A second setup writes the same two identity rows and still no flag.
         let again = run_setup(&rig, args(None, None));
         assert!(again.done);
         assert_eq!(
-            rig.journal.lines()[3..],
+            rig.journal.lines()[2..],
             ["row bottleName", "row wineCrossoverBottle"]
         );
+        assert_eq!(rig.row.get("provisioned"), None);
     }
 
     #[test]
@@ -1405,7 +1404,7 @@ mod tests {
     }
 
     #[test]
-    fn provisioned_is_written_true_only_when_steam_exe_exists_by_the_end() {
+    fn a_setup_writes_no_readiness_flag_even_when_steam_exe_exists_by_the_end() {
         let rig = rig(cx_global(), Vec::new(), false);
         // The bottle exists, steam.exe appears while the installer runs (the wine spawn is where it appears).
         let dir = gamelib_steaminstall::bridge_facts::bottle_dir(rig.home.path(), "GameLibSteam");
@@ -1431,11 +1430,11 @@ mod tests {
                 .with_payload(Arc::new(Making(exe, rig.journal.clone()))),
         );
         assert!(run_setup(&rig, args(None, None)).done);
-        assert_eq!(rig.row.get("provisioned"), Some(Value::Bool(true)));
-        assert_eq!(
-            rig.journal.lines().last().map(String::as_str),
-            Some("row provisioned"),
-            "the flag is the last thing written"
+        assert_eq!(rig.row.get("provisioned"), None, "IN-10: no flag is stored");
+        assert!(
+            !rig.journal.lines().iter().any(|l| l == "row provisioned"),
+            "no readiness flag is ever written: {:?}",
+            rig.journal.lines()
         );
     }
 
