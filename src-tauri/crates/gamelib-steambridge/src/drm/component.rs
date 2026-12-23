@@ -970,7 +970,16 @@ mod tests {
     }
 
     fn paths_of(dir: &tempfile::TempDir) -> DrmPaths {
-        build_drm_paths(&dir.path().join("GameLib")).expect("an absolute app folder")
+        // Built by hand: `build_drm_paths` takes a macOS folder only, and a temporary directory on Windows starts with a
+        // drive. `drm::paths` and the `drm_pure` goldens hold the layout itself.
+        let root = dir.path().join("GameLib").join("steam-bridge").join("drm");
+        DrmPaths {
+            valve_client_root: root.join("valve-client"),
+            runners_root: root.join("runners"),
+            component_root: root.join("component"),
+            trace_root: root.join("trace"),
+            root,
+        }
     }
 
     fn component_dir(paths: &DrmPaths) -> PathBuf {

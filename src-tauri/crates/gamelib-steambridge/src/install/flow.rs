@@ -732,7 +732,7 @@ mod tests {
         );
         let target = calls[0]["targetSteamappsDirOverride"].as_str().unwrap();
         assert!(
-            target.ends_with(
+            Path::new(target).ends_with(
                 "CrossOver/Bottles/GameLibSteamBridge-700001/drive_c/Program Files (x86)/Steam/steamapps"
             ),
             "{target}"
@@ -1013,11 +1013,9 @@ mod tests {
             calls[0].bottle_name.as_deref(),
             Some(format!("GameLibSteamBridge-{app}").as_str())
         );
-        assert!(calls[0]
-            .game_exe_path
-            .ends_with("/steamapps/common/Game/Game.exe"));
+        assert!(Path::new(&calls[0].game_exe_path).ends_with("steamapps/common/Game/Game.exe"));
         let root = calls[0].game_install_root.as_deref().expect("a root");
-        assert!(root.ends_with("/steamapps/common/Game"), "{root}");
+        assert!(Path::new(root).ends_with("steamapps/common/Game"), "{root}");
         assert!(calls[0].persisted_interface_versions.is_none());
     }
 
@@ -1420,7 +1418,7 @@ mod tests {
         assert_eq!(installed.len(), 1);
         assert_eq!(installed[0].0, app);
         assert!(
-            installed[0].1.ends_with("/steamapps/common/Game"),
+            Path::new(&installed[0].1).ends_with("steamapps/common/Game"),
             "{}",
             installed[0].1
         );

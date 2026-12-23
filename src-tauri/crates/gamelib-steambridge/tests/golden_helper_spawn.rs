@@ -151,9 +151,11 @@ impl World {
         }
     }
 
-    /// A path with the state root spelled the way the recording spells it.
+    /// A path with the state root spelled the way the recording spells it, separators included (the Rust joins the state
+    /// directory for the host).
     fn norm(&self, text: &str) -> String {
         text.replace(self.root.path().to_string_lossy().as_ref(), "<STATE>")
+            .replace(std::path::MAIN_SEPARATOR, "/")
     }
 
     fn state_path(&self, recorded: &str) -> PathBuf {

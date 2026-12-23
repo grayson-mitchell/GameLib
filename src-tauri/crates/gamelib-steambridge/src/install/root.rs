@@ -24,7 +24,8 @@ pub fn resolve_bridge_game_install_root(
     bottle_name: &str,
     exe: &Path,
 ) -> Option<PathBuf> {
-    if !exe.is_absolute() {
+    // `has_root`, not `is_absolute`: a macOS path, on whatever host runs this (99-24). The two agree on macOS.
+    if !exe.has_root() {
         return None;
     }
     let common_root = lexical_resolve(&bottle_steamapps_dir(user_home, bottle_name).join("common"));

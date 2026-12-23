@@ -233,7 +233,16 @@ fn stale_stamp(path: &Path) -> Option<u64> {
 /// Sets the modification time of the directory at `path` back by `by` (a test seeds a leftover an earlier run made).
 #[cfg(test)]
 pub(crate) fn backdate(path: &Path, by: Duration) {
-    let dir = File::open(path).expect("open the directory");
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    // Windows refuses a plain open of a directory: it needs backup semantics, and write access to set a time.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        options.write(true).custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    let dir = options.open(path).expect("open the directory");
     dir.set_modified(SystemTime::now() - by)
         .expect("set the directory's mtime");
 }

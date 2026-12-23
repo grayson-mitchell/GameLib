@@ -416,7 +416,10 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
             listener.local_addr().expect("addr").port()
         };
-        let (net, _) = net();
+        // Not `net()`: Windows retries a refused connection for about 2 s, past its 400 ms bound, and answers `Timeout`
+        // there. The bound here sits above the client's 10 s connect timeout, so only the refusal can end the request.
+        let bound = Duration::from_secs(20);
+        let net = ProdValveNet::with_bounds(Shutdown::new(), bound, bound);
         let answer = net.get(&format!("http://127.0.0.1:{port}/ok"), 1000).await;
         assert_eq!(answer, Err(NetCode::Connect));
     }

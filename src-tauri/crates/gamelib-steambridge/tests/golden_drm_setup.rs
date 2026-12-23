@@ -26,7 +26,7 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use common::drm_setup::{args_of, replay_case, Hold, RecordingNotices, ScriptedSteps};
+use common::drm_setup::{args_of, bounded, replay_case, Hold, RecordingNotices, ScriptedSteps};
 use common::{load_family_in, report};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steambridge::drm::setup::{run_setup, DrmSetupCtx, DrmSetupResult, SetupFlights};
@@ -184,12 +184,20 @@ async fn concurrent_setups_for_one_app_share_one_flight() {
     };
     let release = async {
         // The first call is parked in the detection; the second has joined its flight by the time this runs.
-        hold.entered.notified().await;
+        bounded(
+            "the first setup reaching the CrossOver detection",
+            hold.entered.notified(),
+        )
+        .await;
         tokio::task::yield_now().await;
         assert_eq!(flights.in_flight_keys(), vec![args.app_id.clone()]);
         hold.release.notify_one();
     };
-    let (first, second, ()) = tokio::join!(run_setup(&ctx, &args), run_setup(&ctx, &args), release);
+    let (first, second, ()) = tokio::join!(
+        bounded("the first setup's answer", run_setup(&ctx, &args)),
+        bounded("the second setup's answer", run_setup(&ctx, &args)),
+        release
+    );
     assert!(matches!(first, DrmSetupResult::Ready(_)), "{first:?}");
     assert_eq!(first, second);
     // One set of sub-step calls: one Mac Steam check, one detection, one stage.
@@ -239,7 +247,10 @@ async fn setups_for_two_apps_run_their_own_sub_steps() {
         flights: &flights,
         shutdown: &shutdown,
     };
-    let (a, b) = tokio::join!(run_setup(&ctx, &args), run_setup(&ctx, &other));
+    let (a, b) = tokio::join!(
+        bounded("the setup of the first app", run_setup(&ctx, &args)),
+        bounded("the setup of the second app", run_setup(&ctx, &other)),
+    );
     assert!(matches!(a, DrmSetupResult::Ready(_)));
     assert!(matches!(b, DrmSetupResult::Ready(_)));
     let checks = steps

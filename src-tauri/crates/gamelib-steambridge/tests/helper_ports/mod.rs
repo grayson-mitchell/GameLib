@@ -841,7 +841,8 @@ impl HelperSpawner for CaseSpawner {
             "cwd": req
                 .cwd
                 .to_string_lossy()
-                .replace(self.state_root.to_string_lossy().as_ref(), STATE_TOKEN),
+                .replace(self.state_root.to_string_lossy().as_ref(), STATE_TOKEN)
+                .replace(std::path::MAIN_SEPARATOR, "/"),
             "envKeys": env_keys.into_iter().collect::<Vec<_>>(),
             "spawnedAtMs": self.clock.now_ms(),
         }));

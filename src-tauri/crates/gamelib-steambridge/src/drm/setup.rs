@@ -421,9 +421,11 @@ fn invalid_input(args: &DrmSetupArgs) -> Option<&'static str> {
         Some("appId")
     } else if args.bottle_name.is_empty() {
         Some("bottleName")
-    } else if !args.app_folder.is_absolute() {
+    // `has_root`, not `is_absolute`: these are macOS paths, and Windows' `is_absolute` refuses `/…` for want of a drive.
+    // On macOS the two agree (99-24).
+    } else if !args.app_folder.has_root() {
         Some("appFolder")
-    } else if !args.exe_path.is_absolute() {
+    } else if !args.exe_path.has_root() {
         Some("exePath")
     } else {
         None
@@ -745,7 +747,7 @@ pub async fn ensure_downloads(
     if resolve_bridge_mode(input.wrapper, &input.ceg_markers) != BridgeMode::SteamclientLayer {
         return DrmDownloadsResult::NotApplicable;
     }
-    if !is_numeric_app_id(&input.app_id) || !input.app_folder.is_absolute() {
+    if !is_numeric_app_id(&input.app_id) || !input.app_folder.has_root() {
         return DrmDownloadsResult::Failed {
             stage: STAGE_COMPONENT,
             step: DrmStep::ComponentMissing,

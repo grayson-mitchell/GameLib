@@ -1651,10 +1651,11 @@ mod tests {
             None,
         )
         .expect("builds");
-        assert_eq!(
-            fired.wine_log.as_deref(),
-            Some("/app/steam-bridge/drm/trace/206060-77.wine.log")
-        );
+        // Joined segment by segment, as the head joins it: a real trace root is a host path.
+        let log = ["steam-bridge", "drm", "trace", "206060-77.wine.log"]
+            .iter()
+            .fold(PathBuf::from("/app"), |dir, part| dir.join(part));
+        assert_eq!(fired.wine_log.as_deref(), log.to_str());
         assert_eq!(
             fired.command_parts,
             vec![
