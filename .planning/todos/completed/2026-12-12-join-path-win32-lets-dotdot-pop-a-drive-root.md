@@ -37,3 +37,7 @@ drive-relative `C:a` case, to the `join_path` unit tests with literal expected s
 win32 rewrite computes its expectation with `join_path` itself, so it cannot catch this; the literal unit tests must.
 
 `join_path` is a pure function, so the fix and its tests run on any OS.
+
+## Resolution (2026-12-23, quick 261223-mnh)
+
+`join_path` keeps a leading `X:` as a root, drive-relative paths included. The unit tests hold literal strings that match Node's `path.win32.join`.
