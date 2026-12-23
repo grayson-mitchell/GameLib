@@ -4,7 +4,7 @@ title: The Steam bridge shim has no SteamTimeline v004, so All Will Fall throws 
 area: steambridge
 severity: major
 platform: macos
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-steambridge/src/shim_tables.rs
 ---
@@ -24,3 +24,10 @@ fixed. This is the same class of gap as the x86 shim coverage backlog item (ROAD
 
 Source: `.planning/phases/98.5-shell-cutover-sidecar-off-ts-deletion-and-live-gate/98.5-GATE-FINDINGS.md` and the `test: 7` gap
 entries in `98.5-UAT.md`. Kept out of Phase 98.5's gap closure by the operator (2026-12-22).
+
+## Code landed (2026-12-23, quick 261223-vkt); live check owed
+
+The x64 shim serves `STEAMTIMELINE_INTERFACE_V004` and exports `SteamAPI_SteamTimeline_v004`. It was the only client interface
+accessor missing out of the 1024 Steam names in the game's `Facepunch.Steamworks.Win64.dll`. Close this when All Will Fall (2706020),
+launched from GameLib after `pnpm tauri:dev` is restarted, gives all three: a bridge HELLO in `gamelib.log`; a `Player.log` with no
+`EntryPointNotFoundException` and no `SteamClient.Init` exception; and a game that runs past where it stopped on 2026-12-22.

@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T09:25:33.381Z"
+last_updated: "2026-12-23T10:18:24.785Z"
 last_activity: 2026-12-23
 last_activity_desc: Phase 99 execution started
-state_head: 835debf829545d58d0e0b736d715682b37f73a57
+state_head: 3652ddfb600b710827639dc7f04a737b607eb89a
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2925,6 +2925,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261223-ujg | Bottled Steam Setup hand-off: accurate Steam-ready notice in the bottom-right stack, game page button leaves "Setting up Steam…" on its own, the deferred install resumes (96.3 UAT tests 8 and 9; live re-run owed) | 2026-12-23 | 7f47d1d94b | Done | [261223-ujg-bottled-steam-setup-hand-off-accurate-re](./quick/261223-ujg-bottled-steam-setup-hand-off-accurate-re/) |
 | 261223-qn6 | Settled the 28 open 92.2 and 96.4 review findings: 24 fixed, 3 skipped, 1 deferred to its todo | 2026-12-23 | 14aff53170 | Done | [261223-qn6-settle-the-open-92-2-and-96-4-review-findings](./quick/261223-qn6-settle-the-open-92-2-and-96-4-review-findings/) |
 | fast | Raised the gamelib-depot test wait_for ceiling from 10 s to 60 s (4 helpers); full cargo workspace run green; todo closed | 2026-12-23 | 8c18dcd4d7 | — | — |
+| 261223-vkt | Steam bridge x64 shim serves SteamTimeline v004 (All Will Fall); live check owed | 2026-12-23 | 3652ddfb60 | Needs live check | [261223-vkt-add-steamtimeline-v004-to-the-steam-brid](./quick/261223-vkt-add-steamtimeline-v004-to-the-steam-brid/) |
 
 ## Deferred Items
 
