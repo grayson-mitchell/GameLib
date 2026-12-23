@@ -1,4 +1,4 @@
-import { defined } from 'backend/testUtils/indexed'
+import { defined } from '../fixtures/indexed'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
   testStubsAsyncArgs,
@@ -9,7 +9,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 

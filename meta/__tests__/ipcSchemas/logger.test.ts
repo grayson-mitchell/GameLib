@@ -4,7 +4,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const pushTable: FixtureTable<typeof loggerFrontendMessagesArgs> = {
   logFileUploaded: {

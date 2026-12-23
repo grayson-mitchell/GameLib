@@ -7,7 +7,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 // Phase 92.3 (92.3-11): `getDefaultSavePath` is a native `app-shell` channel, and so are `getPlaytimeFromRunner`,
 // `getLegendaryVersion`, `getAchievements` and `syncSaves` since 98.1-11 and `callTool` since 98.1-14; their vectors are

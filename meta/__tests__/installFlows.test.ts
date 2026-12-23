@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const GAMELIB_CATALOG = JSON.parse(
   readFileSync(join(REPO_ROOT, 'public/locales/en/gamelib.json'), 'utf-8')
 ) as {

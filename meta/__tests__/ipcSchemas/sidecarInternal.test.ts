@@ -1,10 +1,10 @@
-import { defined } from 'backend/testUtils/indexed'
+import { defined } from '../fixtures/indexed'
 import {
   gogGameInfoFixture,
   legendaryGameInfoFixture,
   nileGameInfoFixture,
   steamGameInfoFixture
-} from 'backend/testUtils/gameInfoFixtures'
+} from '../../testUtils/gameInfoFixtures'
 import { channelSchemas } from 'common/types/ipc/channelSchemas'
 import {
   legendaryLibraryChanged,
@@ -15,7 +15,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const noArgs = { valid: [[]], invalid: [['x']] }
 

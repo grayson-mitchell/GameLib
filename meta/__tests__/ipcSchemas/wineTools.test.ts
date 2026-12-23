@@ -6,7 +6,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 // Every wine tool invoke is a native `wine` channel (the DXVK and Winetricks calls since 98.1-12, `runWineCommand` and
 // `runWineCommandForGame` since 98.1-13, the rest since Phase 87); their vectors are in `nativeChannels.json`, so the

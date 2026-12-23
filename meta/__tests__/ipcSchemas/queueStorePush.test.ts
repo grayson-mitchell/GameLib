@@ -7,7 +7,7 @@ import {
   expectFixtureCoverage,
   runFixtureTable,
   type FixtureTable
-} from 'backend/testUtils/ipcSchemaFixtures'
+} from '../../testUtils/ipcSchemaFixtures'
 
 const queuePush: FixtureTable<typeof downloadQueueFrontendMessagesArgs> = {
   changedDMQueueInformation: {
