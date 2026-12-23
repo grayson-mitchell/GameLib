@@ -1,8 +1,4 @@
-/**
- * The known-fix env twin that outlives the TypeScript known-fix shims (Phase 88, 88-12). The last shim,
- * `fetchRemoteKnownFixes`, went with the TS download queue (93-21) and `launchrust/knownFixes.ts` with it; the Rust queue
- * calls the op itself, and the launch-overrides channel left with 98.2-02. This file pins the overlay base env keys.
- */
+// The base env keys a known-fix overlay reads: only those two, never the rest of the environment.
 import {
   KNOWN_FIX_OVERLAY_BASE_ENV_KEYS,
   overlayBaseEnv
