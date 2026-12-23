@@ -37,14 +37,6 @@ jobs:
       - name: Find dead code
         if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: pnpm find-deadcode
-      - name: Module boundaries
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: pnpm boundaries
-      # Phase 65 D-02: shrink-only per-file line ceiling for storeManagers/steam/; lower
-      # meta/steamLineCeilingBaseline.json in the same commit as the move.
-      - name: Steam file line ceiling
-        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
-        run: pnpm steam-line-ceiling
       # Phase 66 D-16: shrink-only count of jest.mock calls in the renderer, preload and common
       # tests; lower the matching meta/jestMockCeilings/*.json entry in the same commit as the
       # removal. It runs even when an earlier step failed, because from a58e3e3e8 a red

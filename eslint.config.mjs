@@ -114,9 +114,8 @@ export default tseslint.config(
   {
     // 66 D-13 / 66.2 D-16: only src/backend/process/runner.ts may import
     // child_process. Dynamic forms (require(), import(), computed specifiers)
-    // are covered by dependency-cruiser and the AST census in
-    // meta/backendDiCeilings.cjs. `globalThis.process.getBuiltinModule` is not
-    // matched by no-restricted-properties; the census counts it.
+    // and `globalThis.process.getBuiltinModule` are not matched here; the checks
+    // that counted them went in 99-02, ahead of the backend's deletion.
     files: ['src/backend/**/*.ts'],
     ignores: [
       '**/__tests__/**',

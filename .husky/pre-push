@@ -4,13 +4,11 @@ pnpm lint || checks_status=1
 pnpm prettier || checks_status=1
 pnpm i18n --fail-on-update || checks_status=1
 pnpm find-deadcode || checks_status=1
-pnpm boundaries || checks_status=1
-pnpm steam-line-ceiling || checks_status=1
 pnpm jest-mock-ceiling || checks_status=1
 pnpm gameinfo-narrowing-ceiling || checks_status=1
 
 # Best-effort refresh of the gitignored graphify-out/ knowledge graph after a
-# passing push. This step is NEVER a gate: the nine checks above decide the push.
+# passing push. This step is NEVER a gate: the seven checks above decide the push.
 # Every check runs even when an earlier one failed (Phase 78; a58e3e3e8 and 70
 # gap G1 showed a && chain lets one red check hide the rest), and any failure
 # accumulates into checks_status, which is what this hook ultimately exits with.

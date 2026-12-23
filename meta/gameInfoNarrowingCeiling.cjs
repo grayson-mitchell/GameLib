@@ -14,7 +14,7 @@
  *     like runner or store (runner, game.runner, props.store), is NOT counted. This
  *     is a syntactic approximation: it cannot see types.
  *
- * Contract (same family as meta/steamLineCeiling.cjs):
+ * Contract:
  *   - Every file's count must match meta/gameInfoNarrowingBaseline.json
  *     EXACTLY. Growth fails; a shrink fails until the entry is lowered in the
  *     same commit.

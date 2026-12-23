@@ -69,14 +69,12 @@ describe('gameinfo-narrowing-ceiling gate wiring', () => {
     )
   })
 
-  it('lint.yml runs the gate after Module boundaries and the Steam line ceiling', () => {
+  it('lint.yml runs the gate after the jest mock ceiling', () => {
     const steps = lintSteps()
     const gate = stepIndex(steps, 'pnpm gameinfo-narrowing-ceiling')
-    const boundaries = stepIndex(steps, 'pnpm boundaries')
-    const steamCeiling = stepIndex(steps, 'pnpm steam-line-ceiling')
-    expect(boundaries).toBeGreaterThanOrEqual(0)
-    expect(steamCeiling).toBeGreaterThan(boundaries)
-    expect(gate).toBeGreaterThan(steamCeiling)
+    const jestMock = stepIndex(steps, 'pnpm jest-mock-ceiling')
+    expect(jestMock).toBeGreaterThanOrEqual(0)
+    expect(gate).toBeGreaterThan(jestMock)
   })
 
   it('near-miss: with the step filtered out the check would fail', () => {
@@ -121,15 +119,12 @@ const EXPECTED_ORDER = [
   'prettier',
   'i18n',
   'find-deadcode',
-  'boundaries',
-  'steam-line-ceiling',
   'jest-mock-ceiling',
   'gameinfo-narrowing-ceiling'
 ]
 
-/** The pre-Phase-78 line 2: an && chain, so a red check hides every later one. */
-const PRE_78_CHAIN =
-  'pnpm codecheck && pnpm lint && pnpm prettier && pnpm i18n --fail-on-update && pnpm find-deadcode && pnpm boundaries && pnpm steam-line-ceiling && pnpm backend-di-ceilings'
+/** The shape of the pre-Phase-78 line 2: an && chain, so a red check hides every later one. */
+const PRE_78_CHAIN = EXPECTED_ORDER.map((name) => `pnpm ${name}`).join(' && ')
 
 const describePosix = process.platform === 'win32' ? describe.skip : describe
 
