@@ -4,13 +4,14 @@
  * The 92.2 live gate (`92.2-HUMAN-UAT.md`, `## Required literals`) names every log line it will look for in
  * `gamelib.log`, each with an Owner: a `92-NN` plan, `92.1`, or `92.2`. 92.1 owes that every line owned by a
  * `92-NN` plan or by 92.1 exists, with that exact text, in non-comment Rust source of the emitter the gate names,
- * and is pinned by a test, so the live run can never discover a missing line. This file reads the contract table
- * itself (never a copy of it), cuts each literal at its first `<` (a placeholder such as `<appName>`), and looks
+ * and is pinned by a test, so the live run can never discover a missing line. This file reads its own copy of the contract
+ * table (`test_data/gateLiterals92.2.md`: the phase is complete and its table is frozen, so archiving the planning
+ * folder cannot break CI), cuts each literal at its first `<` (a placeholder such as `<appName>`), and looks
  * the fixed text up in the production half of its named emitter, comments stripped and the `#[cfg(test)]` tail cut
  * off, so a literal that exists only in a comment or in a unit test does not pass.
  *
  * It imports no gog module, so it outlives the deletion of the GOG TypeScript (92.1-16). Not in this file:
- * 92.2's own rows (nile, sideload, the funnel line, the Keychain row); `92.2-HUMAN-UAT.md` is read, never edited.
+ * 92.2's own rows (nile, sideload, the funnel line, the Keychain row); `92.2-HUMAN-UAT.md` is the source of the copy and is never edited.
  *
  * Shared text (`[Gog]` runner lines the TypeScript also wrote) proves the Rust path only paired with the
  * port-complete gate; the D-09 line and the native-path notes are Rust-only text and prove it alone. The D-09 line
@@ -28,8 +29,8 @@ import {
 import { readFileSync } from 'fs'
 import { join } from 'path'
 
-const UAT_PATH =
-  '.planning/phases/92.2-amazon-and-sideloaded-runners/92.2-HUMAN-UAT.md'
+/** The test-owned copy of the 92.2 `## Required literals` table (see its first paragraph for the source and commit). */
+const UAT_PATH = 'src/backend/__tests__/test_data/gateLiterals92.2.md'
 
 /** Rows owned by a `92-NN` plan or by 92.1; 92.2's own rows are its to pin. */
 const OWNED_BY = /92-\d+|92\.1(?!\d)/
@@ -214,7 +215,7 @@ const gogChannels = Object.entries(manifest.channels)
   .map(([name]) => name)
 
 describe('gog gate literals (92.1-15, HANDOFF 92-01 and 92-18)', () => {
-  describe('the 92.2 contract is read, not copied', () => {
+  describe('the 92.2 contract copy is parsed', () => {
     it('parses the Required-literals table at or above its floors', () => {
       expect(() =>
         assertAtOrAboveFloor(
