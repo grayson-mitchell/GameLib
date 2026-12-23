@@ -13,13 +13,13 @@
  *   - Test source may not carry the stub-surface symbols or a `CI === 'e2e'` comparison.
  * This file names every pattern by design, so it is skipped.
  */
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { stripSourceComments } from 'backend/testUtils/stripSourceComments'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const SELF = join(__dirname, 'e2eSurfaceGone.test.ts')
 
 /** Floor on files scanned (D-05): shipped + test source under src/. Never lower. */

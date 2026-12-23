@@ -24,12 +24,10 @@
  */
 import { readFileSync, readdirSync } from 'fs'
 import { join, relative, sep } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
 
 const FIXTURES = join(
   __dirname,
-  '..',
-  '..',
   '..',
   '..',
   'src-tauri',

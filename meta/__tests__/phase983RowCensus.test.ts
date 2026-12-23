@@ -23,7 +23,7 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join, relative } from 'path'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 
 /** The sidecar frames 98.3 deleted (the bridge hand-off pair, the three mac-arch verdicts, the two Steam sign-in frames). */
 const DELETED_FRAMES = [

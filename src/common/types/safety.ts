@@ -1,7 +1,7 @@
 /**
  * Phase 82 (FND-02, D-06): the TS mirror of the gamelib-safety wire types
  * (src-tauri/crates/gamelib-safety/src/wire.rs, tri.rs). Every closed set below equals the Rust
- * serde names, enforced by backend/__tests__/safetyWireParity.test.ts. Ids and keys only: a reply
+ * serde names, enforced by meta/__tests__/safetyWireParity.test.ts. Ids and keys only: a reply
  * never carries a path or a user name.
  */
 

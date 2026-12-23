@@ -7,7 +7,7 @@
  * the lookups; this keeps them from coming back, in either language.
  *
  * Scanned (non-test production source): every .ts, .tsx, .cjs and .js file under `src` and `meta` (`__tests__`,
- * `*.test.*` and `src/backend/testUtils/` excluded), and every .rs file under `src-tauri/src` and each
+ * `*.test.*` and `meta/testUtils/` excluded), and every .rs file under `src-tauri/src` and each
  * `src-tauri/crates/<crate>/src`. Each `#[cfg(test)]`-decorated item of a Rust file is cut out (the item, not the
  * rest of the file after the first one), and comments are stripped
  * (block comments, then whole-line `//`, `///` and `//!`), as `steamBridgeInstallPortComplete.test.ts` does.
@@ -28,14 +28,14 @@
  * rule can fail, and the scan floor proves the walk read a real tree. This file names the bare literal by design, so it
  * is excluded from its own scan (it sits in `__tests__`, which the walk skips, and `SELF` says so a second time).
  */
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join, relative } from 'path'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const SELF = join(__dirname, 'sharedBridgeBottleRetired.test.ts')
-const TESTUTILS = join(ROOT, 'src/backend/testUtils')
+const TESTUTILS = join(ROOT, 'meta/testUtils')
 
 const BRIDGE_FACTS_RS =
   'src-tauri/crates/gamelib-steaminstall/src/bridge_facts.rs'

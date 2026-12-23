@@ -16,9 +16,9 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { dirname, join, relative } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
-import { REPO_ROOT } from 'backend/testUtils/infoPortGate'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
+import { REPO_ROOT } from '../testUtils/infoPortGate'
 
 /** The committed golden families of `gamelib-steambridge`. */
 const GOLDEN_ROOT = join(

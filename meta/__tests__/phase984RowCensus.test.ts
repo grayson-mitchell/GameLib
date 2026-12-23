@@ -20,7 +20,7 @@ import {
 import { tmpdir } from 'os'
 import { dirname, join, relative } from 'path'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 
 /** The names 98.4 deleted from the sidecar and the shell: the link handler, the quit's sidecar probe and its constants, the shortcut processor. */
 const DELETED_NAMES = [

@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defined } from 'backend/testUtils/indexed'
+import { defined } from './fixtures/indexed'
 import {
   BOTTLE_REMOVAL_REASONS,
   REMOVAL_REASONS,
@@ -13,9 +13,9 @@ import {
   SAFETY_REASONS,
   SAFETY_TARGET_KINDS,
   SAFETY_VERDICTS
-} from '../../common/types/safety'
+} from 'common/types/safety'
 
-const ROOT = join(__dirname, '..', '..', '..')
+const ROOT = join(__dirname, '..', '..')
 const CRATE_SRC = join(ROOT, 'src-tauri/crates/gamelib-safety/src')
 const wireRs = readFileSync(join(CRATE_SRC, 'wire.rs'), 'utf8')
 const triRs = readFileSync(join(CRATE_SRC, 'tri.rs'), 'utf8')

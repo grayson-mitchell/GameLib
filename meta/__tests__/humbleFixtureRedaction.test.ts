@@ -36,16 +36,15 @@
  */
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'fs'
 import { basename, dirname, join, relative } from 'path'
-import { assertAtOrAboveFloor } from 'backend/testUtils/censusFloor'
-import { createFakeHomeProfile } from 'backend/testUtils/fakeHomeProfile'
+import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import {
   literalsFrom,
   scanForLiterals
-} from 'backend/testUtils/humbleFixtureScan/literalScan'
+} from '../testUtils/humbleFixtureScan/literalScan'
 
 const FIXTURES_ROOT = join(
   __dirname,
-  '..',
   '..',
   '..',
   'src-tauri',

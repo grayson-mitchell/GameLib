@@ -18,9 +18,9 @@
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
-import { stripSourceComments } from '../testUtils/stripSourceComments'
+import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
-const REPO_ROOT = join(__dirname, '..', '..', '..')
+const REPO_ROOT = join(__dirname, '..', '..')
 const SCAN_ROOTS = ['src']
 const PRUNED_DIRS = new Set([
   'node_modules',
