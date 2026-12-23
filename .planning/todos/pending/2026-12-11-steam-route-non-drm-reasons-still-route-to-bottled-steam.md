@@ -54,3 +54,8 @@ Narrowing either reason changes route answers, so it re-records the route golden
 (`crates/gamelib-steamlaunch/tests/fixtures/golden/route`, `golden_route`, `golden_install_route`) and changes
 `bottled_no_widening.rs`, which names the four reasons and must change with the route. Do not edit one without the
 other. Verify with the live gate on a Win64 title with no shim (96.4).
+
+## Review cross-reference
+
+This item is also 96.3-REVIEW.md IN-07 (info, round 1: the non-DRM reroutes ported and pinned by the widening gate).
+The 96.3 review ledger defers IN-07 to this file (96.3 gap closure).

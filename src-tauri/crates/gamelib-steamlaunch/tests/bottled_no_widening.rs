@@ -189,7 +189,8 @@ const ENTRY_POINTS: &[(&str, &[(&str, usize)])] = &[
         "launch::play",
         &[("crates/gamelib-steamlaunch/src/play.rs", 1)],
     ),
-    // 96.3-04 splits the launch into `dispatch`; only `play` calls it, from inside `bottled/launch.rs`, by its bare name.
+    // The bare `dispatch` was deleted (96.3 review IN-01); `dispatch_with` is what `play` and the golden replay call, so no
+    // file may name `launch::dispatch`.
     ("launch::dispatch", &[]),
     // The bottled uninstall (96.3-11): the definition in `bottle_delete.rs`, and in `uninstall.rs` the `use`, the early
     // answer for a `Bottle` mode and the total-match arm. No other file names it.

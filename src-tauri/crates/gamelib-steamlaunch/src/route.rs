@@ -86,8 +86,8 @@ pub struct RouteHost {
 /// fake-free file checks: ready is `cxbottle.conf` plus the bottled `steam.exe` (`isBottleProvisioned &&
 /// existsSync(getBottleSteamExePath)`), and CrossOver is the engine's `engine_cx_resolve_bin_dir` lookup
 /// with the persisted wine binary as its hint (a failed lookup is "not installed", as the TS folded it).
-/// The TS readiness check's self-heal of the stored `provisioned` flag is not done here; that flag stays
-/// with the bottle TS.
+/// Readiness is read from disk here; nothing reads or writes a stored `provisioned` flag (the bottle TS this
+/// sentence once named was deleted in 98.5-09).
 pub struct ConfigSteamBottleFacts {
     read: Box<dyn Fn() -> Option<Value> + Send + Sync>,
 }
@@ -1007,7 +1007,8 @@ fn demoted_native_orphan(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> boo
 }
 
 /// [`demoted_native_orphan`] for the download manager, whose pre-step it is: an app with a demoted native copy
-/// is run in router mode, which removes that copy before it installs.
+/// is run in router mode. The shell's download runner (`downloads_steam.rs`) removes the copy only after the
+/// route answered an install that goes ahead; a refused or deferred answer keeps it (96.3 review WR-05).
 pub fn demoted_native_orphan_probe(ctx: &LaunchCtx, host: &RouteHost, app_id: &str) -> bool {
     demoted_native_orphan(ctx, host, app_id)
 }

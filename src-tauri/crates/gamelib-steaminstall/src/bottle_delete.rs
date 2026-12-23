@@ -26,6 +26,10 @@
 //! (the 90.3-04 fix of the native leg), and an observe that still rejects, which the TS let reject the whole
 //! uninstall, answers `failed` with the retry notice; a manifest that is not a regular file fails with Rust's
 //! own words, not Node's `ERR_FS_EISDIR` text.
+//!
+//! Secret hygiene (T-28-04): a log line names the appId (digits), other appIds and a fixed word, never a
+//! path, an installdir or an error's text. The answers' `stderr` keeps its words, which the `uninstall_bottle`
+//! goldens pin, and is not a log line.
 
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
@@ -192,17 +196,18 @@ fn complete(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> Value {
         Ok(()) => Value::Object(exec_ok()),
         Err(e) => {
             let failure = format!("Failed to remove bottle install: Error: {e}");
-            log::warn!("SteamGame: {failure}");
+            log::warn!(
+                "SteamGame: uninstallBottleGameDirectly could not confirm the removal of appId {app_id}"
+            );
             fail_uninstall(ctx, app_id, &failure)
         }
     }
 }
 
 /// `failUninstall` for a manifest that could not be removed.
-fn manifest_failed(ctx: &InstallCtx, app_id: &str, manifest: &Path, error: &str) -> Value {
+fn manifest_failed(ctx: &InstallCtx, app_id: &str, error: &str) -> Value {
     log::warn!(
-        "SteamGame: uninstallBottleGameDirectly failed to remove the manifest \"{}\" for appId {app_id}: {error}",
-        manifest.display()
+        "SteamGame: uninstallBottleGameDirectly failed to remove the manifest for appId {app_id}"
     );
     fail_uninstall(
         ctx,
@@ -249,9 +254,9 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
         json!({ "roots": inputs.roots, "appId": app_id, "source": SOURCE }),
     ) {
         Ok(state) => state,
-        Err(e) => {
+        Err(_) => {
             log::warn!(
-                "SteamLibraryManager: readAcfState({app_id}, '{SOURCE}') could not read manifests, state unknown: {e}"
+                "SteamLibraryManager: readAcfState({app_id}, '{SOURCE}') could not read manifests, state unknown"
             );
             json!({ "state": "unknown" })
         }
@@ -343,11 +348,11 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
     };
     if !conflicting.is_empty() {
         log::warn!(
-            "SteamGame: uninstallBottleGameDirectly \u{2014} installdir \"{segment}\" is shared with appId(s) {}; removing this title's manifest only and leaving the shared directory in place",
+            "SteamGame: uninstallBottleGameDirectly \u{2014} the installdir is shared with appId(s) {}; removing this title's manifest only and leaving the shared directory in place",
             conflicting.join(",")
         );
         if let Err(e) = remove_manifest(&manifest) {
-            return manifest_failed(ctx, app_id, &manifest, &e);
+            return manifest_failed(ctx, app_id, &e);
         }
         return complete(ctx, app_id, inputs);
     }
@@ -371,18 +376,65 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
     }
 
     if let Err(e) = remove_manifest(&manifest) {
-        return manifest_failed(ctx, app_id, &manifest, &e);
+        return manifest_failed(ctx, app_id, &e);
     }
-    log::info!(
-        "SteamGame: removed bottle install for appId {app_id} at \"{}\"",
-        install_root.display()
-    );
+    log::info!("SteamGame: removed bottle install for appId {app_id}");
     complete(ctx, app_id, inputs)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What a log call must never carry: a path, an installdir name or an error's text (T-28-04).
+    const BANNED_IN_LOG: [&str; 5] = ["display()", "{e}", "{error}", "{failure}", "{segment}"];
+
+    /// The `log::` calls of `src` (through their closing `);`) that hold a banned token, comment lines removed.
+    fn log_calls_with_banned_text(src: &str) -> Vec<String> {
+        let code: String = src
+            .lines()
+            .filter(|l| !l.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut hits = Vec::new();
+        let mut rest = code.as_str();
+        while let Some(start) = rest.find("log::") {
+            let call = &rest[start..];
+            let end = call.find(");").map_or(call.len(), |e| e + 2);
+            let text = &call[..end];
+            if BANNED_IN_LOG.iter().any(|b| text.contains(b)) {
+                hits.push(text.split_whitespace().collect::<Vec<_>>().join(" "));
+            }
+            rest = &call[end..];
+        }
+        hits
+    }
+
+    #[test]
+    fn bottle_delete_logs_name_the_app_id_and_a_word_only() {
+        let whole = include_str!("bottle_delete.rs");
+        let code = whole
+            .split("#[cfg(test)]")
+            .next()
+            .expect("the non-test part of the file");
+        assert!(
+            code.contains("pub fn uninstall_bottle_directly"),
+            "anti-vacuity: the real non-test code"
+        );
+        assert!(
+            code.matches("log::").count() >= 8,
+            "anti-vacuity: the file's log calls are in scope"
+        );
+        assert_eq!(log_calls_with_banned_text(code), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_bottle_delete_log_scan_can_fail() {
+        let planted = "    log::warn!(\"x \\\"{}\\\"\", manifest.display());\n    log::warn!(\n        \"y: {e}\"\n    );\n";
+        assert_eq!(log_calls_with_banned_text(planted).len(), 2, "{planted}");
+        let clean = "    log::info!(\"removed bottle install for appId {app_id}\");\n    // log::warn!(\"{e}\");\n";
+        assert!(log_calls_with_banned_text(clean).is_empty());
+    }
 
     #[test]
     fn bottle_delete_installdir_shape_is_one_plain_folder_or_a_refusal() {

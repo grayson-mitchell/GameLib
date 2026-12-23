@@ -9,8 +9,9 @@
 //! [`crate::session::registry::Kind::Bottled`] record in the session registry, watched by the 96.2 process monitor and
 //! spawned through the session's [`crate::session::ports::WineLaunch`] port, all reached through
 //! [`crate::session::current`]. This module adds only what is bottled-specific: the facts a Play reads ([`facts`]), the
-//! Play itself ([`launch`]) and the four ports below, which stand for the stores and engine lookups the TypeScript
-//! `getSteamBottleSettings` / `isBottleReady` reached.
+//! Play itself ([`launch`]), the setup ([`provision`]), the window raise ([`raise`]), the waiting-for-Steam classifier
+//! ([`waiting`]) and the ports below, each with a no-op default in [`BottledCtx::new`], which stand for the stores, engine
+//! lookups and fetches the TypeScript `getSteamBottleSettings` / `isBottleReady` / `provisionBottle` reached.
 //!
 //! **Pure reads, no write-through (Pitfall 2).** The TypeScript `isBottleReady` set `provisioned: true` on a first ready
 //! check, and `getSteamBottleSettings` persisted a corrected CrossOver `wineVersion` on read. Neither happens on a read
@@ -23,6 +24,7 @@
 //! no I/O, start no task and build no runtime. It derives no `Debug` (T-28-04): its ports reach settings and paths.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, RwLock};
 
 use gamelib_core::process::BoxFuture;
@@ -226,6 +228,10 @@ pub struct BottledCtx {
     pub wine_check: Arc<dyn BottleWineCheck>,
     /// The engines GameLib detects, which a supplied `wineVersion` must be one of (96.3-08, PD-10).
     pub engines: Arc<dyn DetectedEngines>,
+    /// The one in-flight bottled setup of this context (WR-04): one Steam bottle row and one installer per context, so a
+    /// second setup answers busy whatever bottle it names. The shell installs one context, so in production this is
+    /// process-wide; each test rig has its own, so parallel tests never answer each other busy.
+    pub(crate) setup_in_flight: Arc<AtomicBool>,
 }
 
 impl BottledCtx {
@@ -244,6 +250,7 @@ impl BottledCtx {
             payload: Arc::new(NoSetupPayload),
             wine_check: Arc::new(NoBottleWineCheck),
             engines: Arc::new(NoDetectedEngines),
+            setup_in_flight: Arc::new(AtomicBool::new(false)),
         }
     }
 

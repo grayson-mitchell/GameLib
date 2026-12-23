@@ -16,8 +16,10 @@
 //!
 //! **Exit (T-96.3-11, the Rust shutdown contract).** The loop is one task on the session runtime holding a
 //! `steambridge-bottled-raise` registrant for exactly as long as it runs. Every wait and every script run races the
-//! shutdown token, so a quit ends the loop at once with no further call, and the registrant drops with it. The
-//! TypeScript's `cancelRaiseLoops` had no production caller and is not ported (96.3 OD-A): the token is the one cancel.
+//! loop's own token, a child of the shutdown token: a quit cancels it through the parent, so the loop ends at once with
+//! no further call and the registrant drops with it. A caller whose launch failed or was abandoned cancels the same
+//! token (96.3 review WR-02), so GameLib is not hidden for a launch that did not happen. The TypeScript's
+//! `cancelRaiseLoops` had no production caller and is not ported (96.3 OD-A).
 //!
 //! Secret hygiene (T-28-04): a log line names the context word and the outcome, never the script's answer.
 
@@ -72,28 +74,39 @@ pub const INSTALLER_SCRIPT: &str = concat!(
 /// while the app is quitting, or when no runtime could be built. `context` is a word for the log (`launch`, `install`).
 ///
 /// `script` is `&'static` on purpose: only a constant of this module reaches `osascript` (T-96.3-09).
-pub fn raise_loop(session: &SessionCtx, bottled: &BottledCtx, context: &str, script: &'static str) {
+///
+/// Returns the loop's own cancel, a child of the shutdown token (96.3 review WR-02). A caller whose launch failed or
+/// was abandoned cancels it: the loop then ends with nothing further run and no hide. A quit still ends the loop
+/// through the parent. The cancel of a loop that never started is harmless.
+pub fn raise_loop(
+    session: &SessionCtx,
+    bottled: &BottledCtx,
+    context: &str,
+    script: &'static str,
+) -> CancellationToken {
+    let token = session.shutdown.token().child_token();
     if session.platform != "darwin" {
-        return;
+        return token;
     }
-    let token = session.shutdown.token();
     if token.is_cancelled() {
-        return;
+        return token;
     }
     let Some(tasks) = session.tasks() else {
         log::warn!(
             "Steam bottled: raise [{context}]: the session runtime is unavailable, nothing raised"
         );
-        return;
+        return token;
     };
     // Taken before the task starts, so a quit that begins right after finds the loop and waits for it.
     let registrant = session.shutdown.register(REGISTRANT_NAME);
     let raiser = bottled.script_raiser.clone();
     let context = context.to_string();
+    let cancel = token.clone();
     tasks.spawn(async move {
         let _registrant = registrant;
-        run(raiser, token, &context, script).await;
+        run(raiser, cancel, &context, script).await;
     });
+    token
 }
 
 /// One wait that ends early on the cancel: `false` when the cancel won.
@@ -157,6 +170,10 @@ async fn run(
         }
         let _ = try_raise(&raiser, &cancel, context, script).await;
     } else {
+        // A caller that cancelled after the last miss (a launch that failed meanwhile) must not see GameLib hidden.
+        if cancel.is_cancelled() {
+            return;
+        }
         log::warn!(
             "Steam bottled: raise [{context}]: no matching process within ~18s, falling back to an app hide"
         );
@@ -364,6 +381,92 @@ mod tests {
                 "the loop dropped its registrant"
             );
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cancelled_loop_runs_nothing_further_and_never_hides() {
+        let raiser = Scripted::new(&[]);
+        let (session, bottled, shutdown) = contexts("darwin", raiser.clone());
+        let cancel = raise_loop(&session, &bottled, "launch", GAME_WINDOW_SCRIPT);
+        settle().await;
+        tick(1_500).await;
+        tick(1_500).await;
+        assert_eq!(raiser.call_times(), vec![1_500, 3_000]);
+        cancel.cancel();
+        settle().await;
+        tick(60_000).await;
+        assert_eq!(raiser.call_times().len(), 2, "no run after the cancel");
+        assert!(raiser.hides().is_empty(), "a cancelled loop never hides");
+        assert_eq!(
+            shutdown.drain(Duration::ZERO),
+            Vec::<&str>::new(),
+            "the registrant dropped with the loop"
+        );
+    }
+
+    /// A raiser whose twelfth run answers `none` and cancels the loop from inside that run, so the cancel lands after the
+    /// last miss was read and before the hide.
+    struct CancelsOnTheLastRun {
+        runs: Mutex<u32>,
+        hides: Mutex<u32>,
+        cancel: Mutex<Option<CancellationToken>>,
+    }
+
+    impl ScriptRaiser for CancelsOnTheLastRun {
+        fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
+            let nth = {
+                let mut runs = self.runs.lock().unwrap();
+                *runs += 1;
+                *runs
+            };
+            let cancel = self.cancel.lock().unwrap().clone();
+            Box::pin(async move {
+                if nth == ATTEMPTS {
+                    if let Some(cancel) = cancel {
+                        cancel.cancel();
+                    }
+                }
+                Ok("none".to_string())
+            })
+        }
+        fn hide_app(&self) {
+            *self.hides.lock().unwrap() += 1;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cancel_after_the_last_miss_still_suppresses_the_hide() {
+        let raiser = Arc::new(CancelsOnTheLastRun {
+            runs: Mutex::new(0),
+            hides: Mutex::new(0),
+            cancel: Mutex::new(None),
+        });
+        let shutdown = Shutdown::new();
+        let session = Arc::new(
+            SessionCtx::new(shutdown.clone())
+                .with_platform("darwin")
+                .with_task_handle(tokio::runtime::Handle::current()),
+        );
+        let bottled =
+            BottledCtx::new(shutdown.clone(), PathBuf::new()).with_script_raiser(raiser.clone());
+        let cancel = raise_loop(&session, &bottled, "launch", GAME_WINDOW_SCRIPT);
+        *raiser.cancel.lock().unwrap() = Some(cancel);
+        settle().await;
+        for _ in 0..12 {
+            tick(1_500).await;
+        }
+        tick(60_000).await;
+        assert_eq!(
+            *raiser.runs.lock().unwrap(),
+            ATTEMPTS,
+            "all twelve rounds ran"
+        );
+        assert_eq!(
+            *raiser.hides.lock().unwrap(),
+            0,
+            "a cancel after the last miss still suppresses the hide"
+        );
+        assert_eq!(shutdown.drain(Duration::ZERO), Vec::<&str>::new());
     }
 
     /// A script run that never answers: the cancel still ends the loop.
