@@ -17,6 +17,7 @@
 
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -76,6 +77,10 @@ where
     }
 }
 
+/// Takes a finished line. Only store, outcome and verdict words, a flag and a duration are ever in one: no account, no token
+/// and no text of a failure.
+pub type LogSink = Arc<dyn Fn(&str) + Send + Sync>;
+
 /// Everything one pass reads, shared so the owner can run it from a spawned task.
 #[derive(Clone)]
 pub struct PassDeps {
@@ -86,6 +91,8 @@ pub struct PassDeps {
     pub outcomes: Arc<Outcomes>,
     pub flags: Arc<dyn FlagStore>,
     pub shutdown: Shutdown,
+    /// Where each probe's one line goes; none by default.
+    log: Option<LogSink>,
 }
 
 impl PassDeps {
@@ -103,7 +110,14 @@ impl PassDeps {
             outcomes,
             flags,
             shutdown,
+            log: None,
         }
+    }
+
+    /// Logs one line per probe to `log`.
+    pub fn with_log(mut self, log: LogSink) -> Self {
+        self.log = Some(log);
+        self
     }
 }
 
@@ -116,7 +130,7 @@ async fn logged_in_sources(deps: &PassDeps) -> Vec<Arc<dyn VerdictSource>> {
     let answers = join_all(deps.sources.iter().map(|source| async move {
         let asked = tokio::time::timeout(
             bound,
-            AssertUnwindSafe(source.is_logged_in()).catch_unwind(),
+            AssertUnwindSafe(async { source.is_logged_in().await }).catch_unwind(),
         )
         .await;
         matches!(asked, Ok(Ok(Ok(true))))
@@ -146,10 +160,14 @@ async fn probe_store(deps: &PassDeps, source: &Arc<dyn VerdictSource>) -> Option
     // verdict is refused (T-49-10).
     let epoch = deps.epochs.capture(store);
     let carried = Mutex::new(Carried::default());
+    let started = Instant::now();
+    let bound_reached = AtomicBool::new(false);
 
     let run = async {
         let answered: Result<Result<ProbeAnswer, SourceError>, _> =
-            AssertUnwindSafe(source.probe()).catch_unwind().await;
+            AssertUnwindSafe(async { source.probe().await })
+                .catch_unwind()
+                .await;
         match answered {
             Ok(Ok(answer)) => {
                 let mut carried = carried.lock().unwrap_or_else(|e| e.into_inner());
@@ -164,7 +182,10 @@ async fn probe_store(deps: &PassDeps, source: &Arc<dyn VerdictSource>) -> Option
             _ => SignInProbeOutcome::Unknown,
         }
     };
-    let bounded = bounded_probe(run, || source.abort());
+    let bounded = bounded_probe(run, || {
+        bound_reached.store(true, Ordering::Relaxed);
+        source.abort();
+    });
     let outcome = tokio::select! {
         biased;
         _ = token.cancelled() => {
@@ -178,32 +199,51 @@ async fn probe_store(deps: &PassDeps, source: &Arc<dyn VerdictSource>) -> Option
     // The outcome is recorded behind the epoch fence, in the same step as the check (and the flag write): a sign-in on
     // another thread cannot land between them and have its `healthy` overwritten (T-49-10, WR-17).
     let record = || deps.outcomes.record(store, Some(outcome));
-    let stale = if store == SignInStore::Humble {
-        // Rust already wrote (or declined to write) the verdict: stale when it says so or when the fence moved.
-        carried.applied == Some(false) || deps.epochs.guarded(store, epoch, record).is_none()
-    } else if carried
-        .epoch
-        .is_some_and(|rust_epoch| !deps.epochs.observe_external(store, rust_epoch))
-    {
-        // The verdict belongs to a Rust session an answer the pass has already seen replaced: nothing is written.
-        true
-    } else {
-        match VerdictStore::try_from(store) {
-            Ok(verdict_store) => {
-                apply_verdict_then(
-                    verdict_store,
-                    outcome,
-                    epoch,
-                    &deps.epochs,
-                    deps.flags.as_ref(),
-                    record,
-                ) == SignInVerdict::Stale
+    // A flag store that panics is this store's `error` and the siblings carry on (IN-17). The epoch fence reads through a
+    // poisoned lock, so the next sign-in still works.
+    let decided = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        if store == SignInStore::Humble {
+            // Rust already wrote (or declined to write) the verdict: stale when it says so or when the fence moved.
+            if carried.applied == Some(false) || deps.epochs.guarded(store, epoch, record).is_none()
+            {
+                return SignInVerdict::Stale;
             }
-            Err(_) => deps.epochs.guarded(store, epoch, record).is_none(),
+            return SignInVerdict::Unchanged;
         }
-    };
-    if stale {
-        return Some(format!("{}:stale", store_label(store)));
+        if carried
+            .epoch
+            .is_some_and(|rust_epoch| !deps.epochs.observe_external(store, rust_epoch))
+        {
+            // The verdict belongs to a Rust session an answer the pass has already seen replaced: nothing is written.
+            return SignInVerdict::Stale;
+        }
+        match VerdictStore::try_from(store) {
+            Ok(verdict_store) => apply_verdict_then(
+                verdict_store,
+                outcome,
+                epoch,
+                &deps.epochs,
+                deps.flags.as_ref(),
+                record,
+            ),
+            Err(_) if deps.epochs.guarded(store, epoch, record).is_none() => SignInVerdict::Stale,
+            Err(_) => SignInVerdict::Unchanged,
+        }
+    }));
+    let verdict = decided.as_ref().map_or("error", |verdict| verdict.label());
+    if let Some(log) = &deps.log {
+        log(&format!(
+            "sign-in probe: {} {} verdict={verdict} bound={} elapsedMs={}",
+            store_label(store),
+            outcome_label(outcome),
+            bound_reached.load(Ordering::Relaxed),
+            started.elapsed().as_millis()
+        ));
+    }
+    match decided {
+        Err(_) => return Some(format!("{}:error", store_label(store))),
+        Ok(SignInVerdict::Stale) => return Some(format!("{}:stale", store_label(store))),
+        Ok(_) => {}
     }
     // Per store, immediately: a fast store's verdict reaches the renderer without waiting on a slower sibling.
     deps.outcomes.publish();

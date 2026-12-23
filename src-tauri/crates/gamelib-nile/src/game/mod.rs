@@ -19,6 +19,7 @@ pub mod move_install;
 pub mod progress_sink;
 pub mod uninstall;
 
+use gamelib_engine::jsutil::js_truthy;
 use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::LogHandOff;
@@ -121,17 +122,6 @@ pub struct RunSettings {
     pub disable_logs: bool,
 }
 
-/// JS truthiness of a settings value.
-fn truthy(value: Option<&Value>) -> bool {
-    match value {
-        None | Some(Value::Null) => false,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::Number(n)) => n.as_f64().is_some_and(|n| n != 0.0 && !n.is_nan()),
-        Some(Value::String(s)) => !s.is_empty(),
-        Some(Value::Array(_) | Value::Object(_)) => true,
-    }
-}
-
 /// A worker count as `--max-workers` takes it: a positive whole number that fits.
 fn workers_of(value: &Value) -> Option<u32> {
     value
@@ -148,7 +138,7 @@ pub fn run_settings(ctx: &NileCtx, max_workers: Option<u32>) -> RunSettings {
         max_workers: max_workers
             .filter(|n| *n != 0)
             .or_else(|| settings.get("maxWorkers").and_then(workers_of)),
-        disable_logs: truthy(settings.get("disableLogs")),
+        disable_logs: settings.get("disableLogs").is_some_and(js_truthy),
     }
 }
 
@@ -177,7 +167,7 @@ pub(crate) fn game_info_or_stub(ctx: &NileCtx, app_name: &str) -> Json {
 }
 
 /// What an Amazon app name may be where it becomes an argv word or an abort id: ASCII letters and digits, `-`, `_` and `.`
-/// (an id is `amzn1.adg.product.<uuid>`), up to 128, starting with a letter or digit (so never a flag).
+/// (an id is `amzn1.adg.product.<uuid>`), up to 128, starting with a letter or digit (so never a flag), and never the fixed abort id of a run that is no game's.
 pub fn plain_app_name(name: &str) -> bool {
     name.chars()
         .next()
@@ -186,6 +176,7 @@ pub fn plain_app_name(name: &str) -> bool {
         && name
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        && !crate::command::FIXED_ABORT_IDS.contains(&name)
 }
 
 /// `nile_install`'s first argument: the fields of `InstallArgs` the download queue passes that nile reads, plus the app name
@@ -314,4 +305,34 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
             _ => Err(format!("{op}:unrouted")),
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_app_name;
+    use crate::command::{NileCommand, FIXED_ABORT_IDS};
+
+    #[test]
+    fn no_app_is_named_like_a_run_that_is_no_games() {
+        assert!(plain_app_name(
+            "amzn1.adg.product.1d092246-e48f-40f6-834f-a10e499e2d00"
+        ));
+        for command in [
+            NileCommand::Version,
+            NileCommand::LibrarySync,
+            NileCommand::ListUpdates,
+            NileCommand::SignInProbe,
+            NileCommand::LoginData,
+            NileCommand::Logout,
+        ] {
+            assert!(
+                FIXED_ABORT_IDS.contains(&command.abort_id().as_str()),
+                "{} is missing from the list",
+                command.abort_id()
+            );
+        }
+        for id in FIXED_ABORT_IDS {
+            assert!(!plain_app_name(id), "{id}");
+        }
+    }
 }

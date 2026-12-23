@@ -49,17 +49,6 @@ const DELTAS: &[&str] = &[
     "nile-store-writes-that-change-nothing-are-not-events",
 ];
 
-/// A case to replay alone while debugging; `None` is every case.
-const ONLY: Option<&str> = None;
-
-fn base_name(name: &str) -> &str {
-    name.split("--").next().unwrap_or(name)
-}
-
-fn selected(name: &str) -> bool {
-    ONLY.map_or(true, |only| only == name)
-}
-
 // ---------------------------------------------------------------------------------------------------------
 // What the oracle scripted
 // ---------------------------------------------------------------------------------------------------------

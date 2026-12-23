@@ -19,7 +19,6 @@ pub mod auth;
 pub mod command;
 pub mod ctx;
 pub mod game;
-pub mod http;
 pub mod launch;
 pub mod library;
 pub mod parse;

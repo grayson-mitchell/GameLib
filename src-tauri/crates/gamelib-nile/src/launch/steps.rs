@@ -443,7 +443,7 @@ async fn run_prefix_hook(
     let mark = PendingMark::new(updated_folder, app_name);
     let ran = hook.run(app_name, launch_settings).await;
     if shutdown.token().is_cancelled() {
-        take_the_mark_back(log_sink, mark, app_name);
+        mark.take_back_or_warn(log_sink, Prefix::Nile);
         return ran;
     }
     let Err(error) = ran else {
@@ -454,7 +454,7 @@ async fn run_prefix_hook(
         return Ok(());
     };
     match updated_folder {
-        Some(folder) if failed.failed_before(folder, app_name) => {
+        Some(folder) if failed.record_failure(folder, app_name) => {
             failed.forget(folder, app_name);
             mark.keep();
             log_sink.general(
@@ -465,21 +465,9 @@ async fn run_prefix_hook(
             Ok(())
         }
         _ => {
-            take_the_mark_back(log_sink, mark, app_name);
+            mark.take_back_or_warn(log_sink, Prefix::Nile);
             Err(error)
         }
-    }
-}
-
-/// Takes the game back out of the bottle after its setup failed. A file that cannot be rewritten is one line with no
-/// path.
-fn take_the_mark_back(log_sink: &dyn LaunchLogSink, mark: PendingMark<'_>, app_name: &str) {
-    if mark.take_back().is_err() {
-        log_sink.general(
-            Prefix::Nile,
-            Level::Warning,
-            &format!("Could not take {app_name} back out of the bottle after its setup failed"),
-        );
     }
 }
 
@@ -1149,7 +1137,7 @@ mod tests {
 
         assert!(lines.all().is_empty());
         assert!(
-            failed.failed_before(folder.path(), APP),
+            failed.record_failure(folder.path(), APP),
             "the earlier failure is still the only record"
         );
     }

@@ -14,7 +14,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::ReqwestHttp;
+use gamelib_info::http::{Http, HttpError, HttpFuture};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
@@ -640,7 +640,7 @@ pub fn build_world(name: &str, golden: &Value) -> Result<World, String> {
         },
         "0.11.0".to_string(),
         shutdown.clone(),
-        Arc::new(ReqwestHttp::new()),
+        Arc::new(NoHttp),
     ));
     let launch =
         Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorded.clone()));
@@ -706,6 +706,15 @@ use gamelib_sideload::launch::steps::{
     PrepareResult, SeamFuture, WineGameRun, WineHelperRun, WinePrepareResult,
 };
 use gamelib_sideload::launch::{LaunchSource, WineScope};
+
+/// An `Http` that fails every request: nothing a test does may leave the process.
+struct NoHttp;
+
+impl Http for NoHttp {
+    fn send(&self, _request: gamelib_info::http::Request) -> HttpFuture<'_> {
+        Box::pin(async { Err(HttpError::Network("no network in a test".to_string())) })
+    }
+}
 
 /// Everything the scripted steps recorded, in the shape the TypeScript recorded it (paths still real).
 #[derive(Default)]

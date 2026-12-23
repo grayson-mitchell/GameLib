@@ -2,7 +2,7 @@
  * 92.2-06 (D-05, D-18, T-92.2-13, T-92.2-14): the pure parts of `pnpm capture:nile -- --lifecycle`. Synthetic inputs
  * only: nothing here spawns nile or touches a real config.
  */
-import { spawn } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import {
   existsSync,
   mkdirSync,
@@ -253,88 +253,103 @@ describe('diskSpaceRefusal', () => {
   })
 })
 
-describe("reapProfileProcesses (the launch step's cleanup, scoped to the scratch profile)", () => {
-  const alive = (pid: number): boolean => {
-    try {
-      process.kill(pid, 0)
-      return true
-    } catch {
-      return false
-    }
-  }
+// The two process suites below need these tools; a machine without them (Windows, a minimal container) reports skipped.
+const hasProcessTools =
+  process.platform !== 'win32' &&
+  ['pgrep', 'ps', 'lsof', 'python3'].every(
+    (tool) => spawnSync('/bin/sh', ['-c', `command -v ${tool}`]).status === 0
+  )
+const describeWithProcessTools = hasProcessTools ? describe : describe.skip
 
-  // Spawns two stand-ins, then scans with ps -E, pgrep -f and lsof and reaps with a 3 s grace: about 1.4 s alone, but
-  // jest's default 5 s was exceeded under the full suite's parallel load (wave 6 gate, 2026-12-16).
-  it('finds and ends a reparented process of the profile by environment and cwd, and leaves a bystander alone', async () => {
-    const profile = createFakeHomeProfile({ prefix: 'nile-reap-test-' })
-    const root = profile.root
-    // A stand-in for the game: its own session (so a group signal to the runner never reaches it), HOME and cwd inside
-    // the profile.
-    const game = spawn('sleep', ['300'], {
-      cwd: root,
-      env: profile.childEnv(),
-      detached: true,
-      stdio: 'ignore'
-    })
-    // A bystander: the same binary, neither HOME nor cwd in the profile.
-    const bystander = spawn('sleep', ['300'], {
-      detached: true,
-      stdio: 'ignore'
-    })
-    game.unref()
-    bystander.unref()
-    try {
-      const gamePid = game.pid as number
-      const bystanderPid = bystander.pid as number
-      expect(profilePids(root)).toContain(gamePid)
-      expect(profilePids(root)).not.toContain(bystanderPid)
-      const reaped = await reapProfileProcesses(root, 3000)
-      expect(reaped).toBeGreaterThanOrEqual(1)
-      for (let waited = 0; waited < 2000 && alive(gamePid); waited += 100) {
-        await new Promise((done) => setTimeout(done, 100))
+describeWithProcessTools(
+  "reapProfileProcesses (the launch step's cleanup, scoped to the scratch profile)",
+  () => {
+    const alive = (pid: number): boolean => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch {
+        return false
       }
-      expect(alive(gamePid)).toBe(false)
-      expect(alive(bystanderPid)).toBe(true)
-    } finally {
-      for (const child of [game, bystander]) {
-        try {
-          process.kill(child.pid as number, 'SIGKILL')
-        } catch {
-          // Gone already.
+    }
+
+    // Spawns two stand-ins, then scans with ps -E, pgrep -f and lsof and reaps with a 3 s grace: about 1.4 s alone, but
+    // jest's default 5 s was exceeded under the full suite's parallel load (wave 6 gate, 2026-12-16).
+    it('finds and ends a reparented process of the profile by environment and cwd, and leaves a bystander alone', async () => {
+      const profile = createFakeHomeProfile({ prefix: 'nile-reap-test-' })
+      const root = profile.root
+      // A stand-in for the game: its own session (so a group signal to the runner never reaches it), HOME and cwd inside
+      // the profile.
+      const game = spawn('sleep', ['300'], {
+        cwd: root,
+        env: profile.childEnv(),
+        detached: true,
+        stdio: 'ignore'
+      })
+      // A bystander: the same binary, neither HOME nor cwd in the profile. The real environment is the point: this is the
+      // process outside the profile that the reaper must leave alone, and `sleep` reads and writes nothing in it.
+      const bystander = spawn('sleep', ['300'], {
+        detached: true,
+        stdio: 'ignore'
+      })
+      game.unref()
+      bystander.unref()
+      try {
+        const gamePid = game.pid as number
+        const bystanderPid = bystander.pid as number
+        expect(profilePids(root)).toContain(gamePid)
+        expect(profilePids(root)).not.toContain(bystanderPid)
+        const reaped = await reapProfileProcesses(root, 3000)
+        expect(reaped).toBeGreaterThanOrEqual(1)
+        for (let waited = 0; waited < 2000 && alive(gamePid); waited += 100) {
+          await new Promise((done) => setTimeout(done, 100))
         }
+        expect(alive(gamePid)).toBe(false)
+        expect(alive(bystanderPid)).toBe(true)
+      } finally {
+        for (const child of [game, bystander]) {
+          try {
+            process.kill(child.pid as number, 'SIGKILL')
+          } catch {
+            // Gone already.
+          }
+        }
+        profile.dispose()
       }
-      profile.dispose()
-    }
-  }, 30_000)
-})
+    }, 30_000)
+  }
+)
 
-describe('runRecorded in game mode (the launch step never waits for a game that holds its pipes)', () => {
-  it('ends at the cap, records nothing after it, and reaps the escaped process by the profile', async () => {
-    const profile = createFakeHomeProfile({ prefix: 'nile-game-test-' })
-    try {
-      // `sh` starts a child in a NEW session (as wine's servers and the game do: out of the run's process group,
-      // holding its stdout and stderr) and keeps running itself. A `close`-based run would wait 300 s for it.
-      const started = Date.now()
-      const run = await runRecorded(
-        [
-          '-c',
-          "echo before; python3 -c \"import subprocess; subprocess.Popen(['sleep', '300'], start_new_session=True)\"; sleep 300"
-        ],
-        profile.childEnv({ PATH: process.env.PATH ?? '' }),
-        profile.root,
-        { bin: '/bin/sh', timeoutMs: 1500, game: true }
-      )
-      expect(Date.now() - started).toBeLessThan(20_000)
-      expect(run.chunks.map((chunk) => chunk.text).join('')).toBe('before\n')
-      expect(profilePids(profile.root).length).toBeGreaterThanOrEqual(1)
-      await reapProfileProcesses(profile.root, 3000)
-      expect(profilePids(profile.root)).toEqual([])
-    } finally {
-      await reapProfileProcesses(profile.root, 1000)
-      profile.dispose()
-    }
-  }, 40_000)
-})
+describeWithProcessTools(
+  'runRecorded in game mode (the launch step never waits for a game that holds its pipes)',
+  () => {
+    it('ends at the cap, records nothing after it, and reaps the escaped process by the profile', async () => {
+      const profile = createFakeHomeProfile({ prefix: 'nile-game-test-' })
+      try {
+        // `sh` starts a child in a NEW session (as wine's servers and the game do: out of the run's process group,
+        // holding its stdout and stderr) and keeps running itself. A `close`-based run would wait 300 s for it.
+        const started = Date.now()
+        const run = await runRecorded(
+          [
+            '-c',
+            "echo before; python3 -c \"import subprocess; subprocess.Popen(['sleep', '300'], start_new_session=True)\"; sleep 300"
+          ],
+          profile.childEnv({ PATH: process.env.PATH ?? '' }),
+          profile.root,
+          { bin: '/bin/sh', timeoutMs: 1500, game: true }
+        )
+        expect(Date.now() - started).toBeLessThan(20_000)
+        expect(run.chunks.map((chunk) => chunk.text).join('')).toBe('before\n')
+        expect(profilePids(profile.root).length).toBeGreaterThanOrEqual(1)
+        await reapProfileProcesses(profile.root, 3000)
+        expect(profilePids(profile.root)).toEqual([])
+      } finally {
+        await reapProfileProcesses(profile.root, 1000)
+        profile.dispose()
+      }
+    }, 40_000)
+  }
+)
 
 describe('live profiles (WR-24: a SIGINT or SIGTERM disposes them, as the finally it skips would)', () => {
   it('registers a profile, unregisters it on its own dispose, and the signal path removes the rest with their copies', () => {

@@ -265,7 +265,7 @@ fn is_sep(b: u8, windows: bool) -> bool {
 
 /// `path.dirname`, POSIX or `win32`. Ported from Node (including `dirname("/a//b") == "/a/"`), so the folder is the
 /// one the TypeScript named. All separators are ASCII, so every cut falls on a character boundary.
-fn dirname_for(path: &str, windows: bool) -> String {
+pub fn dirname_for(path: &str, windows: bool) -> String {
     let b = path.as_bytes();
     let len = b.len();
     if len == 0 {

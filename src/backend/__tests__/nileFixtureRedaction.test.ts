@@ -614,20 +614,18 @@ describe('Phase 92.2 nile fixture redaction scan', () => {
     expect(flat).not.toMatch(/amzn1|@/)
   })
 
-  it('holds neither the user name, the email, the id nor the account hash, when the environment supplies them', () => {
-    const literals = literalsFromEnv(process.env)
-    if (literals.length === 0) {
-      // stderr, not `console`, so a passing run prints no jest console block.
-      process.stderr.write(
-        'nileFixtureRedaction: the user name, email, account id and account hash literals are not supplied, so only the pattern and hash rules ran\n'
-      )
-      return
+  // Reported as skipped, not passed, when the environment holds no literals (always so in CI).
+  const literals = literalsFromEnv(process.env)
+  const itWithLiterals = literals.length > 0 ? it : it.skip
+  itWithLiterals(
+    'holds neither the user name, the email, the id nor the account hash, when the environment supplies them',
+    () => {
+      // A literal scan over nothing would pass for the wrong reason.
+      const { files, findings } = scanForLiterals(FIXTURES_ROOT, literals)
+      expect(files).toBeGreaterThan(0)
+      expect(findings).toEqual([])
     }
-    // A literal scan over nothing would pass for the wrong reason.
-    const { files, findings } = scanForLiterals(FIXTURES_ROOT, literals)
-    expect(files).toBeGreaterThan(0)
-    expect(findings).toEqual([])
-  })
+  )
 
   it('an empty fixture tree fails the floor', () => {
     expect(() =>

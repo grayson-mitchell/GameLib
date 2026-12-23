@@ -107,6 +107,18 @@ fn words(list: &[&str]) -> Vec<String> {
     list.iter().map(|w| (*w).to_string()).collect()
 }
 
+/// The fixed ids [`NileCommand::abort_id`] gives the runs that belong to no game. They share the abort table with the app
+/// names, so no app may be named one of them (92.2 review IN-05).
+pub const FIXED_ABORT_IDS: [&str; 7] = [
+    "nile-version",
+    "nile-refresh",
+    "nile-list-updates",
+    "signin-probe-nile",
+    "nile-auth",
+    "nile-login",
+    "nile-logout",
+];
+
 impl NileCommand {
     /// The argument list after the nile binary, word for word as the TS array.
     pub fn argv(&self) -> Vec<String> {

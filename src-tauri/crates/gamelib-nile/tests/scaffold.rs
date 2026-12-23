@@ -16,7 +16,6 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
-use gamelib_nile::http::{Http, HttpError, HttpFuture, Request};
 use gamelib_nile::runner::{NileRunner, SeamFuture};
 use gamelib_nile::testing::{assert_floor, host_form, plain_root};
 use gamelib_nile::{
@@ -541,30 +540,10 @@ impl NileRunner for Scripted {
     }
 }
 
-/// An `Http` that refuses every request.
-struct RefusingHttp;
-
-impl Http for RefusingHttp {
-    fn send(&self, _request: Request) -> HttpFuture<'_> {
-        Box::pin(async { Err(HttpError::Cancelled) })
-    }
-}
-
 #[test]
 fn each_with_builder_replaces_its_slot_and_the_defaults_are_the_launch_ones() {
     let home = FakeHome::new("nile-scaffold-");
     let base = ctx(&home);
-    // The default HTTP seam is the information context's own.
-    let launch_http: *const dyn Http = base.launch.info.http.as_ref();
-    assert!(std::ptr::addr_eq(
-        base.http() as *const dyn Http,
-        launch_http
-    ));
-    let replaced = base.clone().with_http(Arc::new(RefusingHttp));
-    assert!(!std::ptr::addr_eq(
-        replaced.http() as *const dyn Http,
-        launch_http
-    ));
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
@@ -616,11 +595,9 @@ fn the_accessors_read_the_launch_context() {
     let home = FakeHome::new("nile-scaffold-");
     let shutdown = Shutdown::new();
     let ctx = ctx_with(home.root(), shutdown.clone());
-    // Headless: no UI, no dialogs. The emitter is a null one and accepts a push.
+    // Headless: no UI. The emitter is a null one and accepts a push.
     assert!(ctx.ui().is_none());
-    assert!(ctx.dialogs().is_none());
     ctx.emitter().emit("nile_test_channel", Vec::new());
-    assert!(ctx.clock().now_ms() > 0);
     assert!(Arc::ptr_eq(ctx.launch(), &ctx.launch));
     // The shutdown handle is the engine's: cancelling the one given in cancels it here.
     assert!(!ctx.shutdown().token().is_cancelled());

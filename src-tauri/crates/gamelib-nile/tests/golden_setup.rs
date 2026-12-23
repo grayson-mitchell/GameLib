@@ -48,19 +48,8 @@ const DELTAS: &[&str] = &[
     "nile-setup-thrown-text-is-a-fixed-word",
 ];
 
-/// A case to replay alone while debugging; `None` is every case.
-const ONLY: Option<&str> = None;
-
 /// The game folder of the oracle's Windows cases that run against a path of their own.
 const FOLDER: &str = "C:\\Games\\Some Game";
-
-fn base_name(name: &str) -> &str {
-    name.split("--").next().unwrap_or(name)
-}
-
-fn selected(name: &str) -> bool {
-    ONLY.map_or(true, |only| only == name)
-}
 
 // ---------------------------------------------------------------------------------------------------------
 // What the oracle scripted

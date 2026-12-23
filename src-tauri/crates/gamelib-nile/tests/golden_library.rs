@@ -34,7 +34,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform as EnginePlatform};
 use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::ReqwestHttp;
+use gamelib_info::http::{Http, HttpError, HttpFuture, Request};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost, SpawnClassArg};
@@ -53,6 +53,15 @@ use gamelib_store::host::{OpSummary, StoreChange, StoreHost};
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
+
+/// An `Http` that fails every request: nothing a test does may leave the process.
+struct NoHttp;
+
+impl Http for NoHttp {
+    fn send(&self, _request: Request) -> HttpFuture<'_> {
+        Box::pin(async { Err(HttpError::Network("no network in a test".to_string())) })
+    }
+}
 
 /// The cases of `golden/library`; the committed `MANIFEST.json` must equal it.
 const LIBRARY_REPLAY_FLOOR: usize = 168;
@@ -439,7 +448,7 @@ fn launch_ctx(
         },
         "0.0.0-test".to_string(),
         shutdown,
-        Arc::new(ReqwestHttp::new()),
+        Arc::new(NoHttp),
     ));
     Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(recorder))
 }

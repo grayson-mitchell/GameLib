@@ -442,7 +442,7 @@ async fn a_failed_run_says_the_game_did_not_start_unless_its_handler_already_spo
     let (id, golden) = case_named(RUNNER_ERROR);
     for (verdict, want) in [
         (HandlerVerdict::Shown, json!([])),
-        (HandlerVerdict::Ignored, json!([])),
+        (HandlerVerdict::Ignored, json!([did_not_start()])),
         (HandlerVerdict::Nothing, json!([did_not_start()])),
     ] {
         let world = build_world(&id, &golden).unwrap();

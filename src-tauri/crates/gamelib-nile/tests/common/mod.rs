@@ -1,6 +1,6 @@
 //! What the stub tests share: a nile context over a fake profile whose `altNileBin` is the stub, the fake Epic status
 //! page the launch context wants, the files the stub writes, a recording log sink and a few process helpers. Included
-//! by `runner_stub.rs`, `shutdown_stub.rs` and `idle_bound.rs` (each integration test file is its own crate, so a
+//! by `runner_stub.rs` and `shutdown_stub.rs` (each integration test file is its own crate, so a
 //! helper one of them leaves unused is fine).
 
 use std::collections::BTreeMap;
@@ -15,7 +15,7 @@ use gamelib_engine::fetch::{
 };
 use gamelib_engine::sinks::EngineUi;
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::ReqwestHttp;
+use gamelib_info::http::{Http, HttpError, HttpFuture, Request};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::stream::LaunchLogSink;
@@ -26,6 +26,15 @@ use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
 use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
+
+/// An `Http` that fails every request: nothing a test does may leave the process.
+struct NoHttp;
+
+impl Http for NoHttp {
+    fn send(&self, _request: Request) -> HttpFuture<'_> {
+        Box::pin(async { Err(HttpError::Network("no network in a test".to_string())) })
+    }
+}
 
 pub const STUB: &str = env!("CARGO_BIN_EXE_gamelib-nile-stub");
 
@@ -189,7 +198,7 @@ pub fn launch_ctx_on(
         },
         "0.11.0".to_string(),
         Shutdown::new(),
-        Arc::new(ReqwestHttp::new()),
+        Arc::new(NoHttp),
     ));
     let launch = LaunchCtx::new(engine, knownfix, wine, info);
     Arc::new(match log {
