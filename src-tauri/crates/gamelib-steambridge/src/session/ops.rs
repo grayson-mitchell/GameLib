@@ -31,16 +31,8 @@ pub const SESSION_PHASE_OP: &str = "steambridge_session_phase";
 /// What an op answers when the session runtime could not be built.
 const SESSION_RUNTIME: &str = "steambridge:session-runtime";
 
-/// The most digits of a Steam appId.
-const APP_ID_DIGITS_MAX: usize = 10;
-
 fn bad_args(op: &str) -> String {
     format!("{op}:bad-args")
-}
-
-/// `true` for one to ten ASCII digits.
-fn is_steam_app_id(app_id: &str) -> bool {
-    (1..=APP_ID_DIGITS_MAX).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The one argument object of the ops that name one app and nothing else.
@@ -53,7 +45,7 @@ struct AppIdArgs {
 /// The op's one argument object, strictly decoded, with an appId that is one to ten digits.
 fn decode_app_id(op: &str, args: &[Value]) -> Result<String, String> {
     let a: AppIdArgs = decode(op, args)?;
-    if !is_steam_app_id(&a.app_id) {
+    if !crate::app_id::is_steam_app_id(&a.app_id) {
         return Err(bad_args(op));
     }
     Ok(a.app_id)

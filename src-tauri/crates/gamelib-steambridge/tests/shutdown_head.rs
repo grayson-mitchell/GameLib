@@ -24,6 +24,7 @@ mod head_ports;
 mod head_rig;
 
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use gamelib_core::shutdown::{global, ExitBudget, Shutdown};
@@ -196,4 +197,26 @@ fn bridge_play_ends_on_quit_with_nothing_after() {
     assert_eq!(rig.scripted.problems(), problems);
     assert_eq!(rig.notices.take_logs(), Vec::<(String, String)>::new());
     assert_eq!(rig.ops.switches.launch_calls.load(Ordering::SeqCst), 1);
+}
+
+/// 97 WR-04: the running flag a run ends on is written while the app is still held, so it cannot land on top of the flag a
+/// back-to-back Play sets.
+#[test]
+fn a_run_writes_its_last_running_flag_before_it_releases_the_app() {
+    let case = head_rig::case_named(head_rig::TRACER);
+    let rig = head_rig::rig(&case, Shutdown::new());
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let (seen, ctx) = (writes.clone(), Arc::downgrade(&rig.ctx));
+    let app = rig.app_id.clone();
+    *rig.ops.switches.on_set_running.lock().unwrap() = Some(Box::new(move |running| {
+        let held = ctx.upgrade().is_some_and(|c| c.in_flight.contains(&app));
+        seen.lock().unwrap().push((running, held));
+    }));
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build the test runtime");
+    runtime.block_on(run(&rig.ctx, &rig.app_id, HeadOptions::default()));
+    assert_eq!(*writes.lock().unwrap(), vec![(true, true), (false, true)]);
+    assert!(rig.ctx.in_flight.is_empty(), "the app is released");
 }

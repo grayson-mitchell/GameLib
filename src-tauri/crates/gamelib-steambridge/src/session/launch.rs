@@ -148,8 +148,6 @@ pub const ENV_ENTRIES_MAX: usize = 256;
 pub const ENV_TEXT_MAX: usize = 4096;
 /// The most overlay shim lines.
 pub const OVERLAY_LINES_MAX: usize = 64;
-/// The most digits of a Steam appId.
-const APP_ID_DIGITS_MAX: usize = 10;
 
 /// What the TypeScript head hands the helper-side steps: the shim's paths, the known fix's cfg lines and the shim's
 /// interface-version pool. `None` in [`LaunchInput::helper`] is a launch with no helper at all (no-steam-api, a
@@ -245,8 +243,7 @@ impl LaunchInput {
     pub fn within_bounds(&self) -> bool {
         let text_ok = |s: &String, max: usize| utf16_len(s) <= max;
         let path_ok = |s: &String| text_ok(s, PATH_MAX);
-        let app_id_ok = (1..=APP_ID_DIGITS_MAX).contains(&self.app_id.len())
-            && self.app_id.bytes().all(|b| b.is_ascii_digit());
+        let app_id_ok = crate::app_id::is_steam_app_id(&self.app_id);
         let helper_ok = self.helper.as_ref().is_none_or(|h| {
             h.shim_paths.len() <= SHIM_PATHS_MAX
                 && h.shim_paths.iter().all(path_ok)

@@ -36,11 +36,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use common::{load_family, report, Case, FakeHome, Scripted, Step};
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::head::notices::{
-    drm_switch_refusal_text, format_direct_launch_started_line, is_direct_launch_early_exit,
-    notify_bridge_limited, notify_crossover_required, notify_drm_mode_failed,
-    push_direct_launch_notice, report_direct_launch_early_exit, send_launch_done,
-    show_engine_dialog, CrossoverRequiredKind, DirectLaunchKind, DirectLaunchNotice, DrmStep,
-    PreflightKind,
+    drm_switch_refusal_text, is_direct_launch_early_exit, notify_bridge_limited,
+    notify_crossover_required, notify_drm_mode_failed, push_direct_launch_notice,
+    report_direct_launch_early_exit, send_launch_done, show_engine_dialog, CrossoverRequiredKind,
+    DirectLaunchKind, DirectLaunchNotice, DrmStep, PreflightKind,
 };
 use gamelib_steambridge::head::ports::AckResult;
 use gamelib_steambridge::ports::BridgeStore;
@@ -49,8 +48,9 @@ use head_ports::ReplayNoticePorts;
 use serde_json::{json, Map, Value};
 
 /// The floor the test itself carries (82 D-05): lowering `MANIFEST.json` alone cannot weaken it. The recorder's own case
-/// floor (`NOTICES_FLOOR` in the oracle) is the recorded count.
-const NOTICES_FLOOR: usize = 38;
+/// floor (`NOTICES_FLOOR` in the oracle) is the recorded count. 38 were recorded; the started-line case went with its unused
+/// function (97 IN-03).
+const NOTICES_FLOOR: usize = 37;
 
 const FAMILY: &str = "notices";
 
@@ -292,11 +292,6 @@ fn run_step(step: &Step, ports: &ReplayNoticePorts, store: &MemStore) -> Result<
             };
             Ok(json!(is_direct_launch_early_exit(started, stopped)))
         }
-        "startedLine" => Ok(json!(format_direct_launch_started_line(
-            APP,
-            direct_kind_of(input)?,
-            input["path"].as_str().unwrap_or_default(),
-        ))),
         other => Err(format!("the op {other} is not replayed here")),
     }
 }
@@ -663,7 +658,6 @@ fn the_direct_launch_notice_survives_an_unreadable_counter() {
         "notices--direct-launch-notice-seq-not-a-number-uses-the-local-fallback",
         "notices--direct-launch-early-exit-pushes-the-needs-steam-notice",
         "notices--direct-launch-early-exit-window-boundaries",
-        "notices--direct-launch-started-line",
     ] {
         let problems = replay_everywhere(case_named(&cases, id));
         assert!(problems.is_empty(), "{id}: {}", problems.join("\n"));
