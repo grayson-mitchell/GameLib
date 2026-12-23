@@ -5,8 +5,8 @@
 //! answers for the bridge runs in process too, through the orchestrator ([`BridgeRuns`]). Nothing here talks to the
 //! sidecar.
 //!
-//! **Bridge runs.** There are four ([`Mode`]): the router mode, for an app with a demoted native copy (the copy's
-//! removal, the route, then what it answered); the bridge install the route answered; the bridge update; and the
+//! **Bridge runs.** There are four ([`Mode`]): the router mode, for an app with a demoted native copy (the route, then the
+//! demoted copy's removal for an answer that installs, then what it answered); the bridge install the route answered; the bridge update; and the
 //! settle of a finished install that flags a demoted copy. Each holds the title's orchestrator run
 //! (`orchestrate::cancel`) from before its first step, so the queue's cancel and the abort registry reach it. A
 //! cancelled run that is not done is an abort, and the Stop that is owed ([`owes_stop`]) runs once, before the queue
@@ -61,14 +61,22 @@ fn stopped(cancel: &CancellationToken, run: &Run) -> bool {
 /// Which bridge run a queued element took.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    /// An app with a demoted native copy: its removal, the install route, then what the route answered.
+    /// An app with a demoted native copy: the install route, then the copy's removal for an answer that installs,
+    /// then what the route answered.
     Router,
     /// The install the route answered for the bridge.
     Install,
     /// The update of a bridge copy.
     Update,
-    /// A finished install that flags a demoted native copy. Not cancellable: the copy is removed whatever it came to.
+    /// A finished install that flags a demoted native copy. Not cancellable: the copy is removed only when the result installed (WR-05).
     Settle,
+}
+
+/// Whether a finished install's `result` went ahead, so that the demoted native copy it replaces may be removed
+/// (96.3 review WR-05): `done` and not handed off to setup. A refusal, an error, an abort or a setup hand-off keeps
+/// the native copy.
+fn installed(result: &Value) -> bool {
+    result["status"] == "done" && result["deferredToSetup"] != true
 }
 
 /// Whether the Stop follows a bridge run. It ends a running game as well as a download, so it does not follow an
@@ -356,15 +364,19 @@ impl SteamRunner {
                     this.bridged(&app, &turn, cancel, Mode::Install, run, work)
                         .await
                 }
-                // The copy is removed whatever the install came to, as the router awaited it.
+                // The copy is removed only when the finished install went ahead (WR-05); a refused or
+                // deferred result keeps it. The run still holds its title and owes its Stop.
                 Ok(InstallAnswer::Done {
                     result,
                     native_orphan: true,
                 }) => {
                     let run = this.begin_bridge(&app);
-                    let removal = this.bridge.remove_orphan(app.clone());
+                    let removal =
+                        installed(&result).then(|| this.bridge.remove_orphan(app.clone()));
                     let work = async move {
-                        removal.await;
+                        if let Some(removal) = removal {
+                            removal.await;
+                        }
                         Ok(result)
                     };
                     this.bridged(&app, &turn, cancel, Mode::Settle, run, work)
@@ -384,8 +396,9 @@ impl SteamRunner {
         Arc::new(runs_cancel::begin(app))
     }
 
-    /// The router mode's work: the demoted copy's removal, the install route, then what it answered. The route is
-    /// signalled by `run`'s token, which the queue's cancel and the abort registry both reach.
+    /// The router mode's work: the install route first, then the demoted copy's removal for an answer that installs
+    /// (a bridge route before its install, a finished `done` that did not defer to setup), then what the route
+    /// answered. The route is signalled by `run`'s token, which the queue's cancel and the abort registry both reach.
     fn router<'a>(
         &'a self,
         app: &'a str,
@@ -397,10 +410,6 @@ impl SteamRunner {
         let args = bridge_install_args(element);
         async move {
             let abort = json!({ "status": "abort" });
-            self.bridge.remove_orphan(app.to_owned()).await;
-            if stopped(&cancel, &run) {
-                return Ok(abort);
-            }
             let route = self
                 .steam
                 .install(app.to_owned(), Value::Object(args.clone()));
@@ -413,6 +422,11 @@ impl SteamRunner {
             match cancel_until_settled(route, token, &self.shutdown, signal).await? {
                 InstallAnswer::Route { .. } if stopped(&cancel, &run) => Ok(abort),
                 InstallAnswer::Route { answer, .. } => {
+                    // Before the bridge install, so its surviving-copy notice is not shown for the copy being replaced.
+                    self.bridge.remove_orphan(app.to_owned()).await;
+                    if stopped(&cancel, &run) {
+                        return Ok(abort);
+                    }
                     let args = RunArgs {
                         install_args: args,
                         force_windows_via_bottle: answer.force_windows_via_bottle,
@@ -423,7 +437,7 @@ impl SteamRunner {
                     result,
                     native_orphan,
                 } => {
-                    if native_orphan {
+                    if native_orphan && installed(&result) {
                         self.bridge.remove_orphan(app.to_owned()).await;
                     }
                     Ok(result)
@@ -999,6 +1013,113 @@ mod tests {
         assert_eq!(rig.bridge.calls(), ["remove_orphan 623"]);
     }
 
+    /// A router-mode rig: the pre-probe finds a demoted native copy and the route answers `answer`.
+    fn routing(answer: Result<InstallAnswer, String>) -> Rig {
+        rig(Scripted {
+            orphan: true,
+            install: Mutex::new(Some(Script::Answer(answer))),
+            ..Scripted::default()
+        })
+    }
+
+    #[test]
+    fn a_route_that_requires_crossover_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(done(
+            json!({ "status": "error", "error": "CrossOver is required" }),
+            true,
+        ));
+        let outcome = install_of(&rig, "632");
+        assert_eq!(outcome.status, DmStatus::Error);
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 632".to_owned()),
+            "a CrossOver-required answer keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_route_that_defers_to_setup_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(done(
+            json!({ "status": "done", "deferredToSetup": true }),
+            true,
+        ));
+        install_of(&rig, "633");
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 633".to_owned()),
+            "a setup-required answer keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_route_that_fails_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(Err("steamlaunch_install:failed".to_owned()));
+        install_of(&rig, "634");
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 634".to_owned()),
+            "a route that fails keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_finished_install_removes_the_native_copy_once_in_router_mode() {
+        let rig = routing(done(json!({ "status": "done" }), true));
+        assert_eq!(install_of(&rig, "635"), RunOutcome::of(DmStatus::Done));
+        assert_eq!(
+            rig.bridge.calls(),
+            ["remove_orphan 635"],
+            "a finished install removes the copy once (WR-05)"
+        );
+    }
+
+    #[test]
+    fn nothing_is_removed_before_the_route_has_answered_in_router_mode() {
+        let held = CancellationToken::new();
+        let rig = rig(Scripted {
+            orphan: true,
+            install: Mutex::new(Some(Script::When(
+                held.clone(),
+                Ok(InstallAnswer::Route {
+                    answer: RouteAnswer {
+                        force_windows_via_bottle: false,
+                    },
+                    native_orphan: false,
+                }),
+            ))),
+            ..Scripted::default()
+        });
+        block_paused(async {
+            let running = tokio::spawn(rig.runner.steam_install(
+                element("install", json!({ "appName": "636" })),
+                CancellationToken::new(),
+            ));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(
+                rig.bridge.calls().is_empty(),
+                "nothing is removed while the route is unanswered (WR-05): {:?}",
+                rig.bridge.calls()
+            );
+            held.cancel();
+            running.await.unwrap();
+        });
+        assert_eq!(rig.bridge.calls(), ["remove_orphan 636", "install 636"]);
+    }
+
+    #[test]
+    fn a_finished_install_that_errored_keeps_the_native_copy_and_still_stops() {
+        let rig = installing(Script::Answer(done(
+            json!({ "status": "error", "error": "no" }),
+            true,
+        )));
+        assert_eq!(install_of(&rig, "637").status, DmStatus::Error);
+        assert_eq!(
+            rig.bridge.calls(),
+            ["stop"],
+            "an errored install keeps the copy and its owed Stop still runs (WR-05)"
+        );
+    }
+
     #[test]
     fn a_result_keeps_its_flags_reason_action_and_timeout() {
         assert_eq!(
@@ -1524,8 +1645,13 @@ mod tests {
         let mut expected = Vec::new();
         for recorded in calls {
             match recorded["channel"].as_str().expect("a channel") {
-                "remove_demoted_native_orphan" | "settle_install_answer" => {
-                    expected.push("remove_orphan 730")
+                "remove_demoted_native_orphan" => expected.push("remove_orphan 730"),
+                // WR-05: the TypeScript removed the copy whatever the settled install came to; the Rust keeps it
+                // for a result that did not install, so `settle-abort` and `settle-error` expect no removal.
+                "settle_install_answer" => {
+                    if installed(&recorded["args"][0]["result"]) {
+                        expected.push("remove_orphan 730")
+                    }
                 }
                 "router_install" => expected.extend(["remove_orphan 730", "install 730"]),
                 "install_bottle_or_bridge" => expected.push("install 730"),
