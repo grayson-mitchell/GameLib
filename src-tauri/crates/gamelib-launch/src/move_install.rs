@@ -2351,31 +2351,95 @@ mod tests {
         }
     }
 
-    /// `mv` nests into a folder that is there, so it takes no existing destination at all, a recorded one included.
+    /// The fallback never hands `mv` a folder that is there (it would nest the install): a folder CR-01 lets a mover
+    /// write into is filled in-process, then the old folder goes through the guarded delete.
     #[test]
-    fn mv_refuses_a_folder_that_is_there_even_an_empty_or_recorded_one() {
+    fn the_fallback_fills_a_folder_it_may_merge_into_and_never_hands_mv_an_existing_one() {
         let guard = guard();
         let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
-        let folders = folders();
-        std::fs::create_dir(folders.destination()).unwrap();
-        for recorded in [false, true] {
-            if recorded {
-                MoveRecord {
-                    app_folder: folders.root.path(),
-                    runner: "legendary",
-                    app_name: "app",
-                    from: &folders.old,
-                    to: folders.destination().to_str().unwrap(),
-                }
-                .write()
-                .unwrap();
+        let record = |folders: &Folders| {
+            MoveRecord {
+                app_folder: folders.root.path(),
+                runner: "legendary",
+                app_name: "app",
+                from: &folders.old,
+                to: folders.destination().to_str().unwrap(),
             }
-            let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
-            let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
-            assert_eq!(got, occupied_error(), "recorded: {recorded}");
-            assert_eq!(mover.calls().len(), 1, "the probe only");
-        }
+            .write()
+            .unwrap();
+        };
+        let kinds = |mover: &ScriptedMover| -> Vec<&'static str> {
+            mover
+                .calls()
+                .iter()
+                .map(|call| match call {
+                    MoveCall::Probe { .. } => "probe",
+                    MoveCall::Spawn { .. } => "spawn",
+                    MoveCall::Check(_) => "check",
+                    MoveCall::Remove(_) => "remove",
+                })
+                .collect()
+        };
+
+        // (i) The game's own recorded folder, holding part of the copy.
+        let folders = self::folders();
+        std::fs::create_dir(folders.destination()).unwrap();
+        std::fs::write(folders.destination().join("a.bin"), "a").unwrap();
+        record(&folders);
+        let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert_eq!(
+            got,
+            MoveOutcome::Done {
+                install_path: folders.destination().to_str().unwrap().to_string()
+            }
+        );
+        assert_eq!(kinds(&mover), ["probe", "check", "remove"], "no mv");
+        assert_eq!(folders.records(), 0);
+
+        // (ii) The put-back goes into an unrecorded folder that has files in it.
+        let folders = self::folders();
+        std::fs::create_dir(folders.destination()).unwrap();
+        std::fs::write(folders.destination().join("a.bin"), "a").unwrap();
+        let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+        let putting_back = MoveInput {
+            putting_back: true,
+            ..folders.input(&guard)
+        };
+        let got = block_on(move_on_unix(&mover, &sink, &putting_back)).unwrap();
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        assert_eq!(kinds(&mover), ["probe", "check", "remove"]);
+
+        // (iii) A recorded FILE is still refused, after the probe.
+        let folders = self::folders();
+        std::fs::write(folders.destination(), "x").unwrap();
+        record(&folders);
+        let mover = ScriptedMover::new().probing(ScriptedRun::exiting(Some(127)));
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert_eq!(got, occupied_error());
+        assert_eq!(kinds(&mover), ["probe"]);
+
+        // (iv) A copy that stops answers COPY_INCOMPLETE, keeps the source and keeps the record.
+        let folders = self::folders();
+        std::fs::create_dir(folders.destination()).unwrap();
+        std::fs::write(folders.destination().join("a.bin"), "a").unwrap();
+        record(&folders);
+        let mover = ScriptedMover::new()
+            .probing(ScriptedRun::exiting(Some(127)))
+            .with_incomplete_copy();
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+        assert_eq!(
+            got,
+            MoveOutcome::Error {
+                error: COPY_INCOMPLETE.to_string()
+            }
+        );
+        assert_eq!(kinds(&mover), ["probe"]);
+        assert!(unix_matches(&folders, &folders.old, &folders.base));
+
         // rsync copies into an empty folder.
+        let folders = self::folders();
+        std::fs::create_dir(folders.destination()).unwrap();
         let mover = ScriptedMover::new()
             .probing(rsync_found())
             .spawning(ScriptedRun::exiting(Some(0)));
