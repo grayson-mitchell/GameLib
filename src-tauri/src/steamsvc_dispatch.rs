@@ -259,6 +259,7 @@ impl OwnerPort for ShellOwnerPort {
                     flipped_native: Vec::new(),
                     complete: false,
                     skipped: true,
+                    uninstalling: Vec::new(),
                 },
             }
         })
@@ -1430,6 +1431,7 @@ mod tests {
                     flipped_native: Vec::new(),
                     complete: false,
                     skipped: true,
+                    uninstalling: Vec::new(),
                 }
             })
         }

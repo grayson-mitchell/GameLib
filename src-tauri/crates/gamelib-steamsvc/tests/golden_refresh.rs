@@ -601,6 +601,7 @@ impl OwnerPort for ScriptedOwner {
                 flipped_native: strings(&reply["flippedNative"]),
                 complete: reply["complete"].as_bool().unwrap_or(true),
                 skipped: reply["skipped"].as_bool().unwrap_or(false),
+                uninstalling: Vec::new(),
             }
         })
     }

@@ -4,7 +4,8 @@
 //! focus.
 //!
 //! The schedule is fixed offsets from the focus. It does not rest on Steam's uninstalling flag: whether Steam writes
-//! that bit to the manifest on disk is not proven, so the passes come whether or not it is ever seen.
+//! that bit to the manifest on disk is not proven, so those passes come whether or not it is ever seen. While a pass
+//! does see it, the next one comes sooner, for a limited time: a flag stuck in a manifest does not keep a run going.
 //!
 //! This is a loop over a port. The crate still has no clock, thread or timer: the port says how long it is since the
 //! focus, and the shell (`steam_reconcile.rs`) owns every wait and every way of ending one.
@@ -19,6 +20,12 @@ const FOLLOW_UPS: [Duration; 4] = [
     Duration::from_secs(60),
 ];
 
+/// While the uninstalling flag is seen, the next pass comes this long after the last.
+const RECHECK: Duration = Duration::from_secs(3);
+
+/// No recheck for the flag is later than this long after the focus.
+const RECHECK_UNTIL: Duration = Duration::from_secs(180);
+
 /// What one pass saw.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassSeen {
@@ -26,6 +33,8 @@ pub struct PassSeen {
     pub titles: usize,
     /// The entries it changed.
     pub changed: usize,
+    /// The appIds it saw with Steam's uninstalling flag.
+    pub uninstalling: Vec<String>,
     /// Every step ran and no root's read failed.
     pub complete: bool,
 }
@@ -53,40 +62,74 @@ pub trait FocusPort {
 /// The line for one pass: `after` is when a follow-up began, `None` for the focus pass.
 fn line(after: Option<Duration>, seen: &PassSeen) -> String {
     let after = after.map_or_else(String::new, |since| format!(" +{} s", since.as_secs()));
+    let uninstalling = if seen.uninstalling.is_empty() {
+        "none".to_string()
+    } else {
+        seen.uninstalling.join(", ")
+    };
     let incomplete = if seen.complete { "" } else { " (incomplete)" };
     format!(
-        "Steam: focus reconcile{after}: {} titles, {} changed{incomplete}",
+        "Steam: focus reconcile{after}: {} titles, {} changed, uninstalling: {uninstalling}{incomplete}",
         seen.titles, seen.changed
     )
 }
 
-/// One focus's run: the focus pass at once, then a pass at each follow-up offset still ahead. It ends when no offset
-/// is left, when a wait answers [`Wait::Over`], or when a pass finds no titles to follow.
+/// What a run keeps between its passes.
+#[derive(Default)]
+struct Seen {
+    /// Whether the flag was there when last known.
+    flagged: bool,
+    /// The appIds of the last line written.
+    written: Vec<String>,
+}
+
+impl Seen {
+    /// A complete pass says where the flag is now; one that is not complete can only add to what is known.
+    fn note(&mut self, pass: &PassSeen) {
+        let flagged = !pass.uninstalling.is_empty();
+        self.flagged = flagged || (self.flagged && !pass.complete);
+    }
+
+    fn write(&mut self, port: &impl FocusPort, after: Option<Duration>, pass: PassSeen) {
+        port.log(&line(after, &pass));
+        self.written = pass.uninstalling;
+    }
+
+    /// When the next pass is due, this long after the focus: a recheck while the flag is there, else the first fixed
+    /// offset still ahead (one a slow pass ran past is not made up).
+    fn next(&self, since: Duration) -> Option<Duration> {
+        Some(since + RECHECK)
+            .filter(|at| self.flagged && *at <= RECHECK_UNTIL)
+            .or_else(|| FOLLOW_UPS.into_iter().find(|offset| *offset > since))
+    }
+}
+
+/// One focus's run: the focus pass at once, then a pass at each time [`Seen::next`] names. It ends when none is left,
+/// when a wait answers [`Wait::Over`], or when a pass finds no titles to follow.
 ///
-/// The focus pass always writes its line; a follow-up writes one only when it changed something.
+/// The focus pass always writes its line. A follow-up writes one when it changed something, or when the appIds it saw
+/// uninstalling are not those of the last line. A pass that did not run leaves what is known as it was.
 pub fn run_focus(port: &impl FocusPort) {
-    if let Some(seen) = port.pass() {
-        if seen.titles == 0 {
+    let mut seen = Seen::default();
+    if let Some(pass) = port.pass() {
+        if pass.titles == 0 {
             return;
         }
-        port.log(&line(None, &seen));
+        seen.note(&pass);
+        seen.write(port, None, pass);
     }
-    loop {
-        let since = port.since_focus();
-        // The first offset still ahead: one a slow pass ran past is not made up.
-        let Some(next) = FOLLOW_UPS.into_iter().find(|offset| *offset > since) else {
-            return;
-        };
+    while let Some(next) = seen.next(port.since_focus()) {
         if port.wait_until(next) == Wait::Over {
             return;
         }
         let began = port.since_focus();
-        if let Some(seen) = port.pass() {
-            if seen.titles == 0 {
+        if let Some(pass) = port.pass() {
+            if pass.titles == 0 {
                 return;
             }
-            if seen.changed > 0 {
-                port.log(&line(Some(began), &seen));
+            seen.note(&pass);
+            if pass.changed > 0 || pass.uninstalling != seen.written {
+                seen.write(port, Some(began), pass);
             }
         }
     }
@@ -96,6 +139,7 @@ pub fn run_focus(port: &impl FocusPort) {
 mod tests {
     use super::*;
     use std::cell::{Cell, RefCell};
+    use std::collections::VecDeque;
 
     fn secs(n: u64) -> Duration {
         Duration::from_secs(n)
@@ -107,6 +151,10 @@ mod tests {
         /// When the title's manifest goes; `None`: it stays.
         gone_at: Option<Duration>,
         installed: Cell<bool>,
+        /// Whether the manifest carries the uninstalling flag for as long as it is there.
+        flag: bool,
+        /// What the first passes answer, in order; the passes after them read the manifest.
+        script: RefCell<VecDeque<Option<PassSeen>>>,
         titles: usize,
         complete: bool,
         /// How long the focus pass takes.
@@ -127,6 +175,8 @@ mod tests {
                 clock: Cell::new(Duration::ZERO),
                 gone_at: None,
                 installed: Cell::new(true),
+                flag: false,
+                script: RefCell::new(VecDeque::new()),
                 titles: 1,
                 complete: true,
                 first_pass_takes: Duration::ZERO,
@@ -170,11 +220,20 @@ mod tests {
                     return None;
                 }
             }
+            if let Some(scripted) = self.script.borrow_mut().pop_front() {
+                return scripted;
+            }
             let gone = self.gone_at.is_some_and(|at| began >= at);
             let changed = usize::from(gone && self.installed.replace(false));
+            let uninstalling = if self.flag && !gone {
+                vec!["440".to_string()]
+            } else {
+                Vec::new()
+            };
             Some(PassSeen {
                 titles: self.titles,
                 changed,
+                uninstalling,
                 complete: self.complete,
             })
         }
@@ -195,8 +254,8 @@ mod tests {
         assert_eq!(
             lines,
             [
-                "Steam: focus reconcile: 1 titles, 0 changed",
-                "Steam: focus reconcile +15 s: 1 titles, 1 changed",
+                "Steam: focus reconcile: 1 titles, 0 changed, uninstalling: none",
+                "Steam: focus reconcile +15 s: 1 titles, 1 changed, uninstalling: none",
             ]
         );
     }
@@ -229,7 +288,10 @@ mod tests {
         let (passes, lines) = fake.run();
 
         assert_eq!(passes, [0, 5]);
-        assert_eq!(lines, ["Steam: focus reconcile: 1 titles, 0 changed"]);
+        assert_eq!(
+            lines,
+            ["Steam: focus reconcile: 1 titles, 0 changed, uninstalling: none"]
+        );
     }
 
     #[test]
@@ -252,8 +314,99 @@ mod tests {
         assert_eq!(
             fake.run().1,
             [
-                "Steam: focus reconcile: 1 titles, 0 changed (incomplete)",
-                "Steam: focus reconcile +5 s: 1 titles, 1 changed (incomplete)",
+                "Steam: focus reconcile: 1 titles, 0 changed, uninstalling: none (incomplete)",
+                "Steam: focus reconcile +5 s: 1 titles, 1 changed, uninstalling: none (incomplete)",
+            ]
+        );
+    }
+
+    fn saw(changed: usize, uninstalling: &[&str], complete: bool) -> Option<PassSeen> {
+        Some(PassSeen {
+            titles: 1,
+            changed,
+            uninstalling: uninstalling.iter().map(ToString::to_string).collect(),
+            complete,
+        })
+    }
+
+    #[test]
+    fn the_flag_is_rechecked_every_three_seconds_until_the_manifest_goes() {
+        let mut fake = Fake::new();
+        fake.flag = true;
+        fake.gone_at = Some(secs(37));
+
+        let (passes, lines) = fake.run();
+
+        let mut expected: Vec<u64> = (0..=39).step_by(3).collect();
+        expected.push(60);
+        assert_eq!(passes, expected);
+        assert_eq!(
+            lines.last().map(String::as_str),
+            Some("Steam: focus reconcile +39 s: 1 titles, 1 changed, uninstalling: none")
+        );
+    }
+
+    #[test]
+    fn a_flag_that_never_clears_stops_being_rechecked() {
+        let mut fake = Fake::new();
+        fake.flag = true;
+
+        let (passes, lines) = fake.run();
+
+        assert_eq!(passes, (0..=180).step_by(3).collect::<Vec<u64>>());
+        assert_eq!(
+            lines,
+            ["Steam: focus reconcile: 1 titles, 0 changed, uninstalling: 440"]
+        );
+    }
+
+    #[test]
+    fn a_missing_or_partial_pass_does_not_forget_the_flag() {
+        let fake = Fake::new();
+        fake.script.borrow_mut().extend([
+            saw(0, &["440"], true),
+            // Did not run: the flag is still known.
+            None,
+            // Not complete and saw none: it can only add, so the flag is still known.
+            saw(0, &[], false),
+            // Complete and saw none: the flag is gone.
+            saw(0, &[], true),
+        ]);
+
+        assert_eq!(fake.run().0, [0, 3, 6, 9, 15, 30, 60]);
+    }
+
+    #[test]
+    fn a_partial_pass_that_sees_the_flag_adds_it() {
+        let fake = Fake::new();
+        fake.script
+            .borrow_mut()
+            .extend([saw(0, &[], true), saw(0, &["440"], false)]);
+
+        assert_eq!(fake.run().0, [0, 5, 8, 15, 30, 60]);
+    }
+
+    #[test]
+    fn a_recheck_writes_a_line_only_for_news() {
+        let fake = Fake::new();
+        {
+            let mut script = fake.script.borrow_mut();
+            // The focus pass, then the first sight of the flag.
+            script.extend([saw(0, &[], true), saw(0, &["440"], true)]);
+            // Ten rechecks with nothing new.
+            script.extend(std::iter::repeat_with(|| saw(0, &["440"], true)).take(10));
+            // Another title joins, then one entry changes.
+            script.extend([saw(0, &["440", "730"], true), saw(1, &["440", "730"], true)]);
+        }
+
+        assert_eq!(
+            fake.run().1,
+            [
+                "Steam: focus reconcile: 1 titles, 0 changed, uninstalling: none",
+                "Steam: focus reconcile +5 s: 1 titles, 0 changed, uninstalling: 440",
+                "Steam: focus reconcile +38 s: 1 titles, 0 changed, uninstalling: 440, 730",
+                "Steam: focus reconcile +41 s: 1 titles, 1 changed, uninstalling: 440, 730",
+                "Steam: focus reconcile +44 s: 1 titles, 0 changed, uninstalling: none",
             ]
         );
     }

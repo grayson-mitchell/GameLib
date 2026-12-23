@@ -65,12 +65,14 @@ fn reconcile_owner(
     let mut seen = PassSeen {
         titles,
         changed: 0,
+        uninstalling: Vec::new(),
         complete: true,
     };
     for input in inputs {
         let reply = handle.block_on(owner.reconcile(input));
         seen.changed += reply.upserts.len();
         seen.complete &= reply.complete && !reply.skipped;
+        seen.uninstalling.extend(reply.uninstalling);
         flipped.extend(reply.flipped_native);
     }
     (flipped, seen)
