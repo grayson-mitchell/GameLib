@@ -50,16 +50,21 @@ pub struct ProbeAnswer {
 /// The probe's verdict: `classify_nile_output`, then the undecryptable-token delta (see the module comment).
 pub fn classify_probe_output(input: ClassifierInput<'_>) -> SignInProbeOutcome {
     let outcome = classify_nile_output(input);
-    if outcome == SignInProbeOutcome::Unknown
-        && input.observed
+    if outcome == SignInProbeOutcome::Unknown && token_is_undecryptable(input) {
+        return SignInProbeOutcome::Expired;
+    }
+    outcome
+}
+
+/// Whether a run ended because nile could not decrypt its stored token: an observed, errored, un-aborted run whose output
+/// holds both the traceback header and the padding error. Shared by the probe and the library sync, which is the only run
+/// that reaches the token when no Amazon game is installed.
+pub(crate) fn token_is_undecryptable(input: ClassifierInput<'_>) -> bool {
+    input.observed
         && input.errored
         && !input.aborted
         && input.output.contains(TRACEBACK_MARKER)
         && input.output.contains(UNDECRYPTABLE_TOKEN_MARKER)
-    {
-        return SignInProbeOutcome::Expired;
-    }
-    outcome
 }
 
 /// `createBoundedOutputCapture` as an output sink: stdout and stderr interleaved as they arrive, bounded.

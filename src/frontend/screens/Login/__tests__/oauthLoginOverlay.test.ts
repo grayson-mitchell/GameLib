@@ -77,7 +77,7 @@ describe('261003-s04 Task 1: OAuthLogin renders the Dialog only behind the phase
     expect(source).toMatch(/useTauriOAuthLogin\(/)
   })
 
-  it("SOURCE GATE (PRESENCE) -- exactly one <Dialog, mounted ONLY behind all four Dialog-rendering phase literals ('preparing', 'blocked', 'error', 'timeout'), never hoisted above any of them", () => {
+  it("SOURCE GATE (PRESENCE) -- exactly one <Dialog, mounted ONLY behind all three Dialog-rendering phase literals ('blocked', 'error', 'timeout'), never hoisted above any of them", () => {
     const source = read(OAUTH_LOGIN_TSX)
 
     // Breaks if: a second <Dialog is added, or the phase-literal membership
@@ -87,14 +87,14 @@ describe('261003-s04 Task 1: OAuthLogin renders the Dialog only behind the phase
     expect(dialogIndex).toBeGreaterThan(-1)
     expect((source.match(/<Dialog[\s>]/g) ?? []).length).toBe(1)
 
-    for (const phase of ['preparing', 'blocked', 'error', 'timeout']) {
+    for (const phase of ['blocked', 'error', 'timeout']) {
       const phaseIndex = source.indexOf(`'${phase}'`)
       expect(phaseIndex).toBeGreaterThan(-1)
       expect(dialogIndex).toBeGreaterThan(phaseIndex)
     }
   })
 
-  it('SOURCE GATE (PRESENCE, region) -- the DIALOG_PHASES set body holds exactly four quoted literals, and they are exactly the four expected -- without this, re-adding a fifth phase only reorders the index comparisons above and could stay green (quick task 261003-u48)', () => {
+  it('SOURCE GATE (PRESENCE, region) -- the DIALOG_PHASES set body holds exactly three quoted literals, and they are exactly the three expected -- without this, re-adding a fourth phase only reorders the index comparisons above and could stay green (quick task 261003-u48)', () => {
     const source = read(OAUTH_LOGIN_TSX)
 
     const setStart = source.indexOf('new Set([')
@@ -104,19 +104,15 @@ describe('261003-s04 Task 1: OAuthLogin renders the Dialog only behind the phase
     const setBody = source.slice(setStart, setEnd)
 
     const literals = setBody.match(/'[a-z]+'/g) ?? []
-    expect(literals).toEqual([
-      "'preparing'",
-      "'blocked'",
-      "'error'",
-      "'timeout'"
-    ])
+    expect(literals).toEqual(["'blocked'", "'error'", "'timeout'"])
   })
 
-  it("SOURCE GATE (ABSENCE) -- zero occurrences of the 'awaiting' literal and zero occurrences of the 'finalizing' literal: a native sign-in window is on screen during 'awaiting', so a panel behind it is the bede817fd regression D-3 forbids; 'finalizing' was moved out of the Dialog set by quick task 261003-u48's amendment to D-3, on duration grounds ('idle' is deliberately not gated this way -- it is the hook's own initial/post-success value and may legitimately be named in a guard)", () => {
+  it("SOURCE GATE (ABSENCE) -- zero occurrences of the 'awaiting', 'finalizing' and 'preparing' literals: a native sign-in window is on screen during 'awaiting', so a panel behind it is the bede817fd regression D-3 forbids; 'finalizing' was moved out of the Dialog set by quick task 261003-u48's amendment to D-3, on duration grounds, and 'preparing' by quick task 261223-ne2 on the same grounds (about 1 s, not the 12.8 s it was added for) ('idle' is deliberately not gated this way -- it is the hook's own initial/post-success value and may legitimately be named in a guard)", () => {
     const source = read(OAUTH_LOGIN_TSX)
 
     expect((source.match(/'awaiting'/g) ?? []).length).toBe(0)
     expect((source.match(/'finalizing'/g) ?? []).length).toBe(0)
+    expect((source.match(/'preparing'/g) ?? []).length).toBe(0)
   })
 
   it('SOURCE GATE (PRESENCE) -- useSuppressStoreEmbed() is called directly, because the Dialog (which acquires suppression by mounting) is absent for most of the overlay life', () => {
