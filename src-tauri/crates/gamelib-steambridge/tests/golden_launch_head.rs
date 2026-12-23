@@ -52,6 +52,10 @@
 //! **Deltas** (`launch_head/deltas.json`, [`DELTAS`]): where the Rust head differs from a recording on purpose, the case is named
 //! here and in the file with its reason. A delta is never a re-record.
 //!
+//! One case also changes what a player reads (95 IN-05, quick 261223-ib9): [`common::BOTTLE_BUSY_CASE`] recorded the
+//! shared-bottle text for a busy bottle, which told the player to reinstall. [`common::with_bottle_busy_delta`] puts the
+//! bottle-busy key and tag in a clone of the recorded step before the replay.
+//!
 //! Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
 
@@ -259,7 +263,10 @@ fn rig(case: &Case) -> Rig {
     let home = FakeHome::for_case(case);
     seed_clone_tree(case, &home);
     let scripted = Scripted::new(case, &home);
-    let step = case.steps().remove(0);
+    let mut step = case.steps().remove(0);
+    if case.id == common::BOTTLE_BUSY_CASE {
+        step = common::with_bottle_busy_delta(&step);
+    }
     scripted.begin(&step);
     let entries = step.rust();
     let app_id = step.input()["appId"]

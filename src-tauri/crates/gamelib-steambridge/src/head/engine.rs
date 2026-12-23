@@ -37,7 +37,7 @@ use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Map, Value};
 
 use super::known_fixes::settings_value;
-use super::notices::show_engine_dialog;
+use super::notices::{show_engine_dialog, BOTTLE_BUSY, BOTTLE_BUSY_TAG};
 use super::ports::{EnginePorts, EnsureOutcome, NoticePorts, SettingsSource};
 use super::settings::{bridge_bottle_settings, RunnerRegistry};
 use crate::verdict::{BridgeMode, BridgeVerdict, DrmWrapper, VerdictDrm};
@@ -647,7 +647,7 @@ async fn select(
                 ));
                 return Ok(match reason.as_str() {
                     // 59-REVIEW WR-06: refuse, kill nothing, and say why.
-                    "shared-bottle" | "bottle-busy" => {
+                    "shared-bottle" => {
                         let body = titled_text(
                             notices,
                             "gamelib:steam.engine.sharedBottle",
@@ -655,6 +655,12 @@ async fn select(
                             request.title,
                         );
                         refuse(notices, request, &body, "engine-shared-bottle")
+                    }
+                    // 95 IN-05: a busy bottle is another running game, not a shared one. The text names no game.
+                    "bottle-busy" => {
+                        let (key, default) = BOTTLE_BUSY;
+                        let body = notices.copy(key, default, &Map::new());
+                        refuse(notices, request, &body, BOTTLE_BUSY_TAG)
                     }
                     // Quick 261109-w52: the bottle's engine marker is from a newer GameLib build.
                     "marker-newer" => {

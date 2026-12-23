@@ -419,6 +419,10 @@ impl Spawns<'_> {
                 .get_or_insert_with(|| self.ctx.pin.resolve())
                 .clone()
         };
+        // 96 IN-07: the pin wait answers `None` when shutdown begins, which must not read as an unpinned spawn.
+        if self.ctx.shutdown.token().is_cancelled() {
+            return Err(ReadyError::ShuttingDown);
+        }
         ensure_spawned_for(
             self.ctx,
             self.app_id,

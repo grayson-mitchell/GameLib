@@ -18,12 +18,17 @@
 //! the Rust, which scans the launch exe before the importer PEs, is sorted the same way before the compare.
 //! A call the TypeScript did not make, one the Rust did not make and one that differs each fail the step.
 //!
+//! **Named deltas** (`place/deltas.json`, [`DELTAS`]; 95 IN-03, quick 261223-ib9): the TypeScript's refusals quoted
+//! what they were given (a raw appId, a bottle name, an exe path), and the Rust answers the fixed text alone. For the
+//! named cases the recorded `error` is cut at its colon and quoted tail before the compare.
+//!
 //! Every step of every case must be an op this file knows: an unknown op fails the replay, so a recorded
 //! step can never be skipped. Unix only: a case seeds symlinks, and a recorded path is `/`-separated.
 #![cfg(unix)]
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -238,6 +243,33 @@ fn limited(v: &Value) -> String {
     }
 }
 
+/// The cases whose recorded refusal quoted its input; `place/deltas.json` names exactly these (module doc).
+const DELTAS: [&str; 5] = [
+    "place--drm-error-results-never-read-the-exe",
+    "place--error-exe-dot-dot-escape-lexically-outside-the-bottle",
+    "place--error-exe-outside-the-bottle",
+    "place--error-non-numeric-app-id",
+    "place--error-unsafe-bottle-name",
+];
+
+/// The fixed texts the TypeScript followed with `: "<what it was given>"`.
+const ECHOED: [&str; 4] = [
+    "Invalid appId",
+    "Invalid bottle name",
+    "Game exe path is outside the bridge bottle",
+    "Runtime-loaded dll path is outside the bridge bottle",
+];
+
+/// The fixed text of a recorded `error` that quoted its input, or `None`.
+fn echoed_text(result: &Value) -> Option<&'static str> {
+    let error = result["error"].as_str()?;
+    ECHOED.into_iter().find(|fixed| {
+        error
+            .strip_prefix(fixed)
+            .is_some_and(|tail| tail.starts_with(": \"") && tail.ends_with('"'))
+    })
+}
+
 fn replay(case: &Case) -> Vec<String> {
     let mut problems = Vec::new();
     let steps = case.steps();
@@ -266,7 +298,12 @@ fn replay(case: &Case) -> Vec<String> {
             "{at}: the recorded input is out of bounds"
         );
         let got = canonical(&home.normalise(&place_shim(&ctx, &args).to_json()));
-        let want = canonical(step.result());
+        let mut want = canonical(step.result());
+        if DELTAS.contains(&case.id.as_str()) {
+            if let Some(fixed) = echoed_text(&want) {
+                want["error"] = json!(fixed);
+            }
+        }
         if got != want {
             problems.push(format!(
                 "{at}: recorded {}, the Rust answered {}",
@@ -310,6 +347,37 @@ fn every_place_case_replays_through_the_rust_placement() {
     assert!(problems.is_empty(), "{}", problems.join("\n"));
     assert_eq!(compared, manifest.count);
     report("place", compared, PLACE_FLOOR);
+}
+
+/// `place/deltas.json` names exactly [`DELTAS`], each with a reason, and they are the cases whose recordings quote
+/// an input in a refusal.
+#[test]
+fn deltas_json_names_exactly_the_deltas_table() {
+    let path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/place/deltas.json");
+    let text = std::fs::read_to_string(&path).expect("place/deltas.json exists");
+    let deltas: Value = serde_json::from_str(&text).expect("deltas.json is JSON");
+    let deltas = deltas.as_object().expect("deltas.json is an object");
+    let named: BTreeSet<&str> = deltas.keys().map(String::as_str).collect();
+    let table: BTreeSet<&str> = DELTAS.iter().copied().collect();
+    assert_eq!(named, table, "deltas.json names exactly DELTAS");
+    let (cases, _) = load_family("place").expect("the place family loads");
+    let computed: BTreeSet<&str> = cases
+        .iter()
+        .filter(|case| {
+            case.steps()
+                .iter()
+                .any(|step| echoed_text(step.result()).is_some())
+        })
+        .map(|case| case.id.as_str())
+        .collect();
+    assert_eq!(computed, table, "DELTAS is the set the recordings compute");
+    for (name, reason) in deltas {
+        assert!(
+            reason.as_str().is_some_and(|r| r.len() > 40),
+            "{name} carries a reason"
+        );
+    }
 }
 
 #[test]

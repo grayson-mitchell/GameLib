@@ -416,10 +416,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let c = ctx(home.path(), Arc::new(One(None)));
         let out = dispatch(PLACE_OP, Some(&c), &[place_call("7x", "/b/g.exe")]).unwrap();
-        assert_eq!(
-            out,
-            json!({ "status": "error", "error": "Invalid appId: \"7x\"" })
-        );
+        assert_eq!(out, json!({ "status": "error", "error": "Invalid appId" }));
     }
 
     #[test]
@@ -435,7 +432,7 @@ mod tests {
         let unsafe_bottle =
             json!({ "appId": "70", "gameExePath": "/b/g.exe", "bottleName": "../x" });
         let out = dispatch(PLACE_OP, Some(&c), &[unsafe_bottle]).unwrap();
-        assert_eq!(out["error"], "Invalid bottle name: \"../x\"");
+        assert_eq!(out["error"], "Invalid bottle name");
     }
 
     #[test]

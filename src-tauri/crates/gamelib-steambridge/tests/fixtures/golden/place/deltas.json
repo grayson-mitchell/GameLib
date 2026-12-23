@@ -1,0 +1,7 @@
+{
+  "place--drm-error-results-never-read-the-exe": "95 IN-03 (quick 261223-ib9): the TypeScript quoted the raw appId in `Invalid appId`. The Rust answers the fixed text alone, so the error holds nothing the caller passed in.",
+  "place--error-exe-dot-dot-escape-lexically-outside-the-bottle": "95 IN-03 (quick 261223-ib9): the TypeScript quoted the exe path after the outside-the-bottle refusal. The Rust answers the fixed text alone, so no path reaches an error dialog or a log.",
+  "place--error-exe-outside-the-bottle": "95 IN-03 (quick 261223-ib9): the TypeScript quoted the exe path after the outside-the-bottle refusal. The Rust answers the fixed text alone, so no path reaches an error dialog or a log.",
+  "place--error-non-numeric-app-id": "95 IN-03 (quick 261223-ib9): the TypeScript quoted the raw appId in `Invalid appId`. The Rust answers the fixed text alone, so the error holds nothing the caller passed in.",
+  "place--error-unsafe-bottle-name": "95 IN-03 (quick 261223-ib9): the TypeScript quoted the refused bottle name in `Invalid bottle name`. The Rust answers the fixed text alone, so the error holds nothing the caller passed in."
+}

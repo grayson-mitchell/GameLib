@@ -159,8 +159,14 @@ pub fn js_trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
 }
 
-/// Reassembles lines across chunks, as `createLineRelay` does: only complete lines are emitted, the trailing
+/// The most a [`LineRelay`] carries for a line whose newline has not arrived (96 IN-06).
+const LINE_CARRY_MAX: usize = 64 * 1024;
+
+/// Reassembles lines across chunks, as `createLineRelay` does: complete lines are emitted, the trailing
 /// partial line is carried, and [`LineRelay::flush`] emits it when stdio closes. No timers, no handles.
+///
+/// The carry is capped (96 IN-06): a partial line longer than 64 KiB is emitted in pieces of at most that size,
+/// each ending on a character boundary, so output with no newline cannot grow the relay and no byte is dropped.
 #[derive(Debug, Default)]
 pub struct LineRelay {
     carry: String,
@@ -172,14 +178,23 @@ impl LineRelay {
         Self::default()
     }
 
-    /// Appends `chunk`, splits on `\n` exactly as JS `split('\n')` does, and returns the complete lines.
-    /// The last piece is carried.
+    /// Appends `chunk`, splits on `\n` exactly as JS `split('\n')` does, and returns the complete lines, then any
+    /// pieces cut from an over-long last one. What is left of the last piece is carried.
     pub fn push(&mut self, chunk: &str) -> Vec<String> {
         self.carry.push_str(chunk);
         let mut parts: Vec<&str> = self.carry.split('\n').collect();
-        let rest = parts.pop().unwrap_or("").to_string();
-        let lines: Vec<String> = parts.into_iter().map(str::to_string).collect();
-        self.carry = rest;
+        let mut rest = parts.pop().unwrap_or("");
+        let mut lines: Vec<String> = parts.into_iter().map(str::to_string).collect();
+        while rest.len() > LINE_CARRY_MAX {
+            let mut at = LINE_CARRY_MAX;
+            while !rest.is_char_boundary(at) {
+                at -= 1;
+            }
+            let (piece, tail) = rest.split_at(at);
+            lines.push(piece.to_string());
+            rest = tail;
+        }
+        self.carry = rest.to_string();
         lines
     }
 
@@ -342,6 +357,40 @@ mod tests {
         assert!(relay.push("tial").is_empty());
         assert_eq!(relay.flush().as_deref(), Some("partial"));
         assert_eq!(relay.flush(), None);
+    }
+
+    /// 96 IN-06: output with no newline is never held past the cap, and no byte of it is lost.
+    #[test]
+    fn relay_carries_at_most_the_cap_of_a_line_with_no_newline() {
+        const CAP: usize = 64 * 1024;
+        let mut relay = LineRelay::new();
+        assert!(
+            relay.push(&"a".repeat(CAP)).is_empty(),
+            "the cap itself is carried"
+        );
+        assert_eq!(relay.flush().map(|rest| rest.len()), Some(CAP));
+
+        let pieces = relay.push(&"a".repeat(CAP + 1));
+        assert_eq!(pieces.iter().map(String::len).collect::<Vec<_>>(), [CAP]);
+        assert_eq!(relay.flush().as_deref(), Some("a"));
+
+        let long: String = ('a'..='z').cycle().take(3 * CAP + 500).collect();
+        let mut pieces = relay.push(&long[..10]);
+        pieces.extend(relay.push(&long[10..]));
+        assert!(pieces.iter().all(|piece| piece.len() <= CAP));
+        let rest = relay.flush().unwrap_or_default();
+        assert!(rest.len() <= CAP);
+        assert_eq!(pieces.concat() + &rest, long);
+    }
+
+    #[test]
+    fn relay_does_not_split_a_multibyte_character_at_the_cap() {
+        const CAP: usize = 64 * 1024;
+        let mut relay = LineRelay::new();
+        let head = "a".repeat(CAP - 1);
+        let pieces = relay.push(&format!("{head}\u{e9}b"));
+        assert_eq!(pieces, [head]);
+        assert_eq!(relay.flush().as_deref(), Some("\u{e9}b"));
     }
 
     #[test]

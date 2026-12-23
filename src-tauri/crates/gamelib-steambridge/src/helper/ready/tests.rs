@@ -774,6 +774,28 @@ fn a_missing_helper_binary_is_a_spawn_error_not_an_answer() {
     assert!(setup_frames(&r).is_empty());
 }
 
+/// A pin whose wait is ended by shutdown: it answers `None`, as the shell's does.
+struct PinEndedByShutdown(gamelib_core::shutdown::Shutdown);
+
+impl crate::helper::ports::SteamApiPin for PinEndedByShutdown {
+    fn resolve(&self) -> Option<std::path::PathBuf> {
+        let _ = self.0.drain(std::time::Duration::ZERO);
+        None
+    }
+}
+
+/// 96 IN-07: the pin wait answers `None` on shutdown, which must not read as an unpinned spawn.
+#[test]
+fn a_shutdown_that_begins_during_the_pin_wait_spawns_nothing() {
+    let mut r = rig();
+    r.ctx.pin = Arc::new(PinEndedByShutdown(r.ctx.shutdown.clone()));
+    let outcome = call_plain(&r, APP).answer;
+    assert!(r.spawner.requests().is_empty(), "nothing was spawned");
+    assert!(setup_frames(&r).is_empty(), "no setup frame");
+    assert!(!r.ctx.registry.has_live());
+    assert!(matches!(outcome, Err(ReadyError::ShuttingDown)));
+}
+
 #[test]
 fn a_non_darwin_hold_never_opens_steam() {
     let mut r = rig();

@@ -25,31 +25,31 @@ findings:
     title: "The shared-bottle gate cannot see most Rust production code"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: skipped
     title: "DRM stamp scans use the unresolved exe path although the module doc says only the contained real path is opened"
   - id: IN-02
     severity: info
-    disposition: open
+    disposition: skipped
     title: "CLI and census edges"
   - id: IN-03
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Error text returned to TS echoes the raw exe path and bottle name"
   - id: IN-04
     severity: info
-    disposition: open
+    disposition: fixed
     title: "A quit between two runtime-loaded dlls leaves the batch half placed and reports an error"
   - id: IN-05
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Wording and doc comments still describe a shared bridge bottle"
   - id: IN-06
     severity: info
-    disposition: open
+    disposition: skipped
     title: "`PlacementLock::acquire` waits with no timeout and does not see a quit"
   - id: IN-07
     severity: info
-    disposition: open
+    disposition: skipped
     title: "Generality without instantiation, the `steamlib_bridge_uninstalled` crate op kept for a caller that does not exist"
   - id: CR-01
     severity: critical
@@ -71,7 +71,7 @@ findings:
     severity: warning
     disposition: fixed
     title: "`withhold` restores targets one by one and can leave a mixed state on failure"
-open: 7
+open: 0
 total: 17
 recorded: 2026-12-08T10:53:16.737Z
 ---
@@ -85,13 +85,13 @@ recorded: 2026-12-08T10:53:16.737Z
 | WR-06 | warning | fixed | 95-REVIEW-FIX.md |
 | WR-07 | warning | fixed | 95-REVIEW-FIX.md |
 | WR-08 | warning | fixed | 95-REVIEW-FIX.md |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| IN-04 | info | open | - |
-| IN-05 | info | open | - |
-| IN-06 | info | open | - |
-| IN-07 | info | open | - |
+| IN-01 | info | skipped | accepted: drm scan uses unresolved path; result is only a boolean and an arch |
+| IN-02 | info | skipped | accepted: test/census CLI edge cases only |
+| IN-03 | info | fixed | quick 261223-ib9 (`52e31237b4`) |
+| IN-04 | info | fixed | quick 261223-ib9 (`52e31237b4`) |
+| IN-05 | info | fixed | quick 261223-ib9 (`b16d25b327`) |
+| IN-06 | info | skipped | accepted: lock wait has no timeout but the holder's work is bounded |
+| IN-07 | info | skipped | accepted: unused crate op kept, same precedent as other retired steamlib ops |
 | CR-01 | critical | fixed | 95-16 (atomic writes, guarded backup, per-bottle lock; round-2 review confirmed) (not in the current review) |
 | CR-02 | critical | fixed | 95-16 (real-parent containment; round-2 review confirmed) (not in the current review) |
 | WR-01 | warning | fixed | 95-18 (Registrant per op, quitting checks; round-2 review confirmed) (not in the current review) |

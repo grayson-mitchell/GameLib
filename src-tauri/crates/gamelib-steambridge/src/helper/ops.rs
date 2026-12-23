@@ -16,6 +16,7 @@ use super::other_session::{
 };
 use super::ports::HelperCtx;
 use super::ready::{ensure_for_launch, EnsureAnswer, ReadyError};
+use super::spawn::is_valid_app_id;
 use crate::ops::{decode, utf16_len, ID_MAX, NOT_READY, SHUTTING_DOWN};
 
 /// The word an ensure that a stop overtook is answered with (WR-03): the user's Stop of the appId, or every helper
@@ -121,11 +122,11 @@ pub struct HelperStopArgs {
 
 /// `steambridge_helper_stop`: stops only `appId`'s helper and answers `{ stopped }`, `false` for an appId with no
 /// helper (the TypeScript `stop` was a safe no-op there). A payload that is not one object holding a string
-/// `appId` of at most [`ID_MAX`] code units answers `steambridge_helper_stop:bad-args`. Before the helper context
-/// is installed it answers `steambridge:not-ready`.
+/// `appId` of ASCII digits, at most [`ID_MAX`] code units, answers `steambridge_helper_stop:bad-args`. Before the
+/// helper context is installed it answers `steambridge:not-ready`.
 pub fn stop_op(args: &[Value]) -> Result<Value, String> {
     let a: HelperStopArgs = decode(HELPER_STOP_OP, args)?;
-    if utf16_len(&a.app_id) > ID_MAX {
+    if utf16_len(&a.app_id) > ID_MAX || !is_valid_app_id(&a.app_id) {
         return Err(bad_args(HELPER_STOP_OP));
     }
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
@@ -179,11 +180,11 @@ pub struct AppIdArgs {
 /// `steambridge_other_session`: one fresh guard reading for the DRM-mode launch's check (the correction to D-02).
 /// Answers `{ kind: 'playing', otherAppId } | { kind: 'clear' } | { kind: 'unknown', reason }`. The guard is built
 /// per call, so a reading that sees Steam signed out and then signed in pays its own settle. A payload that is
-/// not one object holding a string `appId` of at most [`ID_MAX`] code units answers
+/// not one object holding a string `appId` of ASCII digits, at most [`ID_MAX`] code units, answers
 /// `steambridge_other_session:bad-args`; before the helper context is installed `steambridge:not-ready`.
 pub fn other_session_op(args: &[Value]) -> Result<Value, String> {
     let a: AppIdArgs = decode(OTHER_SESSION_OP, args)?;
-    if utf16_len(&a.app_id) > ID_MAX {
+    if utf16_len(&a.app_id) > ID_MAX || !is_valid_app_id(&a.app_id) {
         return Err(bad_args(OTHER_SESSION_OP));
     }
     let ctx = super::current().ok_or_else(|| NOT_READY.to_string())?;
@@ -692,6 +693,26 @@ mod tests {
             other_session_op(&[json!({ "appId": "1" })]),
             Err(NOT_READY.to_string())
         );
+    }
+
+    /// 96 IN-04: only ASCII digits reach the registry, the guard and their log lines.
+    #[test]
+    fn stop_and_other_session_refuse_an_app_id_that_is_not_ascii_digits() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        reset_for_test();
+        for bad in ["", "12a", "-1", " 1", "../x", "\u{ff11}\u{ff12}"] {
+            let call = [json!({ "appId": bad })];
+            assert_eq!(
+                stop_op(&call),
+                Err("steambridge_helper_stop:bad-args".to_string()),
+                "{bad:?}"
+            );
+            assert_eq!(
+                other_session_op(&call),
+                Err("steambridge_other_session:bad-args".to_string()),
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

@@ -470,9 +470,10 @@ fn symlink_refusal(path: &Path) -> PlaceResult {
     ))
 }
 
-/// G-95-2: the refusal a write batch answers once shutdown has begun. A write already started finishes (each is
-/// one atomic temp-plus-rename, so there is no partial file to leave); this only stops the next one starting.
-/// Logs a reason word only.
+/// G-95-2: the refusal a write batch answers once shutdown has begun. It is asked before a batch, never inside one
+/// (95 IN-04): a quit stops the next batch from starting, and a started batch finishes inside the exit budget because
+/// each write is atomic (one temp-plus-rename) and bounded. So a quit leaves no half-written file and no half-placed
+/// set. Logs a reason word only.
 fn quitting(ctx: &BridgeCtx) -> Option<PlaceResult> {
     if !ctx.shutdown.token().is_cancelled() {
         return None;
@@ -668,10 +669,7 @@ struct Guarded {
 fn guard(ctx: &BridgeCtx, args: &PlaceArgs) -> Result<Guarded, Box<PlaceResult>> {
     if !is_numeric_app_id(&args.app_id) {
         log::warn!("steambridge: rejected a non-numeric app id; not placing a shim (T-24-06)");
-        return Err(Box::new(PlaceResult::error(format!(
-            "Invalid appId: \"{}\"",
-            args.app_id
-        ))));
+        return Err(Box::new(PlaceResult::error("Invalid appId")));
     }
     let home = &ctx.paths.user_home;
     // quick/261016-u1w (D-B): default to THIS game's own bridge bottle, never the shared legacy name.
@@ -681,19 +679,15 @@ fn guard(ctx: &BridgeCtx, args: &PlaceArgs) -> Result<Guarded, Box<PlaceResult>>
     });
     let Some(bottle_name) = raw_bottle.as_deref().and_then(sanitize_bottle_name) else {
         log::error!("steambridge: rejected an unsafe bottle name (T-24-06)");
-        return Err(Box::new(PlaceResult::error(format!(
-            "Invalid bottle name: \"{}\"",
-            raw_bottle.as_deref().unwrap_or("null")
-        ))));
+        return Err(Box::new(PlaceResult::error("Invalid bottle name")));
     };
     let bottle = lexical_resolve(&bottle_dir(home, bottle_name));
     let exe = lexical_resolve(Path::new(&args.game_exe_path));
     if !is_contained_within(&bottle, &exe) {
         log::warn!("steambridge: rejected a game exe path outside the bridge bottle (T-24-06)");
-        return Err(Box::new(PlaceResult::error(format!(
-            "Game exe path is outside the bridge bottle: \"{}\"",
-            args.game_exe_path
-        ))));
+        return Err(Box::new(PlaceResult::error(
+            "Game exe path is outside the bridge bottle",
+        )));
     }
     Ok(Guarded {
         bottle_dir: bottle,
@@ -716,8 +710,8 @@ static PLACING: OnceLock<(Mutex<HashSet<PathBuf>>, Condvar)> = OnceLock::new();
 ///
 /// G-95-2 (95-18): the wait still has no timeout of its own. Every [`quitting`] check runs AFTER the lock is
 /// taken, and `place_shim` checks once right after acquiring it, so a placement that waited across a quit
-/// refuses instead of writing. A waiter is bounded by the holder, which itself stops at its next
-/// `quitting()` check.
+/// refuses instead of writing. A waiter is bounded by the holder, which starts no further write batch once a
+/// quit has begun and finishes a started one (95 IN-04).
 struct PlacementLock {
     key: PathBuf,
 }
@@ -776,6 +770,20 @@ fn source_for(ctx: &BridgeCtx, name: &str) -> PathBuf {
     }
 }
 
+/// 95 IN-03: the import scan's own error text, without the exe path some of them quote. A text with no quote and no
+/// path separator names nothing and passes unchanged.
+fn scan_error_text(text: &str) -> &str {
+    if text.starts_with("could not read") {
+        "The game exe could not be read"
+    } else if text.starts_with("not a parseable PE") {
+        "The game exe is not a parseable PE"
+    } else if text.contains(['"', '/', '\\']) {
+        "Rust scan failed"
+    } else {
+        text
+    }
+}
+
 /// `placeShimForGameInner`, after the guards.
 fn place_inner(ctx: &BridgeCtx, args: &PlaceArgs, g: &Guarded) -> PlaceResult {
     let app_id = args.app_id.as_str();
@@ -789,7 +797,9 @@ fn place_inner(ctx: &BridgeCtx, args: &PlaceArgs, g: &Guarded) -> PlaceResult {
         }
     };
     if imports["status"].as_str() == Some("error") {
-        return PlaceResult::error(imports["error"].as_str().unwrap_or("Rust scan failed"));
+        return PlaceResult::error(scan_error_text(
+            imports["error"].as_str().unwrap_or("Rust scan failed"),
+        ));
     }
     let scanned_at = iso_now();
     let strings = |key: &str| -> Vec<String> {
@@ -858,6 +868,57 @@ fn place_runtime_or_none(
         };
     }
     place_runtime_loaded(ctx, args, g, scanned_at, &walk_root, unreal, runtime)
+}
+
+/// Copies the built shim over each of `dlls`, the runtime-loaded batch, backing up a game original first. Answers the
+/// refusal that stopped the batch, or `None` when every dll was done. It never reads the shutdown token: the caller
+/// checks [`quitting`] once before the batch, so a started batch finishes (95 IN-04).
+fn copy_over_runtime_loaded<'a>(
+    ctx: &BridgeCtx,
+    bottle_dir: &Path,
+    dlls: impl IntoIterator<Item = &'a RuntimeSteamApiDll>,
+) -> Option<PlaceResult> {
+    for dll in dlls {
+        let target = lexical_resolve(&dll.path);
+        // T-oq7-03: every copy target must sit inside the bridge bottle.
+        if !is_contained_within(bottle_dir, &target) {
+            log::warn!(
+                "steambridge: refused to place over a dll outside the bridge bottle (T-oq7-03)"
+            );
+            return Some(PlaceResult::error(
+                "Runtime-loaded dll path is outside the bridge bottle",
+            ));
+        }
+        if is_symlink(&target) {
+            return Some(symlink_refusal(&target));
+        }
+        // CR-02: the walk starts at the exe's folder, which may itself be a link out of the bottle.
+        if !parent_is_within_bottle(bottle_dir, &target) {
+            log::warn!(
+                "steambridge: refused to place over a dll whose folder resolves outside the bridge bottle (CR-02)"
+            );
+            return Some(PlaceResult::error(
+                "Runtime-loaded dll path is outside the bridge bottle",
+            ));
+        }
+        if !dll.is_gamelib_shim {
+            if let Err(refusal) = backup_original_before_overwrite(bottle_dir, &target) {
+                return Some(PlaceResult::error(format!(
+                    "Failed to back up the original {}: {}",
+                    dll.name,
+                    refusal_text(refusal)
+                )));
+            }
+        }
+        if let Err(error) = write_file_atomically(&source_for(ctx, &dll.name), &target) {
+            log::error!("steambridge: copying the shim over a runtime-loaded dll failed");
+            return Some(PlaceResult::error(format!(
+                "Failed to place shim: Error: <{}>",
+                errno_word(error.kind())
+            )));
+        }
+    }
+    None
 }
 
 /// The runtime-loaded branch: the exe imports nothing but the install tree ships `steam_api(64).dll`.
@@ -1156,49 +1217,14 @@ fn place_runtime_loaded(
         );
     }
 
-    for dll in &to_copy {
-        // G-95-2: before each dll's backup-and-copy pair.
+    // 95 IN-04: one check for the whole batch, never one per dll.
+    if !to_copy.is_empty() {
         if let Some(refused) = quitting(ctx) {
             return refused;
         }
-        let target = lexical_resolve(&dll.path);
-        // T-oq7-03: every copy target must sit inside the bridge bottle.
-        if !is_contained_within(bottle_dir, &target) {
-            log::warn!(
-                "steambridge: refused to place over a dll outside the bridge bottle (T-oq7-03)"
-            );
-            return PlaceResult::error(format!(
-                "Runtime-loaded dll path is outside the bridge bottle: \"{}\"",
-                dll.path.to_string_lossy()
-            ));
-        }
-        if is_symlink(&target) {
-            return symlink_refusal(&target);
-        }
-        // CR-02: the walk starts at the exe's folder, which may itself be a link out of the bottle. The text
-        // names no path (the lexical refusal above keeps its recorded text).
-        if !parent_is_within_bottle(bottle_dir, &target) {
-            log::warn!(
-                "steambridge: refused to place over a dll whose folder resolves outside the bridge bottle (CR-02)"
-            );
-            return PlaceResult::error("Runtime-loaded dll path is outside the bridge bottle");
-        }
-        if !dll.is_gamelib_shim {
-            if let Err(refusal) = backup_original_before_overwrite(bottle_dir, &target) {
-                return PlaceResult::error(format!(
-                    "Failed to back up the original {}: {}",
-                    dll.name,
-                    refusal_text(refusal)
-                ));
-            }
-        }
-        if let Err(error) = write_file_atomically(&source_for(ctx, &dll.name), &target) {
-            log::error!("steambridge: copying the shim over a runtime-loaded dll failed");
-            return PlaceResult::error(format!(
-                "Failed to place shim: Error: <{}>",
-                errno_word(error.kind())
-            ));
-        }
+    }
+    if let Some(refused) = copy_over_runtime_loaded(ctx, bottle_dir, to_copy.iter().copied()) {
+        return refused;
     }
 
     // 53-13 WR-05: one dll key feeds both assemblies and unservedFamilyImports.
@@ -2165,6 +2191,171 @@ mod tests {
             b"MZ game original"
         );
         assert!(!outside.join("steam_api.dll.gamelib-orig").exists());
+    }
+
+    /// The two game-original dlls of a runtime-loaded batch, seeded in `game`.
+    #[cfg(unix)]
+    fn two_originals(game: &Path) -> Vec<RuntimeSteamApiDll> {
+        ["steam_api.dll", "steam_api64.dll"]
+            .into_iter()
+            .map(|name| {
+                let path = game.join(name);
+                fs::write(&path, b"MZ game original").unwrap();
+                RuntimeSteamApiDll {
+                    name: name.to_string(),
+                    path,
+                    is_gamelib_shim: false,
+                }
+            })
+            .collect()
+    }
+
+    /// 95 IN-04: a quit that arrives after the first dll of a runtime-loaded batch was placed lets the batch finish,
+    /// so the game is never left with one dll placed and the other not.
+    #[cfg(unix)]
+    #[test]
+    fn a_quit_inside_a_runtime_loaded_batch_lets_it_finish() {
+        let (_dir, ctx, game, _exe) = placement_fixture();
+        let bottle = bottle_dir(&ctx.paths.user_home, "GameLibSteamBridge-1000000");
+        let dlls = two_originals(&game);
+        let mut reached = 0;
+        let quits_at_the_second = dlls.iter().inspect(|_| {
+            reached += 1;
+            if reached == 2 {
+                let _ = ctx.shutdown.drain(std::time::Duration::ZERO);
+            }
+        });
+        let refused = copy_over_runtime_loaded(&ctx, &bottle, quits_at_the_second);
+        assert_eq!(refused, None);
+        assert!(ctx.shutdown.token().is_cancelled());
+        for dll in &dlls {
+            assert!(is_gamelib_shim_file(&dll.path).unwrap(), "{}", dll.name);
+            assert_eq!(
+                fs::read(backup_path_for(&dll.path)).unwrap(),
+                b"MZ game original"
+            );
+        }
+    }
+
+    /// [`NoImports`], but its importer scan begins shutdown before it answers.
+    struct QuitsDuringNoImportScan(gamelib_core::shutdown::Shutdown);
+
+    impl crate::ports::PeScans for QuitsDuringNoImportScan {
+        fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String> {
+            let _ = self.0.drain(std::time::Duration::ZERO);
+            crate::ports::PeScans::steam_api_imports(&NoImports, exe, app_id)
+        }
+        fn pe_imported_dlls(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::pe_imported_dlls(&NoImports, exe)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::contained_real(&NoImports, path, root)
+        }
+        fn steam_drm(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steam_drm(&NoImports, exe)
+        }
+        fn steamstub_section(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steamstub_section(&NoImports, exe)
+        }
+    }
+
+    /// 95 IN-04: a quit that arrives before the runtime-loaded batch starts refuses it whole.
+    #[cfg(unix)]
+    #[test]
+    fn a_quit_before_a_runtime_loaded_batch_writes_nothing() {
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        let (_dir, mut ctx, game, exe) = placement_fixture_with(std::sync::Arc::new(
+            QuitsDuringNoImportScan(shutdown.clone()),
+        ));
+        ctx.shutdown = shutdown;
+        let dlls = two_originals(&game);
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::Error, "{result:?}");
+        assert_eq!(
+            result.error.as_deref(),
+            Some("GameLib is quitting: the shim was not placed")
+        );
+        for dll in &dlls {
+            assert_eq!(fs::read(&dll.path).unwrap(), b"MZ game original");
+            assert!(!backup_path_for(&dll.path).exists(), "{}", dll.name);
+        }
+    }
+
+    /// An importer scan that answers its own error with a given text.
+    struct ScanSays(&'static str);
+
+    impl crate::ports::PeScans for ScanSays {
+        fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
+            Ok(json!({ "status": "error", "error": self.0 }))
+        }
+        fn pe_imported_dlls(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::pe_imported_dlls(&X86Importer, exe)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::contained_real(&X86Importer, path, root)
+        }
+        fn steam_drm(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steam_drm(&X86Importer, exe)
+        }
+        fn steamstub_section(&self, exe: &Path) -> Result<Value, String> {
+            crate::ports::PeScans::steamstub_section(&X86Importer, exe)
+        }
+    }
+
+    /// 95 IN-03: no error text holds what placement was given: not the raw appId, the bottle name, the exe path or
+    /// a dll path, the texts passed on from the import scan included.
+    #[cfg(unix)]
+    #[test]
+    fn no_placement_error_text_names_a_path_a_bottle_or_an_id() {
+        let (_dir, ctx, _game, exe) = placement_fixture();
+        let bottle = bottle_dir(&ctx.paths.user_home, "GameLibSteamBridge-1000000");
+        let mut errors = Vec::new();
+
+        let mut args = args_for(&exe);
+        args.app_id = "PLANTED-APPID".to_string();
+        errors.push(place_shim(&ctx, &args).error);
+        let mut args = args_for(&exe);
+        args.bottle_name = Some("../PLANTED-BOTTLE".to_string());
+        errors.push(place_shim(&ctx, &args).error);
+        errors.push(place_shim(&ctx, &args_for(Path::new("/PLANTED-EXE/Game.exe"))).error);
+        let outside = RuntimeSteamApiDll {
+            name: "steam_api.dll".to_string(),
+            path: PathBuf::from("/PLANTED-DLL/steam_api.dll"),
+            is_gamelib_shim: false,
+        };
+        errors.push(copy_over_runtime_loaded(&ctx, &bottle, [&outside]).and_then(|r| r.error));
+
+        for scan_text in [
+            r#"could not read "/PLANTED-SCAN/Game.exe": permission denied"#,
+            r#"not a parseable PE: "/PLANTED-SCAN/Game.exe""#,
+            "refused /PLANTED-SCAN/Game.exe",
+            r"refused C:\PLANTED-SCAN\Game.exe",
+            r#"refused "PLANTED-SCAN""#,
+            "both steam_api headings present",
+        ] {
+            let (_dir, ctx, _game, exe) =
+                placement_fixture_with(std::sync::Arc::new(ScanSays(scan_text)));
+            errors.push(place_shim(&ctx, &args_for(&exe)).error);
+        }
+
+        let errors: Vec<String> = errors.into_iter().map(Option::unwrap_or_default).collect();
+        let leaks: Vec<&String> = errors.iter().filter(|e| e.contains("PLANTED")).collect();
+        assert!(leaks.is_empty(), "{leaks:#?}");
+        assert_eq!(
+            errors,
+            [
+                "Invalid appId",
+                "Invalid bottle name",
+                "Game exe path is outside the bridge bottle",
+                "Runtime-loaded dll path is outside the bridge bottle",
+                "The game exe could not be read",
+                "The game exe is not a parseable PE",
+                "Rust scan failed",
+                "Rust scan failed",
+                "Rust scan failed",
+                "both steam_api headings present",
+            ]
+        );
     }
 
     #[test]
