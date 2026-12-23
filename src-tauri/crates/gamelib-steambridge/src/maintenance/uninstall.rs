@@ -22,6 +22,8 @@
 //! Secret hygiene (T-28-04, T-95.3-15): one log line per outcome, naming the app id (digits only) and a word.
 //! Nothing here logs an argument, a path or a record.
 
+use gamelib_steamlib::dispatch::MAX_PATH_LEN;
+use gamelib_steampoll::acf_state::PollRoots;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -53,7 +55,7 @@ fn utf16_len(s: &str) -> usize {
 }
 
 /// The facts the owner's observation needs: the roots the TypeScript gathered (`steamRoot` and the two optional
-/// steamapps roots), opaque here and re-decoded strictly by the owner, and whether the bridge is authoritative.
+/// steamapps roots), decoded by [`observe_roots`], and whether the bridge is authoritative.
 ///
 /// The `Debug` derive is deliberately absent (T-28-04): the roots are paths.
 #[derive(Clone, Deserialize)]
@@ -79,12 +81,27 @@ pub struct UninstallArgs {
 
 impl UninstallArgs {
     /// The app id within [`ID_MAX`] (UTF-16 code units, as zod counts), the removal facts within their bounds and
-    /// the observation's roots an object.
+    /// the observation's roots ones the owner will accept ([`observe_roots`]).
     pub fn within_bounds(&self) -> bool {
         utf16_len(&self.app_id) <= ID_MAX
             && self.removal.within_bounds()
-            && self.observe.roots.is_object()
+            && observe_roots(&self.observe.roots).is_some()
     }
+}
+
+/// The observation's roots as the owner reads them: an object holding the poll roots and no other member, each
+/// path within [`MAX_PATH_LEN`]; `None` otherwise. The op asks before it removes anything (95.3 WR-01): a payload
+/// the observation would refuse must not cost the user the bottle first.
+pub(crate) fn observe_roots(roots: &Value) -> Option<PollRoots> {
+    if !roots.is_object() {
+        return None;
+    }
+    let roots: PollRoots = serde_json::from_value(roots.clone()).ok()?;
+    let within = |path: &str| path.chars().count() <= MAX_PATH_LEN;
+    (within(&roots.steam_root)
+        && roots.bottle_steamapps_root.as_deref().is_none_or(within)
+        && roots.bridge_steamapps_root.as_deref().is_none_or(within))
+    .then_some(roots)
 }
 
 /// `steambridge_uninstall` over the installed install and maintenance contexts (`NOT_READY` while either is
@@ -535,6 +552,21 @@ mod tests {
             with(&["appId"], json!("9".repeat(ID_MAX + 1))),
             with(&["observe", "roots"], json!("/steam")),
             with(&["observe", "roots"], json!(["/steam"])),
+            // 95.3 WR-01: roots the owner's observation would refuse are refused before the removal.
+            with(&["observe", "roots"], json!({})),
+            with(
+                &["observe", "roots"],
+                json!({ "steamRoot": "/steam", "extra": "x" }),
+            ),
+            with(&["observe", "roots"], json!({ "steamRoot": 1 })),
+            with(
+                &["observe", "roots"],
+                json!({ "steamRoot": "p".repeat(MAX_PATH_LEN + 1) }),
+            ),
+            with(
+                &["observe", "roots"],
+                json!({ "steamRoot": "/steam", "bridgeSteamappsRoot": "p".repeat(MAX_PATH_LEN + 1) }),
+            ),
             with(&["removal", "selfKey"], json!("k".repeat(4097))),
         ] {
             let a = args(v.clone());
