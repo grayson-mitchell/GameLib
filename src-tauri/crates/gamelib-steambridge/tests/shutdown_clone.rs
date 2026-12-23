@@ -22,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::{ExitBudget, Shutdown};
-use gamelib_steambridge::clone::build::{ensure_runner, runner_input, CloneOutcome};
+use gamelib_steambridge::clone::build::{ensure_runner, prune_stale, runner_input, CloneOutcome};
 use gamelib_steambridge::clone::detect::{CrossoverAllowed, NtdllFacts};
 use gamelib_steambridge::clone::flights::RunnerFlights;
 use gamelib_steambridge::clone::fs::ABANDONED_AFTER;
@@ -51,6 +51,8 @@ const KEYS: [&str; 6] = [
 enum FirstCopy {
     /// A link to this folder, in a partial that then cannot be written, so the link cannot be removed.
     LockedLink(PathBuf),
+    /// Half of the tree.
+    Half,
 }
 
 /// Every tool the clone core runs, scripted: `cp` copies the tree (or hangs until the test is over), the entitlement dump
@@ -153,6 +155,7 @@ fn plant(planted: &FirstCopy, dest: &Path) {
             fs::set_permissions(partial, fs::Permissions::from_mode(0o500))
                 .expect("lock the partial");
         }
+        FirstCopy::Half => write(&dest.join("half-copied"), "x", 0o644),
     }
 }
 
@@ -576,6 +579,149 @@ async fn a_quit_during_a_drm_clone_cancels_its_cp_and_the_next_launch_recovers()
 async fn a_quit_during_an_overlay_clone_cancels_its_cp_and_the_next_launch_recovers() {
     quit_during_a_clone_then_the_next_launch(Policy::Overlay, "overlay-runner-clone:26.3.0.39832")
         .await;
+}
+
+/// How many files a tree that is to be removed holds.
+const FILES: usize = 200;
+
+fn many_files(dir: &Path) {
+    for i in 0..FILES {
+        write(&dir.join(format!("f{i}")), "x", 0o644);
+    }
+}
+
+/// Begins a quit on its first poll. The scripted tools answer at once, so joined after a call it runs at the call's first
+/// yield, which is the removal the call waits for.
+async fn quit(token: &CancellationToken) {
+    token.cancel();
+}
+
+/// WR-02: a quit during the prune ends it at once and starts no further removal.
+async fn a_quit_during_the_prune_starts_no_further_removal(policy: Policy) {
+    let world = world();
+    let runners = runners_of(&world, policy);
+    let names = ["25.0.0.1", "25.0.0.2", "25.0.0.3"].map(|build| format!("crossover-{build}"));
+    for name in &names {
+        many_files(&runners.join(name));
+    }
+    let tools = Tools::default();
+    let flights = RunnerFlights::new();
+    let token = CancellationToken::new();
+    let clock = || 1_795_953_600_000;
+    let ctx = CloneCtx::new(&tools, &flights, &token, &clock);
+    let root = runners.to_string_lossy().into_owned();
+
+    let (pruned, ()) = tokio::join!(prune_stale(&ctx, policy, &root, BUILD), quit(&token));
+
+    assert_eq!(pruned.pruned, Vec::<String>::new());
+    assert_eq!(pruned.skipped, names.to_vec());
+    for name in &names[1..] {
+        assert_eq!(names_in(&runners.join(name)).len(), FILES, "{name}");
+    }
+}
+
+/// WR-02: a quit during the removal of a refused cached runner ends the call, and a later call over the same flights waits
+/// for that removal, so it cannot delete the runner the later call builds.
+async fn a_quit_while_a_refused_runner_is_removed(policy: Policy) {
+    let world = world();
+    let runners = runners_of(&world, policy);
+    let runner_dir = runners.join(format!("crossover-{BUILD}"));
+    many_files(&runner_dir);
+    let tools = Tools::default();
+    let flights = RunnerFlights::new();
+    let token = CancellationToken::new();
+
+    let (outcome, ()) = tokio::join!(
+        ensure(&world, policy, &tools, &flights, &token),
+        quit(&token)
+    );
+    assert_eq!(outcome, CloneOutcome::Cancelled);
+    assert!(!tools.programs().contains(&"/bin/cp".to_string()));
+    assert!(names_in(&runners)
+        .iter()
+        .all(|name| !name.contains(".partial-")));
+
+    let live = CancellationToken::new();
+    let CloneOutcome::Ready(built) = ensure(&world, policy, &tools, &flights, &live).await else {
+        panic!("the next call did not build the runner");
+    };
+    assert_eq!(built.source, RunnerSource::Clone);
+    let CloneOutcome::Ready(cached) = ensure(&world, policy, &tools, &flights, &live).await else {
+        panic!("the runner was deleted after it was built");
+    };
+    assert_eq!(cached.source, RunnerSource::Cache);
+}
+
+/// WR-02: a quit while the partial of a build that failed its checks is removed answers `Cancelled`, not `Failed`.
+async fn a_quit_while_a_failed_build_is_removed(policy: Policy) {
+    let world = world();
+    fs::remove_file(world.cx_root.join("bin")).expect("remove the bin link");
+    symlink("elsewhere", world.cx_root.join("bin")).expect("point the bin link elsewhere");
+    let tools = Tools::default();
+    let flights = RunnerFlights::new();
+    let token = CancellationToken::new();
+
+    let (outcome, ()) = tokio::join!(
+        ensure(&world, policy, &tools, &flights, &token),
+        quit(&token)
+    );
+    assert_eq!(outcome, CloneOutcome::Cancelled);
+}
+
+/// WR-02: a quit while the half copy of the first `cp` is removed starts no second copy.
+async fn a_quit_between_the_two_copies(policy: Policy) {
+    let world = world();
+    let tools = Tools::default();
+    *tools.first_copy.lock().unwrap() = Some(FirstCopy::Half);
+    let flights = RunnerFlights::new();
+    let token = CancellationToken::new();
+
+    let (outcome, ()) = tokio::join!(
+        ensure(&world, policy, &tools, &flights, &token),
+        quit(&token)
+    );
+    assert_eq!(outcome, CloneOutcome::Cancelled);
+    assert_eq!(tools.programs(), vec!["/bin/cp".to_string()]);
+}
+
+#[tokio::test]
+async fn a_quit_during_a_drm_prune_starts_no_further_removal() {
+    a_quit_during_the_prune_starts_no_further_removal(Policy::Drm).await;
+}
+
+#[tokio::test]
+async fn a_quit_during_an_overlay_prune_starts_no_further_removal() {
+    a_quit_during_the_prune_starts_no_further_removal(Policy::Overlay).await;
+}
+
+#[tokio::test]
+async fn a_quit_while_a_refused_drm_runner_is_removed_is_cancelled_and_recovers() {
+    a_quit_while_a_refused_runner_is_removed(Policy::Drm).await;
+}
+
+#[tokio::test]
+async fn a_quit_while_a_refused_overlay_runner_is_removed_is_cancelled_and_recovers() {
+    a_quit_while_a_refused_runner_is_removed(Policy::Overlay).await;
+}
+
+#[tokio::test]
+async fn a_quit_while_a_failed_drm_build_is_removed_is_cancelled() {
+    a_quit_while_a_failed_build_is_removed(Policy::Drm).await;
+}
+
+#[tokio::test]
+async fn a_quit_while_a_failed_overlay_build_is_removed_is_cancelled() {
+    a_quit_while_a_failed_build_is_removed(Policy::Overlay).await;
+}
+
+#[tokio::test]
+async fn a_quit_between_the_two_drm_copies_starts_no_second_copy() {
+    a_quit_between_the_two_copies(Policy::Drm).await;
+}
+
+#[tokio::test]
+async fn a_quit_between_the_two_overlay_copies_starts_no_second_copy() {
+    a_quit_between_the_two_copies(Policy::Overlay).await;
 }
 
 #[test]

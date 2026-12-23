@@ -27,15 +27,17 @@
 //! **Single flight.** Two concurrent calls for one runner directory share one build ([`RunnerFlights::share`]).
 //!
 //! **Quit.** Every tool call races [`CloneCtx::token`]. The long `cp` is cancelled through its cancel id
-//! (`drm-runner-clone:<build>` or `overlay-runner-clone:<build>`), so the engine ends the child; the call then answers
-//! [`CloneOutcome::Cancelled`] within [`CANCEL_GRACE`]. A cancelled build leaves its partial directory where it is: a
-//! 1 GB removal does not fit the exit budget, and an [`ensure_runner`] that comes an hour after the partial was last touched
-//! prunes it (a sooner one leaves it, since the TypeScript clone shares the directory and the names, WR-01). Nothing is ever renamed into place
-//! once the token fired.
+//! (`drm-runner-clone:<build>` or `overlay-runner-clone:<build>`, so the engine ends the child); the call then answers
+//! [`CloneOutcome::Cancelled`] within [`CANCEL_GRACE`]. Every removal of more than one file runs on the blocking pool,
+//! through the flights' `Removals` (WR-02): a quit does not wait for one that is running, and starts no other. A cancelled
+//! build leaves its partial directory where it is: a 1 GB removal does not fit the exit budget, and an [`ensure_runner`]
+//! that comes an hour after the partial was last touched prunes it (a sooner one leaves it, since the TypeScript clone
+//! shares the directory and the names, WR-01). Nothing is ever renamed into place once the token fired.
 //!
 //! **Registrant.** The build holds none: the caller that runs the whole step (the DRM setup, the overlay prepare) holds a
 //! `gamelib_core::shutdown::global()` registrant for as long as the step is in flight and passes `global().token()` as
-//! [`CloneCtx::token`], so exit waits for the step to answer and the answer comes within the exit budget.
+//! [`CloneCtx::token`], so exit waits for the step to answer and the answer comes within the exit budget. No removal holds
+//! one either: it is safe to cut anywhere, because a half-deleted runner fails its next verify, or is pruned again.
 //!
 //! **Causes.** A cause is a fixed word or a fixed shape, never a path (T-28-04); where the TypeScript passed Node's
 //! `ENOENT: ... '<path>'` text through, the Rust says what could not be read.
@@ -50,6 +52,7 @@ use regex::Regex;
 use tokio_util::sync::CancellationToken;
 
 use super::detect::CrossoverAllowed;
+use super::flights::{Removal, Removals};
 use super::fs::{
     basename, dirname, is_abandoned, is_path_in_use, join, ps_listing, remove_inside, safe_remove,
     sha256_file, stat_regular,
@@ -377,6 +380,12 @@ async fn front(
         Err(outcome) => return outcome,
     };
 
+    // A removal a dropped caller left behind must end before anything here is looked at: it could delete what this call
+    // builds (WR-02).
+    if !ctx.flights.removals().settled(ctx.token).await {
+        return CloneOutcome::Cancelled;
+    }
+
     // The runners root may be absent; it is not created yet.
     if let Ok(meta) = fs::symlink_metadata(&root) {
         if meta.file_type().is_symlink() || !meta.is_dir() {
@@ -402,8 +411,12 @@ async fn front(
                     }
                     return failed(policy, Stage::Clone, &in_use_cause(policy, &refusal.0));
                 }
-                if !safe_remove(&root, &runner_dir) {
-                    return failed(policy, Stage::Clone, could_not_remove(policy));
+                match remove_runner(ctx, &root, &runner_dir).await {
+                    Removal::Done(true) => {}
+                    Removal::Done(false) => {
+                        return failed(policy, Stage::Clone, could_not_remove(policy));
+                    }
+                    Removal::Cancelled => return CloneOutcome::Cancelled,
                 }
             }
         }
@@ -436,7 +449,9 @@ async fn front(
                     if ctx.token.is_cancelled() {
                         return CloneOutcome::Cancelled;
                     }
-                    safe_remove(&root, &runner_dir);
+                    if remove_runner(ctx, &root, &runner_dir).await == Removal::Cancelled {
+                        return CloneOutcome::Cancelled;
+                    }
                     return failed(
                         policy,
                         Stage::Clone,
@@ -454,6 +469,15 @@ async fn front(
         ready.prune_skipped = pruned.skipped;
     }
     CloneOutcome::Ready(ready)
+}
+
+/// [`safe_remove`] through the flights' [`Removals`].
+async fn remove_runner(ctx: &CloneCtx<'_>, root: &str, dir: &str) -> Removal {
+    let (root, dir) = (root.to_string(), dir.to_string());
+    ctx.flights
+        .removals()
+        .run(ctx.token, move || safe_remove(&root, &dir))
+        .await
 }
 
 fn in_use_cause(policy: Policy, reason: &str) -> String {
@@ -565,7 +589,8 @@ pub async fn prune_stale(
         let in_use = listing
             .as_deref()
             .is_none_or(|text| text.contains(&format!("{dir}/")));
-        if !in_use && safe_remove(runners_root, &dir) {
+        // A removal asked for after the quit answers `Cancelled` and never runs: the name is kept.
+        if !in_use && remove_runner(ctx, runners_root, &dir).await == Removal::Done(true) {
             out.pruned.push(name);
         } else {
             out.skipped.push(name);
@@ -583,9 +608,10 @@ pub async fn prune_stale(
 /// removed fails the clone. A timeout or a cancel does
 /// not retry. The run is named `cancel_id`, so a quit ends it: the call cancels it, gives it [`CANCEL_GRACE`] to end, and
 /// answers [`TreeFailure::Cancelled`].
-pub async fn clone_crossover_tree(
+pub(crate) async fn clone_crossover_tree(
     tools: &dyn RunToolPort,
     token: &CancellationToken,
+    removals: &Removals,
     src: &str,
     dest: &str,
     partial: &str,
@@ -601,7 +627,16 @@ pub async fn clone_crossover_tree(
     let mut method = CloneMethod::CpC;
     let mut last = first.clone();
     if first.code != Some(0) && !first.timed_out && !first.aborted {
-        remove_inside(partial, dest);
+        let (root, half) = (partial.to_string(), dest.to_string());
+        let cleared = removals
+            .run(token, move || {
+                remove_inside(&root, &half);
+                true
+            })
+            .await;
+        if cleared == Removal::Cancelled {
+            return Err(TreeFailure::Cancelled);
+        }
         // `cp -R -p` copies into an existing destination, and follows it when it is a link (WR-05): nothing may be left.
         if !matches!(fs::symlink_metadata(dest), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
         {
@@ -817,9 +852,10 @@ async fn build_runner(
     };
     let result = build_in(ctx, tools, policy, input, runner_dir, &partial).await;
     // The partial is the clone's workspace: a failure removes it. A quit leaves it (a 1 GB removal does not fit the exit
-    // budget) and the next build prunes it; after a rename there is nothing left to remove.
-    if !ctx.token.is_cancelled() {
-        safe_remove(root, &partial);
+    // budget) and the next build prunes it; after a rename there is nothing left to remove. A quit during this removal is
+    // turned into `Cancelled` by `front`.
+    if result.is_err() && !ctx.token.is_cancelled() {
+        let _ = remove_runner(ctx, root, &partial).await;
     }
     result
 }
@@ -845,6 +881,7 @@ async fn build_in(
     let method = match clone_crossover_tree(
         ctx.tools,
         ctx.token,
+        ctx.flights.removals(),
         &crossover.cx_root,
         &dest,
         partial,
@@ -1291,6 +1328,93 @@ mod tests {
             cancel_id_of(Policy::Overlay, "26.3.0.39832"),
             "overlay-runner-clone:26.3.0.39832"
         );
+    }
+
+    /// WR-02: a removal left behind by a dropped caller is waited for before the runner directory is looked at.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_new_flight_waits_for_a_removal_still_running_before_it_looks_at_its_runner() {
+        use std::pin::pin;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::mpsc;
+
+        use crate::clone::flights::RunnerFlights;
+
+        /// Counts the runs; only `ps` succeeds, with an empty listing.
+        #[derive(Default)]
+        struct Counted(AtomicUsize);
+        impl RunToolPort for Counted {
+            fn run(
+                &self,
+                tool: &str,
+                _args: Vec<String>,
+                _timeout_ms: u64,
+                _cancel_id: Option<String>,
+            ) -> gamelib_core::process::BoxFuture<ToolRun> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                let run = if tool == "/bin/ps" {
+                    ToolRun::done("")
+                } else {
+                    ToolRun::default()
+                };
+                Box::pin(async move { run })
+            }
+        }
+
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let base = fs::canonicalize(scratch.path())
+            .expect("a real path")
+            .to_string_lossy()
+            .into_owned();
+        let root = join(&base, "runners");
+        let runner_dir = join(&root, "crossover-26.3.0.39832");
+        fs::create_dir_all(&runner_dir).expect("seed a bad runner");
+        let input = RunnerInput {
+            crossover: CrossoverAllowed {
+                app_path: join(&base, "CrossOver.app"),
+                cx_root: join(&base, "CrossOver"),
+                bin_dir: join(&base, "CrossOver/bin"),
+                crossover_build: "26.3.0.39832".to_string(),
+                ntdll: None,
+                supported_builds: Vec::new(),
+            },
+            component_dir: None,
+            runners_root: root.into(),
+        };
+        let tools = Counted::default();
+        let flights = RunnerFlights::new();
+        let token = CancellationToken::new();
+        let clock = || 0;
+        let ctx = CloneCtx::new(&tools, &flights, &token, &clock);
+
+        // A caller that was dropped while its removal ran.
+        let (began, on_began) = tokio::sync::oneshot::channel();
+        let (release, released) = mpsc::channel::<()>();
+        let held = move || {
+            let _ = began.send(());
+            released.recv_timeout(Duration::from_secs(5)).is_ok()
+        };
+        tokio::select! {
+            answer = flights.removals().run(&token, held) => panic!("the removal answered {answer:?}"),
+            began = on_began => began.expect("the removal began"),
+        }
+
+        let mut call = pin!(ensure_runner(&ctx, Policy::Overlay, &input));
+        tokio::select! {
+            biased;
+            outcome = &mut call => panic!("answered while a removal runs: {outcome:?}"),
+            () = std::future::ready(()) => {}
+        }
+        assert_eq!(tools.0.load(Ordering::SeqCst), 0, "no tool ran");
+
+        release.send(()).expect("the removal is still running");
+        let outcome = call.await;
+        assert!(
+            matches!(outcome, CloneOutcome::Failed { .. }),
+            "{outcome:?}"
+        );
+        assert!(tools.0.load(Ordering::SeqCst) > 0, "the call went on");
+        assert!(fs::symlink_metadata(&runner_dir).is_err());
     }
 
     #[test]
