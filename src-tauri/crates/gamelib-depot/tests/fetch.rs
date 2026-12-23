@@ -415,10 +415,9 @@ async fn dead_addr() -> String {
 
 /// A host whose every connection is accepted and dropped at once: a transport error (no HTTP
 /// status) that costs microseconds on every OS. A connect to a CLOSED port is refused at once on
-/// Unix but takes about a second on Windows (the TCP stack retries the SYN), which blows the
-/// 200-300 ms outage windows of the tests below (the Windows CI failures of fetch.rs:511/562/583),
-/// so those tests use this host. `dead_addr` stays for the tests that need the port closed so a
-/// server can bind it later.
+/// Unix but takes about a second on Windows (the TCP stack retries the SYN), so the tests that need
+/// fast transport errors use this host. `dead_addr` stays for the tests that need the port closed
+/// so a server can bind it later.
 async fn dropping_addr() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap().to_string();
@@ -428,6 +427,19 @@ async fn dropping_addr() -> String {
         }
     });
     addr
+}
+
+/// Quiet window of the outage-window tests. Their fetches make at most three attempts, each bounded
+/// at 15 s, so no slow machine can turn a fetch into an outage.
+const OUTAGE_QUIET: Duration = Duration::from_secs(600);
+
+/// Moves the tokio clock, which the outage rule reads, past `OUTAGE_QUIET`. The clock is frozen
+/// only for the jump: while frozen it auto-advances to the attempt timeout whenever a real socket
+/// is still pending.
+async fn skip_past_the_quiet_window() {
+    tokio::time::pause();
+    tokio::time::advance(OUTAGE_QUIET + Duration::from_secs(1)).await;
+    tokio::time::resume();
 }
 
 #[tokio::test]
@@ -568,9 +580,9 @@ async fn errors_before_any_success_still_demote_a_dead_host_after_a_late_start()
     .with_budget(3, Duration::from_secs(15))
     .with_backoff(1, 3)
     .with_transient_budget(Duration::ZERO)
-    .with_outage_quiet(Duration::from_millis(200));
+    .with_outage_quiet(OUTAGE_QUIET);
     // Longer than the quiet window passes between construction and the first fetch.
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    skip_past_the_quiet_window().await;
     let _ = f
         .fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
         .await
@@ -592,13 +604,13 @@ async fn a_long_outage_after_fetching_began_demotes_no_host() {
     .with_budget(1, Duration::from_secs(15))
     .with_backoff(1, 3)
     .with_transient_budget(Duration::ZERO)
-    .with_outage_quiet(Duration::from_millis(200));
+    .with_outage_quiet(OUTAGE_QUIET);
     let _ = f
         .fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
         .await
         .unwrap_err();
     assert_eq!(f.host_stats(&addr).unwrap().attempts, 1);
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    skip_past_the_quiet_window().await;
     let _ = f
         .fetch_chunk("10", "abc", 0, 0, &CancellationToken::new())
         .await
