@@ -118,8 +118,6 @@ function walk(path: string, opts: WalkOptions, out: string[]): void {
   }
   for (const e of readdirSync(path, { withFileTypes: true })) {
     if (SKIPPED_DIRS.has(e.name)) continue
-    // runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment.
-    if (e.name.includes('.__probe__.')) continue
     if (!opts.withTests && e.name === '__tests__') continue
     const full = join(path, e.name)
     if (e.isDirectory()) walk(full, opts, out)

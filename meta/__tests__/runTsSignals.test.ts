@@ -5,7 +5,7 @@
  * here spawns the REAL wrapper (or a generated copy of it, T5) as a real
  * process, really signals it or its child, and observes the outcome by
  * PID liveness, tmpdir presence on disk, and the wrapper's own exit code
- * read from its own 'close' event. A test that merely grepped
+ * read from its own process events. A test that merely grepped
  * meta/runTs.cjs for 'SIGTERM' would be theatre; nothing here does that.
  *
  * meta/__tests__/runTs.test.ts is a separate, unmodified suite (the C3-01
@@ -14,15 +14,20 @@
 import { execFileSync, spawn } from 'node:child_process'
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
-  unlinkSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import {
+  createFakeHomeProfile,
+  type FakeHomeProfile
+} from '../testUtils/fakeHomeProfile'
 import { at } from './fixtures/indexed'
 
 // Production path -- the RED proof below temporarily repoints ONLY this one
@@ -30,12 +35,33 @@ import { at } from './fixtures/indexed'
 const WRAPPER = join(__dirname, '..', 'runTs.cjs')
 const REPO_ROOT = join(__dirname, '..', '..')
 const FIXTURE = join(__dirname, 'fixtures', 'runTsSignalFixture.ts')
-const PROBE_PATH = join(__dirname, '..', 'runTs.__probe__.cjs')
 
-function listRunTsDirs(): Set<string> {
-  return new Set(
-    readdirSync(tmpdir()).filter((name) => name.startsWith('gamelib-runts-'))
+// Fresh per test. Every wrapper spawned here gets `privateTmp` as its temp
+// dir, so no other suite's wrapper can show up in the leak check.
+let profile: FakeHomeProfile
+let privateTmp: string
+
+function listRunTsDirs(): string[] {
+  return readdirSync(privateTmp).filter((name) =>
+    name.startsWith('gamelib-runts-')
   )
+}
+
+// The wrapper finds node_modules and esbuild from its own location, so a probe
+// copy keeps the repo's layout: <root>/meta/runTs.cjs + <root>/node_modules.
+function writeProbe(source: string): string {
+  const probeRoot = join(profile.root, 'probe')
+  const probePath = join(probeRoot, 'meta', 'runTs.cjs')
+  mkdirSync(join(probeRoot, 'meta'), { recursive: true })
+  symlinkSync(
+    join(REPO_ROOT, 'node_modules'),
+    join(probeRoot, 'node_modules'),
+    'junction'
+  )
+  writeFileSync(probePath, source)
+  // Must parse before we spawn it.
+  execFileSync(process.execPath, ['--check', probePath], { stdio: 'pipe' })
+  return probePath
 }
 
 function isAlive(pid: number): boolean {
@@ -58,10 +84,17 @@ async function waitForDeath(pid: number, ms: number): Promise<boolean> {
   return !isAlive(pid)
 }
 
+interface Outcome {
+  code: number | null
+  signal: NodeJS.Signals | null
+}
+
 interface Launched {
   wrapperChild: ReturnType<typeof spawn>
   ready: Promise<{ pid: number; dir: string }>
-  closed: Promise<{ code: number | null; signal: NodeJS.Signals | null }>
+  exited: Promise<Outcome>
+  closed: Promise<Outcome>
+  printed: (text: string) => Promise<void>
   stdout: () => string
   stderr: () => string
 }
@@ -75,7 +108,16 @@ function launch(entryPath: string, wrapperPath: string = WRAPPER): Launched {
   const wrapperChild = spawn(
     process.execPath,
     [wrapperPath, '--bundle', '--platform=node', '--target=node21', entryPath],
-    { cwd: REPO_ROOT, stdio: ['ignore', 'pipe', 'pipe'] }
+    {
+      cwd: REPO_ROOT,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: profile.childEnv({
+        ...process.env,
+        TMPDIR: privateTmp,
+        TEMP: privateTmp,
+        TMP: privateTmp
+      })
+    }
   )
 
   let stdoutBuf = ''
@@ -103,57 +145,54 @@ function launch(entryPath: string, wrapperPath: string = WRAPPER): Launched {
     wrapperChild.stdout?.on('data', onData)
   })
 
-  const closed = new Promise<{
-    code: number | null
-    signal: NodeJS.Signals | null
-  }>((resolve) => {
+  const exited = new Promise<Outcome>((resolve) => {
+    wrapperChild.on('exit', (code, signal) => resolve({ code, signal }))
+  })
+
+  const closed = new Promise<Outcome>((resolve) => {
     wrapperChild.on('close', (code, signal) => resolve({ code, signal }))
   })
+
+  // A function, not an eager promise: that would reject unhandled in every
+  // test whose wrapper never prints the line.
+  const printed = (text: string) =>
+    new Promise<void>((resolve, reject) => {
+      const check = () => {
+        if (stdoutBuf.includes(text)) resolve()
+      }
+      wrapperChild.stdout?.on('data', check)
+      check()
+      void closed.then(() =>
+        reject(
+          new Error(`wrapper closed before printing '${text}': ${stderrBuf}`)
+        )
+      )
+    })
 
   return {
     wrapperChild,
     ready,
+    exited,
     closed,
+    printed,
     stdout: () => stdoutBuf,
     stderr: () => stderrBuf
   }
 }
 
-let before: Set<string>
-
 beforeEach(() => {
-  before = listRunTsDirs()
+  profile = createFakeHomeProfile({ prefix: 'runts-signals-' })
+  privateTmp = join(profile.root, 'tmp')
+  mkdirSync(privateTmp)
 })
 
-// Polled rather than a single snapshot: `meta/__tests__/updaterSigningKey.test.ts`
-// independently spawns `pnpm verify:updater-key`, which also goes through
-// meta/runTs.cjs and creates its own gamelib-runts-* dir in the SAME shared
-// os.tmpdir() -- when jest runs test FILES concurrently (the default,
-// non---runInBand mode), that unrelated invocation's dir can transiently
-// exist inside our own before/after window with zero relationship to
-// anything this file did. A single snapshot comparison flakes on that
-// overlap; polling for up to 5s tolerates a concurrent unrelated
-// invocation's own (bounded) lifetime while still failing definitively on a
-// REAL leak from this file's own tests, which -- being an actual bug --
-// would never clear no matter how long we wait.
-afterEach(async () => {
-  // Probe cleanup runs FIRST and unconditionally (finally-style) -- the leak
-  // assertion below throws on failure, and a throw would otherwise skip the
-  // unlink, leaking meta/runTs.__probe__.cjs into the tree on every RED run.
+afterEach(() => {
   try {
-    const deadline = Date.now() + 5000
-    let leaked: string[] = []
-    for (;;) {
-      const after = listRunTsDirs()
-      leaked = [...after].filter((dir) => !before.has(dir))
-      if (leaked.length === 0 || Date.now() >= deadline) break
-      await new Promise((resolve) => setTimeout(resolve, 100))
-    }
-    expect(leaked).toEqual([])
+    expect(listRunTsDirs()).toEqual([])
   } finally {
-    if (existsSync(PROBE_PATH)) unlinkSync(PROBE_PATH)
+    profile.dispose()
   }
-}, 10000)
+})
 
 describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
   test('T1: SIGTERM to the wrapper PID alone kills the child, removes the tmpdir, wrapper exits 143', async () => {
@@ -238,13 +277,7 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
       MARKER,
       "(() => { throw new Error('forced symlink failure (C4-02 probe)') })("
     )
-    writeFileSync(PROBE_PATH, probeSource)
-    // Must parse before we spawn it.
-    execFileSync(process.execPath, ['--check', PROBE_PATH], {
-      stdio: 'pipe'
-    })
-
-    const { closed, stderr } = launch(FIXTURE, PROBE_PATH)
+    const { closed, stderr } = launch(FIXTURE, writeProbe(probeSource))
     const { code } = await closed
 
     expect(code).not.toBe(0)
@@ -274,13 +307,10 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
     expect(source.split(MARKER).length - 1).toBe(1)
 
     const probeSource = source.replace(MARKER, "['SIGTERM', 'SIGINT']")
-    writeFileSync(PROBE_PATH, probeSource)
-    // Must parse before we spawn it.
-    execFileSync(process.execPath, ['--check', PROBE_PATH], {
-      stdio: 'pipe'
-    })
-
-    const { wrapperChild, ready, closed } = launch(FIXTURE, PROBE_PATH)
+    const { wrapperChild, ready, exited } = launch(
+      FIXTURE,
+      writeProbe(probeSource)
+    )
     const { pid: childPid, dir } = await ready
     const wrapperPid = wrapperChild.pid as number
 
@@ -291,13 +321,18 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
       // pre-fix orphan+leak shape C5-02 exists to close, made permanent as
       // a control rather than a one-off manual observation.
       wrapperChild.kill('SIGHUP')
-      const { code, signal } = await closed
+      // 'exit', not 'close': the orphaned fixture holds the stdio pipes open
+      // until its own deadline.
+      const { code, signal } = await exited
 
       expect(code).toBeNull()
       expect(signal).toBe('SIGHUP')
+      expect(isAlive(childPid)).toBe(true)
       // Non-vacuity: the tmpdir SURVIVES because nothing forwarded the
       // signal to the child before the wrapper itself died.
       expect(existsSync(dir)).toBe(true)
+      // ...and the afterEach's leak check can see such a survivor.
+      expect(listRunTsDirs()).toHaveLength(1)
     } finally {
       // T7 leaks BY DESIGN -- that leak is the observation under test. Clean
       // up here so the suite's own leak-detecting afterEach stays green
@@ -333,51 +368,47 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
     // assertion must go red, not silently pass -- same idiom as T5/T7.
     expect(source.split(MARKER).length - 1).toBe(1)
 
-    // Splice an 800ms busy-wait immediately after mkdtempSync -- the
-    // reviewer's own reproduction technique for C5-01, widening a window
-    // that in normal execution is only a few statements wide into
-    // something a signal can reliably land inside. In the FIXED wrapper
-    // this busy-wait lands AFTER `process.on('exit', cleanup)` and the
-    // FORWARDED_SIGNALS loop are already registered (mkdtempSync now runs
-    // last), so this proves a signal arriving in that widened window is
-    // still handled cleanly -- not that no window exists at all.
+    // Splice a blocking wait immediately after mkdtempSync -- the reviewer's
+    // own reproduction technique for C5-01, widening a window that is normally
+    // a few statements wide. The probe prints a line once inside it and leaves
+    // only when the release file exists, which is created after the SIGTERM is
+    // sent, so the signal is inside the window however loaded the machine is.
+    // The wait stays synchronous: the window is a blocked event loop. In the
+    // FIXED wrapper it lands AFTER `process.on('exit', cleanup)` and the
+    // FORWARDED_SIGNALS loop are registered (mkdtempSync now runs last).
     //
-    // RED half (recorded manually during execution, not encoded as a
-    // permanent control here without committing a second copy of the
-    // wrapper into the tree): the identical busy-wait spliced into the
-    // PRE-fix ordering (mkdtempSync first, handler registration after)
-    // reproduced the original C5-01 leak against this exact technique --
-    // SIGTERM delivered at the same 150ms mark was answered by Node's
-    // default disposition (`{code: null, signal: 'SIGTERM'}`), no 'exit'
-    // event ran, and the tmpdir survived on disk. See the SUMMARY for the
-    // exact observed output.
+    // RED half (recorded manually in 260814-u2u, not a permanent control): in
+    // the PRE-fix ordering (mkdtempSync first, handlers after), a SIGTERM
+    // inside the window got Node's default disposition
+    // (`{code: null, signal: 'SIGTERM'}`) and the tmpdir survived.
+    const INSIDE = 'runts-probe: inside window'
+    const releasePath = join(profile.root, 'release')
     const probeSource = source.replace(
       MARKER,
       MARKER +
-        '\n  { const _busyUntil = Date.now() + 800; while (Date.now() < _busyUntil) { /* T8 probe: widen post-mkdtempSync window */ } }'
+        `
+  {
+    fs.writeSync(1, ${JSON.stringify(INSIDE + '\n')})
+    const _giveUp = Date.now() + 20000
+    while (!fs.existsSync(${JSON.stringify(releasePath)})) {
+      if (Date.now() >= _giveUp) throw new Error('T8 probe: never released')
+    }
+  }`
     )
-    writeFileSync(PROBE_PATH, probeSource)
-    // Must parse before we spawn it.
-    execFileSync(process.execPath, ['--check', PROBE_PATH], {
-      stdio: 'pipe'
-    })
 
-    const beforeDirs = listRunTsDirs()
-    const { wrapperChild, closed } = launch(FIXTURE, PROBE_PATH)
+    const { wrapperChild, closed, printed } = launch(
+      FIXTURE,
+      writeProbe(probeSource)
+    )
 
-    // Deliver SIGTERM well inside the 800ms busy-wait window -- deliberately
-    // before esbuild/the fixture would even have started, since landing
-    // inside the window (not after it) is the entire point.
-    await new Promise((resolve) => setTimeout(resolve, 150))
+    await printed(INSIDE)
     wrapperChild.kill('SIGTERM')
+    writeFileSync(releasePath, '')
 
     const { code, signal } = await closed
 
     expect(code).toBe(143)
     expect(signal).toBeNull()
-
-    const afterDirs = listRunTsDirs()
-    const leaked = [...afterDirs].filter((dir) => !beforeDirs.has(dir))
-    expect(leaked).toEqual([])
+    expect(listRunTsDirs()).toEqual([])
   }, 30000)
 })

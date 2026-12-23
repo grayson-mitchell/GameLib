@@ -90,10 +90,19 @@ const api = {
   gamepadAction: jest.fn()
 }
 
+// The component's poll interval. One synchronous step per act lets each poll
+// reply land before the next tick. `advanceTimersByTimeAsync` waits a real
+// millisecond or more per fired timer under jsdom, and MUI's FocusTrap fires
+// every 50 ms.
+const POLL_MS = 2000
+
 async function advance(ms: number) {
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(ms)
-  })
+  for (let left = ms; left > 0; left -= POLL_MS) {
+    await act(async () => {
+      jest.advanceTimersByTime(Math.min(left, POLL_MS))
+      await Promise.resolve()
+    })
+  }
 }
 
 async function flush() {

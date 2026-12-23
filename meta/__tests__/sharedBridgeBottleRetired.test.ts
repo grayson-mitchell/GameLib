@@ -59,9 +59,6 @@ const RUST_LINES_FLOOR = 180000
 function walk(dir: string, out: string[]): void {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name === 'node_modules' || e.name === '__tests__') continue
-    // meta/__tests__/runTsSignals.test.ts writes meta/runTs.__probe__.cjs for a moment; a scan that
-    // lists the file and then reads it after the unlink died with ENOENT under full-suite load.
-    if (e.name.includes('.__probe__.')) continue
     if (/\.test\.(ts|tsx)$/.test(e.name)) continue
     const full = join(dir, e.name)
     if (e.isDirectory()) {
