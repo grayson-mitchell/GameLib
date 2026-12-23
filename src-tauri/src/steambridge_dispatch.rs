@@ -1783,12 +1783,14 @@ impl gamelib_steambridge::bottled::BottleWineCheck for ShellBottleWineCheck {
 }
 
 /// [`gamelib_steambridge::bottled::DetectedEngines`] (96.3-08, PD-10) over the `getAlternativeWine` discovery of
-/// `wine_dispatch`: the `bin` of every engine GameLib finds on this machine. Called by the setup on a plain thread; the
-/// discovery's own runtime is entered here. No engine context yet is no engine detected.
+/// `wine_dispatch`: every engine GameLib finds on this machine, as its own record rebuilt of the known members only
+/// (`crate::steamlaunch_dispatch::rebuilt_wine`; 96.3 review IN-03). An entry that is not an object, or has no `bin`, is
+/// dropped. Called by the setup on a plain thread; the discovery's own runtime is entered here. No engine context yet is
+/// no engine detected.
 struct ShellDetectedEngines;
 
 impl gamelib_steambridge::bottled::DetectedEngines for ShellDetectedEngines {
-    fn bins(&self) -> Vec<String> {
+    fn detected(&self) -> Vec<Value> {
         let found = tauri::async_runtime::block_on(wine_dispatch::get_alternative_wine_channel(
             wine_dispatch::wine_ctx().cloned(),
             Vec::new(),
@@ -1797,8 +1799,9 @@ impl gamelib_steambridge::bottled::DetectedEngines for ShellDetectedEngines {
         match found {
             Ok(Value::Array(engines)) => engines
                 .iter()
-                .filter_map(|engine| engine.get("bin").and_then(Value::as_str))
-                .map(str::to_string)
+                .filter_map(Value::as_object)
+                .map(crate::steamlaunch_dispatch::rebuilt_wine)
+                .filter(|record| record.get("bin").is_some())
                 .collect(),
             _ => Vec::new(),
         }
@@ -5224,7 +5227,7 @@ mod session_tests {
     fn steambridge_bottled_detected_engines_are_empty_before_the_wine_context() {
         use gamelib_steambridge::bottled::DetectedEngines;
         if wine_dispatch::wine_ctx().is_none() {
-            assert!(ShellDetectedEngines.bins().is_empty());
+            assert!(ShellDetectedEngines.detected().is_empty());
         }
     }
 

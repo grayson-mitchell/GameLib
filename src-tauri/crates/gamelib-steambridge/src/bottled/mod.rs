@@ -115,8 +115,10 @@ pub trait BottleWineCheck: Send + Sync + 'static {
 /// The Wine engines GameLib detects (the TypeScript `config.getAlternativeWine()`): what a renderer-supplied `wineVersion`
 /// is checked against before it is stored or spawned (PD-10, the `persistBottleWineVersion` provenance rule).
 pub trait DetectedEngines: Send + Sync + 'static {
-    /// The `bin` of every detected engine. May block on discovery: the setup calls it off the runtime.
-    fn bins(&self) -> Vec<String>;
+    /// Every detected engine as its own `WineInstallation` record (the known members only: `bin`, `name`, `type`, `lib`,
+    /// `lib32`, `wineserver`). The setup matches a renderer's `bin` against these and stores the detected record, never the
+    /// renderer's copy (96.3 review IN-03). May block on discovery: the setup calls it off the runtime.
+    fn detected(&self) -> Vec<Value>;
 }
 
 /// The payload fetch of a context nobody filled: fetches nothing and fails by name.
@@ -145,7 +147,7 @@ impl BottleWineCheck for NoBottleWineCheck {
 pub(crate) struct NoDetectedEngines;
 
 impl DetectedEngines for NoDetectedEngines {
-    fn bins(&self) -> Vec<String> {
+    fn detected(&self) -> Vec<Value> {
         Vec::new()
     }
 }
