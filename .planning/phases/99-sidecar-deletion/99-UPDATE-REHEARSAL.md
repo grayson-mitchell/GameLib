@@ -3,7 +3,7 @@
 The update path of 99-06, run once with a real package from the real feed before a build that carries it is published.
 
 Commit: 7b41e0fe09f6144311ba11ac9946463c7e7a670d
-Result: open
+Result: pass
 
 ## The feed, checked 2026-12-23
 
@@ -44,7 +44,7 @@ an otherwise empty environment). The one `updater:` line of that log:
 | `~/GameLib-rehearsal/app/GameLib.app`   | 0.7.9                        | accepted (also `--strict`) | rejected (ad hoc, not notarized) |
 | `~/GameLib-rehearsal/spare/GameLib.app` | 0.7.9                        | accepted (also `--strict`) | rejected (ad hoc, not notarized) |
 
-The version built into the program is 0.7.9 too, which is what the update check compares. Neither copy has been started.
+The version built into the program is 0.7.9 too, which is what the update check compares. Neither copy had been started when this was noted.
 The folder of the copy is writable.
 
 ## The operator's folders before the update steps
@@ -68,4 +68,50 @@ listings are in `~/GameLib-rehearsal/notes/`, which is deleted with the test fol
 
 ## The update steps
 
-Not run yet (99-25 Task 2, with the operator at the buttons).
+Run 2026-12-23 between 22:48 and 22:57 NZDT with the operator at the buttons. A GameLib development build that was open before was closed first,
+and the listing of the real folders was taken again after that (48,390 entries).
+
+| Step | What the operator did | `CFBundleShortVersionString` after it | Result |
+| --- | --- | --- | --- |
+| 1 | "Not now", then Cmd+Q | 0.7.9 | nothing changed, process gone |
+| 2 | "Install", then Cmd+Q during the download | 0.7.9 | the download stopped, app whole, process gone |
+| 3 | "Install", then waited | 0.8.0 | closed and came back by itself, then closed with Cmd+Q |
+
+Step 1:
+
+```
+[shell] updater: 0.8.0 offered
+[shell] exit finished in 2 ms
+```
+
+Step 2. `codesign --verify --deep` accepts the app and the spare copy alike, and step 3 shows that it still starts:
+
+```
+[shell] updater: 0.8.0 offered
+[shell] quit (Cmd+Q): started
+[shell] WARN: updater: the download failed: updater: the download failed: the app is exiting
+exit finished in 0 ms
+```
+
+Step 3:
+
+```
+[shell] updater: 0.8.0 offered
+[shell] exit finished in 0 ms
+```
+
+- `codesign --verify --deep --strict`: accepted. `spctl -a -t exec`: `accepted`, `source=Notarized Developer ID`.
+- `exit finished` stands once in the output of the old process: the exit work ran once. The old process is gone.
+- The operator saw no box other than the update box: nothing was running, so no second question came.
+- The app folder holds only `GameLib.app`; no part of the old app was left beside it.
+
+The real data, log, WebKit, cache, preference and cookie folders are unchanged by the three steps: 0 differing lines in the listings of
+modification time, size and path before and after.
+
+`~/GameLib-rehearsal` was deleted afterwards.
+
+## Not covered
+
+- The Windows installer and the Linux AppImage.
+- An update between two published versions (0.16.0 to 0.16.1, `99-UAT.md`).
+- The question about a running download or game, with a real one.
