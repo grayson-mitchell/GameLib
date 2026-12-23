@@ -15,12 +15,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::app_id::is_steam_app_id;
+
 /// The trace root's components under the app folder, for the DRM arm.
 const DRM_TRACE: [&str; 3] = ["steam-bridge", "drm", "trace"];
 /// The trace root's components under the app folder, for the overlay arm.
 const OVERLAY_TRACE: [&str; 3] = ["steam-bridge", "overlay", "trace"];
-/// The most digits of a Steam appId.
-const APP_ID_DIGITS_MAX: usize = 10;
 /// The most digits of a launch stamp (`overlayWineLog.ts` accepts `[0-9]{1,16}`).
 const STAMP_DIGITS_MAX: usize = 16;
 
@@ -54,8 +54,8 @@ fn root_under(base: &Path, shape: Shape) -> PathBuf {
         .fold(base.to_path_buf(), |path, part| path.join(part))
 }
 
-fn all_digits(text: &str, max: usize) -> bool {
-    (1..=max).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
+fn is_stamp(text: &str) -> bool {
+    (1..=STAMP_DIGITS_MAX).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// `true` when `name` is `<appId>-<digits><suffix of shape>`.
@@ -66,7 +66,7 @@ fn name_matches(name: &str, shape: Shape) -> bool {
     let Some((app_id, stamp)) = stem.split_once('-') else {
         return false;
     };
-    all_digits(app_id, APP_ID_DIGITS_MAX) && all_digits(stamp, STAMP_DIGITS_MAX)
+    is_steam_app_id(app_id) && is_stamp(stamp)
 }
 
 /// The two trace roots under `app_folder`: the DRM root, then the overlay root.
@@ -78,7 +78,7 @@ pub fn trace_roots(app_folder: &Path) -> [PathBuf; 2] {
 }
 
 fn built_path(app_folder: &Path, app_id: &str, stamp_ms: u64, shape: Shape) -> Option<PathBuf> {
-    if !all_digits(app_id, APP_ID_DIGITS_MAX) {
+    if !is_steam_app_id(app_id) {
         return None;
     }
     Some(root_under(app_folder, shape).join(format!("{app_id}-{stamp_ms}{}", shape.suffix())))

@@ -21,37 +21,37 @@ findings:
     title: "A fresh-offline finding permanently flips the engine's global online flag, with no re-probe"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`run` clears the running flag after the in-flight slot is released, so a back-to-back Play can have its flag clobbered"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`bridge_direct_launch_verdict` swallows a probe panic into a cached-looking \"applies\" answer"
   - id: IN-01
     severity: info
-    disposition: open
+    disposition: fixed
     title: "`HeadNoticeHost` grows without bound while 15 s expiry is unowned"
   - id: IN-02
     severity: info
-    disposition: open
+    disposition: fixed
     title: "`is_steam_app_id` is re-implemented five times"
   - id: IN-03
     severity: info
-    disposition: open
+    disposition: fixed
     title: "`format_direct_launch_started_line` is dead and carries a path"
   - id: WR-06
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`ProdHeadOps::launch` swallows every refusal with no log, so a refused Play is invisible"
   - id: IN-04
     severity: info
-    disposition: open
+    disposition: fixed
     title: "The op and the head each hand-roll \"decode, then `within_paths`\", so the two confinements can drift again"
   - id: IN-05
     severity: info
-    disposition: open
+    disposition: fixed
     title: "`ProdHeadOps` takes its confinement home and app folder from the session context with nothing checking they were filled"
-open: 8
+open: 0
 total: 12
 recorded: 2026-12-13T22:00:00.000Z
 ---
@@ -64,14 +64,14 @@ recorded: 2026-12-13T22:00:00.000Z
 | WR-01 | warning | fixed | 97-12 (d5d5166729) |
 | WR-02 | warning | fixed | 97.3-04 |
 | WR-03 | warning | fixed | 97.3-04 |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| IN-01 | info | open | - |
-| IN-02 | info | open | - |
-| IN-03 | info | open | - |
-| WR-06 | warning | open | round 2 |
-| IN-04 | info | open | round 2 |
-| IN-05 | info | open | round 2 |
+| WR-04 | warning | fixed | quick 261223-pjb |
+| WR-05 | warning | fixed | quick 261223-pjb: the `unknown` answer stays; the log line now names the probe and its message |
+| IN-01 | info | fixed | 97.3: `start_ack_timer` expires each tracked ack after 15 s |
+| IN-02 | info | fixed | quick 261223-pjb |
+| IN-03 | info | fixed | quick 261223-pjb |
+| WR-06 | warning | fixed | quick 261223-pjb |
+| IN-04 | info | fixed | 97.3-17 retired the launch op; `build_confined_launch_input` is the only production check |
+| IN-05 | info | fixed | 97.3: the shell's `session_ctx` fills both, and a refusal is now logged (WR-06) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.

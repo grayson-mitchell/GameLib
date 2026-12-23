@@ -32,7 +32,7 @@
 //!   kind, is the registry's clear here;
 //! - the arms' session reactions (`expectBridgeSessionReactions`, `bindBridgeSessionGeneration`) are the TypeScript residue's
 //!   until 97.3: the Rust op owns the session's own;
-//! - the started line of a direct launch names no exe path (T-28-04), where `formatDirectLaunchStartedLine` named it;
+//! - the started line of a direct launch names no exe path (T-28-04), where the TypeScript's named it;
 //! - an app id that is not a Steam app id (one to ten digits) is refused at the gate with no side effect, where the
 //!   TypeScript threw out of `getBridgeBottleSettings`.
 //!
@@ -77,6 +77,7 @@ use super::ports::{
 };
 use super::settings::{bridge_bottle_settings, RunnerKind, RunnerRegistry};
 use super::wine_log::drm_wine_log_path;
+use crate::app_id::is_steam_app_id;
 use crate::drm::env::{build_drm_launch_environment, drm_wine_debug_from_env, DrmEnvInput};
 use crate::drm_stamp::Wrapper;
 use crate::install::flow::reconcile_prescreen;
@@ -92,9 +93,6 @@ use crate::verdict::{
 /// The name a run holds on the app's shutdown while it is in flight (the `steambridge-*` naming of the crate's other
 /// registrants).
 const REGISTRANT: &str = "steambridge-head";
-
-/// The most digits of a Steam app id.
-const APP_ID_DIGITS_MAX: usize = 10;
 
 /// The status word of a ready helper that fell back to the identity-only app id (`fallback-identity`).
 const FALLBACK_IDENTITY: &str = "fallback-identity";
@@ -310,9 +308,10 @@ pub async fn run(ctx: &Arc<HeadCtx>, app_id: &str, opts: HeadOptions) -> HeadOut
         }
         outcome = gate(ctx, app_id, &opts) => outcome,
     };
-    slot.settle(outcome.clone());
-    // `syncBridgeRunning` after the run: the flag follows the live session, which a started launch has.
+    // `syncBridgeRunning` after the run: the flag follows the live session, which a started launch has. Written while the slot
+    // is still held, so it cannot land on top of the flag a next Play sets (97 WR-04).
     ctx.ops.set_running(app_id, ctx.ops.session_live(app_id));
+    slot.settle(outcome.clone());
     outcome
 }
 
@@ -363,10 +362,6 @@ async fn gate(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions) -> HeadOutcome {
         drop_selection(ctx, app_id).await;
     }
     outcome
-}
-
-fn is_steam_app_id(app_id: &str) -> bool {
-    (1..=APP_ID_DIGITS_MAX).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// The game's title (`getGameInfo().title`): the library's, else the app id.
@@ -1389,15 +1384,6 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-
-    #[test]
-    fn a_steam_app_id_is_one_to_ten_digits() {
-        assert!(is_steam_app_id("206060"));
-        assert!(is_steam_app_id("1"));
-        assert!(!is_steam_app_id(""));
-        assert!(!is_steam_app_id("12345678901"));
-        assert!(!is_steam_app_id("20a"));
-    }
 
     #[test]
     fn a_malformed_place_reply_is_an_error_placement() {

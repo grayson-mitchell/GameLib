@@ -22,10 +22,8 @@ use crate::verdict::{mark_limited_notice_shown, set_identity_fallback, BridgeVer
 
 /// The app id as a log line names it: a plain number of one to ten digits, or `invalid` (the TypeScript's
 /// `formatDrmNoticeLine` guard, applied to every notice line so a hostile id cannot forge a second line).
-fn log_id(app_id: &str) -> &str {
-    let plain =
-        !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit());
-    if plain {
+pub(super) fn log_id(app_id: &str) -> &str {
+    if crate::app_id::is_steam_app_id(app_id) {
         app_id
     } else {
         "invalid"
@@ -591,23 +589,6 @@ pub fn is_direct_launch_early_exit(started_at: f64, stopped_at: f64) -> bool {
     (0.0..DIRECT_LAUNCH_EARLY_EXIT_MS as f64).contains(&elapsed)
 }
 
-/// The one info line a successful start writes (`formatDirectLaunchStartedLine`); names the appId, the route and the
-/// binary or exe. The path is the recorded line's own; whether the head logs it is the head's call.
-pub fn format_direct_launch_started_line(
-    app_id: &str,
-    kind: DirectLaunchKind,
-    path: &str,
-) -> String {
-    let what = match kind {
-        DirectLaunchKind::Bridge => "exe",
-        DirectLaunchKind::MacNative => "binary",
-    };
-    format!(
-        "launch without Steam started for appId {app_id}: kind {}, {what} {path}",
-        kind.as_str()
-    )
-}
-
 /// How a failed read of the notice counter reads in the warning: the refusal word, or what the reply was
 /// (`non-numeric notice seq <reply>`).
 fn seq_failure(reply: Result<Value, String>) -> String {
@@ -1094,18 +1075,6 @@ mod tests {
         assert!(!is_direct_launch_early_exit(1000.0, 999.0));
         assert!(!is_direct_launch_early_exit(f64::NAN, 2000.0));
         assert!(!is_direct_launch_early_exit(1000.0, f64::INFINITY));
-    }
-
-    #[test]
-    fn the_started_line_names_exe_for_the_bridge_and_binary_for_mac_native() {
-        assert_eq!(
-            format_direct_launch_started_line("1", DirectLaunchKind::Bridge, "C:\\g.exe"),
-            "launch without Steam started for appId 1: kind bridge, exe C:\\g.exe"
-        );
-        assert_eq!(
-            format_direct_launch_started_line("1", DirectLaunchKind::MacNative, "/A.app"),
-            "launch without Steam started for appId 1: kind mac-native, binary /A.app"
-        );
     }
 
     #[test]

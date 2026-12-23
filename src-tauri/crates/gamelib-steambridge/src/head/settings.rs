@@ -51,11 +51,6 @@ pub fn runner_bin_dir(entry: &RunnerEntry) -> Option<String> {
         .map(|dir| dir.to_string_lossy().into_owned())
 }
 
-/// A Steam app id: one to ten digits (`/^[0-9]{1,10}$/`).
-fn is_steam_app_id(app_id: &str) -> bool {
-    !app_id.is_empty() && app_id.len() <= 10 && app_id.bytes().all(|b| b.is_ascii_digit())
-}
-
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -84,7 +79,7 @@ impl RunnerRegistry {
     /// Registers `entry` for `app_id`, replacing the one there. `false` (and nothing stored) for an app id that is not a
     /// Steam app id, as the TypeScript's setters refused it.
     pub fn set(&self, app_id: &str, entry: RunnerEntry) -> bool {
-        if !is_steam_app_id(app_id) {
+        if !crate::app_id::is_steam_app_id(app_id) {
             return false;
         }
         locked(&self.entries).insert(app_id.to_string(), entry);
