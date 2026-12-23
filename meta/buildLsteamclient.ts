@@ -40,7 +40,7 @@ import { availableParallelism, homedir } from 'os'
 import { dirname, join, resolve } from 'path'
 import { Readable } from 'stream'
 import { pipeline } from 'stream/promises'
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 
 export const LSTEAMCLIENT_PINS = {
   protonCommit: '164e0ccd2ea2b1ec2e5d08dc97f65b184c2539ca',

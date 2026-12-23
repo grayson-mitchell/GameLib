@@ -13,7 +13,7 @@ import {
   writeFileSync
 } from 'fs'
 import { tmpdir } from 'os'
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import { join } from 'path'
 import {
   LIFECYCLE_STEPS,

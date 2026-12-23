@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import { downloadZig } from '../downloadZig'
 import { defined } from './fixtures/indexed'
 import {

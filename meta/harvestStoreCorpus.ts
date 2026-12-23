@@ -32,7 +32,7 @@ import {
 import { tmpdir, userInfo } from 'os'
 import { dirname, join, resolve } from 'path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 
 // The script is bundled into a private temp dir by meta/runTs.cjs, so `__dirname` is not the repo: resolve from the
 // working directory, which is the repo root for every run (`pnpm` and the jest rootDir alike).

@@ -8,7 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const {

@@ -51,7 +51,7 @@ import {
 import { homedir, userInfo } from 'node:os'
 import { basename, join } from 'node:path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 import {
   MARKER_NETWORK_FAILURE,
   chunkMatchCounts,

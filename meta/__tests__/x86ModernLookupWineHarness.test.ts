@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import { buildShimCompileArgv } from '../buildSteamBridgeShims'
 
 const REPO = join(__dirname, '..', '..')

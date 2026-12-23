@@ -16,7 +16,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import {
   STRING_RETURN_BUF_BYTES,
   STRING_RETURN_WIRE_BYTES,

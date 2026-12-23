@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import { SHIM_RELEASE_CFLAGS } from '../buildSteamBridgeShims'
 import { downloadZig } from '../downloadZig'
 import {

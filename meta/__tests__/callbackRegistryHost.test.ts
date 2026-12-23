@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import {
   createFakeHomeProfile,
   type FakeHomeProfile
-} from '../../src/backend/testUtils/fakeHomeProfile'
+} from '../testUtils/fakeHomeProfile'
 import { generateCallbackRegistryC } from '../gen_vtables'
 
 const HARNESS = join(__dirname, 'fixtures', 'callback_registry_harness.c')

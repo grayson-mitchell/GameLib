@@ -37,7 +37,7 @@ import {
 import { homedir, userInfo } from 'node:os'
 import { basename, join } from 'node:path'
 
-import { createFakeHomeProfile } from '../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
 
 export interface SweepTitle {
   label: string

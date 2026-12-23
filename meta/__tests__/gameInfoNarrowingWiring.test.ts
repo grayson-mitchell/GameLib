@@ -8,7 +8,7 @@
 import { load } from 'js-yaml'
 import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { spawnSync } from 'child_process'
-import { createFakeHomeProfile } from '../../src/backend/testUtils/fakeHomeProfile'
+import { createFakeHomeProfile } from '../testUtils/fakeHomeProfile'
 import { join } from 'path'
 
 const REPO_ROOT = join(__dirname, '..', '..')
