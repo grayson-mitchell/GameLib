@@ -591,8 +591,8 @@ jobs:
             test -d build/bin
           fi
           # Quick task 260930-bif. The Linux leg is x86_64-only, and
-          # archSpecificBinary() (src/backend/utils.ts) resolves
-          # bin/${process.arch}/linux, falling back to bin/x64/linux -- an
+          # resolve_runner_bin (src-tauri/crates/gamelib-info/src/sysinfo/versions.rs)
+          # resolves bin/<arch>/linux, falling back to bin/x64/linux -- an
           # x86_64 process can never select bin/arm64/linux. Its arm64 `comet`
           # was inert bloat whose NEEDED loader (ld-linux-aarch64.so.1) tripped
           # the AppImage census (STATIC_NEEDED_UNRESOLVED=1). The `test` first

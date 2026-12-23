@@ -1,28 +1,28 @@
-//! The Rust side of the shared twin vectors (Phase 87, 87-28 and 87-39, D-24 extended).
+//! The Rust replay of the twin vectors (Phase 87, 87-28 and 87-39, D-24 extended).
 //!
-//! 87-39 adds `fixtures/vectors/bottle_twin.json`: the bridge's sync bottle helpers that the TS keeps in
-//! `src/backend/enginewine/twin.ts` (`getBottleDir`, `sanitizeBottleName`, `isBottleProvisioned`,
-//! `buildFallbackGameSettings`, the three marker views, `isPinnedEngineInstalled`). The second half of this
-//! file replays all 216 vectors against `bottles::paths`, `bottles::marker`, `engines`, `bottles::pin_marker`
-//! (through `is_pinned_engine_installed`) and `tool_settings::build_fallback_game_settings`; the TS replay is
-//! `twinVectors.test.ts`, so neither side can drift without one of the two failing.
+//! The vectors were recorded from TypeScript helpers, and a jest replay held those helpers to the same files.
+//! The helpers and that replay were deleted with the sidecar (98.5), so the files are now a recorded pin on the
+//! Rust functions alone, with no TypeScript side left to drift.
 //!
-//! 87-56b adds a ninth group to `bottle_twin.json` (`crossoverBinDirSync`, over `CrossoverLocator::resolve_bin_dir_sync`
-//! with an empty memo and a system directory the vector names) and `override_twin.json` (`parseEngineOverride`, over
-//! `ids::parse_engine_override`; its own file because the `engine_twin.json` rule asks every group to answer null or
-//! false and the grammar never does). The TS replay is `twinVectors.test.ts`.
+//! `fixtures/vectors/bottle_twin.json` (87-39) holds the bridge's sync bottle helpers (`getBottleDir`,
+//! `sanitizeBottleName`, `isBottleProvisioned`, `buildFallbackGameSettings`, the three marker views,
+//! `isPinnedEngineInstalled`). The second half of this file replays all 216 vectors against `bottles::paths`,
+//! `bottles::marker`, `engines`, `bottles::pin_marker` (through `is_pinned_engine_installed`) and
+//! `tool_settings::build_fallback_game_settings`.
 //!
-//! `fixtures/vectors/engine_twin.json` pins four sync pure helpers that the TypeScript keeps until their
-//! callers move (`engineKeyFor`, `isWritableEngineOverride`, `importEngineSettings`,
-//! `getPerGameBottleNameFor`, in `src/backend/enginewine/twin.ts`). The 87-12 oracle recorded the vectors
-//! from the TS; `src/backend/enginewine/__tests__/twinVectors.test.ts` replays them against the twin and
-//! this file replays the same file against `key::engine_key_for_json`,
-//! `config::is_writable_engine_override`, `config::import_engine_settings` and
-//! `game_engine::per_game_bottle_name_for`, so neither side can drift without one replay failing.
+//! 87-56b added a ninth group to `bottle_twin.json` (`crossoverBinDirSync`, over
+//! `CrossoverLocator::resolve_bin_dir_sync` with an empty memo and a system directory the vector names) and
+//! `override_twin.json` (`parseEngineOverride`, over `ids::parse_engine_override`; its own file because the
+//! `engine_twin.json` rule asks every group to answer null or false and the grammar never does).
 //!
-//! A long input is stored as a generator (`{"repeat": {"char", "count"}}`); it is expanded before the call,
-//! exactly as the TS replay does. The floors live here next to the replay, so editing the JSON alone cannot
-//! lower the bar, and an empty or shrunken file fails.
+//! `fixtures/vectors/engine_twin.json` pins four sync pure helpers (`engineKeyFor`, `isWritableEngineOverride`,
+//! `importEngineSettings`, `getPerGameBottleNameFor`). The 87-12 oracle recorded the vectors, and this file
+//! replays them against `key::engine_key_for_json`, `config::is_writable_engine_override`,
+//! `config::import_engine_settings` and `game_engine::per_game_bottle_name_for`.
+//!
+//! A long input is stored as a generator (`{"repeat": {"char", "count"}}`); it is expanded before the call, as
+//! the TypeScript replay did. The floors live here next to the replay, so editing the JSON alone cannot lower
+//! the bar, and an empty or shrunken file fails.
 
 use gamelib_engine::config::{import_engine_settings, is_writable_engine_override};
 use gamelib_engine::game_engine::per_game_bottle_name_for;

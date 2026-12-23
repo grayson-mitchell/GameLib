@@ -63,8 +63,7 @@ pub(crate) fn boot_settings() {
 }
 
 /// The facts the factory defaults are built from: the process environment's, and the Steam root the
-/// shell discovers. The sidecar is handed that root as `GAMELIB_STEAM_ROOT_DEFAULT`, so it is what the
-/// TypeScript wrote into `defaultSteamPath` and what it still reads. Every shell settings write takes
+/// shell discovers, which is what `defaultSteamPath` defaults to. Every shell settings write takes
 /// these, so a global write fills a missing member with the same default the boot wrote.
 pub(crate) fn boot_facts() -> SettingsFacts {
     SettingsFacts {

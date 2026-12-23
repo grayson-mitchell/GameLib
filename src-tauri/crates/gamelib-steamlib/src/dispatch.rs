@@ -29,18 +29,18 @@ use crate::refresh::{RefreshInput, RefreshReply};
 use crate::session::{BridgeFailedOp, NativeOp, SessionReply};
 use crate::updates::{PicsInput, UpdateEstimate, UpdateKind, UpdateObservation, UpdateReply};
 
-/// Ops reachable by name, from the shell's rustInvoke arms or an in-process caller. Keep sorted.
+/// Ops reachable by name through [`dispatch`]. Keep sorted.
 ///
-/// Not every op is a rustInvoke channel: `steamlib_apply_refresh` (90-19) is reached only in process from
-/// `gamelib-steamsvc`, and `steamlib_resume`, `steamlib_update_needs_pics`, `steamlib_update_observe` and
-/// `steamlib_update_set_estimate` (90.2-26) only from `gamelib-steaminstall`. `steamLibChannelParity.test.ts` names
-/// them as retired channels.
+/// None is a channel: the `rustInvoke` wire went with the sidecar (98.5). `gamelib-steaminstall`,
+/// `gamelib-steamlaunch` and the shell reach most of these by name in process. `steamlib_apply_refresh`,
+/// `steamlib_bridge_installed`, `steamlib_bridge_uninstalled` and `steamlib_install_set` have no production
+/// caller by name; where the behaviour is still needed it is reached as an `Owner` method.
 pub const OPS: &[&str] = &[
     "steamlib_apply_enrichment",
     "steamlib_apply_refresh",
     "steamlib_bridge_failed",
-    "steamlib_bridge_installed", // retired as a rustInvoke channel (95.2-16), kept for in-process callers: the bridge install op's `OwnerInstallLibrary`; see RETIRED_OPS in steamLibChannelParity.test.ts
-    "steamlib_bridge_uninstalled", // retired as a rustInvoke channel (95-21), kept for in-process callers: see RETIRED_OPS in steamLibChannelParity.test.ts
+    "steamlib_bridge_installed",
+    "steamlib_bridge_uninstalled",
     "steamlib_install_clear",
     "steamlib_install_set",
     "steamlib_mac_arch",
@@ -48,7 +48,7 @@ pub const OPS: &[&str] = &[
     "steamlib_session_native",
     "steamlib_snapshot",
     "steamlib_uninstall_observe",
-    "steamlib_update_invalidate", // retired as a rustInvoke channel (95.3-20), kept for in-process callers: the bridge update's `MaintenanceLibrary` and its finish; see RETIRED_OPS in steamLibChannelParity.test.ts
+    "steamlib_update_invalidate",
     "steamlib_update_needs_pics",
     "steamlib_update_observe",
     "steamlib_update_set_estimate",

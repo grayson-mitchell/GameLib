@@ -213,8 +213,8 @@ pub fn global_settings(ctx: &EngineCtx) -> Map<String, Value> {
 pub struct SettingsFacts {
     /// `isFlatpak` (`FLATPAK_ID` is set): `checkForUpdatesOnStartup` and `useGameMode` follow it.
     pub is_flatpak: bool,
-    /// `GAMELIB_STEAM_ROOT_DEFAULT`, the Steam root the shell discovered; blank or absent falls back
-    /// to the per-OS default (`steamRootDefault`).
+    /// The Steam root the shell discovered; blank or absent falls back to the per-OS default
+    /// (`steamRootDefault`).
     pub steam_root_default: Option<String>,
     /// `PROGRAMFILES(X86)`, the Windows fallback's base (empty when unset, as the TS `?? ''`).
     pub program_files_x86: Option<String>,

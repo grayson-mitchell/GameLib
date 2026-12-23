@@ -122,7 +122,7 @@ impl GameSettingsSource for EngineGameSettings {
 }
 
 /// What `getFactoryDefaults()` reads from process state the engine context does not carry: `isFlatpak` (the TS
-/// `Boolean(env.FLATPAK_ID)`) and the Windows Steam fallback's base. `GAMELIB_STEAM_ROOT_DEFAULT` is left unset on
+/// `Boolean(env.FLATPAK_ID)`) and the Windows Steam fallback's base. `steam_root_default` is left unset on
 /// purpose: `wine_settings` reads only `winePrefix` and `wineVersion`, neither of which depends on the Steam root, and
 /// discovering it here would be boot work for nothing.
 pub(crate) fn settings_facts(env: &dyn Fn(&str) -> Option<String>) -> SettingsFacts {
