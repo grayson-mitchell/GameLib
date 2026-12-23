@@ -108,7 +108,8 @@ export function hasStatus(gameInfo: GameInfo, gameSize?: string) {
         appName,
         runner || 'sideload'
       )
-      if (updatedInfo) {
+      // A nameless answer is the backend's miss stub, not a game: adopting it made appName '' for the effect below.
+      if (updatedInfo?.app_name) {
         setNewGameInfo(updatedInfo)
       }
     }

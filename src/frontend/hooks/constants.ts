@@ -123,10 +123,24 @@ function dropFromNonAvailableGames(appName: string): boolean {
 }
 
 export async function handleNonAvailableGames(appName: string, runner: Runner) {
-  const gameAvailable = await window.api.isGameAvailable({
-    appName,
-    runner
-  })
+  // A nameless entry (the backend's miss stub) is nothing to check: the native channel refuses an empty `appName`, and listing ''
+  // would hide nothing real. debug/epic-at-boot: hasStatus reached here with '' for one render after a card adopted such a stub.
+  if (!appName) return true
+
+  let gameAvailable: boolean
+  try {
+    gameAvailable = await window.api.isGameAvailable({
+      appName,
+      runner
+    })
+  } catch (error) {
+    // A check that could not run says nothing about the files. Failing closed would put an installed game on the hidden list, so the
+    // verdict is "available" and the list is left as it was; the rejection is logged, never left unhandled.
+    window.api.logError(
+      `isGameAvailable failed for ${runner} ${appName}: ${String(error)}`
+    )
+    return true
+  }
 
   if (!gameAvailable) {
     // Quick 261029-nag: an uninstall deletes the files before the card's

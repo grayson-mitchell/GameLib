@@ -162,8 +162,21 @@ async fn read_entry(
     Ok((found, first_miss))
 }
 
+/// Whether `info` names no title: the miss stub Epic, GOG and Amazon answer for a title their library lacks carries `app_name: ""`.
+fn has_no_app_name(info: &Value) -> bool {
+    !info
+        .get("app_name")
+        .and_then(Value::as_str)
+        .is_some_and(|name| !name.is_empty())
+}
+
 /// The whole `getGameInfo` flow over `reads`: the Epic fast path, the runner's read (with the Steam enrichment and the once-per-id miss
 /// warning), the empty check and the override attach.
+///
+/// A read that came back as the miss stub (a title the account holds whose library entry could not be read, so the one
+/// `Could not get game info` line was written) answers `null`, as it does for an Epic title the account lacks, and attaches nothing: the
+/// stub's empty `app_name` made the renderer adopt it as the card's info and then call `isGameAvailable` and `getPlaytimeFromRunner` with
+/// an empty name (debug/epic-at-boot, the 2026-12-11 empty-app-name todo).
 pub(crate) async fn get_game_info_with(
     reads: &dyn RunnerReads,
     runner: &'static str,
@@ -186,6 +199,7 @@ pub(crate) async fn get_game_info_with(
     reads.log(&stage.logs);
     match stage.next {
         Next::Null => Ok(Value::Null),
+        Next::Attach(info) if has_no_app_name(&info) => Ok(Value::Null),
         Next::Attach(info) => {
             let attached = reads.attach_overrides(info.clone()).await;
             let shaped = finish_game_info(vec![], info, attached);
@@ -1321,21 +1335,38 @@ mod tests {
         );
     }
 
+    /// The miss stub's empty `app_name` is what the renderer used to adopt as a card's info and then send to `isGameAvailable` and
+    /// `getPlaytimeFromRunner` (debug/epic-at-boot): the stub is never a reply and is never attached.
     #[test]
-    fn an_epic_title_held_but_not_loaded_attaches_the_miss_stub_and_logs_one_error() {
-        let mut reads = FakeReads::new();
-        reads.account = vec!["Held"];
-        assert_eq!(
-            run(&reads, "legendary", "Held"),
-            Ok(json!({ "title": "attached" }))
-        );
-        assert_eq!(
-            reads.attached.lock().unwrap().as_slice(),
-            [miss_stub("legendary")]
-        );
-        let logged = reads.logged.lock().unwrap();
-        assert_eq!(logged.len(), 1);
-        assert_eq!(logged[0].level, LogLevel::Error);
+    fn a_title_held_but_not_loaded_answers_null_attaches_nothing_and_logs_one_error() {
+        for (runner, held) in [
+            ("legendary", "Held"),
+            ("gog", "1"),
+            ("nile", "amzn1.adg.product.X"),
+        ] {
+            let mut reads = FakeReads::new();
+            reads.account = vec![held];
+            assert_eq!(run(&reads, runner, held), Ok(Value::Null), "{runner}");
+            assert!(reads.attached.lock().unwrap().is_empty(), "{runner}");
+            let logged = reads.logged.lock().unwrap();
+            let errors: Vec<_> = logged
+                .iter()
+                .filter(|line| line.level == LogLevel::Error)
+                .collect();
+            assert!(
+                errors.iter().any(|line| line
+                    .text
+                    .starts_with(&format!("Could not get game info for {held}"))),
+                "{runner}: the miss line is still written: {logged:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_miss_stub_has_no_app_name_and_a_real_entry_has_one() {
+        assert!(has_no_app_name(&miss_stub("legendary")));
+        assert!(has_no_app_name(&json!({ "title": "t" })));
+        assert!(!has_no_app_name(&json!({ "app_name": "Held" })));
     }
 
     #[test]
