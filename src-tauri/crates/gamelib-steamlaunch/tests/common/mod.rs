@@ -187,6 +187,35 @@ pub fn derive_install_prescreen_x64_notice(case: &mut GoldenCase) {
     frame.args[0]["route"] = json!("bridge");
 }
 
+/// The id of the `route` case [`derive_install_setup_frame_resume`] derives.
+pub const INSTALL_SETUP_FRAME_RESUME: &str = "route--install-bottle-not-ready-setup";
+
+/// Quick 261223-ujg: the setup frame an install sends names the install to resume once the bottle is ready, so the
+/// recorded `{ appName }` frame gains `resumeInstall: { forceWindowsViaBottle, optInDlc }`. The recorded install
+/// forced nothing and ticked no DLC, so the expected member is `{ false, [] }`. Only that one member of the frame
+/// differs; the answer, the metadata and every owner call are the recording. Shared by `golden_route.rs` and
+/// `golden_install_route.rs`, which both replay the case.
+pub fn derive_install_setup_frame_resume(case: &mut GoldenCase) {
+    let id = INSTALL_SETUP_FRAME_RESUME;
+    assert_eq!(case.case, id, "the case this delta derives");
+    assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
+    let step = &mut case.steps[0];
+    assert_eq!(step.op, "install-route", "{id}: the recorded op");
+    assert_eq!(step.emits.len(), 1, "{id}: the recorded frames");
+    let frame = &mut step.emits[0];
+    assert_eq!(
+        frame.channel,
+        gamelib_steamlaunch::route::SETUP_CHANNEL,
+        "{id}: the frame"
+    );
+    assert_eq!(
+        frame.args[0].as_object().map(Map::len),
+        Some(1),
+        "{id}: the recorded frame carries the appName only"
+    );
+    frame.args[0]["resumeInstall"] = json!({ "forceWindowsViaBottle": false, "optInDlc": [] });
+}
+
 /// The id of the `route` case [`derive_uninstall_no_install_path`] derives.
 pub const UNINSTALL_NO_INSTALL_PATH: &str = "route--uninstall-refused-no-install-path";
 

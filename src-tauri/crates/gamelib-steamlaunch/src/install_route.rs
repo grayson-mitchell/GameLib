@@ -10,7 +10,7 @@
 //! | --- | --- |
 //! | native | `steaminstall_install` (the host's depot OS), then on a done reply with a manifest the adoption tail and the delegated poll (`steampoll_install_start`, `isNativeHandoff = !adopted`) |
 //! | hand-off | `steaminstall_handoff` with the experimental InstallApp setting (read by the route, its one reader) |
-//! | setup required | the `steamBottleSetupRequired` frame, `{ status: 'done', deferredToSetup: true }` |
+//! | setup required | the `steamBottleSetupRequired` frame carrying the install to resume (`{ appName, resumeInstall: { forceWindowsViaBottle, optInDlc } }`, quick 261223-ujg), `{ status: 'done', deferredToSetup: true }` |
 //! | CrossOver required | `{ status: 'error', error: <gamelib:steam.install.crossoverRequired> }` |
 //! | prescreen lease refused | `{ status: 'error', error: <gamelib:steam.download.error.notSignedIn> }` |
 //! | bottle | `steaminstall_install` for the Windows depot into the `GameLibSteam` bottle's own `steamapps` (`pollerSource: bottle`, no adoption tail), then, when the install was forced and finished, the forced-Windows mark on the existing metadata entry (96.3-13) |
@@ -346,6 +346,27 @@ fn handoff(ctx: &LaunchCtx, app_id: &str, experimental_install_app: bool, args: 
     parse_install_reply(ctx, ctx.install.handoff(request)).0
 }
 
+/// The `steamBottleSetupRequired` frame an install sends: the app, plus the install to replay once the
+/// bottle is ready (quick 261223-ujg). `force` is the route's already-gated verdict, never the raw request
+/// (T-ujg-02); `optInDlc` keeps only the string entries of `steamOptInDlc`. Play and uninstall send a bare
+/// `{ appName }` frame and resume nothing.
+pub fn setup_request_frame(app_id: &str, force: bool, args: &Value) -> Value {
+    let opt_in_dlc: Vec<Value> = args
+        .get("steamOptInDlc")
+        .and_then(Value::as_array)
+        .map(|list| {
+            list.iter()
+                .filter(|v| v.is_string())
+                .cloned()
+                .collect::<Vec<Value>>()
+        })
+        .unwrap_or_default();
+    json!({
+        "appName": app_id,
+        "resumeInstall": { "forceWindowsViaBottle": force, "optInDlc": opt_in_dlc },
+    })
+}
+
 /// `install(game, args)` for every non-bridge route (see the module table). `args` is the renderer's
 /// `InstallArgs`; only `steamForceWindowsViaBottle` (exactly `true`) and `path` are read here, and the
 /// whole object travels to the depot install.
@@ -401,8 +422,10 @@ pub fn install(ctx: &LaunchCtx, host: &InstallHost, app_id: &str, args: &Value) 
             log::info!(
                 "SteamGame: appId {app_id} is bottle-eligible but the bottle is not yet provisioned — requesting guided setup instead of installing"
             );
-            ctx.frontend
-                .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+            ctx.frontend.emit(
+                route::SETUP_CHANNEL,
+                setup_request_frame(app_id, force, args),
+            );
             done(json!({ "status": "done", "deferredToSetup": true }))
         }
         InstallRoute::Bottle {
@@ -586,6 +609,38 @@ mod tests {
         assert_eq!(
             done.to_json(),
             json!({ "result": { "status": "done" }, "nativeOrphan": true })
+        );
+    }
+
+    #[test]
+    fn install_route_setup_frame_carries_the_install_to_resume() {
+        assert_eq!(
+            setup_request_frame("200510", true, &json!({ "steamOptInDlc": ["71", "72"] })),
+            json!({
+                "appName": "200510",
+                "resumeInstall": { "forceWindowsViaBottle": true, "optInDlc": ["71", "72"] }
+            })
+        );
+        for args in [
+            json!({}),
+            json!({ "steamOptInDlc": null }),
+            json!({ "steamOptInDlc": "71" }),
+            json!(null),
+        ] {
+            assert_eq!(
+                setup_request_frame("1", false, &args)["resumeInstall"],
+                json!({ "forceWindowsViaBottle": false, "optInDlc": [] }),
+                "absent, null or non-array steamOptInDlc is an empty list: {args}"
+            );
+        }
+        assert_eq!(
+            setup_request_frame(
+                "1",
+                false,
+                &json!({ "steamOptInDlc": ["71", 5, null, "72"] })
+            )["resumeInstall"]["optInDlc"],
+            json!(["71", "72"]),
+            "non-string entries are dropped"
         );
     }
 }

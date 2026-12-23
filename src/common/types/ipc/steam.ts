@@ -4,6 +4,7 @@ import type { GameStatus } from '../../types'
 import type {
   SteamAdoptionStatusPayload,
   SteamBottleLaunchWaitingCause,
+  SteamBottleResumeInstall,
   SteamBridgeKnownBadReason,
   SteamBridgeRouteReason,
   SteamRequestNoticePayload,
@@ -17,7 +18,11 @@ const isObject = (v: unknown) => typeof v === 'object' && v !== null
 
 export const steamFrontendMessagesArgs = {
   // Phase 17 (17-04): a bottle-eligible game is un-provisioned; drives the guided-setup flow.
-  steamBottleSetupRequired: z.tuple([z.custom<{ appName: string }>(isObject)]),
+  steamBottleSetupRequired: z.tuple([
+    z.custom<{ appName: string; resumeInstall?: SteamBottleResumeInstall }>(
+      isObject
+    )
+  ]),
   // quick 261027-tot: progress of a first-run Steam setup payload download.
   steamSetupDownloadProgress: z.tuple([
     z.custom<SteamSetupDownloadProgress>(isObject)

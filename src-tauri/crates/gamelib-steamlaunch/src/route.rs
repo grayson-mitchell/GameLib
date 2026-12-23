@@ -916,8 +916,9 @@ pub enum InstallRoute {
     /// `installBridgeGame`; a done, not-deferred result of a forced-Windows install marks the copy
     /// `forcedWindowsViaBottle`.
     Bridge,
-    /// The Steam bottle is not provisioned: send [`SETUP_CHANNEL`] with `{ appName }`, answer `{ status:
-    /// 'done', deferredToSetup: true }`.
+    /// The Steam bottle is not provisioned: send [`SETUP_CHANNEL`] with `{ appName, resumeInstall }` (the
+    /// install to replay once the bottle is ready, quick 261223-ujg), answer `{ status: 'done',
+    /// deferredToSetup: true }`.
     SetupRequired,
     /// The bottled depot install (`installBottleNative`): `os: 'windows'` into the Steam bottle's
     /// steamapps, poller source `bottle`; a done, not-deferred forced-Windows result marks the copy.

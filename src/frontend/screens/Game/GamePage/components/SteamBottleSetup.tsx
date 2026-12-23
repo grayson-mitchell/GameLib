@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WineInstallation } from 'common/types'
 import { useSteamBottleSetup } from 'frontend/state/SteamBottleSetup'
+import type { SteamBottleSetupPhase } from 'frontend/state/SteamBottleSetup'
+import { handleSteamBottleProvisioned } from 'frontend/state/steamBottleResume'
 import {
   Dialog,
   DialogContent,
@@ -17,7 +19,13 @@ import {
 } from './steamBottleDefaults'
 import './SteamBottleSetup.scss'
 
-type Phase = 'consent' | 'provisioning' | 'error'
+// quick 261223-ujg: the phase and the error live in the store (the page button, the stacked
+// notice and the install resume read the same answer). Module scope keeps these two wrappers out of
+// every effect's dependency array.
+const setPhase = (phase: SteamBottleSetupPhase) =>
+  useSteamBottleSetup.getState().setPhase(phase)
+const setProvisionError = (error?: string) =>
+  useSteamBottleSetup.getState().setError(error)
 
 const STATUS_POLL_INTERVAL_MS = 3000
 
@@ -42,11 +50,13 @@ const MAX_STATUS_POLL_ATTEMPTS = 200
 const SteamBottleSetup = () => {
   const { t } = useTranslation('gamepage')
   const { t: tGamelib } = useTranslation('gamelib')
-  const { isOpen, appName, close } = useSteamBottleSetup()
-
-  const [phase, setPhase] = useState<Phase>('consent')
-  const [provisionError, setProvisionError] = useState<string>()
-  const [provisioned, setProvisioned] = useState(false)
+  const {
+    isOpen,
+    appName,
+    phase,
+    error: provisionError,
+    close
+  } = useSteamBottleSetup()
 
   const [winePrefix, setWinePrefix] = useState('')
   const [wineVersion, setWineVersion] = useState<WineInstallation>()
@@ -77,7 +87,6 @@ const SteamBottleSetup = () => {
     if (!isOpen) return
     setPhase('consent')
     setProvisionError(undefined)
-    setProvisioned(false)
     // D-15 (34.13-09): also clear the seeded engine and its persisted-lookup
     // state. The seeding effect below latches on the first non-undefined
     // engine it sets (guarded by `wineVersion` itself) and never seeds
@@ -280,11 +289,14 @@ const SteamBottleSetup = () => {
         .steamBottleStatus()
         .then((status) => {
           if (status.provisioned) {
-            setProvisioned(true)
             if (pollRef.current) {
               clearInterval(pollRef.current)
               pollRef.current = undefined
             }
+            // Marks the store ready (once) and replays the install Setup
+            // deferred. The phase leaving 'provisioning' tears this effect
+            // down; a late tick after close() is a no-op in the store.
+            handleSteamBottleProvisioned()
           }
         })
         .catch(() => {
@@ -467,7 +479,7 @@ const SteamBottleSetup = () => {
       ) : (
         <>
           <span className="steamBottleSetupMessage">
-            {provisioned
+            {phase === 'ready'
               ? t(
                   'bottle.setup.readyForLogin',
                   'Steam is installed in the bottle.'

@@ -63,6 +63,13 @@ export type SteamBottleConfig = {
   // review IN-10).
 }
 
+// quick 261223-ujg: the install an install-triggered `steamBottleSetupRequired` frame asks the
+// renderer to replay once the bottle is ready (Windows-via-bottle override and opt-in DLC list).
+export interface SteamBottleResumeInstall {
+  forceWindowsViaBottle: boolean
+  optInDlc: string[]
+}
+
 // D-17 (34.13-01): the return shape of the `isSteamBottleEligible` IPC
 // channel, registered by 34.13-07 in BOTH `main.ts` and
 // `steamAuthFlowRegistration.ts`. `wineVersion` / `bottleName` are shaped

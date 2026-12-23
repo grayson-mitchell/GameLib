@@ -88,6 +88,10 @@ const DELTAS: &[Delta] = &[
         id: common::UNINSTALL_NO_INSTALL_PATH,
         quick: "90.5-09",
     },
+    Delta {
+        id: common::INSTALL_SETUP_FRAME_RESUME,
+        quick: "261223-ujg",
+    },
 ];
 
 /// The one app every adoption case is about.
@@ -843,6 +847,9 @@ fn expected_case(case: &GoldenCase) -> GoldenCase {
             }
             common::UNINSTALL_NO_INSTALL_PATH => {
                 common::derive_uninstall_no_install_path(&mut expected)
+            }
+            common::INSTALL_SETUP_FRAME_RESUME => {
+                common::derive_install_setup_frame_resume(&mut expected)
             }
             other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
         }

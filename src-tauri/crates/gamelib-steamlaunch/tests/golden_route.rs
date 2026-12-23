@@ -74,6 +74,7 @@ use gamelib_steambridge::coverage::uncovered;
 use gamelib_steambridge::verdict::{parse_bridge_verdict, ScanArch};
 use gamelib_steamlaunch::direct::{KnownFixDrm, SteamBottle};
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+use gamelib_steamlaunch::install_route;
 use gamelib_steamlaunch::ports::{
     Clock, Frontend, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, StoreEnrich,
 };
@@ -152,6 +153,10 @@ const DELTAS: &[Delta] = &[
     Delta {
         id: common::UNINSTALL_NO_INSTALL_PATH,
         quick: "90.5-09",
+    },
+    Delta {
+        id: common::INSTALL_SETUP_FRAME_RESUME,
+        quick: "261223-ujg",
     },
 ];
 
@@ -688,8 +693,15 @@ impl Replay {
                 (None, deferred)
             }
             InstallRoute::SetupRequired => {
-                ctx.frontend
-                    .emit(route::SETUP_CHANNEL, json!({ "appName": app_id }));
+                // The install op's own frame (261223-ujg): the app and the install to resume.
+                ctx.frontend.emit(
+                    route::SETUP_CHANNEL,
+                    install_route::setup_request_frame(
+                        app_id,
+                        answer.force_windows_via_bottle,
+                        input.get("args").unwrap_or(&Value::Null),
+                    ),
+                );
                 (None, deferred)
             }
             InstallRoute::Bridge => {
@@ -1131,6 +1143,9 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
         }
         common::UNINSTALL_NO_INSTALL_PATH => {
             common::derive_uninstall_no_install_path(&mut case);
+        }
+        common::INSTALL_SETUP_FRAME_RESUME => {
+            common::derive_install_setup_frame_resume(&mut case);
         }
         other => panic!("{other} is in DELTAS but expected_case has no derivation for it"),
     }
