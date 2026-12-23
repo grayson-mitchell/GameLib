@@ -659,3 +659,40 @@ fn cancel_reaches_a_registered_summary() {
         Ok(json!({ "cancelled": false }))
     );
 }
+
+/// 90.5 WR-03: a summary may not register under an id that is not a summary id (an install job's id) or
+/// that is already live (it would replace the first summary's cancel token).
+#[test]
+fn a_summary_refuses_a_non_summary_or_a_live_job_id() {
+    use gamelib_depot::{dispatch, registry, JobContext, JobHost};
+
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .unwrap();
+    let cdn = rt.block_on(FakeCdn::start());
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = JobContext {
+        cache_dir: dir.path().to_path_buf(),
+    };
+    let run = |id: Option<&str>| {
+        let mut req = summarize_req(vec![depot("99")], &cdn);
+        req.job_id = id.map(str::to_string);
+        let host: Arc<dyn JobHost> = Arc::new(FakeHost::new());
+        dispatch(
+            "depot_manifest_summary",
+            &serde_json::to_value(&req).unwrap(),
+            &ctx,
+            host,
+        )
+    };
+    let bad = Err("depot_manifest_summary:bad-args".to_string());
+    assert_eq!(run(Some("install-job-1")), bad);
+    let _live = registry::register("summary-570-live");
+    assert_eq!(run(Some("summary-570-live")), bad);
+    assert!(
+        registry::register_unique("summary-570-live").is_none(),
+        "the first registration is untouched"
+    );
+}

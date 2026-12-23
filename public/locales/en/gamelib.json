@@ -1144,7 +1144,8 @@
             "tookOver": {
                 "body": "Steam started {{game}}, so Launch without Steam is now off for this game.",
                 "failed": "Steam started {{game}}, but GameLib couldn't turn off Launch without Steam for it. Turn it off in its settings: Run > Launch without Steam.",
-                "undo": "Undo"
+                "undo": "Undo",
+                "undoFailed": "GameLib couldn't turn Launch without Steam back on for {{game}}. Turn it on in its settings: Run > Launch without Steam."
             },
             "warning": "This game uses the Steam API, or GameLib could not check. Without Steam it may quit, run without Steam features, or reopen Steam. You lose Steam Cloud sync, playtime, achievements and the overlay."
         },

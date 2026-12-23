@@ -67,6 +67,24 @@ impl Drop for JobGuard {
     }
 }
 
+/// [`register`] unless `job_id` is already registered: a second job under a live id would replace the
+/// first one's entry, and `depot_job_cancel` and quit's `cancel_all` would reach only the newer token.
+/// The check and the insert happen under one lock. `None` when the id is taken.
+pub fn register_unique(job_id: &str) -> Option<JobGuard> {
+    let token = CancellationToken::new();
+    let done = Arc::new(JobDone::new());
+    let mut jobs = map().lock().unwrap_or_else(|e| e.into_inner());
+    if jobs.contains_key(job_id) {
+        return None;
+    }
+    jobs.insert(job_id.to_string(), (token.clone(), done.clone()));
+    Some(JobGuard {
+        job_id: job_id.to_string(),
+        token,
+        done,
+    })
+}
+
 pub fn register(job_id: &str) -> JobGuard {
     let token = CancellationToken::new();
     let done = Arc::new(JobDone::new());

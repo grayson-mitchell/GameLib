@@ -715,6 +715,13 @@ fn mac_pgrep(ctx: &LaunchCtx) -> Result<Vec<u64>, ProbeError> {
     }
 }
 
+/// Whether the macOS Steam client runs now: `Some` from one `pgrep`, `None` when it could not be told
+/// (a failed probe is never read as "not running"). The follow asks it to drop a log-only claim whose
+/// Steam is gone (90.5 WR-04).
+pub(crate) fn mac_steam_running(ctx: &LaunchCtx) -> Option<bool> {
+    mac_pgrep(ctx).ok().map(|pids| !pids.is_empty())
+}
+
 /// `listSteamClientPids` (Windows and Linux): `None` when the list is unknown.
 pub fn list_steam_client_pids(ctx: &LaunchCtx, host: &AdoptionHost) -> Option<Vec<u64>> {
     let (argv, win) = match ctx.platform {

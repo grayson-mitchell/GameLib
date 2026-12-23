@@ -206,6 +206,9 @@ impl MetadataWrite for StoreMetadataWrite {
                 if !matches!(outcome, CasOutcome::Applied(_)) {
                     return Ok(false);
                 }
+                // Best-effort (90.5 IN-05): the store has no atomic multi-key delete, so a writer that
+                // stored a fresh entry and stamp since the delete above loses its stamp. Freshness is
+                // judged from the entry's content (`entry_is_fresh`), so the loss is cosmetic.
                 self.store
                     .remove(&format!("__timestamp.{app_id}"))
                     .map_err(|_| STORE_WRITE.to_string())?;

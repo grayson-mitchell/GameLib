@@ -111,6 +111,8 @@ interface ShownRequest {
   launchWithoutSteam?: boolean
   /** 90.5 D-12: for the took-over kind, whether GameLib confirmed turning Launch without Steam off */
   turnedOff?: boolean
+  /** 90.5 IN-06: the Undo write failed, so the notice now says to turn the setting on by hand */
+  undoFailed?: boolean
   code?: number
   seq: number
   phase: NoticePhase
@@ -846,6 +848,13 @@ export default function SteamEngineLaunchNotice() {
         )
       case 'direct-launch-exit-steam-took-over':
         // 90.5 D-12 case (a): Steam already started the game; GameLib turned the setting off.
+        if (req.undoFailed) {
+          return t(
+            'steam.directLaunch.tookOver.undoFailed',
+            "GameLib couldn't turn Launch without Steam back on for {{game}}. Turn it on in its settings: Run > Launch without Steam.",
+            { game }
+          )
+        }
         return req.turnedOff
           ? t(
               'steam.directLaunch.tookOver.body',
@@ -881,10 +890,30 @@ export default function SteamEngineLaunchNotice() {
     if (!shownRequest) return
     const appId = shownRequest.appId
     setShownRequest({ ...shownRequest, phase: 'leaving' })
-    const logFailure = () =>
+    const logFailure = () => {
       window.api.logError(
         `Undo could not turn Launch without Steam back on for app ${appId}`
       )
+      // The notice left on the click, so say what happened (IN-06): the setting is still off. Fixed
+      // copy and the title only. It queues behind a notice still leaving, as a newer push does.
+      const failed: ShownRequest = {
+        kind: 'direct-launch-exit-steam-took-over',
+        appId,
+        title: shownRequest.title,
+        turnedOff: false,
+        undoFailed: true,
+        seq: shownRequest.seq,
+        phase: 'in'
+      }
+      if (shownRequestRef.current) {
+        pendingRequest.current = failed
+      } else {
+        remainingRequest.current = AUTO_HIDE_MS
+        setHoveredRequest(false)
+        setWaitingRequest(!gameLibInFront())
+        setShownRequest(failed)
+      }
+    }
     const undo = liveLaunchWithoutSteamSetting.set(shownRequest.appId, true)
     undo
       .then((ok) => {

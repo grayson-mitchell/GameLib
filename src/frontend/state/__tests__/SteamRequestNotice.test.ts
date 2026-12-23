@@ -202,16 +202,22 @@ describe('direct-launch-exit-steam-took-over', () => {
     )
   })
 
-  it('does not publish over a newer notice that arrived while the write settled', async () => {
+  it('still publishes over a newer notice that arrived while the write settled', async () => {
     const { fake, pending, push } = setup()
     push(make({ kind: KIND, seq: 3 }))
     push(make({ kind: 'install-not-started', seq: 4 }))
     pending[0]?.resolve(true)
     await flush()
     expect(fake.set).toHaveBeenCalledTimes(1)
-    expect(useSteamRequestNotice.getState().latest?.kind).toBe(
-      'install-not-started'
-    )
+    // The write stood, so its notice (and its Undo) is not lost; it sits just above the newer seq.
+    const latest = useSteamRequestNotice.getState().latest
+    expect(latest?.kind).toBe(KIND)
+    expect(latest?.turnedOff).toBe(true)
+    expect(latest?.seq).toBeGreaterThan(4)
+    expect(latest?.seq).toBeLessThan(5)
+    // A later push a whole seq up still replaces it.
+    push(make({ kind: 'install-not-started', seq: 5 }))
+    expect(useSteamRequestNotice.getState().latest?.seq).toBe(5)
   })
 
   it('ignores a pushed turnedOff value', async () => {
@@ -238,7 +244,29 @@ describe('direct-launch-exit-steam-took-over', () => {
     expect(fake.set).not.toHaveBeenCalled()
   })
 
-  it('the exported handler is built over the live setting', () => {
-    expect(typeof handleSteamRequestNoticeSignal).toBe('function')
+  it('the exported handler writes through the live setting', async () => {
+    const setSetting = jest.fn()
+    const requestGameSettings = jest
+      .fn()
+      .mockResolvedValue({ launchWithoutSteam: false })
+    // The suite runs in the node environment: stand a window in for the live setting's reads.
+    const g = globalThis as unknown as { window?: unknown }
+    const before = g.window
+    g.window = { api: { setSetting, requestGameSettings } }
+    try {
+      handleSteamRequestNoticeSignal(
+        evt,
+        make({ kind: KIND, seq: 3 }) as SteamRequestNoticePayload
+      )
+      await flush()
+      expect(setSetting).toHaveBeenCalledWith({
+        appName: '730',
+        key: 'launchWithoutSteam',
+        value: false
+      })
+      expect(useSteamRequestNotice.getState().latest?.turnedOff).toBe(true)
+    } finally {
+      g.window = before
+    }
   })
 })

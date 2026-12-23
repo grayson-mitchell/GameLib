@@ -158,6 +158,8 @@ struct World {
     steam_log: Mutex<Vec<(u64, Vec<u8>)>>,
     /// Whether reading Steam's game log fails (the log exists and has a length, but cannot be read).
     steam_log_unreadable: AtomicBool,
+    /// Whether Steam itself runs (`pgrep` finds it). A crashed Steam never logs its removal of a run.
+    steam_alive: AtomicBool,
     /// The body `{install folder}/launcher-settings.json` reads as, when the game declares a launcher.
     settings: Mutex<Option<String>>,
     /// Every frame and channel emitted, in order (`status:<status>`, `channel:<name>`).
@@ -198,6 +200,7 @@ impl World {
             timed: Mutex::new(Vec::new()),
             steam_log: Mutex::new(Vec::new()),
             steam_log_unreadable: AtomicBool::new(false),
+            steam_alive: AtomicBool::new(true),
             settings: Mutex::new(None),
             order: Mutex::new(Vec::new()),
             setting_on: Mutex::new(HashSet::new()),
@@ -408,6 +411,20 @@ impl NetworkState for World {
 
 impl ProcSpawn for World {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
+        if req.argv.first().is_some_and(|a| a == "/usr/bin/pgrep") {
+            return if self.steam_alive.load(Ordering::SeqCst) {
+                SpawnOutput {
+                    code: Some(0),
+                    stdout: format!("{STEAM_PID}\n"),
+                    ..SpawnOutput::default()
+                }
+            } else {
+                SpawnOutput {
+                    code: Some(1),
+                    ..SpawnOutput::default()
+                }
+            };
+        }
         // `ps` lists the scripted pids (the Steam route also opens its `steam://` URL through `open`).
         if req.argv.first().is_none_or(|a| a != "/bin/ps") {
             assert!(
@@ -1185,6 +1202,28 @@ fn claim_with_the_setting_on_turns_it_off_with_no_dialog() {
         rig.notice_kinds(),
         vec!["direct-launch-exit-steam-took-over"],
         "one took-over notice, no offer to play"
+    );
+}
+
+/// 90.5 WR-04: Steam logged a launch and never its removal (it crashed or was force quit), and is gone.
+/// The log's open run is not a claim while Steam is not running, so the follow ends instead of reporting
+/// the game as playing until Stop or quit.
+#[test]
+fn a_log_run_left_open_by_a_dead_steam_does_not_hold_the_follow() {
+    let rig = rig_with(
+        "910041",
+        vec![vec![]],
+        vec![false],
+        with_grace(3_000, 1_000),
+    );
+    rig.world.steam_alive.store(false, Ordering::SeqCst);
+    rig.steam_launches(1_200, "910041");
+    rig.launch("910041");
+    rig.leader_exits(1_000, false);
+    rig.wait_follow_over("910041");
+    assert_eq!(
+        rig.world.statuses().last().map(String::as_str),
+        Some("done")
     );
 }
 

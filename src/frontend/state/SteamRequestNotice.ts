@@ -105,11 +105,14 @@ export const createSteamRequestNoticeHandler =
         .catch(() => false)
         .then((turnedOff) => {
           const now = useSteamRequestNotice.getState().latest
-          // A newer notice arrived while the write settled: it stays. The write still stood.
-          if (now && now.seq >= seq) return
+          // A newer notice may have arrived while the write settled. This one is about a write that
+          // stood (the setting changed, and Undo or the by-hand instruction is only here), so it is
+          // never dropped as stale: it goes in just above the newer one's seq, which later pushes
+          // (a whole seq up) still exceed. 90.5 WR-05.
+          const publishSeq = now && now.seq >= seq ? now.seq + 0.5 : seq
           useSteamRequestNotice
             .getState()
-            .set({ appId, title, kind, seq, turnedOff })
+            .set({ appId, title, kind, seq: publishSeq, turnedOff })
         })
       return
     }

@@ -235,9 +235,16 @@ fn run_op(
             };
             probe.validate().map_err(|_| format!("{op}:bad-args"))?;
             // Registered under its host job id for exactly as long as it runs, so `depot_job_cancel`
-            // and quit's `cancel_all` reach it. Summary ids are `summary-<appId>-<id>`, never an
-            // install job's id, so this cannot overwrite an install job's token.
-            let guard = registry::register(&req.host_job_id());
+            // and quit's `cancel_all` reach it. The id must start with `summary-` (so it is never an
+            // install job's id) and must not be live already (so it never replaces another summary's
+            // token, which would leave that one uncancellable): either failure is `bad-args`.
+            let host_job_id = req.host_job_id();
+            if !host_job_id.starts_with("summary-") {
+                return Err(format!("{op}:bad-args"));
+            }
+            let Some(guard) = registry::register_unique(&host_job_id) else {
+                return Err(format!("{op}:bad-args"));
+            };
             let token = guard.token.clone();
             let r = runtime().block_on(run_summary(req, ctx, Arc::clone(host), token));
             drop(guard);

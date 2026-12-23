@@ -55,6 +55,9 @@ pub enum LogEvent<'a> {
     Attached { app_id: &'a str, pid: u32 },
     /// `Remove <id> from running list`: the run is over.
     Removed { app_id: &'a str },
+    /// `Client version: <n>`: Steam started a new session. Every run of the earlier one is over, whether
+    /// or not Steam logged its removal (a crash, a force quit or a power loss never does, 90.5 WR-04).
+    ClientStarted,
 }
 
 /// The leading run of ASCII digits and what follows it, `None` when there is none.
@@ -67,9 +70,13 @@ fn digits(text: &str) -> Option<(&str, &str)> {
 
 /// The event one line of `gameprocess_log.txt` names, if any. A tracked-process line with a launch command
 /// is `Launched`, one without is `Attached` (its pid parsed; one that does not fit `u32` is `None`).
-/// Everything else (`no longer tracking`, `Client version`, blank and malformed lines) is `None`.
+/// `Client version: <n>` is `ClientStarted`. Everything else (`no longer tracking`, blank and malformed
+/// lines) is `None`.
 pub fn parse_line(line: &str) -> Option<LogEvent<'_>> {
     let (_, rest) = line.split_once("] ")?;
+    if rest.starts_with("Client version: ") {
+        return Some(LogEvent::ClientStarted);
+    }
     if let Some(after) = rest.strip_prefix("AppID ") {
         let (app_id, after) = digits(after)?;
         let after = after.strip_prefix(" adding PID ")?;
@@ -156,6 +163,8 @@ impl SteamLaunchLog {
         if stat.len < self.offset {
             self.offset = 0;
             self.partial.clear();
+            // A replaced log is a new Steam session's: a run the old one left open is over.
+            self.state.running = false;
         }
         let want = (stat.len - self.offset).min(MAX_READ);
         if want == 0 {
@@ -200,6 +209,7 @@ fn apply(state: &mut SteamLaunchState, app_id: &str, launch_pid: Option<u32>, li
             state.running = true;
         }
         Some(LogEvent::Removed { app_id: id }) if id == app_id => state.running = false,
+        Some(LogEvent::ClientStarted) => state.running = false,
         _ => {}
     }
 }
@@ -401,6 +411,30 @@ mod tests {
         files.append(remove_line(APP).as_bytes());
         assert_eq!(log.poll(&files), REMOVED);
         assert_eq!(log.poll(&files), REMOVED, "nothing new, nothing changes");
+    }
+
+    #[test]
+    fn a_new_steam_session_ends_a_run_the_log_left_open() {
+        assert_eq!(
+            parse_line("[2026-10-23 17:17:53] Client version: 1792618285"),
+            Some(LogEvent::ClientStarted)
+        );
+        let files = MemFiles::new(None);
+        let mut log = begun(&files, APP);
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.append(b"[2026-10-23 17:17:53] Client version: 1792618285\n");
+        assert_eq!(log.poll(&files), REMOVED, "launched stays, running ends");
+    }
+
+    #[test]
+    fn a_replaced_log_ends_a_run_the_old_one_left_open() {
+        let files = MemFiles::new(None);
+        let mut log = begun(&files, APP);
+        files.append(launch_line(APP).as_bytes());
+        assert_eq!(log.poll(&files), RUNNING);
+        files.replace(Some(b"x\n"));
+        assert_eq!(log.poll(&files), REMOVED);
     }
 
     #[test]

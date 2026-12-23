@@ -1363,8 +1363,12 @@ impl Watch {
                 .claim_log
                 .as_mut()
                 .map(|log| log.poll(self.ctx.files.as_ref()));
+            // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) is a
+            // claim only while Steam still runs; a probe that cannot tell keeps it (90.5 WR-04).
+            let log_running = log_state.is_some_and(|s| s.running)
+                && (by_poller || crate::adoption::mac_steam_running(&self.ctx) != Some(false));
             let by_log =
-                log_state.is_some_and(|s| s.running || (s.launched && hooks.on_claim.is_some()));
+                log_running || log_state.is_some_and(|s| s.launched && hooks.on_claim.is_some());
             let claim = by_poller || by_log;
             if self.stopped() {
                 return FollowEnd::Cancelled;

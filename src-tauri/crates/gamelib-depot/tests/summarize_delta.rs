@@ -32,8 +32,12 @@ fn summarize(env: &Env, from: Option<&str>) -> Value {
             d["requestCode"] = Value::Null;
         }
     }
+    // A summary id must be unique while it runs (WR-03), and these tests run in parallel.
+    static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let args = json!({
-        "appId": "940000", "depots": depots, "hosts": job["hosts"], "patterns": []
+        "appId": "940000", "depots": depots, "hosts": job["hosts"], "patterns": [],
+        "jobId": format!("summary-940000-test-{id}")
     });
     gamelib_depot::dispatch(
         "depot_manifest_summary",

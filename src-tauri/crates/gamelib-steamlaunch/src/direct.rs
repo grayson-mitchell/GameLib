@@ -1203,8 +1203,10 @@ fn run_folder(
             return is_inside(root, w).then(|| PathBuf::from(w));
         }
         let joined = root.join(w.replace('\\', "/"));
-        macho::relative_inside(root, &joined)?;
-        is_dir(&joined).then_some(joined)
+        // The normalised relative part, so a `bin/../data` entry is stat'ed and used as the folder the
+        // check judged, not as a path the OS would resolve through a symlinked directory (90.5 IN-01).
+        let inside = root.join(macho::relative_inside(root, &joined)?);
+        is_dir(&inside).then_some(inside)
     });
     from_pics.unwrap_or_else(|| {
         Path::new(binary)
@@ -1977,6 +1979,22 @@ mod tests {
                 &root,
                 &binary,
                 Some("Game.app\\Contents\\Resources"),
+                &is_dir
+            ),
+            PathBuf::from(&resources)
+        );
+    }
+
+    #[test]
+    fn relative_workingdir_is_returned_normalised() {
+        let (root, binary, _) = run_install();
+        let resources = format!("{}/Game.app/Contents/Resources", root.display());
+        let is_dir = dir_set(std::slice::from_ref(&resources));
+        assert_eq!(
+            run_folder(
+                &root,
+                &binary,
+                Some("Game.app/Contents/../Contents/Resources"),
                 &is_dir
             ),
             PathBuf::from(&resources)
