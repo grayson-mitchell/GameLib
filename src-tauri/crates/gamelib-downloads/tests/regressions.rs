@@ -1381,3 +1381,98 @@ async fn a_cancel_does_not_remove_the_other_stores_download_of_the_same_app_name
     assert_eq!(queue.queued_entries(), ["gog:1"]);
     assert_eq!(queue.pending(), ["install:gog:1"]);
 }
+
+const BUSY_NOTICE: &str =
+    "Title of 570: Another operation is running for this game. Try again when it finishes.";
+
+impl Queue {
+    /// Queues a Steam element of `kind` for `570`.
+    async fn enqueue_steam(&self, kind: &str) {
+        let mut element = element_value("570", "steam");
+        element["type"] = json!(kind);
+        self.run(Command::Enqueue {
+            element: element.into(),
+        })
+        .await;
+    }
+
+    /// Every `gameStatusUpdate` status the renderer was sent for `app`, in order.
+    fn statuses(&mut self, app: &str) -> Vec<String> {
+        let effects = self.effects().iter();
+        effects
+            .filter(|e| e["kind"] == "emit" && e["channel"] == "gameStatusUpdate")
+            .filter(|e| e["args"][0]["appName"] == app)
+            .map(|e| e["args"][0]["status"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// Every effect of `kind` so far.
+    fn count(&mut self, kind: &str) -> usize {
+        self.effects().iter().filter(|e| e["kind"] == kind).count()
+    }
+
+    /// The notifications about `570`.
+    fn steam_notifications(&mut self) -> Vec<String> {
+        let mut all = self.notifications();
+        all.retain(|line| line.starts_with("Title of 570: "));
+        all
+    }
+
+    /// Settles the runner's call for `570` with a whole `resolve` object.
+    async fn resolve_steam(&self, resolve: Value) {
+        self.scenario
+            .fakes
+            .runner
+            .settle("570", &json!({ "resolve": resolve }));
+        park().await;
+    }
+}
+
+// 95.3 WR-02: an uninstall holds the title, so the queued update must not draw over its tile.
+#[tokio::test(start_paused = true)]
+async fn a_steam_update_of_a_busy_title_sends_no_frame_and_says_so() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.enqueue_steam("update").await;
+    assert_eq!(queue.statuses("570"), ["queued"]);
+    queue.scenario.fakes.runner.set_busy("570");
+    queue.settle("a", "done").await;
+
+    assert!(queue.pending().is_empty(), "the runner was never asked");
+    assert_eq!(queue.statuses("570"), ["queued"]);
+    assert_eq!(queue.steam_notifications(), [BUSY_NOTICE]);
+    assert_eq!(queue.count("dialog"), 0);
+    assert_eq!(queue.finished(), ["a:done", "570:error"]);
+    assert!(queue.queued().is_empty());
+    assert_eq!(queue.state(), "idle");
+}
+
+// The title was taken after the queue asked: the runner answers busy.
+#[tokio::test(start_paused = true)]
+async fn a_steam_update_that_loses_the_race_sends_no_done() {
+    let mut queue = Queue::new(json!({}));
+    queue.enqueue_steam("update").await;
+    queue
+        .resolve_steam(json!({ "status": "error", "error": "busy", "busy": true }))
+        .await;
+
+    assert_eq!(queue.statuses("570"), ["queued", "updating"]);
+    let notices = queue.steam_notifications();
+    assert_eq!(notices.last().map(String::as_str), Some(BUSY_NOTICE));
+    assert!(!notices.contains(&"Title of 570: Update Failed".to_owned()));
+    assert_eq!(queue.finished(), ["570:error"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_steam_update_that_fails_still_sends_done_and_update_failed() {
+    let mut queue = Queue::new(json!({}));
+    queue.enqueue_steam("update").await;
+    queue
+        .resolve_steam(json!({ "status": "error", "error": "no" }))
+        .await;
+
+    assert_eq!(queue.statuses("570"), ["queued", "updating", "done"]);
+    assert_eq!(
+        queue.steam_notifications().last().map(String::as_str),
+        Some("Title of 570: Update Failed")
+    );
+}

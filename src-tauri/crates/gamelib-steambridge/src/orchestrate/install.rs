@@ -55,6 +55,12 @@ pub(super) fn generic(ctx: &OrchestrateCtx) -> Value {
     json!({ "status": "error", "error": classified.message, "errorAction": classified.action })
 }
 
+/// What an install or update refused as busy answers (95.3 WR-02): another op holds the title and this one touched
+/// nothing. The text is for the log only; the download queue renders the user's copy from the `busy` flag.
+pub(super) fn busy_refusal() -> Value {
+    json!({ "status": "error", "error": "another operation is running for this game", "busy": true })
+}
+
 /// What the run still owes when it ends, however it ends.
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Owed {

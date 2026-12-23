@@ -272,6 +272,10 @@ impl Run<'_> {
         if cancel.is_cancelled() {
             return RunOutcome::of(DmStatus::Abort);
         }
+        // Asked before the first frame, which would replace what the other operation shows.
+        if ctx.runner.busy(self.element) {
+            return RunOutcome::busy();
+        }
 
         ctx.emitter
             .game_status(Json::from(self.status_payload("updating")));
@@ -289,6 +293,11 @@ impl Run<'_> {
             handed_off_to_steam: ran.status == DmStatus::Done && ran.handed_off_to_steam,
             ..ran
         };
+        // Refused after the run started: no `done` either. The operation that holds the title owns
+        // the tile and sends the terminal status.
+        if outcome.is_busy() {
+            return outcome;
+        }
         if outcome.status == DmStatus::Error {
             let message = outcome.error.as_ref().map_or("", |e| e.message.as_str());
             self.log_failure("Update", message);

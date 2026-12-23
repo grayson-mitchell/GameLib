@@ -721,6 +721,7 @@
                 "title": "Windows will ask for permission"
             }
         },
+        "operationRunning": "Another operation is running for this game. Try again when it finishes.",
         "steamCancelDelete": {
             "keptShared": "Download removed. Its folder was kept because another Steam game uses it.",
             "refused": "Couldn't delete the downloaded files. Some or all of them may still be on disk."

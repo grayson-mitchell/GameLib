@@ -405,6 +405,7 @@ fn failed(message: String) -> RunOutcome {
             timed_out: message.contains(":idle-timeout"),
             message,
             action: None,
+            busy: false,
         }),
         ..RunOutcome::of(DmStatus::Error)
     }
@@ -543,6 +544,11 @@ impl Runner for ShellRunner {
         };
         let done = Finished::of(store, Kind::Update, app, &element);
         self.run(Call { store, op, args }, done, cancel)
+    }
+
+    // Only Steam has operations outside the queue that hold a title.
+    fn busy(&self, element: &Json) -> bool {
+        element::runner(element) == Some("steam") && self.steam.steam_busy(element)
     }
 
     fn abortable(&self, element: &Json) -> bool {
@@ -1027,7 +1033,8 @@ mod tests {
             RunError {
                 message: "gog_install:already-running".into(),
                 action: None,
-                timed_out: false
+                timed_out: false,
+                busy: false
             }
         );
         let silent = run_with(Err("legendary_info:idle-timeout".into()));
