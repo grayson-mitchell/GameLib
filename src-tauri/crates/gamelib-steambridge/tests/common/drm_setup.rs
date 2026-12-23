@@ -655,6 +655,16 @@ fn differs(here: &str, what: &str, found: &Value, recorded: &Value, out: &mut Ve
     }
 }
 
+/// The longest any wait in these tests may take. The scripted sub-steps do no work, so only a broken setup reaches it.
+pub const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Awaits `future`, or panics naming the step that never ended (99-24: an unbounded wait here once held a whole CI job).
+pub async fn bounded<F: std::future::Future>(step: &str, future: F) -> F::Output {
+    tokio::time::timeout(WAIT, future)
+        .await
+        .unwrap_or_else(|_| panic!("{step}: still waiting after {WAIT:?}"))
+}
+
 /// Replays one recorded case through the Rust setup. `Ok(steps)` is the number of steps held to their recording; `Err` lists
 /// every difference, each naming the case.
 pub fn replay_case(case: &Case, deltas: &CaseDeltas) -> Result<usize, Vec<String>> {
@@ -733,13 +743,14 @@ fn replay_step(
                 }
             }
             let args = args_of(input);
-            let result = rt.block_on(run_setup(&ctx, &args));
+            let result = rt.block_on(bounded(here, run_setup(&ctx, &args)));
             let setup = result.to_json();
             check_notice(&notices, &args.app_id, &setup, here, failures);
             json!({ "setup": setup, "registryAfter": registered_dir(registry, REGISTRY_APP) })
         }
         "drm_prefetch_downloads" => {
-            let result = rt.block_on(ensure_downloads(&ctx, &downloads_input_of(input)));
+            let input = downloads_input_of(input);
+            let result = rt.block_on(bounded(here, ensure_downloads(&ctx, &input)));
             let setup = result.to_json();
             if !notices.notice_lines().is_empty() {
                 failures.push(format!("{here}: the prefetch sent a notice"));

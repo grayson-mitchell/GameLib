@@ -47,6 +47,13 @@ impl StatError {
     }
 }
 
+/// `path.isAbsolute` of a POSIX path: it starts with `/`. For a path that belongs to macOS or to a bottle, whatever platform
+/// runs this. [`Path::is_absolute`] is the host's rule, and on Windows it refuses every macOS path for want of a drive (99-24).
+/// On macOS the two agree.
+pub fn is_posix_absolute(path: &Path) -> bool {
+    path.as_os_str().as_encoded_bytes().first() == Some(&b'/')
+}
+
 /// `path.basename`: the last segment, trailing slashes ignored.
 pub fn basename(path: &str) -> &str {
     let trimmed = path.trim_end_matches('/');
@@ -303,6 +310,16 @@ mod tests {
         assert!(!is_contained("/a/b", "/a/b/../c"));
         assert!(is_contained("/a/b", "/a/b/c/../d"));
         assert!(!is_contained("/a/b", "/x/y"));
+    }
+
+    #[test]
+    fn a_posix_path_is_absolute_when_it_starts_with_a_slash_on_every_platform() {
+        for yes in ["/", "/Applications/CrossOver.app", "/a b/c"] {
+            assert!(is_posix_absolute(Path::new(yes)), "{yes}");
+        }
+        for no in ["", "rel", "./rel", "C:\\x", "\\x"] {
+            assert!(!is_posix_absolute(Path::new(no)), "{no}");
+        }
     }
 
     #[test]
