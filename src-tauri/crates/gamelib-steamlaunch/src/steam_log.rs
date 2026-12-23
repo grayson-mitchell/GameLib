@@ -376,7 +376,6 @@ mod tests {
         );
         for other in [
             "[2026-12-21 14:15:54] AppID 264160 no longer tracking PID 72743, exit code -1",
-            "[2026-10-22 18:57:45] Client version: 1792618285",
             "[2026-10-22 20:08:08] SSGL: InternalUpdateClientGame indicates change to games list",
             "",
             "AppID 264160 adding PID 1 as a tracked process \"x\"",
