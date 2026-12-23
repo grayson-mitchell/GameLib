@@ -1,13 +1,9 @@
 /**
  * @jest-environment jsdom
  */
+import 'frontend/testUtils/jsdomNoticeEnv'
 import useLibraryState from '../../state/libraryState'
 import { refreshLibraryAfterRedeem } from '../refreshAfterRedeem'
-
-jest.mock('../../state/libraryState', () => ({
-  __esModule: true,
-  default: { getState: jest.fn() }
-}))
 
 describe('refreshLibraryAfterRedeem', () => {
   const refreshLibrary = jest.fn()
@@ -23,6 +19,7 @@ describe('refreshLibraryAfterRedeem', () => {
   })
   afterEach(() => {
     jest.useRealTimers()
+    jest.restoreAllMocks()
   })
 
   it('stops retrying once the Steam library has grown', async () => {

@@ -9,7 +9,7 @@ import useLibraryState from '../state/libraryState'
  * grown, wait and refresh again — bounded and in the background, so a redeem that adds no game row
  * (DLC, an already-owned package) costs a few extra reads and no more.
  */
-export const REDEEM_REFRESH_DELAYS_MS = [3000, 6000, 10000]
+const REDEEM_REFRESH_DELAYS_MS = [3000, 6000, 10000]
 
 export async function refreshLibraryAfterRedeem(
   delaysMs: number[] = REDEEM_REFRESH_DELAYS_MS
