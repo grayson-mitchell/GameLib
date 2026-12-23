@@ -475,9 +475,9 @@ async fn run(
         }
     }
 
-    // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts before the
-    // spawn and is never waited for; the spawn is `wait: false`, so the call answers at once.
-    raise_loop(session, bottled, RAISE_CONTEXT, INSTALLER_SCRIPT);
+    // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts right before
+    // the spawn, after the settings decode, and is never waited for; the spawn is `wait: false`, so the call answers at
+    // once. A refused spawn cancels the loop, so a failed setup never hides GameLib (96.3 review WR-02).
     let settings = compose(bottled);
     if let Some(wine) = settings.corrected_wine.clone() {
         store(bottled, "wineVersion", wine);
@@ -504,9 +504,11 @@ async fn run(
         // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.
         spawn_class: WineSpawnClass::Game,
     };
+    let raise = raise_loop(session, bottled, RAISE_CONTEXT, INSTALLER_SCRIPT);
     match session.wine.spawn(spec) {
         Ok(child) => drop(child),
         Err(word) => {
+            raise.cancel();
             log::error!("Steam bottled: setup: the installer could not be started ({word})");
             return ProvisionAnswer::failed(launch_failed(&word));
         }
