@@ -742,18 +742,26 @@ fn set_mode(_path: &str, _mode: u32) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A directory builder whose directories only their owner can use, where the platform has modes.
+#[cfg(unix)]
+fn owner_only_builder() -> fs::DirBuilder {
+    use std::os::unix::fs::DirBuilderExt;
+    let mut builder = fs::DirBuilder::new();
+    builder.mode(0o700);
+    builder
+}
+
+#[cfg(not(unix))]
+fn owner_only_builder() -> fs::DirBuilder {
+    fs::DirBuilder::new()
+}
+
 /// `mkdtemp(<prefix>)`: a new directory, 0700, whose name is the prefix and a suffix; a taken name tries the next.
 fn make_partial(prefix: &str, suffix: &dyn Fn() -> String) -> std::io::Result<String> {
     let mut last = None;
     for _ in 0..16 {
         let path = format!("{prefix}{}", suffix());
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        match builder.create(&path) {
+        match owner_only_builder().create(&path) {
             Ok(()) => {
                 set_mode(&path, 0o700)?;
                 return Ok(path);

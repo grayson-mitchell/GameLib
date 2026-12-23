@@ -68,6 +68,7 @@ pub const NOT_READY: &str = "steambridge:head-not-ready";
 pub const BAD_ARGS: &str = "steambridge:head-bad-args";
 
 /// What the interface read answers when `getifaddrs` fails.
+#[cfg(unix)]
 const IFADDRS_FAILED: &str = "steambridge:ifaddrs-failed";
 
 /// What a lookup answers when the resolver returned no address at all.

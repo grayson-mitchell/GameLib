@@ -354,3 +354,56 @@ fn a_malformed_document_answers_defaults() {
         .as_str()
         .is_some_and(|p| p.ends_with("Games/GameLib/Prefixes/shared")));
 }
+
+/// 99-14: `~` is the home folder only at the start of a stored `winePrefix`. Anywhere else it is part of the
+/// path: a Windows 8.3 name (`C:\Users\RUNNER~1\...`) or a folder a user named with one must survive.
+#[test]
+fn only_a_leading_tilde_in_a_wine_prefix_is_the_home_folder() {
+    let profile = Profile::new();
+    let home = profile.root().to_string_lossy().into_owned();
+    let facts = SettingsFacts::default();
+    for (stored, wanted) in [
+        ("~/Prefixes/shared", format!("{home}/Prefixes/shared")),
+        (
+            "/games/RUNNER~1/shared",
+            "/games/RUNNER~1/shared".to_string(),
+        ),
+        ("/games/a~b", "/games/a~b".to_string()),
+    ] {
+        write_doc(
+            &profile.app_folder.join("config.json"),
+            &serde_json::json!({ "defaultSettings": { "winePrefix": stored }, "version": "v0" }),
+        );
+        write_doc(
+            &profile
+                .app_folder
+                .join("GamesConfig")
+                .join(format!("{APP}.json")),
+            &serde_json::json!({ APP: { "winePrefix": stored }, "version": "v0" }),
+        );
+        // A context of its own: the store host keeps the documents it has read.
+        let ctx = EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: profile.app_folder.clone(),
+                user_data: profile.user_data.clone(),
+                tools_path: profile.tools.clone(),
+                user_home: profile.root().to_path_buf(),
+                temp: profile.root().join("tmp"),
+            },
+            Shutdown::new(),
+        );
+        assert_eq!(
+            global_settings_merged(&ctx, &facts)["winePrefix"],
+            serde_json::json!(wanted),
+            "global, stored {stored}"
+        );
+        assert_eq!(
+            game_settings(&ctx, &facts, APP)["winePrefix"],
+            serde_json::json!(wanted),
+            "game, stored {stored}"
+        );
+    }
+}

@@ -76,6 +76,7 @@ fn differs(here: &str, what: &str, found: &Value, recorded: &Value) -> Vec<Strin
     }
 }
 
+#[cfg(unix)]
 fn delta_line(case: &str) -> Option<&'static str> {
     DELTAS
         .iter()

@@ -1645,9 +1645,11 @@ mod tests {
         assert_eq!(result.to_json()["status"], "error");
     }
 
+    #[cfg(unix)]
     /// A scan port answering one x86 importer with a covered symbol, for the placement tests below.
     struct X86Importer;
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for X86Importer {
         fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
             Ok(json!({
@@ -1670,8 +1672,10 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     struct NoStore;
 
+    #[cfg(unix)]
     impl crate::ports::BridgeStore for NoStore {
         fn bridge_record(&self, _: &str) -> Option<Value> {
             None
@@ -1726,6 +1730,7 @@ mod tests {
         (dir, ctx, game, exe)
     }
 
+    #[cfg(unix)]
     fn args_for(exe: &Path) -> PlaceArgs {
         PlaceArgs {
             app_id: "1000000".to_string(),
@@ -1768,9 +1773,11 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
     /// An importer scan that begins shutdown (as a quit mid-placement would) before it answers.
     struct QuitsDuringScan(gamelib_core::shutdown::Shutdown);
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for QuitsDuringScan {
         fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String> {
             let _ = self.0.drain(std::time::Duration::ZERO);
@@ -1962,9 +1969,11 @@ mod tests {
         assert!(!outside.join("steam_api.dll.gamelib-orig").exists());
     }
 
+    #[cfg(unix)]
     /// A scan port whose exe imports nothing from `steam_api(64).dll`: the install-root walk places.
     struct NoImports;
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for NoImports {
         fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
             Ok(json!({ "status": "ok", "arch": null, "dll": null, "symbols": [] }))
@@ -1983,6 +1992,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// A scan port that parks every `steam_api_imports` call until a permit is released, and counts how many
     /// calls are inside it at once.
     struct ParkedScans {
@@ -1993,6 +2003,7 @@ mod tests {
         permits: (std::sync::Mutex<usize>, std::sync::Condvar),
     }
 
+    #[cfg(unix)]
     impl ParkedScans {
         fn new() -> (std::sync::Arc<Self>, std::sync::mpsc::Receiver<()>) {
             let (sender, receiver) = std::sync::mpsc::channel();
@@ -2016,6 +2027,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for ParkedScans {
         fn steam_api_imports(&self, path: &Path, app_id: &str) -> Result<Value, String> {
             use std::sync::atomic::Ordering::SeqCst;
@@ -2047,6 +2059,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     const WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
     /// CR-01, the concurrent route: a second placement of one title waits for the first to finish.
@@ -2112,6 +2125,7 @@ mod tests {
         assert_eq!(second.status, PlaceStatus::Placed, "{second:?}");
     }
 
+    #[cfg(unix)]
     /// The inputs of a withhold over `targets`, every other field empty.
     fn withhold_over<'a>(bottle: &'a Path, targets: Vec<PathBuf>) -> WithholdInput<'a> {
         WithholdInput {
@@ -2237,9 +2251,11 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// [`NoImports`], but its importer scan begins shutdown before it answers.
     struct QuitsDuringNoImportScan(gamelib_core::shutdown::Shutdown);
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for QuitsDuringNoImportScan {
         fn steam_api_imports(&self, exe: &Path, app_id: &str) -> Result<Value, String> {
             let _ = self.0.drain(std::time::Duration::ZERO);
@@ -2281,9 +2297,11 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// An importer scan that answers its own error with a given text.
     struct ScanSays(&'static str);
 
+    #[cfg(unix)]
     impl crate::ports::PeScans for ScanSays {
         fn steam_api_imports(&self, _: &Path, _: &str) -> Result<Value, String> {
             Ok(json!({ "status": "error", "error": self.0 }))

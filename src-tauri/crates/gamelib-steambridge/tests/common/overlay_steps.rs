@@ -20,13 +20,17 @@
 #![allow(dead_code)]
 
 use std::collections::VecDeque;
+#[cfg(unix)]
 use std::fs;
 // Unix only: the tree helpers below seed modes and links, and every test that uses them is `#![cfg(unix)]`. Recorder,
 // FixedSource and the recording states stay portable, because golden_session_reactions and real_crossover use them on Windows.
 #[cfg(unix)]
 use std::os::unix::fs::{symlink, PermissionsExt};
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::time::{Duration, UNIX_EPOCH};
 
 use gamelib_core::process::BoxFuture;
@@ -42,7 +46,9 @@ use gamelib_wine::wine_cmd::env::GameSettingsView;
 use serde_json::{json, Map, Value};
 use tokio_util::sync::CancellationToken;
 
-use super::{Case, FakeHome};
+#[cfg(unix)]
+use super::Case;
+use super::FakeHome;
 
 fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())

@@ -416,6 +416,7 @@ enum Meanwhile {
     /// `add_new_app` stores another game (a concurrent add, through the crate's real op).
     AddsAGame,
     /// The library folder is made read-only, so the drop's write is refused.
+    #[cfg(unix)]
     LocksTheLibrary,
 }
 
@@ -447,19 +448,16 @@ impl gamelib_sideload::ctx::SideloadPorts for MidUninstall {
                         .unwrap();
                     gamelib_sideload::library::add_new_app(ctx, input).await
                 }
+                #[cfg(unix)]
                 Meanwhile::LocksTheLibrary => {
-                    #[cfg(unix)]
-                    {
-                        use std::os::unix::fs::PermissionsExt;
-                        let dir = ctx.library_path().parent().unwrap().to_path_buf();
-                        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555))
-                            .unwrap();
-                        std::fs::set_permissions(
-                            ctx.library_path(),
-                            std::fs::Permissions::from_mode(0o444),
-                        )
-                        .unwrap();
-                    }
+                    use std::os::unix::fs::PermissionsExt;
+                    let dir = ctx.library_path().parent().unwrap().to_path_buf();
+                    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+                    std::fs::set_permissions(
+                        ctx.library_path(),
+                        std::fs::Permissions::from_mode(0o444),
+                    )
+                    .unwrap();
                     Ok(())
                 }
             }

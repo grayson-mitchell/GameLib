@@ -579,9 +579,11 @@ mod tests {
             Arc::new(gamelib_engine::sinks::NullEmitter);
         crate::engine_dispatch::build_ctx(
             Arc::new(gamelib_store::host::StoreHost::new()),
-            &home.root().join("userData"),
-            home.root().to_path_buf(),
-            home.root().join("tmp"),
+            crate::engine_dispatch::EngineDirs {
+                user_data: home.root().join("userData"),
+                user_home: home.root().to_path_buf(),
+                temp: home.root().join("tmp"),
+            },
             Arc::clone(&emitter),
             Arc::new(crate::engine_dispatch::ShellEngineUi::silent(emitter)),
             gamelib_core::shutdown::Shutdown::new(),

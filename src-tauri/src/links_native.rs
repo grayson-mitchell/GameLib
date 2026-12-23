@@ -1177,10 +1177,12 @@ mod tests {
 
     // ---- the link rule over the real launch funnel (98.5-28, G-98.5-23) ----------------------------------------------
 
+    #[cfg(unix)]
     /// The funnel's shell over the test log: only the exit is noted, as the link rule's own exit is, so the two are counted
     /// together.
     struct NotingFunnelShell(Log);
 
+    #[cfg(unix)]
     impl gamelib_launch::funnel::shell::FunnelShell for NotingFunnelShell {
         fn hide_main_window(&self) {}
         fn wake_lock_start(&self, _kind: &str) -> Option<u32> {
@@ -1192,6 +1194,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// A link host whose launch is the real funnel (`launch_run_over`) over a launch context whose hooks answer a game that
     /// does or does not start, and whose funnel shell notes its exit into the same log as the box and the app's exit.
     struct FunnelLinkHost {
@@ -1203,6 +1206,7 @@ mod tests {
         dialogs: AtomicUsize,
     }
 
+    #[cfg(unix)]
     impl LinkHost for FunnelLinkHost {
         fn refresh_installed(&self, _runner: Runner) -> Result<(), String> {
             Ok(())
@@ -1244,12 +1248,14 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// What one `--no-gui` link did over the real funnel: the log in order, and how many exits were logged when its box opened.
     struct Joined {
         log: Vec<String>,
         exits_at_box: Vec<usize>,
     }
 
+    #[cfg(unix)]
     /// Runs `url` as a `--no-gui` link over the real funnel, whose launch context answers through `hooks`, for the library game
     /// `game`. `home` is the fake home the hooks' own context was built over.
     fn joined_link(
@@ -1296,6 +1302,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     /// Runs `gamelib://launch/legendary/Alpha` as a `--no-gui` link over the real funnel for an installed game whose process
     /// `starts` or does not.
     fn joined_no_gui_link(starts: bool, leaves_dialog: bool) -> Joined {
@@ -1364,12 +1371,14 @@ mod tests {
         assert_eq!(joined.log, vec!["launch"], "{:?}", joined.log);
     }
 
+    #[cfg(unix)]
     /// A sideload source over a test context (the shell's own reads the one installed global, which a unit test cannot set),
     /// answering `--no-gui` as the link does. Its launch steps are the crate's own: [`LaunchSource::steps`] is not overridden.
     struct RealSideloadSource {
         ctx: Arc<gamelib_sideload::ctx::SideloadCtx>,
     }
 
+    #[cfg(unix)]
     impl gamelib_sideload::launch::LaunchSource for RealSideloadSource {
         fn ctx(&self) -> Option<Arc<gamelib_sideload::ctx::SideloadCtx>> {
             Some(Arc::clone(&self.ctx))

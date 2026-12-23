@@ -32,10 +32,12 @@ use gamelib_launch::game::registry::{GameEntry, RunIds, TrackedRegistry};
 use gamelib_launch::hooks::{
     HookError, LaunchFacts, LaunchHookArgs, LaunchHookReply, ManagerHooks,
 };
+#[cfg(unix)]
+use gamelib_launch::runner::call_runner::take_handler_verdict;
 use gamelib_launch::runner::call_runner::{
-    call_runner, take_handler_verdict, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps,
-    SpawnClassArg,
+    call_runner, ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
+#[cfg(unix)]
 use gamelib_launch::runner::error_handler::HandlerVerdict;
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, OutputSink};
 use gamelib_launch::runner::{RunnerErrors, RunnerName};
@@ -830,7 +832,8 @@ fn register_escaper_game(
     strays: &mut Strays,
 ) -> (String, u32, u32) {
     let pids_file = home.root().join(format!("{key}-escaper.txt"));
-    let mut cmd = std::process::Command::new("/bin/sh");
+    // `bash` by name: Linux's `/bin/sh` is `dash`, which turns job control off when it has no terminal.
+    let mut cmd = std::process::Command::new("/bin/bash");
     cmd.arg("-c")
         .arg("set -m; /bin/sleep 60 & echo $! > \"$1\"; wait")
         .arg("sh")

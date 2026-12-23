@@ -348,6 +348,16 @@ pub fn factory_defaults(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<String, V
 }
 
 /// `migrateTrayIconVariant`: a valid stored variant wins, then the legacy boolean `darkTrayIcon`, else `auto`.
+/// `prefix` with a leading `~` written as the home folder. A `~` anywhere else is part of the path (a Windows
+/// 8.3 name such as `RUNNER~1`, or a folder a user named with one), so it stays. The TypeScript replaced the
+/// first one anywhere.
+fn expand_home(prefix: &str, home: &Path) -> String {
+    match prefix.strip_prefix('~') {
+        Some(rest) => format!("{}{rest}", home.to_string_lossy()),
+        None => prefix.to_string(),
+    }
+}
+
 fn migrate_tray_icon_variant(stored: &Map<String, Value>) -> Value {
     if let Some(variant) = stored.get("trayIconVariant").and_then(Value::as_str) {
         if matches!(variant, "auto" | "light" | "dark") {
@@ -433,16 +443,15 @@ pub fn global_settings_merged(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<Str
             None => merged.remove("defaultWinePrefixDir"),
         };
     }
-    // `winePrefix`: from the stored value only, `~` expanded; `''` on Windows.
+    // `winePrefix`: from the stored value only, a leading `~` expanded; `''` on Windows.
     if ctx.platform == Platform::Windows {
         merged.insert("winePrefix".to_string(), Value::String(String::new()));
     } else {
         match stored.get("winePrefix").and_then(Value::as_str) {
             Some(prefix) => {
-                let home = ctx.paths.user_home.to_string_lossy();
                 merged.insert(
                     "winePrefix".to_string(),
-                    Value::String(prefix.replacen('~', &home, 1)),
+                    Value::String(expand_home(prefix, &ctx.paths.user_home)),
                 );
             }
             None => {
@@ -500,7 +509,7 @@ const GAME_INHERITED: [&str; 31] = [
 /// `enableQuickSavesMenu` `false`. `disableUMU: false` is a default only when the game has no document
 /// at all (a document that exists but is empty leaves it unset). Off Windows the game inherits
 /// `wineVersion` and the global `winePrefix` (the shared prefix when that is empty or absent), on
-/// macOS also `wineCrossoverBottle`; a `~` in the game's own `winePrefix` expands to the home
+/// macOS also `wineCrossoverBottle`; a leading `~` in the game's own `winePrefix` expands to the home
 /// directory. On Windows none of those three is merged and no `~` is expanded.
 ///
 /// A game document that is not an object, or an entry for the app that is not one, reads as no settings.
@@ -563,9 +572,8 @@ pub fn game_settings(ctx: &EngineCtx, facts: &SettingsFacts, app_name: &str) -> 
             },
         );
         if let Some(Value::String(prefix)) = own.get("winePrefix") {
-            if prefix.contains('~') {
-                let home = ctx.paths.user_home.to_string_lossy();
-                let expanded = prefix.replacen('~', &home, 1);
+            if prefix.starts_with('~') {
+                let expanded = expand_home(prefix, &ctx.paths.user_home);
                 own.insert("winePrefix".to_string(), Value::String(expanded));
             }
         }

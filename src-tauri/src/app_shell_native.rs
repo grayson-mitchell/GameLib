@@ -1592,7 +1592,14 @@ mod tests {
     // ---- getAppManagementStatus: one test per appManagement.test.ts case ----
 
     const BIN: &str = "/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin";
-    const PROBE: &str = "/Applications/CrossOver.app/Contents/.gamelib-appmgmt-probe";
+
+    /// The probe file inside [`BIN`]'s bundle, joined with the host's separator as the probe joins it.
+    fn probe_path() -> String {
+        Path::new("/Applications/CrossOver.app/Contents")
+            .join(".gamelib-appmgmt-probe")
+            .to_string_lossy()
+            .into_owned()
+    }
 
     /// What the probe was asked to touch, and what it logged.
     #[derive(Default)]
@@ -1672,8 +1679,8 @@ mod tests {
     fn app_management_status_is_granted_at_the_exact_probe_path() {
         let (status, touched) = probe(true, Some(BIN), Ok(()), Ok(()));
         assert_eq!(status, AppManagementStatus::Granted);
-        assert_eq!(*touched.written.lock().unwrap(), vec![PROBE.to_string()]);
-        assert_eq!(*touched.unlinked.lock().unwrap(), vec![PROBE.to_string()]);
+        assert_eq!(*touched.written.lock().unwrap(), vec![probe_path()]);
+        assert_eq!(*touched.unlinked.lock().unwrap(), vec![probe_path()]);
     }
 
     #[test]

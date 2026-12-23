@@ -6,16 +6,19 @@
 //! `src/common/types/ipc/nativeChannels.json`.
 
 use crate::downloads_host::resolve_cancel_folder;
+use crate::gog_dispatch;
 use crate::gog_native::{check_save_locations, check_text, SaveLocationPaths};
 use crate::launch_dispatch::{launch_ctx, runner_host};
 use crate::legendary_dispatch::legendary_ctx;
 use crate::native_router::{invalid_args, NativeCtx, NativeFuture, NativeHost, SendPayload};
 use crate::relay_commands::open_external_scheme_check;
-use crate::{gog_dispatch, shortcuts_dispatch};
+#[cfg(not(windows))]
+use crate::shortcuts_dispatch;
 use gamelib_launch::move_install::{walk_size, TREE_SIZE_ENTRY_CAP};
 use gamelib_log::{Level, Prefix};
 use serde_json::{json, Value};
 use std::future::Future;
+#[cfg(any(not(windows), test))]
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -153,6 +156,7 @@ fn parse_default_save_path(args: &[Value]) -> Result<DefaultSavePathRequest, Str
 /// The Documents folder on a unix host, as the TS `resolveKnownFolder('documents')` resolved it: macOS `<home>/Documents`; Linux the
 /// exported `XDG_DOCUMENTS_DIR`, else the one `user-dirs.dirs` names (under `XDG_CONFIG_HOME` or `<home>/.config`, read only when the
 /// variable is unset), else `<home>/Documents`.
+#[cfg(any(not(windows), test))]
 fn unix_documents_dir(
     linux: bool,
     home: &Path,
