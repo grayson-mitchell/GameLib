@@ -52,7 +52,7 @@
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -105,8 +105,12 @@ pub const SOURCE_HOLDS_INSTALL: &str =
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
 
-/// The most entries (files, folders and links) the size walk of a Windows move visits; a bigger tree has no size.
+/// The most entries (files, folders and links) the size walk of a Windows move visits; a bigger tree has no size. The
+/// unix fallback's copy ([`copy_into`]) stops at the same count.
 pub const TREE_SIZE_ENTRY_CAP: u64 = 2_000_000;
+
+/// How much of a file [`copy_into`] reads and writes before it looks at its cancel flag again.
+const COPY_CHUNK: usize = 1024 * 1024;
 
 /// The `progressUpdate` renderer channel.
 pub const PROGRESS_UPDATE: &str = "progressUpdate";
@@ -163,6 +167,13 @@ pub trait MoveSpawner: Send + Sync {
     /// Whether every file under `source` is at `destination` with the same size ([`copy_is_complete`]), asked before the
     /// Windows move removes what it copied (WR-02). `false` keeps the source.
     fn copy_complete<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool>;
+
+    /// Copies what is missing of `source` into the folder `destination` ([`copy_into`]), for the `mv -f` fallback that
+    /// meets a folder it may write into. Deletes nothing of the source. `false` is a copy that stopped, whatever the
+    /// cause: the source stays whole. The default answers `false`: a spawner that cannot copy refuses.
+    fn copy_into<'a>(&'a self, _source: &'a str, _destination: &'a str) -> MoveFuture<'a, bool> {
+        Box::pin(async { false })
+    }
 
     /// `gamelib_safety::remove::check_removal`: read-only.
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply>;
@@ -479,6 +490,185 @@ pub fn copy_is_complete(source: &Path, destination: &Path, cancel: &AtomicBool) 
         }
     }
     true
+}
+
+/// Names the temporary files [`copy_into`] writes, so two never share a name in one process.
+static COPY_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// Copies what is missing of `source` into the folder `destination`, for the unix fallback when the destination is a
+/// folder it may write into. It follows no link and deletes nothing of the source or of the destination.
+///
+/// - `destination` must be a real folder (not a link); otherwise nothing is written and the answer is `false`.
+/// - A source folder is created where nothing stands and entered where a real folder does; anything else at its name
+///   stops the copy. Its permissions are set after the walk, so a read-only source folder does not stop its own files.
+/// - A source file is copied where nothing stands. A regular file of the same size is left (it has arrived, by
+///   [`copy_is_complete`]'s own test). A regular file that is **shorter** is replaced: only a copy cut off mid-file looks
+///   like that, and keeping it would fail the completeness check on every repeat. A longer file, a folder, a link or
+///   anything else at the name stops the copy.
+/// - A source link is recreated with the same target text where nothing stands, and left where a link with that target
+///   stands; anything else stops the copy. Any other kind of source entry (fifo, socket, device) stops it.
+/// - A file is written to a fresh `.gamelib-copy-<pid>-<serial>` file in its folder (`create_new`, so it never opens
+///   what is there) and renamed onto its name. `rename` replaces the name itself and never writes through a link. That
+///   temporary file, when the copy fails before the rename, is the only path this function ever removes.
+/// - Permissions and modification time are set on the temporary file, best effort: a filesystem that cannot hold them
+///   (exFAT) must not stop a move, just as `mv` does not stop for them.
+///
+/// `false` for anything it could not do, for more than `cap` entries, and for a walk `cancel` stopped (checked before
+/// each entry and between 1 MiB chunks).
+pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBool) -> bool {
+    if !std::fs::symlink_metadata(destination).is_ok_and(|there| there.file_type().is_dir()) {
+        return false;
+    }
+    let mut buffer = vec![0u8; COPY_CHUNK];
+    let mut seen: u64 = 0;
+    let mut made_folders: Vec<(PathBuf, std::fs::Permissions)> = Vec::new();
+    let mut pending = vec![(source.to_path_buf(), destination.to_path_buf())];
+    while let Some((from, to)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&from) else {
+            return false;
+        };
+        for entry in entries {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            let Ok(entry) = entry else {
+                return false;
+            };
+            seen += 1;
+            if seen > cap {
+                return false;
+            }
+            let (Ok(kind), Ok(metadata)) = (entry.file_type(), entry.metadata()) else {
+                return false;
+            };
+            let there = to.join(entry.file_name());
+            let standing = match std::fs::symlink_metadata(&there) {
+                Ok(standing) => Some((standing.file_type(), standing.len())),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+                Err(_) => return false,
+            };
+            let copied = if kind.is_dir() {
+                match standing {
+                    None => {
+                        if std::fs::create_dir(&there).is_err() {
+                            return false;
+                        }
+                        made_folders.push((there.clone(), metadata.permissions()));
+                        pending.push((entry.path(), there));
+                        true
+                    }
+                    Some((there_kind, _)) if there_kind.is_dir() => {
+                        pending.push((entry.path(), there));
+                        true
+                    }
+                    Some(_) => false,
+                }
+            } else if kind.is_file() {
+                match standing {
+                    None => copy_one_file(&entry.path(), &there, &metadata, cancel, &mut buffer),
+                    Some((there_kind, length)) if there_kind.is_file() => {
+                        if length < metadata.len() {
+                            copy_one_file(&entry.path(), &there, &metadata, cancel, &mut buffer)
+                        } else {
+                            length == metadata.len()
+                        }
+                    }
+                    Some(_) => false,
+                }
+            } else if kind.is_symlink() {
+                copy_one_link(&entry.path(), &there, standing.map(|(kind, _)| kind))
+            } else {
+                false
+            };
+            if !copied {
+                return false;
+            }
+        }
+    }
+    // Children before parents: a source folder without the owner's write or search bit is set only now.
+    for (folder, permissions) in made_folders.into_iter().rev() {
+        let _ = std::fs::set_permissions(folder, permissions);
+    }
+    true
+}
+
+/// One file of [`copy_into`]: written whole to a fresh temporary file beside `to`, then renamed onto it.
+fn copy_one_file(
+    from: &Path,
+    to: &Path,
+    metadata: &std::fs::Metadata,
+    cancel: &AtomicBool,
+    buffer: &mut [u8],
+) -> bool {
+    use std::io::{Read, Write};
+    let Some(folder) = to.parent() else {
+        return false;
+    };
+    let Ok(mut input) = std::fs::File::open(from) else {
+        return false;
+    };
+    let serial = COPY_SERIAL.fetch_add(1, Ordering::Relaxed);
+    let temporary = folder.join(format!(".gamelib-copy-{}-{serial}", std::process::id()));
+    let Ok(mut output) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+    else {
+        return false;
+    };
+    let written = (|| {
+        loop {
+            if cancel.load(Ordering::Relaxed) {
+                return false;
+            }
+            match input.read(buffer) {
+                Ok(0) => break,
+                Ok(read) => {
+                    if output.write_all(&buffer[..read]).is_err() {
+                        return false;
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => return false,
+            }
+        }
+        let _ = output.set_permissions(metadata.permissions());
+        if let Ok(modified) = metadata.modified() {
+            let _ = output.set_modified(modified);
+        }
+        true
+    })();
+    drop(output);
+    if written && std::fs::rename(&temporary, to).is_ok() {
+        return true;
+    }
+    let _ = std::fs::remove_file(&temporary);
+    false
+}
+
+/// One link of [`copy_into`]: recreated with the same target text where nothing stands, left where a link with that
+/// target stands, and anything else stops the copy.
+fn copy_one_link(from: &Path, to: &Path, standing: Option<std::fs::FileType>) -> bool {
+    let Ok(target) = std::fs::read_link(from) else {
+        return false;
+    };
+    match standing {
+        None => make_link(&target, to),
+        Some(kind) if kind.is_symlink() => {
+            std::fs::read_link(to).is_ok_and(|there| there == target)
+        }
+        Some(_) => false,
+    }
+}
+
+#[cfg(unix)]
+fn make_link(target: &Path, at: &Path) -> bool {
+    std::os::unix::fs::symlink(target, at).is_ok()
+}
+
+#[cfg(not(unix))]
+fn make_link(_target: &Path, _at: &Path) -> bool {
+    false
 }
 
 /// Stops a [`walk_size`] when the future that started it is dropped (the op was aborted).
@@ -846,8 +1036,19 @@ pub async fn move_on_unix(
             install_path.to_string(),
             destination.clone(),
         ];
-        // `mv` cannot merge: into a folder that is there, even an empty one, it would nest the install.
-        if std::fs::symlink_metadata(&arrival.host).is_ok() {
+        // `mv` cannot merge: into a folder that is there it would nest the install, so it is never handed one.
+        if let Ok(there) = std::fs::symlink_metadata(&arrival.host) {
+            if there.file_type().is_dir() && arrival.may_merge(input) {
+                return Ok(fill_existing_folder(
+                    spawner,
+                    sink.as_ref(),
+                    input,
+                    &arrival,
+                    install_path,
+                    destination.clone(),
+                )
+                .await);
+            }
             return Ok(refuse(
                 sink.as_ref(),
                 DESTINATION_OCCUPIED,
@@ -980,6 +1181,66 @@ pub async fn move_on_unix(
     Ok(MoveOutcome::Done {
         install_path: destination,
     })
+}
+
+/// The fallback's copy into a folder that is there: written into the destination itself (so the recorded path is where
+/// the files are), checked, and only then is the old folder removed through `gamelib-safety`, as on Windows (WR-02).
+async fn fill_existing_folder(
+    spawner: &dyn MoveSpawner,
+    sink: &dyn MoveSink,
+    input: &MoveInput<'_>,
+    arrival: &Arrival<'_>,
+    install_path: &str,
+    destination: String,
+) -> MoveOutcome {
+    if let Some(refused) = arrival.record_start(sink) {
+        return refused;
+    }
+    sink.log(
+        Level::Info,
+        Prefix::Backend,
+        "moving command (copy): <path> <path>",
+    );
+    let host = arrival.host.to_string_lossy();
+    if !spawner.copy_into(install_path, &host).await {
+        arrival.forget_if_nothing_arrived();
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            "Error: the copy stopped before every file arrived; the old folder is kept",
+        );
+        return MoveOutcome::Error {
+            error: COPY_INCOMPLETE.to_string(),
+        };
+    }
+    if !spawner.copy_complete(install_path, &host).await {
+        sink.log(
+            Level::Error,
+            Prefix::Backend,
+            "Error: the copy does not hold every file; the old folder is kept",
+        );
+        return MoveOutcome::Error {
+            error: COPY_INCOMPLETE.to_string(),
+        };
+    }
+    sink.log(
+        Level::Info,
+        Prefix::Backend,
+        &format!("Finished Moving {}", input.title),
+    );
+    // D-30: the copy deleted nothing, so the old folder goes through gamelib-safety.
+    let request = removal_request(
+        input.guard,
+        input.app_name,
+        install_path,
+        &destination,
+        input.new_install_path,
+    );
+    remove_old_install(spawner, sink, &request).await;
+    arrival.record.complete();
+    MoveOutcome::Done {
+        install_path: destination,
+    }
 }
 
 fn no_install_path() -> MoveOutcome {
@@ -1212,6 +1473,21 @@ impl MoveSpawner for LaunchMover {
         })
     }
 
+    fn copy_into<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        Box::pin(async move {
+            let cancel = Arc::new(AtomicBool::new(false));
+            // Dropped with this future: an aborted op stops the copy within one entry or one chunk.
+            let _stop = CancelOnDrop(Arc::clone(&cancel));
+            let source = PathBuf::from(source);
+            let destination = PathBuf::from(destination);
+            tokio::task::spawn_blocking(move || {
+                copy_into(&source, &destination, TREE_SIZE_ENTRY_CAP, &cancel)
+            })
+            .await
+            .unwrap_or(false)
+        })
+    }
+
     fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
         Box::pin(async move {
             let request = request.clone();
@@ -1345,7 +1621,7 @@ pub mod scripted {
         removal: ScriptedRemoval,
         /// What `tree_size` answers; the size walk is not a recorded call.
         source_size: Option<u64>,
-        /// What `copy_complete` answers; like the size walk, not a recorded call.
+        /// What `copy_complete` and `copy_into` answer; like the size walk, not recorded calls.
         incomplete_copy: bool,
     }
 
@@ -1363,7 +1639,8 @@ pub mod scripted {
             }
         }
 
-        /// The copy check finds a file missing at the destination (by default the copy holds everything).
+        /// The copy check finds a file missing at the destination, and the fallback's copy stops (by default the copy
+        /// holds everything).
         pub fn with_incomplete_copy(mut self) -> ScriptedMover {
             self.incomplete_copy = true;
             self
@@ -1497,6 +1774,15 @@ pub mod scripted {
         ) -> MoveFuture<'a, bool> {
             let complete = !self.incomplete_copy;
             Box::pin(async move { complete })
+        }
+
+        fn copy_into<'a>(
+            &'a self,
+            _source: &'a str,
+            _destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            let copied = !self.incomplete_copy;
+            Box::pin(async move { copied })
         }
 
         fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {

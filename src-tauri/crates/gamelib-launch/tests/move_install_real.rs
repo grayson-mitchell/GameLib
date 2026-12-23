@@ -673,6 +673,10 @@ impl MoveSpawner for FallbackMover {
         self.inner.copy_complete(source, destination)
     }
 
+    fn copy_into<'a>(&'a self, source: &'a str, destination: &'a str) -> MoveFuture<'a, bool> {
+        self.inner.copy_into(source, destination)
+    }
+
     fn check_removal<'a>(
         &'a self,
         request: &'a gamelib_safety::wire::Request,
