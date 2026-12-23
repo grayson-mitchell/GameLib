@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 232,
+  "channelCount": 230,
   "channels": [
     {
       "channel": "abort",
@@ -618,13 +618,6 @@
       "owner": "native",
       "args": [],
       "returns": "{ isInstalled: boolean, version?: string, install_path?: string }"
-    },
-    {
-      "channel": "getEpicGamesStatus",
-      "kind": "invoke",
-      "owner": "native",
-      "args": [],
-      "returns": "boolean"
     },
     {
       "channel": "getExtraInfo",
@@ -1620,13 +1613,6 @@
           "strict": true
         }
       ],
-      "returns": "boolean"
-    },
-    {
-      "channel": "isLoggedIn",
-      "kind": "invoke",
-      "owner": "native",
-      "args": [],
       "returns": "boolean"
     },
     {

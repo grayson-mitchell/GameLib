@@ -602,14 +602,12 @@ export interface NativeAsync {
   humbleStartLogin: () => Promise<HumbleLoginOutcome>
   humbleReconnect: () => Promise<HumbleLoginOutcome>
   humbleRevealKey: (identity: HumbleKeyIdentity) => Promise<RevealOutcome>
-  // Phase 91.1 (91.1-20, D-22): Epic's sign-in state, answered by the Rust `legendary` slice over the installed
-  // `LegendaryCtx`. `isLoggedIn` is whether legendary's `user.json` exists. `getUserInfo` is the signed-in account
-  // (`{ account_id, displayName, user }`, the stored `userInfo` kept in step with `user.json`), or `null` signed out (the
-  // TypeScript's `undefined`, as `humbleGetUserInfo`). `getEpicGamesStatus` is whether Epic is offline: only a
-  // `major_outage` on the status page, an unreachable page or an offline app says so (D-27). Each takes no argument.
-  isLoggedIn: () => Promise<boolean>
+  // Phase 91.1 (91.1-20, D-22): Epic's signed-in account, answered by the Rust `legendary` slice over the installed
+  // `LegendaryCtx`: `{ account_id, displayName, user }` (the stored `userInfo` kept in step with `user.json`), or `null` signed
+  // out (the TypeScript's `undefined`, as `humbleGetUserInfo`). Takes no argument. The renderer never asked for `isLoggedIn` or
+  // `getEpicGamesStatus` (no caller, debug/epic-at-boot), so neither channel exists; the shell's boot reads the signed-in state
+  // through `rpc_legendary_is_logged_in`.
   getUserInfo: () => Promise<UserInfo | null>
-  getEpicGamesStatus: () => Promise<boolean>
   // Phase 91.1 (91.1-21, D-22): Legendary's game-overrides document, from the seven-day cache else `heroic.legendary.gl`, or `null`
   // (the TypeScript's `undefined`) when the answer carried no `game_overrides`. A failed fetch is a rejection. Takes no argument.
   getGameOverride: () => Promise<GameOverride | null>
