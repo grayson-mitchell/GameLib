@@ -26,6 +26,10 @@
 //! (the 90.3-04 fix of the native leg), and an observe that still rejects, which the TS let reject the whole
 //! uninstall, answers `failed` with the retry notice; a manifest that is not a regular file fails with Rust's
 //! own words, not Node's `ERR_FS_EISDIR` text.
+//!
+//! Secret hygiene (T-28-04): a log line names the appId (digits), other appIds and a fixed word, never a
+//! path, an installdir or an error's text. The answers' `stderr` keeps its words, which the `uninstall_bottle`
+//! goldens pin, and is not a log line.
 
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
@@ -192,17 +196,18 @@ fn complete(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> Value {
         Ok(()) => Value::Object(exec_ok()),
         Err(e) => {
             let failure = format!("Failed to remove bottle install: Error: {e}");
-            log::warn!("SteamGame: {failure}");
+            log::warn!(
+                "SteamGame: uninstallBottleGameDirectly could not confirm the removal of appId {app_id}"
+            );
             fail_uninstall(ctx, app_id, &failure)
         }
     }
 }
 
 /// `failUninstall` for a manifest that could not be removed.
-fn manifest_failed(ctx: &InstallCtx, app_id: &str, manifest: &Path, error: &str) -> Value {
+fn manifest_failed(ctx: &InstallCtx, app_id: &str, error: &str) -> Value {
     log::warn!(
-        "SteamGame: uninstallBottleGameDirectly failed to remove the manifest \"{}\" for appId {app_id}: {error}",
-        manifest.display()
+        "SteamGame: uninstallBottleGameDirectly failed to remove the manifest for appId {app_id}"
     );
     fail_uninstall(
         ctx,
@@ -249,9 +254,9 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
         json!({ "roots": inputs.roots, "appId": app_id, "source": SOURCE }),
     ) {
         Ok(state) => state,
-        Err(e) => {
+        Err(_) => {
             log::warn!(
-                "SteamLibraryManager: readAcfState({app_id}, '{SOURCE}') could not read manifests, state unknown: {e}"
+                "SteamLibraryManager: readAcfState({app_id}, '{SOURCE}') could not read manifests, state unknown"
             );
             json!({ "state": "unknown" })
         }
@@ -343,11 +348,11 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
     };
     if !conflicting.is_empty() {
         log::warn!(
-            "SteamGame: uninstallBottleGameDirectly \u{2014} installdir \"{segment}\" is shared with appId(s) {}; removing this title's manifest only and leaving the shared directory in place",
+            "SteamGame: uninstallBottleGameDirectly \u{2014} the installdir is shared with appId(s) {}; removing this title's manifest only and leaving the shared directory in place",
             conflicting.join(",")
         );
         if let Err(e) = remove_manifest(&manifest) {
-            return manifest_failed(ctx, app_id, &manifest, &e);
+            return manifest_failed(ctx, app_id, &e);
         }
         return complete(ctx, app_id, inputs);
     }
@@ -371,12 +376,9 @@ pub fn uninstall_bottle_directly(ctx: &InstallCtx, app_id: &str, inputs: &Remova
     }
 
     if let Err(e) = remove_manifest(&manifest) {
-        return manifest_failed(ctx, app_id, &manifest, &e);
+        return manifest_failed(ctx, app_id, &e);
     }
-    log::info!(
-        "SteamGame: removed bottle install for appId {app_id} at \"{}\"",
-        install_root.display()
-    );
+    log::info!("SteamGame: removed bottle install for appId {app_id}");
     complete(ctx, app_id, inputs)
 }
 
