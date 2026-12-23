@@ -34,6 +34,8 @@
 //!   else a `steamstub` wrapper, else none.
 //! - `pe_imports`: `status: 'error'` is an error; an `arch` other than `none` imports the Steam API.
 //! - `pe_steam_api_dlls`: the length of what `findRuntimeLoadedSteamApiDlls` answered.
+//!
+//! The ceg case's exe was rebuilt in Rust (261224-fjd); its answers are the recording's.
 #![cfg(unix)]
 
 mod common;
@@ -68,6 +70,9 @@ const APP: &str = "206060";
 
 /// The tracer: a clean title applies with no warning, over a real PE, and its record is cached.
 const TRACER: &str = "direct_bridge_verdict--clean-applies-with-no-warning";
+
+/// The case whose exe carries a CEG resource.
+const CEG_CASE: &str = "direct_bridge_verdict--ceg-markers-steam-drm";
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
@@ -790,26 +795,13 @@ fn prod_probes(
     }
 }
 
-/// 97-02 D5, finding 1. The recorded `ceg` PE is the import PE with `STEAM_SPLIT_GUID` appended after its
-/// content as plain ASCII, and the shared scan stub answered "CEG markers" by finding those bytes. Real CEG
-/// is a resource: an `RT_RCDATA` entry whose NAME is the marker, which `gamelib-scan`'s `scan_steam_drm`
-/// reads (it ports `peSteamDrm.ts`), and appended text is no resource, so the Rust scan answers a clean PE.
-/// The Rust scanner is right and the recorded fixture is not a CEG PE; the recording is not re-recorded here
-/// (97-02's recorder is the TypeScript's, and its answer is what the TypeScript gave). The scanner is held to
-/// a real CEG resource in `the_real_pe_drm_probe_reads_a_real_ceg_resource`.
-const CEG_FIXTURE: &str = "direct_bridge_verdict--ceg-markers-steam-drm";
-
 /// One probe kind's `(real, recorded)` answers for a step, `None` for a step the recording did not reach it in.
 type Probe = dyn Fn(&ProdOverRecordedExe, &GoldenStep, &Path) -> Option<(String, String)>;
 
 /// Every step of every case with a PE the recording read: the production probe's answer against the
-/// recording's, one `(case, line)` per disagreement. `probe` names the kind and answers `(real, recorded)` for a
-/// step whose recording reached it, `None` for one that did not.
-fn disagreements(
-    cases: &[GoldenCase],
-    kind: &str,
-    probe: &Probe,
-) -> (Vec<(String, String)>, usize) {
+/// recording's, one line per disagreement, naming its case. `probe` names the kind and answers
+/// `(real, recorded)` for a step whose recording reached it, `None` for one that did not.
+fn disagreements(cases: &[GoldenCase], kind: &str, probe: &Probe) -> (Vec<String>, usize) {
     let mut found = Vec::new();
     let mut checked = 0;
     for case in cases {
@@ -826,34 +818,14 @@ fn disagreements(
             };
             checked += 1;
             if real != recorded {
-                found.push((
-                    case.case.clone(),
-                    format!(
-                        "{} step {i}: the recording's {kind} is {recorded}, the Rust scan says {real}",
-                        case.case
-                    ),
+                found.push(format!(
+                    "{} step {i}: the recording's {kind} is {recorded}, the Rust scan says {real}",
+                    case.case
                 ));
             }
         }
     }
     (found, checked)
-}
-
-/// The disagreements are exactly `known` (each a named finding above): one nobody has named fails, and so
-/// does a named one that no longer disagrees, so a finding cannot go stale in silence.
-fn assert_findings(found: &[(String, String)], known: &[&str]) {
-    let unnamed: Vec<&str> = found
-        .iter()
-        .filter(|(case, _)| !known.contains(&case.as_str()))
-        .map(|(_, line)| line.as_str())
-        .collect();
-    assert!(unnamed.is_empty(), "{}", unnamed.join("\n"));
-    for case in known {
-        assert!(
-            found.iter().any(|(found, _)| found == case),
-            "{case} is a named finding, but the recording and the Rust scan now agree: drop the finding"
-        );
-    }
 }
 
 /// `pe_drm` over the recorded bytes: SteamStub (`.bind`) and CEG markers by the real section and resource
@@ -869,23 +841,14 @@ fn the_real_pe_drm_probe_agrees_with_the_recorded_answers() {
         ))
     });
     assert!(checked >= 10, "only {checked} steps reached the DRM probe");
-    assert_findings(&found, &[CEG_FIXTURE]);
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// The counterpart of finding 1: a PE that does carry a CEG resource. The recorded clean PE gets a resource
-/// directory (an `RT_RCDATA` entry named `STEAM_SPLIT_GUID`, UTF-16 as the PE format stores it) written into
-/// its one section, and the real probe reads it as CEG, so the verdict does not apply. Nothing in the
-/// recording is edited: the bytes are patched in a fresh fake HOME.
-#[test]
-fn the_real_pe_drm_probe_reads_a_real_ceg_resource() {
-    let (cases, _) = load_family();
-    let case = cases.iter().find(|c| c.case == TRACER).expect("the tracer");
-    let home = FakeHome::for_case(case);
-    let (rel, bin) = case.seed.config["binaries"]
-        .as_object()
-        .and_then(|bins| bins.iter().next())
-        .expect("the tracer's exe");
-    let mut bytes = hex_bytes(bin["hex"].as_str().expect("hex"));
+/// The clean import PE with a resource directory written into its one section: an `RT_RCDATA` entry named
+/// `STEAM_SPLIT_GUID`, UTF-16 as the PE format stores it. The tree holds what the scan reads (that entry,
+/// named by the marker) and no language level or data.
+fn with_ceg_resource(clean: &[u8]) -> Vec<u8> {
+    let mut bytes = clean.to_vec();
     // The import PE: 32-bit, PE header at 0x80, 16 data directories from 0xF8, one section at VA 0x1000
     // holding raw bytes from 0x400. The resource tree sits 0x4000 into it (RVA 0x5000, file 0x4400).
     let dirs = 0x80 + 24 + 96;
@@ -912,16 +875,42 @@ fn the_real_pe_drm_probe_reads_a_real_ceg_resource() {
     for (i, unit) in name.iter().enumerate() {
         put16(&mut bytes, root + 0x102 + i * 2, *unit);
     }
-    let path = rel
-        .split('/')
-        .fold(home.path().to_path_buf(), |path, part| path.join(part));
-    fs::create_dir_all(path.parent().expect("a parent")).expect("exe folder");
-    fs::write(&path, bytes).expect("write the exe");
+    bytes
+}
 
+/// How the ceg case's rebuilt input was made: its recorded exe is the clean case's exe with the resource
+/// [`with_ceg_resource`] writes, and the real probe reads it as CEG, so the verdict does not apply.
+#[test]
+fn the_real_pe_drm_probe_reads_a_real_ceg_resource() {
+    let (cases, _) = load_family();
+    let named = |id: &str| {
+        cases
+            .iter()
+            .find(|c| c.case == id)
+            .expect("a recorded case")
+    };
+    let case = named(CEG_CASE);
+    assert!(
+        exe_bytes(case) == with_ceg_resource(&exe_bytes(named(TRACER))),
+        "{CEG_CASE}: its exe is not the clean case's exe with the CEG resource written in"
+    );
+    let home = FakeHome::for_case(case);
+    materialise(case, &home);
     let bridge = prod_bridge_ctx(&home);
     let step = &case.steps[0];
     let probes = prod_probes(case, step, &home, &bridge);
-    assert_eq!(probes.pe_drm(&path), Some(PeDrm::Ceg));
+    let exe = recorded_exe(step, &home).expect("the recorded exe");
+    assert_eq!(probes.pe_drm(&exe), Some(PeDrm::Ceg));
+}
+
+/// The bytes of the one exe `case` records.
+fn exe_bytes(case: &GoldenCase) -> Vec<u8> {
+    let hex = case.seed.config["binaries"]
+        .as_object()
+        .and_then(|bins| bins.values().next())
+        .and_then(|bin| bin["hex"].as_str())
+        .expect("the case's exe");
+    hex_bytes(hex)
 }
 
 /// The bytes of a hex string.
@@ -953,7 +942,7 @@ fn the_real_import_probe_agrees_with_the_recorded_answers() {
         checked >= 8,
         "only {checked} steps reached the import probe"
     );
-    assert_findings(&found, &[]);
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
 /// `pe_steam_api_dlls` over the recorded folder: a dll beside the exe, and the Unreal layout's dll past the
@@ -969,7 +958,7 @@ fn the_real_runtime_dll_probe_agrees_with_the_recorded_answers() {
         ))
     });
     assert!(checked >= 8, "only {checked} steps reached the dll probe");
-    assert_findings(&found, &[]);
+    assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
 /// A recorded case that scripts a scan channel to fail (`scan_*` rejecting) holds the verdict's answer to a
@@ -983,7 +972,7 @@ fn scripts_a_failing_scan(case: &GoldenCase) -> bool {
 }
 
 /// The whole verdict over the production PE probes and the recorded bytes: each case's answer and stored
-/// record are the recording's, with the real scans in place of the stand-ins, save the named finding.
+/// record are the recording's, with the real scans in place of the stand-ins.
 #[test]
 fn the_whole_verdict_over_the_real_probes_is_the_recorded_verdict() {
     install_capture();
@@ -1004,13 +993,10 @@ fn the_whole_verdict_over_the_real_probes_is_the_recorded_verdict() {
             let now = i64::try_from(BASE_MS + step.at_ms).expect("a clock reading");
             let verdict = direct::bridge_direct_launch_verdict(&ctx, &probes, &handoff, now);
             if verdict.to_json() != step.result["answer"] {
-                problems.push((
-                    case.case.clone(),
-                    format!(
-                        "{at}: answer recorded {}, the real probes answered {}",
-                        step.result["answer"],
-                        verdict.to_json()
-                    ),
+                problems.push(format!(
+                    "{at}: answer recorded {}, the real probes answered {}",
+                    step.result["answer"],
+                    verdict.to_json()
                 ));
             }
             let cached = scripted
@@ -1019,12 +1005,9 @@ fn the_whole_verdict_over_the_real_probes_is_the_recorded_verdict() {
                 .cloned()
                 .unwrap_or(Value::Null);
             if home.normalise(&cached) != step.result["cache"] {
-                problems.push((
-                    case.case.clone(),
-                    format!(
-                        "{at}: cache recorded {}, the real probes left {cached}",
-                        step.result["cache"]
-                    ),
+                problems.push(format!(
+                    "{at}: cache recorded {}, the real probes left {cached}",
+                    step.result["cache"]
                 ));
             }
         }
@@ -1033,7 +1016,7 @@ fn the_whole_verdict_over_the_real_probes_is_the_recorded_verdict() {
         compared >= 30,
         "only {compared} cases ran over the real probes"
     );
-    assert_findings(&problems, &[CEG_FIXTURE]);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
 /// Every file under `dir` and its bytes, by path (a snapshot of what a verdict may or may not touch).
