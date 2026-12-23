@@ -136,7 +136,7 @@
     "react-router-dom": "^7.18.5",
     "recharts": "^2.15.3",
     "rehype-raw": "^6.1.1",
-    "sanitize-html": "^2.18.0",
+    "sanitize-html": "^2.18.2",
     "short-uuid": "^4.2.2",
     "simple-keyboard": "^3.8.53",
     "source-map-support": "^0.5.21",
