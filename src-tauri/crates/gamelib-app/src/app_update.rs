@@ -96,9 +96,44 @@ pub trait AppUpdatePorts {
     fn log_error(&self, message: &str);
 }
 
-/// Runs one offered update.
-pub fn run_offer<P: AppUpdatePorts + ?Sized>(_ports: &P, _offer: &Offer) -> UpdateOutcome {
-    UpdateOutcome::Declined
+/// The update box for one offered version.
+fn update_prompt(version: &str) -> UpdatePrompt {
+    UpdatePrompt {
+        title: Text::plain("gamelib:box.update.title", "Update available"),
+        message: Text {
+            key: "gamelib:box.update.message",
+            default: "GameLib {{version}} is available. If you install it, GameLib downloads the update, closes and starts again.",
+            params: vec![("version", version.to_string())],
+        },
+        buttons: [
+            Text::plain("gamelib:box.update.notNow", "Not now"),
+            Text::plain("gamelib:box.update.install", "Install"),
+        ],
+        cancel_id: 0,
+    }
+}
+
+/// Runs one offered update. The package is over 100 MB, so the person is asked first: nothing is fetched or held in memory
+/// without a yes. Nothing is ended before the download succeeded, and nothing is installed unless
+/// [`AppUpdatePorts::end_app_work`] answered that the app may go, so an update never cuts a running game or download short
+/// unasked. Every answer but `Install`, an error included, is a no.
+pub fn run_offer<P: AppUpdatePorts + ?Sized>(ports: &P, offer: &Offer) -> UpdateOutcome {
+    if ports.ask_install(&update_prompt(&offer.version)) != Ok(UpdateAnswer::Install) {
+        return UpdateOutcome::Declined;
+    }
+    if ports.download().is_err() {
+        return UpdateOutcome::Failed(UpdateStep::Download);
+    }
+    match ports.end_app_work() {
+        Ok(WorkEnded::NothingRunning | WorkEnded::Ended) => {}
+        Ok(WorkEnded::Stayed) => return UpdateOutcome::Stayed,
+        Err(_) => return UpdateOutcome::Failed(UpdateStep::EndWork),
+    }
+    if ports.install().is_err() {
+        return UpdateOutcome::Failed(UpdateStep::Install);
+    }
+    ports.restart();
+    UpdateOutcome::Restarting
 }
 
 #[cfg(test)]
