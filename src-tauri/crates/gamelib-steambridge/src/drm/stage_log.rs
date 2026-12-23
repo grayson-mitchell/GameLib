@@ -194,7 +194,8 @@ pub fn open_stage_wine_log_capped(
 }
 
 impl StageWineLog {
-    /// Appends `text`, or as much as the cap leaves and then a fixed truncation line; nothing once the cap was reached.
+    /// Appends `text`, or as much as the cap leaves and then a fixed truncation line; nothing once the cap was reached. The
+    /// cut is backed off to a character boundary, so a capped log is still UTF-8.
     pub fn write(&mut self, text: &str) {
         let Some(file) = self.file.as_mut() else {
             return;
@@ -202,13 +203,18 @@ impl StageWineLog {
         let bytes = text.as_bytes();
         let len = bytes.len() as u64;
         let result = if self.written + len > self.max_bytes {
-            let room = usize::try_from(self.max_bytes.saturating_sub(self.written)).unwrap_or(0);
+            let mut room = usize::try_from(self.max_bytes.saturating_sub(self.written))
+                .unwrap_or(0)
+                .min(text.len());
+            while room > 0 && !text.is_char_boundary(room) {
+                room -= 1;
+            }
             let marker = format!(
                 "\n[gamelib] stage wine log truncated at {} bytes\n",
                 self.max_bytes
             );
             self.written = self.max_bytes;
-            let head = file.write_all(&bytes[..room.min(bytes.len())]);
+            let head = file.write_all(&bytes[..room]);
             let tail = file.write_all(marker.as_bytes());
             // Nothing more is written after the cap.
             self.file = None;
@@ -352,5 +358,33 @@ mod tests {
         assert!(body.ends_with("\n[gamelib] stage wine log truncated at 100 bytes\n"));
         assert!(!body.contains("after"));
         assert_eq!(body.matches("truncated").count(), 1);
+    }
+
+    #[test]
+    fn a_capped_log_is_cut_at_a_character_boundary() {
+        let (_dir, root) = trace_root();
+        let log = open_stage_wine_log_capped(&root, "7", 1, "b", 1 << 20).expect("opened");
+        let first_line = fs::metadata(&log.path).unwrap().len();
+        drop(log);
+
+        // Characters of two, three and four bytes, more of them than any cap below leaves room for.
+        let text = "é€😀".repeat(4);
+        let mut split = Vec::new();
+        for room in 0..=8 {
+            let cap = first_line + room;
+            let mut log =
+                open_stage_wine_log_capped(&root, "7", 2 + room, "b", cap).expect("opened");
+            log.write(&text);
+            let path = log.path.clone();
+            drop(log);
+            let body = fs::read(path).unwrap();
+            let marker = format!("\n[gamelib] stage wine log truncated at {cap} bytes\n");
+            assert!(body.ends_with(marker.as_bytes()), "room {room}");
+            assert!((body.len() - marker.len()) as u64 <= cap, "room {room}");
+            if std::str::from_utf8(&body).is_err() {
+                split.push(room);
+            }
+        }
+        assert_eq!(split, Vec::<u64>::new(), "rooms that left half a character");
     }
 }
