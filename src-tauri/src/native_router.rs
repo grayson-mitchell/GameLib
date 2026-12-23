@@ -682,8 +682,8 @@ pub(crate) const KNOWNFIX_SLICE: &str = "knownfix";
 /// wipe, which is the order the renderer fired them in.
 pub(crate) const HUMBLE_SLICE: &str = "humble";
 
-/// The slice that owns Epic's sign-in state reads in `nativeChannels.json` (Phase 91.1, 91.1-20, D-22): `isLoggedIn`,
-/// `getUserInfo` and `getEpicGamesStatus`, answered from Rust over the installed `LegendaryCtx`. Invoke channels only, so
+/// The slice that owns Epic's channels in `nativeChannels.json` (Phase 91.1, 91.1-20, D-22): `getUserInfo` and the others
+/// the slice's test names, answered from Rust over the installed `LegendaryCtx`. Invoke channels only, so
 /// it has no send queue (a send added by a later plan adds the FIFO worker to the list below). Named here, with the
 /// other invoke-only slices, for the manifest-slice test.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -1377,18 +1377,11 @@ impl NativeRouter {
         invoke.insert("humbleStartLogin", humble_dispatch::start_login);
         invoke.insert("humbleReconnect", humble_dispatch::reconnect);
         invoke.insert("humbleRevealKey", humble_dispatch::reveal_key);
-        // Phase 91.1 (91.1-20, D-22): Epic's signed-in check, run by the `legendary` slice over the installed
-        // `LegendaryCtx` (`user.json` exists). The sidecar no longer registers `isLoggedIn` (one owner, D-12).
-        invoke.insert("isLoggedIn", legendary_native::is_logged_in);
-        // Phase 91.1 (91.1-20, D-22): the signed-in Epic account and the Epic service status, the same slice. The
-        // account is `LegendaryUser.getUserInfo` (it keeps the stored `userInfo` in step with `user.json`); the
-        // status is `isEpicServiceOffline` through the crate's status seam (only `major_outage` counts, D-27). The
-        // sidecar no longer registers either (one owner, D-12).
+        // Phase 91.1 (91.1-20, D-22): the signed-in Epic account, run by the `legendary` slice over the installed
+        // `LegendaryCtx`. It is `LegendaryUser.getUserInfo` (it keeps the stored `userInfo` in step with `user.json`).
+        // The sidecar no longer registers it (one owner, D-12). `isLoggedIn` and `getEpicGamesStatus` were registered
+        // here too until debug/epic-at-boot deleted them: nothing in the renderer ever called either.
         invoke.insert("getUserInfo", legendary_native::get_user_info);
-        invoke.insert(
-            "getEpicGamesStatus",
-            legendary_native::get_epic_games_status,
-        );
         // Phase 91.1 (91.1-21, D-22): the Legendary game-overrides document the install dialog reads, the same slice, over the
         // crate's `legendary_game_override` (the seven-day cache, else `heroic.legendary.gl`). The sidecar no longer registers it.
         invoke.insert("getGameOverride", legendary_native::get_game_override);
@@ -2372,14 +2365,12 @@ mod tests {
             .filter(|(_, spec)| spec["slice"] == LEGENDARY_SLICE)
             .map(|(name, _)| name.as_str())
             .collect();
-        // 91.1-20's three Epic sign-in state reads, 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, 91.1-22's eight EOS overlay channels
-        // and 91.2-06's `readConfig`.
+        // 91.1-20's `getUserInfo` (its `isLoggedIn` and `getEpicGamesStatus` siblings had no caller and were deleted, debug/epic-at-boot),
+        // 91.1-21's `getGameOverride`, `getGameSdl` and `egsSync`, 91.1-22's eight EOS overlay channels and 91.2-06's `readConfig`.
         // 92.3-15 adds Epic's last two sidecar auth channels, `login` and `logoutLegendary`.
-        assert_eq!(legendary.len(), 17, "{legendary:?}");
+        assert_eq!(legendary.len(), 15, "{legendary:?}");
         for name in [
-            "isLoggedIn",
             "getUserInfo",
-            "getEpicGamesStatus",
             "getGameOverride",
             "getGameSdl",
             "egsSync",

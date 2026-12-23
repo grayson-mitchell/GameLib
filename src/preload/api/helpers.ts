@@ -22,7 +22,6 @@ export const createNewWindow = (url: string) => tauriCreateNewWindow(url)
 // silently, with no error on either side.
 export const showAboutWindow = () => window.dispatchEvent(new CustomEvent(SHOW_ABOUT_DIALOG_EVENT))
 export const readConfig = makeHandlerInvoker('readConfig')
-export const isLoggedIn = makeHandlerInvoker('isLoggedIn')
 export const writeConfig = makeHandlerInvoker('writeConfig')
 export const kill = makeHandlerInvoker('kill')
 export const abort = makeListenerCaller('abort')
