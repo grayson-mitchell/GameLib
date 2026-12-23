@@ -90,7 +90,7 @@ static int gl_cb_transport_drain(uint8_t *buf, uint32_t cap,
   int r;
   g_tcalls++;
   g_lastbuf = buf;
-  r = pthread_mutex_trylock(&g_reg);
+  r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* registry lock must NOT be held across the transport */
   pthread_mutex_unlock(&g_reg);
   if (g_qhead == g_qtail) {
@@ -130,7 +130,7 @@ static int gl_cb_transport_drain_cr(uint8_t *buf, uint32_t cap,
     for (k = 0; k < cap; k++)
       if (buf[k] == 0xCD) g_crresidue++;
   }
-  r = pthread_mutex_trylock(&g_reg);
+  r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* registry lock must NOT be held across the transport */
   pthread_mutex_unlock(&g_reg);
   if (g_cqhead == g_cqtail) {
@@ -162,7 +162,8 @@ static struct {
 static int g_nrep;
 static void gl_cb_report_dispatch(int32_t id, uint32_t ndispatched,
                                   uint32_t held) {
-  int r = pthread_mutex_trylock(&g_reg);
+  /* ERRORCHECK: EDEADLK if this thread holds it. trylock would also be busy while another thread has it. */
+  int r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* report_hook_unlocked: registry lock must NOT be held */
   pthread_mutex_unlock(&g_reg);
   CHECK(g_nrep < MAXREP);
@@ -180,7 +181,7 @@ static struct {
 } g_creg[64];
 static int g_ncreg;
 static void gl_cb_report_register(int32_t id, uint32_t path) {
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* cbreg: registry lock must NOT be held */
   pthread_mutex_unlock(&g_reg);
   CHECK(g_ncreg < 64);
@@ -198,7 +199,7 @@ static int h_icept(int32_t id, void *param) {
   int r;
   (void)param;
   if (id != g_net_icept_id) return 0;
-  r = pthread_mutex_trylock(&g_reg);
+  r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* net_intercept: registry lock must NOT be held */
   pthread_mutex_unlock(&g_reg);
   g_net_icept_calls++;
@@ -219,7 +220,7 @@ static int gl_cb_transport_drain_mms(uint8_t *buf, uint32_t cap,
   int r;
   g_mtcalls++;
   g_lastmmsbuf = buf;
-  r = pthread_mutex_trylock(&g_reg);
+  r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0);
   pthread_mutex_unlock(&g_reg);
   if (g_mqhead == g_mqtail) {
@@ -246,7 +247,7 @@ static uint8_t g_rreq[16400];
 static uint32_t g_rreqlen;
 static int gl_mms_transport(uint16_t slot, const uint8_t *req, uint32_t reqLen,
                             uint8_t *resp, uint32_t cap, uint32_t *lenOut) {
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* registry lock must NOT be held across a request */
   pthread_mutex_unlock(&g_reg);
   g_rcalls++;
@@ -269,14 +270,14 @@ static int g_mms_allocs, g_mms_frees, g_mms_fail_alloc;
 static void *h_mms_alloc(size_t n) {
   int r;
   if (g_mms_fail_alloc) return NULL;
-  r = pthread_mutex_trylock(&g_reg);
+  r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* registry lock must NOT be held across an allocation */
   pthread_mutex_unlock(&g_reg);
   g_mms_allocs++;
   return calloc(1, n);
 }
 static void h_mms_free(void *p) {
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   CHECK(r == 0); /* registry lock must NOT be held across a free */
   pthread_mutex_unlock(&g_reg);
   if (p != NULL) g_mms_frees++;
@@ -342,7 +343,7 @@ static void *ythread_unregister(void *arg) {
 
 static void h_run3(void *self, void *param, int failed, uint64_t h) {
   fobj *o = (fobj *)self;
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   o->cr_calls++;
   o->cr_lock_free = (r == 0);
   if (r == 0) pthread_mutex_unlock(&g_reg);
@@ -361,7 +362,7 @@ static void h_run3(void *self, void *param, int failed, uint64_t h) {
 
 static void h_run1(void *self, void *param) {
   fobj *o = (fobj *)self;
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   o->calls++;
   o->lock_free = (r == 0);
   if (r == 0) pthread_mutex_unlock(&g_reg);
@@ -426,6 +427,20 @@ static void run_callbacks_on_owned_stack(void) {
   r = pthread_join(th, NULL);
   CHECK(r == 0);
   pthread_attr_destroy(&at);
+}
+
+/* Payload bytes (0xAB) left in a dead buffer. Only runs of 4 or more count: the registry's own later
+ * calls spill pointers into the same frame, and under ASLR one of their bytes is 0xAB in about 1 run
+ * of 60 (measured: 6 of 400, always inside a stack or image address). A payload is one long run. */
+static int payload_residue(const uint8_t *buf, uint32_t n) {
+  uint32_t i, run = 0;
+  int left = 0;
+  for (i = 0; i < n; i++) {
+    run = buf[i] == 0xAB ? run + 1 : 0;
+    if (run == 4) left += 4;
+    else if (run > 4) left++;
+  }
+  return left;
 }
 
 static void reset(void) {
@@ -609,7 +624,7 @@ static void case_no_lock_held(void) {
   gl_cb_run_callbacks();
   CHECK(objA.calls == 1);
   CHECK(objA.lock_free == 1);
-  CHECK(g_tcalls >= 1); /* transport asserts trylock==0 itself */
+  CHECK(g_tcalls >= 1); /* transport asserts the lock is free itself */
   PASS();
 }
 
@@ -789,8 +804,7 @@ static void case_clear_all(void) {
 }
 
 static void case_buffer_zeroed(void) {
-  int left = 0;
-  uint32_t i;
+  int left;
   g_case = "buffer_zeroed";
   reset();
   gl_cb_register(&objA, 168);
@@ -798,8 +812,7 @@ static void case_buffer_zeroed(void) {
   run_callbacks_on_owned_stack();
   CHECK(objA.calls == 1);
   CHECK(g_lastbuf != NULL);
-  for (i = 0; i < CAP; i++)
-    if (g_lastbuf[i] == 0xAB) left++;
+  left = payload_residue(g_lastbuf, CAP);
   CHECK(left == 0);
   PASS();
 }
@@ -939,8 +952,7 @@ static void case_no_hold_168(void) {
   CHECK(left == 0);
   left = 0;
   CHECK(g_lastbuf != NULL);
-  for (i = 0; i < CAP; i++)
-    if (g_lastbuf[i] == 0xAB) left++;
+  left = payload_residue(g_lastbuf, CAP);
   CHECK(left == 0);
   PASS();
 }
@@ -953,7 +965,7 @@ static void case_report_hook_unlocked(void) {
   push_1101(0x01);
   push_msg(168, 1, 2572, 2572);
   gl_cb_run_callbacks();
-  /* the hook CHECKs trylock==0 on every call */
+  /* the hook CHECKs the lock is free on every call */
   CHECK(g_nrep == 2);
   PASS();
 }
@@ -1236,7 +1248,7 @@ static void case_cr_no_lock_held(void) {
   gl_cb_run_callbacks();
   CHECK(objC.cr_calls == 1);
   CHECK(objC.cr_lock_free == 1);
-  CHECK(g_ctcalls >= 1); /* the transport asserts trylock==0 itself */
+  CHECK(g_ctcalls >= 1); /* the transport asserts the lock is free itself */
   PASS();
 }
 
@@ -1263,7 +1275,7 @@ static void case_cr_report_hook(void) {
   push_cr(0x21, 513, 0, 0x01);
   push_cr(0x22, 510, 0, 0x02);
   gl_cb_run_callbacks();
-  /* the hook CHECKs trylock==0 on every call */
+  /* the hook CHECKs the lock is free on every call */
   CHECK(g_nrep == 2);
   CHECK(g_rep[0].id == 513 && g_rep[0].nd == 1 && g_rep[0].held == 2);
   CHECK(g_rep[1].id == 510 && g_rep[1].nd == 1 && g_rep[1].held == 2);
@@ -1467,7 +1479,7 @@ static void case_md_callresult_wrong_id(void) {
 }
 
 /* quick 261031-ixa: a manual-dispatch result fetch reports kind 2 once, with no
- * lock held (the hook CHECKs trylock); a refused fetch reports nothing. */
+ * lock held (the hook CHECKs that); a refused fetch reports nothing. */
 static void case_md_callresult_report(void) {
   uint8_t out[64];
   uint8_t failed = 0;
@@ -1630,7 +1642,7 @@ typedef struct mobj {
 static mobj mlist, mrules, mping, mother;
 
 static void m_lock_note(mobj *o) {
-  int r = pthread_mutex_trylock(&g_reg);
+  int r = pthread_mutex_lock(&g_reg);
   o->lock_free = (r == 0);
   if (r == 0) pthread_mutex_unlock(&g_reg);
 }
@@ -1773,7 +1785,6 @@ static void case_mms_rules_strings(void) {
 }
 
 static void case_mms_unknown_handle_dropped(void) {
-  uint32_t i;
   int left = 0;
   uint8_t pay[380];
   g_case = "mms_unknown_handle_dropped";
@@ -1790,8 +1801,7 @@ static void case_mms_unknown_handle_dropped(void) {
   CHECK(gl_mms_dropped == 2);
   CHECK(gl_mms_count == 1);
   CHECK(g_lastmmsbuf != NULL);
-  for (i = 0; i < GL_MMS_DRAIN_RESP_MAX_BYTES; i++)
-    if (g_lastmmsbuf[i] == 0xAB) left++;
+  left = payload_residue(g_lastmmsbuf, GL_MMS_DRAIN_RESP_MAX_BYTES);
   CHECK(left == 0);
   PASS();
 }

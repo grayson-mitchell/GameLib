@@ -1674,9 +1674,11 @@ mod tests {
         let missing = std::path::PathBuf::from("gamelib-wine-dxmt-test-missing").join("runtimes");
         let engine = engine_dispatch::build_ctx(
             Arc::new(gamelib_store::host::StoreHost::new()),
-            std::path::Path::new("gamelib-wine-dxmt-test-missing"),
-            std::path::PathBuf::from("home"),
-            std::path::PathBuf::from("tmp"),
+            engine_dispatch::EngineDirs {
+                user_data: std::path::PathBuf::from("gamelib-wine-dxmt-test-missing"),
+                user_home: std::path::PathBuf::from("home"),
+                temp: std::path::PathBuf::from("tmp"),
+            },
             Arc::new(gamelib_engine::sinks::NullEmitter),
             Arc::new(engine_dispatch::ShellEngineUi::silent(Arc::new(
                 gamelib_engine::sinks::NullEmitter,
@@ -1736,9 +1738,11 @@ mod tests {
         let missing = std::path::PathBuf::from("gamelib-wine-rpc-test-missing").join("runtimes");
         let engine = engine_dispatch::build_ctx(
             Arc::new(gamelib_store::host::StoreHost::new()),
-            std::path::Path::new("gamelib-wine-rpc-test-missing"),
-            std::path::PathBuf::from("home"),
-            std::path::PathBuf::from("tmp"),
+            engine_dispatch::EngineDirs {
+                user_data: std::path::PathBuf::from("gamelib-wine-rpc-test-missing"),
+                user_home: std::path::PathBuf::from("home"),
+                temp: std::path::PathBuf::from("tmp"),
+            },
             Arc::new(gamelib_engine::sinks::NullEmitter),
             Arc::new(engine_dispatch::ShellEngineUi::silent(Arc::new(
                 gamelib_engine::sinks::NullEmitter,
@@ -1775,9 +1779,11 @@ mod tests {
             std::path::PathBuf::from("gamelib-wine-dispatch-test-missing").join("runtimes");
         let engine = engine_dispatch::build_ctx(
             Arc::new(gamelib_store::host::StoreHost::new()),
-            std::path::Path::new("gamelib-wine-dispatch-test-missing"),
-            std::path::PathBuf::from("home"),
-            std::path::PathBuf::from("tmp"),
+            engine_dispatch::EngineDirs {
+                user_data: std::path::PathBuf::from("gamelib-wine-dispatch-test-missing"),
+                user_home: std::path::PathBuf::from("home"),
+                temp: std::path::PathBuf::from("tmp"),
+            },
             Arc::new(gamelib_engine::sinks::NullEmitter),
             Arc::new(engine_dispatch::ShellEngineUi::silent(Arc::new(
                 gamelib_engine::sinks::NullEmitter,
@@ -2314,9 +2320,11 @@ mod tests {
         let root = home.root().to_path_buf();
         let engine = engine_dispatch::build_ctx(
             Arc::clone(&host),
-            &root.join("userdata"),
-            root.clone(),
-            root.join("temp"),
+            engine_dispatch::EngineDirs {
+                user_data: root.join("userdata"),
+                user_home: root.clone(),
+                temp: root.join("temp"),
+            },
             Arc::clone(&frames) as Arc<dyn gamelib_core::emitter::FrontendEmitter>,
             Arc::new(engine_dispatch::ShellEngineUi::silent(Arc::new(
                 gamelib_engine::sinks::NullEmitter,

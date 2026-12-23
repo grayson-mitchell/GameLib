@@ -892,6 +892,7 @@ pub(crate) mod tests {
         );
     }
 
+    #[cfg(unix)]
     /// A runner call as the sidecar sends it: a `/bin/sh` that prints and exits.
     fn runner_call_args(script: &str) -> Value {
         json!({
@@ -1177,6 +1178,7 @@ pub(crate) mod tests {
 
     use gamelib_launch::hooks::testing::{HookCall, RecordingHooks};
     use gamelib_launch::hooks::{LaunchFacts, LaunchHookReply};
+    #[cfg(unix)]
     use gamelib_launch::runner::RunnerName;
     use std::future::Future;
 

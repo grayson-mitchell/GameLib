@@ -37,6 +37,7 @@ use gamelib_steambridge::session::SessionCtx;
 use gamelib_steaminstall::bridge_facts::bottle_dir;
 use gamelib_steaminstall::ports::Frontend;
 use serde_json::{json, Map, Value};
+use tokio::sync::watch;
 
 fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
@@ -69,13 +70,19 @@ pub enum Launcher {
     Steered,
 }
 
-/// What the lister answers.
-enum Listing {
-    /// Never answers: the monitor sees nothing and stops nothing by itself.
-    Pending,
-    /// This text, every poll.
-    Text(String),
-}
+/// The registrants a session effect holds while it runs. Part of an effect's work is on a plain OS thread (the ledger
+/// mark), which no count of yields waits for: the effect is over when it lets go of its name. The live record's own name
+/// and the overlay's timer and watch outlive a step, so they are not waited for.
+const EFFECT_REGISTRANTS: &[&str] = &[
+    "steambridge-deadline",
+    "steambridge-drm-relog",
+    "steambridge-server-reap",
+    "steambridge-session-end",
+    "steambridge-wine-exit",
+];
+
+/// How long an effect may hold its name before the test fails (real time, the clock may be paused).
+const EFFECT_WAIT: Duration = Duration::from_secs(10);
 
 /// Every port of a session, over one ordered log.
 pub struct Rig {
@@ -83,7 +90,8 @@ pub struct Rig {
     calls: Mutex<Vec<(String, bool)>>,
     holds: Mutex<HashMap<String, Arc<Hold>>>,
     effects: Mutex<HashMap<String, Arc<dyn Fn() + Send + Sync>>>,
-    listing: Mutex<Listing>,
+    /// What the lister answers: nothing until [`Rig::set_listing`], then that text, every poll.
+    listing: watch::Sender<Option<String>>,
     launcher: Launcher,
     spawns: Mutex<Vec<String>>,
     refuse_ensure_for: AtomicBool,
@@ -99,7 +107,7 @@ impl Rig {
             calls: Mutex::new(Vec::new()),
             holds: Mutex::new(HashMap::new()),
             effects: Mutex::new(HashMap::new()),
-            listing: Mutex::new(Listing::Pending),
+            listing: watch::Sender::new(None),
             launcher,
             spawns: Mutex::new(Vec::new()),
             refuse_ensure_for: AtomicBool::new(false),
@@ -194,6 +202,27 @@ impl Rig {
         self.refuse_ensure_for.store(true, Ordering::SeqCst);
     }
 
+    /// Lets the session tasks run until no effect is in flight. It only yields: awaiting a timer would move a paused clock.
+    pub async fn settle(&self) {
+        let started = std::time::Instant::now();
+        loop {
+            yields().await;
+            let mut held = self.quit.held();
+            held.retain(|name| EFFECT_REGISTRANTS.contains(name));
+            if held.is_empty() {
+                break;
+            }
+            assert!(
+                started.elapsed() < EFFECT_WAIT,
+                "waited {EFFECT_WAIT:?} for the session effects to end; still held: {held:?}"
+            );
+            std::thread::yield_now();
+        }
+        // A thread lets go of its name just before it sends its answer: let the task that waits for the answer run.
+        std::thread::yield_now();
+        yields().await;
+    }
+
     /// Fires the launch deadline `app_id` armed (the engine's timer going off), once.
     pub fn fire_deadline(&self, app_id: &str) -> bool {
         let effect = locked(&self.effects).remove(app_id);
@@ -213,7 +242,7 @@ impl Rig {
 
     /// The text every later listing answers (a `ps -axo pid=,command=` listing).
     pub fn set_listing(&self, text: &str) {
-        *locked(&self.listing) = Listing::Text(text.to_string());
+        self.listing.send_replace(Some(text.to_string()));
     }
 }
 
@@ -240,15 +269,24 @@ impl Frontend for Rig {
     }
 }
 
+async fn yields() {
+    for _ in 0..64 {
+        tokio::task::yield_now().await;
+    }
+}
+
 impl ProcessLister for Rig {
     fn list(&self) -> BoxFuture<Result<String, &'static str>> {
-        match &*locked(&self.listing) {
-            Listing::Pending => Box::pin(std::future::pending()),
-            Listing::Text(text) => {
-                let text = text.clone();
-                Box::pin(async move { Ok(text) })
+        // A poll that comes before the test set a listing waits for it. The paused clock moves by itself while a launch
+        // waits on a plain thread, so a poll can come first, and a future that never woke would leave that monitor deaf.
+        let mut listing = self.listing.subscribe();
+        Box::pin(async move {
+            let text = listing.wait_for(Option::is_some).await.map(|t| t.clone());
+            match text {
+                Ok(text) => Ok(text.unwrap_or_default()),
+                Err(_) => std::future::pending().await,
             }
-        }
+        })
     }
 }
 

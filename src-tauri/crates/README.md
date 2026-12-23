@@ -158,7 +158,7 @@ That a new call site uses `gamelib-proc` at all is discipline; nothing checks it
    (see `scan_dispatch.rs`). Declare it next to `mod scan_dispatch;` in `main.rs`.
 4. A one-line arm in `src-tauri/src/rust_dispatch.rs`:
    `RustInvokeChannel::<Op> => rpc_<op>(args),`.
-5. A static parity test in the style of `src/backend/scanners/__tests__/scanChannelParity.test.ts`
+5. A static parity test in the style of `meta/__tests__/scanChannelParity.test.ts`
    (or `steamPollChannelParity.test.ts`): `OPS` == the channel constants == the match arms, with
    an anti-vacuity check on the extractor.
 6. A typed helper (`invokeScan` in `src/backend/scanners/rustScan.ts`) over `requestRustInvoke`.

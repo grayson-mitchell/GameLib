@@ -1019,13 +1019,13 @@ impl LaunchSteps for ScriptedSteps {
         self.real.make_executable(path)
     }
 
-    fn raise_window(&self, context: &str, process_names: &[String]) {
+    fn raise_window(&self, context: &str, install_path: &str) {
         self.recorded.event("windowRaiser.raise");
         self.records
             .window_raises
             .lock()
             .unwrap()
-            .push(json!({ "context": context, "processNames": process_names }));
+            .push(json!({ "context": context, "installPath": install_path }));
     }
 
     fn run_game<'a>(

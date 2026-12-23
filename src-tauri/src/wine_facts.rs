@@ -1250,8 +1250,14 @@ mod tests {
     /// absolute executable there is none, and nothing is resolved (no bottle is made for a command Rust refuses).
     #[test]
     fn a_sideload_title_runs_from_its_executables_folder_or_not_at_all() {
+        // Absolute on this host: a Windows path with no drive is not.
+        let (absolute, folder) = if cfg!(windows) {
+            ("C:\\games\\quail\\game.exe", "C:\\games\\quail")
+        } else {
+            ("/games/quail/game.exe", "/games/quail")
+        };
         for (executable, expected) in [
-            (Some("/games/quail/game.exe"), Some("/games/quail")),
+            (Some(absolute), Some(folder)),
             (Some("game.exe"), None),
             (Some(""), None),
             (None, None),

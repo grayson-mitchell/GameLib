@@ -1877,7 +1877,13 @@ mod tests {
             declared_launcher_from("darwin", home, declared),
             Some(LauncherRoot {
                 name: "Paradox Launcher",
-                root: "/h/Library/Application Support/Paradox Interactive".to_string(),
+                // Joined a part at a time, as the launcher's root is: the text holds the host's separators.
+                root: path_text(
+                    &home
+                        .join("Library")
+                        .join("Application Support")
+                        .join("Paradox Interactive")
+                ),
             })
         );
         assert_eq!(declared_launcher_from("darwin", home, |_| None), None);

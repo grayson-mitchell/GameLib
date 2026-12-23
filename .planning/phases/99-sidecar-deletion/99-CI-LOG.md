@@ -73,10 +73,10 @@ The six questions of Task 2 (its item 3 asks for nothing) and one more, whether 
 | 1   | Push `main` now, and who pushes                        | yes: the orchestrator, once (the lint question, answered "yes")    |
 | 2   | Later pushes for 99-26 and 99-18 authorised in advance | not answered, so each push is asked for                            |
 | 3   | Releases, tags and dispatches                          | not answered (nothing to decide; each is asked at its own step)    |
-| 4   | A Linux desktop that can run an AppImage               | not answered                                                       |
-| 5   | The Windows 11 machine, and owned EA/Ubisoft/GOG v1    | not answered                                                       |
-| 6   | Signed-in store accounts on each OS                    | not answered                                                       |
-| 7   | Add the library-empty bug to the macOS sitting         | not answered                                                       |
+| 4   | A Linux desktop that can run an AppImage               | yes (2026-12-24) |
+| 5   | The Windows 11 machine, and owned EA/Ubisoft/GOG v1    | Windows machine: yes. Owned EA/Ubisoft/GOG v1 titles: "not sure about games" (2026-12-24) |
+| 6   | Signed-in store accounts on each OS                    | no store account is missing on any machine (2026-12-24) |
+| 7   | Add the library-empty bug to the macOS sitting         | yes (2026-12-24) |
 
 ### CI
 

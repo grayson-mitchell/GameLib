@@ -24,11 +24,22 @@ function steps(text: string): string[] {
   return text.split(/^ {6}- /m)
 }
 
+// Phase 99 (99-14): a red step skips every later step that has no `if:`, so each test step carries exactly
+// `!cancelled()`. That guard is required, and any other or further `if:` fails.
+const NOT_CANCELLED = /^\s*if: \$\{\{ !cancelled\(\) \}\}\s*$/m
+
+function runsAfterARedStep(block: string): boolean {
+  return (
+    NOT_CANCELLED.test(block) &&
+    !/^\s*if:/m.test(block.replace(NOT_CANCELLED, ''))
+  )
+}
+
 function hasScanCrateStep(text: string): boolean {
   const block = steps(text).find((s) => s.includes(TEST_RUN))
   if (!block) return false
   return (
-    block.includes('working-directory: src-tauri') && !/^\s*if:/m.test(block)
+    block.includes('working-directory: src-tauri') && runsAfterARedStep(block)
   )
 }
 
@@ -128,7 +139,7 @@ function hasSafetyCrateStep(text: string): boolean {
   const block = steps(text).find((s) => s.includes(SAFETY_TEST_RUN))
   if (!block) return false
   return (
-    block.includes('working-directory: src-tauri') && !/^\s*if:/m.test(block)
+    block.includes('working-directory: src-tauri') && runsAfterARedStep(block)
   )
 }
 
@@ -143,7 +154,7 @@ function hasProcCrateStep(text: string): boolean {
   const block = steps(text).find((s) => s.includes(PROC_TEST_RUN))
   if (!block) return false
   return (
-    block.includes('working-directory: src-tauri') && !/^\s*if:/m.test(block)
+    block.includes('working-directory: src-tauri') && runsAfterARedStep(block)
   )
 }
 
@@ -180,11 +191,11 @@ describe('rust-test.yml covers the gamelib-scan crates', () => {
     expect(workflow).toContain('name: Rust test')
   })
 
-  test('has an unconditional explicit -p test step in src-tauri', () => {
+  test('has an always-run explicit -p test step in src-tauri', () => {
     expect(hasScanCrateStep(workflow)).toBe(true)
   })
 
-  test('has an unconditional gamelib-safety/gamelib-testutil step in src-tauri (Phase 82 D-18)', () => {
+  test('has an always-run gamelib-safety/gamelib-testutil step in src-tauri (Phase 82 D-18)', () => {
     expect(hasSafetyCrateStep(workflow)).toBe(true)
   })
 
@@ -192,7 +203,7 @@ describe('rust-test.yml covers the gamelib-scan crates', () => {
     expect(safetyStepComesFirst(workflow)).toBe(true)
   })
 
-  test('has an unconditional gamelib-proc step in src-tauri (Phase 83 D-13)', () => {
+  test('has an always-run gamelib-proc step in src-tauri (Phase 83 D-13)', () => {
     expect(hasProcCrateStep(workflow)).toBe(true)
   })
 
@@ -289,6 +300,14 @@ describe('anti-vacuity: the predicates reject mutated workflows', () => {
       "- name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary, gamelib-gog, gamelib-nile, gamelib-signin, gamelib-sideload, gamelib-downloads and gamelib-app crates)\n        if: runner.os == 'macOS'\n"
     )
     expect(mutated).not.toBe(workflow)
+    expect(hasScanCrateStep(mutated)).toBe(false)
+  })
+
+  test('rejects a workflow whose test steps are skipped after a red step', () => {
+    const mutated = workflow.replaceAll('        if: ${{ !cancelled() }}\n', '')
+    expect(mutated).not.toBe(workflow)
+    expect(hasSafetyCrateStep(mutated)).toBe(false)
+    expect(hasProcCrateStep(mutated)).toBe(false)
     expect(hasScanCrateStep(mutated)).toBe(false)
   })
 

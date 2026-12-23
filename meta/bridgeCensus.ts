@@ -110,7 +110,7 @@ import {
   assertSteamfilesCliPresent,
   runSteamfilesCliSync
 } from './gamelibSteamfilesCli'
-import type { ScanResult } from '../src/backend/storeManagers/steam/localFiles/steamFilesTypes'
+import type { ScanResult } from './steamFilesTypes'
 import {
   assertSteambridgeCliPresent,
   runSteambridgeCliSync,
@@ -1494,7 +1494,7 @@ function readImportTable(exePath: string, appId: string): ImportTable | null {
 function loadPlayVerified(): Set<string> {
   const allowlistPath = join(
     process.cwd(),
-    'src/backend/storeManagers/steam/bridge/bridge-allowlist.json'
+    'src-tauri/crates/gamelib-steamlaunch/data/bridge-allowlist.json'
   )
   if (!existsSync(allowlistPath)) {
     return new Set()

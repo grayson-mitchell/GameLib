@@ -25,7 +25,13 @@ fn read_json(path: &PathBuf) -> Value {
 fn inputs(golden: &Value) -> RootInputs {
     let inputs = &golden["inputs"];
     let path = |key: &str| PathBuf::from(inputs[key].as_str().expect(key));
-    let setting = |key: &str| inputs[key].as_str().map(str::to_owned);
+    // A setting is stored with the host's separators (a Windows dialog writes `\`), which is what lets the
+    // list drop one that repeats a folder it derives from the home. A no-op on unix.
+    let setting = |key: &str| {
+        inputs[key]
+            .as_str()
+            .map(|text| text.replace('/', std::path::MAIN_SEPARATOR_STR))
+    };
     RootInputs {
         user_home: path("userHome"),
         app_folder: path("appFolder"),

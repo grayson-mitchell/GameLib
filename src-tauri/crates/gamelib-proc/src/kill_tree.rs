@@ -1066,7 +1066,12 @@ mod unix {
 
         /// A command in the fake profile with a clean environment, its own group, and a piped stdout.
         fn piped_sh(home: &FakeHome, script: &str) -> Command {
-            let mut cmd = Command::new("/bin/sh");
+            sh_of("/bin/sh", home, script)
+        }
+
+        /// [`piped_sh`] under the shell at `shell`.
+        fn sh_of(shell: &str, home: &FakeHome, script: &str) -> Command {
+            let mut cmd = Command::new(shell);
             cmd.args(["-c", script])
                 .env_clear()
                 .env("PATH", "/bin:/usr/bin")
@@ -1080,7 +1085,8 @@ mod unix {
 
         /// A tree whose game left the leader's group: the leader is a job-control shell, so the `sleep` it
         /// backgrounds has a group of its own (the `NSTask` shape). Returns the leader, the grandchild's pid and the
-        /// stdout reader that keeps the pipe open.
+        /// stdout reader that keeps the pipe open. `bash` by name: Linux's `/bin/sh` is `dash`, which turns job
+        /// control off when it has no terminal.
         fn spawn_tree_with_an_escaper(
             home: &FakeHome,
         ) -> (
@@ -1088,9 +1094,9 @@ mod unix {
             u32,
             BufReader<std::process::ChildStdout>,
         ) {
-            let mut child = piped_sh(home, "set -m; sleep 60 & echo $!; wait")
+            let mut child = sh_of("/bin/bash", home, "set -m; sleep 60 & echo $!; wait")
                 .spawn()
-                .expect("spawn /bin/sh");
+                .expect("spawn /bin/bash");
             let mut reader = BufReader::new(child.stdout.take().expect("piped stdout"));
             let mut line = String::new();
             reader

@@ -694,9 +694,10 @@ async fn launch_inner(
         &format!("launching non-native sideloaded: {executable} {extra_joined}"),
     );
 
-    // quick/261024-g3m: fire before the await, because the wine command resolves only at game exit.
+    // quick/261024-g3m: fire before the await, because the wine command resolves only at game exit. The folder is matched, not
+    // the executable's name: the executable can be a launcher stub whose child owns the window (quick 261224-854).
     if ctx.platform == Platform::Mac {
-        steps.raise_window(&format!("sideload:{app_name}"), &[js_basename(&executable)]);
+        steps.raise_window(&format!("sideload:{app_name}"), &js_dirname(&executable));
     }
 
     let mut parts = vec![executable.clone()];

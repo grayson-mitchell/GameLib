@@ -19,10 +19,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { createFakeHomeProfile } from './testUtils/fakeHomeProfile'
-import type {
-  SteamFilesArgsFor,
-  SteamFilesResultFor
-} from '../src/backend/storeManagers/steam/localFiles/steamFilesTypes'
+import type { SteamFilesArgsFor, SteamFilesResultFor } from './steamFilesTypes'
 
 /** The `gamelib-steamfiles` ops this driver types; `SteamFilesArgsFor` holds each one's args. */
 type SteamfilesCliOp =

@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 use std::hash::BuildHasher;
 use std::io::{BufRead, BufReader, Read, Write};
+#[cfg(not(windows))]
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::channel as mpsc_channel;
@@ -238,6 +239,7 @@ use steamlaunch_dispatch::*;
 use steamlib_dispatch::*;
 use steampoll_dispatch::*;
 use steamsvc_dispatch::*;
+#[cfg(any(not(windows), test))]
 use store_embed::*;
 #[cfg(target_os = "macos")]
 use terminate_veto::*;

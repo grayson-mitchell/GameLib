@@ -29,7 +29,7 @@ use gamelib_launch::prepare::deps::CtxPrepareDeps;
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
-use gamelib_launch::raise::{raise_wine_window, RaiseArgs};
+use gamelib_launch::raise::{start_install_raise, InstallRaiseArgs};
 use gamelib_launch::runner::call_runner::SpawnClassArg;
 use gamelib_launch::runner::call_runner::{call_runner, ExecResult, RunnerCallArgs, RunnerHost};
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
@@ -210,8 +210,9 @@ pub trait LaunchSteps: Send + Sync {
     /// `chmod(path, 0o775)`.
     fn make_executable(&self, path: &str) -> Result<(), LaunchError>;
 
-    /// `void windowRaiser.raise({ context, processNames })`: fired, never waited for (`wait: true` resolves only at game exit).
-    fn raise_window(&self, context: &str, process_names: &[String]);
+    /// Raises the window of whatever Windows process runs from `install_path` (the folder of the game's executable): fired,
+    /// never waited for (the wine command resolves only at game exit).
+    fn raise_window(&self, context: &str, install_path: &str);
 
     /// `commandRunner.callRunner`: the native game, a `SpawnClass::Game` child. It never fails: a failure is the result's
     /// `error`, which the launch reads (delta `sideload-launch-reads-the-run-result`).
@@ -725,20 +726,15 @@ impl LaunchSteps for GamelibLaunchSteps {
         }
     }
 
-    fn raise_window(&self, context: &str, process_names: &[String]) {
-        // Fired and not waited for: the wine command resolves only at game exit. The task holds a shutdown registrant from
-        // before it is spawned, and the raise ends on the shutdown token by itself (every wait of it is bounded).
-        let launch = self.ctx.launch.clone();
-        let registrant = launch.engine.shutdown.register("sideload-window-raise");
-        let args = RaiseArgs {
-            context: context.to_string(),
-            pids: None,
-            process_names: Some(process_names.to_vec()),
-        };
-        tokio::spawn(async move {
-            let _registrant = registrant;
-            raise_wine_window(&launch, args).await;
-        });
+    fn raise_window(&self, context: &str, install_path: &str) {
+        // Fired and not waited for: the raise runs in a task of its own, which holds a shutdown registrant and is bounded.
+        start_install_raise(
+            &self.ctx.launch,
+            InstallRaiseArgs {
+                context: context.to_string(),
+                install_path: install_path.to_string(),
+            },
+        );
     }
 
     fn run_game<'a>(

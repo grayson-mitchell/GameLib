@@ -517,17 +517,55 @@ async fn settle() {
     }
 }
 
-/// Waits until every recorded call of the step in hand has been made, then lets the tasks run. A reaction that reaches
-/// the engine does it on a plain OS thread, so the wait yields and sleeps real milliseconds (the clock is paused).
-async fn quiesce(run: &Run) {
-    for _ in 0..400 {
-        if run.scripted.next_channel().is_none() {
+/// The registrants a session effect holds while it runs. Part of an effect's work is on a plain OS thread (the ledger
+/// mark, the wineserver reap), which no count of yields waits for: the effect is over when it lets go of its name. The
+/// live record's own name and the overlay's timer and watch outlive a step, so they are not waited for.
+const EFFECT_REGISTRANTS: &[&str] = &[
+    "steambridge-deadline",
+    "steambridge-drm-relog",
+    "steambridge-server-reap",
+    "steambridge-session-end",
+    "steambridge-wine-exit",
+];
+
+/// How long an effect may hold its name before the replay fails (real time, the clock is paused).
+const EFFECT_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a recorded call that no effect in flight will make is waited for: a tampered recording holds such calls,
+/// and the step's checks then report them.
+const CALL_WAIT: Duration = Duration::from_millis(400);
+
+/// Lets the session tasks run until no effect is in flight. It only yields: awaiting a timer would move the paused clock.
+async fn effects_ended(run: &Run) {
+    let started = std::time::Instant::now();
+    loop {
+        settle().await;
+        let mut held = run.ctx.shutdown.held();
+        held.retain(|name| EFFECT_REGISTRANTS.contains(name));
+        if held.is_empty() {
             break;
         }
-        tokio::task::yield_now().await;
-        std::thread::sleep(Duration::from_millis(1));
+        assert!(
+            started.elapsed() < EFFECT_WAIT,
+            "waited {EFFECT_WAIT:?} for the session effects to end; still held: {held:?}"
+        );
+        std::thread::yield_now();
     }
+    // A thread lets go of its name just before it sends its answer: let the task that waits for the answer run.
+    std::thread::yield_now();
     settle().await;
+}
+
+/// Waits until every recorded call of the step in hand has been made and its effects have ended.
+async fn quiesce(run: &Run) {
+    let started = std::time::Instant::now();
+    loop {
+        effects_ended(run).await;
+        if run.scripted.next_channel().is_none() || started.elapsed() >= CALL_WAIT {
+            return;
+        }
+        std::thread::yield_now();
+    }
 }
 
 /// `<HOME>`-expanded text of a string member, empty when it is not one.
@@ -755,9 +793,9 @@ async fn launch_step(
         run.redist.fire_after(Box::new(move || rig.fire(&app_id)));
     }
     let answer = launch(ctx, input).await;
-    // A fired deadline's effects are tasks of the session runtime: let them run before the step is read.
+    // A fired deadline's effects are tasks of the session runtime: wait for them before the step is read.
     if fires {
-        settle().await;
+        effects_ended(run).await;
     }
 
     let recorded_started = step.result()["answer"].as_bool();
@@ -991,7 +1029,7 @@ async fn drive_step(
     run.timeline.take_order();
     if let Some(ms) = input["afterMs"].as_u64() {
         tokio::time::advance(Duration::from_millis(ms)).await;
-        settle().await;
+        effects_ended(run).await;
     }
     let generation = match input["session"].as_u64() {
         Some(session) => drive.generations.get(session as usize).copied(),
@@ -1167,7 +1205,7 @@ fn replay_case(case: &Case) -> Replayed {
                     if step.op() == "playAgain" {
                         if let Some(ms) = step.input()["afterMs"].as_u64() {
                             tokio::time::advance(Duration::from_millis(ms)).await;
-                            settle().await;
+                            effects_ended(&run).await;
                         }
                     }
                     let Some(out) = launch_step(&run, case, step, !driven, &mut problems).await

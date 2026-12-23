@@ -11,7 +11,6 @@ dependencies	package.json	source-map-support
 devDependencies	package.json	@testing-library/jest-dom
 devDependencies	package.json	@types/source-map-support
 devDependencies	package.json	node-gyp
-devDependencies	package.json	unimported
 devDependencies	package.json	xvfb-maybe
 duplicates	meta/gen_vtables.ts	WIRE_IN_BUFFER_MAX_BYTES,WIRE_LARGE_MAX_BYTES,WIRE_OUT_MESSAGES_MAX_BYTES
 duplicates	src/frontend/screens/WebView/storeExitRefresh.ts	resetSteamStoreExitRefreshState,resetStoreExitRefreshState
@@ -22,14 +21,6 @@ exports	meta/runnerLiteralSelectors.cjs	RUNNER_NAME
 exports	meta/runnerLiteralSelectors.cjs	SCOPE_FILES
 exports	meta/runnerLiteralSelectors.cjs	SCOPE_IGNORES
 exports	meta/updaterSigningKey.ts	readCommittedPubkey
-exports	src/backend/logger/forwarder.ts	LOG_BATCH_MAX_BYTES
-exports	src/backend/logger/forwarder.ts	LOG_BATCH_TICK_MS
-exports	src/backend/logger/forwarder.ts	LOG_ENTRY_MAX_UTF16
-exports	src/backend/logger/forwarder.ts	LOG_FLUSH_TIMEOUT_MS
-exports	src/backend/logger/forwarder.ts	LOG_GAME_TYPES
-exports	src/backend/logger/forwarder.ts	LOG_QUEUE_MAX_BYTES
-exports	src/backend/logger/forwarder.ts	LOG_QUEUE_MAX_ENTRIES
-exports	src/backend/logger/forwarder.ts	LOG_TARGET_RUNNERS
 exports	src/frontend/App.tsx	routes
 exports	src/frontend/helpers/library.ts	amazonCategories
 exports	src/frontend/helpers/library.ts	epicCategories

@@ -92,6 +92,7 @@
     "src/frontend/helpers/inputModality.ts",
     "src/frontend/helpers/launchOptionsQuoting.ts",
     "src/frontend/helpers/library.ts",
+    "src/frontend/helpers/refreshAfterRedeem.ts",
     "src/frontend/helpers/resolveBootLanguage.ts",
     "src/frontend/helpers/shortcuts.ts",
     "src/frontend/helpers/signInIdentityResync.ts",

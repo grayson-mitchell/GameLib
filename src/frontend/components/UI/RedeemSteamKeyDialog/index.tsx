@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog, DialogContent, DialogFooter, DialogHeader } from '../Dialog'
 import TextInputField from '../TextInputField'
 import useLibraryState from '../../../state/libraryState'
+import { refreshLibraryAfterRedeem } from '../../../helpers/refreshAfterRedeem'
 import useUiState from '../../../state/uiState'
 import {
   normalizeKey,
@@ -32,7 +33,6 @@ export default function RedeemSteamKeyDialog() {
     'handleRedeemKeyDialog'
   )
   const steamLibrary = useLibraryState((s) => s.steamLibrary)
-  const refreshLibrary = useLibraryState((s) => s.refreshLibrary)
 
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
@@ -103,7 +103,7 @@ export default function RedeemSteamKeyDialog() {
         setPackageName(firstPackageName)
         // NOT recomputeOwnership directly — reuse the existing refresh path
         // so the library, ownership, and any dependent UI stay consistent.
-        await refreshLibrary({ library: 'steam', origin: 'redeem-steam-key' })
+        await refreshLibraryAfterRedeem()
       }
     } catch {
       setOutcome('error')

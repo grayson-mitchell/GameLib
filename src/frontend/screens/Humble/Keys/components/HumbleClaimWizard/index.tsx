@@ -16,7 +16,7 @@ import {
   getRedeemTarget
 } from 'common/humble/keyTypePresentation'
 import { redeemOutcomeCopy } from 'frontend/components/UI/RedeemSteamKeyDialog/copy'
-import useLibraryState from 'frontend/state/libraryState'
+import { refreshLibraryAfterRedeem } from 'frontend/helpers/refreshAfterRedeem'
 
 // D-68/T-14-09, revised by D-42-03 (Phase 42): the static, generic
 // redemption-help destination for every platform with NO evidenced
@@ -94,7 +94,6 @@ export default function HumbleClaimWizard({
   // rather than incidental.
   const { t: tGamelib } = useTranslation('gamelib')
   const navigate = useNavigate()
-  const refreshLibrary = useLibraryState((s) => s.refreshLibrary)
 
   const isSteam = humbleKey.platform === 'steam'
 
@@ -300,10 +299,7 @@ export default function HumbleClaimWizard({
           // Mirrors RedeemSteamKeyDialog: reuse the EXISTING refresh path so
           // library, ownership and dependent UI stay consistent — never
           // recomputeOwnership directly.
-          void refreshLibrary({
-            library: 'steam',
-            origin: 'redeem-steam-key'
-          })
+          void refreshLibraryAfterRedeem()
         }
         setStep('activated')
       } else {

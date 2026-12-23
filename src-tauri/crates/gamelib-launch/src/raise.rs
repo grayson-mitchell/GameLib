@@ -31,7 +31,8 @@
 //! SandWitch's `fuel.json` names `CaravanSandWitch.exe`; the window belongs to its `-Win64-Shipping.exe` child), and
 //! it lists the processes again on every attempt so a child that starts later is found. It waits for the first such
 //! process (up to the watch's own cap), then makes the same bounded attempts as [`raise_wine_window`], stopping at the
-//! first raise plus one settle re-raise. Its lines go to the general log under the `Backend` prefix.
+//! first raise plus one settle re-raise. Its lines go to the general log under the `Backend` prefix. A sideload launch uses
+//! it too, with the folder of its executable as the install folder (quick 261224-854).
 
 use std::time::Duration;
 
@@ -272,7 +273,7 @@ pub const MAX_INSTALL_PIDS: usize = 16;
 pub struct InstallRaiseArgs {
     /// Names the caller in the log lines (`<runner>:<appName>`).
     pub context: String,
-    /// The game's install folder, as the runner records it. A path that is not absolute starts nothing.
+    /// The game's install folder, as the runner records it (a sideload: the folder of its executable). A path that is not absolute starts nothing.
     pub install_path: String,
 }
 
@@ -340,13 +341,19 @@ async fn snapshot(
     }
 }
 
+/// The bottle or prefix folder an install path is inside of (what precedes its first `/drive_c/`), if any. A process that
+/// runs from there has a `C:` command line.
+fn bottle_dir_of(install_path: &str) -> Option<&str> {
+    install_path.find("/drive_c/").map(|at| &install_path[..at])
+}
+
 /// The lowercased command-line forms of `install_path`, or `None` off macOS or for a path with no usable form.
 fn install_prefixes(ctx: &LaunchCtx, install_path: &str) -> Option<Vec<String>> {
     if ctx.engine.platform != Platform::Mac {
         return None;
     }
     let home = ctx.engine.paths.user_home.to_string_lossy();
-    let prefixes = derive_game_process_prefixes(install_path, &home, None);
+    let prefixes = derive_game_process_prefixes(install_path, &home, bottle_dir_of(install_path));
     (!prefixes.is_empty()).then_some(prefixes)
 }
 
@@ -629,6 +636,18 @@ mod tests {
             }
         );
         assert!(game_targets("", &prefixes).is_empty());
+    }
+
+    #[test]
+    fn a_game_inside_a_bottle_is_matched_by_its_c_drive_form() {
+        let install = "/Users/u/Bottles/Steam/drive_c/Games/Foo";
+        assert_eq!(bottle_dir_of(install), Some("/Users/u/Bottles/Steam"));
+        assert_eq!(bottle_dir_of("/Users/u/Games/Foo"), None);
+        // The drive's own root is not a game folder: no `C:` form that would match every program of the bottle.
+        assert_eq!(bottle_dir_of("/Users/u/Bottles/Steam/drive_c"), None);
+        let prefixes = derive_game_process_prefixes(install, "/Users/u", bottle_dir_of(install));
+        let listing = "7 C:\\Games\\Foo\\Binaries\\Foo-Win64-Shipping.exe\n8 C:\\windows\\system32\\services.exe";
+        assert_eq!(game_targets(listing, &prefixes).pids, vec!["7"]);
     }
 
     #[test]

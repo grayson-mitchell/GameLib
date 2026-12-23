@@ -442,7 +442,7 @@ describe('refreshLibrary — nine EXTERNAL call sites thread a unique fixed-lite
     ],
     ['../../components/UI/Header/index.tsx', 'action-icons-refresh-button'],
     ['../../components/UI/ErrorComponent/index.tsx', 'error-component-retry'],
-    ['../../components/UI/RedeemSteamKeyDialog/index.tsx', 'redeem-steam-key'],
+    ['../../helpers/refreshAfterRedeem.ts', 'redeem-steam-key'],
     ['../../screens/Settings/components/ClearCache.tsx', 'clear-cache'],
     ['../../screens/Settings/components/EgsSettings.tsx', 'egs-sync'],
     ['../../screens/ConsoleMode/index.tsx', 'console-mode-mount'],

@@ -23,3 +23,10 @@ result was not applied to the visible library.
 A single explicit activation makes the game appear without a manual Refresh (a short retry of the owned-apps read, or
 re-reading once Steam reports the new app). Find out which of the two it is first.
 
+## Landed (2026-12-24), waits for its live check
+
+The log shows the Mac refresh ran and applied cleanly (`mac-owned ok`, `finish_ok`), so the apply path is not the
+cause; the Mac read comes from the running Steam client, which lags the redeem. `refreshLibraryAfterRedeem`
+(`src/frontend/helpers/refreshAfterRedeem.ts`) now refreshes once (awaited), then retries in the background at 3 s, 6 s
+and 10 s until the Steam library grows. Both redeem call sites use it. Live check: one Activate on an unrevealed Humble
+key must show the game without a manual Refresh.

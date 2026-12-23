@@ -1235,12 +1235,7 @@ describe('D-53-14: Steamworks-using denominator', () => {
 describe('D-53-12 census shares the install scan', () => {
   const flatFixture: { names: string[] } = JSON.parse(
     readFileSync(
-      join(
-        __dirname,
-        '..',
-        '..',
-        'src/backend/storeManagers/steam/bridge/__tests__/fixtures/steamworksNetFlatNames.json'
-      ),
+      join(__dirname, 'fixtures', 'steamworksNetFlatNames.json'),
       'utf-8'
     )
   )

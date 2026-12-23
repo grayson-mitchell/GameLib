@@ -45,7 +45,7 @@ describe('D-10: isIntelMac static zero-match completeness gate', () => {
     expect(result.stdout.trim()).toBe('')
   })
 
-  it('vacuity control: "isAppleSiliconMac" (a token that MUST survive) is still found under the same src/ root', () => {
+  it('vacuity control: "isMac" (a token that MUST survive) is still found under the same src/ root', () => {
     // Without this control, a broken SRC_ROOT path (typo, wrong join depth,
     // CI working-directory drift) would make grep walk an empty or
     // nonexistent directory and report "no matches" for EVERY token,
@@ -53,7 +53,7 @@ describe('D-10: isIntelMac static zero-match completeness gate', () => {
     // measuring anything. This proves the grep invocation reaches a
     // populated tree, so the isIntelMac zero-match result above means
     // "absent", not "looked nowhere".
-    const result = spawnSync('grep', ['-rn', 'isAppleSiliconMac', SRC_ROOT], {
+    const result = spawnSync('grep', ['-rnw', 'isMac', SRC_ROOT], {
       encoding: 'utf8'
     })
 

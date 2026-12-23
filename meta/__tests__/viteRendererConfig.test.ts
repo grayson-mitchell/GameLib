@@ -117,12 +117,12 @@ describe('vite.config.ts -- renderer config lifted off electron-vite', () => {
         expect(input as string).toMatch(/index\.html$/)
       })
 
-      it('aliases backend, frontend and common under src/', () => {
+      it('aliases frontend and common under src/', () => {
         const alias = config.resolve?.alias as
           | { find: string; replacement: string }[]
           | undefined
         expect(Array.isArray(alias)).toBe(true)
-        for (const name of ['backend', 'frontend', 'common']) {
+        for (const name of ['frontend', 'common']) {
           const entry = (alias ?? []).find((a) => a.find === name)
           expect(entry).toBeDefined()
           expect(entry?.replacement).toMatch(

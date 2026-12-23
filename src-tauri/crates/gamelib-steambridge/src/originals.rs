@@ -652,6 +652,7 @@ mod tests {
         assert!(!is_byte_identical(&a, &b));
     }
 
+    #[cfg(unix)]
     /// A canonical temp root holding `bottle/game`, for the write tests.
     fn bottle_fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
         let dir = tempfile::tempdir().expect("tempdir");

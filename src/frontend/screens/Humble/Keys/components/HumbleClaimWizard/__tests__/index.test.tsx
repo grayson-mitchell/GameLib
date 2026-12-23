@@ -140,6 +140,7 @@ import HumbleClaimWizard from '../index'
 import { at } from '../../../../../__tests__/fixtures/indexed'
 import useLibraryState from 'frontend/state/libraryState'
 import { resetAllStores } from 'frontend/state/storeKit'
+import type { GameInfo } from 'common/types'
 
 type HookHarness = { __beginRender: () => void; __resetMount: () => void }
 
@@ -157,7 +158,16 @@ type Props = {
 function mount(props: Props): ReactElement {
   ;(globalThis as unknown as { window: { api: unknown } }).window.api = mockApi
   // 260823-op3: the wizard reads `refreshLibrary` from the library store.
-  useLibraryState.setState({ refreshLibrary: mockRefreshLibrary })
+  // The faked refresh adds a game, as a real redeem does. Without one, refreshLibraryAfterRedeem keeps
+  // retrying on real timers after the test and fails whichever test runs next in this worker.
+  useLibraryState.setState({
+    refreshLibrary: async (options) => {
+      await mockRefreshLibrary(options)
+      useLibraryState.setState(({ steamLibrary }) => ({
+        steamLibrary: [...steamLibrary, {} as GameInfo]
+      }))
+    }
+  })
   harness().__resetMount()
   harness().__beginRender()
   return HumbleClaimWizard(props) as unknown as ReactElement
