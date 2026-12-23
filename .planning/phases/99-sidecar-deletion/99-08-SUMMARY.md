@@ -103,7 +103,7 @@ coverage:
     description: 'Type check, dead-code ratchet, lint and the Backend project stay green'
     verification:
       - kind: other
-        ref: 'pnpm codecheck; pnpm find-deadcode; pnpm lint (before the last import-path edit); jest --selectProjects Backend (95 suites, 3925 passed, 1 skipped)'
+        ref: 'pnpm codecheck; pnpm find-deadcode; pnpm lint, then eslint over the changed meta files after the last import-path edit; jest --selectProjects Backend (95 suites, 3925 passed, 1 skipped)'
         status: pass
     human_judgment: false
 
@@ -226,6 +226,10 @@ None.
 ## Next Phase Readiness
 
 Batch A is out of `src/backend`. None of the four helpers is left there.
+
+## Self-Check: PASSED
+
+The key new files and this summary exist, and commits `b05e3d48bc`, `b14d1dfb6d` and `5beac9e9e1` are ancestors of HEAD. `STATE.md`, `state.json` and `ROADMAP.md` are unchanged.
 
 ---
 *Phase: 99-sidecar-deletion*
