@@ -9,7 +9,7 @@
  * one defect it was built for is worthless, so that pair is asserted first.
  *
  * The second thing it owes is proof that the repo-wide ratchet can fail. A
- * green scan over `src/backend` means nothing on its own: it would look
+ * green scan over the live roots means nothing on its own: it would look
  * identical if `scanScope` silently matched no files, or if the vocabulary had
  * been quietly emptied. The `non-vacuity` block sabotages a scratch copy and
  * asserts the same measurement the ratchet relies on moves.
@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
-  DEFAULT_SCOPE_ROOT,
+  DEFAULT_SCOPE_ROOTS,
   EXCLUDED_IDENTIFIERS,
   FILE_EXEMPT_MARKER,
   PROCESS_OUTPUT_IDENTIFIERS,
@@ -391,10 +391,62 @@ describe('logSecretGate', () => {
     })
   })
 
+  describe('default scope (99-02): the code that still writes gamelib.log', () => {
+    const scratchRepo = (files: Record<string, string>): string => {
+      const repo = mkdtempSync(join(tmpdir(), 'log-secret-gate-repo-'))
+      for (const [rel, text] of Object.entries(files)) {
+        mkdirSync(join(repo, rel, '..'), { recursive: true })
+        writeFileSync(join(repo, rel), text)
+      }
+      return repo
+    }
+
+    it('names the renderer, preload and common roots', () => {
+      expect(DEFAULT_SCOPE_ROOTS).toEqual([
+        'src/frontend',
+        'src/preload',
+        'src/common'
+      ])
+    })
+
+    it('scans .tsx, where most renderer code is, and skips its tests', () => {
+      const repo = scratchRepo({
+        'src/frontend/Row.tsx':
+          'export const Row = () => <b onClick={() => window.api.logError(stderr)} />',
+        'src/frontend/Row.test.tsx': 'window.api.logError(stderr)',
+        'src/preload/a.ts': 'export const a = 1',
+        'src/common/b.ts': 'export const b = 1'
+      })
+      try {
+        const report = scanScope({ repoRoot: repo })
+
+        expect(report.violations.map((v) => v.file)).toEqual([
+          'src/frontend/Row.tsx'
+        ])
+        expect(report.scannedFiles).toBe(3)
+      } finally {
+        rmSync(repo, { recursive: true, force: true })
+      }
+    })
+
+    it('refuses a default root that matches nothing, even when the others match', () => {
+      const repo = scratchRepo({
+        'src/frontend/a.ts': 'export const a = 1',
+        'src/common/b.ts': 'export const b = 1'
+      })
+      try {
+        mkdirSync(join(repo, 'src', 'preload'))
+        expect(() => scanScope({ repoRoot: repo })).toThrow(ScopeLoadError)
+      } finally {
+        rmSync(repo, { recursive: true, force: true })
+      }
+    })
+  })
+
   // -------------------------------------------------------------------------
   // The repo-wide ratchet. This is the part that runs in CI on every push.
   // -------------------------------------------------------------------------
-  describe(`ratchet over ${DEFAULT_SCOPE_ROOT}`, () => {
+  describe('ratchet over the default scope', () => {
     const auditReport = () => scanScope({ repoRoot: REPO_ROOT })
 
     it('finds zero violations', () => {
@@ -407,13 +459,11 @@ describe('logSecretGate', () => {
     it('actually scanned the tree — a scan of nothing would also report zero', () => {
       const report = auditReport()
 
-      // 200 -> 198 at 98.4-11 (2026-12-21): the releases fetch, the wine releases listener, the app-folder step, the wine manager and Epic sign-in shims are deleted; measured 199.
-      // 198 -> 20 at 98.5-11 (2026-12-22): the sidecar backend is deleted on purpose; measured 26.
-      expect(report.scannedFiles).toBeGreaterThan(20)
+      // 99-02 (2026-12-23): the roots moved from the backend to the renderer, preload and common code; measured 650
+      // non-test .ts/.tsx files, and the floor is 95% of that.
+      expect(report.scannedFiles).toBeGreaterThanOrEqual(618)
     })
 
-    // 98.5-11 (2026-12-22): the ratchet stood at 4 exemptions, all in `src/backend/utils.ts`; that file went with the
-    // sidecar backend, so it is now zero.
     it('carries no exemption — adding one must be a conscious act', () => {
       const report = auditReport()
 
@@ -423,11 +473,15 @@ describe('logSecretGate', () => {
     // Non-vacuity: prove the ratchet above can fail. If a sabotaged copy of a
     // real file scanned identically to the real one, the green run would be
     // measuring nothing.
-    it('non-vacuity: a scratch copy of logger/index.ts with the gog defect appended IS caught', () => {
+    it('non-vacuity: a scratch copy of rowAction.ts, which logs, with the gog defect appended IS caught', () => {
       const dir = mkdtempSync(join(tmpdir(), 'log-secret-gate-sabotage-'))
       try {
-        const realPath = join(REPO_ROOT, 'src/backend/logger/index.ts')
-        const sabotaged = join(dir, 'logger.sabotaged.ts')
+        const realPath = join(
+          REPO_ROOT,
+          'src/frontend/screens/Game/GamePage/actions/rowAction.ts'
+        )
+        expect(readFileSync(realPath, 'utf-8')).toContain('window.api.logError')
+        const sabotaged = join(dir, 'rowAction.sabotaged.ts')
         writeFileSync(
           sabotaged,
           `${readFileSync(realPath, 'utf-8')}\n${HISTORICAL_DEFECT}\n`

@@ -96,11 +96,10 @@ export async function executeCloudSync({
       )) as GOGCloudSavesLocation[]
     }
 
-    await window.api
-      .syncGOGSaves(locations, appName, syncType)
-      .then((stderr) => {
-        window.api.logError(stderr)
-      })
+    await window.api.syncGOGSaves(locations, appName, syncType)
+    // The answer is everything gogdl printed, unredacted (gamelib-gog `sync_saves`), and
+    // gamelib.log is a file a person can upload, so only the fact is logged.
+    window.api.logInfo('GOG save sync finished')
     return
   }
 

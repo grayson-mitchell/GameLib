@@ -3,6 +3,8 @@
  * settled before any ceiling is recorded (Pitfall 5).
  */
 import { ESLint } from 'eslint'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import tseslint from 'typescript-eslint'
 import { defined } from './fixtures/indexed'
 
@@ -124,5 +126,33 @@ describe('runner literal selectors: NON-HIT', () => {
       'sideload',
       'humble'
     ])
+  })
+})
+
+/** Moved from boundaryWiring.test.ts when 99-02 retired the import boundary. */
+describe('runner literal selectors: eslint.config.mjs wiring', () => {
+  const eslintConfig = readFileSync(
+    join(__dirname, '..', '..', 'eslint.config.mjs'),
+    'utf-8'
+  )
+  const hasLiteralBanAtError = (src: string): boolean =>
+    src.includes("from './meta/runnerLiteralSelectors.cjs'") &&
+    /'no-restricted-syntax':\s*\[\s*'error',\s*\.\.\.runnerLiteral\.SELECTORS/.test(
+      src
+    )
+
+  test('eslint.config.mjs enforces the runner-literal ban at error', () => {
+    expect(hasLiteralBanAtError(eslintConfig)).toBe(true)
+  })
+
+  test('near-miss: the matcher rejects warn severity and a missing import', () => {
+    expect(
+      hasLiteralBanAtError(eslintConfig.replace("['error',", "['warn',"))
+    ).toBe(false)
+    expect(
+      hasLiteralBanAtError(
+        eslintConfig.replace('./meta/runnerLiteralSelectors.cjs', './x.cjs')
+      )
+    ).toBe(false)
   })
 })

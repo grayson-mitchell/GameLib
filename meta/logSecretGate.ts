@@ -1,25 +1,27 @@
 /**
- * `logSecretGate` -- fails when a backend log call interpolates raw process
- * output, or a secret-named identifier, without reducing it to a presence or
- * length scalar first.
+ * `logSecretGate` -- fails when a log call in the renderer, preload or common
+ * code interpolates raw process output, or a secret-named identifier, without
+ * reducing it to a presence or length scalar first.
  *
- * WHY THIS EXISTS. `.planning/debug/resolved/log-upload-has-no-redaction.md`
- * censused every secret-adjacent log call in `src/backend` (77 of them) and
- * found exactly one real leak: `storeManagers/gog/user.ts` interpolated the raw
- * stdout of `gogdl auth --code <code>` -- the GOG token-exchange response --
- * into a `logError` template. `logError` resolves to `heroicLogWriter`, i.e.
- * `gamelib.log`, and `uploadLogFile` (src/backend/logger/uploader.ts) POSTs that
- * file verbatim to a public dpaste paste. The source was fixed; the ENFORCEMENT
- * gap was not. Nothing failed CI when that line was written, so the next one
- * would have landed just as silently.
+ * WHY THIS EXISTS. A renderer `window.api.logError(...)` is written into
+ * `gamelib.log`, and `uploadLogFile` (src-tauri/src/log_upload.rs) POSTs that
+ * file to a public dpaste paste, so text the renderer logs can leave the
+ * machine. The gate was written after a real leak of that kind in the Node
+ * backend: `.planning/debug/resolved/log-upload-has-no-redaction.md` censused
+ * every secret-adjacent log call in `src/backend` (77 of them) and found that
+ * `storeManagers/gog/user.ts` interpolated the raw stdout of
+ * `gogdl auth --code <code>` -- the GOG token-exchange response -- into a
+ * `logError` template. The source was fixed; the ENFORCEMENT gap was not.
+ * Nothing failed CI when that line was written, so the next one would have
+ * landed just as silently. The backend is gone; 99-02 moved the gate to the
+ * code that still writes the log. Rust's own log lines are not scanned here.
  *
  * WHAT THIS IS NOT. This is not leak prevention and must never be described as
  * such. The gate cannot see WHICH command produced a `stdout` binding, and that
- * is the only thing that distinguishes the GOG defect from the twelve benign
- * `rsync`/`tar`/`cxbottle` sites exempted below. What it actually buys is a
- * forced conscious act: you cannot log raw process output without writing down,
- * at the call site, which command's output it is. That is precisely the step
- * that was skipped in `gog/user.ts`.
+ * is the only thing that distinguishes the GOG defect from a benign command's
+ * output. What it actually buys is a forced conscious act: you cannot log raw
+ * process output without writing down, at the call site, which command's output
+ * it is. That is precisely the step that was skipped in `gog/user.ts`.
  *
  * WHY NOT A SCRUB AT THE UPLOAD BOUNDARY. Rejected in the debug ledger and
  * again when this gate was scoped. At the sink you would be pattern-matching
@@ -29,26 +31,24 @@
  * bounded vocabulary of identifier NAMES. Only the second is tractable. Worse,
  * a scrub manufactures confidence: once "logs are scrubbed before upload" is
  * true on paper, the presence/length convention that actually works here
- * (`keyPresent=` / `bodyLength=` / `len=`, used consistently across `humble/`,
- * `keyringTokenStore.ts` and `devSecretVault.ts`) loses its rationale.
+ * (`keyPresent=` / `bodyLength=` / `len=`) loses its rationale.
  *
  * VOCABULARY IS MEASURED, NOT GUESSED. See `EXCLUDED_IDENTIFIERS` -- the
  * obvious-looking words `key`, `code` and `session` are deliberately absent
- * because measuring them against the real tree produced almost entirely false
+ * because measuring them against a real tree produced almost entirely false
  * positives. A gate that convicts correct code gets suppressed wholesale, which
  * is worse than no gate.
  *
  * NO WHOLE-FILE ESCAPE HATCH, BY CONSTRUCTION. Unlike
- * `meta/hardcodedStringGate.ts`, this gate has no file-level exempt marker.
- * `src/backend/utils.ts` alone holds five baseline sites; a file-level marker
- * there would blank every future log call in a 1,700-line file. Exemptions are
- * per-call-site and must carry a reason naming the command, or they do not
+ * `meta/hardcodedStringGate.ts`, this gate has no file-level exempt marker: a
+ * file-level marker would blank every future log call in that file. Exemptions
+ * are per-call-site and must carry a reason naming the command, or they do not
  * count.
  *
- * SCOPE IS A LIVE GLOB, NOT A COMMITTED SNAPSHOT. `scanScope()` walks
- * `src/backend` on every run. A snapshot file is a thing someone can scope a
- * file out of, silently shrinking the gate; a glob cannot be quietly narrowed
- * without editing this module.
+ * SCOPE IS A LIVE GLOB, NOT A COMMITTED SNAPSHOT. `scanScope()` walks every
+ * root in `DEFAULT_SCOPE_ROOTS` on every run. A snapshot file is a thing
+ * someone can scope a file out of, silently shrinking the gate; a glob cannot
+ * be quietly narrowed without editing this module.
  *
  * WHERE IT RUNS: `meta/__tests__/logSecretGate.test.ts`, which is inside the
  * `meta` jest project, so `pnpm test:ci` executes it in CI with no bespoke
@@ -69,12 +69,11 @@ import type { CommentRange, SourceFile } from 'ts-morph'
 // ---------------------------------------------------------------------------
 
 /**
- * The logger's full call surface. `logInfo`/`logError`/`logWarning`/`logDebug`
- * are the module-level helpers exported by `src/backend/logger/index.ts`;
- * `logInfoSettled`/`logErrorSettled` are their promise-returning siblings; the
- * same four names also appear as methods on every `LogWriter` instance
- * (`heroicLogWriter.logInfo(...)`, `gogLogWriter.logInfo(...)`, the runner and
- * per-game writers). Matching on the NAME alone covers both call shapes.
+ * The logger's call surface. The renderer and preload reach it as
+ * `window.api.logError(...)` / `window.api.logInfo(...)`. The `Warning`, `Debug`
+ * and `Settled` forms are the names the deleted backend logger used, kept so a
+ * log helper of those names is matched if one appears. Matching on the NAME
+ * alone covers both a bare call and a method call.
  */
 export const LOG_FUNCTION_RE = /^log(Error|Info|Warning|Debug)(Settled)?$/
 
@@ -88,10 +87,9 @@ export const PROCESS_OUTPUT_IDENTIFIERS = ['stdout', 'stderr'] as const
 
 /**
  * Identifiers whose NAME is unambiguous evidence of a credential. Every one of
- * these currently has zero unguarded occurrences inside a backend log call --
+ * these currently has zero unguarded occurrences inside a scanned log call --
  * this half of the vocabulary is a ratchet holding a clean state, not a
- * backlog. (That zero is itself an independent AST re-confirmation of the
- * ledger's census, which reached the same conclusion by a different method.)
+ * backlog.
  */
 export const SECRET_IDENTIFIERS = [
   'token',
@@ -113,14 +111,15 @@ export const SECRET_IDENTIFIERS = [
 ] as const
 
 /**
- * Deliberately NOT in the vocabulary, with the measurement that excluded each.
- * Recorded here so a future author does not "helpfully" add them back:
+ * Deliberately NOT in the vocabulary, with the measurement that excluded each,
+ * taken over the Node backend before it was deleted. Recorded here so a future
+ * author does not "helpfully" add them back:
  *
  * - `key` -- 6 hits, all config/settings key NAMES, none a secret value
  *   (`game_config.ts:326` logs which setting changed; `logger/index.ts:200`
  *   the same; `sidecar/humbleSecretStore.ts` x3 logs which migration slot
- *   failed). A secret-valued binding in this repo is named `revealedKeyValue`,
- *   which IS in the vocabulary above.
+ *   failed). A secret-valued binding was named `revealedKeyValue`, which IS in
+ *   the vocabulary above.
  * - `code` -- 4 hits, all process EXIT codes (`bottle.ts:804`/`:1212`,
  *   `helperProcess.ts:124`, `importScan.ts:112`). The auth-code sense is
  *   covered by `authCode`.
@@ -132,10 +131,9 @@ export const EXCLUDED_IDENTIFIERS = ['key', 'code', 'session'] as const
 /**
  * Calls that reduce a secret to something safe to print. `Boolean(x)` and
  * `!x`/`!!x` yield presence; `x.length` yields a size; the `redact*`/
- * `sanitize*`/`mask*`/`censor*` families are the project's existing explicit
- * redactors (e.g. `redactNileLoginData`, `authLogSanitizer`); `describe*` is
- * `humble/adapter.ts`'s `describeSchemaFailure` shape, which reports
- * contentType + lengths + zod issue paths and never the body.
+ * `sanitize*`/`mask*`/`censor*` families are the names an explicit redactor
+ * takes; `describe*` is the shape that reports a content type, lengths and
+ * schema issue paths, never the body.
  */
 const GUARD_CALL_RE = /^(Boolean|redact|sanitize|mask|censor|describe)/i
 
@@ -423,7 +421,11 @@ export function scanSource(filePath: string, sourceText: string): ScanResult {
 // scanScope -- whole-tree orchestration. Owns all the I/O.
 // ---------------------------------------------------------------------------
 
-export const DEFAULT_SCOPE_ROOT = 'src/backend'
+export const DEFAULT_SCOPE_ROOTS = [
+  'src/frontend',
+  'src/preload',
+  'src/common'
+] as const
 
 const SKIPPED_DIRECTORIES = new Set(['__tests__', '__mocks__', 'node_modules'])
 
@@ -450,9 +452,9 @@ function collectSourceFiles(root: string): string[] {
         continue
       }
       if (!entry.isFile()) continue
-      if (!entry.name.endsWith('.ts')) continue
+      if (!/\.tsx?$/.test(entry.name)) continue
       if (entry.name.endsWith('.d.ts')) continue
-      if (entry.name.endsWith('.test.ts')) continue
+      if (/\.test\.tsx?$/.test(entry.name)) continue
       found.push(full)
     }
   }
@@ -462,28 +464,36 @@ function collectSourceFiles(root: string): string[] {
 }
 
 /**
- * Scans every non-test `.ts` file under `root` (default `src/backend`). An
- * empty scope is treated as a crash, not a pass -- a glob that matches nothing
- * must never report green.
+ * Scans every non-test `.ts` and `.tsx` file under `root`, or under each of
+ * `DEFAULT_SCOPE_ROOTS` when no root is given. An empty root is treated as a
+ * crash, not a pass -- a glob that matches nothing must never report green, and
+ * one empty root must not hide behind the files of the others.
  */
 export function scanScope(
   opts: { root?: string; repoRoot?: string; extraFiles?: string[] } = {}
 ): ScopeScanReport {
-  // `repoRoot` only ever affects the PATHS in the report, never which files
-  // are scanned. It exists so the jest suite can anchor on `__dirname` (the
-  // `meta` project's idiom) instead of inheriting whatever cwd the runner
-  // happens to have.
+  // `repoRoot` anchors the default roots and the PATHS in the report. It exists
+  // so the jest suite can anchor on `__dirname` (the `meta` project's idiom)
+  // instead of inheriting whatever cwd the runner happens to have.
   const repoRoot = opts.repoRoot ?? process.cwd()
-  const root = opts.root ?? join(repoRoot, DEFAULT_SCOPE_ROOT)
-  const files = [...collectSourceFiles(root), ...(opts.extraFiles ?? [])]
+  const roots =
+    opts.root === undefined
+      ? DEFAULT_SCOPE_ROOTS.map((root) => join(repoRoot, root))
+      : [opts.root]
 
-  if (files.length === 0) {
-    throw new ScopeLoadError(
-      `scope root "${root}" matched no TypeScript files -- an empty scope is ` +
-        'a gate that passes everything, and it must be indistinguishable ' +
-        'from a crash, not from a pass'
-    )
+  const files: string[] = []
+  for (const root of roots) {
+    const found = collectSourceFiles(root)
+    if (found.length === 0) {
+      throw new ScopeLoadError(
+        `scope root "${root}" matched no TypeScript files -- an empty scope is ` +
+          'a gate that passes everything, and it must be indistinguishable ' +
+          'from a crash, not from a pass'
+      )
+    }
+    files.push(...found)
   }
+  files.push(...(opts.extraFiles ?? []))
 
   const report: ScopeScanReport = {
     scannedFiles: 0,

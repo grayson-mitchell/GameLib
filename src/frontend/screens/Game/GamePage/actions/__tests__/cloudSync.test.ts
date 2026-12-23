@@ -15,7 +15,8 @@ import {
 const api = {
   getDefaultSavePath: jest.fn(),
   syncGOGSaves: jest.fn(),
-  logError: jest.fn()
+  logError: jest.fn(),
+  logInfo: jest.fn()
 }
 
 beforeEach(() => {
@@ -100,7 +101,7 @@ describe('cloudSavesPathMissing', () => {
 describe('executeCloudSync', () => {
   const syncType = '--skip-upload' as SyncDirection
 
-  it('gog with no saved locations asks for the default, syncs and logs stderr', async () => {
+  it("gog with no saved locations asks for the default, syncs and keeps gogdl's output out of the log", async () => {
     const defaults = [gogLocation('/default')]
     api.getDefaultSavePath.mockResolvedValue(defaults)
     api.syncGOGSaves.mockResolvedValue('some stderr')
@@ -117,7 +118,9 @@ describe('executeCloudSync', () => {
 
     expect(api.getDefaultSavePath).toHaveBeenCalledWith('g1', 'gog', [])
     expect(api.syncGOGSaves).toHaveBeenCalledWith(defaults, 'g1', syncType)
-    expect(api.logError).toHaveBeenCalledWith('some stderr')
+    // gamelib.log is a file a person can upload, and this text is unredacted (T-99-14).
+    expect(api.logInfo.mock.calls).toEqual([['GOG save sync finished']])
+    expect(api.logError).not.toHaveBeenCalled()
     expect(syncSaves).not.toHaveBeenCalled()
   })
 
