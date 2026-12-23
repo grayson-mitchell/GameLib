@@ -2752,6 +2752,53 @@ mod tests {
             assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
         }
 
+        // (vii) An empty folder that something else fills while the rsync probe runs is refused, not copied into.
+        {
+            struct Filling {
+                inner: ScriptedMover,
+                at: PathBuf,
+            }
+            impl MoveSpawner for Filling {
+                fn probe<'a>(
+                    &'a self,
+                    command: &'a str,
+                    args: &'a [String],
+                    timeout: Duration,
+                ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+                    std::fs::write(self.at.join("theirs.bin"), "theirs").unwrap();
+                    self.inner.probe(command, args, timeout)
+                }
+                fn spawn<'a>(
+                    &'a self,
+                    command: &'a str,
+                    args: &'a [String],
+                    on_data: Option<OnData>,
+                ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+                    self.inner.spawn(command, args, on_data)
+                }
+                fn copy_complete<'a>(&'a self, s: &'a str, d: &'a str) -> MoveFuture<'a, bool> {
+                    self.inner.copy_complete(s, d)
+                }
+                fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
+                    self.inner.check_removal(request)
+                }
+                fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+                    self.inner.remove_tree(request)
+                }
+            }
+            let folders = self::folders();
+            std::fs::create_dir(folders.destination()).unwrap();
+            let filling = Filling {
+                inner: ScriptedMover::new().probing(ScriptedRun::exiting(Some(127))),
+                at: folders.destination(),
+            };
+            let got = block_on(move_on_unix(&filling, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(got, occupied_error());
+            assert_eq!(kinds(&filling.inner), ["probe"]);
+            assert_eq!(folders.records(), 0);
+            assert!(folders.destination().join("theirs.bin").is_file());
+        }
+
         // rsync copies into an empty folder.
         let folders = self::folders();
         std::fs::create_dir(folders.destination()).unwrap();
@@ -2760,6 +2807,232 @@ mod tests {
             .spawning(ScriptedRun::exiting(Some(0)));
         let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
         assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    }
+
+    /// Every entry under `root` as text: its relative path, its kind and its bytes or link target.
+    fn snapshot(root: &Path) -> Vec<String> {
+        fn walk(dir: &Path, base: &Path, out: &mut Vec<String>) {
+            let mut names: Vec<_> = std::fs::read_dir(dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .collect();
+            names.sort();
+            for path in names {
+                let name = path.strip_prefix(base).unwrap().display().to_string();
+                let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
+                if kind.is_dir() {
+                    out.push(format!("{name}/"));
+                    walk(&path, base, out);
+                } else if kind.is_symlink() {
+                    out.push(format!(
+                        "{name} -> {}",
+                        std::fs::read_link(&path).unwrap().display()
+                    ));
+                } else {
+                    out.push(format!("{name}: {:?}", std::fs::read(&path).unwrap()));
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(root, root, &mut out);
+        out
+    }
+
+    /// A source and an empty destination folder in one temporary folder.
+    fn copy_pair() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("src");
+        let destination = root.path().join("dst");
+        std::fs::create_dir(&source).unwrap();
+        std::fs::create_dir(&destination).unwrap();
+        (root, source, destination)
+    }
+
+    fn copy_all(source: &Path, destination: &Path) -> bool {
+        copy_into(
+            source,
+            destination,
+            TREE_SIZE_ENTRY_CAP,
+            &AtomicBool::new(false),
+        )
+    }
+
+    #[test]
+    fn copy_into_fills_what_is_missing_replaces_a_cut_off_file_and_leaves_the_rest() {
+        let (_root, source, destination) = copy_pair();
+        let whole = vec![1u8; 4096];
+        std::fs::write(source.join("a.bin"), &whole).unwrap();
+        std::fs::create_dir(source.join("sub")).unwrap();
+        std::fs::write(source.join("sub").join("b.txt"), "b\n").unwrap();
+        std::fs::write(source.join("same.bin"), [b'S'; 10]).unwrap();
+        std::fs::write(source.join("run.sh"), "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(
+                source.join("run.sh"),
+                std::fs::Permissions::from_mode(0o755),
+            )
+            .unwrap();
+            std::os::unix::fs::symlink("a.bin", source.join("l")).unwrap();
+        }
+        std::fs::write(destination.join("a.bin"), &whole[..100]).unwrap();
+        std::fs::write(destination.join("same.bin"), [b'D'; 10]).unwrap();
+        std::fs::write(destination.join("theirs.txt"), "theirs\n").unwrap();
+        let before = snapshot(&source);
+
+        assert!(copy_all(&source, &destination));
+
+        assert_eq!(std::fs::read(destination.join("a.bin")).unwrap(), whole);
+        assert_eq!(
+            std::fs::read_to_string(destination.join("sub").join("b.txt")).unwrap(),
+            "b\n"
+        );
+        assert_eq!(
+            std::fs::read(destination.join("same.bin")).unwrap(),
+            [b'D'; 10],
+            "a file of the same size has arrived and is left"
+        );
+        assert_eq!(
+            std::fs::read_to_string(destination.join("theirs.txt")).unwrap(),
+            "theirs\n"
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(destination.join("run.sh"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o755);
+            assert_eq!(
+                std::fs::read_link(destination.join("l")).unwrap(),
+                Path::new("a.bin")
+            );
+        }
+        assert!(
+            snapshot(&destination)
+                .iter()
+                .all(|entry| !entry.contains(".gamelib-copy-")),
+            "a temporary file was left: {:?}",
+            snapshot(&destination)
+        );
+        assert_eq!(snapshot(&source), before, "the source is untouched");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_into_stops_where_a_name_is_something_else_and_writes_through_no_link() {
+        use std::os::unix::fs::symlink;
+        let outside_file = |root: &Path| {
+            let file = root.join("outside.txt");
+            std::fs::write(&file, "outside\n").unwrap();
+            file
+        };
+        let outside_folder = |root: &Path| {
+            let folder = root.join("outside");
+            std::fs::create_dir(&folder).unwrap();
+            folder
+        };
+
+        // A longer file is not a cut-off copy.
+        let (_root, source, destination) = copy_pair();
+        std::fs::write(source.join("a.bin"), [1u8; 10]).unwrap();
+        std::fs::write(destination.join("a.bin"), [2u8; 20]).unwrap();
+        let before = snapshot(&source);
+        assert!(!copy_all(&source, &destination));
+        assert_eq!(std::fs::read(destination.join("a.bin")).unwrap(), [2u8; 20]);
+        assert_eq!(snapshot(&source), before);
+
+        // A folder where the source has a file.
+        let (_root, source, destination) = copy_pair();
+        std::fs::write(source.join("a.bin"), "a").unwrap();
+        std::fs::create_dir(destination.join("a.bin")).unwrap();
+        assert!(!copy_all(&source, &destination));
+        assert!(destination.join("a.bin").is_dir());
+
+        // A file where the source has a folder.
+        let (_root, source, destination) = copy_pair();
+        std::fs::create_dir(source.join("sub")).unwrap();
+        std::fs::write(source.join("sub").join("x"), "x").unwrap();
+        std::fs::write(destination.join("sub"), "file").unwrap();
+        assert!(!copy_all(&source, &destination));
+        assert_eq!(
+            std::fs::read_to_string(destination.join("sub")).unwrap(),
+            "file"
+        );
+
+        // A link to an outside file where the source has a file: nothing is written through it.
+        let (root, source, destination) = copy_pair();
+        let outside = outside_file(root.path());
+        std::fs::write(source.join("a.bin"), "a longer replacement").unwrap();
+        symlink(&outside, destination.join("a.bin")).unwrap();
+        assert!(!copy_all(&source, &destination));
+        assert!(std::fs::symlink_metadata(destination.join("a.bin"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), "outside\n");
+
+        // A link to an outside empty folder where the source has a folder.
+        let (root, source, destination) = copy_pair();
+        let outside = outside_folder(root.path());
+        std::fs::create_dir(source.join("sub")).unwrap();
+        std::fs::write(source.join("sub").join("x"), "x").unwrap();
+        symlink(&outside, destination.join("sub")).unwrap();
+        assert!(!copy_all(&source, &destination));
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+
+        // A link with another target where the source has a link.
+        let (_root, source, destination) = copy_pair();
+        symlink("one", source.join("l")).unwrap();
+        symlink("two", destination.join("l")).unwrap();
+        assert!(!copy_all(&source, &destination));
+        assert_eq!(
+            std::fs::read_link(destination.join("l")).unwrap(),
+            Path::new("two")
+        );
+
+        // A link where the source has a link, with the same target, is left and counts.
+        let (_root, source, destination) = copy_pair();
+        symlink("one", source.join("l")).unwrap();
+        symlink("one", destination.join("l")).unwrap();
+        assert!(copy_all(&source, &destination));
+
+        // The destination root itself a link to an empty folder.
+        let (root, source, _destination) = copy_pair();
+        let outside = outside_folder(root.path());
+        let linked = root.path().join("linked");
+        symlink(&outside, &linked).unwrap();
+        std::fs::write(source.join("a.bin"), "a").unwrap();
+        assert!(!copy_all(&source, &linked));
+        assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn copy_into_stops_past_its_cap_or_when_cancelled() {
+        let (_root, source, destination) = copy_pair();
+        std::fs::write(source.join("a.bin"), "a").unwrap();
+        std::fs::write(source.join("b.bin"), "b").unwrap();
+        let before = snapshot(&source);
+        assert!(!copy_into(
+            &source,
+            &destination,
+            1,
+            &AtomicBool::new(false)
+        ));
+        assert!(copy_into(&source, &destination, 2, &AtomicBool::new(false)));
+
+        let (_root, source, destination) = copy_pair();
+        std::fs::write(source.join("a.bin"), "a").unwrap();
+        assert!(!copy_into(
+            &source,
+            &destination,
+            TREE_SIZE_ENTRY_CAP,
+            &AtomicBool::new(true)
+        ));
+        assert_eq!(std::fs::read_dir(&destination).unwrap().count(), 0);
+        assert_eq!(snapshot(&source).len(), 1);
     }
 
     /// A mover whose run writes into the destination and notes whether the record was there first.
