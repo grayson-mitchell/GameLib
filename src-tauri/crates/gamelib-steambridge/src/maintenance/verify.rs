@@ -47,7 +47,7 @@
 //! word, counts and fixed words (the restore's line is an app id and a count). Nothing here logs an argument, a
 //! path, a copy or an error text.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
 use gamelib_steaminstall::bridge_facts::{
@@ -318,20 +318,23 @@ fn run(
         installed["buildid"].as_str().map_or("unknown", safe_word),
         installed["depots"].as_array().map_or(0, Vec::len)
     );
-    let outcome = parse_outcome(&mctx.depot.verify(
-        json!({
-            "appId": app,
-            "opts": {
-                "os": "windows",
-                "branch": context.branch,
-                "targetSteamappsDir": context.steamapps_dir,
-                "installdir": context.installdir,
-                "defaultSteamPath": mctx.depot.default_steam_path(),
-            },
-            "installed": installed,
-        }),
-        cancel,
-    ));
+    // A panic in the job must not skip the follow-ups: the restore above took the shim off (95.3 IN-01).
+    let job = catch_unwind(AssertUnwindSafe(|| {
+        parse_outcome(&mctx.depot.verify(
+            json!({
+                "appId": app,
+                "opts": {
+                    "os": "windows",
+                    "branch": context.branch,
+                    "targetSteamappsDir": context.steamapps_dir,
+                    "installdir": context.installdir,
+                    "defaultSteamPath": mctx.depot.default_steam_path(),
+                },
+                "installed": installed,
+            }),
+            cancel,
+        ))
+    }));
 
     // The job was attempted: re-place the shim and re-check the shared-redist ledger whatever the outcome.
     let report = run_followups(
@@ -347,6 +350,8 @@ fn run(
         &[],
     );
     let prefetch = report.drm_prefetch.clone();
+    // The shim is back, so the panic goes on to the op's guard, which answers `panic`.
+    let outcome = job.unwrap_or_else(|panic| resume_unwind(panic));
 
     // An abort that raced a finished job still reports cancelled: a stop, not an error.
     if outcome.status == JobStatus::Cancelled || cancel.is_cancelled() {
@@ -649,6 +654,26 @@ mod tests {
         let out = rig.run(app);
         assert_eq!(out["outcome"], "verified");
         assert_eq!(out["repaired"], Value::Null);
+    }
+
+    #[test]
+    fn a_job_that_panics_still_gets_the_shim_placed_again() {
+        let app = "850041";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll = install.join("steam_api.dll");
+        put(&dll, SHIM);
+        put(&orig(&dll), GENUINE);
+        rig.m
+            .verify_panics
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            rig.run_home(&home, "darwin", &args(call(app))),
+            Err("steambridge_verify:panic".to_string())
+        );
+        assert_eq!(get(&dll), GENUINE, "the restore ran before the job");
+        assert_eq!(rig.fake.place_calls.lock().unwrap().len(), 1);
     }
 
     #[test]
