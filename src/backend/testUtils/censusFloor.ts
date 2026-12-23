@@ -7,7 +7,7 @@
  * carries a deliberate empty-input test that must fail through this function.
  *
  * Pure: no timers, no handles, no work at import, no module-level state. Never mock anything to
- * test it (the backend-di-ceilings jestMock ratchet has no headroom for new mocks).
+ * test it: it takes plain numbers, so a test needs no mock.
  */
 
 /**

@@ -6,7 +6,7 @@ pnpm i18n --fail-on-update || checks_status=1
 pnpm find-deadcode || checks_status=1
 pnpm boundaries || checks_status=1
 pnpm steam-line-ceiling || checks_status=1
-pnpm backend-di-ceilings || checks_status=1
+pnpm jest-mock-ceiling || checks_status=1
 pnpm gameinfo-narrowing-ceiling || checks_status=1
 
 # Best-effort refresh of the gitignored graphify-out/ knowledge graph after a

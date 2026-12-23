@@ -1,9 +1,8 @@
 /**
- * Pins the wiring of `pnpm backend-di-ceilings` (phase 66, D-16): the
- * package.json script, the lint.yml CI step (after the Steam file line
- * ceiling, and un-masked: it runs even when an earlier Lint step failed, as
- * long as dependencies installed) and the pre-push hook line 2. Nothing here
- * executes the gate.
+ * Pins the wiring of `pnpm jest-mock-ceiling` (phase 66 D-16, renamed by 99-02):
+ * the package.json script, the lint.yml CI step (after Find dead code, and
+ * un-masked: it runs even when an earlier Lint step failed, as long as
+ * dependencies installed) and the pre-push hook. Nothing here executes the gate.
  */
 
 import { load } from 'js-yaml'
@@ -41,14 +40,12 @@ function lintSteps(): Step[] {
   return (load(lintYml) as ParsedWorkflow).jobs?.lint?.steps ?? []
 }
 
-const GATE_RUN = 'pnpm backend-di-ceilings'
+const GATE_RUN = 'pnpm jest-mock-ceiling'
 
 const GUARDED_RUNS = [
   'pnpm prettier',
   'pnpm find-deadcode',
-  'pnpm boundaries',
-  'pnpm steam-line-ceiling',
-  'pnpm backend-di-ceilings',
+  'pnpm jest-mock-ceiling',
   'pnpm gameinfo-narrowing-ceiling'
 ]
 
@@ -65,7 +62,7 @@ function gateUnmasked(steps: Step[], run: string = GATE_RUN): boolean {
   )
 }
 
-describe('backend-di-ceilings gate wiring', () => {
+describe('jest-mock-ceiling gate wiring', () => {
   it('self-test: the files were really read', () => {
     expect(lintYml.length).toBeGreaterThan(0)
     expect(prePush.length).toBeGreaterThan(0)
@@ -73,24 +70,22 @@ describe('backend-di-ceilings gate wiring', () => {
   })
 
   it('package.json script runs the gate', () => {
-    expect(pkg.scripts['backend-di-ceilings']).toBe(
-      'node meta/backendDiCeilings.cjs'
+    expect(pkg.scripts['jest-mock-ceiling']).toBe(
+      'node meta/jestMockCeiling.cjs'
     )
   })
 
-  it('lint.yml runs the gate after the Steam file line ceiling', () => {
+  it('lint.yml runs the gate after Find dead code', () => {
     const steps = lintSteps()
-    const gate = stepIndex(steps, 'pnpm backend-di-ceilings')
-    const steam = stepIndex(steps, 'pnpm steam-line-ceiling')
-    expect(steam).toBeGreaterThanOrEqual(0)
-    expect(gate).toBeGreaterThan(steam)
+    const gate = stepIndex(steps, GATE_RUN)
+    const knip = stepIndex(steps, 'pnpm find-deadcode')
+    expect(knip).toBeGreaterThanOrEqual(0)
+    expect(gate).toBeGreaterThan(knip)
   })
 
   it('near-miss: with the step filtered out the check would fail', () => {
-    const steps = lintSteps().filter(
-      (s) => s.run !== 'pnpm backend-di-ceilings'
-    )
-    expect(stepIndex(steps, 'pnpm backend-di-ceilings')).toBe(-1)
+    const steps = lintSteps().filter((s) => s.run !== GATE_RUN)
+    expect(stepIndex(steps, GATE_RUN)).toBe(-1)
   })
 
   it('quick 261114-2gg: the gate step runs even when an earlier Lint step is red (from a58e3e3e8 a red `Lint code.` hid drift in the ceilings)', () => {
@@ -137,21 +132,21 @@ describe('backend-di-ceilings gate wiring', () => {
     }
   )
 
-  it('pre-push line 1 is the shebang, line 2 runs codecheck, the gate has its own line after steam-line-ceiling', () => {
+  it('pre-push line 1 is the shebang, line 2 runs codecheck, the gate has its own line after find-deadcode', () => {
     const lines = prePush.split('\n')
     expect(lines[0]).toMatch(/^#!/)
     expect(lines[1]).toContain('pnpm codecheck')
-    expect(lines).toContain('pnpm backend-di-ceilings || checks_status=1')
+    expect(lines).toContain('pnpm jest-mock-ceiling || checks_status=1')
     expect(lines.some((l) => l.includes('&& pnpm'))).toBe(false)
     expect(
-      lines.findIndex((l) => l.startsWith('pnpm backend-di-ceilings'))
+      lines.findIndex((l) => l.startsWith('pnpm jest-mock-ceiling'))
     ).toBeGreaterThan(
-      lines.findIndex((l) => l.startsWith('pnpm steam-line-ceiling'))
+      lines.findIndex((l) => l.startsWith('pnpm find-deadcode'))
     )
   })
 
   it('the shard directory is not empty', () => {
-    const shards = readdirSync(join(REPO_ROOT, 'meta', 'backendDiCeilings'))
+    const shards = readdirSync(join(REPO_ROOT, 'meta', 'jestMockCeilings'))
     expect(
       shards.filter((f) => f.endsWith('.json')).length
     ).toBeGreaterThanOrEqual(10)

@@ -110,7 +110,7 @@ describe('gameinfo-narrowing-ceiling gate wiring', () => {
     expect(
       lines.findIndex((l) => l.startsWith('pnpm gameinfo-narrowing-ceiling'))
     ).toBeGreaterThan(
-      lines.findIndex((l) => l.startsWith('pnpm backend-di-ceilings'))
+      lines.findIndex((l) => l.startsWith('pnpm jest-mock-ceiling'))
     )
   })
 })
@@ -123,7 +123,7 @@ const EXPECTED_ORDER = [
   'find-deadcode',
   'boundaries',
   'steam-line-ceiling',
-  'backend-di-ceilings',
+  'jest-mock-ceiling',
   'gameinfo-narrowing-ceiling'
 ]
 

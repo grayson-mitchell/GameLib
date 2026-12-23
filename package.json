@@ -49,7 +49,7 @@
     "lint": "node meta/lintScoped.cjs",
     "boundaries": "depcruise --config .dependency-cruiser.cjs --output-type err-long src/backend",
     "steam-line-ceiling": "node meta/steamLineCeiling.cjs",
-    "backend-di-ceilings": "node meta/backendDiCeilings.cjs",
+    "jest-mock-ceiling": "node meta/jestMockCeiling.cjs",
     "gameinfo-narrowing-ceiling": "node meta/gameInfoNarrowingCeiling.cjs",
     "lint:src": "node meta/lintScoped.cjs --src",
     "lint:tests": "node meta/lintScoped.cjs --tests",

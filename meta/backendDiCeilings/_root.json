@@ -1,5 +1,0 @@
-{
-  "jestMock": {
-    "src/backend/jest.setupContainment.ts": 2
-  }
-}
