@@ -287,6 +287,9 @@ pub struct WineLaunchSpec {
     /// records it on the session as [`super::registry::PidKind::WineChild`], which is what lets a quit end exactly this
     /// process.
     pub pid_sink: PidSink,
+    /// Told, at most once, that the launcher's output carried Wine's crash line (quick 261224-e7i). The launch's own sink
+    /// notes it on the session, so a quick end of a game that crashed is still reported; a bottled spawn's records nothing.
+    pub crash_sink: CrashSink,
     /// The spawn class the launcher is started in: `Helper` for a bridged game (D-07, stops with GameLib), `Game` for
     /// the bottled launcher (PD-02, decided 2026-12-12 in 96.4-02: a bottled game outlives a GameLib quit).
     pub spawn_class: WineSpawnClass,
@@ -295,6 +298,10 @@ pub struct WineLaunchSpec {
 /// What a [`WineLaunchSpec`] hands the launcher's stamped pid to ([`WineLaunchSpec::pid_sink`]). Called from any thread;
 /// quick, never blocking.
 pub type PidSink = Arc<dyn Fn(StampedPid) + Send + Sync>;
+
+/// What a [`WineLaunchSpec`] tells that Wine printed its crash line ([`WineLaunchSpec::crash_sink`]). Called from any
+/// thread; quick, never blocking.
+pub type CrashSink = Arc<dyn Fn() + Send + Sync>;
 
 /// How the wine child ended. The launch hands it to the session's exit reactions (96.2-09).
 #[derive(Debug, Clone, PartialEq, Eq)]

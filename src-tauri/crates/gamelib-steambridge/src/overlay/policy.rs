@@ -73,8 +73,8 @@ pub fn resolve_overlay_enabled(
 /// is abnormal (D-10).
 pub const OVERLAY_ABNORMAL_EXIT_WINDOW_MS: u64 = 30_000;
 
-/// `isAbnormalOverlayExit` (D-10): a game seen and then gone within the window is abnormal when it never showed a window and
-/// its wrapper code is non-zero or unknown. A game never seen is Phase 59's deadline, not this. `wrapper_code` is `None` for
+/// `isAbnormalOverlayExit` (D-10): a game seen and then gone within the window is abnormal when Wine reported a crash, or
+/// when it never showed a window and its wrapper code is non-zero or unknown. A game never seen is Phase 59's deadline, not this. `wrapper_code` is `None` for
 /// the TypeScript's `null` and `undefined` alike. A stop recorded before the first sighting is a lifetime below the window,
 /// as the TypeScript read it.
 ///
@@ -95,6 +95,10 @@ pub fn is_abnormal_overlay_exit(
     if lifetime > i128::from(OVERLAY_ABNORMAL_EXIT_WINDOW_MS) {
         return false;
     }
+    // A crash Wine reported counts whatever the window and the code say.
+    if evidence.crash_logged {
+        return true;
+    }
     evidence.looks_failed() && wrapper_code != Some(0)
 }
 
@@ -102,14 +106,34 @@ pub fn is_abnormal_overlay_exit(
 mod tests {
     use super::*;
 
-    const NO_WINDOW: RunEvidence = RunEvidence { window_seen: false };
-    const WINDOW: RunEvidence = RunEvidence { window_seen: true };
+    const NO_WINDOW: RunEvidence = RunEvidence {
+        window_seen: false,
+        crash_logged: false,
+    };
+    const WINDOW: RunEvidence = RunEvidence {
+        window_seen: true,
+        crash_logged: false,
+    };
 
     #[test]
     fn a_game_that_showed_its_window_is_not_abnormal_whatever_the_wrapper_code() {
         for code in [None, Some(1), Some(0)] {
             assert!(
                 !is_abnormal_overlay_exit(Some(1_000), 6_000, code, WINDOW),
+                "{code:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_logged_crash_is_abnormal_with_a_window_and_with_a_clean_wrapper_code() {
+        let crashed = RunEvidence {
+            window_seen: true,
+            crash_logged: true,
+        };
+        for code in [None, Some(1), Some(0)] {
+            assert!(
+                is_abnormal_overlay_exit(Some(1_000), 6_000, code, crashed),
                 "{code:?}"
             );
         }

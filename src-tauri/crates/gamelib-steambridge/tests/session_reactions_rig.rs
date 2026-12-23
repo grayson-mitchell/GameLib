@@ -608,3 +608,38 @@ async fn an_overlay_game_with_no_window_is_still_reported_at_the_grace_and_at_a_
     assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
     stop_all_monitors(&w.ctx);
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_without_steam_game_that_wine_reports_as_crashed_is_reported_although_its_window_appeared(
+) {
+    let w = raising_world();
+    w.started(w.input((true, false, false), true, Some(direct_plan())))
+        .await;
+    w.effects.zero();
+    assert!(w.rig.report_crash(APP, 0));
+
+    play_for(&w, 4000).await;
+
+    let names = w.effects.names();
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].starts_with("early "), "{names:?}");
+    stop_all_monitors(&w.ctx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_overlay_game_that_wine_reports_as_crashed_is_reported_although_its_window_appeared() {
+    let w = raising_world();
+    w.started(w.input((false, false, true), true, Some(overlay_plan())))
+        .await;
+    w.effects.zero();
+    assert!(w.rig.report_crash(APP, 0));
+
+    play_for(&w, 5000).await;
+    // Even a wrapper that ends cleanly inside the grace says nothing against Wine's own report.
+    assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
+    w.rig.settle().await;
+    tick(&w.rig, 6000).await;
+
+    assert_eq!(exit_reports(&w), 1, "{:?}", w.effects.lines());
+    stop_all_monitors(&w.ctx);
+}

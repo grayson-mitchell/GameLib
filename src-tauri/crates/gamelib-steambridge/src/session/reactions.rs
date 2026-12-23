@@ -29,8 +29,8 @@
 //! known or the grace has passed ([`OVERLAY_EXIT_GRACE_MS`]); an abnormal exit
 //! ([`crate::overlay::policy::is_abnormal_overlay_exit`]) logs the `[bridge-notice]` line and then reports (the in-app push,
 //! the pushed line, the OS notification: [`ReactionEffects::report_overlay_exit`]). It reads the run evidence handed to
-//! `stopped` as well as the time and the wrapper's code (quick 261224-e7i): a game that showed its window is not abnormal,
-//! and one info line says when only that kept the notice quiet.
+//! `stopped` as well as the time and the wrapper's code (quick 261224-e7i): a crash Wine reported is abnormal; else a game
+//! that showed its window is not, and one info line says when only that kept the notice quiet.
 //!
 //! **The Rust shutdown contract (D-09).** The grace timer is a task on the handle the reactions were built with. It holds a
 //! [`GRACE_REGISTRANT`] for its whole life, races the shutdown token, and is aborted when the decision is made first.

@@ -42,8 +42,9 @@
 //! Stop or the quit drain, as the TypeScript did (96.2 WR-04).
 //!
 //! **A quick end is not always a failed start (quick 261224-e7i).** The without-Steam early exit is reported for a game
-//! that ended on its own within [`DIRECT_LAUNCH_EARLY_EXIT_MS`] and never showed a window. The window raiser's first hit
-//! is that evidence, kept on the session's notes ([`super::registry::RunEvidence`]).
+//! that ended on its own within [`DIRECT_LAUNCH_EARLY_EXIT_MS`] and either never showed a window or had Wine report a
+//! crash. The window raiser's first hit and the crash line in the launcher's output are that evidence, kept on the
+//! session's notes ([`super::registry::RunEvidence`]).
 //!
 //! **The reactions run in Rust** (97.3-13): every launch carries a reaction plan (a plain launch the default one, which
 //! reacts to nothing), the five hooks below hand each event to that session's reactions, and the session sends the
@@ -98,8 +99,8 @@ const WINE_EXIT_REGISTRANT: &str = "steambridge-wine-exit";
 
 /// A game launched without Steam whose process is gone sooner than this after it started probably needed the Steam
 /// app (`DIRECT_LAUNCH_EARLY_EXIT_MS` of `bridgeDirectLaunchOutcome.ts`), when the run also
-/// [looks failed](super::registry::RunEvidence::looks_failed): a game that showed its window and was closed is not
-/// reported (quick 261224-e7i).
+/// [looks failed](super::registry::RunEvidence::looks_failed): a game that showed its window and was closed, with no
+/// crash reported, is not (quick 261224-e7i).
 pub const DIRECT_LAUNCH_EARLY_EXIT_MS: u64 = 15_000;
 
 /// The `[engine-notice]` tag of the exited-before-start dialog.

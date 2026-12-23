@@ -132,12 +132,15 @@ pub struct WrapperEnd {
 pub struct RunEvidence {
     /// The window raiser raised a window of the game, so the game put one on screen.
     pub window_seen: bool,
+    /// The launcher's output carried Wine's own crash line.
+    pub crash_logged: bool,
 }
 
 impl RunEvidence {
-    /// `true` when nothing says the game got as far as running: a quick exit is then a failed start.
+    /// `true` when Wine reported a crash, or nothing says the game got as far as running: a quick exit is then a failure
+    /// to report.
     pub fn looks_failed(self) -> bool {
-        !self.window_seen
+        self.crash_logged || !self.window_seen
     }
 }
 
@@ -378,6 +381,13 @@ impl Registry {
     pub fn note_window_seen(&self, app_id: &str, generation: Generation) {
         self.edit_notes(app_id, generation, |notes, _| {
             notes.evidence.window_seen = true;
+        });
+    }
+
+    /// Notes that Wine reported a crash. A late note for another generation or an ended session changes nothing.
+    pub fn note_crash_logged(&self, app_id: &str, generation: Generation) {
+        self.edit_notes(app_id, generation, |notes, _| {
+            notes.evidence.crash_logged = true;
         });
     }
 
@@ -911,9 +921,31 @@ mod tests {
     }
 
     #[test]
-    fn a_run_with_no_window_looks_failed_and_one_with_a_window_does_not() {
+    fn a_crash_note_reaches_only_the_current_generation_of_a_live_session() {
+        let shutdown = Shutdown::new();
+        let reg = Registry::new();
+        let crashed = |generation| {
+            reg.notes_of("206060", generation)
+                .map(|notes| notes.evidence.crash_logged)
+        };
+        let g1 = begin(&reg, &shutdown, "206060").generation;
+        let g2 = begin(&reg, &shutdown, "206060").generation;
+        reg.note_crash_logged("206060", g1);
+        assert_eq!(crashed(g2), Some(false), "a superseded generation's note");
+        reg.note_crash_logged("206060", g2);
+        assert_eq!(crashed(g2), Some(true));
+    }
+
+    #[test]
+    fn a_run_looks_failed_with_no_window_or_with_a_crash() {
+        let evidence = |window_seen, crash_logged| RunEvidence {
+            window_seen,
+            crash_logged,
+        };
         assert!(RunEvidence::default().looks_failed());
-        assert!(!RunEvidence { window_seen: true }.looks_failed());
+        assert!(!evidence(true, false).looks_failed());
+        assert!(evidence(true, true).looks_failed());
+        assert!(evidence(false, true).looks_failed());
     }
 
     #[test]
