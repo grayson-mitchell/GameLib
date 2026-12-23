@@ -103,7 +103,11 @@ fn rejection_word(word: &str) -> String {
 
 /// How a verify op ended.
 enum Verdict {
-    Verified { report: String, repaired: bool },
+    /// `repaired` is `None` when the verify cannot say: it skipped a depot and repaired nothing (95.3 WR-03).
+    Verified {
+        report: String,
+        repaired: Option<bool>,
+    },
     Cancelled,
     Failed(String),
 }
@@ -116,7 +120,10 @@ fn read_outcome(reply: &Value) -> Option<(Verdict, Option<Prefetch>)> {
         "error" => Verdict::Failed(reply.get("error")?.as_str()?.to_string()),
         "verified" => Verdict::Verified {
             report: reply.get("report")?.as_str()?.to_string(),
-            repaired: reply.get("repaired")?.as_bool()?,
+            repaired: match reply.get("repaired")? {
+                Value::Null => None,
+                value => Some(value.as_bool()?),
+            },
         },
         _ => return None,
     };
@@ -152,9 +159,18 @@ async fn settle_verify(
         Verdict::Verified { report, repaired } => {
             log::info!(
                 "SteamGame: the bridge verify of appId {app_id} finished ({})",
-                if repaired { "repaired" } else { "clean" }
+                match repaired {
+                    Some(true) => "repaired",
+                    Some(false) => "clean",
+                    None => "partly checked",
+                }
             );
-            Ok(json!({ "stdout": report, "stderr": "", "repaired": repaired }))
+            let mut answer = json!({ "stdout": report, "stderr": "" });
+            // Left out when unknown: the repair channel then says only that it finished.
+            if let Some(repaired) = repaired {
+                answer["repaired"] = json!(repaired);
+            }
+            Ok(answer)
         }
         Verdict::Cancelled => {
             log::info!("SteamGame: the bridge verify of appId {app_id} was cancelled");
@@ -552,6 +568,19 @@ mod tests {
             fake.remaining().is_empty() && fake.problems.lock().unwrap().is_empty(),
             "{:?}",
             fake.problems.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_verify_that_cannot_say_whether_the_tree_is_clean_leaves_repaired_out() {
+        let app = "7409";
+        let mut script = script(app);
+        script[3]["reply"]["repaired"] = Value::Null;
+        let fake = Fake::new(script);
+        let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+        assert_eq!(
+            run_verify(&ctx, app).await,
+            Ok(json!({ "stdout": "intact", "stderr": "" }))
         );
     }
 

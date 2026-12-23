@@ -22,7 +22,8 @@
 //!
 //! The op answers one of three shapes, all carrying the follow-ups' `drmPrefetch` for the TS driver's tail (95.3-14):
 //! `{ outcome: "verified", repaired, report, drmPrefetch }`, `{ outcome: "cancelled", drmPrefetch }` and
-//! `{ outcome: "error", error, drmPrefetch }`. A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
+//! `{ outcome: "error", error, drmPrefetch }`. `repaired` is `null` when the job skipped a depot and repaired
+//! nothing: it cannot say the tree is clean (95.3 WR-03). A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
 //! before and `done` after, so the op sends no frame.
 //!
 //! Three differences from the TypeScript, the first two documented in `verify_flow/deltas.json`: a verify the user
@@ -390,9 +391,13 @@ fn run(
         outcome.repaired,
         outcome.skipped_depots.len()
     );
+    // 95.3 WR-03: a skipped depot's files were never checked, so a run that repaired nothing cannot claim a clean
+    // tree. A repair it did make is still true.
+    let repaired =
+        (outcome.repaired || outcome.skipped_depots.is_empty()).then_some(outcome.repaired);
     json!({
         "outcome": "verified",
-        "repaired": outcome.repaired,
+        "repaired": repaired,
         "report": lines.join("\n"),
         "drmPrefetch": prefetch,
     })
@@ -633,6 +638,17 @@ mod tests {
             out["report"],
             "skipped depots: 1003, 1004\nfollow-ups: shimTouched=true redistRan=false drmPrefetched=true"
         );
+    }
+
+    #[test]
+    fn a_verify_that_skipped_depots_and_repaired_nothing_does_not_claim_a_clean_tree() {
+        let app = "850021";
+        let rig = Rig::new(app);
+        *rig.m.verify_answer.lock().unwrap() =
+            json!({ "status": "done", "repaired": false, "skippedDepots": ["1003"] });
+        let out = rig.run(app);
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(out["repaired"], Value::Null);
     }
 
     #[test]
