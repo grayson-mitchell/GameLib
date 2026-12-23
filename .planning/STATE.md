@@ -6,15 +6,15 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T06:25:31.772Z"
+last_updated: "2026-12-23T06:59:15.302Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 98.5 complete
-state_head: "0bf8357f39f9ed192eb7a00be2e3f8390e25cbeb"
+last_activity_desc: Phase 99 execution started
+state_head: 8d7bb37ae81a86d594e2b06c9dea98bfb0f1c966
 progress:
   total_phases: 48
   completed_phases: 33
-  total_plans: 1104
-  completed_plans: 1070
+  total_plans: 1112
+  completed_plans: 1078
   percent: 69
 ---
 
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 98.5 — Shell cutover — sidecar off, TS deletion and live gate
+**Current focus:** Phase 99 — Sidecar deletion
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 99 (Sidecar deletion) — READY TO EXECUTE
-Plan: 0 of 27
-Status: Planned (27 plans, checker passed); next /gsd-execute-phase 99
-Last activity: 2026-12-23 - Completed quick task 261223-qn6: 92.2 and 96.4 review findings settled
+Phase: 99 (Sidecar deletion) — EXECUTING
+Plan: 1 of 27
+Status: Executing Phase 99
+Last activity: 2026-12-23 — Phase 99 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
