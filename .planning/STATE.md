@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: Phase 99 planned
-last_updated: "2026-12-23T21:58:24.840Z"
+last_updated: "2026-12-23T22:25:18.579Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 99 execution started
-state_head: e6fabe33b58654d59fc7457f2e7999a50c724570
+state_head: 44ce8a3c15859f4b7ab19fd7294b3941007d8dcb
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-24 - Completed quick task 261224-dt3: failed setting and language saves are reported
+Last activity: 2026-12-24 - Completed quick task 261224-eqy: a sideloaded Apple system app (Chess) starts through macOS; live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2930,6 +2930,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261224-e7i | Quitting a bridge game yourself within seconds no longer shows a failure notice: both notices now need no window seen or a Wine crash line | 2026-12-24 | 44fc51bddc | bridge crate 1831 pass, shell steambridge_dispatch 87 pass; live checks passed 2026-12-24 | [261224-e7i-quitting-a-game-yourself-within-seconds-](./quick/261224-e7i-quitting-a-game-yourself-within-seconds-/) |
 | 261224-dt3 | A failed setting or language save now shows one "Settings not saved" dialog and the settings screens go back to the stored value; Tools buttons no longer stick on running | 2026-12-24 | 4decec1092 | Tests pass; no live check | [261224-dt3-report-failed-global-setting-language-an](./quick/261224-dt3-report-failed-global-setting-language-an/) |
 | 258 | Greyed out the Steam overlay setting while Launch without Steam is on (help icon says why; stored choice kept; DRM games unaffected) | 2026-12-24 | e6fabe33b5 | — | — |
+| 261224-eqy | Start a sideloaded Apple system app (Chess) through macOS's open; Stop ends the app itself | 2026-12-24 | 377023dacb | live check owed | [261224-eqy-start-a-sideloaded-apple-system-app-ches](./quick/261224-eqy-start-a-sideloaded-apple-system-app-ches/) |
 
 ## Deferred Items
 
