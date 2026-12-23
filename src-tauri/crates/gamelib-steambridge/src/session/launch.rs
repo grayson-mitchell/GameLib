@@ -1582,6 +1582,21 @@ mod tail_tests {
         }
     }
 
+    /// Lets the runtime run until no name is held, failing after ten real seconds. Part of an effect's work is on a
+    /// plain thread (the ledger mark), which no count of yields waits for.
+    async fn all_released(shutdown: &Shutdown) {
+        let started = std::time::Instant::now();
+        while !shutdown.held().is_empty() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "waited ten seconds for the session effects to end; still held: {:?}",
+                shutdown.held()
+            );
+            std::thread::yield_now();
+            tokio::task::yield_now().await;
+        }
+    }
+
     /// Ends what a started launch leaves: the monitor and the session.
     fn clean_up(ctx: &Arc<SessionCtx>, answer: &LaunchAnswer) {
         stop_all_monitors(ctx);
@@ -2071,6 +2086,7 @@ mod tail_tests {
         );
         // The monitor was told the launcher is gone: it ends itself, and the session's own stop ends the helper.
         settle().await;
+        all_released(&ctx.shutdown).await;
         let calls = tail.calls();
         assert!(calls.contains(&"frame gameStatusUpdate done".to_string()));
         assert!(calls.contains(&"helper-stop".to_string()));

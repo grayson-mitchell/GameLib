@@ -390,10 +390,11 @@ mod tests {
         shutdown
     }
 
-    /// Waits until `app` is no longer owed (the watch settled it), at most 5 s.
-    fn wait_settled(app: &str) {
+    /// Waits until the watch has settled `app`, at most 5 s. The record leaves the table before its `done` is sent, so
+    /// the event waited for is its registrant going, which follows the send.
+    fn wait_settled(ctx: &InstallCtx, app: &str) {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while owed_count_for(app) != 0 {
+        while owed_count_for(app) != 0 || !ctx.shutdown.held().is_empty() {
             assert!(
                 std::time::Instant::now() < deadline,
                 "the watch never settled {app}"
@@ -447,7 +448,7 @@ mod tests {
         let fake = Fake::new();
         let ctx = fake.ctx_with("darwin", begun());
         owe(&ctx, "710014", OwedKind::Install);
-        wait_settled("710014");
+        wait_settled(&ctx, "710014");
         assert_eq!(fake.statuses(), vec!["done".to_string()]);
         assert!(fake.toasts.lock().unwrap().is_empty());
         assert!(!finish(&ctx, "710014"));

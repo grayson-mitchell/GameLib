@@ -948,6 +948,21 @@ mod tests {
         }
     }
 
+    /// Lets the runtime run until no name is held, failing after ten real seconds. Part of an effect's work is on a
+    /// plain thread (the ledger mark), which no count of yields waits for.
+    async fn all_released(shutdown: &Shutdown) {
+        let started = std::time::Instant::now();
+        while !shutdown.held().is_empty() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "waited ten seconds for the session effects to end; still held: {:?}",
+                shutdown.held()
+            );
+            std::thread::yield_now();
+            tokio::task::yield_now().await;
+        }
+    }
+
     /// What a complete fire does, in the recorded order.
     fn the_recorded_effects() -> Vec<String> {
         [
@@ -1131,7 +1146,8 @@ mod tests {
             Vec::<String>::new(),
             "the effect itself ran no port call: the work is the runtime's"
         );
-        settle().await;
+        // The effects end in a task of their own: its name goes when they have, and the record's with them.
+        all_released(&ctx.shutdown).await;
         assert_eq!(probe.calls(), the_recorded_effects());
         // The task's own registrant went with it; the record was cleared by the effects, so nothing is held.
         assert!(ctx.shutdown.drain(Duration::ZERO).is_empty());

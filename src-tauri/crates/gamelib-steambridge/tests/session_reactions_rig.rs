@@ -115,19 +115,12 @@ fn drm_plan(trace: &str, overlay: bool) -> ReactionPlan {
     }
 }
 
-/// Lets the session tasks run.
-async fn settle() {
-    for _ in 0..64 {
-        tokio::task::yield_now().await;
-    }
-}
-
 /// Moves the paused clock on by `ms` in steps of 100 ms, letting what became due run at each, so a timer that fires inside
 /// the span reads its own due time off the clock and not the span's end.
-async fn tick(ms: u64) {
+async fn tick(rig: &Rig, ms: u64) {
     for _ in 0..ms / 100 {
         tokio::time::advance(Duration::from_millis(100)).await;
-        settle().await;
+        rig.settle().await;
     }
 }
 
@@ -145,12 +138,12 @@ async fn a_late_wrapper_settle_inside_the_grace_is_honoured() {
     w.effects.zero();
     let events = w.events(generation);
 
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     events.on_first_match();
-    tick(3000).await;
+    tick(&w.rig, 3000).await;
     // The monitor's stop at t = 4 s ends the session record; the wrapper has not exited.
     events.on_stopped(StopReason::GameGone);
-    settle().await;
+    w.rig.settle().await;
     assert!(
         !w.ctx.registry.is_current(APP, generation),
         "the stop ended the record"
@@ -160,10 +153,10 @@ async fn a_late_wrapper_settle_inside_the_grace_is_honoured() {
     // The wrapper exits cleanly at t + 2 s, inside the 3 s grace: the settle reaches the reactions although the record is
     // gone, and a clean exit is no abnormal exit. (Before the fix the settle was dropped, the grace decided at t + 3 s with
     // no code, and the notice went out.)
-    tick(2000).await;
+    tick(&w.rig, 2000).await;
     assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
-    settle().await;
-    tick(6000).await;
+    w.rig.settle().await;
+    tick(&w.rig, 6000).await;
 
     assert_eq!(w.effects.lines(), vec![format!("1000 {WATCH}")]);
     assert!(
@@ -188,15 +181,15 @@ async fn a_wrapper_settle_after_the_grace_changes_nothing() {
     w.effects.zero();
     let events = w.events(generation);
 
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     events.on_first_match();
-    tick(3000).await;
+    tick(&w.rig, 3000).await;
     events.on_stopped(StopReason::GameGone);
-    settle().await;
+    w.rig.settle().await;
 
     // No settle inside the grace: at t + 3 s (7 s) the grace decides on the game's lifetime alone (3 s, no code), which is
     // abnormal, and reports it once.
-    tick(3000).await;
+    tick(&w.rig, 3000).await;
     assert_eq!(
         w.effects.lines(),
         vec![format!("1000 {WATCH}"), "7000 exit".to_string()]
@@ -204,10 +197,10 @@ async fn a_wrapper_settle_after_the_grace_changes_nothing() {
     let mark = w.rig.calls().len();
 
     // The wrapper exits at t + 4 s with a clean code: too late, the decision is made and nothing is reported again.
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
-    settle().await;
-    tick(5000).await;
+    w.rig.settle().await;
+    tick(&w.rig, 5000).await;
 
     assert_eq!(
         w.effects.lines(),
@@ -244,7 +237,7 @@ async fn a_superseded_sessions_late_settle_reaches_only_its_own_reactions() {
 
     // The first session's wrapper exits late, after the second launch superseded it.
     assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
-    settle().await;
+    w.rig.settle().await;
 
     assert_eq!(
         w.effects.names(),
@@ -270,7 +263,7 @@ async fn a_superseded_sessions_late_settle_reaches_only_its_own_reactions() {
 
     // The second session's own wrapper settles into its own reactions.
     assert!(w.rig.settle_wrapper(APP, 1, Some(0)));
-    settle().await;
+    w.rig.settle().await;
     assert_eq!(
         w.effects.names(),
         vec!["relog /t/first".to_string(), "relog /t/second".to_string()]
@@ -291,18 +284,18 @@ async fn a_drm_trace_is_relogged_once_at_the_stop_with_a_monitor() {
     w.effects.zero();
     let events = w.events(generation);
 
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     events.on_first_match();
-    tick(2000).await;
+    tick(&w.rig, 2000).await;
     events.on_stopped(StopReason::GameGone);
-    settle().await;
+    w.rig.settle().await;
     assert_eq!(w.effects.lines(), vec!["3000 relog /t/trace".to_string()]);
 
     // The wrapper's later exit relogs nothing a second time.
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
-    settle().await;
-    tick(1000).await;
+    w.rig.settle().await;
+    tick(&w.rig, 1000).await;
     assert_eq!(w.effects.lines(), vec!["3000 relog /t/trace".to_string()]);
     stop_all_monitors(&w.ctx);
 }
@@ -318,11 +311,11 @@ async fn an_unmonitored_drm_session_relogs_once_at_the_settle() {
     .await;
     w.effects.zero();
 
-    tick(2000).await;
+    tick(&w.rig, 2000).await;
     assert!(w.effects.lines().is_empty(), "nothing before the settle");
     assert!(w.rig.settle_wrapper(APP, 0, Some(0)));
-    settle().await;
-    tick(1000).await;
+    w.rig.settle().await;
+    tick(&w.rig, 1000).await;
 
     assert_eq!(w.effects.lines(), vec!["2000 relog /t/trace".to_string()]);
     stop_all_monitors(&w.ctx);
@@ -337,16 +330,16 @@ async fn the_attach_watch_starts_once_at_the_first_match_with_a_monitor() {
     w.effects.zero();
     let events = w.events(generation);
 
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     assert!(
         w.effects.lines().is_empty(),
         "a monitored launch waits for the first match"
     );
     events.on_first_match();
-    settle().await;
+    w.rig.settle().await;
     // A second sighting is no first match.
     events.on_first_match();
-    settle().await;
+    w.rig.settle().await;
 
     assert_eq!(w.effects.lines(), vec![format!("1000 {WATCH}")]);
     stop_all_monitors(&w.ctx);
@@ -368,7 +361,7 @@ async fn a_drm_launch_with_the_overlay_waits_longer_for_the_attach() {
         .started(w.input((false, true, true), true, Some(drm_plan("/t/trace", true))))
         .await;
     w.events(generation).on_first_match();
-    settle().await;
+    w.rig.settle().await;
     assert_eq!(w.effects.names(), vec![WATCH_DRM.to_string()]);
     stop_all_monitors(&w.ctx);
 }
@@ -379,9 +372,9 @@ async fn a_launch_with_no_plan_runs_the_default_plan_which_reacts_to_nothing() {
     let generation = w.started(w.input((false, false, true), true, None)).await;
     let events = w.events(generation);
     events.on_first_match();
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     events.on_stopped(StopReason::GameGone);
-    settle().await;
+    w.rig.settle().await;
 
     assert!(
         w.rig.calls_starting("sidecar").is_empty(),
@@ -400,9 +393,9 @@ async fn a_launch_with_a_plan_sends_no_frame() {
         .await;
     let events = w.events(generation);
     events.on_first_match();
-    tick(1000).await;
+    tick(&w.rig, 1000).await;
     events.on_stopped(StopReason::GameGone);
-    settle().await;
+    w.rig.settle().await;
 
     assert!(
         w.rig.calls_starting("sidecar").is_empty(),
@@ -419,7 +412,7 @@ async fn a_stopped_session_leaves_no_reactions_entry() {
         .await;
     assert_eq!(w.ctx.reactions.len(), 1, "the launch holds its reactions");
     assert!(stop_session(&w.ctx, APP).await.stopped);
-    settle().await;
+    w.rig.settle().await;
     assert_eq!(w.ctx.reactions.len(), 0, "a Stop left its entry behind");
     stop_all_monitors(&w.ctx);
 }
@@ -438,7 +431,7 @@ async fn a_stopped_unmonitored_drm_session_relogs_at_the_wrappers_settle() {
         ))
         .await;
         assert!(stop_session(&w.ctx, APP).await.stopped);
-        settle().await;
+        w.rig.settle().await;
         assert_eq!(
             w.ctx.reactions.len(),
             1,
@@ -455,8 +448,8 @@ async fn a_stopped_unmonitored_drm_session_relogs_at_the_wrappers_settle() {
         );
 
         assert!(w.rig.settle_wrapper(APP, 0, None));
-        settle().await;
-        tick(1000).await;
+        w.rig.settle().await;
+        tick(&w.rig, 1000).await;
 
         assert_eq!(relogs(&w), 1, "overlay {overlay}: the settle relogs once");
         assert_eq!(
@@ -475,8 +468,8 @@ async fn a_deadline_session_leaves_no_reactions_entry() {
         .await;
     assert_eq!(w.ctx.reactions.len(), 1, "the launch holds its reactions");
     assert!(w.rig.fire_deadline(APP), "the launch armed a deadline");
-    settle().await;
-    tick(1000).await;
+    w.rig.settle().await;
+    tick(&w.rig, 1000).await;
     assert_eq!(
         w.ctx.reactions.len(),
         0,

@@ -80,6 +80,14 @@ impl Shutdown {
         }
     }
 
+    /// The names held now, sorted. Cancels nothing and waits for nothing: for a caller that waits
+    /// for a piece of work to let go of its name while the app goes on.
+    pub fn held(&self) -> Vec<&'static str> {
+        let mut names = self.inner.lock().clone();
+        names.sort_unstable();
+        names
+    }
+
     /// Cancel the token, then wait up to `budget` for every registrant to drop. Returns the names
     /// still held at the deadline, sorted.
     pub fn drain(&self, budget: Duration) -> Vec<&'static str> {
@@ -221,6 +229,18 @@ mod tests {
         assert!(s.drain(Duration::from_secs(2)).is_empty());
         assert!(t0.elapsed() < ms(50));
         assert!(s.token().is_cancelled());
+    }
+
+    #[test]
+    fn held_names_what_is_registered_and_cancels_nothing() {
+        let s = Shutdown::new();
+        assert!(s.held().is_empty());
+        let _b = s.register("b");
+        let a = s.register("a");
+        assert_eq!(s.held(), vec!["a", "b"]);
+        drop(a);
+        assert_eq!(s.held(), vec!["b"]);
+        assert!(!s.token().is_cancelled());
     }
 
     #[test]
