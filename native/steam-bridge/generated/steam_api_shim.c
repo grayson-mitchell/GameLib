@@ -2942,17 +2942,21 @@ static int gl_md_get_api_call_result(uint64_t h, void *out, int cub,
  * result is stored for IsAPICallCompleted / GetAPICallResult and, in
  * manual-dispatch mode, announced with a 703; without manual dispatch it is
  * also held so a CCallResult registered after this returns still gets it.
+ * A struct with no m_eResult passes GL_STUB_CR_NO_ERESULT as the offset and
+ * completes with an all-zero body (quick 261223-vkt).
  * Called with NO lock held. Returns 0 only for an impossible layout. */
+#define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu
 static GL_CB_SEQ_T gl_stub_cr_seq;
 static uint64_t gl_stub_fail_call_result(int32_t id, uint32_t cub, uint32_t eresult_off) {
   uint8_t body[GL_CR_HELD_MAX_BYTES];
   uint32_t now = gl_cb_now_ms();
   uint32_t fail = 2;
   uint64_t h;
-  if (cub > GL_CR_HELD_MAX_BYTES || eresult_off + 4 > cub) return 0;
+  if (cub > GL_CR_HELD_MAX_BYTES) return 0;
+  if (eresult_off != GL_STUB_CR_NO_ERESULT && (cub < 4 || eresult_off > cub - 4)) return 0;
   h = 0x474C000000000000ULL | (uint64_t)(uint32_t)GL_CB_ATOMIC_INC(&gl_stub_cr_seq);
   gl_cb_zero(body, (uint32_t)sizeof(body));
-  memcpy(body + eresult_off, &fail, 4);
+  if (eresult_off != GL_STUB_CR_NO_ERESULT) memcpy(body + eresult_off, &fail, 4);
   gl_md_store_result(h, id, 0, cub, body, now);
   if (!gl_md_enabled) gl_cr_hold(h, id, 0, cub, body, now);
   return h;
@@ -52733,7 +52737,7 @@ static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_DoesEventRecordingExist
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "DoesEventRecordingExist", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(6002, 16u, GL_STUB_CR_NO_ERESULT);
 }
 
 // slot 10: StartGamePhase() -> void | __thiscall ret 0 (STUB)
@@ -52762,7 +52766,7 @@ static uint64_t THISCALL vt_STEAMTIMELINE_INTERFACE_V004_DoesGamePhaseRecordingE
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "STEAMTIMELINE_INTERFACE_V004", "DoesGamePhaseRecordingExist", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(6001, 88u, GL_STUB_CR_NO_ERESULT);
 }
 
 // slot 14: AddGamePhaseTag(const char* pchTagName, const char* pchTagIcon, const char* pchTagGroup, uint32 unPriority) -> void | __thiscall ret 16 (STUB)

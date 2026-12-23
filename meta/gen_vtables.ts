@@ -3081,14 +3081,24 @@ export const CALL_RESULT_DRAIN_RESP_MAX_BYTES = 4 + 8 + 4 + 4 + 4 + 2572
  * @12, m_unTotalMatchingResults @16, m_bCachedData @20, m_rgchNextCursor[256] @21 -> 277,
  * rounded to 280 at pack 4 and pack 8 alike. Facepunch.Steamworks.Win64.dll in the Core
  * Keeper install carries NextCursor, so its struct includes the cursor.
+ *
+ * SteamTimeline v004 (All Will Fall, 2706020) awaits two calls the same way, and neither
+ * result struct has an m_eResult, so `eResultOffset` is null for them and the stub writes
+ * no m_eResult: the completed body is all zero, which truthfully reads as "no recording".
+ * Layouts from Proton steamclient_structs_generated.h at the pinned ref (pack 8) and its
+ * C_ASSERTs in unixlib_generated.cpp:
+ * SteamTimelineEventRecordingExists_t (6002): m_ulEventID u64 @0, m_bRecordingExists bool @8,
+ * size 16. SteamTimelineGamePhaseRecordingExists_t (6001): m_rgchPhaseID[64] @0,
+ * m_ulRecordingMS u64 @64, m_ulLongestClipMS u64 @72, m_unClipCount u32 @80,
+ * m_unScreenshotCount u32 @84, size 88.
  */
 export interface StubFailedCallResult {
   /** Callback id of the result struct. */
   id: number
   /** Size in bytes of the x64 result struct. */
   size: number
-  /** Byte offset of m_eResult inside it. */
-  eResultOffset: number
+  /** Byte offset of m_eResult inside it, or null when the struct has none. */
+  eResultOffset: number | null
 }
 const SUGC_QUERY_COMPLETED: StubFailedCallResult = {
   id: 3401,
@@ -3100,7 +3110,17 @@ export const STUB_FAILED_CALL_RESULTS: Readonly<
 > = {
   'STEAMUGC_INTERFACE_VERSION016.SendQueryUGCRequest': SUGC_QUERY_COMPLETED,
   'STEAMUGC_INTERFACE_VERSION017.SendQueryUGCRequest': SUGC_QUERY_COMPLETED,
-  'STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest': SUGC_QUERY_COMPLETED
+  'STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest': SUGC_QUERY_COMPLETED,
+  'STEAMTIMELINE_INTERFACE_V004.DoesEventRecordingExist': {
+    id: 6002,
+    size: 16,
+    eResultOffset: null
+  },
+  'STEAMTIMELINE_INTERFACE_V004.DoesGamePhaseRecordingExist': {
+    id: 6001,
+    size: 88,
+    eResultOffset: null
+  }
 }
 /** k_EResultFail. */
 const STUB_RESULT_FAIL = 2
@@ -4358,17 +4378,21 @@ static int gl_md_get_api_call_result(uint64_t h, void *out, int cub,
  * result is stored for IsAPICallCompleted / GetAPICallResult and, in
  * manual-dispatch mode, announced with a 703; without manual dispatch it is
  * also held so a CCallResult registered after this returns still gets it.
+ * A struct with no m_eResult passes GL_STUB_CR_NO_ERESULT as the offset and
+ * completes with an all-zero body (quick 261223-vkt).
  * Called with NO lock held. Returns 0 only for an impossible layout. */
+#define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu
 static GL_CB_SEQ_T gl_stub_cr_seq;
 static uint64_t gl_stub_fail_call_result(int32_t id, uint32_t cub, uint32_t eresult_off) {
   uint8_t body[GL_CR_HELD_MAX_BYTES];
   uint32_t now = gl_cb_now_ms();
   uint32_t fail = ${STUB_RESULT_FAIL};
   uint64_t h;
-  if (cub > GL_CR_HELD_MAX_BYTES || eresult_off + 4 > cub) return 0;
+  if (cub > GL_CR_HELD_MAX_BYTES) return 0;
+  if (eresult_off != GL_STUB_CR_NO_ERESULT && (cub < 4 || eresult_off > cub - 4)) return 0;
   h = 0x474C000000000000ULL | (uint64_t)(uint32_t)GL_CB_ATOMIC_INC(&gl_stub_cr_seq);
   gl_cb_zero(body, (uint32_t)sizeof(body));
-  memcpy(body + eresult_off, &fail, 4);
+  if (eresult_off != GL_STUB_CR_NO_ERESULT) memcpy(body + eresult_off, &fail, 4);
   gl_md_store_result(h, id, 0, cub, body, now);
   if (!gl_md_enabled) gl_cr_hold(h, id, 0, cub, body, now);
   return h;
@@ -5178,7 +5202,7 @@ function emitStubBody(
       site.decl +
       `  (void)self;\n` +
       site.call +
-      `  return gl_stub_fail_call_result(${failCr.id}, ${failCr.size}u, ${failCr.eResultOffset}u);\n` +
+      `  return gl_stub_fail_call_result(${failCr.id}, ${failCr.size}u, ${failCr.eResultOffset === null ? 'GL_STUB_CR_NO_ERESULT' : `${failCr.eResultOffset}u`});\n` +
       `}\n`
     )
   }
