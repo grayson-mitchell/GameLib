@@ -57,6 +57,7 @@ use crate::helper::ports::{
 };
 use crate::helper::ready::EnsureAnswer as ReadyAnswer;
 use crate::helper::secret::Secret;
+use crate::helper::spawn::SpawnError;
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
 use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
@@ -680,6 +681,11 @@ impl HelperSpawner for ProcHelperSpawner {
         on_exit: OnExit,
         stop: CancellationToken,
     ) -> Result<(), &'static str> {
+        // 96 IN-08: a helper file that is not there is answered here, before anything is built. The check is in the
+        // production spawner, so a test rig's made-up path still reaches its script and boot does no file lookup.
+        if !req.program.is_file() {
+            return Err(SpawnError::HelperMissing.word());
+        }
         let runtime = crate::helper::runtime::runtime().map_err(|_| "helper:no-runtime")?;
 
         let spec = helper_spec(req, stop);
@@ -1435,6 +1441,41 @@ mod tests {
                     "the registrant was never released"
                 );
                 std::thread::sleep(Duration::from_millis(10));
+            }
+        }
+
+        /// 96 IN-08: a bundled helper file that is not there answers at the spawn itself, with no run and no
+        /// registrant. A directory at the path is not a file either.
+        #[test]
+        fn a_program_that_is_not_a_file_answers_helper_missing_and_holds_nothing() {
+            let dir = tempfile::tempdir().expect("temp cwd");
+            for program in [dir.path().join("no-such-helper"), dir.path().to_path_buf()] {
+                let shutdown = Shutdown::new();
+                let spawner = ProcHelperSpawner::new(shutdown.clone());
+                let (exit_tx, exit_rx) = mpsc::channel::<HelperExit>();
+                let request = SpawnRequest {
+                    program,
+                    argv: Vec::new(),
+                    cwd: dir.path().to_path_buf(),
+                    env: Vec::new(),
+                    label: "steam-bridge-helper",
+                };
+                let answer = spawner.spawn(
+                    request,
+                    Box::new(|_, _| {}),
+                    Box::new(move |exit| {
+                        let _ = exit_tx.send(exit);
+                    }),
+                    CancellationToken::new(),
+                );
+                assert_eq!(answer, Err("helper:helper-missing"));
+                assert!(held(&shutdown).is_empty(), "no registrant is held");
+                // The exit callback was dropped unrun, so the channel is closed with nothing on it.
+                assert_eq!(
+                    exit_rx.recv_timeout(WAIT),
+                    Err(mpsc::RecvTimeoutError::Disconnected),
+                    "on_exit is never called"
+                );
             }
         }
 

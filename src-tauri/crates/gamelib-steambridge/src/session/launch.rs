@@ -95,6 +95,7 @@ use crate::bottle::redist_step::redist_step;
 use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
+use crate::helper::spawn::SpawnError;
 use crate::ops::utf16_len;
 
 /// The word a refused launch input answers (`steambridge_launch:bad-args`). The wire op of that name is retired (97.3-17): the
@@ -480,6 +481,14 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
 
     // 3. The helper is ensured.
     let (status, port, secret) = match ctx.helper.ensure(app_id, input.offline).await {
+        // 96 IN-08: the one rejected word that is about this game's bridge. The helper is not there, so the player
+        // gets the same setup notice and fallback offer as for an unreachable helper.
+        EnsureAnswer::Rejected(word) if word == SpawnError::HelperMissing.word() => {
+            log::warn!("Steam {app_id}: launch: {word}, not launching");
+            ctx.library.mark_failed(app_id).await;
+            send_setup_required(ctx, app_id, "unreachable", true);
+            return Err(refuse());
+        }
         EnsureAnswer::Rejected(word) => {
             // WR-01: a rejected ensure says nothing about this game's bridge, so it neither poisons the session nor
             // offers the bottled-Steam fallback, and sends no dialog.
@@ -1191,11 +1200,47 @@ mod tests {
 
     #[tokio::test]
     async fn a_rejected_ensure_sends_nothing_and_marks_nothing() {
-        let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected("steambridge:not-ready")));
+        for word in [
+            "steambridge:not-ready",
+            "steambridge:shutting-down",
+            "helper:spawn-failed",
+            "helper:no-runtime",
+            "helper:stopped",
+        ] {
+            let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected(word)));
+            let answer = launch(&ctx, input(&exe, helper_with(&exe))).await;
+            assert!(!answer.started, "{word}");
+            assert!(probe.frames().is_empty(), "{word}");
+            assert!(
+                !probe.calls().iter().any(|c| c.starts_with("mark-failed")),
+                "{word} marks nothing"
+            );
+            nothing_held(&ctx);
+        }
+    }
+
+    /// 96 IN-08: a helper that is not there is this build's bridge failing, so the player still gets the setup notice.
+    #[tokio::test]
+    async fn a_missing_helper_marks_failed_and_sends_one_setup_frame() {
+        let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected("helper:helper-missing")));
         let answer = launch(&ctx, input(&exe, helper_with(&exe))).await;
         assert!(!answer.started);
-        assert!(probe.frames().is_empty());
-        assert!(!probe.calls().iter().any(|c| c.starts_with("mark-failed")));
+        assert_eq!(answer.helper, None);
+        assert_eq!(
+            probe.calls(),
+            vec![
+                "settle-cancel session=None".to_string(),
+                "ensure offline=false session=Some(\"launching\")".to_string(),
+                "mark-failed 206060".to_string(),
+            ]
+        );
+        assert_eq!(
+            probe.frames(),
+            vec![(
+                "steamBridgeSetupRequired".to_string(),
+                json!({ "appName": "206060", "reason": "unreachable", "fallbackAvailable": true })
+            )]
+        );
         nothing_held(&ctx);
     }
 

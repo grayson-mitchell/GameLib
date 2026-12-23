@@ -42,7 +42,8 @@ const IDENTITY_APP_ID: &str = "480";
 pub enum SpawnError {
     /// The appId is not digits only.
     BadAppId,
-    /// This build has no helper binary (`HelperCtx.helper_path` is `None`).
+    /// This build has no helper binary: no path (`HelperCtx.helper_path` is `None`), or no file at the path when a
+    /// spawn is tried.
     HelperMissing,
     /// The per-appId state dir could not be created.
     StateDir,
@@ -331,11 +332,11 @@ pub fn ensure_spawned_for(
     {
         ctx.registry.remove_if_same(app_id, &entry);
         log::warn!("ensureHelperSpawned: the spawn for appId {app_id} failed: {reason}");
-        return Err(if reason == SpawnError::NoRuntime.word() {
-            SpawnError::NoRuntime
-        } else {
-            SpawnError::SpawnFailed
-        });
+        let named = [SpawnError::NoRuntime, SpawnError::HelperMissing];
+        return Err(named
+            .into_iter()
+            .find(|error| error.word() == reason)
+            .unwrap_or(SpawnError::SpawnFailed));
     }
     Ok(entry)
 }
@@ -664,6 +665,15 @@ mod tests {
             .err()
             .expect("refused");
         assert_eq!(err.word(), "helper:no-runtime");
+        assert!(!ctx.registry.has_live());
+
+        // 96 IN-08: the production spawner's answer for a helper file that is not there.
+        let spawner = ScriptedSpawner::refusing("helper:helper-missing");
+        let (ctx, _root) = ctx_over(&spawner);
+        let err = ensure_spawned(&ctx, "206060", false, None)
+            .err()
+            .expect("refused");
+        assert_eq!(err, SpawnError::HelperMissing);
         assert!(!ctx.registry.has_live());
     }
 
