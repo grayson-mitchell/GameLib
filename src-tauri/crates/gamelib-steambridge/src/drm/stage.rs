@@ -181,6 +181,12 @@ fn source_ok(path: &Path) -> bool {
     read_head_capped(path, 2).is_some_and(|head| head == b"MZ")
 }
 
+/// Both files were read and their sha256 match. Two files that both cannot be read are not the same content: the stage must
+/// not skip a file it could not compare.
+fn same_content(a: &Path, b: &Path) -> bool {
+    matches!((sha256_file(a), sha256_file(b)), (Ok(a), Ok(b)) if a == b)
+}
+
 /// The stage's whole answer: the bottle staged, or the cause it was not.
 pub type StageAnswer = Result<StageOk, DrmStepError>;
 
@@ -330,7 +336,7 @@ pub async fn stage_drm_bottle(ctx: &StageCtx<'_>, input: &StageInput) -> StageAn
         }
         if let Some(meta) = &dst {
             let same_size = lstat(src).is_some_and(|s| s.len() == meta.len());
-            if same_size && sha256_file(&dest).ok() == sha256_file(src).ok() {
+            if same_size && same_content(&dest, src) {
                 continue;
             }
         }
@@ -829,5 +835,24 @@ mod tests {
         }
         assert!(!source_ok(&dir.path().join("missing")));
         assert!(!source_ok(dir.path()));
+    }
+
+    #[test]
+    fn two_files_are_the_same_only_when_both_were_read_and_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let [one, twin, other] = ["one.dll", "twin.dll", "other.dll"].map(|n| dir.path().join(n));
+        put(&one, "MZ-x").unwrap();
+        put(&twin, "MZ-x").unwrap();
+        put(&other, "MZ-y").unwrap();
+        let [gone, lost] = ["gone.dll", "lost.dll"].map(|n| dir.path().join(n));
+        for (a, b, same, row) in [
+            (&gone, &lost, false, "two missing"),
+            (&gone, &one, false, "the first missing"),
+            (&one, &gone, false, "the second missing"),
+            (&one, &twin, true, "two equal"),
+            (&one, &other, false, "two different"),
+        ] {
+            assert_eq!(same_content(a, b), same, "{row}");
+        }
     }
 }
