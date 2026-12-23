@@ -114,6 +114,16 @@ pub enum OwedKind {
     },
 }
 
+impl OwedKind {
+    /// The kind as a log line names it.
+    fn word(&self) -> &'static str {
+        match self {
+            OwedKind::Install => "install",
+            OwedKind::Update { .. } => "update",
+        }
+    }
+}
+
 /// One finish an op owes. Holding it holds the shutdown registrant; the watch is dropped (and joined)
 /// first, so the registrant is the last thing released.
 struct Owed {
@@ -159,14 +169,16 @@ fn settle_at_quit(ctx: &InstallCtx, app_id: &str) {
     let settled = catch_unwind(AssertUnwindSafe(|| {
         let taken = table().remove(app_id);
         if let Some(owed) = taken {
+            let kind = owed.kind.word();
             log::info!(
-                "steambridge_install: a quit began; settling the owed install finish for {app_id}"
+                "steambridge_{kind}: a quit began; settling the owed {kind} finish for {app_id}"
             );
             settle_quietly(ctx, app_id, owed);
         }
     }));
     if settled.is_err() {
-        log::error!("steambridge_install: settling an owed install finish at quit failed");
+        // The record went with the unwind, so this line cannot name its kind.
+        log::error!("steambridge: settling an owed finish at quit failed");
     }
 }
 
@@ -186,8 +198,9 @@ fn settle_quietly(ctx: &InstallCtx, app_id: &str, owed: Owed) {
 pub fn supersede(app_id: &str) -> bool {
     let stale = table().remove(app_id);
     let dropped = stale.is_some();
-    if dropped {
-        log::info!("steambridge_install: install finish superseded for {app_id}");
+    if let Some(owed) = &stale {
+        let kind = owed.kind.word();
+        log::info!("steambridge_{kind}: {kind} finish superseded for {app_id}");
     }
     // Dropped here, with the lock released: dropping the record joins its watch's thread.
     drop(stale);
