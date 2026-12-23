@@ -999,6 +999,113 @@ mod tests {
         assert_eq!(rig.bridge.calls(), ["remove_orphan 623"]);
     }
 
+    /// A router-mode rig: the pre-probe finds a demoted native copy and the route answers `answer`.
+    fn routing(answer: Result<InstallAnswer, String>) -> Rig {
+        rig(Scripted {
+            orphan: true,
+            install: Mutex::new(Some(Script::Answer(answer))),
+            ..Scripted::default()
+        })
+    }
+
+    #[test]
+    fn a_route_that_requires_crossover_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(done(
+            json!({ "status": "error", "error": "CrossOver is required" }),
+            true,
+        ));
+        let outcome = install_of(&rig, "632");
+        assert_eq!(outcome.status, DmStatus::Error);
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 632".to_owned()),
+            "a CrossOver-required answer keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_route_that_defers_to_setup_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(done(
+            json!({ "status": "done", "deferredToSetup": true }),
+            true,
+        ));
+        install_of(&rig, "633");
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 633".to_owned()),
+            "a setup-required answer keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_route_that_fails_keeps_the_native_copy_in_router_mode() {
+        let rig = routing(Err("steamlaunch_install:failed".to_owned()));
+        install_of(&rig, "634");
+        assert!(
+            !rig.bridge.calls().contains(&"remove_orphan 634".to_owned()),
+            "a route that fails keeps the native copy (WR-05): {:?}",
+            rig.bridge.calls()
+        );
+    }
+
+    #[test]
+    fn a_finished_install_removes_the_native_copy_once_in_router_mode() {
+        let rig = routing(done(json!({ "status": "done" }), true));
+        assert_eq!(install_of(&rig, "635"), RunOutcome::of(DmStatus::Done));
+        assert_eq!(
+            rig.bridge.calls(),
+            ["remove_orphan 635"],
+            "a finished install removes the copy once (WR-05)"
+        );
+    }
+
+    #[test]
+    fn nothing_is_removed_before_the_route_has_answered_in_router_mode() {
+        let held = CancellationToken::new();
+        let rig = rig(Scripted {
+            orphan: true,
+            install: Mutex::new(Some(Script::When(
+                held.clone(),
+                Ok(InstallAnswer::Route {
+                    answer: RouteAnswer {
+                        force_windows_via_bottle: false,
+                    },
+                    native_orphan: false,
+                }),
+            ))),
+            ..Scripted::default()
+        });
+        block_paused(async {
+            let running = tokio::spawn(rig.runner.steam_install(
+                element("install", json!({ "appName": "636" })),
+                CancellationToken::new(),
+            ));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(
+                rig.bridge.calls().is_empty(),
+                "nothing is removed while the route is unanswered (WR-05): {:?}",
+                rig.bridge.calls()
+            );
+            held.cancel();
+            running.await.unwrap();
+        });
+        assert_eq!(rig.bridge.calls(), ["remove_orphan 636", "install 636"]);
+    }
+
+    #[test]
+    fn a_finished_install_that_errored_keeps_the_native_copy_and_still_stops() {
+        let rig = installing(Script::Answer(done(
+            json!({ "status": "error", "error": "no" }),
+            true,
+        )));
+        assert_eq!(install_of(&rig, "637").status, DmStatus::Error);
+        assert_eq!(
+            rig.bridge.calls(),
+            ["stop"],
+            "an errored install keeps the copy and its owed Stop still runs (WR-05)"
+        );
+    }
+
     #[test]
     fn a_result_keeps_its_flags_reason_action_and_timeout() {
         assert_eq!(
