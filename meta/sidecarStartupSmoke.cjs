@@ -64,7 +64,7 @@
  * `260913-901` evidence, before doing it.
  *
  * This exemption has a machine-readable twin: the `EXEMPTIONS` entry in
- * `src/backend/__tests__/fakeHomeIsolation.test.ts`. That gate re-reads THIS
+ * `meta/__tests__/fakeHomeIsolation.test.ts`. That gate re-reads THIS
  * file and asserts an anchor phrase from its reason is still present here, so
  * the two cannot drift apart -- a stale exemption is how a gate rots into a
  * silent free pass.

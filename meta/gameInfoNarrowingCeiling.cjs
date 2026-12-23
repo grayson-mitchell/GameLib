@@ -1,9 +1,8 @@
 'use strict'
 /**
  * Phase 70 (70-02, D-15): shrink-only ratchet on GameInfo narrowing in shared
- * code. Counts, per non-test file under src/frontend, src/backend and src/common
- * (outside src/backend/storeManagers/, the named store-specific UI and the
- * src/common type/guard homes), these forms:
+ * code. Counts, per non-test file under src/frontend and src/common (outside the
+ * named store-specific UI and the src/common type/guard homes), these forms:
  *   - calls to isStoreGame/asStoreGame;
  *   - identifiers naming a *GameInfo member type;
  *   - GameInfoByRunner[...] indexed access (names a member without its identifier);
@@ -33,10 +32,11 @@ const ts = require('typescript')
 
 const REPO_ROOT = path.join(__dirname, '..')
 const DEFAULT_BASELINE = path.join(__dirname, 'gameInfoNarrowingBaseline.json')
-const SCAN_DIRS = ['src/frontend', 'src/backend', 'src/common']
+const SCAN_DIRS = ['src/frontend', 'src/common']
 // 90 percent (rounded down) of the files measured. 783 at 70-02 (floor 704); 98.5-11 (2026-12-22): the Node sidecar
-// backend is deleted (98.5-09/98.5-10) and 584 files are scanned, floor 525.
-const DEFAULT_MIN_FILES = 525
+// backend is deleted (98.5-09/98.5-10) and 584 files are scanned, floor 525. 99-13 (2026-12-24): src/backend is gone
+// and left SCAN_DIRS; 569 files are scanned, floor 525 -> 512.
+const DEFAULT_MIN_FILES = 512
 const CODE_EXT = new Set(['.ts', '.tsx'])
 const SKIP_DIRS = new Set([
   '__tests__',
@@ -87,8 +87,6 @@ const STORE_SPECIFIC_EXEMPT = [
     'src/frontend/state/SteamSignOut.ts'
   ].map((p) => [p, 'Steam-only helper or state module'])
 ].map(([p, reason]) => ({ path: p, reason }))
-
-const STORE_MANAGERS = 'src/backend/storeManagers'
 
 /** src/common homes that define the GameInfo types and the narrowing guards themselves. */
 const COMMON_EXEMPT = [
@@ -166,8 +164,6 @@ function countNarrowing(text, fileName) {
 
 /** @param {string} rel POSIX repo-relative path */
 function isExempt(rel) {
-  if (rel === STORE_MANAGERS || rel.startsWith(`${STORE_MANAGERS}/`))
-    return true
   return [...STORE_SPECIFIC_EXEMPT, ...COMMON_EXEMPT].some(
     (e) => rel === e.path || rel.startsWith(`${e.path}/`)
   )

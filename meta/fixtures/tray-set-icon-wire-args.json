@@ -2,7 +2,7 @@
   "_comment": [
     "Single shared artifact for the tray icon op's argument shape: the `{ variant }` object `AppOp::TraySetIcon` passes.",
     "Rust side (accept): src-tauri/src/tray.rs mod tests (tray_variant_wire_contract_*) assert tray_set_icon_mode_from_args parses each entry.",
-    "src/backend/sidecar/__tests__/rustInvokeSchemas.test.ts pins one entry per variant of src/common/trayIconVariant.ts.",
+    "src/common/__tests__/trayIconVariant.test.ts holds the entries to the variants of src/common/trayIconVariant.ts.",
     "The payload changed on 2026-09-30 from `{ dark: boolean }` to `{ variant }`."
   ],
   "tray_set_icon": {
