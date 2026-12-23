@@ -376,7 +376,7 @@ async fn a_sign_out_whose_nile_crashes_still_clears_the_account_file() {
         &rig,
         "logout-crash",
         "",
-        "Traceback (most recent call last):\nValueError: Padding is incorrect.\n",
+        "Traceback (most recent call last):\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\nValueError: Padding is incorrect.\n",
         1,
     );
 
@@ -508,7 +508,7 @@ async fn the_probe_op_calls_an_undecryptable_token_expired() {
         &rig,
         "probe-padding",
         "",
-        "Traceback (most recent call last):\n  File \"cli.py\", line 1, in <module>\nValueError: Padding is incorrect.\n",
+        "Traceback (most recent call last):\n  File \"cli.py\", line 1, in <module>\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\nValueError: Padding is incorrect.\n",
         1,
     );
     assert_eq!(
