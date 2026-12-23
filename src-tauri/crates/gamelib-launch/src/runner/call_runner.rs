@@ -247,23 +247,27 @@ fn capture_name_of(app_name: &str, track_key: &str) -> String {
 pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
     let sep = if windows { '\\' } else { '/' };
     let combined = format!("{dir}{sep}{bin}");
+    // A win32 drive (`X:`) is kept whole, as `path.win32.join` keeps it: were it a folder name, `..` would pop it and
+    // the answer would be a path on the current drive. A drive with no separator after it stays drive-relative.
+    let b = combined.as_bytes();
+    let has_drive = windows && b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':';
+    let (drive, rest) = combined.split_at(if has_drive { 2 } else { 0 });
     let absolute = if windows {
-        combined.starts_with(['\\', '/'])
+        rest.starts_with(['\\', '/'])
     } else {
-        combined.starts_with('/')
+        rest.starts_with('/')
     };
     let mut kept: Vec<&str> = Vec::new();
     let mut segments = if windows {
-        combined.split(['\\', '/']).collect::<Vec<_>>()
+        rest.split(['\\', '/']).collect::<Vec<_>>()
     } else {
-        combined.split('/').collect::<Vec<_>>()
+        rest.split('/').collect::<Vec<_>>()
     };
     // A win32 UNC root (two leading separators, then a server and a share) is kept whole, as `path.win32.join` keeps
     // it: collapsing it to one separator would turn `\\server\share\..` into a path on the current drive. `..` never
     // pops it.
     let mut unc_root: Option<String> = None;
     if windows {
-        let b = combined.as_bytes();
         let is_sep = |i: usize| matches!(b.get(i), Some(b'\\' | b'/'));
         if is_sep(0) && is_sep(1) && b.get(2).is_some() && !is_sep(2) && segments.len() >= 4 {
             // `["", "", server, share, ..]`
@@ -295,9 +299,9 @@ pub fn join_path(windows: bool, dir: &str, bin: &str) -> String {
         };
     }
     match (absolute, joined.is_empty()) {
-        (true, _) => format!("{sep}{joined}"),
-        (false, true) => ".".to_string(),
-        (false, false) => joined,
+        (true, _) => format!("{drive}{sep}{joined}"),
+        (false, true) => format!("{drive}."),
+        (false, false) => format!("{drive}{joined}"),
     }
 }
 
@@ -1859,6 +1863,26 @@ mod tests {
             join_path(true, "C:/tools", "gogdl.exe"),
             "C:\\tools\\gogdl.exe"
         );
+    }
+
+    /// 91 review WR-01: `..` never pops a drive. Node's `path.win32.join` answers, each.
+    #[test]
+    fn join_path_keeps_a_drive_root() {
+        for (dir, bin, want) in [
+            (r"C:\", "..", r"C:\"),
+            (r"C:\a", r"..\..\x", r"C:\x"),
+            (r"C:\a\..\..", "x", r"C:\x"),
+            ("C:/a", "../b", r"C:\b"),
+            ("C:", "x", r"C:\x"),
+            // Drive-relative: the drive stays, and `..` is kept because the folder it starts from is not known.
+            ("C:a", "b", r"C:a\b"),
+            ("C:a", "..", "C:."),
+            ("C:a", r"..\..\x", r"C:..\x"),
+        ] {
+            assert_eq!(join_path(true, dir, bin), want, "{dir} {bin}");
+        }
+        // Posix has no drives.
+        assert_eq!(join_path(false, "C:", "../x"), "x");
     }
 
     #[test]

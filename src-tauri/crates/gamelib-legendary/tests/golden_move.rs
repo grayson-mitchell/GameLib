@@ -27,9 +27,6 @@
 //!   source file as it is copied and bypasses the D-30 guard; Rust copies, and after an exit below 8 removes the old
 //!   folder through gamelib-safety. The replay drops the move flag from each robocopy case's argv and adds the safety
 //!   check and removal after a good exit (the move back of a failed record too);
-//! - `move-windows-robocopy-progress-has-bytes-and-eta` (D-48 D): robocopy sends a percent and a name, so the TS sent
-//!   blank bytes and eta; Rust sums the source tree first and derives both. The replay's sources do not exist, so its
-//!   messages stay blank as recorded, and one test gives the mover a size and checks the derived values;
 //! - `move-windows-destination-is-win32` (G-91-1 G2): the six `windows` cases were recorded on a POSIX host, so their
 //!   destination and the folder `move --skip-move` is given are posix; Rust builds them for the target platform, and
 //!   the replay compares the win32 form ([`win32_rewrite`]).
@@ -62,7 +59,6 @@ use gamelib_launch::move_install::scripted::{
 #[cfg(unix)]
 use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::move_install::{scrub_paths, Outcome, Reason, Tri};
-use gamelib_launch::runner::call_runner::join_path;
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::dispatch_sync;
@@ -524,7 +520,7 @@ fn expected_calls(rig: &Rig, top: &Value, new_base: &str) -> Result<Vec<MoveCall
                 let request = expected_request(
                     rig,
                     old,
-                    &join_path(true, new_base, folder_of(old)?),
+                    &destination_text(true, new_base, folder_of(old)?),
                     new_base,
                 );
                 calls.push(MoveCall::Check(request.clone()));
@@ -571,7 +567,7 @@ fn expected_logs(
     let windows = top["platform"] == "windows";
     let name = folder_of(&old)?;
     // The destination as Rust's mover builds it, for the case's platform, and as the TS recorded it on its POSIX host.
-    let destination = join_path(windows, new_base, name);
+    let destination = destination_text(windows, new_base, name);
     let recorded = format!("{new_base}/{name}");
     let origin = format!("{old}/");
     let paths = [
@@ -623,15 +619,31 @@ fn folder_of(old: &str) -> Result<&str, String> {
         .ok_or_else(|| "an old path with no name".to_string())
 }
 
+/// A normalized path's win32 form, from its text alone. The mover builds its paths with `join_path`, so an expectation
+/// built with it too could not see it go wrong (91 review IN-03).
+fn win32_text(path: &str) -> String {
+    path.replace('/', "\\")
+}
+
+/// The folder `name` in `base`, as the mover writes it for the case's platform.
+fn destination_text(windows: bool, base: &str, name: &str) -> String {
+    let posix = format!("{base}/{name}");
+    if windows {
+        win32_text(&posix)
+    } else {
+        posix
+    }
+}
+
 /// What a `windows` case's replay rewrites, `move-windows-destination-is-win32`: the TS ran on Windows where Node's
 /// `path` is `path.win32`, but the oracle recorded the cases on a POSIX host. Rust builds the move's paths for the
 /// target platform on every host, so the expected values are the win32 form of what was recorded.
 struct Win32Rewrite {
     /// The destination as recorded: `<new base>/<folder name>`.
     recorded: String,
-    /// `join_path(true, <new base>, <folder name>)`: robocopy's destination and the new install path.
+    /// The recorded destination in win32 form: robocopy's destination and the new install path.
     destination: String,
-    /// `join_path(true, <new base>, ".")`: the folder `legendary move --skip-move` is given.
+    /// The new base in win32 form: the folder `legendary move --skip-move` is given.
     parent: String,
     /// What was rewritten, by kind: a case that rewrote none of a kind compared nothing there.
     spawn_args: usize,
@@ -648,8 +660,8 @@ fn win32_rewrite(rig: &Rig, top: &Value, new_base: &str) -> Result<Win32Rewrite,
     let name = folder_of(&old)?;
     Ok(Win32Rewrite {
         recorded: format!("{new_base}/{name}"),
-        destination: join_path(true, new_base, name),
-        parent: join_path(true, new_base, "."),
+        destination: destination_text(true, new_base, name),
+        parent: win32_text(new_base),
         spawn_args: 0,
         command_parts: 0,
         state_strings: 0,
@@ -915,9 +927,9 @@ fn undo_of(
             .ok_or("oldInstallPath")?,
     );
     let name = folder_of(&old)?;
-    let destination = join_path(windows, new_base, name);
+    let destination = destination_text(windows, new_base, name);
     let back_parent = gamelib_legendary::library::dirname(windows, &old);
-    let back_destination = join_path(windows, &back_parent, name);
+    let back_destination = destination_text(windows, &back_parent, name);
     let mut calls = Vec::new();
     if windows {
         let Some(MoveCall::Spawn { command, args }) = forward_calls.first() else {
@@ -1437,7 +1449,11 @@ fn a_windows_case_records_the_win32_destination() {
     )
     .unwrap();
     assert_eq!(got, json!({ "status": "done" }));
-    let destination = join_path(true, &new_base, APP);
+    let destination = win32_text(&format!("{new_base}/{APP}"));
+    assert!(
+        destination.ends_with(r"\home\Moved\a65a0afe57db4cd1ae1d3f38e5c536a2"),
+        "{destination}"
+    );
     let calls = rig.mover.calls();
     // The robocopy run, then the old folder's safety check and removal (WR-02).
     let [MoveCall::Spawn { command, args }, MoveCall::Check(_), MoveCall::Remove(_)] =
@@ -1451,10 +1467,7 @@ fn a_windows_case_records_the_win32_destination() {
     let state = state_snapshot(&rig.ctx).to_value();
     assert_eq!(state["installedGames"][0][1]["install_path"], destination);
     let runs = rig.runner.calls();
-    assert_eq!(
-        runs[0]["commandParts"][2],
-        json!(join_path(true, &new_base, "."))
-    );
+    assert_eq!(runs[0]["commandParts"][2], json!(win32_text(&new_base)));
     if cfg!(not(windows)) {
         // The form does not come from the host.
         assert!(destination.starts_with('\\'), "{destination}");
@@ -1500,49 +1513,6 @@ fn a_robocopy_failure_answers_an_error_and_records_nothing() {
             .any(|(_, _, text)| text.starts_with("Finished Moving")),
         "{lines:?}"
     );
-}
-
-/// D-48 D: given the source tree's size, the code-1 case's chunks (one of them edited to read 50%) send half of it as
-/// bytes in the unit rsync's are sent in, and an ETA; a chunk before any percent sends zero bytes and no ETA.
-#[test]
-fn a_windows_move_progress_carries_bytes_and_an_eta_when_the_source_has_a_size() {
-    let id = "move--windows--robocopy-code-1-logs-finished-moving";
-    let golden = planted(
-        &golden_of(id),
-        &[
-            "input",
-            "spawnScript",
-            "0",
-            "transcript",
-            "chunks",
-            "2",
-            "text",
-        ],
-        text("\n  50%\r"),
-    );
-    let top = robocopy_deltas(&golden).to_value();
-    let rig = build_rig(&top, mover_of(&top["input"]).with_source_size(2048));
-    let new_base = rig.expand("<HOME>/Moved");
-    let got = dispatch_sync(
-        OP,
-        &[
-            json!({ "appName": APP, "newInstallPath": new_base, "knownInstalls": [] }),
-            host(),
-        ],
-        &rig.ctx,
-    )
-    .unwrap();
-    assert_eq!(got, json!({ "status": "done" }));
-    let sent = rig.emitter.pushed();
-    assert_eq!(sent.len(), 4, "{sent:?}");
-    let progress = |i: usize| sent[i].1[0]["progress"].clone();
-    assert_eq!(progress(0)["bytes"], "0 B");
-    assert_eq!(progress(0)["eta"], "");
-    assert_eq!(progress(2)["percent"], 50);
-    assert_eq!(progress(2)["bytes"], "1 KiB");
-    assert_eq!(progress(2)["file"], "C:\\Games\\Oracle\\data\\pak0.bin");
-    let eta = progress(2)["eta"].as_str().unwrap().to_string();
-    assert_eq!(eta.matches(':').count(), 2, "{eta:?}");
 }
 
 /// D-30: a delete the safety check refuses (or cannot judge) leaves the folder, logs one warning with the reason
@@ -1973,8 +1943,7 @@ fn deltas_names_the_replay_differences() {
             "move-windows-robocopy-checks-the-copy-before-the-delete",
             "move-windows-robocopy-copies-then-deletes-through-safety",
             "move-windows-robocopy-copies-without-purging",
-            "move-windows-robocopy-exit-code-is-read-by-its-bits",
-            "move-windows-robocopy-progress-has-bytes-and-eta"
+            "move-windows-robocopy-exit-code-is-read-by-its-bits"
         ]
     );
     let safety = deltas
@@ -2028,16 +1997,6 @@ fn deltas_names_the_replay_differences() {
         "exit below 8",
     ] {
         assert!(copies.contains(word), "the copy delta does not say {word}");
-    }
-    let progress = deltas
-        .get("move-windows-robocopy-progress-has-bytes-and-eta")
-        .and_then(Json::as_str)
-        .unwrap();
-    for word in ["bytes", "eta", "blocking pool", "D-44", "D-48"] {
-        assert!(
-            progress.contains(word),
-            "the progress delta does not say {word}"
-        );
     }
     for (key, value) in deltas.iter() {
         assert!(

@@ -55,6 +55,8 @@ pub struct MFake {
     pub installed_answer: Mutex<Option<Value>>,
     /// Holds the verify job until released.
     pub verify_gate: Mutex<Option<Gate>>,
+    /// Makes the verify job panic.
+    pub verify_panics: AtomicBool,
     /// A content-aware verify job (95.3-22): the bytes the depot's manifest expects at each absolute path. `None`
     /// answers `verify_answer`; `Some` models `gamelib-depot`'s SHA-1 reconcile at the level the op cares about:
     /// every path is read, a mismatch is rewritten with the expected bytes (what the install-mode job re-fetches)
@@ -101,6 +103,7 @@ impl MFake {
             verify_answer: Mutex::new(json!({ "status": "done", "repaired": false })),
             installed_answer: Mutex::new(Some(MFake::good_installed())),
             verify_gate: Mutex::new(None),
+            verify_panics: AtomicBool::new(false),
             verify_model: Mutex::new(None),
             verify_saw: Mutex::new(Vec::new()),
             disk_free: Mutex::new(Some(1.0e12)),
@@ -217,6 +220,9 @@ impl MaintenanceDepot for MFake {
     fn verify(&self, args: Value, _: &CancelToken) -> Value {
         let app = args["appId"].as_str().unwrap_or_default().to_string();
         locked(&self.calls).push((CALL_VERIFY, args));
+        if self.verify_panics.load(Ordering::SeqCst) {
+            panic!("the verify job panics");
+        }
         if let Some(gate) = locked(&self.verify_gate).take() {
             let _ = gate.entered.send(());
             let _ = gate.release.recv();

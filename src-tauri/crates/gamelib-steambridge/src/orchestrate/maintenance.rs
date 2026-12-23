@@ -32,6 +32,14 @@ const UPDATE_REGISTRANT: &str = "bridge update run";
 /// What a rejection of the update op carries when it panicked: the op's own guard sent the one `done`.
 const UPDATE_PANIC: &str = "steambridge_update:panic";
 
+/// The update op's flight refusal: another bridge op (an uninstall) holds the title and owns its tile.
+const UPDATE_BUSY: &str = "steambridge_update:busy";
+
+/// What a busy update answers. It is not keyed copy: the queue only logs an update's error and shows its own
+/// "Update Failed" notification.
+const UPDATE_BUSY_ERROR: &str =
+    "another operation is running for this game; update it again when that finishes";
+
 /// What an unreadable verify reply reads as: a fixed word, so no copy is rendered here.
 const VERIFY_BAD_REPLY: &str = "steambridge_verify:bad-reply";
 
@@ -95,7 +103,11 @@ fn rejection_word(word: &str) -> String {
 
 /// How a verify op ended.
 enum Verdict {
-    Verified { report: String, repaired: bool },
+    /// `repaired` is `None` when the verify cannot say: it skipped a depot and repaired nothing (95.3 WR-03).
+    Verified {
+        report: String,
+        repaired: Option<bool>,
+    },
     Cancelled,
     Failed(String),
 }
@@ -108,7 +120,10 @@ fn read_outcome(reply: &Value) -> Option<(Verdict, Option<Prefetch>)> {
         "error" => Verdict::Failed(reply.get("error")?.as_str()?.to_string()),
         "verified" => Verdict::Verified {
             report: reply.get("report")?.as_str()?.to_string(),
-            repaired: reply.get("repaired")?.as_bool()?,
+            repaired: match reply.get("repaired")? {
+                Value::Null => None,
+                value => Some(value.as_bool()?),
+            },
         },
         _ => return None,
     };
@@ -144,9 +159,18 @@ async fn settle_verify(
         Verdict::Verified { report, repaired } => {
             log::info!(
                 "SteamGame: the bridge verify of appId {app_id} finished ({})",
-                if repaired { "repaired" } else { "clean" }
+                match repaired {
+                    Some(true) => "repaired",
+                    Some(false) => "clean",
+                    None => "partly checked",
+                }
             );
-            Ok(json!({ "stdout": report, "stderr": "", "repaired": repaired }))
+            let mut answer = json!({ "stdout": report, "stderr": "" });
+            // Left out when unknown: the repair channel then says only that it finished.
+            if let Some(repaired) = repaired {
+                answer["repaired"] = json!(repaired);
+            }
+            Ok(answer)
         }
         Verdict::Cancelled => {
             log::info!("SteamGame: the bridge verify of appId {app_id} was cancelled");
@@ -246,10 +270,14 @@ pub struct UpdateRunArgs {
 }
 
 /// An update op that did not answer. A refusal before the flow ran sent no `done`, so the driver sends the one;
-/// for a panic the op's guard sent it. The app quitting ends the update quietly as an abort.
+/// for a panic the op's guard sent it. A busy refusal gets no `done` from here: the other op owns the tile (95.3
+/// WR-02). The app quitting ends the update quietly as an abort.
 fn update_not_answered(ctx: &OrchestrateCtx, app_id: &str, word: &str) -> Value {
     let word = rejection_word(word);
     log::warn!("SteamGame: the Rust bridge update did not answer for appId {app_id} ({word})");
+    if word == UPDATE_BUSY {
+        return json!({ "status": "error", "error": UPDATE_BUSY_ERROR });
+    }
     if word != UPDATE_PANIC {
         ctx.events.done(app_id);
     }
@@ -515,6 +543,45 @@ mod tests {
             Some("steambridge_install_finish")
         );
         assert!(!listed(app));
+    }
+
+    #[tokio::test]
+    async fn an_update_refused_as_busy_sends_no_done_and_says_so() {
+        let app = "7408";
+        let mut script = update_script(app);
+        script[3]
+            .as_object_mut()
+            .unwrap()
+            .remove("reply")
+            .expect("the op reply");
+        script[3]["reject"] = json!("steambridge_update:busy");
+        script[4]["reply"] = json!({ "sent": false });
+        let fake = Fake::new(script);
+        let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+        let held = cancel::begin(app);
+        assert_eq!(
+            run_update(&ctx, &held, update_args()).await,
+            json!({ "status": "error", "error": UPDATE_BUSY_ERROR })
+        );
+        assert_eq!(*fake.dones.lock().unwrap(), 0, "the other op owns the tile");
+        assert!(
+            fake.remaining().is_empty() && fake.problems.lock().unwrap().is_empty(),
+            "{:?}",
+            fake.problems.lock().unwrap()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_verify_that_cannot_say_whether_the_tree_is_clean_leaves_repaired_out() {
+        let app = "7409";
+        let mut script = script(app);
+        script[3]["reply"]["repaired"] = Value::Null;
+        let fake = Fake::new(script);
+        let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+        assert_eq!(
+            run_verify(&ctx, app).await,
+            Ok(json!({ "stdout": "intact", "stderr": "" }))
+        );
     }
 
     fn listed(app_id: &str) -> bool {

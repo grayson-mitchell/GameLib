@@ -41,7 +41,6 @@ use gamelib_steamlib::groups::AcfSource;
 use gamelib_steamlib::owner::Owner;
 use gamelib_steamlib::persist::PersistClass;
 use gamelib_steamlib::session::BridgeFailedOp;
-use gamelib_steampoll::acf_state::PollRoots;
 use gamelib_store::json::Json;
 use gamelib_wine::ctx::WineCtx;
 use gamelib_wine::wine_cmd::command::{run_wine_command, WineCommandArgs};
@@ -61,6 +60,7 @@ use crate::helper::spawn::SpawnError;
 use crate::install::ports::{DepotInstall, InstallLibrary, InstallSteps};
 use crate::launch_exe::resolve_launch_exe;
 use crate::maintenance::ports::{Copies, MaintenanceDepot, MaintenanceLibrary};
+use crate::maintenance::uninstall::observe_roots;
 use crate::place::{place_shim, PlaceArgs};
 use crate::ports::{BridgeStore, PeScans, RedistDownload, RedistOptIn, WineOutcome, WineRunner};
 use crate::redist::{self, RedistInstallArgs};
@@ -554,14 +554,8 @@ impl MaintenanceLibrary for OwnerMaintenanceLibrary {
             "bridge" => AcfSource::Bridge,
             _ => return Err(INSTALL_BAD_ARGS.to_string()),
         };
-        let roots: PollRoots =
-            serde_json::from_value(roots.clone()).map_err(|_| INSTALL_BAD_ARGS.to_string())?;
-        let within = |path: &str| path.chars().count() <= gamelib_steamlib::dispatch::MAX_PATH_LEN;
-        if !numeric_app_id(app_id)
-            || !within(&roots.steam_root)
-            || !roots.bottle_steamapps_root.as_deref().is_none_or(within)
-            || !roots.bridge_steamapps_root.as_deref().is_none_or(within)
-        {
+        let roots = observe_roots(roots).ok_or_else(|| INSTALL_BAD_ARGS.to_string())?;
+        if !numeric_app_id(app_id) {
             return Err(INSTALL_BAD_ARGS.to_string());
         }
         let owner = owner().ok_or_else(|| NOT_READY.to_string())?;

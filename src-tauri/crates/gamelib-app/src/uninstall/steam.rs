@@ -18,6 +18,9 @@ use super::{
 /// The bridge op's rejection for a removed bottle it could not then observe.
 const OBSERVE_FAILED: &str = "steambridge_uninstall:observe-failed";
 
+/// The bridge op's rejection when another bridge op holds the title: it removed nothing.
+const BUSY: &str = "steambridge_uninstall:busy";
+
 /// Which copy of a game the poll roots are asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PollSource {
@@ -234,6 +237,12 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
             ports.warn("uninstall: the bridge uninstall could not observe the removal");
             return RunEnd::Failed;
         }
+        // 95.3 WR-02: not a failed removal, so the notice says why and offers no retry over leftover files.
+        Err(rejection) if rejection == BUSY => {
+            ports.warn("uninstall: another bridge operation holds the title; nothing was removed");
+            push_notice(request, ports, "uninstall-refused-installing");
+            return RunEnd::Stopped;
+        }
         Err(_) => BridgeReply::Error,
     };
     match reply {
@@ -252,13 +261,18 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
         }
         BridgeReply::Error => {
             ports.warn("uninstall: the bridge bottle was not removed");
-            ports.push_uninstall_failed(&UninstallFailedNotice {
-                app_id: request.app_name.clone(),
-                title: ports.library_title().unwrap_or_default(),
-                kind: "uninstall-failed",
-                seq: ports.next_notice_seq(),
-            });
+            push_notice(request, ports, "uninstall-failed");
             RunEnd::Stopped
         }
     }
+}
+
+/// The `steamRequestNotice` of a bridge uninstall that removed nothing or did not complete.
+fn push_notice<P: UninstallPorts>(request: &UninstallRequest, ports: &P, kind: &'static str) {
+    ports.push_uninstall_failed(&UninstallFailedNotice {
+        app_id: request.app_name.clone(),
+        title: ports.library_title().unwrap_or_default(),
+        kind,
+        seq: ports.next_notice_seq(),
+    });
 }

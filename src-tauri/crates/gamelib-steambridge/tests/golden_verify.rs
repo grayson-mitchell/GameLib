@@ -232,6 +232,20 @@ fn recorded_repaired(step: &Step) -> bool {
         .unwrap_or(false)
 }
 
+/// What the op answers as `repaired` for a recorded step: the job's signal, or `null` when the job skipped a
+/// depot and repaired nothing, so it cannot say the tree is clean (95.3 WR-03).
+fn expected_repaired(step: &Step) -> Value {
+    let skipped = first_call(step, "steaminstall_verify").is_some_and(|call| {
+        call["reply"]["skippedDepots"]
+            .as_array()
+            .is_some_and(|depots| !depots.is_empty())
+    });
+    match recorded_repaired(step) {
+        false if skipped => Value::Null,
+        repaired => json!(repaired),
+    }
+}
+
 /// Every case runs the same app id, and the flight table and the cancel registry are keyed by app id across the
 /// process, so replays take turns.
 static TURN: Mutex<()> = Mutex::new(());
@@ -288,7 +302,7 @@ fn replay(case: &Case) {
     if answer["outcome"] == "verified" {
         assert_eq!(
             answer["repaired"],
-            json!(recorded_repaired(step)),
+            expected_repaired(step),
             "{id}: the repaired signal is the job's"
         );
     }

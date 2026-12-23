@@ -22,7 +22,8 @@
 //!
 //! The op answers one of three shapes, all carrying the follow-ups' `drmPrefetch` for the TS driver's tail (95.3-14):
 //! `{ outcome: "verified", repaired, report, drmPrefetch }`, `{ outcome: "cancelled", drmPrefetch }` and
-//! `{ outcome: "error", error, drmPrefetch }`. A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
+//! `{ outcome: "error", error, drmPrefetch }`. `repaired` is `null` when the job skipped a depot and repaired
+//! nothing: it cannot say the tree is clean (95.3 WR-03). A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
 //! before and `done` after, so the op sends no frame.
 //!
 //! Three differences from the TypeScript, the first two documented in `verify_flow/deltas.json`: a verify the user
@@ -46,7 +47,7 @@
 //! word, counts and fixed words (the restore's line is an app id and a count). Nothing here logs an argument, a
 //! path, a copy or an error text.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 
 use gamelib_steaminstall::bridge_facts::{
@@ -317,20 +318,23 @@ fn run(
         installed["buildid"].as_str().map_or("unknown", safe_word),
         installed["depots"].as_array().map_or(0, Vec::len)
     );
-    let outcome = parse_outcome(&mctx.depot.verify(
-        json!({
-            "appId": app,
-            "opts": {
-                "os": "windows",
-                "branch": context.branch,
-                "targetSteamappsDir": context.steamapps_dir,
-                "installdir": context.installdir,
-                "defaultSteamPath": mctx.depot.default_steam_path(),
-            },
-            "installed": installed,
-        }),
-        cancel,
-    ));
+    // A panic in the job must not skip the follow-ups: the restore above took the shim off (95.3 IN-01).
+    let job = catch_unwind(AssertUnwindSafe(|| {
+        parse_outcome(&mctx.depot.verify(
+            json!({
+                "appId": app,
+                "opts": {
+                    "os": "windows",
+                    "branch": context.branch,
+                    "targetSteamappsDir": context.steamapps_dir,
+                    "installdir": context.installdir,
+                    "defaultSteamPath": mctx.depot.default_steam_path(),
+                },
+                "installed": installed,
+            }),
+            cancel,
+        ))
+    }));
 
     // The job was attempted: re-place the shim and re-check the shared-redist ledger whatever the outcome.
     let report = run_followups(
@@ -346,6 +350,8 @@ fn run(
         &[],
     );
     let prefetch = report.drm_prefetch.clone();
+    // The shim is back, so the panic goes on to the op's guard, which answers `panic`.
+    let outcome = job.unwrap_or_else(|panic| resume_unwind(panic));
 
     // An abort that raced a finished job still reports cancelled: a stop, not an error.
     if outcome.status == JobStatus::Cancelled || cancel.is_cancelled() {
@@ -390,9 +396,13 @@ fn run(
         outcome.repaired,
         outcome.skipped_depots.len()
     );
+    // 95.3 WR-03: a skipped depot's files were never checked, so a run that repaired nothing cannot claim a clean
+    // tree. A repair it did make is still true.
+    let repaired =
+        (outcome.repaired || outcome.skipped_depots.is_empty()).then_some(outcome.repaired);
     json!({
         "outcome": "verified",
-        "repaired": outcome.repaired,
+        "repaired": repaired,
         "report": lines.join("\n"),
         "drmPrefetch": prefetch,
     })
@@ -633,6 +643,37 @@ mod tests {
             out["report"],
             "skipped depots: 1003, 1004\nfollow-ups: shimTouched=true redistRan=false drmPrefetched=true"
         );
+    }
+
+    #[test]
+    fn a_verify_that_skipped_depots_and_repaired_nothing_does_not_claim_a_clean_tree() {
+        let app = "850040";
+        let rig = Rig::new(app);
+        *rig.m.verify_answer.lock().unwrap() =
+            json!({ "status": "done", "repaired": false, "skippedDepots": ["1003"] });
+        let out = rig.run(app);
+        assert_eq!(out["outcome"], "verified");
+        assert_eq!(out["repaired"], Value::Null);
+    }
+
+    #[test]
+    fn a_job_that_panics_still_gets_the_shim_placed_again() {
+        let app = "850041";
+        let (_dir, home) = temp_home();
+        let rig = Rig::new(app);
+        let install = rig.arrange(app, &home, "Game");
+        let dll = install.join("steam_api.dll");
+        put(&dll, SHIM);
+        put(&orig(&dll), GENUINE);
+        rig.m
+            .verify_panics
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(
+            rig.run_home(&home, "darwin", &args(call(app))),
+            Err("steambridge_verify:panic".to_string())
+        );
+        assert_eq!(get(&dll), GENUINE, "the restore ran before the job");
+        assert_eq!(rig.fake.place_calls.lock().unwrap().len(), 1);
     }
 
     #[test]

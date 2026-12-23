@@ -38,14 +38,14 @@ serde_json = "1"
 # The library's in-memory maps keep insertion order like a JavaScript `Map` and `Set` (the store crate's ordered
 # JSON is built on the same crate, already locked at 2.14.0: no new package).
 indexmap = "2"
-# The parsers' patterns. Every pattern spells its JS semantics out (`.` as not-a-line-terminator including
-# `\r`, digits as `[0-9]`, `\S` as the JS non-space set). This crate asks for no Unicode table feature, but cargo
-# unifies features across the build graph (gamelib-humble and gamelib-shortcuts turn on `unicode-gencat`), so a
-# stray `\d` can still compile. The patterns are guarded by the source scan in `src/parse/progress.rs`. The
-# version the lockfile already holds.
 # The shutdown token the sign-out wipe races its window calls against (`Shutdown::token()` is this type). Already
 # locked: gamelib-core and gamelib-engine depend on the same version.
 tokio-util = "0.7"
+# The parsers' patterns. Every pattern spells its JS semantics out (`.` as not-a-line-terminator including
+# `\r`, digits as `[0-9]`, `\S` as the JS non-space set). This crate asks for no Unicode table feature, but cargo
+# unifies features across the build graph (gamelib-humble and gamelib-shortcuts turn on `unicode-gencat`), so a
+# stray `\d` can still compile. Every file with a pattern is guarded by the source scan in
+# `src/parse/progress.rs`. The version the lockfile already holds.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 
 [features]
@@ -63,9 +63,6 @@ required-features = ["harness"]
 [dev-dependencies]
 gamelib-legendary = { path = ".", features = ["testing", "harness"] }
 gamelib-testutil = { path = "../gamelib-testutil" }
-# The scaffold tests build a `LaunchCtx` the way the launch CLI does.
-gamelib-knownfix = { path = "../gamelib-knownfix" }
-gamelib-wine = { path = "../gamelib-wine" }
 tempfile = "3"
 # The paused clock the library_init bound test drives (91.1-26); a feature on the dependency above, no new package.
 tokio = { version = "1", features = ["test-util"] }
