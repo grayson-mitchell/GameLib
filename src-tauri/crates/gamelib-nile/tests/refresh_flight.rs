@@ -216,12 +216,18 @@ async fn an_error_line_on_exit_zero_leaves_the_latch_and_still_publishes_the_lis
 /// reaches the token (`No games installed`, exit 0), so the sync is the only run that finds out it cannot be decrypted.
 #[tokio::test]
 async fn a_sync_that_cannot_decrypt_the_token_sends_expired_and_any_other_crash_is_unknown() {
-    let trace =
-        "Traceback (most recent call last):\n  File \"nile/utils/config.py\", line 1, in get\n";
+    let trace = "Traceback (most recent call last):\n  File \"cli.py\", line 148, in handle_library\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\n  File \"nile/utils/config.py\", line 152, in get\n";
     for (name, stderr, code, outcome) in [
         (
             "undecryptable",
             format!("{trace}ValueError: Padding is incorrect.\n"),
+            1,
+            "expired",
+        ),
+        // The other wording of the same failure (live check, 2026-12-23).
+        (
+            "undecryptable-pkcs7",
+            format!("{trace}ValueError: PKCS#7 padding is incorrect.\n"),
             1,
             "expired",
         ),

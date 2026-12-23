@@ -15,9 +15,9 @@
 //! Padding is incorrect.`, exit 1: nile's stored token cannot be decrypted) classifies `unknown` in the TS, because it holds
 //! no `Failed to refresh the token` line, and `unknown` never latches the expiry flag, so the user was never offered a
 //! new sign-in. A token nile cannot decrypt is proven unusable by nile itself (the decrypt runs before any request, so it
-//! is not a connection problem), and the way out is signing in again. [`classify_probe_output`] answers `expired` for that
-//! one shape: an observed, errored, un-aborted run whose output holds both the traceback header and the padding error. It
-//! sits above `classify_nile_output`, which stays byte for byte the TS classifier `golden/classify` pins.
+//! is not a connection problem), and the way out is signing in again. [`classify_probe_output`] answers `expired` for a run
+//! that crashed inside nile's `is_token_expired` on bad data ([`token_is_undecryptable`]), whatever the wording: a token
+//! scrambled on 2026-12-23 said `PKCS#7 padding is incorrect.` where the capture says `Padding is incorrect.`. It sits above `classify_nile_output`, which stays byte for byte the TS classifier `golden/classify` pins.
 //!
 //! **Delta `nile-probe-answers-only`.** The TS pass applied its own answer; 92.2-16 also sent a `verdict` frame. 92.3 keeps
 //! only the answer: a probe a sign-in or sign-out overtook is stale, and the caller fences on the epoch it is handed.
@@ -37,8 +37,17 @@ use crate::runner::{run_nile, RunOptions};
 
 /// The header of a Python traceback (the same literal the transcript recorder counts).
 pub const TRACEBACK_MARKER: &str = "Traceback (most recent call last)";
-/// What `Crypto.Util.Padding.unpad` raises when nile's stored token does not decrypt (`ValueError: Padding is incorrect.`).
-pub const UNDECRYPTABLE_TOKEN_MARKER: &str = "ValueError: Padding is incorrect";
+/// The traceback frame of nile's `is_token_expired` (`nile/api/authorization.py`). It reads the account's user id, which the
+/// caller has just read, then decrypts and parses the stored token, and makes no request.
+pub const TOKEN_READ_FRAME: &str = ", in is_token_expired";
+/// How a Python traceback names data that does not decrypt or parse. `ValueError` covers every wording nile 1.2.0 gives for
+/// a damaged token file (`Padding is incorrect.`, `PKCS#7 padding is incorrect.`, `Incorrect IV length ...`, `Data must be
+/// padded ...`, `Data must be aligned ...`). An `OSError` such as `PermissionError` is not here: the file may be fine.
+pub const BAD_DATA_ERRORS: [&str; 3] = [
+    "ValueError:",
+    "UnicodeDecodeError:",
+    "json.decoder.JSONDecodeError:",
+];
 
 /// What the probe concluded and the epoch it began under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,14 +66,21 @@ pub fn classify_probe_output(input: ClassifierInput<'_>) -> SignInProbeOutcome {
 }
 
 /// Whether a run ended because nile could not decrypt its stored token: an observed, errored, un-aborted run whose output
-/// holds both the traceback header and the padding error. Shared by the probe and the library sync, which is the only run
+/// holds a traceback through [`TOKEN_READ_FRAME`] that ends in one of [`BAD_DATA_ERRORS`]. Shared by the probe and the library sync, which is the only run
 /// that reaches the token when no Amazon game is installed.
 pub(crate) fn token_is_undecryptable(input: ClassifierInput<'_>) -> bool {
-    input.observed
-        && input.errored
-        && !input.aborted
-        && input.output.contains(TRACEBACK_MARKER)
-        && input.output.contains(UNDECRYPTABLE_TOKEN_MARKER)
+    if !input.observed || !input.errored || input.aborted {
+        return false;
+    }
+    let Some((_, trace)) = input.output.split_once(TRACEBACK_MARKER) else {
+        return false;
+    };
+    let Some((_, below)) = trace.split_once(TOKEN_READ_FRAME) else {
+        return false;
+    };
+    below
+        .lines()
+        .any(|line| BAD_DATA_ERRORS.iter().any(|error| line.starts_with(error)))
 }
 
 /// `createBoundedOutputCapture` as an output sink: stdout and stderr interleaved as they arrive, bounded.
@@ -124,7 +140,7 @@ pub async fn probe_session(ctx: &NileCtx, host: &RunnerHost) -> ProbeAnswer {
 mod tests {
     use super::*;
 
-    const TRACE: &str = "Traceback (most recent call last):\n  File \"cli.py\", line 1, in <module>\nValueError: Padding is incorrect.\n[PYI-1:ERROR] Failed to execute script 'cli' due to unhandled exception!\n";
+    const TRACE: &str = "Traceback (most recent call last):\n  File \"cli.py\", line 148, in handle_library\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\n  File \"nile/utils/config.py\", line 152, in get\nValueError: Padding is incorrect.\n[PYI-1:ERROR] Failed to execute script 'cli' due to unhandled exception!\n";
 
     fn input(output: &str) -> ClassifierInput<'_> {
         ClassifierInput {
@@ -159,11 +175,50 @@ mod tests {
         );
     }
 
+    fn token_read_crash(error: &str) -> String {
+        format!("Traceback (most recent call last):\n  File \"cli.py\", line 148, in handle_library\n  File \"nile/api/authorization.py\", line 171, in is_token_expired\n  File \"nile/utils/config.py\", line 152, in get\n{error}\n")
+    }
+
+    /// The errors nile 1.2.0 gave on 2026-12-23 for token files damaged in different ways, plus the two its source can raise
+    /// after a decrypt that happens to unpad.
+    #[test]
+    fn every_way_a_damaged_token_fails_to_read_is_expired() {
+        for error in [
+            "ValueError: Padding is incorrect.",
+            "ValueError: PKCS#7 padding is incorrect.",
+            "ValueError: Incorrect IV length (it must be 16 bytes long)",
+            "ValueError: Data must be padded to 16 byte boundary in CBC mode",
+            "ValueError: Data must be aligned to block boundary in ECB mode",
+            "UnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte",
+            "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)",
+        ] {
+            for crash in [token_read_crash(error), token_read_crash(error).replace('\n', "\r\n")] {
+                assert_eq!(
+                    classify_probe_output(input(&crash)),
+                    SignInProbeOutcome::Expired,
+                    "{error}"
+                );
+            }
+        }
+    }
+
+    /// A token file another process holds, or that a permission hides, may be a good one.
+    #[test]
+    fn a_token_file_that_could_not_be_opened_is_not_proof() {
+        let crash = token_read_crash("PermissionError: [Errno 13] Permission denied: 'x'");
+        assert_eq!(
+            classify_probe_output(input(&crash)),
+            SignInProbeOutcome::Unknown
+        );
+    }
+
     #[test]
     fn a_traceback_alone_or_a_padding_line_alone_is_not_proof() {
         for output in [
             "Traceback (most recent call last):\n  File \"x\"\nKeyError: 'y'\n",
             "ValueError: Padding is incorrect.\n",
+            // Another file nile reads is damaged, not the token.
+            "Traceback (most recent call last):\n  File \"nile/utils/config.py\", line 136, in get\njson.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)\n",
             "",
         ] {
             assert_eq!(

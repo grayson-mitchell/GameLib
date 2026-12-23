@@ -32,7 +32,7 @@
 //! on no recorded case: `refresh-sync-fails` holds an ERROR line and no success line, which is `unknown` in the TS too.
 //!
 //! **Delta `nile-sync-undecryptable-token-is-expired`.** A sync that crashes because nile cannot decrypt its stored token
-//! (`ValueError: Padding is incorrect`) was `unknown`, which latches nothing. The sign-in probe catches the same crash, but
+//! (`auth::probe::token_is_undecryptable`) was `unknown`, which latches nothing. The sign-in probe catches the same crash, but
 //! only when an Amazon game is installed: with none, `list-updates` exits 0 before it reads the token, and Amazon went on
 //! reading as signed in with every sync failing. Rust answers `expired` for that one shape. Differs on no recorded case.
 //!
