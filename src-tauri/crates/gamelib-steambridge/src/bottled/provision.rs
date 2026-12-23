@@ -761,11 +761,16 @@ mod tests {
     struct Wine {
         journal: Arc<Journal>,
         specs: Mutex<Vec<SpawnRecord>>,
+        /// When set, every spawn is refused with this word.
+        refuse: Option<String>,
     }
 
     impl WineLaunch for Wine {
         fn spawn(&self, spec: WineLaunchSpec) -> Result<WineChild, String> {
             self.journal.add("spawn");
+            if let Some(word) = &self.refuse {
+                return Err(word.clone());
+            }
             locked(&self.specs).push((
                 spec.command_parts.clone(),
                 spec.start_folder.clone(),
@@ -804,6 +809,61 @@ mod tests {
         detected: Vec<Value>,
         payload: impl FnOnce(&Arc<Journal>) -> Arc<dyn SetupPayload>,
     ) -> Rig {
+        rig_full(global, detected, payload, None, None)
+    }
+
+    /// A darwin rig (a task handle on the current runtime, a recording raiser) whose installer spawn is refused when
+    /// `refuse` is set. Run it inside `#[tokio::test(start_paused = true)]`.
+    fn darwin_rig(refuse: Option<&str>) -> (Rig, Arc<Recorder>) {
+        let recorder = Arc::new(Recorder::default());
+        let rig = rig_full(
+            cx_global(),
+            Vec::new(),
+            |journal| {
+                Arc::new(Payload {
+                    journal: journal.clone(),
+                    fails: false,
+                })
+            },
+            refuse.map(str::to_string),
+            Some(recorder.clone()),
+        );
+        (rig, recorder)
+    }
+
+    /// A raiser whose every run answers `none` (a miss), counting runs and hides.
+    #[derive(Default)]
+    struct Recorder {
+        runs: std::sync::atomic::AtomicUsize,
+        hides: std::sync::atomic::AtomicUsize,
+    }
+
+    impl Recorder {
+        fn counts(&self) -> (usize, usize) {
+            (
+                self.runs.load(Ordering::SeqCst),
+                self.hides.load(Ordering::SeqCst),
+            )
+        }
+    }
+
+    impl super::super::ScriptRaiser for Recorder {
+        fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
+            self.runs.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { Ok("none".to_string()) })
+        }
+        fn hide_app(&self) {
+            self.hides.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn rig_full(
+        global: Value,
+        detected: Vec<Value>,
+        payload: impl FnOnce(&Arc<Journal>) -> Arc<dyn SetupPayload>,
+        refuse: Option<String>,
+        darwin: Option<Arc<Recorder>>,
+    ) -> Rig {
         let home = tempfile::tempdir().unwrap();
         let journal = Arc::new(Journal::default());
         let shutdown = Shutdown::new();
@@ -814,30 +874,36 @@ mod tests {
         let wine = Arc::new(Wine {
             journal: journal.clone(),
             specs: Mutex::new(Vec::new()),
+            refuse,
         });
-        let session = Arc::new(
-            SessionCtx::new(shutdown.clone())
-                .with_platform("linux")
-                .with_user_home(home.path().to_path_buf())
-                .with_engine(Arc::new(Engine {
-                    home: home.path().to_path_buf(),
-                    journal: journal.clone(),
-                    answer: Mutex::new(None),
-                }))
-                .with_wine(wine.clone()),
-        );
-        let bottled = Arc::new(
-            BottledCtx::new(shutdown.clone(), home.path().to_path_buf())
-                .with_config(row.clone())
-                .with_global(Arc::new(Global(global)))
-                .with_crossover(Arc::new(Locator(Some(CX_BIN.to_string()))))
-                .with_steam_support_path(home.path().join("steam_store"))
-                .with_payload(payload(&journal))
-                .with_wine_check(Arc::new(Check {
-                    journal: journal.clone(),
-                }))
-                .with_engines(Arc::new(Engines(detected))),
-        );
+        let session = SessionCtx::new(shutdown.clone())
+            .with_platform(if darwin.is_some() { "darwin" } else { "linux" })
+            .with_user_home(home.path().to_path_buf())
+            .with_engine(Arc::new(Engine {
+                home: home.path().to_path_buf(),
+                journal: journal.clone(),
+                answer: Mutex::new(None),
+            }))
+            .with_wine(wine.clone());
+        let session = Arc::new(if darwin.is_some() {
+            session.with_task_handle(tokio::runtime::Handle::current())
+        } else {
+            session
+        });
+        let mut bottled = BottledCtx::new(shutdown.clone(), home.path().to_path_buf())
+            .with_config(row.clone())
+            .with_global(Arc::new(Global(global)))
+            .with_crossover(Arc::new(Locator(Some(CX_BIN.to_string()))))
+            .with_steam_support_path(home.path().join("steam_store"))
+            .with_payload(payload(&journal))
+            .with_wine_check(Arc::new(Check {
+                journal: journal.clone(),
+            }))
+            .with_engines(Arc::new(Engines(detected)));
+        if let Some(recorder) = darwin {
+            bottled = bottled.with_script_raiser(recorder);
+        }
+        let bottled = Arc::new(bottled);
         Rig {
             home,
             journal,
@@ -1217,6 +1283,27 @@ mod tests {
         );
         assert!(rig.journal.lines().is_empty(), "stored nothing");
         assert_eq!(rig.row.get("wineVersion"), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_installer_spawn_cancels_the_raise_loop_and_never_hides_gamelib() {
+        let (rig, recorder) = darwin_rig(Some("spawn-refused"));
+        let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
+        assert_eq!(
+            answer,
+            ProvisionAnswer::failed(launch_failed("spawn-refused"))
+        );
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        assert_eq!(recorder.counts(), (0, 0), "no run and no hide");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_installer_that_spawned_still_hides_after_twelve_misses() {
+        let (rig, recorder) = darwin_rig(None);
+        let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
+        assert_eq!(answer, ProvisionAnswer::done());
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        assert_eq!(recorder.counts(), (12, 1), "twelve misses, one hide");
     }
 
     #[test]
