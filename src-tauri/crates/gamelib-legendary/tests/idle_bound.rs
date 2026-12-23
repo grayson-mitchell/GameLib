@@ -7,7 +7,8 @@
 //! or the whole op, with `legendary_extra_info:timeout`.
 //!
 //! The bounds the tests pass are short (the production ones are [`ReadBounds::DEFAULT`]); every test is wrapped in a
-//! generous outer limit so a regression fails instead of hanging the run.
+//! generous outer limit so a regression fails instead of hanging the run. A test that pauses the clock keeps that limit
+//! in real time ([`on_a_paused_clock`]).
 #![cfg(feature = "harness")]
 
 #[allow(dead_code)]
@@ -267,27 +268,70 @@ async fn launch_options_ends_a_silent_child_with_an_idle_timeout() {
     wait_gone(rig.spawned_pids()[0]).await;
 }
 
-/// The overlay check sits on the Linux launch path: a silent `eos-overlay info` is ended at the production bound (91.2 review
-/// WR-06; the clock is paused, so the wait is not real), and says that it timed out.
-#[tokio::test(start_paused = true)]
-async fn the_overlay_check_ends_a_silent_child_with_a_timeout() {
-    let rig = Rig::new();
-    let case = silent_case(rig.tmp.path());
-    let host = runner_host(&rig, &case);
+/// Runs `test` on a paused clock, on its own thread, and fails if it has not ended within [`OUTER`] of real time. A tokio
+/// timeout cannot give that limit: it runs on the paused clock. On Windows tokio reads a child's pipes on its blocking
+/// pool, and a blocking task in flight stops a paused clock from moving itself, so over a silent child no tokio timer
+/// there ever fires.
+fn on_a_paused_clock<F: std::future::Future<Output = ()>>(
+    test: impl FnOnce() -> F + Send + 'static,
+) {
+    let (done, ended) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(test());
+        let _ = done.send(());
+    });
+    // A test thread that panicked drops the sender unused, and the join hands its panic on.
+    if ended.recv_timeout(OUTER) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+        panic!("the test did not end within {OUTER:?} of real time");
+    }
+    if let Err(panic) = thread.join() {
+        std::panic::resume_unwind(panic);
+    }
+}
 
-    let answer = tokio::time::timeout(
-        ReadBounds::DEFAULT.idle * 2,
-        eos::is_enabled(&rig.ctx, &host, None),
-    )
-    .await
-    .expect("the overlay check has no idle bound");
+/// The overlay check sits on the Linux launch path: a silent `eos-overlay info` is ended at the production bound (91.2
+/// review WR-06), and says that it timed out. The bound is 120 s, so the clock is paused, and moved by hand once the
+/// child runs: it does not move by itself on every host ([`on_a_paused_clock`]).
+#[test]
+fn the_overlay_check_ends_a_silent_child_with_a_timeout() {
+    on_a_paused_clock(|| async {
+        let rig = Rig::new();
+        let case = silent_case(rig.tmp.path());
+        let host = runner_host(&rig, &case);
+        let bound = ReadBounds::DEFAULT.idle;
+        let started = tokio::time::Instant::now();
 
-    assert_eq!(
-        answer,
-        Err(EosError::TimedOut(
-            "legendary_eos-overlay:idle-timeout".to_string()
-        ))
-    );
+        let check = eos::is_enabled(&rig.ctx, &host, None);
+        tokio::pin!(check);
+        // Moving the clock before the child runs would time out a run that has none.
+        while rig.spawn_count() == 0 {
+            tokio::select! {
+                biased;
+                answer = &mut check => panic!("the check answered before its child ran: {answer:?}"),
+                () = tokio::task::yield_now() => std::thread::yield_now(),
+            }
+        }
+        tokio::time::advance(bound + Duration::from_secs(1)).await;
+        let answer = check.await;
+
+        assert_eq!(
+            answer,
+            Err(EosError::TimedOut(
+                "legendary_eos-overlay:idle-timeout".to_string()
+            ))
+        );
+        assert!(
+            started.elapsed() < bound * 2,
+            "ended only after {:?}",
+            started.elapsed()
+        );
+        wait_gone(rig.spawned_pids()[0]).await;
+    });
 }
 
 /// The Wine steps of the default save path, answered with nothing to do.
