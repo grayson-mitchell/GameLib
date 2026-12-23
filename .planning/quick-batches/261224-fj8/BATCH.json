@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "batch_id": "261224-fj8",
+  "created_at": "2026-12-23T22:11:04.694Z",
+  "options": {},
+  "base_revision": "2f9e4e7020e332dddf990d66f4e9ec9a7e12f762",
+  "items": [
+    {
+      "quick_id": "261224-fj9",
+      "client_id": null,
+      "description": "Give the real-PowerShell .lnk golden test its own wider bound without changing the shipped 30 s cap (todo: .planning/todos/pending/2026-12-03-shortcuts-golden-windows-powershell-timeout-flakes-on-ci.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [
+        "src-tauri/crates/gamelib-shortcuts/tests/golden_windows.rs"
+      ],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261224-fja",
+      "client_id": null,
+      "description": "Stop the jest runTs signal probe race and its load flakes at the root (todo: .planning/todos/pending/2026-12-10-jest-probe-file-race-flakes-seam-and-signals-suites-under-load.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261224-fjb",
+      "client_id": null,
+      "description": "Make the quit-wineserver concurrency test structural instead of wall-clock (todo: .planning/todos/pending/2026-12-17-steambridge-quit-wineserver-test-intermittent.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261224-fjc",
+      "client_id": null,
+      "description": "Make the depot long-outage fetch test independent of a 200 ms first fetch (todo: .planning/todos/pending/2026-12-19-depot-long-outage-fetch-test-flakes-under-load.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    },
+    {
+      "quick_id": "261224-fjd",
+      "client_id": null,
+      "description": "Give the direct bridge verdict CEG golden a real CEG resource and drop its named finding (todo: .planning/todos/pending/2026-12-13-bridge-verdict-ceg-fixture-is-appended-ascii-not-a-ceg-resource.md)",
+      "status": "pending",
+      "depends_on": [],
+      "planned_files": [],
+      "directory": null,
+      "worktree": null,
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
+      "wave": 0,
+      "commit": null,
+      "failure_reason": null
+    }
+  ]
+}
