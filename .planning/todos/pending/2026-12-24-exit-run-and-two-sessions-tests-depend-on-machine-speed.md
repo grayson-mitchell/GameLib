@@ -1,6 +1,6 @@
 ---
 created: 2026-12-24
-title: Two gamelib-proc exit tests and one two_sessions test depend on machine speed
+title: Two gamelib-proc exit tests, one two_sessions test and one depot test depend on machine speed
 area: testing
 severity: minor
 platform: any
@@ -8,6 +8,7 @@ ready: code
 files:
   - src-tauri/crates/gamelib-proc/tests/exit_run.rs
   - src-tauri/crates/gamelib-steambridge/tests/two_sessions.rs
+  - src-tauri/crates/gamelib-depot/tests/fetch.rs
 ---
 
 ## Problem
@@ -21,6 +22,8 @@ The same weakness as the tests fixed in batch 261224-fj8: they prove an order of
   with 200 `yield_now` calls. It failed on the ubuntu leg of run 51430043928 (2026-12-23) with "the first launch is inside its
   helper ensure". It passed 20 of 20 on macOS on 2026-12-24. The likely reason is work on another thread that yields do not
   wait for; not confirmed.
+- `gamelib-depot` `fetch.rs`, `cancel_during_an_outage_wait_returns_promptly`: a cancel must be answered within 100 ms. Not seen
+  failing.
 
 ## Solution
 
