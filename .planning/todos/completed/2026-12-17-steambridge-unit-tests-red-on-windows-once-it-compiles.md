@@ -39,3 +39,5 @@ Go through the Windows job log module by module. Fix the path handling where the
 a Windows host, gate with `cfg(unix)` the tests that are about unix-only mechanisms (with a comment saying why),
 and re-run windows-latest. Make the two golden_launch_flow cases wait on the event they assert on, not on
 wall-clock time.
+
+Proved fixed 2026-12-24 on `f28bf5b26c`, Rust test run 51460277477 (success on all three systems): `gamelib-steambridge` had 1432 passed, 0 failed on Windows. Its unix-only test files are compiled out there.

@@ -613,7 +613,9 @@ fn only_an_absolute_path_that_is_certainly_not_there_is_missing() {
         !steps.program_missing("C:\\Games\\Oracle\\game.exe"),
         "a Windows path is not absolute on this host"
     );
-    // A file under a folder that cannot be searched: presence cannot be read, so it is not counted as missing.
+    // The two errors that leave presence unknown, both unix errors: a folder that cannot be searched, and a file in the
+    // way of the path (`ENOTDIR`). Windows answers "path not found" for the second, and there that is right: no program
+    // can be under a file.
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -624,10 +626,9 @@ fn only_an_absolute_path_that_is_certainly_not_there_is_missing() {
         let missing = steps.program_missing(&inside.to_string_lossy());
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(!missing, "a permission error is not a missing file");
+        let in_the_way = there.join("inside");
+        assert!(!steps.program_missing(&in_the_way.to_string_lossy()));
     }
-    // A file in the way of the path: not a "not found" either.
-    let in_the_way = there.join("inside");
-    assert!(!steps.program_missing(&in_the_way.to_string_lossy()));
 }
 
 /// The one case `sideload-launch-honours-launch-arguments` rewrites is the one it names, and the file names every launch delta.

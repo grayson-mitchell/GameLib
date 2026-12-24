@@ -21,3 +21,5 @@ Owner: the phase that last touched `direct.rs` (90.4-04, `c2eb020c0`). Diagnose 
 :1447 sits in the `declared_launcher_from(...)` block, which takes a host-keyed platform string and a home path, so
 a Windows path-separator or home-resolution difference is the first suspect. 91.1-24's CI proof lists this as a
 pre-existing red and does not fix it.
+
+Proved fixed 2026-12-24 on `f28bf5b26c`, Rust test run 51460277477 (success on all three systems): the named test passed on Windows.

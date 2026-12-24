@@ -26,3 +26,5 @@ RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659 against `serde_json` 
 
 `serde_json` is 1.0.157 since `8973634bc3` (99-14). `cargo deny check advisories` answers `advisories ok` on this Mac, and 99-14
 recorded the workspace tests green on macOS.
+
+Proved fixed 2026-12-24 on `8d15a868ca`: Supply-chain audit run 51430043909 passed, `cargo-deny` included.

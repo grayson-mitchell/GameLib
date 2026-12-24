@@ -86,9 +86,11 @@ mod tests {
         assert_eq!(
             known,
             vec![
+                // Joined as `path.join` does on the host, so the separators are the host's. The other entry's
+                // recorded `install_path` is passed on as it is.
                 (
                     "steam:730".to_string(),
-                    "/lib/steamapps/common/Half Game".to_string()
+                    "/lib/steamapps/common/Half Game".replace('/', std::path::MAIN_SEPARATOR_STR)
                 ),
                 ("steam:731".to_string(), "/g/steam/731".to_string()),
             ]

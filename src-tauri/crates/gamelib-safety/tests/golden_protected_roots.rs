@@ -24,14 +24,13 @@ fn read_json(path: &PathBuf) -> Value {
 
 fn inputs(golden: &Value) -> RootInputs {
     let inputs = &golden["inputs"];
-    let path = |key: &str| PathBuf::from(inputs[key].as_str().expect(key));
-    // A setting is stored with the host's separators (a Windows dialog writes `\`), which is what lets the
-    // list drop one that repeats a folder it derives from the home. A no-op on unix.
-    let setting = |key: &str| {
-        inputs[key]
-            .as_str()
-            .map(|text| text.replace('/', std::path::MAIN_SEPARATOR_STR))
-    };
+    // Every input carries the host's separators, as the real ones do (Windows answers the home folder and writes a
+    // picked setting with `\`). That is what lets the list drop a setting that repeats a folder it derives from the
+    // home: with a `/` home, the derived `home\Desktop` and the setting `\home\me\Desktop` differ as text and both
+    // stay. A no-op on unix.
+    let host = |text: &str| text.replace('/', std::path::MAIN_SEPARATOR_STR);
+    let path = |key: &str| PathBuf::from(host(inputs[key].as_str().expect(key)));
+    let setting = |key: &str| inputs[key].as_str().map(host);
     RootInputs {
         user_home: path("userHome"),
         app_folder: path("appFolder"),

@@ -170,16 +170,7 @@ async fn a_launch_held_inside_its_helper_ensure_never_delays_the_other_apps_laun
         let (ctx, input) = (w.ctx.clone(), w.input(FIRST));
         tokio::spawn(async move { launch(&ctx, input).await })
     };
-    for _ in 0..200 {
-        if hold.entered.load(std::sync::atomic::Ordering::SeqCst) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert!(
-        hold.entered.load(std::sync::atomic::Ordering::SeqCst),
-        "the first launch is inside its helper ensure"
-    );
+    hold.wait_entered().await;
 
     // The second app's whole launch runs and answers while the first is still held.
     let other = w.launch(SECOND).await;
