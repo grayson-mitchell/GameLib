@@ -458,3 +458,22 @@ before and after.
 - **A2 confirmed:** `7z` on `windows-latest` unpacks the installer. **A3 confirmed:** both bundle paths are right. **A4 confirmed:** the Node of each runner
   holds all three needles, and no bundled helper holds one.
 - **Floors:** `--min-files` is now half of the measured count: 122 Windows, 259 Linux, 259 per tree on macOS.
+
+## Round 5
+
+Pushed 2026-12-24 as `4bde43d01e` (one commit: the measured floors, workflow comments and this log). Hook active.
+
+| Workflow | System | Run / job | Conclusion | Duration |
+|---|---|---|---|---|
+| `test.yml` | Linux | 51512337701 | success | |
+| `lint.yml` | Linux | 51512337652 | success | |
+| `codecheck.yml` | Linux | 51512337678 | success | |
+| `audit.yml` | Linux | 51512337749 | success | |
+| `rust-test.yml` | Ubuntu | 51512337661 / 159212925474 | success | 21 min |
+| `rust-test.yml` | Windows | 51512337661 / 159212866313 | success | 35 min |
+| `rust-test.yml` | macOS | 51512337661 / 159212863338 | success | 20 min; attempt 2, attempt 1 got no runner (0 steps) |
+
+The dry run was on `ce5108d5f0`. The candidate differs from it only in the inspection floors, comments in `release-tauri.yml` and planning files, so the
+three new floors have not run on a runner; the tagged build of 99-19 checks them. No red was open at the end; two of the three allowed rounds were used.
+
+Release candidate: `4bde43d01e`
