@@ -373,7 +373,7 @@ steps:
 3. Close GameLib, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: pending
+result: pass — 0.15.6 installed over a 0.8.0 install (Windows lists it as 0.15.6). Epic, GOG, Amazon, Steam and Humble signed in. The five values noted: English, GameLib Light (changed), default path, 0 workers, desktop shortcuts on (changed); updates on startup left on. No API key saved: neither key was to hand, so the key half of item 22 cannot be shown. Installed per store: Epic Our Free World Demo, GOG Balrum, Amazon Squirrel with a Gun and Kiborg, Steam many (Terraria among them). 32 finished entries; one hand-paused GOG download (Bloody Hell, paused 08:18:21). Data folder copied (692 files) and log kept, outside the repository. Seen on 0.15.6: each start and later actions (opening the library and others) flashed a cascade of console windows in front of GameLib for a few seconds, one per `powershell Start-Process` helper call (legendary, gogdl, nile) — for item 20 to compare on 0.16.0.
 rule: must pass
 source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
 
