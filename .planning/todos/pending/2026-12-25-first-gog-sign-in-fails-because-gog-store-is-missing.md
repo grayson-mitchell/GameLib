@@ -43,5 +43,8 @@ measured: the macOS and Windows binaries, and legendary was measured with `statu
 
 Linux **passed live** on the third draft (`d89a33d213`, 2026-12-25): with `gog_store` moved away the sign-in completed, and the new folder is
 `drwx------` and holds `auth.json`. macOS **passed live** the same way on the same draft
-(2026-12-25); the first draft failed there with the same exit 1, so the fault was not Linux only. Still to check live, on the third draft:
-a first GOG sign-in without `gog_store` on Windows.
+(2026-12-25); the first draft failed there with the same exit 1, so the fault was not Linux only.
+
+Windows **passed live** on the third draft (setup sha256 `a67baf6d…`, 2026-12-25), installed over the second 0.16.0 draft: with
+`%APPDATA%\gamelib\gog_store` moved into the gate folder, the sign-in completed (`Login Successful`, `gog:healthy`), the GOG library
+showed, and the new folder holds `auth.json`, `config.json` and `installed.json`. All three platforms are now checked live.

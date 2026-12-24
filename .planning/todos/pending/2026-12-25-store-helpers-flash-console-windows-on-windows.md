@@ -24,3 +24,10 @@ Start-Process … -NoNewWindow` lines are the copy-paste form of the command, no
 ## Fix
 
 Set `hide_window` for every runner and helper spec on Windows (not for a game). Test on Windows: Refresh opens no window.
+
+## Third draft (2026-12-25)
+
+Still seen on the third 0.16.0 draft (`d89a33d213`) on Windows; the operator expected it fixed there. Decided with the operator the same day:
+0.16.0 ships with it as a known issue and it is fixed in 0.16.1 (it is not new in 0.16.0). The log shows every gogdl run as
+`powershell -NoProfile Start-Process '"gogdl.exe"' -Wait -NoNewWindow ...`: a PowerShell host started without a hidden window may be what
+opens the console, so check that wrapper as well as `hide_window` in gamelib-proc's spec.

@@ -20,10 +20,14 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - The first GOG sign-in on the third draft **passes on the Mac** too (99-UAT item 1). The third draft is installed there and the original
   `gog_store` is back. The gate folder keeps the folder made by the test (`gog_store-from-draft3-test`, sign-in data; delete it with
   the rest at the end of 99-22) and the old app as an archive.
-- **Next step:** the same check on **Windows**: close GameLib, install the third draft over the old one, move `%APPDATA%\GameLib\gog_store`
-  into the gate folder, start GameLib, sign in to GOG, close, check the log, put the folder back. Never leave a second runnable
-  copy of the app: on the Mac the Dock opened the old one that had been moved aside. Check the `runner binary gogdl path=` log line first.
-- Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
+- The first GOG sign-in on the third draft **passes on Windows** too (2026-12-25): the third-draft setup (sha256 matches `99-RELEASE.md`)
+  installed over the second draft, and with `gog_store` moved aside the sign-in passed and the library showed. With the user's yes the old
+  `gog_store` (2 installed games) is back in place; the one made by the test is in `C:\Users\grays\GameLib-gate-99\gog_store-third-draft-20261225`
+  (sign-in data; delete it with the rest at the end of 99-22). The log is `GameLib-gate-99\logs\third-draft-gog-signin-gamelib.log`. The
+  console windows are still there; the user chose to ship 0.16.0 with them and fix them in 0.16.1. New minor todo:
+  `anonymous-steam-cm-connect-fails-on-an-expired-certificate`.
+- **Next step:** the third-draft check is done on all three machines; write `99-20-SUMMARY.md`, then 99-21.
+- In `99-20-SUMMARY.md`: a todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
   2026-11-27 real-title todo).
 - On this machine: 0.15.6 data copy in `data-0.15.6`, the user's own
   earlier data in `data-GameLib-original` and `data-pre-0.15.6-original` (**do not delete; ask the user whether to restore them**).
