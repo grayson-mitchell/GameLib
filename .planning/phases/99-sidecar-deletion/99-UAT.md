@@ -676,7 +676,7 @@ steps:
 3. Uninstall it from GameLib.
 
 expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
-result: pending
+result: issue — ADOM (Steam 333300). After Refresh the installed games matched the Steam client. It installed from GameLib with visible progress (signed-in CM logon, depot download 09:31 to 09:49, Steam adoption recorded), and Play started it (`running: pids [35500]` 9 s after launch). Quit from inside the game: GameLib stayed on playing until Stop was pressed (`ending Playing state … (no-process)`), the same as item 33 with a game that has no launcher, so the end of a Steam game is not seen on Windows; no play time was recorded for the session (the page shows the account's earlier 438 h 35 m, last played last month). Uninstall from GameLib removed the files and the ACF, but on Windows it deletes them itself (`Steam helper unavailable for appId 333300 (unsupported-platform); deleting in GameLib`), so the running Steam client went on listing ADOM as installed until Steam was restarted. No waiting update to show. Both are todos for triage in 99-21. Seen, not GameLib's: at quit ADOM itself reported "could not remove directory …\OneDrive\Documents\ADOM/…/tmpdata/3550: Access is denied".
 rule: triage
 source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
 
