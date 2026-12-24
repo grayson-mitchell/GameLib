@@ -112,7 +112,7 @@ steps:
    page that holds the SteamGridDB and IsThereAnyDeal keys.
 
 expected: macOS never asks for your password or for Keychain access, neither at the start nor during any of these actions.
-result: pending
+result: pass — the operator saw no password or Keychain box at any time from the first start of 0.16.0 on, over five starts, a Humble sign-in and sync, and the page with the two API keys. The log reads the Steam and Humble entries with `outcome=found`.
 rule: must pass
 source: 99-CONTEXT.md D-01; 99-RESEARCH.md "Credential and settings carry-over"
 
@@ -130,7 +130,7 @@ log: a Humble sync that shows no keys and no error is a known open problem (todo
 vault); record it as seen, with what a new Humble sign-in did.
 
 expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, Refresh and Humble sync work, and the SteamGridDB and IsThereAnyDeal keys you saved are still saved.
-result: pending
+result: pass — Epic, GOG, Amazon and Steam signed in without signing in again (`gog:healthy legendary:healthy nile:healthy steam:healthy`); Steam's stored account data is the same as before; both API keys show as saved. Not proven here: a live Humble session over the upgrade, because it had expired before (item 1). Humble's sign-in worked in 0.16.0 after the 403 of item 1 went away by itself, cause unknown; the sync then read 47 orders and 38 keys, and that session outlived the later restarts and the second install. Items 22 and 61 check the Humble upgrade on the other systems.
 rule: must pass
 source: 99-CONTEXT.md D-01; 99-RESEARCH.md "Credential and settings carry-over"
 
@@ -168,7 +168,7 @@ steps:
 4. Afterwards remove the download from the queue, or let it finish, before the next item.
 
 expected: within about half a minute, with no click at all, the download is running again from where it left off.
-result: pending
+result: pass — GOG download of Empire Earth, quit with Cmd+Q while running (`The app is quitting; 1207658777 stays in the download queue`); after the start it ran again by itself in 6 seconds (`Attempting to continue the download`). GOG's downloader keeps finished files and starts the unfinished one again; here that is one file of over 500 MB, so the shown percentage fell back. The operator did not say whether GameLib asked before quitting; the log has 3 seconds between the quit and the exit.
 rule: triage
 source: 99-CONTEXT.md D-02 (item 15 can only be done if this works)
 
@@ -184,7 +184,7 @@ log: a `gamelib-shell` child is the clean-up helper and is expected. Node progra
 only processes GameLib started do.
 
 expected: no process started by GameLib is called `node` or `gamelib-sidecar`, and the installed app holds neither program; after quitting from the menu, no GameLib process is left.
-result: pending
+result: pass — `gate-capture.sh probe`: no node or sidecar child under the shell; no such file in the installed app; after GameLib, Quit in the menu `exit finished in 639 ms` and no GameLib process left.
 rule: must pass
 source: 99-CONTEXT.md D-07; 99-RESEARCH.md live check row 1; 99-15-SUMMARY.md (menu Quit not confirmed there)
 
@@ -211,7 +211,7 @@ steps:
 3. Look at the store sign-ins, the five settings and the Download Manager. Watch for a Keychain box.
 
 expected: no Keychain box, the same stores signed in, the same five settings and the same Completed list as before the second install.
-result: pending
+result: pass — no Keychain box; all five stores healthy; no settings key changed between the lists made before and after the second install; the 61 Completed entries are identical. Only the queue differs, because the waiting download was resumed on purpose for item 7.
 rule: must pass
 source: 99-20-PLAN.md (RET-02, installing twice)
 
