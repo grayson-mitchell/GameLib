@@ -108,3 +108,5 @@ Three tests not listed above. None is diagnosed. Linux or macOS legs:
 - `-p gamelib-steambridge --test session_reactions_rig`: `a_drm_trace_is_relogged_once_at_the_stop_with_a_monitor`
 
 The Windows step hit its 60 minute limit again, so targets after `gamelib-steambridge` did not run there.
+
+Proved fixed 2026-12-24 on `f28bf5b26c`, Rust test run 51460277477 (success on all three systems): every named test passed on its system and `golden_drm_setup` no longer hangs. One green run does not prove that a timing-dependent case is fixed.

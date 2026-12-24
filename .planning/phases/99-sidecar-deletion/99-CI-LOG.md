@@ -226,7 +226,8 @@ hook active. The plan's executor pushed nothing.
 | Supply-chain audit           | pnpm-audit, cargo-deny      | 51430043909                     | success    |
 
 Dependabot's own update runs 51430146398 and 51430145920 also failed. They are GitHub's jobs, not a workflow of this
-repository; nothing to do here.
+repository: both ended `security_update_not_possible` (`http-cache-semantics`, and the non-production `domutils` 3.2.2).
+Owner: todo `2026-12-24-dependabot-cannot-raise-http-cache-semantics-and-domutils.md`.
 
 #### Which Rust steps ran, per OS
 
@@ -288,15 +289,15 @@ Fixed by the same plan, not red in this round:
 
 ## Round 3
 
-**macOS has no result for this commit: GitHub gave the job no runner on either attempt. Ubuntu and Windows are green in every
-step, and the other four workflows are green. The Rust test run's own conclusion is `failure` because of the macOS job, although
-no macOS step ran.**
+**All three systems are green on this commit, in every Rust step, and the other four workflows are green. macOS needed three
+attempts: GitHub gave the job no runner on the first two.**
 
 Commit: f28bf5b26ca89ef114ecac1a7dee9966620af60e
 
 It is `8d15a868ca` plus the 11 commits of 99-26: the Round 2 records, nine test fixes and two closed todos. The orchestrator
 pushed it, using the one further push Round 2's answer covered. The plan's executor pushed nothing and read `origin/main` with
-`git ls-remote` afterwards.
+`git ls-remote` afterwards. The pre-push hook ran on this push (the orchestrator's push log records `pre-push: checks passed`
+for `8d15a868ca..f28bf5b26c`); `--no-verify` was not used.
 
 ### CI
 
@@ -306,6 +307,7 @@ pushed it, using the one further push Round 2's answer covered. The plan's execu
 | Rust test (`rust-test.yml`) | cargo-test (windows-latest), attempt 1 | 51460277477 (job 159023600900) | success    |
 | Rust test (`rust-test.yml`) | cargo-test (macos-latest), attempt 1   | 51460277477 (job 159023600483) | cancelled  |
 | Rust test (`rust-test.yml`) | cargo-test (macos-latest), attempt 2   | 51460277477 (job 159052363369) | cancelled  |
+| Rust test (`rust-test.yml`) | cargo-test (macos-latest), attempt 3   | 51460277477 (job 159061807311) | success    |
 | Test                        | ci                                     | 51460277657                    | success    |
 | Lint                        | lint                                   | 51460277365                    | success    |
 | Code check                  | codecheck                              | 51460277478                    | success    |
@@ -319,30 +321,29 @@ The orchestrator re-ran only that job as attempt 2.
 **Attempt 2 ended the same way.** Job 159052363369 was queued at 00:00:23Z on 2026-12-24 and cancelled at 00:15:25Z with no
 runner and 0 steps, with the same two annotations. It was not re-run again, and nothing was changed because of it.
 
-The last macOS result in CI is Round 2's, on `8d15a868ca` (job 158920293583, success). The commits since then change test code and
-planning files only. The seven crates whose tests changed passed on the Mac the plan ran on (3406 passed, 0 failed, 1 ignored),
-which is not a CI result and not the whole workspace. **So `f28bf5b26c` has been read on two of the three operating systems.**
-The macOS leg is open: it needs either another attempt of run 51460277477's macOS job or a later round that includes it.
+**Attempt 3 ran and passed.** The orchestrator re-ran the job once more. Job 159061807311 got a runner, ran from 00:27:45Z to
+00:50:35Z and passed every cargo step and the clippy ratchet, so the run's conclusion is now `success`. The Ubuntu and Windows
+results are attempt 1's, carried over.
 
 #### Which Rust steps ran, per OS
 
 Totals are summed from each job log's `test result` lines.
 
-| Step of `rust-test.yml`                    | macOS        | Ubuntu                  | Windows                 |
-| ------------------------------------------ | ------------ | ----------------------- | ----------------------- |
-| `-p gamelib-safety -p gamelib-testutil`    | no result    | passed (109)            | passed (100)            |
-| `-p gamelib-proc`                          | no result    | passed (115, 1 ignored) | passed (77)             |
-| the other crates, `--no-fail-fast`         | no result    | passed (9184, 8 ign.)   | passed (8177, 9 ign.)   |
-| static codec linkage (`gamelib-depot-cli`) | no result    | passed                  | passed                  |
-| `cargo check --all-targets`                | Linux only   | passed                  | Linux only              |
-| `--bin gamelib-shell`                      | no result    | passed (2149, 3 ign.)   | passed (2098, 4 ign.)   |
-| clippy ratchet                             | no result    | not on Linux            | passed                  |
+| Step of `rust-test.yml`                    | macOS                 | Ubuntu                  | Windows               |
+| ------------------------------------------ | --------------------- | ----------------------- | --------------------- |
+| `-p gamelib-safety -p gamelib-testutil`    | passed (109)          | passed (109)            | passed (100)          |
+| `-p gamelib-proc`                          | passed (115, 1 ign.)  | passed (115, 1 ignored) | passed (77)           |
+| the other crates, `--no-fail-fast`         | passed (9186, 8 ign.) | passed (9184, 8 ign.)   | passed (8177, 9 ign.) |
+| static codec linkage (`gamelib-depot-cli`) | passed                | passed                  | passed                |
+| `cargo check --all-targets`                | Linux only            | passed                  | Linux only            |
+| `--bin gamelib-shell`                      | passed (2177, 2 ign.) | passed (2149, 3 ign.)   | passed (2098, 4 ign.) |
+| clippy ratchet                             | passed                | not on Linux            | passed                |
 
 | OS      | Test binaries and doc-test runs | Passed | Failed | Ignored |
 | ------- | ------------------------------- | ------ | ------ | ------- |
 | Ubuntu  | 599                             | 11557  | 0      | 12      |
 | Windows | 599                             | 10452  | 0      | 13      |
-| macOS   | 0 (no step ran)                 | -      | -      | -       |
+| macOS   | 599                             | 11587  | 0      | 11      |
 
 #### What Round 2 did not reach on Windows ran this time
 
@@ -361,20 +362,23 @@ under Wine in Round 2 passed on real Windows.
 
 #### The fixed tests
 
-| Test                                                                        | Red in Round 2 on | Ubuntu | Windows                                          |
-| --------------------------------------------------------------------------- | ----------------- | ------ | ------------------------------------------------ |
-| `two_sessions` `a_launch_held_inside_its_helper_ensure_...`                 | Ubuntu            | ok     | **not run**: the file is `#![cfg(unix)]`         |
-| `idle_bound` `the_overlay_check_ends_a_silent_child_with_a_timeout`         | Windows           | ok     | ok                                               |
-| `golden_protected_roots` `every_recorded_case_replays`                      | Windows           | ok     | ok                                               |
-| `move_install` `a_move_from_the_new_folder_into_the_other_leftover_resumes` | Windows           | ok     | ok                                               |
-| `move_install` `a_second_move_to_another_folder_keeps_...`                  | Windows           | ok     | ok                                               |
-| `move_install` `the_record_is_written_before_the_first_file_...`            | Windows           | ok     | ok                                               |
-| `move_install` `the_fallback_fills_a_folder_it_may_merge_into_...`          | Windows           | ok     | **not run**: `#[cfg(unix)]` since `1d06e09903`   |
-| `golden_files` `every_files_golden_replays`                                 | Windows           | ok     | ok                                               |
-| `watcher` `cancelling_the_token_stops_the_task_...`                         | not red           | ok     | ok                                               |
-| `census` `the_resume_breadcrumb_names_the_in_progress_folder`               | not red           | ok     | ok                                               |
-| `golden_launch` (sideload) `only_an_absolute_path_that_is_certainly_...`    | not red           | ok     | ok, without the file-in-the-way case (unix only) |
-| `golden_session_monitor` `the_session_monitor_goldens_replay_...`           | not red           | ok     | **not run**: the file is `#![cfg(unix)]`         |
+| Test                                                                        | Red in Round 2 on | macOS | Ubuntu | Windows                                          |
+| --------------------------------------------------------------------------- | ----------------- | ----- | ------ | ------------------------------------------------ |
+| `two_sessions` `a_launch_held_inside_its_helper_ensure_...`                 | Ubuntu            | ok    | ok     | **not run**: the file is `#![cfg(unix)]`         |
+| `idle_bound` `the_overlay_check_ends_a_silent_child_with_a_timeout`         | Windows           | ok    | ok     | ok                                               |
+| `golden_protected_roots` `every_recorded_case_replays`                      | Windows           | ok    | ok     | ok                                               |
+| `move_install` `a_move_from_the_new_folder_into_the_other_leftover_resumes` | Windows           | ok    | ok     | ok                                               |
+| `move_install` `a_second_move_to_another_folder_keeps_...`                  | Windows           | ok    | ok     | ok                                               |
+| `move_install` `the_record_is_written_before_the_first_file_...`            | Windows           | ok    | ok     | ok                                               |
+| `move_install` `the_fallback_fills_a_folder_it_may_merge_into_...`          | Windows           | ok    | ok     | **not run**: `#[cfg(unix)]` since `1d06e09903`   |
+| `golden_files` `every_files_golden_replays`                                 | Windows           | ok    | ok     | ok                                               |
+| `watcher` `cancelling_the_token_stops_the_task_...`                         | not red           | ok    | ok     | ok                                               |
+| `census` `the_resume_breadcrumb_names_the_in_progress_folder`               | not red           | ok    | ok     | ok                                               |
+| `golden_launch` (sideload) `only_an_absolute_path_that_is_certainly_...`    | not red           | ok    | ok     | ok, without the file-in-the-way case (unix only) |
+| `golden_session_monitor` `the_session_monitor_goldens_replay_...`           | not red           | ok    | ok     | **not run**: the file is `#![cfg(unix)]`         |
+
+`two_sessions`, the `mv` fallback test and `golden_session_monitor`, which do not run on Windows, ran and passed on macOS
+(attempt 3).
 
 #### What still has no Windows result
 
@@ -386,3 +390,9 @@ under Wine in Round 2 passed on real Windows.
   behind one. No `#[ignore]` was added.
 - The 13 tests marked `#[ignore]` on Windows (live services, a real desktop, helper and manual tools).
 - One green run does not show that a timing-dependent test is fixed. The flaky-test todos stay open.
+
+#### Todos this round proves fixed
+
+Moved to `.planning/todos/completed/`, each naming run 51460277477: `2026-12-08-steamlaunch-paradox-launcher-test-red-on-windows-ci`,
+`2026-12-17-steambridge-unit-tests-red-on-windows-once-it-compiles` and `2026-12-20-rust-ci-test-failures-outside-phase-92-2`
+(its `golden_drm_setup` hang included: 6 of 6 passed on Windows).
