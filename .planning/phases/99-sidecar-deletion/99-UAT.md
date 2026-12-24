@@ -171,14 +171,15 @@ steps:
 
 1. With GameLib open, Claude lists the processes GameLib started.
 2. Claude looks inside the installed app for a sidecar or Node program.
+3. Quit GameLib from its own menu (GameLib, then Quit), then reply done. Claude lists the processes again.
 
 log: a `gamelib-shell` child is the clean-up helper and is expected. Node programs of other tools on the Mac do not count;
 only processes GameLib started do.
 
-expected: no process started by GameLib is called `node` or `gamelib-sidecar`, and the installed app holds neither program.
+expected: no process started by GameLib is called `node` or `gamelib-sidecar`, and the installed app holds neither program; after quitting from the menu, no GameLib process is left.
 result: pending
 rule: must pass
-source: 99-CONTEXT.md D-07; 99-RESEARCH.md live check row 1
+source: 99-CONTEXT.md D-07; 99-RESEARCH.md live check row 1; 99-15-SUMMARY.md (menu Quit not confirmed there)
 
 ### 9. The installed app is signed, notarized and stapled
 
