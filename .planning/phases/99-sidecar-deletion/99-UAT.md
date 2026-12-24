@@ -599,7 +599,7 @@ steps:
 3. Check the old folder. Then close the PowerShell window and move the game again.
 
 expected: with the file locked, the move ends quickly, without hanging, with a failure message and the old folder is still complete; without the lock it succeeds, and the old folder is removed only after the whole game is in the new one.
-result: pending
+result: pass — Bloody Hell (GOG, 235 files, 448 MB), `UnityPlayer.dll` held open with FileShare None. The move to an empty gate folder failed in about 20 s with an error (`robocopy exited with code 9`); the old folder was complete (235 of 235, no file changed) and GameLib still listed the old path. Lock released, moved again to the same folder: finished at 09:21:26, the old folder is gone, the new one holds all 235 files and GameLib lists the new path. GOG's setup ran elevated once more (one permission prompt) and rewrote `unins000.dat` and `Launch Bloody Hell.lnk` for the new path; every other file is byte-size identical. Seen: the failed move left its partial copy (234 files) in the target and did not clean it up; the second move completed over it. A todo for triage in 99-21.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.2-UAT.md test 9
 
