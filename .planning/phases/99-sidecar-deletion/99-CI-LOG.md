@@ -424,3 +424,37 @@ only `.planning/`.
 No red, so no open row from this Mac. The push holds 95 commits since `f28bf5b26c` and the planning commits after them. They include work of other
 sessions that CI has never read: the Epic boot fixes, quick quits, failed settings writes, starting a sideloaded Apple system app, and the test batch
 261224-fj8.
+
+Pushed 2026-12-24 as `ce5108d5f0` (96 commits, hook active, no `--no-verify`). Operator's answer: push and dry run, for all rounds of this plan, three at most.
+
+| Workflow | System | Run / job | Conclusion | Duration |
+|---|---|---|---|---|
+| `test.yml` | Linux | 51491220827 | success | |
+| `lint.yml` | Linux | 51491220898 | success | |
+| `codecheck.yml` | Linux | 51491220887 | success | |
+| `audit.yml` | Linux | 51491220841 | success | |
+| `rust-test.yml` | Ubuntu | 51491220969 / 159127279424 | success | 20 min (workspace step 14) |
+| `rust-test.yml` | macOS | 51491220969 / 159127279283 | success | 24 min (workspace step 17) |
+| `rust-test.yml` | Windows | 51491220969 / 159127278900 | success | 31 min (workspace step 23, limit 60) |
+
+Three Dependabot update jobs on the same commit failed (51491270237, 51491270020, 51491270145). They are GitHub's own; not investigated.
+
+## Release dry run
+
+Run 51495888576, `workflow_dispatch` with `dry_run=true`, commit `ce5108d5f0`, 2026-12-24. The list of tags and the list of releases were the same
+before and after.
+
+| System | Job | Inspection | `package bytes=` | v0.15.6 |
+|---|---|---|---|---|
+| Windows | 159142584360 | files=245 bytes=157308170 findings=0 clean | 96059970 (setup.exe) | 119639793 |
+| Linux | 159142584746 | files=518 bytes=343191784 findings=0 clean | 133261816 (AppImage) | 176953848 |
+| macOS | 159181292014 | files=1038 (two trees of 519) bytes=291067249 findings=0 clean | 65737621 (dmg), 66312088 (app.tar.gz) | 104362732, 106083534 |
+
+- **Control:** exit 0 needs a control that shows every needle, so the runner's own Node showed all three on each system.
+- **macOS signature:** `valid on disk` and `satisfies its Designated Requirement`; Gatekeeper `accepted`, `source=Notarized Developer ID`; stapler
+  `The validate action worked!`. The Windows package is unsigned, as before (no certificate).
+- **macOS attempts:** attempts 1 to 3 got no runner (0 steps, "not acquired by Runner of type hosted"), so no code ran. Attempt 4 was the first that
+  ran, and it passed. Windows and Linux are from attempt 1.
+- **A2 confirmed:** `7z` on `windows-latest` unpacks the installer. **A3 confirmed:** both bundle paths are right. **A4 confirmed:** the Node of each runner
+  holds all three needles, and no bundled helper holds one.
+- **Floors:** `--min-files` is now half of the measured count: 122 Windows, 259 Linux, 259 per tree on macOS.

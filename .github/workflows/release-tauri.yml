@@ -8,11 +8,11 @@
 # release/v0.15.6, 2026-12-18). On that run the tauri-action step took about
 # 13 min on Linux, 17 min on Windows and 21 min on macOS.
 #
-# NOT YET OBSERVED: the package inspection and signature steps after
-# tauri-action (added 2026-12-24) have not run on a runner. The Linux and
-# Windows package paths, and that `7z` unpacks the Windows installer, are
-# unproven until the dry run of plan 99-18. No update has been installed
-# between two published versions, or on Windows or Linux at all (plan 99-22).
+# OBSERVED: dry run 51495888576 (2026-12-24) ran the package inspection on all
+# three legs, each clean, and the macOS signature step: signature valid,
+# `source=Notarized Developer ID`, ticket validated.
+# NOT YET OBSERVED: no update has been installed between two published
+# versions, or on Windows or Linux at all (plan 99-22).
 #
 # D-03/D-04: signing plumbing is wired to GitHub Actions secrets. On run
 # 50223530964 the macOS leg had the Apple set enrolled and signed (the v0.15.6
@@ -738,7 +738,7 @@ jobs:
           xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
 
       # RET-02: unpack both macOS downloads (dmg, and the archive the updater installs) and
-      # fail on a Node runtime or the sidecar. 257 is half of the app's 514 files, per tree.
+      # fail on a Node runtime or the sidecar. 259 is half of the 519 files per tree on run 51495888576.
       # Pinned with its two sister steps by meta/__tests__/noNodeInPackageWorkflow.test.ts.
       - name: Inspect the macOS package for a Node runtime
         if: matrix.platform == 'macos-latest'
@@ -767,10 +767,9 @@ jobs:
           trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
           hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
           tar -xzf "$archive" -C "$unpacked"
-          node meta/noNodeInPackage.cjs --tree "$mount" "$unpacked" --min-files 257
+          node meta/noNodeInPackage.cjs --tree "$mount" "$unpacked" --min-files 259
 
-      # RET-02. The 50 is a floor against an empty extraction, not a measurement: the dry
-      # run of plan 99-18 replaces it with half of the file count it prints.
+      # RET-02. 259 is half of the 518 files counted on run 51495888576 (2026-12-24).
       - name: Inspect the Linux package for a Node runtime
         if: matrix.platform == 'ubuntu-22.04'
         timeout-minutes: 15
@@ -789,10 +788,10 @@ jobs:
           mkdir "$unpacked"
           chmod +x "$image"
           (cd "$unpacked" && "$image" --appimage-extract >/dev/null)
-          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 50
+          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 259
 
-      # RET-02. That 7z unpacks the NSIS installer, and the floor of 50, are unproven
-      # until the dry run of plan 99-18.
+      # RET-02. 122 is half of the 245 files that 7z unpacked from the NSIS installer on run
+      # 51495888576 (2026-12-24).
       - name: Inspect the Windows package for a Node runtime
         if: matrix.platform == 'windows-latest'
         timeout-minutes: 15
@@ -810,7 +809,7 @@ jobs:
           unpacked="$RUNNER_TEMP/inspect-nsis"
           mkdir "$unpacked"
           7z x "$installer" -o"$unpacked" >/dev/null
-          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 50
+          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 122
 
       # A broken or missing signature on nested code, a Gatekeeper refusal or a missing
       # notarization ticket fails the job. Its own step, so the failure has its own name.
