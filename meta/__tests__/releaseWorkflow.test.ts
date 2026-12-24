@@ -1336,15 +1336,18 @@ describe('release-tauri.yml bounds the tauri-action step (260923-mrx)', () => {
     expect(tauriStep?.['timeout-minutes']).toBe(60)
   })
 
-  test('blast-radius census: only tauri-action and the Linux dev-vault needle step (98.5-23) carry timeout-minutes', () => {
+  test('blast-radius census: only tauri-action, the package checks (99-16) and the dev-vault needle step (98.5-23) carry timeout-minutes', () => {
     const steps = parseReleaseSteps()
     const withTimeout = steps.filter((s) => s['timeout-minutes'] !== undefined)
 
-    expect(withTimeout).toHaveLength(2)
     expect(withTimeout[0]?.uses ?? '').toContain('tauri-action')
-    expect(withTimeout[1]?.name).toBe(
+    expect(withTimeout.slice(1).map((s) => s.name)).toEqual([
+      'Inspect the macOS package for a Node runtime',
+      'Inspect the Linux package for a Node runtime',
+      'Inspect the Windows package for a Node runtime',
+      'Verify the macOS signature and notarization ticket',
       'Prove the dev secret vault is not in the release binary'
-    )
+    ])
   })
 
   test('a macOS notarytool history diagnostic step exists', () => {
@@ -1601,17 +1604,20 @@ describe('release-tauri.yml dry-run dispatch mode (260924-rbx)', () => {
       expect(diagIdx).toBe(tauriIdx + 1)
     })
 
-    test('only tauri-action and the Linux dev-vault needle step (98.5-23) carry timeout-minutes', () => {
+    test('only tauri-action, the package checks (99-16) and the dev-vault needle step (98.5-23) carry timeout-minutes', () => {
       const steps = parseReleaseSteps()
       const withTimeout = steps.filter(
         (s) => s['timeout-minutes'] !== undefined
       )
 
-      expect(withTimeout).toHaveLength(2)
       expect(withTimeout[0]?.uses ?? '').toContain('tauri-action')
-      expect(withTimeout[1]?.name).toBe(
+      expect(withTimeout.slice(1).map((s) => s.name)).toEqual([
+        'Inspect the macOS package for a Node runtime',
+        'Inspect the Linux package for a Node runtime',
+        'Inspect the Windows package for a Node runtime',
+        'Verify the macOS signature and notarization ticket',
         'Prove the dev secret vault is not in the release binary'
-      )
+      ])
     })
 
     test('PARSED: no step in the job carries an upload-artifact or cache action -- deliberately redundant with the raw-text ban at :272-276 (that ban catches the string, this catches a step; a path-confined upload would arm the day the SignPath cert lands, see TRAP 3)', () => {

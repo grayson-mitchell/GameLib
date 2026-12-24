@@ -739,6 +739,104 @@ jobs:
           set -euo pipefail
           xcrun notarytool history --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
 
+      # RET-02: unpack both macOS downloads (dmg, and the archive the updater installs) and
+      # fail on a Node runtime or the sidecar. 257 is half of the app's 514 files, per tree.
+      # Pinned with its two sister steps by meta/__tests__/noNodeInPackageWorkflow.test.ts.
+      - name: Inspect the macOS package for a Node runtime
+        if: matrix.platform == 'macos-latest'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            local files=($1)
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::expected exactly one file for $1, found ${#files[@]}"
+              return 1
+            fi
+            found="${files[0]}"
+            echo "package bytes=$(wc -c < "$found" | tr -d ' ') file=$found"
+          }
+          bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
+          one "$bundle/dmg/*.dmg"
+          dmg="$found"
+          one "$bundle/macos/*.app.tar.gz"
+          archive="$found"
+          mount="$RUNNER_TEMP/inspect-dmg"
+          unpacked="$RUNNER_TEMP/inspect-archive"
+          mkdir "$mount" "$unpacked"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$dmg"
+          tar -xzf "$archive" -C "$unpacked"
+          node meta/noNodeInPackage.cjs --tree "$mount" "$unpacked" --min-files 257
+
+      # RET-02. The 50 is a floor against an empty extraction, not a measurement: the dry
+      # run of plan 99-18 replaces it with half of the file count it prints.
+      - name: Inspect the Linux package for a Node runtime
+        if: matrix.platform == 'ubuntu-22.04'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          images=(src-tauri/target/release/bundle/appimage/*.AppImage)
+          if [ "${#images[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one file for bundle/appimage/*.AppImage, found ${#images[@]}"
+            exit 1
+          fi
+          image="$PWD/${images[0]}"
+          echo "package bytes=$(wc -c < "$image" | tr -d ' ') file=${images[0]}"
+          unpacked="$RUNNER_TEMP/inspect-appimage"
+          mkdir "$unpacked"
+          chmod +x "$image"
+          (cd "$unpacked" && "$image" --appimage-extract >/dev/null)
+          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 50
+
+      # RET-02. That 7z unpacks the NSIS installer, and the floor of 50, are unproven
+      # until the dry run of plan 99-18.
+      - name: Inspect the Windows package for a Node runtime
+        if: matrix.platform == 'windows-latest'
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          installers=(src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if [ "${#installers[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one file for bundle/nsis/*-setup.exe, found ${#installers[@]}"
+            exit 1
+          fi
+          installer="${installers[0]}"
+          echo "package bytes=$(wc -c < "$installer" | tr -d ' ') file=$installer"
+          unpacked="$RUNNER_TEMP/inspect-nsis"
+          mkdir "$unpacked"
+          7z x "$installer" -o"$unpacked" >/dev/null
+          node meta/noNodeInPackage.cjs --tree "$unpacked" --min-files 50
+
+      # A broken or missing signature on nested code, a Gatekeeper refusal or a missing
+      # notarization ticket fails the job. Its own step, so the failure has its own name.
+      - name: Verify the macOS signature and notarization ticket
+        if: startsWith(matrix.platform, 'macos') && env.APPLE_SIGNING_IDENTITY != ''
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          images=(src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg)
+          if [ "${#images[@]}" -ne 1 ]; then
+            echo "::error::expected exactly one file for bundle/dmg/*.dmg, found ${#images[@]}"
+            exit 1
+          fi
+          mount="$RUNNER_TEMP/signature-dmg"
+          mkdir "$mount"
+          trap 'hdiutil detach "$mount" >/dev/null 2>&1 || true' EXIT
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${images[0]}"
+          app="$mount/GameLib.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          spctl --assess --type execute -vv "$app"
+          xcrun stapler validate "$app"
+
       # Phase 98.5 RET-04 / review WR-02: the plaintext dev secret vault is compiled only
       # under `cfg(all(dev, debug_assertions))`. The in-crate test of that gate runs in a
       # dev debug build, so it cannot show the exclusion from a release binary; a loosened
