@@ -796,7 +796,7 @@ steps:
    TypeScript tests and reads the summary lines.
 
 expected: both sets of tests build and finish with no failure.
-result: pending
+result: issue — run on main, whose `src/` and `src-tauri/` are identical to tag v0.16.0, after deleting the stale `src-tauri/binaries/` and `build/main/` (sidecar leftovers) and `pnpm install`. TypeScript (`pnpm test:ci`): 645 of 656 suites pass, 11 fail (37 of 13,365 tests), all of them Windows-only harness faults, not product faults: path separators (`\` against `/`) in nordLightPalette, steamclientLayerNotice, sharedBridgeBottleRetired, rendererZodGuard, labelSuiteI18nCensus, storeEmbedSingleOpener and pruneStaleHelperBinaries; and runTsSignals, signMachOResources, verifyRunnerBundle and buildDrmNativeParts, which need macOS or native tools. Rust (`cargo test --workspace`): two first tries could not build because C: ran full (the 104 GB `src-tauri/target` grew until 0 bytes were free, `paging file is too small`, LNK1102); after `cargo clean` it was built with CARGO_TARGET_DIR on D: and ran 10,488 passed, 1 failed, 13 ignored over 600 test programs. The failure, `gamelib-steampoll` `tests/adoption.rs` `on_windows_a_changed_steam_pid_is_never_adopted`, fails each time: it expects the signed-in reading `None` and gets `Some(true)`, most likely because it reads this machine's real Steam sign-in (Steam was running and signed in) rather than only its scripted rig. Todos for triage in 99-21: the Windows test harness faults, and the steampoll test isolation.
 rule: if to hand
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
 
