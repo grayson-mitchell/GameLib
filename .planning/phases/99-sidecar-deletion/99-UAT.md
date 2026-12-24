@@ -422,7 +422,7 @@ steps:
 1. Compare the five settings values and the installed games with the ones noted in item 19.
 
 expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
-result: pending
+result: pass — read from the settings file: English, GameLib Light, the default path, 0 workers, desktop shortcuts on, updates on startup on, all as noted. Each store lists its games after Refresh. The same games are installed (Epic Our Free World Demo, GOG Balrum, Amazon Squirrel with a Gun and Kiborg), plus Bloody Hell, which the resumed download of item 24 finished.
 rule: must pass
 source: 99-CONTEXT.md D-01
 
