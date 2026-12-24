@@ -663,7 +663,7 @@ steps:
 3. If a Cloudflare check page, or an error naming one, appears, say so.
 
 expected: the sync ends and lists your Humble keys without opening a visible window.
-result: pending
+result: issue — no visible window opened, but the sync never ends with keys: Humble Keys shows "No Humble keys yet". Every sync on this machine stops at `Humble library: page 4 failed: action failed: timeout` (pages 2 and 3 each needed a fresh page after 8 s without an answer), on 0.16.0 and the same on 0.15.6 (08:13:51). The key cache has been empty since 2026-11-11 and `humble_sync.json` has no `syncedAt` (`syncError=network`), which is why item 22's banner had no time ("showing data from ago"). Nothing was lost over the upgrade. Not disconnected and signed in again, since the sign-in is healthy and the failure is the page fetch. A todo for triage in 99-21.
 rule: triage
 source: 94-CONTEXT.md D-11; 94-VALIDATION.md (WebView2, the 2 MB address limit, the referrer)
 
