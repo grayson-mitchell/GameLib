@@ -306,9 +306,13 @@ describe('release-tauri.yml renderer + asset build steps (CR-01 / GAP-1 regressi
     )
   })
 
-  test('the header states the pipeline is unproven live, not verified fact', () => {
+  test('the header does not claim that the pipeline never ran', () => {
     const source = loadReleaseWorkflow()
-    expect(source).toContain('UNPROVEN LIVE')
+    const header = source.slice(0, source.indexOf('\nname:'))
+    // Non-vacuity: the header is found, and it names a run it rests on.
+    expect(header).toMatch(/\brun \d{11}\b/)
+    expect(header).not.toMatch(/never\s+(#\s+)?(completed|run|ran)\b/i)
+    expect(header).not.toContain('UNPROVEN LIVE: this pipeline')
   })
 })
 

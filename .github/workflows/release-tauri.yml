@@ -2,24 +2,22 @@
 # tauri-action on a `v*` tag push (or manual workflow_dispatch), then opens a
 # DRAFT GitHub Release marked PRERELEASE for human review before publish (D-09).
 #
-# UNPROVEN LIVE: this pipeline has never completed a real tag-push run --
-# 34-07's live `v*` gate (REQ-34-09) is deliberately deferred pending this gap
-# cycle's fixes. Every behavioral claim in this header is an INTENDED
-# invariant the workflow is designed to uphold, not something observed on a
-# real runner. Treat it as unproven until that live gate actually executes.
+# OBSERVED LIVE: all three legs have completed on a `v*` tag push (run
+# 36900898500, v0.8.0, 2026-10-01) and on manual dispatches with dry_run
+# unticked, from v0.12 to v0.15.6 (the last: run 50223530964, from
+# release/v0.15.6, 2026-12-18). On that run the tauri-action step took about
+# 13 min on Linux, 17 min on Windows and 21 min on macOS.
 #
-# NOTE (Pitfall 7): `draft-release-mac.yml` and `draft-release-linux.yml` also
-# trigger on `v*` and will co-run alongside this workflow on every tag push.
-# This is intentional, not a bug -- both pipelines are additive per the
-# Phase 27+ Electron/Tauri parity invariant and are ASSUMED to publish to the
-# SAME GitHub Release without collision, pending the 34-07 live gate: Tauri's
-# default per-platform artifact names (NSIS/AppImage/dmg) are not expected to
-# collide with electron-builder's `-Setup-`/`-Portable-`/`-macOS-`/`-linux-`
-# artifactName segments, so both sets of assets are assumed able to land on
-# one release. This has not yet been confirmed on a real tag push.
+# NOT YET OBSERVED: the package inspection and signature steps after
+# tauri-action (added 2026-12-24) have not run on a runner. The Linux and
+# Windows package paths, and that `7z` unpacks the Windows installer, are
+# unproven until the dry run of plan 99-18. No update has been installed
+# between two published versions, or on Windows or Linux at all (plan 99-22).
 #
-# D-03/D-04: signing plumbing is wired to GitHub Actions secrets, but 0.x
-# ships UNsigned -- no cert secrets are enrolled yet. Every signing path
+# D-03/D-04: signing plumbing is wired to GitHub Actions secrets. On run
+# 50223530964 the macOS leg had the Apple set enrolled and signed (the v0.15.6
+# dmg reads `source=Notarized Developer ID`), and the Windows leg warned that
+# it was shipping unsigned. Every signing path
 # below is conditional on the relevant secret being non-empty; the default
 # (secrets absent) is "skip signing, log a clear warning, ship an unsigned
 # artifact, job stays green". The intended invariant is that CI never fails
@@ -90,15 +88,16 @@
 # COLD Rust cache on all three legs, which ties into the cold-cache sentence
 # above; the 60-minute bound has not been measured against a cold build.
 #
-# The 4m53s Linux figure above was measured on the old ubuntu-24.04 base and
-# has NOT been re-measured on ubuntu-22.04.
+# The 4m53s Linux figure above was measured on the old ubuntu-24.04 base. On
+# ubuntu-22.04 the step took about 13 minutes on run 50223530964, on a later
+# app.
 #
-# UNPROVEN LIVE: no run has executed on ubuntu-22.04. A default
-# workflow_dispatch dry run (see the dry_run comment) proves the leg installs,
-# compiles and bundles, but yields a build LOG and no binary. Only a real tag
-# push yields an AppImage, and that writes the shared draft release. That the
-# rebuilt AppImage's highest GLIBC_ reference is at most 2.35 is expected by
-# construction, not measured.
+# OBSERVED: run 36556473399 (tag v0.7.0-glibc-test1, 2026-09-29) built this
+# leg on ubuntu-22.04, and the highest GLIBC_ reference in its AppImage is
+# 2.35, with none of its 182 ELF files above that (38-W05 sittings 11 and 12:
+# .planning/milestones/v0.10-quick/260930-9l9-*/evidence/census.txt). It has
+# not been measured again on a later AppImage. A default workflow_dispatch dry
+# run (see the dry_run comment) yields a build LOG and no binary.
 #
 # GitHub's ubuntu-22.04 hosted image is on a deprecation path (no date is
 # asserted here). When it retires the floor must be re-decided, because a newer
@@ -261,8 +260,8 @@ jobs:
         shell: bash
         run: pnpm verify:updater-key
 
-      # Mirrors draft-release-mac.yml's step verbatim: seeds public/ with the
-      # bundled CrossOver compatibility-index snapshot BEFORE the renderer
+      # Seeds public/ with the bundled CrossOver compatibility-index snapshot
+      # BEFORE the renderer
       # build below, so the snapshot is bundled into the shipped webview.
       # T-34-16: scoped to this repo via github.token, restricted to a single
       # asset by --pattern, and non-fatal via `|| echo` -- a repo with no
@@ -616,13 +615,12 @@ jobs:
       # what keeps D-04's "a secrets-less run skips this and the job stays
       # green" invariant.
       #
-      # UNPROVEN LIVE, stated plainly in the same spirit as this file's own
-      # header: whether this throwaway keychain coexists with Tauri's later
-      # keychain manipulation has NEVER been observed. Neither has the
-      # signature surviving the bundle.macOS.files copy, nor a notarization
-      # `Accepted`, nor any helper actually launching under the hardened
-      # runtime with no entitlements. Do not read a green run of this step as
-      # evidence for any of those.
+      # Observed on run 50223530964: this step and tauri-action after it both
+      # succeed, so the throwaway keychain coexists with Tauri's keychain use,
+      # and Apple notarized the result, so the helper signatures survive the
+      # bundle.macOS.files copy. NOT YET OBSERVED: each helper launching under
+      # the hardened runtime with no entitlements. A green run of this step is
+      # not evidence for that.
       - name: Sign every Mach-O in the macOS helper tree before bundling
         if: startsWith(matrix.platform, 'macos') && env.APPLE_SIGNING_IDENTITY != ''
         shell: bash
