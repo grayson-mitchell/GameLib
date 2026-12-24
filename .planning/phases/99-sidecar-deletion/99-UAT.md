@@ -428,6 +428,9 @@ steps:
 
 1. Open the Download Manager and compare Completed and the waiting entry with the list noted in item 19.
 
+log: known from the Mac sitting (item 6): 0.15.6 does not store that a download was paused, so the first start of 0.16.0 resumes it.
+Record it as seen; pause it again and check that it stays paused over the next start.
+
 expected: the Completed entries and the waiting download look exactly as noted before the install.
 result: pending
 rule: must pass
@@ -750,7 +753,7 @@ steps:
    run the second by hand and compare.
 
 expected: the game's setup finishes and the game starts; whether the two forms of the setup step behave differently is written down.
-result: pending
+result: skipped — not run: needs an owned GOG game in the old version 1 format. GOG's public build list shows version 2 for the newest builds of every GOG game in the operator's library (nine titles, looked up 2026-12-24).
 rule: if to hand
 source: 2026-12-12-gog-v1-setup-passes-the-language-as-productid.md
 
@@ -777,7 +780,7 @@ steps:
 2. Claude reads the Epic runner log and `gamelib.log`.
 
 expected: the launcher's installer is downloaded fresh, passes the signature check and runs, and the game is recorded as installed.
-result: pending
+result: skipped — not run: needs an owned Epic game that installs through the EA App or Ubisoft Connect. None of the operator's 20 Epic entries names a third-party launcher (looked up 2026-12-24).
 rule: if to hand
 source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
 
@@ -947,6 +950,9 @@ source: 99-CONTEXT.md D-01
 steps:
 
 1. Open the Download Manager and compare Completed and the waiting entry with the list noted in item 58.
+
+log: known from the Mac sitting (item 6): 0.15.6 does not store that a download was paused, so the first start of 0.16.0 resumes it.
+Record it as seen; pause it again and check that it stays paused over the next start.
 
 expected: the Completed entries and the waiting download look exactly as noted before the new file was put in place.
 result: pending
