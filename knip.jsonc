@@ -45,6 +45,8 @@
     "meta/rebrandUpstreamCatalogs.ts",
     // Run by hand and by the 98.5 release gate with binary paths (RET-04), so no script names it.
     "meta/releaseNeedles.cjs",
+    // Run by release-tauri.yml on each unpacked package (RET-02).
+    "meta/noNodeInPackage.cjs",
     "meta/releaseTags.ts",
     "meta/signMachOResources.ts",
     "meta/steamcmCaptureFixtures.ts",

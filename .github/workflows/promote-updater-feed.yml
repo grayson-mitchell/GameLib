@@ -21,10 +21,12 @@
 # (which point at the versioned release's assets) first become publicly
 # resolvable, since a draft release's assets are not public.
 #
-# UNPROVEN LIVE: this workflow has never run against a real publish event.
-# It is intended to be exercised as part of 34-07's deferred `v*` tag-push
-# live gate -- treat every claim above as an invariant this workflow is
-# designed to uphold, not something observed on a real runner.
+# OBSERVED LIVE: this workflow has run for a real publish event once, for
+# v0.8.0 (run 36904385028, 2026-10-01), and the feed still offered 0.8.0 on
+# 2026-12-23. One update from that feed was installed in a rehearsal on macOS
+# (a debug build labelled 0.7.9 took 0.8.0; see 99-UPDATE-REHEARSAL.md in the
+# Phase 99 folder). NOT YET OBSERVED: an update between two published
+# versions, or any update on Windows or Linux (plan 99-22).
 name: Promote updater feed
 
 on:
@@ -52,10 +54,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      # The published release may be an Electron-only release with no
-      # Tauri latest.json asset (Pitfall 7: draft-release-mac.yml and
-      # draft-release-linux.yml co-run on the same v* tag). That absence is
-      # not an error and must never fail the job.
+      # A published release may carry no latest.json asset (component releases
+      # have none). That absence is not an error and must never fail the job.
       #
       # WR-07 (gap cycle 2 review): this step used to treat ANY non-zero
       # `gh release download` exit as "nothing to promote" -- an expired
@@ -89,7 +89,7 @@ jobs:
             gh release download "$TAG" --pattern 'latest.json' --dir feed --clobber
             echo "found=true" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::No latest.json asset on $TAG (Electron-only release); nothing to promote"
+            echo "::notice::No latest.json asset on this release ($TAG); nothing to promote"
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
