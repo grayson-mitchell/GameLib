@@ -43,3 +43,46 @@ The checker is stricter than the plan in one point: each key's link must name th
 
 **Operator's answers, 2026-12-24:** Claude runs both pushes: the commit, then the tag `v0.16.0` once all tests of exactly that commit are green. A red from
 our code stops and is asked about. Publishing is a separate question. The changelog point on download size does not name 0.15.6, which was never public.
+
+### Commit, tag and build
+
+- The push of `43efad819e` had one red (`99-CI-LOG.md`, Round 6, a test fault). It was fixed with a new commit, and the operator allowed that push.
+- **Commit:** `29a32b57d686ebb9bf955579aa2537cdc83af314`. Since the release candidate it holds the version bump, a change to one test file and planning files.
+- **Tests:** all five workflows green (`99-CI-LOG.md`, Round 7).
+- **Tag:** `v0.16.0`. `git ls-remote --tags origin v0.16.0` gives the same commit; it is on `origin/main` and its version is 0.16.0. The tag was pushed
+  before GitHub's macOS test had ended, with the operator's leave, after the same steps had passed on the operator's Mac. The GitHub job passed later.
+- **Build:** `release-tauri.yml`, run 51545225054, attempt 1, all three jobs `success`.
+
+### Inspection
+
+| System | Job | Line | Floor |
+|---|---|---|---|
+| Windows | 159303595858 | `inspected files=245 bytes=157309021 findings=0 result=clean` | 122 |
+| Linux | 159303596327 | `inspected files=518 bytes=343192635 findings=0 result=clean` | 259 |
+| macOS | 159303596232 | `inspected files=1038 bytes=291068919 findings=0 result=clean` | 259 per tree |
+
+This was the first run of the measured floors on a runner.
+
+macOS signature, on the runner: `valid on disk`, `satisfies its Designated Requirement`, `accepted`, `source=Notarized Developer ID`, `The validate action
+worked!`. The downloaded dmg gave the same verdicts on the operator's Mac. The Windows package is unsigned, as before.
+
+- `release-check.cjs`: `ok 0.16.0 keys=6 assets=8 draft=true`, exit 0.
+- The dmg's SHA-256 is `f289568865adbdfbf167582e5d7eaa3f02ac13025cb19000f045db47e15ce789`, the same as GitHub's digest.
+- The public update feed still says 0.8.0. The release is a draft and a prerelease.
+
+## Sizes
+
+| Package | v0.15.6 bytes | 0.16.0 bytes | Difference | Percent |
+|---|---|---|---|---|
+| macOS dmg | 104362732 | 65736393 | -38626339 | -37.0 % |
+| macOS app.tar.gz | 106083534 | 66313931 | -39769603 | -37.5 % |
+| Linux AppImage | 176953848 | 133265912 | -43687936 | -24.7 % |
+| Windows setup.exe | 119639793 | 96068775 | -23571018 | -19.7 % |
+
+Installed on macOS, from both images mounted read-only:
+
+| What | v0.15.6 | 0.16.0 | Difference |
+|---|---|---|---|
+| `GameLib.app` | 262992 KiB | 142772 KiB | -120220 KiB (-45.7 %) |
+| `gamelib-shell` | 35687008 bytes | 37137600 bytes | +1450592 bytes (+4.1 %) |
+| `gamelib-sidecar` | 124558032 bytes | not in the app | |

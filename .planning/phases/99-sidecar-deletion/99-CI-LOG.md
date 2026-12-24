@@ -501,3 +501,24 @@ fails without that check and passes with it. Locally on macOS: 400 runs of the t
 1 ignored, rustfmt and clippy clean. It has not run in CI yet. The red job was not run again to turn it green.
 
 `43efad819e` is not a release candidate, and no tag was made on it.
+
+## Round 7
+
+Pushed 2026-12-24 as `29a32b57d6` (the test fix of Round 6 and this log). Hook active.
+
+| Workflow | System | Run / job | Conclusion |
+|---|---|---|---|
+| `test.yml` | Linux | 51533878711 | success |
+| `lint.yml` | Linux | 51533878704 | success |
+| `codecheck.yml` | Linux | 51533878797 | success |
+| `audit.yml` | Linux | 51533878716 | success |
+| `rust-test.yml` | Ubuntu, Windows | 51533878705 | success |
+| `rust-test.yml` | macOS | 51533878705 / 159298692537 | success; attempt 3, attempts 1 and 2 got no runner (0 steps) |
+
+A Mac job that gets no runner is cancelled by GitHub after 15 minutes. Most of the others started within seconds, so a retry is made at once, with no pause.
+
+The macOS job's own steps also ran on the operator's Mac on the same commit: vite build, the three `cargo test` steps (109, 118 and 11638 passed, 0 failed),
+the codec linkage check and the clippy ratchet on 1.99.1, all exit 0. On that result the operator allowed the tag before GitHub's macOS job had
+ended; that job then passed too.
+
+Release commit: `29a32b57d6`
