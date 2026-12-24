@@ -498,7 +498,7 @@ steps:
 2. Watch the game page while it starts and runs, then stop it with the Playing (Stop) button.
 
 expected: the game starts, GameLib shows it as launching and then playing, and Stop closes the game and returns the button to Play.
-result: pending
+result: issue — Balrum (GOG) started and the page showed launching, but 4 s after the launch the whole window went blank with "Error: Cannot get game info" in place of playing (log: `[Gog] stdout = false and res.abort = false in getInstallInfo`, then `[Frontend] Error: Cannot get game info`). "Refresh library" on the error page did not clear it (five more of the same error); navigating away and back restored the page. Stop then closed the game (`Killing Comet!`) and the button went back to Play. A todo for triage in 99-21: losing the whole window to an error page while a game runs.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
 
