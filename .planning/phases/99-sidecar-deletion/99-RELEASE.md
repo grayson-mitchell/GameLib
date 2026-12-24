@@ -86,3 +86,16 @@ Installed on macOS, from both images mounted read-only:
 | `GameLib.app` | 262992 KiB | 142772 KiB | -120220 KiB (-45.7 %) |
 | `gamelib-shell` | 35687008 bytes | 37137600 bytes | +1450592 bytes (+4.1 %) |
 | `gamelib-sidecar` | 124558032 bytes | not in the app | |
+
+## Images for the Mac sitting
+
+In a private directory outside the repository. Both SHA-256 values are the same as GitHub's digest.
+
+| Image | SHA-256 |
+|---|---|
+| 0.15.6 dmg | `dc2fdef1b86a1266e03e12b95c9f14d77257e3e09b3c3cb8a3398c2afebfa294` |
+| 0.16.0 dmg | `f289568865adbdfbf167582e5d7eaa3f02ac13025cb19000f045db47e15ce789` |
+
+The 0.16.0 image on the operator's Mac: `inspected files=520 bytes=146031129 findings=0 result=clean`; `valid on disk`; `satisfies its Designated
+Requirement`; `accepted`, `source=Notarized Developer ID`; `The validate action worked!`. The app installed on that Mac before the sitting is the
+0.15.6 of the image, file for file.

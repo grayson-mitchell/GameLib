@@ -57,6 +57,13 @@ runs the commands, reads the log and writes the result down. Claude says "human 
 Where it is: macOS `~/Library/Logs/GameLib/gamelib.log`; Windows `%LOCALAPPDATA%\GameLib\logs\gamelib.log`; Linux
 `~/.local/state/GameLib/logs/gamelib.log`.
 
+**The way back.** Before the first start of 0.16.0 on a machine, with GameLib closed, the whole data folder is copied into a
+private gate directory on that machine: macOS `~/Library/Application Support/GameLib` (an older folder shows as `gamelib`; the
+Mac treats both as one name); Windows `%APPDATA%\GameLib`; Linux `~/.config/GameLib`, with the capital letters, or under
+`$XDG_CONFIG_HOME` if that is set. On the Mac Claude makes the copy; elsewhere you do. To go back: close GameLib, install 0.15.6
+again from its file and put the copied folder in place of the current one. The copy can hold sign-in data: it stays on that
+machine, is never committed, and is deleted at the end of 99-22. What is in the Keychain (or the system's password store) is not in the copy.
+
 ## Sitting M: macOS
 
 ### 1. Version 0.15.6 is installed, signed in and noted
@@ -194,6 +201,19 @@ expected: all three accept the app: the signature is valid, macOS names it a not
 result: pending
 rule: must pass
 source: 99-RESEARCH.md live check row 1
+
+### 96. Installing 0.16.0 a second time over itself changes nothing
+
+steps:
+
+1. Close GameLib with Cmd+Q, then reply done. Claude lists the settings and stored files.
+2. Drag GameLib from the same 0.16.0 disk image into Applications again, choose Replace, and open it.
+3. Look at the store sign-ins, the five settings and the Download Manager. Watch for a Keychain box.
+
+expected: no Keychain box, the same stores signed in, the same five settings and the same Completed list as before the second install.
+result: pending
+rule: must pass
+source: 99-20-PLAN.md (RET-02, installing twice)
 
 ### 10. A start against today's feed offers no update
 
@@ -1386,6 +1406,7 @@ handed to Phase 99".
 | 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install | 11, 12 |
 | 2026-12-17-phase-99-finished-list-survives-an-upgrade | 6, 15, 24, 55, 63, 93 |
 | 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked | 50, 51; Already done (the code) |
+| 99-20-PLAN.md, installing 0.16.0 twice | 96 |
 | 85-CONTEXT D-10 | 19, 21, 22, 58, 60, 61 (macOS: 3, 4) |
 | 86-CONTEXT D-16 and D-30 | 41, 77, 78 |
 | 87-CONTEXT D-13 | 75, 76 |
