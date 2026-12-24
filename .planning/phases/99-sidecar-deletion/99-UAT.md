@@ -744,7 +744,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
-result: pending
+result: skipped — not run: the only uninstalled Amazon game (Caravan SandWitch) would take most of the day on this connection. Amazon output was still read live in this sitting: the 0.15.6 to 0.16.0 upgrade kept Squirrel with a Gun and Kiborg installed and nile's library sync and sign-in probe ran at each start with no error. A todo keeps the install, play and uninstall run.
 rule: triage
 source: 92-CONTEXT.md D-15
 
