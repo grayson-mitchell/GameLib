@@ -83,7 +83,7 @@ steps:
 7. Close GameLib with Cmd+Q, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: pending
+result: pass — 0.15.6 was the installed app, file for file the release. Epic, GOG, Amazon and Steam signed in; the five values noted (Spanish, GameLib Light, default path, 0 workers, desktop shortcuts on), 61 finished entries, one hand-paused GOG download, an installed game per store. Humble was not: its session had expired (`humble:expired` in the log) and its login page answered 403 "Request blocked" that evening.
 rule: must pass
 source: 99-CONTEXT.md D-01; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 
@@ -98,7 +98,7 @@ steps:
 3. Open Settings, then System Information, and read the version.
 
 expected: the old app is replaced without any extra step, the new one starts and shows its library, and System Information shows GameLib 0.16.0.
-result: pending
+result: pass — the image was downloaded with Safari and has GitHub's checksum; the app was replaced and starts; the operator reports everything passes and the installed app's version is 0.16.0.
 rule: must pass
 source: 99-CONTEXT.md D-01
 
@@ -142,7 +142,7 @@ steps:
 2. Look through the library and compare the installed games with the noted ones.
 
 expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
-result: pending
+result: pass — a comparison of every key of the settings files before and after shows no changed setting; the installed lists of Epic, GOG and Amazon are the same.
 rule: must pass
 source: 99-CONTEXT.md D-01
 
@@ -154,7 +154,7 @@ steps:
 2. Compare Completed and the waiting entry with the list noted in item 1.
 
 expected: the Completed entries and the waiting download look exactly as noted before the install.
-result: pending
+result: issue — the 61 Completed entries are identical and the waiting GOG download is still there, but the first start of 0.16.0 resumed it although it had been paused by hand (log 22:49:40 `Installing 1207658777`). 0.15.6 does not store a pause, so 0.16.0 could not know of it. The operator paused it again, 0.16.0 stored that (`userPaused`), and it stayed paused over the next start. GOG's shared redistributables were queued as an update beside it. Nothing was lost.
 rule: must pass
 source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 
@@ -198,7 +198,7 @@ steps:
    `xcrun stapler validate /Applications/GameLib.app`.
 
 expected: all three accept the app: the signature is valid, macOS names it a notarized Developer ID app, and the stapled notarization ticket validates.
-result: pending
+result: pass — `valid on disk`, `satisfies its Designated Requirement`; `accepted`, `source=Notarized Developer ID`; `The validate action worked!`.
 rule: must pass
 source: 99-RESEARCH.md live check row 1
 
@@ -226,7 +226,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears, and GameLib's log says it is up to date.
-result: pending
+result: pass — two starts, no box; log `updater: up to date`, 16 to 18 seconds after each start.
 rule: must pass
 source: 99-CONTEXT.md D-09
 
