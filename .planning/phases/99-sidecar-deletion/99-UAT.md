@@ -730,7 +730,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, setup asks for Windows permission once, the game starts, and uninstall removes it with no error in the GOG log.
-result: pending
+result: pass — Empire Earth Gold Edition (GOG 1207658777, version 2.0.0.2974). Progress looked sensible; the install finished 11:52:58 with no error in its install.log. Setup asked for Windows permission once: `Running 2 elevated steps under one prompt` (the game's setup and a `/silent` redistributable). It started from Play (11:54:27) and closed from inside. Uninstall ran GOG's own uninstaller elevated (`/VERYSILENT … /KEEPSAVES`, one more prompt) and removed it from GameLib's installed list. The GOG runner log `logs\runners\gog.log` is current and holds no error. Seen: paused at 11:29:55 and resumed at 11:35:53, the download was listed as finished 3 s later with nothing installed; the next start of the install (11:36:07) ran the Galaxy redistributables a second time before downloading. A todo for triage in 99-21 (resume of a paused GOG download).
 rule: triage
 source: 92-CONTEXT.md D-15
 
