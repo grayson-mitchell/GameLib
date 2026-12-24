@@ -549,7 +549,7 @@ steps:
 2. Let the launcher close, play a moment, then close the game.
 
 expected: GameLib shows it as playing until the game itself is closed, not only the launcher.
-result: pending
+result: issue — Total War: PHARAOH DYNASTIES (Steam, opens its own launcher first). Shown as playing the whole time through launcher close and play (`SteamGame.watch: appId 2951630 running: pids [30324, 35036]` at 09:05:49). After quitting the game the button never went back to Play: at 09:09 no process under the game folder was left and Steam's RunningAppID was 0, but the watch had logged nothing more. Stuck on playing after the game closed; a todo for triage in 99-21. Seen before it: the first Play, with the Steam client signed in to an account that does not own the game, started nothing and after 90 s ended Launching (`no process within start window`) without any message to the user — also a todo.
 rule: if to hand
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 3
 
