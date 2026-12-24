@@ -486,7 +486,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears, and GameLib's log says it is up to date.
-result: pending
+result: pass — "Check for GameLib Updates on Startup" is on (settings file); two separate starts of 0.16.0 (08:39 and 08:43) each logged `updater: up to date`, and no update box appeared at either.
 rule: must pass
 source: 99-CONTEXT.md D-09
 
