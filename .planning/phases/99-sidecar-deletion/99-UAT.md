@@ -255,7 +255,7 @@ steps:
 2. On its page, open the Install tab, press "Move…" and pick an empty folder.
 
 expected: the move is not refused, and the game and its DLC are in the new folder and start from there.
-result: pending
+result: skipped — not run: no installed Epic game on this Mac has a DLC (legendary's installed list holds one game, no DLC).
 rule: if to hand
 source: 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md
 
@@ -350,7 +350,8 @@ log: if games are missing, Claude reads the trace lines with the guide "How to r
 `.planning/debug/library-empty-after-sign-in.md`, and copies the log before GameLib is started again.
 
 expected: after each sign-in the store's games appear without restarting GameLib.
-result: pending
+result: pass — 2026-12-25, one run without a restart. Log: GOG signed out and in, library read back signed in with 10 entries; Amazon the
+  same with 3 entries.
 rule: extra
 source: 2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build.md
 
