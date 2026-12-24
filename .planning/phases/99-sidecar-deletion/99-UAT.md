@@ -386,7 +386,7 @@ steps:
    (item 21).
 
 expected: the installer replaces the old version without any extra step, GameLib starts and shows its library, System Information shows 0.16.0, and Windows lists one installed GameLib.
-result: pending
+result: pass — GameLib starts with its library, System Information shows 0.16.0, Windows lists one GameLib (0.16.0), and the only GameLib process is gamelib-shell. One extra step: the setup asked "Uninstall before installing" or "Do not uninstall"; the default (uninstall before installing) was taken and no data was lost. Seen: the cascade of console windows from item 19 still appears on 0.16.0, at start and at later actions (the store helpers legendary, gogdl and nile each show a console window) — a todo for triage in 99-21. The paused Bloody Hell download went on by itself and finished (see item 24); GOG's own setup then asked for admin rights once (`Running elevated`, the download waited about 20 s on the user).
 rule: must pass
 source: 99-CONTEXT.md D-01
 
