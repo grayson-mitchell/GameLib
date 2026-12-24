@@ -523,7 +523,7 @@ steps:
 3. Look at the play time and for the file. Remove the script setting afterwards.
 
 expected: the play time has grown by about the time you played, and the script's file exists with the time the game closed.
-result: pending
+result: pass — Balrum, "After exit" set to a gate script that appends the time to a file. Played 08:52:46 to 08:55:32 (about 2 min 46 s), closed from inside the game. Play time went from 10 to 13 minutes; the script's file reads `after-exit ran at … 8:55:32`, the second the game closed (lastPlayed matches).
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
 
