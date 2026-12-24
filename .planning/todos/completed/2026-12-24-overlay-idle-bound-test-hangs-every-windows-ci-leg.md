@@ -35,3 +35,9 @@ Do what the other tests in the file do: give the overlay check a form that takes
 `refresh_bounded` and `launch_options_bounded` have), and run it on the real clock with `bounds(500)` inside `within`. Pin the
 production bound separately, by checking that `observed_run` carries `ReadBounds::DEFAULT.idle`. Do not limit the test to unix:
 that hides it instead.
+
+## Resolution (2026-12-24)
+
+Fixed in `cf57d6decc` (99-26), another way than proposed: the test keeps the production bound on a paused clock, moves that clock by
+hand once the child runs, and has a limit in real time. It runs on Windows, not only on unix. Proved by `rust-test.yml` run
+51460277477 (`f28bf5b26c`), where the Windows leg passed whole.

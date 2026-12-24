@@ -30,3 +30,10 @@ Failed in `rust-test.yml` run 51430043928 (2026-12-23, main at `8d15a868ca`), an
 The cause is not known. First find out whether each is a test that runs the unix path on Windows or a real Windows defect:
 the refused merge in `the_fallback_fills_a_folder...` is worth checking against `move_install`'s Windows path before calling it a
 test problem.
+
+## Resolution (2026-12-24)
+
+All five were faults in the tests, not Windows defects (99-26, `1d06e09903` and `54e2f054c4`). Three move tests ran the unix mover over
+`C:\` paths and now run the host's own. `the_fallback_fills_a_folder...` tests the `mv` fallback, which Windows never runs (it moves
+with robocopy, which merges), so it is unix only. The files case read a Windows temp path as a posix one. The Windows leg of run
+51460277477 (`f28bf5b26c`) passed whole. They are now in `99-CI-LOG.md`, Rounds 2 and 3.
