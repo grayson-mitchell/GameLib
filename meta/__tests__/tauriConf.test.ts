@@ -113,12 +113,10 @@ describe('tauri.conf.json bundle shape (D-01 / D-02 -- real installable build, a
     }
   })
 
-  test('bundle.externalBin includes binaries/gamelib-sidecar (D-06)', () => {
+  test('bundle.externalBin is absent (RET-02)', () => {
     const conf = loadTauriConf()
     const bundle = conf.bundle as Record<string, unknown>
-    expect(bundle.externalBin).toEqual(
-      expect.arrayContaining(['binaries/gamelib-sidecar'])
-    )
+    expect(bundle).not.toHaveProperty('externalBin')
   })
 
   test('bundle.createUpdaterArtifacts is true', () => {

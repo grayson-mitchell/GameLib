@@ -159,35 +159,6 @@ describe('release-tauri.yml never regresses to Heroic', () => {
   })
 })
 
-describe('release-tauri.yml per-leg sidecar target triple (CR-01 regression guard)', () => {
-  test('wires GAMELIB_SIDECAR_TARGET_TRIPLE from matrix.sidecar_triple', () => {
-    const source = loadReleaseWorkflow()
-    expect(source).toContain(
-      'GAMELIB_SIDECAR_TARGET_TRIPLE: ${{ matrix.sidecar_triple }}'
-    )
-  })
-
-  test('declares all three target triples across the matrix legs', () => {
-    const source = loadReleaseWorkflow()
-    expect(source).toContain("sidecar_triple: 'aarch64-apple-darwin'")
-    expect(source).toContain("sidecar_triple: 'x86_64-unknown-linux-gnu'")
-    expect(source).toContain("sidecar_triple: 'x86_64-pc-windows-msvc'")
-  })
-
-  test('declares exactly three sidecar_triple matrix entries', () => {
-    const source = loadReleaseWorkflow()
-    const matches = source.match(/sidecar_triple: '/g) ?? []
-    expect(matches).toHaveLength(3)
-  })
-
-  test('the SEA build step carries the GAMELIB_SIDECAR_TARGET_TRIPLE env wiring', () => {
-    const source = loadReleaseWorkflow()
-    expect(source).toMatch(
-      /Build self-contained sidecar \(Node SEA\)[\s\S]*?GAMELIB_SIDECAR_TARGET_TRIPLE/
-    )
-  })
-})
-
 describe('release-tauri.yml Windows cert material cleanup (WR-02 regression guard)', () => {
   test('removes cert.pfx with -Force after import', () => {
     const source = loadReleaseWorkflow()
@@ -339,13 +310,6 @@ describe('release-tauri.yml renderer + asset build steps (CR-01 / GAP-1 regressi
     const source = loadReleaseWorkflow()
     expect(source).toContain('UNPROVEN LIVE')
   })
-
-  test('invariant guard: the SEA sidecar build step still precedes tauri-action', () => {
-    const source = loadReleaseWorkflow()
-    expect(source).toMatch(
-      /run: pnpm build:sidecar-sea[\s\S]*?uses: tauri-apps\/tauri-action/
-    )
-  })
 })
 
 // 34-REVIEW.md (gap cycle 2) CR-01 (historical): GAP-1's new `pnpm build-steam-bridge`
@@ -362,9 +326,8 @@ describe('release-tauri.yml steam-bridge target arch (CR-01 regression guard)', 
     expect(source).toContain("GAMELIB_BRIDGE_TARGET_ARCH: 'arm64'")
   })
 
-  test('no sidecar_triple matrix leg or --target arg names the retired Intel Mac triple', () => {
+  test('no --target arg names the retired Intel Mac triple', () => {
     const source = loadReleaseWorkflow()
-    expect(source).not.toContain("sidecar_triple: 'x86_64-apple-darwin'")
     expect(source).not.toContain('--target x86_64-apple-darwin')
   })
 
@@ -389,13 +352,11 @@ describe('release-tauri.yml steam-bridge target arch (CR-01 regression guard)', 
   })
 })
 
-// 34-REVIEW.md (gap cycle 2) CR-02: tauri.conf.json's `frontendDist: "../build"` is the
-// SAME directory meta/buildSidecarSea.ts uses as scratch space, so once GAP-1 populated
-// build/ the shipped installer embedded a ~58 MB Node dist tarball, the unminified
-// full-backend SEA bundle, the raw SEA blob and the Electron main/preload output --
-// webview-fetchable, with `csp: null`. These tests EXECUTE the prune step's real shell
-// body against a synthetic build/ tree rather than asserting on its text, so a prune line
-// that stops removing an intermediate (or starts eating the renderer output) fails here.
+// 34-REVIEW.md (gap cycle 2) CR-02: the prune step is the last check of build/ before tauri-action
+// reads it. Its removals of the Node dist, SEA and Electron intermediates left with the sidecar
+// (Phase 99); the fail-loud guards on the renderer output and the macOS bridge assets stay. These
+// tests EXECUTE the step's real shell body against a synthetic build/ tree rather than asserting on
+// its text, so a line that starts eating the renderer output fails here.
 const PRUNE_STEP_NAME = 'Prune non-frontend build intermediates before bundling'
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
@@ -404,7 +365,7 @@ describeOnPosix(
   () => {
     let workdir: string
 
-    /** Mirrors the build/ contents observed after renderer build + SEA build. */
+    /** Mirrors the build/ contents observed after the renderer build. */
     function seedBuildTree(
       root: string,
       { withBridge }: { withBridge: boolean }
@@ -414,18 +375,6 @@ describeOnPosix(
       touch(root, join('build', 'assets', 'index-abc123.css'))
       touch(root, join('build', 'renderer', 'index.html'), '<!doctype html>')
       touch(root, join('build', 'renderer', 'assets', 'index-abc123.js'))
-      touch(root, join('build', 'node-dist', 'node-v26.2.0-darwin-x64.tar.gz'))
-      touch(
-        root,
-        join('build', 'node-dist', 'node-v26.2.0-darwin-x64', 'bin', 'node')
-      )
-      touch(root, join('build', 'main', 'sidecar-sea-bundle.js'))
-      touch(root, join('build', 'main', 'sidecar.js'))
-      touch(root, join('build', 'main', 'main.js'))
-      touch(root, join('build', 'main', 'chunks', 'chunk-1.js'))
-      touch(root, join('build', 'preload', 'index.js'))
-      touch(root, join('build', 'sea-config.json'), '{}')
-      touch(root, join('build', 'sidecar-prep.blob'))
       if (withBridge) {
         touch(
           root,
@@ -443,31 +392,13 @@ describeOnPosix(
       rmSync(workdir, { recursive: true, force: true })
     })
 
-    test('the prune step runs after the SEA build and before tauri-action', () => {
+    test('the prune step runs after the renderer build and before tauri-action', () => {
       const source = loadReleaseWorkflow()
       expect(source).toMatch(
         new RegExp(
-          `run: pnpm build:sidecar-sea[\\s\\S]*?${PRUNE_STEP_NAME}[\\s\\S]*?uses: tauri-apps/tauri-action`
+          `run: pnpm exec vite build[\\s\\S]*?${PRUNE_STEP_NAME}[\\s\\S]*?uses: tauri-apps/tauri-action`
         )
       )
-    })
-
-    test('executing it removes every SEA/Electron intermediate from frontendDist', () => {
-      seedBuildTree(workdir, { withBridge: true })
-      const result = runStepScript(extractRunBlock(PRUNE_STEP_NAME), workdir, {
-        IS_MACOS: 'true'
-      })
-      expect(result.status).toBe(0)
-
-      for (const leftover of [
-        join('build', 'node-dist'),
-        join('build', 'main'),
-        join('build', 'preload'),
-        join('build', 'sea-config.json'),
-        join('build', 'sidecar-prep.blob')
-      ]) {
-        expect(existsSync(join(workdir, leftover))).toBe(false)
-      }
     })
 
     test('executing it leaves the renderer output and the bundled bridge assets intact', () => {
@@ -692,7 +623,6 @@ describe('release-tauri.yml updater signing key preflight (WR-03 regression guar
     expect(guardIndex).toBeGreaterThanOrEqual(0)
     for (const laterStep of [
       'run: pnpm exec vite build',
-      'run: pnpm build:sidecar-sea',
       'uses: tauri-apps/tauri-action'
     ]) {
       expect(guardIndex).toBeLessThan(stripped.indexOf(laterStep))
@@ -732,7 +662,6 @@ describe('release-tauri.yml updater signing key preflight (WR-03 regression guar
     expect(preflightIndex).toBeGreaterThan(installDepsIndex)
     for (const laterStep of [
       'run: pnpm exec vite build',
-      'run: pnpm build:sidecar-sea',
       'uses: tauri-apps/tauri-action'
     ]) {
       expect(preflightIndex).toBeLessThan(stripped.indexOf(laterStep))
@@ -1167,7 +1096,6 @@ interface ParsedReleaseWorkflow {
 interface ReleaseMatrixLeg {
   platform?: string
   args?: string
-  sidecar_triple?: string
 }
 
 function parseReleaseSteps(): ParsedReleaseStep[] {
@@ -1724,7 +1652,6 @@ describe('release-tauri.yml dry-run dispatch mode (260924-rbx)', () => {
 // ---------------------------------------------------------------------------
 
 const LINUX_BUILD_BASE = 'ubuntu-22.04'
-const LINUX_SIDECAR_TRIPLE = 'x86_64-unknown-linux-gnu'
 const JAMMY_CENSUSED_APT_PACKAGES = [
   'libwebkit2gtk-4.1-dev',
   'libayatana-appindicator3-dev',
@@ -1737,9 +1664,7 @@ describe('release-tauri.yml Linux build base (glibc floor -- quick 260929-vyi / 
   function linuxLeg(): ReleaseMatrixLeg {
     const include =
       releaseJobOf(parseReleaseWorkflow()).strategy?.matrix?.include ?? []
-    const legs = include.filter(
-      (leg) => leg.sidecar_triple === LINUX_SIDECAR_TRIPLE
-    )
+    const legs = include.filter((leg) => leg.platform === LINUX_BUILD_BASE)
     expect(legs).toHaveLength(1)
     return defined(legs[0], 'Linux matrix leg')
   }
@@ -1797,7 +1722,6 @@ describe('release-tauri.yml Linux build base (glibc floor -- quick 260929-vyi / 
 })
 
 describe('release-tauri.yml ITAD key (Phase 47 D-01/D-04)', () => {
-  const seaName = 'Build self-contained sidecar (Node SEA)'
   const failFast = (): { index: number; step: ParsedReleaseStep } => {
     const steps = parseReleaseSteps()
     const index = steps.findIndex(
@@ -1814,19 +1738,13 @@ describe('release-tauri.yml ITAD key (Phase 47 D-01/D-04)', () => {
     )
   })
 
-  test('fail-fast step precedes the SEA step', () => {
+  test('fail-fast step precedes the Tauri build step', () => {
     const steps = parseReleaseSteps()
-    const seaIndex = steps.findIndex((s) => s.name === seaName)
-    expect(seaIndex).toBeGreaterThan(-1)
-    expect(failFast().index).toBeLessThan(seaIndex)
-  })
-
-  // Phase 86 (86-17, D-25): the key left the sidecar step; the Tauri build step carries it
-  // (pinned by meta/__tests__/releaseItadKey.test.ts).
-  test('SEA step env does not carry ITAD_API_KEY', () => {
-    const sea = parseReleaseSteps().find((s) => s.name === seaName)
-    expect(sea).toBeDefined()
-    expect(Object.keys(sea?.env ?? {})).not.toContain('ITAD_API_KEY')
+    const tauriIndex = steps.findIndex((s) =>
+      (s.uses ?? '').includes('tauri-action')
+    )
+    expect(tauriIndex).toBeGreaterThan(-1)
+    expect(failFast().index).toBeLessThan(tauriIndex)
   })
 
   test('job-level env has no ITAD_API_KEY', () => {

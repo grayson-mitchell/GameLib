@@ -41,9 +41,3 @@ jobs:
       # Closed in todo 2026-10-05-jest-runinband-heap-grows-across-suites.
       - name: Test CI
         run: pnpm test:ci
-      # Since Phase 98.5 the sidecar entry (`src/sidecar/index.ts`) is a stub and the shell no
-      # longer spawns it, so this step proves only that the stub bundle prints READY and exits at
-      # stdin EOF. It says nothing about the app's boot order or exit. Kept, with the stub, until
-      # Phase 99 removes both. It runs after test:ci so a plain unit-test failure reports first.
-      - name: Sidecar startup smoke
-        run: pnpm smoke:sidecar

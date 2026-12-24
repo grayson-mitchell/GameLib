@@ -162,9 +162,8 @@ cd GameLib
 pnpm install
 pnpm download-helper-binaries
 
-# Build the renderer and the Node sidecar
+# Build the renderer
 pnpm exec vite build
-pnpm build:sidecar-sea
 
 # Build the app. The override skips updater artifacts, which need GameLib's private updater signing key
 pnpm exec tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
@@ -200,8 +199,7 @@ will be signed through SignPath and the attribution SignPath Foundation requires
 this section at that time.
 
 **What gets signed:** only binaries built from this repository's source by the release workflow
-(`.github/workflows/release-tauri.yml`): the GameLib application executable, its Node.js sidecar
-and the installer. Third-party open-source tools bundled with GameLib on Windows (legendary, gogdl,
+(`.github/workflows/release-tauri.yml`): the GameLib application executable and the installer. Third-party open-source tools bundled with GameLib on Windows (legendary, gogdl,
 nile and comet, plus small helper executables) ship as built by their upstream projects and are not
 signed by GameLib.
 
@@ -257,7 +255,6 @@ The reference build is `.github/workflows/release-tauri.yml`. Run these steps in
 ```bash
 pnpm build-steam-bridge # macOS only
 pnpm exec vite build
-pnpm build:sidecar-sea
 pnpm exec tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
@@ -265,15 +262,13 @@ pnpm exec tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}'
 so `tauri build` fails without `TAURI_SIGNING_PRIVATE_KEY`. The `--config` override turns updater
 artifacts off for a local build.
 
-`pnpm build:sidecar-sea` writes the sidecar to `src-tauri/binaries/`.
-
 The release workflow also signs macOS builds; local builds are not signed.
 
 ### Quickly testing/debugging GameLib on your own system
 
 If you want to quickly test a change, or you're implementing features that require a lot of restarts, run `pnpm tauri:dev`.
-It runs a pre-flight check that refuses to start while a different GameLib shell is running, bundles the sidecar once, and starts Vite's development server for the renderer.
-Frontend changes reload live. Sidecar changes need a restart.
+It runs a pre-flight check that refuses to start while a different GameLib shell is running, and starts Vite's development server for the renderer.
+Frontend changes reload live. Rust changes rebuild and restart the app.
 
 `pnpm tauri:dev` sets `GAMELIB_DEV_SECRET_VAULT=1`. That keeps the Steam refresh token and the Humble Bundle session secrets in a plaintext development vault on local disk instead of the OS credential store.
 `pnpm tauri:dev:keyring` runs the same thing with the OS credential store.

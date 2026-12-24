@@ -40,9 +40,9 @@ concurrency:
 # has a built sidecar sitting in `src-tauri/binaries/` from earlier `pnpm tauri:dev` runs; CI
 # checkouts never do, because that path is gitignored as a build artifact. `tauri_build::build()`
 # validates `bundle.externalBin` unconditionally, so the build script aborted before a single test
-# compiled. Fixed by the placeholder step below. The lesson generalises: a baseline measured in a
-# populated working tree does not predict a clean checkout, so do not write "lands green" from a
-# local run alone.
+# compiled. It was fixed by a placeholder step, which left with `externalBin` in Phase 99. The lesson
+# generalises: a baseline measured in a populated working tree does not predict a clean checkout, so
+# do not write "lands green" from a local run alone.
 #
 # Why the vite build is a real step and not overhead: src-tauri/src/main.rs calls
 # `tauri::generate_context!()`, which embeds `frontendDist` (`../build/renderer` per
@@ -57,16 +57,11 @@ concurrency:
 #       the first run, 72-01 Task 3), and clippy is NOT run on Linux (no measured ceiling map
 #       in meta/clippyRatchet.cjs), so Linux-only cfg code is compiled but never linted.
 #   (b) Compile and unit tests only -- no app launch, no webview, no IPC round trip. Anything
-#       runtime- or event-loop-ordering-dependent is out of scope here exactly as it is for jest
-#       (cf. the `smoke:sidecar` note in test.yml).
+#       runtime- or event-loop-ordering-dependent is out of scope here exactly as it is for jest.
 #   (c) `dtolnay/rust-toolchain@stable` tracks an unpinned, moving toolchain -- this job can go red
 #       from a Rust release with no repo change at all.
 #   (d) The 2 `#[ignore]`d tests in the 234-test baseline above still run nowhere, in this job or
 #       any other.
-#   (e) The sidecar is a placeholder (see the "Placeholder for externalBin" step), so this job proves
-#       nothing about the real SEA sidecar or its externalBin naming/packaging -- a sidecar build
-#       that stopped emitting `gamelib-sidecar-<triple>` would still pass here and surface only in
-#       release-tauri.yml.
 #   (g) The Tauri-free crates (gamelib-core, gamelib-proc, gamelib-scan, gamelib-scan-cli, gamelib-depot, gamelib-depot-cli, gamelib-steamfiles, gamelib-steamfiles-cli, gamelib-steamcm, gamelib-steamcm-cli, gamelib-steampoll, gamelib-steampoll-cli, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steambridge-cli, gamelib-steamlaunch, gamelib-i18n, gamelib-safety, gamelib-testutil) are covered only by the
 #       explicit `-p` test step and the `--workspace` clippy run: `cargo test --bin gamelib-shell`
 #       alone selects only the root package. They run on the Linux leg too (Phase 72 D-14), via
@@ -120,18 +115,6 @@ jobs:
       - name: Build renderer web assets (vite)
         shell: bash
         run: pnpm exec vite build
-      # tauri-build checks every `externalBin` at COMPILE time, so without
-      # `src-tauri/binaries/gamelib-sidecar-<host-triple>[.exe]` the crate fails in
-      # its build script ("resource path ... doesn't exist") before a single test
-      # runs -- which is how this job sat red on both legs from at least
-      # 2026-10-01. Built for real, not touched as a placeholder, for the same
-      # reason the vite step above is real: a fake input would let a genuine
-      # sidecar build break pass this gate and surface only at release time. The
-      # host triple is the right one here (no cross-compile), so unlike
-      # release-tauri.yml no GAMELIB_SIDECAR_TARGET_TRIPLE is set.
-      - name: Build self-contained sidecar (Node SEA) for tauri-build's externalBin check
-        shell: bash
-        run: pnpm build:sidecar-sea
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
       - uses: swatinem/rust-cache@v2
@@ -181,67 +164,6 @@ jobs:
             echo "gamelib-depot-cli links a codec library dynamically (D-15)" >&2
             exit 1
           fi
-      # `tauri_build::build()` (tauri-build 2.6.3, src/lib.rs:545) copies every
-      # `bundle.externalBin` entry UNCONDITIONALLY -- not gated on profile, feature, or whether
-      # this is `tauri build` -- and aborts the build script when one is missing. This crate
-      # declares `binaries/gamelib-sidecar`, which `src-tauri/binaries/.gitignore` deliberately
-      # keeps out of the repo as a CI-built artifact, so it is absent in every checkout and no
-      # test ever got to compile.
-      #
-      # A PLACEHOLDER IS SUFFICIENT HERE, AND THIS IS MEASURED, NOT ASSUMED -- read this before
-      # concluding it contradicts the "stub was considered and rejected" note above, because the
-      # two cases differ in exactly the way that matters:
-      #   * `frontendDist` is EMBEDDED at compile time by `tauri::generate_context!()`. A fake
-      #     there would let a real asset/codegen break sail through and only surface at release.
-      #     That is why it is built for real, and that decision stands.
-      #   * `externalBin` is never embedded, never read by the compiler, and never executed by
-      #     these tests -- `tauri_build` only COPIES the file to the target dir. Measured
-      #     2026-10-03: with the real 169911968-byte sidecar moved aside and replaced by a
-      #     17-byte `#!/bin/sh` stub, `cargo test --bin gamelib-shell` gives 315 passed / 0
-      #     failed in 0.06s; with no file at all it reproduces CI's error byte for byte. The
-      #     content is irrelevant to this job, so a placeholder removes an unrelated
-      #     precondition without weakening anything the job asserts.
-      #
-      # Building the real sidecar (`pnpm build:sidecar-sea`) was considered and REJECTED: it adds
-      # minutes per OS and couples a Rust-compile gate to the SEA pipeline's health (which has its
-      # own recorded hazards -- a decode hang and a liblzma version mismatch), letting this job go
-      # red for reasons that have nothing to do with Rust. Real sidecar bundling stays
-      # release-tauri.yml's job.
-      #
-      # What this step therefore does NOT buy, stated plainly per this repo's standing rule about
-      # gates that look broader than they are: it does not verify that the sidecar BUILDS, nor
-      # that `externalBin` resolves to a working binary, on any platform.
-      #
-      # The name is DERIVED from tauri.conf.json plus `rustc`'s own host triple rather than
-      # hardcoded, so renaming the externalBin entry still produces the right placeholder instead
-      # of silently stubbing a stale name -- and the step fails loudly if the entry disappears
-      # altogether, rather than becoming a quiet no-op.
-      - name: Placeholder for externalBin (existence precondition only)
-        if: ${{ !cancelled() }}
-        shell: bash
-        working-directory: src-tauri
-        run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p' | tr -d '\r')
-          test -n "$triple" || { echo "could not read host triple from rustc -vV" >&2; exit 1; }
-          node -e '
-            const fs = require("node:fs");
-            const path = require("node:path");
-            const triple = process.argv[1];
-            const ext = triple.includes("windows") ? ".exe" : "";
-            const conf = JSON.parse(fs.readFileSync("tauri.conf.json", "utf-8"));
-            const entries = conf.bundle?.externalBin ?? [];
-            if (entries.length === 0) {
-              throw new Error(
-                "tauri.conf.json declares no bundle.externalBin -- this step is stale; delete it rather than letting it silently no-op"
-              );
-            }
-            for (const entry of entries) {
-              const target = entry + "-" + triple + ext;
-              fs.mkdirSync(path.dirname(target), { recursive: true });
-              fs.writeFileSync(target, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-              console.log("placeholder created: " + target);
-            }
-          ' "$triple"
       # Phase 72 D-14: hard compile check of every target, so a Linux-only cfg break is reported apart from a test failure.
       - name: cargo check (Tauri shell crate, Linux leg only)
         if: ${{ !cancelled() && runner.os == 'Linux' }}

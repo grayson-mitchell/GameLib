@@ -79,15 +79,14 @@ const ALLOWED_TO_ASSIGN: readonly string[] = [HELPER_REL_PATH]
  * zero, and an anchor retyped from a display copy silently no-ops.
  *
  * IMPORTANT, corrected by quick 260926-c07: an entry here is an exemption from
- * the CONVENTION (this file must inherit the operator's real, populated
+ * the CONVENTION (a file that must inherit the operator's real, populated
  * profile), NOT an exemption from THIS DETECTOR. The detector flags a
  * hand-rolled home/config/state env block on a spawn call; an exempt file
  * that carried one would violate the very reason it is listed here for. So
- * exempt files are still scanned below -- this table used to also be
- * consulted as a skip list, which was dead on every OS (the exempt file below
- * passes no `env` key at all, so skipping it suppressed nothing) and, on
- * macOS/Linux, hid the exact regression its own header warns against: adding
- * an `env` key there would have stayed invisible to the enforcing test.
+ * exempt files are still scanned, never skipped.
+ *
+ * The table is empty: its one entry, the sidecar startup smoke script, left
+ * with the sidecar (Phase 99). The machinery stays for the next entry.
  */
 interface Exemption {
   readonly file: string
@@ -95,21 +94,7 @@ interface Exemption {
   readonly anchors: readonly string[]
 }
 
-const EXEMPTIONS: readonly Exemption[] = [
-  {
-    file: 'meta/sidecarStartupSmoke.cjs',
-    reason:
-      'Must inherit the operator real, populated profile: profile-dependent ' +
-      'startup hangs cannot arm under an empty one. The major, PR-blocking ' +
-      'defect 260913-901 fixed was an un-unref()-ed GOG presence interval ' +
-      'created only behind a logged-in check, so isolating this gate would ' +
-      'have made it permanently green against it.',
-    anchors: [
-      'DELIBERATELY EXEMPT from the fake-HOME two-profile rule',
-      'reachable only behind `GOGUser.isLoggedIn()`'
-    ]
-  }
-]
+const EXEMPTIONS: readonly Exemption[] = []
 
 /**
  * Spawn-family call sites. A file with none of these cannot leak a profile to a child.
@@ -216,7 +201,7 @@ describe('fake-HOME isolation (quick-260913-arr item 6, CLAUDE.md two-profile ru
   })
 
   it('exempt file honours its contract: spawns, but assigns none of the eight keys', () => {
-    // the smoke gate's header promises NO env key; this makes that executable
+    // an exempt file promises NO env key; this makes that executable
     const violations: string[] = []
 
     for (const exemption of EXEMPTIONS) {
@@ -243,7 +228,6 @@ describe('fake-HOME isolation (quick-260913-arr item 6, CLAUDE.md two-profile ru
   it('scanned a real population, including the helper it exists to enforce', () => {
     expect(scannedFiles.length).toBeGreaterThanOrEqual(MIN_FILES_SCANNED)
     expect(scannedRelPaths).toContain(HELPER_REL_PATH)
-    expect(scannedRelPaths).toContain('meta/sidecarStartupSmoke.cjs')
   })
 
   it('skip list is reachable: every allowed and exempt path can match', () => {
