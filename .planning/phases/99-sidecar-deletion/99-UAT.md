@@ -436,7 +436,7 @@ log: known from the Mac sitting (item 6): 0.15.6 does not store that a download 
 Record it as seen; pause it again and check that it stays paused over the next start.
 
 expected: the Completed entries and the waiting download look exactly as noted before the install.
-result: pending
+result: pass — all 32 finished entries came over, none missing. As known from item 6, the hand-paused Bloody Hell went on by itself at the first start of 0.16.0 and finished (entry 33). Pause kept over a restart on 0.16.0: Empire Earth Gold Edition (GOG) paused by hand, Trash Goblin (Epic) queued behind it; after a close and a start, untouched for a minute, Empire Earth was still paused and Trash Goblin still waiting (GameLib also queued Galaxy Common Redistributables at that start). Seen: pausing a download does not start the next one in the queue, so Trash Goblin cannot start while Empire Earth is paused — a todo for triage in 99-21.
 rule: must pass
 source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md; 99-CONTEXT.md D-03
 
