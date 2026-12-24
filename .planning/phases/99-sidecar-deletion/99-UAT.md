@@ -574,7 +574,7 @@ steps:
 2. Start Steam and look in the library, then close Steam, turn the switch off and look again.
 
 expected: Steam lists the game as a non-Steam game after the first start and no longer lists it after the switch is off.
-result: pending
+result: pass — Bloody Hell (GOG): with Steam closed, "Show in Steam" on; Steam listed it as a non-Steam game at its next start. Steam closed, switch off; at the next start Steam no longer listed it.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 
@@ -614,7 +614,7 @@ steps:
 log: the `link` line in `gamelib.log` names the source "windows pipe".
 
 expected: the open GameLib starts the game, no second window appears, and the log shows the link arrived through the Windows pipe.
-result: pending
+result: pass — run through item 34's desktop shortcut, which hands `gamelib://launch?appName=1769415595&runner=gog` to the installed GameLib as a second copy (via explorer.exe). The open GameLib started Balrum, no second window appeared, and the log reads `link (windows pipe): started, cold=false` then `Launching Balrum (1769415595)`. The game was then closed from inside it.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 16
 
