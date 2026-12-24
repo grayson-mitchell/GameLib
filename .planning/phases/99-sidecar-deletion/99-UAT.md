@@ -625,7 +625,7 @@ steps:
 1. Start GameLib on your machine, which has the Microsoft Visual C++ 2022 runtimes, and wait one minute.
 
 expected: no box about Microsoft Visual C++ runtimes appears.
-result: pending
+result: pass — the machine has the Visual C++ 2015-2022 x64 runtime (14.52.37025). Over five starts of 0.16.0, each lasting well past a minute, no Visual C++ box appeared, and each start logged `VCRuntime is installed (6 matching entries, probe ~1.4-1.6 s)`.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 17
 
