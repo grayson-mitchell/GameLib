@@ -716,7 +716,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
-result: pending
+result: issue — Trash Goblin (Epic, 1801.70 MiB download, 5628.17 MiB installed). Size, progress and speed looked sensible; installed 10:27 to 10:50 (`Finished installing`, no error in its install.log). "Verify" is one action, Verify and Repair: it ran `legendary repair` 11:14 to 11:19, found `File does not match hash: "TrashGoblin_Data/resources.assets.resS"` (1 corrupted, 0 missing), downloaded it again and ended `Finished repairing`. But the page gave no feedback at all: the button pulsed for about 4.5 minutes and stopped, with no result message. The corrupt file in a fresh install most likely comes from C: running full (0 bytes free) at 10:28 to 10:30 during item 52's Rust build, while the install was writing; that the install still ended as success is worth a look. Uninstall ended with no error and the game is gone from legendary's installed list and the disk. The Epic runner log `logs\runners\legendary.log` was last written 2026-12-07, so 0.16.0 does not write it (the GOG one is current); the per-game install.log and repair.log were read instead. Todos for triage in 99-21: no feedback after Verify; legendary.log not written.
 rule: triage
 source: 91-CONTEXT.md D-05
 
