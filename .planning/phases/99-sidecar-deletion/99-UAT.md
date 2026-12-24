@@ -243,7 +243,10 @@ steps:
 log: `Refused to move the install folder: nested-known-install`.
 
 expected: GameLib refuses, saying the install folder holds another game's install; both games are where they were and both still start.
-result: pending
+result: pass — Trash Goblin (Epic) with Racine (GOG) inside its folder. The move was refused with "its install folder holds another
+  game's install", log `nested-known-install`; both folders and both records are where they were, and both games started.
+  Found on the way: after a store sign-in no folder window opens until a restart, todo
+  2026-12-25-no-file-picker-after-a-store-sign-in-on-macos.md.
 rule: triage
 source: 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md
 
