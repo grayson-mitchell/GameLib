@@ -15,9 +15,8 @@
  * set rollup wrote for THIS build pass -- so the stale-asset drop falls out
  * for free, without a separate prune mechanism and without touching
  * `emptyOutDir`, whose MUST-stay-false rationale at `vite.config.ts:106-111`
- * still holds verbatim under this design: `build/` also holds `bin/`,
- * `locales/`, the SEA prep blob and the sidecar output, all written by other
- * build steps this plugin does not touch.
+ * still holds verbatim under this design: `build/` also holds `bin/` and
+ * `locales/`, which this plugin does not touch.
  *
  * WHY `manifest.json` AND `robots.txt` ARE EXCLUDED: vestigial CRA/PWA
  * scaffold. `index.html` has no `<link rel="manifest">`, there is no service
@@ -38,12 +37,11 @@
  * WHY `locales/` AND `icon.png` ARE STRUCTURALLY DUPLICATED BY DESIGN: the
  * renderer reads them over `tauri://` from `frontendDist`
  * (`src/frontend/index.tsx`'s i18next `loadPath`, `public/manifest.json`'s
- * `icons[].src`), while the sidecar's i18next-fs-backend and
- * `paths.ts`'s `windowIcon` read the SAME two assets from
- * `Contents/Resources/build` via `bundle.resources` targets -- a completely
- * separate copy mechanism this task does not touch. Deduplicating either
- * copy would break backend-side translated strings or the window icon for
- * the other consumer. The resulting ~9.72 MiB of on-disk duplication is
+ * `icons[].src`), while `bundle.resources` targets copy the SAME two assets to
+ * `Contents/Resources/build`, where the Rust side reads the locales from disk
+ * -- a completely separate copy mechanism this task does not touch. Dropping
+ * that copy of the locales would break the shell's own translated strings.
+ * The resulting ~9.72 MiB of on-disk duplication is
  * accepted: `/build` is gitignored (`.gitignore:12`), and jest, prettier and
  * eslint all ignore it already.
  */

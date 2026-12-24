@@ -317,11 +317,10 @@ function isConsoleArgument(node: Node): boolean {
 /**
  * Plan 05, discovered while measuring `useTauriOAuthLogin.ts` for the D-17 allowlist:
  * `window.api.logInfo(...)` / `window.api.logError(...)` are this codebase's diagnostic
- * logging channel under the Tauri sidecar (see memory `sidecar-console-and-logger-are-invisible`
- * — stdout IS the RPC pipe, so `console.*` is unreliable there and 26+ fork-owned frontend files
- * use `window.api.log*` instead). These strings are developer-facing log lines, never rendered
+ * logging channel: native channels that write to the log file, which 26+ fork-owned frontend
+ * files use instead of `console.*`. These strings are developer-facing log lines, never rendered
  * to a user — the exact same category `isConsoleArgument` already exempts, just reached through
- * the sidecar bridge instead of the global `console` object. Without this, every `window.api.log*`
+ * an IPC channel instead of the global `console` object. Without this, every `window.api.log*`
  * call site in the 134-file scope would flood the gate with false positives, contradicting D-15's
  * "100% actionable" requirement for gate trust.
  */

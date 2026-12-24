@@ -1,16 +1,16 @@
 /**
  * Phase 80 plan 03 (D-03, RESEARCH Pitfall 2): renders every Steam-poll notification through the
- * REAL i18next, configured exactly as the sidecar configures it, and writes the strings to
+ * REAL i18next, configured exactly as the Node sidecar configured it, and writes the strings to
  * `src-tauri/crates/gamelib-i18n/tests/fixtures/rendered.json`. The Rust `gamelib-i18n` crate's
  * test asserts it renders identically, so the two stacks cannot drift.
  *
  * Run: node meta/runTs.cjs --bundle --platform=node --target=node22 meta/genI18nGolden.ts
  *
- * The init options below are copied from `src/backend/sidecar/bootstrap.ts` lines 2634-2690
+ * The init options below were copied from the Node sidecar's `bootstrap.ts`, deleted in Phase 99
  * (`state.i18nReady = i18next.use(Backend).init({...})`): fs backend with a function `loadPath`
  * over `localeFileSegments`, `returnEmptyString/returnNull: false`, `fallbackLng: 'en'`,
  * `i18nextLanguageOptions(language)`, `ns: ['translation','gamelib']`, `defaultNS: 'translation'`.
- * The init sets NO `interpolation` option, so i18next's default `escapeValue: true` applies:
+ * The init set NO `interpolation` option, so i18next's default `escapeValue: true` applies:
  * interpolated values are HTML-escaped (`&` becomes `&amp;`). Rust must reproduce that.
  */
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -131,15 +131,15 @@ const HOSTILE = `Tom & Jerry's <b>"Cheese"</b> / Co`
 
 /**
  * The Humble expiry digest and the shortcut and Steam-shortcut strings the Rust shell renders
- * (94-09, Pitfall 8 and 11). The defaults and params are the ones the TS call sites pass
+ * (94-09, Pitfall 8 and 11). The defaults and params are the ones the TS call sites passed
  * (`humble/expirationAlerts.ts`, `sidecar/shortcutsFlowRegistration.ts`,
- * `shortcuts/nonesteamgame/nonesteamgame.ts`). `showErrorInFrontend`'s dialog message is the one
+ * `shortcuts/nonesteamgame/nonesteamgame.ts`, all deleted). `showErrorInFrontend`'s dialog message is the one
  * the TS renders unescaped, and so is the Humble expiry digest (every call passes
  * `interpolation: { escapeValue: false }`, since the OS notification is plain text, quick
  * 261128-3qh). Those rows carry `escapeValue: false` and Rust replays them through
  * `Catalog::t_unescaped`; every other row goes through `Catalog::t`.
  *
- * `count` rows: the sidecar's `en` catalog holds `expiringBodyPlural`, `_one` and `_other` with the
+ * `count` rows: the `en` catalog holds `expiringBodyPlural`, `_one` and `_other` with the
  * same text, which is why Rust's base-key lookup agrees with i18next's plural resolution here (the
  * crate does not port plural suffixes; this golden fails if the three ever diverge).
  */

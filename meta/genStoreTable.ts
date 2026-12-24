@@ -228,7 +228,7 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
   })),
   // 92.1-16 (D-19, D-29 row 5): the eight TS GOG stores are deleted with the GOG TypeScript (Rust's `gamelib-gog` owns the
   // installed list, the private-branch passwords, the save timestamps, the library, the install info, the API info, the
-  // achievements and the playtime queue, and the sidecar reads the library through the mirror), so the rows live here with the
+  // achievements and the playtime queue), so the rows live here with the
   // kinds unchanged and each keeps its renderer-facing `tsNames` (the renderer still reads `gogInstalledGamesStore`).
   // `gog_store/config` keeps its TS registration (`gogConfigStore`, the sign-in probe's, 92.2).
   ...(
@@ -335,8 +335,8 @@ const EXTRA_ROWS: Omit<Row, 'family' | 'chain'>[] = [
     flavour: 'store' as const
   })),
   // 89-20 (D-28, D-29 row 5): the TS `steam_library` and `steam_sync` store mirrors are deleted; the Rust `gamelib-steamlib`
-  // owner still persists both files (the library with its v3 chain, the Refresh stamp), and the sidecar reads the library
-  // through the D-01 mirror, so the rows live here with the kinds unchanged.
+  // owner still persists both files (the library with its v3 chain, the Refresh stamp), so the rows live here with the
+  // kinds unchanged.
   {
     key: 'store_cache/steam_library',
     dir: 'store_cache',

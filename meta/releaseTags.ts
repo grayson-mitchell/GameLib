@@ -57,9 +57,10 @@ export const RELEASE_TAGS = {
  *
  * Keying decision: this repo has NO existing target-platform signal for the
  * runner download. The one host-vs-target precedent is
- * `GAMELIB_SIDECAR_TARGET_TRIPLE` (meta/buildSidecarSea.ts's `resolveTriple`),
- * which covers the SEA sidecar only and says nothing about which runner
- * binaries to vendor. So this keys off the HOST (`process.platform`) by
+ * `GAMELIB_BRIDGE_TARGET_ARCH` (`resolveBridgeArch` in
+ * meta/buildSteamBridgeShims.ts), which covers the Steam bridge binaries only
+ * and says nothing about which runner binaries to vendor. So this keys off the
+ * HOST (`process.platform`) by
  * default, with `GAMELIB_RUNNER_TARGET_PLATFORM` as an explicit override for
  * a future cross-platform leg. Host keying is correct for CI today:
  * `.github/actions/install-deps/action.yml` runs
@@ -67,7 +68,7 @@ export const RELEASE_TAGS = {
  * host === target on every leg of `release-tauri.yml`.
  *
  * `''` is treated as unset (GitHub Actions renders an unset matrix field as
- * the empty string, mirroring `resolveTriple`'s documented rule). An
+ * the empty string, the same rule `resolveBridgeArch` follows). An
  * override that is not one of the three `SupportedPlatform` literals THROWS
  * naming the variable and the accepted values -- it never silently falls
  * back, which would turn a typo'd CI matrix field into a silently wrong

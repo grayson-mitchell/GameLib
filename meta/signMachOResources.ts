@@ -351,7 +351,7 @@ export async function collectMachOFiles(dir: string): Promise<string[]> {
  * bundles this tree deliberately leaves unsealed.
  *
  * NEVER `--entitlements` by default: entitlements are not a notarization
- * input, and `src-tauri/entitlements.plist` (the app/sidecar file whose
+ * input, and `src-tauri/entitlements.plist` (the app's file, whose
  * `allow-jit` the failed run vindicated) must never reach a helper -- passing
  * it here would be a silent grant of JIT to 253 binaries not shown to need
  * it. The optional parameter is wired to `HELPER_ENTITLEMENTS`, which now

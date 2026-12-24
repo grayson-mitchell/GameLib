@@ -16,25 +16,21 @@
  *      (Plan 24-01's committed generator output) with the pinned zig
  *      toolchain, as a RELEASE build (-O2, UBSan off; SHIM_RELEASE_CFLAGS), (meta/downloadZig.ts) via `zig cc -target x86-windows-gnu`
  *      -> `public/bin/${targetArch}/darwin/steam_api.dll` -- the SINGLE
- *      SHARED BUNDLED LOCATION (BLOCKER 2), matching
- *      src/backend/process/appPaths.ts's `builtBridgeShimPath` byte-for-byte.
- *      This script intentionally does NOT import paths.ts -- that module
- *      imports Electron's `app` at load time and would crash under plain
- *      `node`; the path is independently reconstructed here using the exact
- *      same `join('public', 'bin', <arch>, 'darwin', ...)` segments
- *      publicDir itself resolves to at dev-run time.
+ *      SHARED BUNDLED LOCATION (BLOCKER 2), the one the shell reads
+ *      (`built_bridge_shim` in src-tauri/src/steambridge_dispatch.rs:
+ *      `<public>/bin/<arch>/darwin/<file>`). The path is built here from the
+ *      same `join('public', 'bin', <arch>, 'darwin', ...)` segments the
+ *      shell resolves at dev-run time.
  *
  * CR-01 (34-REVIEW.md gap cycle 2): `targetArch` above is the BUILD TARGET's
  * arch (`resolveBridgeArch()`), NOT the build host's `process.arch`. Both
  * `macos-latest` release matrix legs run on Apple-Silicon runners, so a
  * host-driven path emitted `bin/arm64/darwin/...` even on the
- * `--target x86_64-apple-darwin` leg -- while the x86_64 bundle's sidecar
- * resolves `bin/x64/darwin/...` at runtime (`process.arch === 'x64'`) and
- * found nothing, silently killing the whole Phase 24 bridge feature in that
- * bundle. The helper was arm64 Mach-O regardless, because `clang` was
- * invoked with no `-arch` flag. This is the same host-vs-target bug family
- * as `meta/buildSidecarSea.ts`'s `resolveTriple()`/
- * `GAMELIB_SIDECAR_TARGET_TRIPLE`, and is fixed the same way.
+ * `--target x86_64-apple-darwin` leg -- while the x86_64 bundle looked in
+ * `bin/x64/darwin/...` at runtime and found nothing, silently killing the
+ * whole Phase 24 bridge feature in that bundle. The helper was arm64 Mach-O
+ * regardless, because `clang` was invoked with no `-arch` flag. This is a
+ * host-vs-target bug, so the target drives both the path and the `-arch`.
  *
  * The shim cross-compile is a REAL COMPILE GATE (review finding #5a): a
  * non-zero `zig cc` exit OR a missing `.dll` output FAILS the build. This is
@@ -120,8 +116,7 @@ const SHIM_DEF64_PATH = join(
 )
 
 /**
- * CR-01 fix (mirrors `meta/buildSidecarSea.ts`'s `resolveTriple()`): the
- * bundled-output arch must be driven by the build TARGET, not by
+ * CR-01 fix: the bundled-output arch must be driven by the build TARGET, not by
  * `process.arch` of the machine running this script.
  * `GAMELIB_BRIDGE_TARGET_ARCH` is set per matrix leg by
  * `.github/workflows/release-tauri.yml`; when unset (local `pnpm
@@ -130,8 +125,8 @@ const SHIM_DEF64_PATH = join(
  * unset matrix field as the empty string, so `''` is also treated as unset.
  *
  * The value is a Node `process.arch` token (`x64`/`arm64`) because that is
- * what the RUNTIME consumer (`publicDir`/`bin/${process.arch}/darwin` in
- * src/backend/process/appPaths.ts) uses to resolve these files.
+ * what the RUNTIME consumer (`bridge_arch` in
+ * src-tauri/src/steambridge_dispatch.rs) uses to resolve these files.
  */
 // Exported only for meta/__tests__/buildSteamBridgeShims.test.ts, which
 // lives outside this gate's tsconfig.json scope (include: ["src"]) -- that
@@ -168,19 +163,18 @@ export function machoArchFlag(arch: string): string {
 }
 
 /**
- * Build-time equivalent of `publicDir` (src/backend/process/appPaths.ts) --
+ * Build-time equivalent of the shell's `public/` asset root --
  * `pnpm build-steam-bridge` (run via `node meta/runTs.cjs`, the meta/
  * convention)
  * always runs from the repo root, so `join('public', 'bin', ...)` -- which
  * resolves relative to `process.cwd()`, not this file's compiled location --
- * resolves to the exact same location `publicDir` resolves to at dev-run
- * time.
+ * resolves to the exact same location the shell reads at dev-run time.
  */
 function bundledBinDir(arch: string = resolveBridgeArch()): string {
   return join('public', 'bin', arch, 'darwin')
 }
 
-/** Matches steamBridgeHelperPath (src/backend/process/appPaths.ts, Plan 24-06). */
+/** Matches the helper path the shell builds (src-tauri/src/steampoll_dispatch.rs, Plan 24-06). */
 // Exported only for meta/__tests__/buildSteamBridgeShims.test.ts (outside
 // this gate's tsconfig.json scope -- see resolveBridgeArch above).
 export function helperOutputPath(arch: string = resolveBridgeArch()): string {
@@ -189,8 +183,8 @@ export function helperOutputPath(arch: string = resolveBridgeArch()): string {
 
 /**
  * BLOCKER 2 -- the SINGLE shared bundled location. Must match
- * src/backend/process/appPaths.ts's `builtBridgeShimPath` exactly; Plan
- * 24-05's `shimGenerate.ts` reads FROM this exact path at runtime.
+ * `built_bridge_shim` in src-tauri/src/steambridge_dispatch.rs exactly; the
+ * shell reads FROM this exact path at runtime.
  */
 // Exported only for meta/__tests__/buildSteamBridgeShims.test.ts (outside
 // this gate's tsconfig.json scope -- see resolveBridgeArch above).
@@ -588,7 +582,7 @@ const OVERLAY_SHIM_SOURCE_PATH = join(
 )
 const OVERLAY_SHIM_MIN_MACOS = '11.0'
 // Both slices are always built, whatever resolveBridgeArch() returns: the
-// injected Wine process is x86_64 under Rosetta and the sidecar is arm64.
+// injected Wine process is x86_64 under Rosetta while the app itself is arm64.
 const OVERLAY_SHIM_SLICES = ['arm64', 'x86_64'] as const
 
 export function buildOverlayShimCompileArgv(

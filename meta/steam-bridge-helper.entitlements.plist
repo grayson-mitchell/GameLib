@@ -5,7 +5,7 @@
   is why it lives here in meta/ rather than in src-tauri/.
 
   This is deliberately NOT src-tauri/entitlements.plist. That is the
-  app/sidecar file, carrying the JIT entitlement, and both the code comment
+  app's own file, carrying the JIT entitlement, and both the code comment
   at meta/signMachOResources.ts:250-257 and the notarization todo
   (.planning/todos/pending/2026-09-17-notarization-rejects-253-unsigned-binaries-under-contents-resources.md)
   forbid it ever reaching a helper; passing it here would be a silent grant
