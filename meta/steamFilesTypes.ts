@@ -22,7 +22,7 @@ export const STEAMFILES_OPS = [
   'steamfiles_shortcuts_roundtrip'
 ] as const
 
-/** @public Ops the sidecar bridge does not expose (CLI only); mirror of the crate op list. */
+/** @public Ops only the CLI exposes; mirror of the crate op list. */
 export const CLI_ONLY_STEAMFILES_OPS = [
   'steamfiles_discover_root',
   'steamfiles_shortcuts_roundtrip'

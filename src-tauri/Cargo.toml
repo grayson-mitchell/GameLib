@@ -1,7 +1,7 @@
 [package]
 name = "gamelib-shell"
 version = "0.11.0"
-description = "GameLib Tauri v2 shell (Phase 27 walking skeleton) — hosts the electron-vite renderer, spawns the Node sidecar, relays renderer↔sidecar transport + steam:// opens."
+description = "GameLib Tauri v2 shell — hosts the Vite-built renderer, answers its invoke and send channels natively and opens steam:// links."
 edition = "2021"
 rust-version = "1.89"
 

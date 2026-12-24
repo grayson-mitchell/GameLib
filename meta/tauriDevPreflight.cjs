@@ -46,7 +46,7 @@
  *
  * FAKE-HOME TWO-PROFILE RULE: does not apply. Every spawn below is a
  * READ-ONLY process-table query (`Get-CimInstance Win32_Process` / `ps
- * -axww`), not a run of the sidecar or SEA binary, and none of them passes an
+ * -axww`), not a run of the app or of a binary it ships, and none of them passes an
  * `env` key at all (they inherit). The two-profile rule's isolation half
  * governs binary runs whose behaviour depends on profile contents; a process
  * listing has no such dependency.

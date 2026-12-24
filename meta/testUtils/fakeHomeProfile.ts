@@ -5,8 +5,8 @@
  * THIS MODULE IS THE AUTHORITY for which home/config/state variables a spawned
  * child must have redirected (`FAKE_HOME_ENV_KEYS`). The set and the reasoning
  * below started in `src/backend/jest.setupContainment.ts`, the backend jest
- * project's containment file. That file is history: Phase 99 deletes it with
- * `src/backend`, and nothing here imports it.
+ * project's containment file. That file is history: Phase 99 deleted it with
+ * `src/backend`.
  *
  * Why this exists (quick task 260913-arr, implementing D1-D4 of
  * `.planning/todos/pending/2026-09-12-live-gate-scripts-need-fake-home-isolation-by-default.md`).
@@ -27,9 +27,9 @@
  * `setInterval` armed by `setPresence()` at `gog/presence.ts:39` — is created
  * only behind `GOGUser.isLoggedIn()`, so under an EMPTY profile it never arms
  * and the process exits cleanly. A gate isolated by default would have been
- * permanently, confidently green against it. `meta/sidecarStartupSmoke.cjs` is
- * deliberately EXEMPT for exactly that reason; its header says so, and
- * `meta/__tests__/fakeHomeIsolation.test.ts` pins the exemption.
+ * permanently, confidently green against it. A run that must keep a populated
+ * profile is listed, with its reason, in `EXEMPTIONS` in
+ * `meta/__tests__/fakeHomeIsolation.test.ts` (empty today).
  *
  * ── The eight variables, and what reads each one ───────────────────────────
  * `HOME`/`USERPROFILE` drive `os.homedir()`; `LOCALAPPDATA`/`APPDATA` are

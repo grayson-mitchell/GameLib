@@ -92,13 +92,11 @@ function parseArgv(argv) {
 }
 
 // Quick task 260906-hq8: decides HOW the resolved esbuild CLI is spawned.
-// Mirrors buildEsbuildArgv() in meta/buildSidecarSea.ts, including the
-// injectable `platform` default parameter -- that injection is not a
-// convenience, it is what lets both branches be asserted from a single
+// The `platform` default parameter is injectable, and that is not a
+// convenience: it is what lets both branches be asserted from a single
 // macOS/Linux test run instead of only the host's own platform (see
-// meta/__tests__/runTs.test.ts and buildSidecarSea's own WR-06 note). Unlike
-// buildEsbuildArgv(), the flags here come from argv rather than a fixed
-// seaEsbuildFlags() call, so they are a parameter, not computed internally.
+// meta/__tests__/runTs.test.ts). The flags come from argv, so they are a
+// parameter, not computed internally.
 // Pure: no I/O, no closed-over mutable state, safe to require() and call
 // from a test without touching the filesystem.
 function buildEsbuildSpawnArgv(
@@ -297,9 +295,8 @@ async function main() {
 
     // A `node_modules` symlink INSIDE the private tmpdir, pointing at this
     // project's real `node_modules`. Discovered empirically while authoring
-    // this file: at least two entries (`meta/buildSidecarSea.ts`,
-    // `meta/updaterSigningKey.ts`, the latter bundled into
-    // `verify:updater-key`) call runtime `require.resolve('<pkg>/<subpath>')`
+    // this file: an entry can call runtime `require.resolve('<pkg>/<subpath>')`
+    // (`meta/updaterSigningKey.ts`, bundled into `verify:updater-key`, does)
     // to locate a CLI tool's real on-disk path (so it can be spawned as a
     // separate process, not `require()`d for its exports) -- esbuild leaves
     // these calls as genuine runtime `require.resolve` calls rather than

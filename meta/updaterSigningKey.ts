@@ -46,9 +46,9 @@
  * are removed in a `finally`. The Tauri CLI is resolved via
  * `require.resolve('@tauri-apps/cli/tauri.js')` and spawned through
  * `process.execPath` in argv form -- never a bare `tauri` / pnpm `.bin` path
- * and never `shell: true` -- mirroring `meta/buildSidecarSea.ts`'s
- * `resolveEsbuildCli()` (the proven GAP-2 fix; a bare `.bin` shim spawn is
- * exactly what killed the Windows leg before that fix).
+ * and never `shell: true` (the proven GAP-2 fix; a bare `.bin` shim spawn is
+ * exactly what killed the Windows leg before that fix). `meta/runTs.cjs`
+ * handles the same hazard for esbuild in `buildEsbuildSpawnArgv`.
  */
 import { spawnSync } from 'node:child_process'
 import {
@@ -93,8 +93,7 @@ export interface VerifyUpdaterSigningKeypairOptions {
 /**
  * `require.resolve`-based resolution of the Tauri CLI entry, run through
  * `process.execPath` so no PATH/PATHEXT lookup and no pnpm `.bin` shim is
- * ever involved (GAP-2 pattern, T-24-06/T-34-39). Mirrors
- * `resolveEsbuildCli()` in `meta/buildSidecarSea.ts`.
+ * ever involved (GAP-2 pattern, T-24-06/T-34-39).
  */
 export function resolveTauriCli(): string {
   try {

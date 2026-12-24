@@ -74,9 +74,9 @@ export function stripRustCharLiterals(source: string): string {
  * normalizer, not a real defect in the source.
  *
  * The `r` MUST sit at start-of-string or be preceded by a non-identifier character
- * (`[^A-Za-z0-9_]`). This is not defensive hedging: 14 lines in `main.rs` end an ORDINARY string
- * literal with the letter `r` — `"repair",`, `const KEYRING_SERVICE: &str =
- * "com.gamelib.launcher";`, `.unwrap_or("sidecar error")`, and friends. Without the boundary
+ * (`[^A-Za-z0-9_]`). This is not defensive hedging: when this was written, 14 lines in `main.rs`
+ * ended an ORDINARY string literal with the letter `r` — `"repair",`, `const KEYRING_SERVICE: &str =
+ * "com.gamelib.launcher";`, and friends. Without the boundary
  * check, the pattern would match the `r"` inside `"repair"` and delete everything up to the next
  * quote — real source, potentially including `LONG_RUNNING_CHANNELS` members. The boundary
  * character is re-emitted, never swallowed.

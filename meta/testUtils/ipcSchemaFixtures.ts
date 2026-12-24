@@ -2,7 +2,7 @@
  * Shared helpers for the per-domain IPC schema fixture tests (Phase 67, 67-05 recipe R5).
  *
  * A fixture is an args array copied from a real call site. It is JSON round-tripped before
- * parsing because that is what the sidecar actually receives (undefined becomes null, etc.).
+ * parsing because that is what the shell actually receives (undefined becomes null, etc.).
  */
 import type { ArgsMap } from '../../src/common/types/ipc/schemaTypes'
 

@@ -138,14 +138,14 @@ export interface ContractInput {
 }
 
 /**
- * Phase 83-05 (D-06): a channel is owned by the Rust native router or by the sidecar, never both.
+ * Phase 83-05 (D-06): a channel is owned by the Rust native router or by an inbound schema entry, never both.
  * Throws naming the channel when a manifest name is also an inbound schema entry or a colliding push name.
  * One helper so the contract and the snapshot cannot disagree about what counts as a collision.
  *
  * Phase 98 (98-09): a plain `push` entry (backend -> renderer, typing only, never parsed) is not an owner of anything: it has no inbound
  * direction. `connectivity-changed` is the one name that is both the Rust-owned renderer send and the push the owner makes, and it is
- * a push entry in `channelSchemas` now that no sidecar schema shares its name, so a push entry is skipped here. An inbound entry and a
- * name in the colliding-push map (a push that shares its name with an inbound sidecar channel) still count.
+ * a push entry in `channelSchemas` now that no inbound schema shares its name, so a push entry is skipped here. An inbound entry and a
+ * name in the colliding-push map (a push that shares its name with an inbound channel) still count.
  */
 function assertSingleOwner(
   native: NativeManifest | undefined,
@@ -162,7 +162,7 @@ function assertSingleOwner(
         : undefined
     if ((entry !== undefined && entry.kind !== 'push') || push.has(name)) {
       throw new Error(
-        `native channel ${name} also has a sidecar schema (two owners)`
+        `native channel ${name} also has an inbound schema (two owners)`
       )
     }
   }
@@ -232,7 +232,7 @@ export function renderIpcContract(input: ContractInput): string {
   return `${parts.join('\n\n')}\n`
 }
 
-/** One sidecar schema entry as the snapshot reads it (the shape of `ChannelEntry`). */
+/** One `channelSchemas` entry as the snapshot reads it (the shape of `ChannelEntry`). */
 interface SnapshotEntryInput {
   caller: string
   kind: string
@@ -253,8 +253,9 @@ export const SNAPSHOT_CHANNELS_FLOOR = 229
 
 /**
  * The committed IPC schema snapshot (83-05, D-06): one entry per renderer channel with its kind,
- * its owner (native router or sidecar) and its argument schema. Sidecar args are the zod tuple's
- * JSON Schema in input mode; native args are the manifest's args description (plus `returns`).
+ * its owner and its argument schema. Native args are the manifest's args description (plus
+ * `returns`). The owner `sidecar` is a leftover label for a `channelSchemas` entry with no native
+ * handler, whose args are the zod tuple's JSON Schema in input mode; the committed snapshot holds none.
  *
  * Sorted by channel name; each entry's keys are emitted in a fixed order, so two runs on the same
  * tree are byte-identical. A reviewer sees every renderer-reachable channel change as a diff.

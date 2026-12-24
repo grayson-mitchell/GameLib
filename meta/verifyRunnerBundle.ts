@@ -29,8 +29,8 @@
  * single argv element, so a filename containing shell metacharacters cannot
  * become a command.
  *
- * Scope: exactly the three onedir runners. comet, win32, linux and the
- * sidecar are never inspected by this tool.
+ * Scope: exactly the three onedir runners. comet, win32 and linux are never
+ * inspected by this tool.
  *
  * Run with `pnpm verify:runner-bundle <root> [--arch=arm64] [--json]`.
  */
@@ -58,8 +58,8 @@ import {
 import { isContainedSymlinkTarget } from './preserveRunnerSymlinks'
 
 // ---------------------------------------------------------------------------
-// The three onedir runners -- never comet, never win32/linux, never the
-// sidecar (T-34.9-SC / scope).
+// The three onedir runners -- never comet, never win32/linux
+// (T-34.9-SC / scope).
 // ---------------------------------------------------------------------------
 
 export const RUNNERS = ['legendary', 'gogdl', 'nile'] as const

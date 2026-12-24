@@ -5,8 +5,8 @@
  * beneath `arm64/darwin/{runner}/_internal/`).
  *
  * Root cause: `vite.config.ts` sets `build.emptyOutDir: false` -- correctly,
- * because `build/` also holds `main/`, `locales/`, `preload/`,
- * `sidecar-prep.blob` and the icon set, all written by other build steps --
+ * because `build/` holds more than vite's hashed output (`locales/`,
+ * `renderer/` and the icon set) --
  * and vite's implicit publicDir copy only ever ADDS files. Nothing in the
  * pipeline has ever deleted a stale `build/bin` entry.
  *
@@ -510,7 +510,7 @@ function sumApparentBytes(path: string): number {
  * Defaults are `build/bin` and `public/bin` -- deliberately `bin/`-SCOPED,
  * unlike `preserveRunnerSymlinksPlugin`'s whole-tree defaults, because
  * `build/` legitimately holds outputs with no `public/` counterpart
- * (`main/`, `preload/`, `assets/`, `sidecar-prep.blob`).
+ * (`renderer/`, `assets/`).
  */
 export function pruneStaleHelperBinariesPlugin(options?: {
   buildBinDir?: string

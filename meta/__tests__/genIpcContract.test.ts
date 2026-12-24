@@ -108,7 +108,7 @@ describe('native channel manifest (Phase 83)', () => {
         entries: { a: { caller: 'renderer', kind: 'invoke' } },
         native: parseNativeManifest({ channels: { a: spec } })
       })
-    ).toThrow('native channel a also has a sidecar schema (two owners)')
+    ).toThrow('native channel a also has an inbound schema (two owners)')
   })
   it('a manifest name that is a colliding push name is refused as two owners (83-05)', () => {
     expect(() =>
@@ -118,7 +118,7 @@ describe('native channel manifest (Phase 83)', () => {
         collidingPush: ['a'],
         native: parseNativeManifest({ channels: { a: spec } })
       })
-    ).toThrow('native channel a also has a sidecar schema (two owners)')
+    ).toThrow('native channel a also has an inbound schema (two owners)')
   })
   it('a push entry sharing a native channel name is not a second owner (98-09: connectivity-changed is a renderer send and a push)', () => {
     const out = renderIpcContract({
@@ -366,14 +366,14 @@ describe('IPC schema snapshot (83-05, D-06)', () => {
     ) as { channelCount: number }
     expect(doc.channelCount).toBeGreaterThanOrEqual(SNAPSHOT_CHANNELS_FLOOR)
   })
-  it('refuses a native channel that also has a sidecar schema or a colliding push (two owners)', () => {
+  it('refuses a native channel that also has an inbound schema or a colliding push (two owners)', () => {
     expect(() =>
       renderIpcSchemaSnapshot({
         entries: synthetic,
         native: parseNativeManifest({ channels: { alpha: spec } }),
         floor: 1
       })
-    ).toThrow('native channel alpha also has a sidecar schema (two owners)')
+    ).toThrow('native channel alpha also has an inbound schema (two owners)')
     expect(() =>
       renderIpcSchemaSnapshot({
         entries: synthetic,
@@ -381,6 +381,6 @@ describe('IPC schema snapshot (83-05, D-06)', () => {
         floor: 1,
         collidingPush: ['pushy']
       })
-    ).toThrow('native channel pushy also has a sidecar schema (two owners)')
+    ).toThrow('native channel pushy also has an inbound schema (two owners)')
   })
 })
