@@ -40,3 +40,6 @@ The changed copies also failed, one line each: an unknown key, an empty signatur
 linking to the dmg, an asset removed, an asset twice, a release that is not a prerelease.
 
 The checker is stricter than the plan in one point: each key's link must name the package of its system, not only some asset of the release.
+
+**Operator's answers, 2026-12-24:** Claude runs both pushes: the commit, then the tag `v0.16.0` once all tests of exactly that commit are green. A red from
+our code stops and is asked about. Publishing is a separate question. The changelog point on download size does not name 0.15.6, which was never public.
