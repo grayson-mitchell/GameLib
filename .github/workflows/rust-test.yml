@@ -53,19 +53,20 @@ concurrency:
 # What this does NOT catch, stated plainly per this repo's standing rule about gates that appear
 # to cover more than they do:
 #   (a) The Linux leg (Phase 72 D-14) is compile-only plus provisional tests: `cargo check
-#       --all-targets` is a hard gate, `cargo test --bin gamelib-shell` is also a hard gate (green on
-#       the first run, 72-01 Task 3), and clippy is NOT run on Linux (no measured ceiling map
-#       in meta/clippyRatchet.cjs), so Linux-only cfg code is compiled but never linted.
-#   (b) Compile and unit tests only -- no app launch, no webview, no IPC round trip. Anything
-#       runtime- or event-loop-ordering-dependent is out of scope here exactly as it is for jest.
+#       --all-targets` is a hard gate, and so is the workspace test step. Clippy is NOT run on Linux
+#       (no measured ceiling map in meta/clippyRatchet.cjs), so Linux-only cfg code is compiled but
+#       never linted.
+#   (b) Compile and test harnesses only -- the packaged app is never launched: no webview, no IPC
+#       round trip. Anything runtime- or event-loop-ordering-dependent is out of scope here exactly
+#       as it is for jest.
 #   (c) `dtolnay/rust-toolchain@stable` tracks an unpinned, moving toolchain -- this job can go red
 #       from a Rust release with no repo change at all.
-#   (d) The 2 `#[ignore]`d tests in the 234-test baseline above still run nowhere, in this job or
-#       any other.
-#   (g) The Tauri-free crates (gamelib-core, gamelib-proc, gamelib-scan, gamelib-scan-cli, gamelib-depot, gamelib-depot-cli, gamelib-steamfiles, gamelib-steamfiles-cli, gamelib-steamcm, gamelib-steamcm-cli, gamelib-steampoll, gamelib-steampoll-cli, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steambridge-cli, gamelib-steamlaunch, gamelib-i18n, gamelib-safety, gamelib-testutil) are covered only by the
-#       explicit `-p` test step and the `--workspace` clippy run: `cargo test --bin gamelib-shell`
-#       alone selects only the root package. They run on the Linux leg too (Phase 72 D-14), via
-#       the same `-p` test step.
+#   (d) `#[ignore]`d tests run nowhere, in this job or any other.
+#   (g) One `cargo test --workspace` step tests every workspace member, so a new crate needs no edit
+#       here, and meta/__tests__/rustTestWorkflow.test.ts fails if that command is narrowed.
+#       Cargo unifies features across the workspace, so the step builds the shell crate with the
+#       other members' features on. `cargo check` (Linux leg) is the one step that builds the shell
+#       on its own feature set.
 # And: passing here does not make this a "required check" on `main`. That is a GitHub
 # branch-protection/ruleset setting under Settings -> Branches, performed by a repo admin, and is
 # NOT established by this file.
@@ -77,8 +78,8 @@ jobs:
     # closure runs on 2026-12-14 (49218031543, 49345055487) showed the Windows multi-crate step still
     # running when the 45-minute job limit killed the job, and a killed job uploads no log, so the leg
     # could not say whether a gamelib-gog test hung or the 72-case replays are just slow there. The job
-    # limit is 90 and the multi-crate step carries its own 60-minute limit below, so a hang fails that
-    # step with its log kept and the shell-crate test and the clippy ratchet still run.
+    # limit is 90 and the workspace test step carries its own 60-minute limit below, so a hang fails that
+    # step with its log kept and the clippy ratchet still runs.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -132,17 +133,17 @@ jobs:
       # grandchild and a Game-class tree through gamelib-proc; after a graceful quit (and, on
       # Windows, TerminateProcess of the parent) every helper must be gone and the game tree alive.
       # Own step, run early, so a red crate further down cannot mask it on any of the three legs.
-      - name: cargo test (gamelib-proc process-lifetime harness, run before the multi-crate step so an earlier red crate cannot mask it; Phase 83 D-13)
+      - name: cargo test (gamelib-proc process-lifetime harness, run before the workspace step so an earlier red crate cannot mask it; Phase 83 D-13)
         if: ${{ !cancelled() }}
         shell: bash
         working-directory: src-tauri
         run: cargo test -p gamelib-proc --no-fail-fast
-      - name: cargo test (gamelib-core, gamelib-scan, gamelib-depot, gamelib-steamfiles, gamelib-steamcm, gamelib-steampoll, gamelib-steamlib, gamelib-steamsvc, gamelib-steaminstall, gamelib-steambridge, gamelib-steamlaunch, gamelib-i18n, gamelib-log, gamelib-store, gamelib-info, gamelib-engine, gamelib-wine, gamelib-knownfix, gamelib-launch, gamelib-humble, gamelib-shortcuts, gamelib-legendary, gamelib-gog, gamelib-nile, gamelib-signin, gamelib-sideload, gamelib-downloads and gamelib-app crates)
+      - name: cargo test (whole workspace)
         if: ${{ !cancelled() }}
         shell: bash
         working-directory: src-tauri
         timeout-minutes: 60
-        run: cargo test -p gamelib-scan -p gamelib-scan-cli -p gamelib-depot -p gamelib-depot-cli -p gamelib-steamfiles -p gamelib-steamfiles-cli -p gamelib-steamcm -p gamelib-steamcm-cli -p gamelib-steampoll -p gamelib-steampoll-cli -p gamelib-steamlib -p gamelib-steamsvc -p gamelib-steaminstall -p gamelib-steambridge -p gamelib-steambridge-cli -p gamelib-steamlaunch -p gamelib-i18n -p gamelib-core -p gamelib-log -p gamelib-store -p gamelib-store-cli -p gamelib-info -p gamelib-info-cli -p gamelib-engine -p gamelib-engine-cli -p gamelib-wine -p gamelib-wine-cli -p gamelib-knownfix -p gamelib-knownfix-cli -p gamelib-launch -p gamelib-launch-cli -p gamelib-humble -p gamelib-shortcuts -p gamelib-legendary -p gamelib-legendary-cli -p gamelib-gog -p gamelib-gog-cli -p gamelib-nile -p gamelib-nile-cli -p gamelib-signin -p gamelib-sideload -p gamelib-downloads -p gamelib-app --no-fail-fast
+        run: cargo test --workspace --no-fail-fast
       # Phase 73 D-15: the depot codecs (xz2/lzma-sys, zstd, zlib-rs) must be statically linked so the
       # shipped binary needs no system liblzma/zstd/zlib. Fails if the CLI links any of them dynamically.
       - name: static codec linkage (gamelib-depot-cli)
@@ -170,11 +171,6 @@ jobs:
         shell: bash
         working-directory: src-tauri
         run: cargo check --all-targets
-      - name: cargo test (Tauri shell crate)
-        if: ${{ !cancelled() }}
-        shell: bash
-        working-directory: src-tauri
-        run: cargo test --bin gamelib-shell --no-fail-fast
 
       # Both matrix legs run clippy natively. Each leg's host triple equals the triple its ceilings
       # were measured on: macos-latest is aarch64-apple-darwin, as on the measuring Mac, and
