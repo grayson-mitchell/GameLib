@@ -396,3 +396,31 @@ under Wine in Round 2 passed on real Windows.
 Moved to `.planning/todos/completed/`, each naming run 51460277477: `2026-12-08-steamlaunch-paradox-launcher-test-red-on-windows-ci`,
 `2026-12-17-steambridge-unit-tests-red-on-windows-once-it-compiles` and `2026-12-20-rust-ci-test-failures-outside-phase-92-2`
 (its `golden_drm_setup` hang included: 6 of 6 passed on Windows).
+
+## Round 4
+
+Plan 99-18. Local checks on the merged result of waves 1 to 8, commit `248588e2ab`, macOS (Apple Silicon), 2026-12-24. The commits after it change
+only `.planning/`.
+
+| Command | Exit | Result |
+|---|---|---|
+| `pnpm codecheck` | 0 | |
+| `pnpm lint` | 0 | |
+| `prettier --check` (every tracked file) | 0 | `pnpm prettier` itself also scans the untracked `GameLib-gate-target/` in the main checkout; the push hook runs from a clean worktree |
+| `pnpm i18n --fail-on-update` | 0 | no file changed |
+| `pnpm find-deadcode` | 0 | |
+| `pnpm jest-mock-ceiling` | 0 | |
+| `pnpm gameinfo-narrowing-ceiling` | 0 | |
+| `pnpm test:ci` (as two parallel jest runs over all five projects) | 0 | Meta 4664 passed, 18 skipped; Common, Frontend, Preload, Relay 8681 passed |
+| `pnpm planning-gates` | 0 | |
+| `pnpm check:ipc-contract` | 0 | |
+| `pnpm audit --prod --audit-level high` | 0 | |
+| `pnpm exec vite build` | 0 | |
+| `cargo fmt --all -- --check` | 0 | |
+| `cargo test --workspace --no-fail-fast` | 0 | 600 result lines, 11637 passed, 0 failed, 11 ignored |
+| `cargo +1.99.1 clippy --workspace --all-targets` and the ratchet | 0 | |
+| `cargo deny check advisories` | 0 | |
+
+No red, so no open row from this Mac. The push holds 95 commits since `f28bf5b26c` and the planning commits after them. They include work of other
+sessions that CI has never read: the Epic boot fixes, quick quits, failed settings writes, starting a sideloaded Apple system app, and the test batch
+261224-fj8.
