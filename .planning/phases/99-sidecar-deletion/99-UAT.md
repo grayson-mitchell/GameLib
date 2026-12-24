@@ -510,7 +510,7 @@ steps:
 2. Read the question and say yes, then reply done.
 
 expected: GameLib asks before closing and names the running game; after yes, both the game and GameLib are gone.
-result: pending
+result: pass — Balrum started again (08:49:40, and this time no error page), the window close asked first and named Balrum; after yes the game and GameLib were both gone (`exit finished in 379 ms`, no Balrum, comet or gamelib process left).
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
 
