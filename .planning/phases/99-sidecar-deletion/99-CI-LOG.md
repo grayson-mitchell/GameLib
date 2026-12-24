@@ -477,3 +477,27 @@ The dry run was on `ce5108d5f0`. The candidate differs from it only in the inspe
 three new floors have not run on a runner; the tagged build of 99-19 checks them. No red was open at the end; two of the three allowed rounds were used.
 
 Release candidate: `4bde43d01e`
+
+## Round 6
+
+Pushed 2026-12-24 as `43efad819e` (the 0.16.0 version bump, the release checker and the changelog wording of 99-19). Hook active.
+
+| Workflow | System | Run / job | Conclusion |
+|---|---|---|---|
+| `test.yml` | Linux | 51522506735 | success |
+| `lint.yml` | Linux | 51522506797 | success |
+| `codecheck.yml` | Linux | 51522506740 | success |
+| `audit.yml` | Linux | 51522506651 | success |
+| `rust-test.yml` | Ubuntu | 51522506696 / 159248210755 | success |
+| `rust-test.yml` | Windows | 51522506696 / 159248210098 | success |
+| `rust-test.yml` | macOS | 51522506696 / 159248208195 | **failure**; attempt 2, attempt 1 got no runner |
+
+The red: `gamelib-steambridge --test golden_session_reactions`, `a_tampered_recording_fails_the_replay_naming_the_case`. The tests of that
+file run in parallel and share one log recorder. A neighbouring test's line ("overlay attach: not attached within 3s") was logged while this
+test's replay was recording, and was taken for the replay's own. It is a fault of the test, not of GameLib, and it depends on timing.
+
+The fix: the recorder takes only lines logged by the replay's own thread. The new test `a_line_from_another_thread_is_not_taken_into_a_replay`
+fails without that check and passes with it. Locally on macOS: 400 runs of the test file with no failure, the crate 1832 passed, 0 failed,
+1 ignored, rustfmt and clippy clean. It has not run in CI yet. The red job was not run again to turn it green.
+
+`43efad819e` is not a release candidate, and no tag was made on it.
