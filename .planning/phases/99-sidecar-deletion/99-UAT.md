@@ -562,7 +562,7 @@ steps:
 3. Turn the switch off again.
 
 expected: a shortcut with the game's icon appears on the desktop and in the Start menu, starts the game, and both are gone after turning it off.
-result: pending
+result: pass — Balrum (GOG): the switch made `Balrum.lnk` on the desktop (OneDrive Desktop) and in the Start menu, both pointing at `gamelib://launch?appName=1769415595&runner=gog`. The desktop shortcut started the game through the open GameLib (`link (windows pipe): started, cold=false`). Turning the switch off removed both files (the desktop needed F5 to redraw). The icon was the generic program icon, not the game's: see item 36. Bloody Hell's desktop shortcut, made automatically at its install, shows its own icon; it got no Start menu entry, matching `addStartMenuShortcuts: false`.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 94-CONTEXT.md D-11
 
@@ -585,7 +585,7 @@ steps:
 1. Make the desktop shortcut for an installed GOG game, look at its icon, then remove it.
 
 expected: the shortcut shows the game's own icon, not a folder or a blank one, and removing it leaves nothing behind.
-result: pending
+result: issue — Balrum's shortcuts show the generic program icon: their IconLocation is `Balrum.exe,0`, and `Balrum.exe` holds no icon (ExtractIconEx count 0), while the game folder has GOG's own `goggame-1769415595.ico`, which is not used. Bloody Hell, whose exe holds an icon, shows its own. Removing left nothing behind (both .lnk files gone). A todo for triage in 99-21: fall back to `goggame-<id>.ico` when the exe has no icon.
 rule: triage
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 
