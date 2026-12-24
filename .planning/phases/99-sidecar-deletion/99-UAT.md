@@ -689,7 +689,7 @@ steps:
 3. Turn it off again and start the game once more.
 
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
-result: pending
+result: skipped — not run: needs an installed Epic game built with Epic Online Services. The overlay installed from the store settings (247 MB, progress shown) and reads enabled (item 45), but the only Epic game to hand, Our Free World Demo, ships no `EOSSDK` library, so Shift+F3 opened nothing, as expected for it. On Windows the overlay is enabled for every game at once, so there is no per-game "EOS overlay" switch, unlike on Linux. A todo keeps it.
 rule: triage
 source: 91-CONTEXT.md D-05 and D-06
 
@@ -702,7 +702,7 @@ steps:
 2. Open the EOS Overlay panel in Settings and compare what it says.
 
 expected: the command succeeds, and the panel's installed state, version and enabled state agree with what the command prints.
-result: pending
+result: pass — GameLib's own `legendary.exe eos-overlay info` (with GameLib's LEGENDARY_CONFIG_PATH) exited 0 and printed: Installed version 1.3.8++EOSSDK+Release-Overlay-CL-59787405-Windows; one overlay installation (GameLib's tools folder); Overlay enabled: Yes; two Vulkan layers enabled (Win32, Win64). The Settings panel shows installed yes, version 1.3.8, enabled on, which agrees.
 rule: triage
 source: 91.2-CONTEXT.md D-54
 
