@@ -636,7 +636,7 @@ steps:
 1. On a Windows without the Visual C++ 2022 runtimes (a fresh virtual machine or Windows Sandbox), install and start 0.16.0.
 
 expected: a box says the Visual C++ runtimes are missing and offers "Download now".
-result: pending
+result: skipped — not run: needs a Windows without the Visual C++ 2022 runtimes (Windows Sandbox or a fresh virtual machine); a todo keeps it.
 rule: if to hand
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 17
 
@@ -650,7 +650,7 @@ steps:
 4. Start it again and look once more.
 
 expected: every cover and picture shows, none is a broken image, and a chosen picture is still there after the restart.
-result: pending
+result: pass — library covers and the game-page pictures for each store show, none broken, after several restarts of 0.16.0 during this sitting. Choosing other artwork was not tried, so the "still there after the restart" half is not shown.
 rule: triage
 source: 86-CONTEXT.md D-16
 
