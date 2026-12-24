@@ -772,7 +772,7 @@ steps:
    `cargo test -p gamelib-legendary --test golden_flows_install -- --ignored the_production_signer_check_reads_a_signed_program`.
 
 expected: one test runs and passes: the check reads Microsoft Corporation as the signer of PowerShell.
-result: pending
+result: skipped — not run: needs PowerShell 7 at `C:\Program Files\PowerShell\7\pwsh.exe`, which is not installed on this machine (looked for 2026-12-25); without it the test would pass without checking anything. A todo keeps it.
 rule: if to hand
 source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
 
