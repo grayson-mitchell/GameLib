@@ -537,7 +537,7 @@ steps:
 3. Start GameLib again, then close the game from inside the game.
 
 expected: the game survives, GameLib shows it as playing again, and when it closes the play time is recorded and the after-exit script runs.
-result: pending
+result: pass — Balrum running and shown as playing; only `gamelib-shell.exe` was ended (Stop-Process by PID, no tree), and Balrum and its two gogdl processes lived on (comet.exe ended with GameLib). Done twice, the game kept running across both. Each start logged `launch re-adoption: 1 adopted`. First start: the library tile did not show playing until the game page was opened; on the repeat, untouched on the library page, the tile showed playing within 5 s. Closed from inside the game at 09:01:29: the after-exit script wrote `9:01:29` and the play time went from 13 to 17 minutes, so the time across both forced ends was counted. While the adopted game ran the store held totalPlayed 12 with no lastPlayed, and the right value was written at the close.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 2
 
