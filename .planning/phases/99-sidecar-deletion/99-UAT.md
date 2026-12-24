@@ -399,7 +399,7 @@ steps:
    Settings page with the two API keys.
 
 expected: no box asks for a password or a sign-in, neither at the start nor during any of these actions.
-result: pending
+result: pass — no sign-in or password box at the first start, on Refresh (one press refreshes every signed-in store; four console windows flashed, see item 20), on Humble "Sync now" or on the Settings page.
 rule: must pass
 source: 85-CONTEXT.md D-10
 
