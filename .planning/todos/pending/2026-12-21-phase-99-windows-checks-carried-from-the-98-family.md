@@ -31,3 +31,16 @@ The Phase 98.5 live gate runs on the Mac only (D-11). The Windows halves of the 
 ## Fix
 
 Run these on the Windows machine as part of Phase 99 and record each result here or in Phase 99's UAT.
+
+## Run in 99-20 Sitting W (2026-12-25)
+
+Run and recorded in `99-UAT.md`: shortcuts and Steam shortcut pass (items 34, 35), the GOG icon is an issue (36, own todo), the
+locked-file move passes (37), the link over the Windows pipe passes (38), no Visual C++ box with the runtime passes (39), and the
+tests ran with Windows-only harness failures (52, own todo). Still not run, each `skipped` in `99-UAT.md`:
+
+- item 40, the Visual C++ box without the runtime: needs Windows Sandbox or a fresh virtual machine;
+- item 44, the Epic overlay in a game: needs an installed Epic game built with Epic Online Services;
+- item 48, an Amazon install, play and uninstall: the only uninstalled Amazon game was too slow to download that day;
+- item 50, the installer signature check: needs PowerShell 7 at `C:\Program Files\PowerShell\7\pwsh.exe`.
+
+This todo now keeps only those four.

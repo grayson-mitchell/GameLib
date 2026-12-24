@@ -36,3 +36,9 @@ Count the lifetime from the token's own `loginTime` (`auth.json` holds it, in se
 fetch. A token with less than the safety margin left is then not fresh and is asked for again at the next call. Check that this
 does not run `gogdl auth` in a tight loop during the last minute. Test: a fetch that answers a token with ten seconds left must
 not be used five minutes later.
+
+## Seen on Windows too (99-20 Sitting W, 2026-12-25)
+
+`Failed to set gog presence Request failed with status code 401` at 09:10:29 and 09:13:37, and `Failed attempt to get playtime of
+1542190742 401` four times between 09:19 and 09:21, in a GameLib started at 09:00 after earlier starts from 08:22. So this is not
+Mac-only.

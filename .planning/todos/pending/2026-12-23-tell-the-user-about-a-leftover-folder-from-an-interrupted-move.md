@@ -22,3 +22,9 @@ uninstalled also stay in `moves-in-progress/`.
 
 Needs a UX decision first (a notice at boot, a line in the game's settings, or an offer to finish or discard the move),
 then frontend and locale work. Also clear a game's records on uninstall.
+
+## Seen on Windows (99-20 Sitting W, item 37, 2026-12-25)
+
+A move of Bloody Hell that failed on a locked file (`robocopy exited with code 9`, after about 20 s) left a partial copy of 234
+of 235 files in the destination, with no word to the user. Moving again to the same folder completed over it. Nothing was lost,
+but a user who picks another folder after the failure leaves about 450 MB behind without knowing.

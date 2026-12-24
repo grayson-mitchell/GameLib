@@ -1,42 +1,71 @@
-# 99-20 handover: the Mac sitting is done, Windows is next, then Linux
+# 99-20 handover: the Mac and Windows sittings are done, Linux is next
 
-Written 2026-12-25 on the Mac. Delete this file when `99-20-SUMMARY.md` is written.
+Written 2026-12-25 on the Mac, brought up to date the same day on Windows. Delete this file when `99-20-SUMMARY.md` is written.
 
 ## Where the phase is
 
-23 of 27 plans are complete. 99-20 is open: Sitting M is answered in `99-UAT.md` except the five "Update to 0.16.1" items (13 to
-17), which wait for 99-22. All of Sitting W (19 to 52, of which 49 and 51 are already skipped) and all of Sitting L are pending.
-0.16.0 is an unpublished draft, tag `v0.16.0` on `29a32b57d6`. Publishing is asked in 99-21, not before.
+23 of 27 plans are complete. 99-20 is open: Sittings M and W are answered in `99-UAT.md` except their "Update to 0.16.1" items
+(13 to 17 and 53 to 57), which wait for 99-22. All of Sitting L (58 onward) is pending. 0.16.0 is an unpublished draft, tag
+`v0.16.0` on `29a32b57d6`. Publishing is asked in 99-21, not before.
 
 ## How to go on
 
 - Run `/gsd-execute-phase 99`. It finds 99-20 without a summary. Do 99-20 in the main session, with the user, and do not start an
-  executor for it. Do not repeat Sitting M.
-- Read "How this gate runs" at the top of `99-UAT.md`, then start at item 19. Skip the "Update to 0.16.1" items.
-- Install 0.15.6 first. Before the first start of 0.16.0, with GameLib closed, copy the data folder (`%APPDATA%\GameLib`; Linux
-  `~/.config/GameLib`) into a private folder outside the repository. It can hold sign-in data: never commit it.
-- The files are on the two draft releases, which only a signed-in owner sees. Never publish, edit or upload to a release.
+  executor for it. Do not repeat Sitting M or W.
+- Read "How this gate runs" at the top of `99-UAT.md`, then start at item 58. Skip the "Update to 0.16.1" items.
+- Install 0.15.6 first. Before the first start of 0.16.0, with GameLib closed, copy `~/.config/GameLib` (or under
+  `$XDG_CONFIG_HOME`) into a private folder outside the repository. It can hold sign-in data: never commit it.
+- The files are on the two draft releases, which only a signed-in owner sees (`gh release download v0.15.6 -p '<pattern>'`).
+  Never publish, edit or upload to a release.
 - Copy `gamelib.log` after each close: the next start renames it and the one after that drops it.
-- After pulling, nothing has to be built for the sitting. Before the next build on that machine, delete `src-tauri/binaries/`,
-  `build/main/` and `build/node-dist/`, then run `pnpm install`.
+- Before the next build on that machine, delete `src-tauri/binaries/`, `build/main/` and `build/node-dist/`, then run
+  `pnpm install`. Watch the disk: on Windows `src-tauri/target` had grown to 104 GB and filled C: during the test build.
 - Write results into `99-UAT.md` and commit them. A push needs the user's yes each time.
+- Many item texts appear in both the W and the L section, so an edit of a `result: pending` line must be anchored on the item's
+  own `source:` line and the following `### N.` heading.
 
 ## How the user wants it
 
 One step at a time, in plain words, with a recommendation. Never ask them to type "quit": say "then reply done". Never reveal or
-redeem a Humble key. Move or uninstall only games they name as disposable. Nothing is fixed during a sitting.
+redeem a Humble key. Move or uninstall only games they name as disposable. Nothing is fixed during a sitting. Claude can do the
+mechanical parts itself (read logs and stores, hold a file lock, end a process by PID) rather than asking the user to.
 
 ## For the triage in 99-21
 
+From the Mac:
+
 - Item 6: a paused GOG download went on by itself at the first start of 0.16.0, because 0.15.6 does not store a pause.
-  Recommended: accept. Expect the same in item 24.
-- Item 4: the Humble sign-in over the upgrade is not proven, the session had run out before it. Item 22 can still show it on Windows.
+  Recommended: accept. Windows item 24 showed the same, and that a pause made on 0.16.0 is kept over a restart.
+- Item 4: the Humble sign-in over the upgrade was not proven on the Mac; Windows item 22 proved it (`humble:healthy`).
 - `2026-12-25-no-file-picker-after-a-store-sign-in-on-macos.md` (major, macOS): recommended for 0.16.1.
-- `2026-12-25-gog-token-kept-past-its-expiry-every-second-hour.md` (medium, any system): recommended for 0.16.1. On Windows and
-  Linux look for `Failed to set gog presence` with 401 if GameLib is open for more than an hour.
+- `2026-12-25-gog-token-kept-past-its-expiry-every-second-hour.md` (medium, any): recommended for 0.16.1. Seen on Windows too.
 - `2026-12-24-humble-sign-in-page-403-and-expired-tile-has-no-logout.md` (minor).
 
-## Stays on the Mac
+From Windows (every must-pass item passed; these are the issues and findings, each a todo of 2026-12-25):
 
-The gate folder outside the repository, with the 0.15.6 and 0.16.0 images and the data copy, is needed there for 99-22 and is
-deleted at its end.
+- `steam-game-end-not-seen-on-windows` (major): GameLib stays on Playing after any Steam game ends, no play time. Items 33, 43.
+  Recommended for 0.16.1.
+- `humble-sync-times-out-at-page-4-on-windows` (major): Humble Keys empty on Windows, sync fails at page 4. Item 42. Not new in
+  0.16.0 (0.15.6 the same). Recommended for 0.16.1 if it reproduces.
+- `store-helpers-flash-console-windows-on-windows` (medium): a console window per helper run, at every start and Refresh.
+  Items 19 to 21. Not new in 0.16.0. Recommended for 0.16.1: the operator found it very ugly, and the fix looks small
+  (`hide_window` in gamelib-proc's spec).
+- `game-page-replaced-by-cannot-get-game-info-while-a-game-runs` (medium), item 29.
+- `verify-and-repair-ends-without-any-feedback` (medium), item 46.
+- `pausing-or-removing-a-download-does-not-start-the-next` (medium), items 24, 25.
+- `resumed-gog-download-listed-finished-with-nothing-installed` (medium), item 47.
+- `steam-uninstall-on-windows-leaves-the-client-listing-it` (medium), item 43.
+- Minor: `steam-launch-under-the-wrong-account-fails-silently`, `gog-shortcut-uses-an-exe-without-an-icon-on-windows` (item 36),
+  `humble-banner-shows-data-from-ago-without-a-time`, `language-list-shows-letter-codes-instead-of-flags-on-windows`,
+  `epic-runner-log-not-written-since-0-16-0`, `windows-test-harness-faults-in-jest-and-steampoll` (item 52).
+- Extended, not new: `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` now keeps only the four skipped items
+  (40, 44, 48, 50); `2026-12-23-tell-the-user-about-a-leftover-folder-from-an-interrupted-move.md` has the item 37 sighting.
+- Item 20: the setup asked "Uninstall before installing" or "Do not uninstall" over 0.15.6; the default kept all data. Not filed.
+- The untracked `2026-12-07-game-page-install-info-failure-shows-generic-error.md` on the Windows machine is not committed and
+  not this session's; merge it with the item 29 todo at triage.
+
+## Stays on the machines
+
+The gate folders outside the repository are needed for 99-22 and are deleted at its end: on the Mac (0.15.6 and 0.16.0 images,
+data copy) and on Windows `C:\Users\grays\GameLib-gate-99` (both setup files, the 0.15.6 data copy, logs, test logs). Windows also
+has `D:\gamelib-target` (about 90 GB, the Rust test build of item 52), which can be deleted at any time.
