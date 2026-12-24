@@ -138,7 +138,8 @@ from source**. The build produces an **AppImage** on Linux, an **NSIS installer*
 
 ### Prerequisites
 
-- **Git**, **Node.js ≥ 22**, and **pnpm 10** — `corepack enable` gives you the pinned version
+- **Git**, **Node.js ≥ 22**, and **pnpm 10** — `corepack enable` gives you the pinned version.
+  Node.js is needed for building only; the app you build does not ship it
 - The **stable Rust toolchain**, for example via [rustup](https://rustup.rs/). The desktop shell is a
   Tauri (Rust) app, and the release workflow builds it with Rust stable
 - Tauri's system prerequisites for your OS (see the
@@ -278,7 +279,7 @@ This prevents a macOS Keychain password prompt on every launch of the unsigned d
 
 ### Development on Nix
 
-[shell.nix](shell.nix) provides Node.js 22 and pnpm in an FHS environment. It does not run the
+[shell.nix](shell.nix) provides an FHS environment with Node.js 22 and pnpm. It does not run the
 [installation steps](#development-environment) for you, and it does not include the Rust toolchain or
 the WebKitGTK libraries a Tauri build needs. It predates GameLib's move to Tauri (last changed
 2025-07-14).
