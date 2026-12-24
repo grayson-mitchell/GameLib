@@ -39,6 +39,7 @@ mod common;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use common::{load_family_in, report, Case, Step, BASE_MS};
@@ -77,14 +78,15 @@ fn locked<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// What one replay has seen so far.
 struct Rec {
-    /// The paused clock's zero: set when a replay starts, so a log line outside one is not taken.
-    started: Option<Instant>,
+    /// The paused clock's zero and the replay's own thread, set while a replay runs. A replay is a current-thread runtime, so a
+    /// line from outside one, or from a test on another thread meanwhile, is not taken.
+    replay: Option<(Instant, ThreadId)>,
     effects: Vec<Value>,
     logs: Vec<Value>,
 }
 
 static REC: Mutex<Rec> = Mutex::new(Rec {
-    started: None,
+    replay: None,
     effects: Vec::new(),
     logs: Vec::new(),
 });
@@ -93,8 +95,18 @@ static INSTALL: Once = Once::new();
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn elapsed_ms(rec: &Rec) -> Option<u64> {
-    rec.started
-        .map(|s| u64::try_from((Instant::now() - s).as_millis()).expect("a time"))
+    rec.replay
+        .filter(|(_, thread)| *thread == std::thread::current().id())
+        .map(|(s, _)| u64::try_from((Instant::now() - s).as_millis()).expect("a time"))
+}
+
+/// Starts an empty recording for a replay on this thread.
+fn begin_recording(started: Instant) {
+    *locked(&REC) = Rec {
+        replay: Some((started, std::thread::current().id())),
+        effects: Vec::new(),
+        logs: Vec::new(),
+    };
 }
 
 fn effect(kind: &str, fields: Value) {
@@ -115,7 +127,7 @@ fn log_line(level: &str, line: &str) {
         .push(json!({ "at": at, "level": level, "line": line, "after": after }));
 }
 
-/// A process-wide capture of every log line this binary writes during a replay.
+/// A process-wide capture of every log line a replay writes.
 struct Capture;
 
 impl log::Log for Capture {
@@ -400,14 +412,9 @@ fn run_step(input: &Value) -> Result<Value, String> {
         .build()
         .map_err(|e| e.to_string())?;
     let shutdown = Shutdown::new();
-    {
-        let mut rec = locked(&REC);
-        rec.effects.clear();
-        rec.logs.clear();
-    }
     let outcome: Result<(), String> = runtime.block_on(async {
         let started = Instant::now();
-        locked(&REC).started = Some(started);
+        begin_recording(started);
         let effects = Arc::new(RecordingEffects {
             state: Arc::new(ReplayState { answer }),
         });
@@ -429,7 +436,7 @@ fn run_step(input: &Value) -> Result<Value, String> {
         Ok(())
     });
     let mut rec = locked(&REC);
-    rec.started = None;
+    rec.replay = None;
     outcome?;
     // Nothing is held once the recording has run to its end.
     let held = shutdown.drain(Duration::ZERO);
@@ -578,6 +585,23 @@ fn a_tampered_log_line_fails_the_replay() {
     case.value["steps"][0]["result"]["logs"][0]["line"] = json!("something else");
     let problems = replay_case(&case).expect_err("a changed log line must fail");
     assert!(problems.iter().any(|m| m.contains("the log lines")));
+}
+
+/// The production tests below log through the same process-wide logger while a replay runs, so a line from another thread is
+/// not the replay's.
+#[test]
+fn a_line_from_another_thread_is_not_taken_into_a_replay() {
+    install_capture();
+    let _one = locked(&ONE_AT_A_TIME);
+    begin_recording(Instant::now());
+    log::info!("the replay's own line");
+    std::thread::spawn(|| log::info!("a neighbour's line"))
+        .join()
+        .expect("the neighbour logs");
+    let mut rec = locked(&REC);
+    rec.replay = None;
+    let lines: Vec<&str> = rec.logs.iter().filter_map(|l| l["line"].as_str()).collect();
+    assert_eq!(lines, ["the replay's own line"]);
 }
 
 /// An op the replay does not know is a failure, not a skip.
