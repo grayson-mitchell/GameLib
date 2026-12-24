@@ -76,26 +76,48 @@ const REQUIRED_WORKFLOWS: readonly string[] = [
 ]
 
 function filesUnderRetiredRoots(tracked: readonly string[]): string[] {
-  return []
+  return tracked.filter((file) =>
+    RETIRED_ROOTS.some((root) => file.startsWith(root))
+  )
 }
 
 function revivedBasenames(tracked: readonly string[]): string[] {
-  return []
+  return tracked.filter((file) => {
+    const base = path.posix.basename(file)
+    return (
+      base.startsWith('gamelib-sidecar') ||
+      base.endsWith('FlowRegistration.ts') ||
+      (file.startsWith('src/') &&
+        DELETED_MODULE_NAMES.some((name) => base === `${name}.ts`))
+    )
+  })
 }
 
 function revivedFiles(tracked: readonly string[]): string[] {
-  return []
+  return tracked.filter((file) => DELETED_FILES.includes(file))
 }
 
 type Manifest = Record<string, unknown>
 
 /** `<section>: <name>` for each retired package in any dependency section of a `package.json`. */
 function retiredPackages(manifest: Manifest): string[] {
-  return []
+  return Object.entries(manifest)
+    .filter(([section]) => /dependencies$/i.test(section))
+    .flatMap(([section, value]) => {
+      const names = Array.isArray(value)
+        ? (value as string[])
+        : Object.keys((value ?? {}) as object)
+      return names
+        .filter((name) => DELETED_PACKAGES.includes(name))
+        .map((name) => `${section}: ${name}`)
+    })
 }
 
 function retiredScripts(manifest: Manifest): string[] {
-  return []
+  const scripts = (manifest.scripts ?? {}) as Record<string, string>
+  return Object.entries(scripts)
+    .filter(([name, command]) => RETIRED_COMMAND.test(`${name}\n${command}`))
+    .map(([name]) => name)
 }
 
 interface TauriConfig {
@@ -103,7 +125,26 @@ interface TauriConfig {
 }
 
 function retiredBundleEntries(config: TauriConfig): string[] {
-  return []
+  const found: string[] = []
+  const bundle = config.bundle ?? {}
+  if ('externalBin' in bundle) found.push('bundle.externalBin')
+  const resources = bundle.resources ?? []
+  // Array form: each entry is a source. Object form: source -> target, and either side may name it.
+  const entries = Array.isArray(resources)
+    ? (resources as string[])
+    : Object.entries(resources as Record<string, string>).flat()
+  for (const entry of entries) {
+    const base = path.posix.basename(entry)
+    if (
+      base === 'node' ||
+      base === 'node.exe' ||
+      base.endsWith('.node') ||
+      base.startsWith('gamelib-sidecar')
+    ) {
+      found.push(entry)
+    }
+  }
+  return found
 }
 
 interface JestProject {
@@ -115,7 +156,21 @@ interface JestProject {
 function retiredJestProjects(
   projects: readonly (string | JestProject)[]
 ): string[] {
-  return []
+  return projects.flatMap((project) => {
+    const config = typeof project === 'string' ? {} : project
+    const name =
+      typeof config.displayName === 'string'
+        ? config.displayName
+        : config.displayName?.name
+    const dirs =
+      typeof project === 'string'
+        ? [project]
+        : [config.rootDir ?? '', ...(config.roots ?? [])]
+    const retired =
+      name === 'Backend' ||
+      dirs.some((dir) => /src\/(backend|sidecar)\b/.test(dir))
+    return retired ? [JSON.stringify(project)] : []
+  })
 }
 
 interface Step {
@@ -157,7 +212,9 @@ function workflowCommands(workflow: Workflow): string[] {
 
 /** The lines of `commands` that name something retired. */
 function retiredCommandLines(commands: readonly string[]): string[] {
-  return []
+  return commands
+    .flatMap((command) => command.split('\n'))
+    .filter((line) => RETIRED_COMMAND.test(line))
 }
 
 function read(relative: string): string {
