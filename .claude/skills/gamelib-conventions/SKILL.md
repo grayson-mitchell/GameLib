@@ -1,6 +1,6 @@
 ---
 name: gamelib-conventions
-description: GameLib's six load-bearing repo conventions in full, with the measurements and incident history behind each — todo triage frontmatter (the three keys CI enforces), fake-HOME isolation (the two-profile rule), the sidecar's exit contract (unref every handle; bound in-flight boot work), the Rust shutdown contract (spawn through gamelib-proc, register with the Shutdown token, bound boot work), UAT item shape (inline `expected:`, `result:` opens with a status word), and the mandatory `npx prettier --check` in every task's `<verify>` block. Read this BEFORE writing a `.planning/todos/pending/` file, spawning a child process in `src/` or `meta/`, creating a timer/watcher/socket in the sidecar, spawning a process or adding a task, timer or exit work in Rust (`src-tauri/`), editing a `*-UAT.md` item, or writing a `<verify>` block. Auto-loaded during planning, todo, test-harness, UAT, and formatter work.
+description: GameLib's five load-bearing repo conventions in full, with the measurements and incident history behind each — todo triage frontmatter (the three keys CI enforces), fake-HOME isolation (the two-profile rule), the Rust shutdown contract (spawn through gamelib-proc, register with the Shutdown token, bound boot work), UAT item shape (inline `expected:`, `result:` opens with a status word), and the mandatory `npx prettier --check` in every task's `<verify>` block. Read this BEFORE writing a `.planning/todos/pending/` file, spawning a child process in `src/` or `meta/`, spawning a process or adding a task, timer or exit work in Rust (`src-tauri/`), editing a `*-UAT.md` item, or writing a `<verify>` block. Auto-loaded during planning, todo, test-harness, UAT, and formatter work.
 ---
 
 <context>
@@ -9,12 +9,16 @@ These are the full texts of GameLib's repo conventions. They were moved out of `
 2026-10-04 (quick task: CLAUDE.md context trim) because they cost ~6,394 tokens on every turn of
 every session while being relevant only to specific kinds of work.
 
-**`CLAUDE.md` retains a six-line imperative index of these rules**, so every session still knows
+**`CLAUDE.md` retains a five-row imperative index of these rules**, so every session still knows
 the rules exist and when to load this file. What lives here is the rationale, the measurements,
 and the incident history — the part that makes each rule stick and that you need before acting
-on one. Three of the six are explicitly discipline-only (no gate can see them), and the Rust
-shutdown contract is discipline at its call sites (its mechanism is tested, adoption is not), so
-if your work touches one, read its section here in full rather than acting on the one-line summary.
+on one. Parts of this are discipline only, with no gate that can see a violation: the UAT item
+shape, and the ad-hoc half of fake-HOME isolation. The Rust shutdown contract is discipline at
+its call sites (its mechanism is tested, adoption is not). If your work touches one of these,
+read its section here in full rather than acting on the one-line summary.
+
+(Until Phase 99 there was a sixth rule, the exit contract of the Node child that GameLib then
+shipped. The program is gone and so is the rule; what outlived it is in the Rust section.)
 
 
 ## Conventions
@@ -65,48 +69,49 @@ gate exists to end. Scope is `pending/` only — `completed/` is deliberately ex
 **The rule is NOT "always fake the HOME".** It is the **two-profile rule**, and it has two halves
 that are both mandatory:
 
-1. **Isolated by default** — every run whose purpose is _not_ profile-dependent (spawning the
-   compiled sidecar or SEA binary from a test, a `meta/` harness, or a scratchpad command) gets a
-   fresh, disposable fake profile.
+1. **Isolated by default** — every run whose purpose is _not_ profile-dependent (spawning
+   GameLib's binary or a helper binary from a test, a `meta/` harness, or a scratchpad command)
+   gets a fresh, disposable fake profile.
 2. **A named, deliberate real-profile arm** — for defects that can only arm under a _populated_
    profile. This arm is declared and justified where it lives; it is not an oversight to be
    tidied away.
 
 **Both halves exist because both failure modes have been measured on this repo.**
 
-- Isolation is needed: a direct run of the compiled sidecar with the real `HOME` wrote genuine
+- Isolation is needed: a direct run of the compiled Node child with the real `HOME` wrote genuine
   local GOG session data (`userId`/`username`/`galaxyUserId`) into a scratchpad log — **twice**,
   in `260912-e6k` and again in `260913-901`, the second time despite a written threat-model entry
   saying to delete the captures.
 - Isolation is also **dangerous**: the `major`, PR-blocking defect `260913-901` fixed — an
-  un-`unref()`-ed 5-minute `setInterval` armed by `setPresence()` at `gog/presence.ts:39` — is
-  created only behind `GOGUser.isLoggedIn()`. Measured same day, same tree, same command: real
-  `HOME` **never exits** (no exit at 120s, reproduced twice); a cold empty fake `HOME` exits 0 in
-  27.7s. An isolated-by-default gate would have been permanently, confidently green against it.
+  un-`unref()`-ed 5-minute `setInterval` armed by `setPresence()` in the TypeScript GOG code of
+  the time — was created only behind `GOGUser.isLoggedIn()`. Measured same day, same tree, same
+  command: real `HOME` **never exited** (no exit at 120s, reproduced twice); a cold empty fake
+  `HOME` exited 0 in 27.7s. An isolated-by-default gate would have been permanently, confidently
+  green against it.
 
 A convention saying only "always fake the HOME" would buy safety by making a whole class of
 real-profile-only defects structurally invisible — the same failure mode as a gate that cannot see
 the crash it was built for.
 
 **What is enforced, and what is not.** In-repo spawn sites are enforced by
-`src/backend/__tests__/fakeHomeIsolation.test.ts`: no file under `src/` or `meta/` may spawn a
-child with a hand-rolled `env` literal assigning the home/config/state variables. Use
-`createFakeHomeProfile()` from `src/backend/testUtils/fakeHomeProfile.ts`. The one exemption,
-`meta/sidecarStartupSmoke.cjs`, is declared in that gate's `EXEMPTIONS` table with its reason, and
-the gate re-reads the exempt file to prove the reason is still written there. The exemption is
-from the convention (this file must inherit the operator's real profile), not from the detector:
-the exempt file is still scanned, and the gate asserts it assigns none of the eight variables, so
-adding an `env` block there turns the gate red on every OS (quick 260926-c07).
+`meta/__tests__/fakeHomeIsolation.test.ts`: no file under `src/` or `meta/` may spawn a child
+with a hand-rolled `env` literal assigning the home/config/state variables. Use
+`createFakeHomeProfile()` from `meta/testUtils/fakeHomeProfile.ts`. The gate's `EXEMPTIONS` table
+is empty today: its one entry, the startup smoke script of the Node child, was removed with that
+script in Phase 99. An entry added there is an exemption from the convention (the file must
+inherit the operator's real profile), not from the detector: it names its reason and an anchor
+phrase the gate re-reads from the exempt file, and the file is still scanned and must assign none
+of the eight variables (quick 260926-c07). Rust sources are outside this gate.
 
 **The ad-hoc/scratchpad half rests on discipline and is NOT enforceable.** Nothing can observe a
 command typed into a scratchpad, and a gate that appeared to cover it would be the
 green-check-proving-nothing pattern this project keeps stamping out. This sentence is the whole
 enforcement mechanism for that half. Do not read it as stronger than it is.
 
-**The eight variables and the `mkdtemp 0700` reasoning are DERIVED from
-`src/backend/jest.setupContainment.ts`**, not invented: `HOME`, `USERPROFILE`, `APPDATA`,
-`LOCALAPPDATA`, `XDG_CONFIG_HOME`, `XDG_STATE_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`. That file
-also records the measured correction worth keeping: `mkdtemp`'s 0700 is the **security control**
+**The eight variables** are `HOME`, `USERPROFILE`, `APPDATA`, `LOCALAPPDATA`, `XDG_CONFIG_HOME`,
+`XDG_STATE_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME`: `FAKE_HOME_ENV_KEYS` in
+`meta/testUtils/fakeHomeProfile.ts` is the authority, and the gate imports it. That file also
+records the measured correction worth keeping: `mkdtemp`'s 0700 is the **security control**
 (umask can only ever _remove_ bits, so the directory can never carry group/other bits), and the
 following `chmodSync` is **not** redundant — it restores owner-write, because `mkdtemp`'s
 requested mode is masked and `umask 0277` yields 0500.
@@ -123,89 +128,12 @@ experiment carrying state capable of masking a defect. If a run is too slow, pin
 stub the network — never recycle a profile. Reuse is permitted only as an explicitly-named opt-in
 for a test whose _purpose_ is warm-path behaviour, justified at the call site.
 
-### The sidecar's exit contract (stdin owns its lifetime)
-
-> **No handle may hold a reference to the event loop past stdin EOF.**
-
-The sidecar has **no explicit shutdown path, and does not need one.** Its lifetime is owned by
-stdin — the RPC frame stream — and it exits by **event-loop drain** when the shell closes that
-stream. `startRpcServer()` therefore has no `'end'`/`'close'` handler _by design_: there is
-nothing to hang a teardown on, and adding one misunderstands the mechanism rather than hardening
-it. **One narrow, measured amendment (debug/sidecar-survives-force-quit, 2026-10-26):**
-`releaseOnStdinEof()` (`src/backend/sidecar/stdinEofRelease.ts`, wired from `bootstrap.init()`)
-listens for stdin EOF to drop references the sidecar cannot `unref()` — it never calls
-`process.exit`, so exit is still by drain. It (1) calls `SteamUser.releaseForShutdown()`, because a
-logged-on `steam-user` client owns a library-internal CM socket and heartbeat timer (measured: an
-anonymous-logged-on client keeps a bare node process alive past 60s; `logOff()` drains it in
-~100ms, and an empty-profile sidecar already exits ~0.7s after EOF), and (2) pauses the download
-queue (`pauseCurrentDownload()`) and then runs `callAllAbortControllers()` so in-flight depot
-downloads stop (half 2 below). The pause comes first on purpose: a bare abort made the queue record
-the download as finished and drop it, so it was not resumable (live gate 2026-10-26). Without it a
-Force Quit (SIGKILL, which skips `shutdown_child()`) left a signed-in sidecar running as an
-orphan. Any NEW library-owned handle that cannot be unref'd belongs in that function, not in
-`startRpcServer()`. The Rust shell reaps the child separately — `shutdown_child()` (`src-tauri/src/main.rs:1182`,
-called at `:9631` from the `RunEvent::Exit` arm) SIGTERMs the whole process group, polls
-`try_wait()` through a bounded grace period, then SIGKILLs. That is the **backstop for a sidecar
-that will not leave, not the normal path**; anything that ever misses that kill leaves an orphan
-holding an authenticated session.
-
-Because exit is by drain, that one invariant carries the whole design — and it has **two halves**.
-
-**1. `unref()` every handle you create.** Timers, watchers, sockets, child handles: anything libuv
-counts. `unref()` does not stop the handle working. It only says _"do not keep the process alive
-FOR ME."_ For the whole of the sidecar's real life stdin holds the loop open, so behaviour with a
-live Rust peer is unchanged; only the no-peer, stdin-EOF case can now exit. This half is derived
-from a comment in the Epic `installed.json` watcher, deleted with the Epic TypeScript in 91.2; `logger/forwarder.ts` is a
-surviving example.
-
-**2. Do not leave unbounded in-flight work at boot.** This is the half that gets missed, and
-`unref()` is the **wrong tool** for it. Parked, idle sockets are already unreferenced and hold
-nothing; _in-flight_ requests are referenced by definition, and exit tracks their drain. A bare
-`axios.get` with no agent and no timeout cannot be fixed by unref'ing anything — it has to be
-bounded, or not issued at boot.
-
-**The contract is load-bearing, not theoretical — it has broken three times in three weeks:**
-
-| when                     | what referenced the loop                                     | how it was caught                                                  |
-| ------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------ |
-| 2026-08-29 (`ef77e4a1e`) | the `installed.json` `FSWatcher`                             | `smoke:sidecar` went red; bisection                                |
-| 2026-09-13 (`9e8e1b224`) | an un-`unref()`-ed 5-minute `setInterval` in `setPresence()` | a full day — **invisible to `process._getActiveHandles()`**        |
-| open (`260913-m9c`)      | ~5 in-flight boot downloads on `https.globalAgent`           | a `--report-on-signal` diagnostic report plus an async-hooks probe |
-
-The second row is why half 1 alone is not enough to state: Node multiplexes every JS timer onto a
-single internal `uv_timer_t` with no JS wrapper, so the obvious instrument reports nothing. The
-third row is a **different class** entirely, and is why half 2 has to be written down — someone
-reading only the in-situ comments would reach for `unref()` and it would not move the number.
-
-**What enforces this, honestly: almost nothing.** `pnpm smoke:sidecar`
-(`.github/workflows/test.yml:41`) is the only gate, and it is a blunt instrument for the job. It
-catches **total** failure to exit via its `ETIMEDOUT` arm but **not slow exit**:
-`STARTUP_TIMEOUT_MS` is 30s and `260913-m9c` measured cold boots at 27–39s, so the contract can be
-substantially violated while the gate stays green. It is also the named real-profile exemption of
-the two-profile rule above, so it runs warm locally and only ever sees the cold path in CI. **No
-test asserts the invariant.** The 13 `unref()` call sites across `src/` and `meta/` are 13 places
-someone had to remember this rule unprompted. This paragraph is most of the enforcement; do not
-read it as stronger than it is.
-
-**A gate is not obviously the answer, and is a separate, deliberate decision.** A source gate over
-`setInterval`/`setTimeout`/watcher creation would have caught **none of the three breaks cleanly**,
-and could not see the in-flight class at all — a gate that appears to cover more than it does is
-the green-check-proving-nothing pattern this project keeps stamping out. Decide it on its merits;
-do not add one reflexively.
-
-**Grep trap when auditing this.** `.unref?.()` is the dominant spelling — **8 of the 13** sites use
-the optional call, because jest's fake-timer substitute is not required to implement `unref()`. A
-census grepping `\.unref()` returns **5** real sites and looks complete; grepping bare `unref`
-sweeps in comment prose and inflates the count instead. Match both spellings _and_ strip comment
-lines, or the number you get will be confidently wrong in one direction or the other.
-
 ### The Rust shutdown contract (gamelib-core Shutdown, gamelib-proc spawns)
 
 > **Spawn through `gamelib-proc`, hold a `Shutdown` registrant for in-flight work, fit the one 5 s
 > exit budget, and bound boot work.**
 
-This is the Rust counterpart of the sidecar's exit contract above, for `src-tauri/`. The sidecar
-section stays as it is until Phase 99 retires the sidecar; this one governs everything Rust.
+This governs everything under `src-tauri/`.
 
 **The rule.**
 
@@ -221,12 +149,18 @@ section stays as it is until Phase 99 retires the sidecar; this one governs ever
 3. **Exit work fits one budget.** `ExitBudget::DEFAULT` is 5 s in total with a 1.5 s child grace,
    so drains get 3.5 s. Do not add a wait of your own to the exit path; add a drain to
    `handle_exit` or hold a registrant, and take the bound you are handed.
-4. **Bound boot work.** Nothing started at boot may wait without a limit, for the same reason as
-   half 2 of the sidecar's contract: unbounded in-flight work is what holds a process open.
+4. **Bound boot work.** Nothing started at boot may wait without a limit: unbounded in-flight
+   work is what holds a process open.
 5. **Never `PR_SET_PDEATHSIG`, never a hand-rolled kill.** Parent-death signals are per-thread and
    fire when the spawning thread ends, not when the process dies; a hand-rolled `libc::kill` skips
    the pgid <= 1 refusal that keeps `kill(-1)` and `kill(0)` out of reach. One implementation:
    `gamelib_proc::kill_tree::terminate_group`.
+
+**Two lessons from the program this replaced.** The Node child GameLib shipped until Phase 99
+exited only when nothing held its event loop, and it broke three times in three weeks. Both
+lessons still hold: work without a bound at boot holds a process open (about five boot downloads
+with no timeout did, `260913-m9c`), and a check that waits up to 30 seconds does not see a slow
+exit (its smoke gate allowed 30 s while cold boots measured 27–39 s).
 
 **Why it is a rule.**
 
@@ -236,25 +170,31 @@ section stays as it is until Phase 99 retires the sidecar; this one governs ever
 - SIGKILL skips every exit path, so a helper can only be reclaimed by something that survives
   GameLib: the reaper on unix and the per-helper kill-on-close Job on Windows.
 - The old exit was serial: depot finalize (up to 5 s), steamcm logoff (up to 5 s), steampoll drain
-  (up to 5 s), then the sidecar grace (2 s), about 17 s worst case. An OS logout waits about 5 s
+  (up to 5 s), then the Node child's grace (2 s), about 17 s worst case. An OS logout waits about 5 s
   before it force-kills apps (research A5, assumed, not measured), so a slow subsystem lost the
   steamcm restore for everyone behind it.
 
 **The mechanics.**
 
 - `gamelib_core::shutdown::run_exit(global(), ExitBudget::DEFAULT, drains, children, finish)` spends
-  the budget in three stages. **Drains** run concurrently on detached threads, each holding a
-  registrant, within the 3.5 s drain budget (`depot`, `steamcm`, `steampoll` today). **Children**
-  then get what is left, at most 1.5 s: the sidecar's process group (`shutdown_child(grace)` ->
-  `terminate_group`) and the `ChildSet`'s helpers. **Finish** runs reaper disarm, wake-lock
-  release and socket cleanup, handed a `FinishContext` (what overran, time spent, the budget's deadline). A
-  drain that overruns is abandoned, not joined, and named in
+  the budget in three stages. It is called from `handle_exit` (`src-tauri/src/main.rs`), which runs
+  once per process. **Drains** run concurrently on detached threads, each holding a registrant,
+  within the 3.5 s drain budget (`depot`, `steamcm`, `steampoll`, `steamlaunch`, `steambridge`,
+  `bridge-wineserver`, `steamlib`, `gog-presence` and `store` today). **Children** then get what is
+  left, at most 1.5 s: the helpers in the `ChildSet`, and nothing else. **Finish** runs reaper
+  disarm, wake-lock release and socket cleanup, handed a `FinishContext` (what overran, time spent,
+  the budget's deadline). A drain that overruns is abandoned, not joined, and named in
   `still running at exit deadline: <names> (<count>)`; `exit finished in <ms> ms` is always
   logged. Both go through `shell_log` (stderr and `gamelib.log`) inside the finish stage, names and
   counts only, never job detail, and the logger flushes last, within the budget
   (`gamelib_log::flush(ctx.remaining_now())`, which reads the budget's deadline, so the time finish's own steps took is not spent twice), holding no registrant: a permanent one would report
-  `still running at exit deadline: logger` on every exit. The deadline starts at `handle_exit`,
-  after the TS pending-operations confirm.
+  `still running at exit deadline: logger` on every exit.
+- The deadline starts at `handle_exit`, after any quit question has been answered. What a Yes ends
+  (the download queue mark, the per-game stops, the tracked kill; `src-tauri/src/quit_native.rs`)
+  runs before the exit is requested, on a thread that holds no registrant. GameLib's own update
+  ends the same work through `end_work_for_update` in that file and then exits through the same
+  `handle_exit` and the same budget (on Windows from the installer hook,
+  `exit_work_before_installer`).
 - A drain that detects it overran holds its registrant open (`hold_exit_drain_open`), because the
   drain's own timeout and the stage deadline are the same instant and would otherwise race, leaving
   the overrun unnamed.
@@ -264,27 +204,29 @@ section stays as it is until Phase 99 retires the sidecar; this one governs ever
 - The unix reaper is GameLib's own binary re-exec'd with `--gamelib-reaper`, holding the read end
   of a pipe GameLib keeps the write end of. When GameLib dies for any reason the pipe closes, and
   the reaper SIGTERMs every registered helper group, SIGKILLs the rest after 2 s and exits. A
-  graceful quit sends `disarm` first (last, in the finish stage), so it signals nothing.
+  graceful quit sends `disarm` at the start of the finish stage, so it signals nothing.
 - **A process an exit drain must start** goes through `gamelib_proc::spawn::run_exit_helpers` and
   nowhere else. It runs caller-built commands as `SpawnClass::Helper` (own process group or
   kill-on-close Job, registered in the `ChildSet`), concurrently, holding a `global()` registrant
   named by its label, and ends an overrunner with its whole group inside the bound the drain is
   handed. It never reads the token, because a drain runs after the cancel; `ProcSpec` runs
-  (`SpecProcRunner`) are refused once the token is cancelled, so they cannot be used there. Its
-  one caller today is the steambridge quit's per-bottle `wineserver -k` (96.4 D-964-07, which
-  superseded 96.2's "the quit drain spawns nothing" for per-game bridge bottles).
-- **D-15 interim:** games launched from TS (not yet through `gamelib-proc`) still share the
-  sidecar's fate: they die with the sidecar's group or Job on a SIGKILL. That ends when Phase 88
-  moves launch into Rust (`.planning/todos/pending/2026-11-21-ts-launched-games-die-on-gamelib-sigkill-unix.md`).
+  (`SpecProcRunner`) are refused once the token is cancelled, so they cannot be used there. It is
+  used today only for the steambridge quit's per-bottle `wineserver -k`, by the `steambridge` and
+  `bridge-wineserver` drains (96.4 D-964-07, which superseded 96.2's "the quit drain spawns
+  nothing" for per-game bridge bottles).
+- Launch is Rust only, and a game GameLib spawns itself goes through `gamelib_proc::spawn_game_tracked`
+  (`src-tauri/crates/gamelib-launch/src/game/spawn.rs`). The D-15 interim, in which a game started from TypeScript
+  died with the Node child's group on a SIGKILL, ended with Phase 88.
 
 **What is enforced, honestly.** `cargo test -p gamelib-proc` (its own CI step, three OS legs) runs
 the orphan harness: a stand-in parent, a SIGKILL or a graceful quit, then probes from outside that
 helpers and grandchildren are gone and the game tree is not. That proves the **mechanism**.
-`83-HUMAN-UAT.md` proves the live app once. `run_exit`'s deadline is unit-tested in core, and the
-TS source-text gates (`quitTeardownWiring`, `tauriShellSource`) pin
-`handle_exit`'s shape. **Nothing checks that a new call site uses `gamelib-proc`**, and nothing
-fails when an exit drain forgets its registrant. This section is most of the enforcement for that
-half; do not read it as stronger than it is.
+`83-HUMAN-UAT.md` proves the live app once. `run_exit`'s deadline is unit-tested in core, and
+source-text gates (`meta/__tests__/quitTeardownWiring.test.ts`,
+`meta/__tests__/tauriShellSource.test.ts`) pin parts of `handle_exit`'s shape. **Nothing checks
+that a new call site uses `gamelib-proc`**, and nothing fails when an exit drain forgets its
+registrant. This section is most of the enforcement for that half; do not read it as stronger
+than it is.
 
 `tests/exit_run.rs` proves the exit-work primitive's mechanism on real processes (concurrent, held
 registrant, group ended inside the bound, nothing left in the `ChildSet`); nothing checks that a
@@ -363,7 +305,7 @@ path sits in changes the correct answer.
 `.prettierignore` alone. A path prettier sees reports `{ "ignored": false, ... }` with a real
 `inferredParser`; a path prettier ignores reports `{ "ignored": true, "inferredParser": null }` and
 matches nothing. Measured on this machine 2026-09-26 and re-measured 2026-09-27, both under
-prettier 3.7.4: `src/preload/index.ts` and `src/backend/utils/uninstaller.ts` both report
+prettier 3.7.4: `src/preload/index.ts` and a since-deleted TypeScript backend file both reported
 `{ "ignored": false, "inferredParser": "typescript" }`; `package.json` reports
 `{ "ignored": false, "inferredParser": "json-stringify" }`; `CLAUDE.md` reports
 `{ "ignored": false, "inferredParser": "markdown" }`; `.planning/STATE.md` and

@@ -7,6 +7,10 @@
  * old binary in `src-tauri/binaries/`, does not fail this gate. The built package is not inspected here.
  *
  * The wire names `sidecar_invoke`, `sidecar_send` and `sidecar_store_snapshot` stay; no rule matches them.
+ *
+ * The convention about the sidecar is retired with it (Phase 99): the conventions table of `CLAUDE.md`
+ * and the headings of the `gamelib-conventions` skill must not bring it back. Prose is not checked,
+ * because both keep the history.
  */
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -217,6 +221,42 @@ function retiredCommandLines(commands: readonly string[]): string[] {
     .filter((line) => RETIRED_COMMAND.test(line))
 }
 
+const CONVENTIONS_SKILL = '.claude/skills/gamelib-conventions/SKILL.md'
+const RUST_CONTRACT_HEADING = 'The Rust shutdown contract'
+
+/** The table rows between the two markers of `CLAUDE.md`'s conventions region. */
+function conventionRows(claude: string): string[] {
+  const region =
+    /<!-- GSD:conventions-start[\s\S]*?<!-- GSD:conventions-end/.exec(claude)
+  return (region?.[0] ?? '').split('\n').filter((line) => line.startsWith('|'))
+}
+
+function claudeConventionProblems(claude: string): string[] {
+  const rows = conventionRows(claude)
+  const problems = rows
+    .filter((row) => /sidecar/i.test(row))
+    .map((row) => `row names a sidecar: ${row}`)
+  // Also the guard against an empty walk: a lost region or table has no such row.
+  if (!rows.some((row) => row.includes('gamelib-proc'))) {
+    problems.push('no row names gamelib-proc')
+  }
+  return problems
+}
+
+function skillConventionProblems(skill: string): string[] {
+  const headings = skill
+    .split('\n')
+    .filter((line) => /^#{1,6} /.test(line))
+    .map((line) => line.replace(/^#+ /, ''))
+  const problems = headings
+    .filter((heading) => /sidecar/i.test(heading))
+    .map((heading) => `heading names a sidecar: ${heading}`)
+  if (!headings.some((heading) => heading.startsWith(RUST_CONTRACT_HEADING))) {
+    problems.push(`no heading "${RUST_CONTRACT_HEADING}"`)
+  }
+  return problems
+}
+
 function read(relative: string): string {
   return readFileSync(path.join(REPO_ROOT, relative), 'utf8')
 }
@@ -356,6 +396,43 @@ jobs:
     ])
   })
 
+  test('a planted sidecar row is reported, and so is a table without the Rust row', () => {
+    const table = (...rows: string[]): string =>
+      [
+        '<!-- GSD:conventions-start source:hand-maintained -->',
+        ...rows,
+        '<!-- GSD:conventions-end -->',
+        '| a sidecar row outside the region |'
+      ].join('\n')
+    const rust = '| add exit work in Rust | Spawn through `gamelib-proc` |'
+    const old =
+      '| create a timer, watcher, socket or child handle in the sidecar | `unref()` it |'
+    expect(claudeConventionProblems(table(rust))).toEqual([])
+    expect(claudeConventionProblems(table(old, rust))).toEqual([
+      `row names a sidecar: ${old}`
+    ])
+    expect(claudeConventionProblems(table())).toEqual([
+      'no row names gamelib-proc'
+    ])
+    expect(claudeConventionProblems(rust)).toEqual([
+      'no row names gamelib-proc'
+    ])
+  })
+
+  test('a planted sidecar heading is reported, and so is a missing Rust heading', () => {
+    const rust = `### ${RUST_CONTRACT_HEADING} (gamelib-proc spawns)`
+    const old = "### The sidecar's exit contract (stdin owns its lifetime)"
+    expect(skillConventionProblems(`${rust}\n\nthe sidecar, in prose`)).toEqual(
+      []
+    )
+    expect(skillConventionProblems(`${old}\n${rust}`)).toEqual([
+      "heading names a sidecar: The sidecar's exit contract (stdin owns its lifetime)"
+    ])
+    expect(skillConventionProblems('## Conventions')).toEqual([
+      `no heading "${RUST_CONTRACT_HEADING}"`
+    ])
+  })
+
   test('the wire names are not reported by any rule', () => {
     const wire = ['sidecar_invoke', 'sidecar_send', 'sidecar_store_snapshot']
     const files = wire.map((name) => `src/common/${name}.ts`)
@@ -399,6 +476,11 @@ describe('the live tree', () => {
 
   test('package.json has no sidecar script', () => {
     expect(retiredScripts(manifest)).toEqual([])
+  })
+
+  test('the conventions hold the Rust shutdown contract and no sidecar rule', () => {
+    expect(claudeConventionProblems(read('CLAUDE.md'))).toEqual([])
+    expect(skillConventionProblems(read(CONVENTIONS_SKILL))).toEqual([])
   })
 
   test('no tauri config bundles a second program', () => {

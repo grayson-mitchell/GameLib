@@ -115,8 +115,8 @@ Steam itself.
 GameLib contains no telemetry, analytics or crash reporting. The source and both dependency
 manifests were searched for the names of common reporting services and for the words telemetry,
 analytics and crash report. Nothing found reports usage or errors to anyone. Error handlers in the
-sidecar and the shell write to the local log only. GameLib inherited a telemetry call from the
-project it derives from, and that call was deleted.
+shell write to the local log only. GameLib inherited a telemetry call from the project it derives
+from, and that call was deleted.
 
 ## Servers the maintainer controls
 
@@ -125,11 +125,13 @@ publishes files as GitHub release assets in `https://github.com/grayson-mitchell
 
 - The CrossOver compatibility index, `crossover-index.json.gz`, on macOS only. It is refreshed at
   most once a day, when the app builds CrossOver ratings for your library.
-- The update feed. The updater is configured with the endpoint
-  `https://github.com/grayson-mitchell/GameLib/releases/download/updater/latest.json`. The checked
-  source contains no code that requests that feed, so GameLib does not currently check for updates
-  on its own. If a check is added, the request goes to GitHub, and GitHub sees your IP address and
-  the client's User-Agent.
+- The update feed, at
+  `https://github.com/grayson-mitchell/GameLib/releases/download/updater/latest.json`. It is
+  requested at most once per start, shortly after the window loads, when "Check for GameLib Updates on
+  Startup" is on in General settings (on by default). If you accept an offered update, GameLib
+  downloads the package from the address the feed names. On Linux only the AppImage checks, and a
+  start from a `gamelib://` link does not. GitHub sees your IP address and the client's
+  User-Agent.
 
 The relay runs on Cloudflare. It sees the IP address of each request. It stores only a SHA-256 hash
 of that address (for an IPv6 address, of its /64 network prefix), salted per day, in a rate-limit

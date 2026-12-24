@@ -1,88 +1,30 @@
-# Heroic Games Launcher — Copilot Instructions
+# GameLib: Copilot instructions
 
-## Architecture Overview
+**Read `CLAUDE.md` at the repository root for the rules.** This file is only a pointer.
 
-Heroic is an Electron app (TypeScript, React, electron-vite) that launches games from Epic Games Store, GOG, and Amazon Games. It wraps CLI tools (legendary, gogdl, nile) behind a unified **Runner** abstraction.
+GameLib is a desktop game launcher for Linux, Windows and macOS, derived from Heroic Games
+Launcher. It manages Epic Games, GOG, Amazon and Steam libraries in one place. The app is one Rust
+program (a Tauri shell) that hosts a React and TypeScript renderer. Node.js is a build tool only.
 
-The codebase has four layers — never import across boundaries except through the defined IPC bridge:
+## Source trees
 
-| Layer        | Path            | Runs in                                            |
-| ------------ | --------------- | -------------------------------------------------- |
-| **Backend**  | `src/backend/`  | Main (Node.js) process                             |
-| **Preload**  | `src/preload/`  | Preload scripts — bridge between main ↔ renderer   |
-| **Frontend** | `src/frontend/` | Renderer (React) process                           |
-| **Common**   | `src/common/`   | Shared types/utils only — no process-specific code |
+- `src/frontend`: the React renderer (screens, components, Zustand stores).
+- `src/preload`: builds `window.api`, the renderer's only way to reach the shell.
+- `src/common`: types and helpers shared by the renderer and the build scripts.
+- `src-tauri`: the shell and the Rust crates it is built from (`src-tauri/crates/README.md`).
 
-## IPC Communication (Critical Pattern)
+Build and release scripts are in `meta`. How a channel reaches Rust is in `doc/ipc.md`.
 
-All frontend↔backend communication goes through a **fully type-safe IPC system**. Direct `ipcMain`/`ipcRenderer` imports are **banned by ESLint** — use the typed wrappers instead.
-
-1. **Define the channel** in `src/common/types/ipc.ts` — add to `SyncIPCFunctions` (fire-and-forget) or `AsyncIPCFunctions` (request/response) or `FrontendMessages` (backend→frontend push)
-2. **Register the handler** in `src/backend/` using helpers from `src/backend/ipc.ts`: `addHandler()`, `addListener()`, or `sendFrontendMessage()`
-3. **Expose to frontend** in `src/preload/api/` using factory functions from `src/preload/ipc.ts`: `makeHandlerInvoker()`, `makeListenerCaller()`, or `frontendListenerSlot()`
-4. **Call from frontend** via `window.api.yourFunction()`
-
-## Store Manager Pattern
-
-Game store backends are abstracted via two interfaces in `src/common/types/`: `GameManager` (per-game ops: install, launch, update, repair, etc.) and `LibraryManager` (library-level: getGameInfo, listUpdateableGames, etc.).
-
-Each runner (`legendary`, `gog`, `nile`, `sideload`) implements these as **module-level exported functions** (not classes). They are aggregated into `gameManagerMap` and `libraryManagerMap` in `src/backend/storeManagers/index.ts` for polymorphic dispatch by `Runner` key.
-
-## Wine/Proton Management (Linux & macOS)
-
-Wine/Proton handling is a major subsystem in `src/backend/wine/` and `src/backend/tools/`:
-
-- **Wine discovery** (`src/backend/wine/manager/utils.ts`): scans the system for installed Wine/Proton/CrossOver/GPTK versions — checks `$PATH`, `~/.local/share/lutris/`, Steam `compatibilitytools.d/`, and platform-specific paths.
-- **Wine downloading** (`src/backend/wine/manager/`): downloads and installs Wine-GE, GE-Proton, Wine-Lutris, Wine-Crossover, etc. from GitHub releases. Sources defined in `downloader/constants.ts`.
-- **DXVK/VKD3D tools** (`src/backend/tools/index.ts`): manages DirectX translation layers — downloads and installs DXVK, VKD3D, DXVK-NVAPI DLLs into Wine prefixes.
-- **umu-launcher** (`src/backend/wiki_game_info/umu/`): on Linux, [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) is the preferred way to run games with Proton outside Steam. Heroic resolves the `umu-run` binary (system `$PATH` first, then a bundled Lutris runtime fallback), looks up each game's `GAMEID` via the `umu.openwinecomponents.org` API, and passes it as `GAMEID` env var so umu-launcher can apply game-specific Proton fixes. The umu path is togglable per-game.
-
-## Frontend Conventions
-
-- **Components** live in `src/frontend/components/UI/`, each in its own folder with `index.tsx` + `index.css`/`index.scss`. Re-exported via barrel file.
-- **Screens** in `src/frontend/screens/` (Library, Game, Settings, Login, etc.)
-- **State**: **Zustand** domain stores in `src/frontend/state/` (`uiState`, `settingsState`, `downloadsState`, `authState`, `libraryState`), each built with `storeKit.bindStoreHooks`. Boot listeners and post-mount boot live in `initStateSubscriptions.ts`, triggered from `index.tsx` and `BootSequence.tsx`. There is no React Context for app state: read it with the store hooks, and use the narrowest selector you can.
-- **Styling**: Plain CSS/SCSS imports (no CSS Modules). Use the spacing system (`--space-*`) and text scale variables from the design system (see `doc/frontend_design_system.md`).
-- **Path aliases**: Import as `'backend/...'`, `'frontend/...'`, `'common/...'` — never use deep relative paths across layers.
-
-## Logging
-
-Use the logger from `backend/logger`:
-
-````ts
-import { logInfo, logWarning, logError, LogPrefix } from 'backend/logger'
-
-First arg is a string or array; second is a `LogPrefix` for categorization.
-
-## Development Workflow
+## Testing
 
 ```bash
-git clone <repo>
 pnpm install
 pnpm download-helper-binaries
-pnpm start                             # dev mode with HMR
-````
+pnpm codecheck   # TypeScript, both projects
+pnpm lint
+pnpm test        # Jest
+pnpm exec vite build                               # the shell crate needs the renderer output
+cargo test --manifest-path src-tauri/Cargo.toml --workspace
+```
 
-- **Type-check**: `pnpm codecheck` — typechecks BOTH projects: `src/` via `tsconfig.json`
-  (`tsc --noEmit`) and the `meta/` build/release/gate scripts via
-  `tsc -p tsconfig.meta.json --noEmit`. `tsconfig.meta.json` inherits every compiler
-  setting from `tsconfig.json` and declares no `compilerOptions` of its own, so the two
-  cannot drift; `meta/__tests__/tsconfigMeta.test.ts` guards that and the wiring here.
-- **Lint**: `pnpm lint`
-- **Unit tests**: `pnpm test` (Jest, ts-jest). Tests live in `__tests__/` folders alongside source.
-- **E2E tests**: `pnpm test:e2e` (Playwright). Tests in `e2e/`.
-- **Build**: `pnpm dist:linux`, `pnpm dist:win`, `pnpm dist:mac`
-
-## Testing Notes
-
-- Backend tests use `jest.clearAllMocks()` in `beforeEach`.
-- Currently only backend unit tests are configured in Jest (`projects: ['<rootDir>/src/backend']`); there are no frontend unit tests or `src/frontend/__mocks__/electron.js` in this codebase. If you later add frontend tests, ensure `window.api` calls and any `ipcRenderer.invoke` channels are properly mocked so tests do not hang on unresolved promises.
-- Prefer small, reusable test helper functions or fixture factories for common setup/teardown logic.
-- E2E tests use `CI=e2e` env to enable test-only IPC stubs (`addTestOnlyListener`).
-
-## Key Conventions
-
-- **Runner type**: `'legendary' | 'gog' | 'nile' | 'sideload'` — always use this union, never hardcode store-specific logic without the manager maps.
-- **Persistence**: `electron-store` with typed wrappers (`TypeCheckedStoreBackend`/`TypeCheckedStoreFrontend`). Store schema is the `StoreStructure` interface in `src/common/types/typed_store.ts`; `src/backend/schemas.ts` only contains the Zod schema for validating file paths.
-- **i18n**: `i18next` — backend uses `i18next-fs-backend`, frontend uses `i18next-http-backend`. 50+ locales in `public/locales/`.
-- **No direct Electron imports in frontend** — everything goes through `window.api` (enforced by ESLint `no-restricted-imports`).
+Run the app in development with `pnpm tauri:dev`.
