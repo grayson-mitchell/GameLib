@@ -449,7 +449,7 @@ steps:
 3. Start GameLib again and touch nothing for one minute. Afterwards remove the download, or let it finish.
 
 expected: within about half a minute, with no click at all, the download is running again from where it left off.
-result: pending
+result: pass — Trash Goblin (Epic) closed with Yes at 7.3% (`stays in the download queue`, exit finished in 505 ms); at the next start the download began again 5 s after the shell came up, with no click, from 7.17%. Seen on the way: removing the paused Empire Earth did not start Trash Goblin either (the queue finding of item 24), so it was started by hand.
 rule: triage
 source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
 
@@ -461,7 +461,7 @@ steps:
 2. If there is a `node.exe`, Claude checks whether GameLib started it or another program did.
 
 expected: GameLib has started no `node.exe` and no `gamelib-sidecar.exe`.
-result: pending
+result: pass — with GameLib open and downloading (after item 25's restart), the process list held no `node.exe` and no `gamelib-sidecar.exe` from any parent; GameLib's only process is gamelib-shell.
 rule: must pass
 source: 99-CONTEXT.md D-07
 
@@ -472,7 +472,7 @@ steps:
 1. Open the folder GameLib is installed in and search it, with its subfolders, for `gamelib-sidecar.exe`.
 
 expected: the file left over from 0.15.6 is gone: no `gamelib-sidecar.exe` anywhere in the install folder.
-result: pending
+result: pass — `%LOCALAPPDATA%\GameLib` searched with subfolders: no `gamelib-sidecar.exe`, no `node.exe`, no `node-dist` or `binaries` folder. It holds gamelib-shell.exe, uninstall.exe, logs, the WebView2 folder and build (237 files: runner programs, fixes, locales).
 rule: triage
 source: 99-CONTEXT.md D-07
 
