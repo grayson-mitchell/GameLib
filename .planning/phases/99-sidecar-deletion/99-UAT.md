@@ -411,7 +411,7 @@ steps:
 2. Claude reads Steam's stored user data on disk, without printing it, and compares it with what was there before.
 
 expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, and both saved API keys still read as saved.
-result: pending
+result: pass — all five stayed signed in without a new sign-in (log: `sign-in outcomes: gog:healthy humble:healthy legendary:healthy nile:healthy steam:healthy`), which shows the Humble sign-in over the upgrade that item 4 could not. Steam's stored user data is unchanged against the 0.15.6 copy (compared by hash, not printed). API keys: not shown, none was saved in item 19. Seen: Humble "Sync now" ran 15+ s then toasted "Couldn't refresh your Humble library" — the log has `Humble library: page 4 failed: action failed: timeout` after pages 2 and 3 needed a fresh page; the sign-in is fine and 0.15.6 failed the same sync at 08:13:51, so not new in 0.16.0. Its banner read "Couldn't refresh - showing data from ago", with the time missing. Both are todos for triage in 99-21.
 rule: must pass
 source: 85-CONTEXT.md D-10; 99-CONTEXT.md D-01
 
