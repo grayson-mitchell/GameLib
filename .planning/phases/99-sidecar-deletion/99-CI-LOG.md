@@ -285,3 +285,104 @@ Fixed by the same plan, not red in this round:
   earlier run: `nile-cli` `cli` (needs PowerShell), `shortcuts` `golden_windows` (PowerShell), `steamfiles` lib
   (`concurrent_writers`, permission denied), `steampoll` `acf_copies_security` and `win_live`, `wine` `golden_dxmt`,
   `golden_dxvk` and `golden_runtimes` (need a real `tar`). `nile` and `wine`'s runtime manager changed since that run.
+
+## Round 3
+
+**macOS has no result for this commit: GitHub gave the job no runner on either attempt. Ubuntu and Windows are green in every
+step, and the other four workflows are green. The Rust test run's own conclusion is `failure` because of the macOS job, although
+no macOS step ran.**
+
+Commit: f28bf5b26ca89ef114ecac1a7dee9966620af60e
+
+It is `8d15a868ca` plus the 11 commits of 99-26: the Round 2 records, nine test fixes and two closed todos. The orchestrator
+pushed it, using the one further push Round 2's answer covered. The plan's executor pushed nothing and read `origin/main` with
+`git ls-remote` afterwards.
+
+### CI
+
+| Workflow                    | Job / OS                               | Run id                         | Conclusion |
+| --------------------------- | -------------------------------------- | ------------------------------ | ---------- |
+| Rust test (`rust-test.yml`) | cargo-test (ubuntu-latest), attempt 1  | 51460277477 (job 159023601185) | success    |
+| Rust test (`rust-test.yml`) | cargo-test (windows-latest), attempt 1 | 51460277477 (job 159023600900) | success    |
+| Rust test (`rust-test.yml`) | cargo-test (macos-latest), attempt 1   | 51460277477 (job 159023600483) | cancelled  |
+| Rust test (`rust-test.yml`) | cargo-test (macos-latest), attempt 2   | 51460277477 (job 159052363369) | cancelled  |
+| Test                        | ci                                     | 51460277657                    | success    |
+| Lint                        | lint                                   | 51460277365                    | success    |
+| Code check                  | codecheck                              | 51460277478                    | success    |
+| Supply-chain audit          | pnpm-audit, cargo-deny                 | 51460278002                    | success    |
+
+**The macOS attempt 1 cancellation.** The job was queued at 23:08:17Z on 2026-12-23 and cancelled at 23:23:20Z with no runner
+and 0 steps. Its annotations: "The job was not acquired by Runner of type hosted even after multiple attempts" and "Due to
+capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times". No step ran, so no code failed.
+The orchestrator re-ran only that job as attempt 2.
+
+**Attempt 2 ended the same way.** Job 159052363369 was queued at 00:00:23Z on 2026-12-24 and cancelled at 00:15:25Z with no
+runner and 0 steps, with the same two annotations. It was not re-run again, and nothing was changed because of it.
+
+The last macOS result in CI is Round 2's, on `8d15a868ca` (job 158920293583, success). The commits since then change test code and
+planning files only. The seven crates whose tests changed passed on the Mac the plan ran on (3406 passed, 0 failed, 1 ignored),
+which is not a CI result and not the whole workspace. **So `f28bf5b26c` has been read on two of the three operating systems.**
+The macOS leg is open: it needs either another attempt of run 51460277477's macOS job or a later round that includes it.
+
+#### Which Rust steps ran, per OS
+
+Totals are summed from each job log's `test result` lines.
+
+| Step of `rust-test.yml`                    | macOS        | Ubuntu                  | Windows                 |
+| ------------------------------------------ | ------------ | ----------------------- | ----------------------- |
+| `-p gamelib-safety -p gamelib-testutil`    | no result    | passed (109)            | passed (100)            |
+| `-p gamelib-proc`                          | no result    | passed (115, 1 ignored) | passed (77)             |
+| the other crates, `--no-fail-fast`         | no result    | passed (9184, 8 ign.)   | passed (8177, 9 ign.)   |
+| static codec linkage (`gamelib-depot-cli`) | no result    | passed                  | passed                  |
+| `cargo check --all-targets`                | Linux only   | passed                  | Linux only              |
+| `--bin gamelib-shell`                      | no result    | passed (2149, 3 ign.)   | passed (2098, 4 ign.)   |
+| clippy ratchet                             | no result    | not on Linux            | passed                  |
+
+| OS      | Test binaries and doc-test runs | Passed | Failed | Ignored |
+| ------- | ------------------------------- | ------ | ------ | ------- |
+| Ubuntu  | 599                             | 11557  | 0      | 12      |
+| Windows | 599                             | 10452  | 0      | 13      |
+| macOS   | 0 (no step ran)                 | -      | -      | -       |
+
+#### What Round 2 did not reach on Windows ran this time
+
+All 565 test binaries of the earlier `x86_64-pc-windows-gnu` cross-build (which excluded the shell) printed a result in the
+Windows log, and so did the shell's.
+
+- `gamelib-legendary`: `idle_bound`, the 10 test binaries after it and the doc tests (75 passed). Its other 20 ran in Round 2.
+- The 25 crates, none of which had a result in Round 2: 4579 passed, 0 failed, 6 ignored. By crate, passed (ignored):
+  `legendary-cli` 14, `log` 94, `nile` 231, `nile-cli` 8, `scan` 107, `scan-cli` 5, `shortcuts` 280, `sideload` 62,
+  `signin` 17, `steambridge` 1432 (1), `steambridge-cli` 27, `steamcm` 312 (4), `steamcm-cli` 7, `steamfiles` 155,
+  `steamfiles-cli` 4, `steaminstall` 170, `steamlaunch` 256, `steamlib` 180, `steampoll` 564 (1), `steampoll-cli` 11,
+  `steamsvc` 184, `store` 176, `store-cli` 9, `wine` 269, `wine-cli` 5.
+
+This includes `gamelib-steambridge`, which Rounds 1 and 2 did not measure on Windows (99-24). The eight targets that failed
+under Wine in Round 2 passed on real Windows.
+
+#### The fixed tests
+
+| Test                                                                        | Red in Round 2 on | Ubuntu | Windows                                          |
+| --------------------------------------------------------------------------- | ----------------- | ------ | ------------------------------------------------ |
+| `two_sessions` `a_launch_held_inside_its_helper_ensure_...`                 | Ubuntu            | ok     | **not run**: the file is `#![cfg(unix)]`         |
+| `idle_bound` `the_overlay_check_ends_a_silent_child_with_a_timeout`         | Windows           | ok     | ok                                               |
+| `golden_protected_roots` `every_recorded_case_replays`                      | Windows           | ok     | ok                                               |
+| `move_install` `a_move_from_the_new_folder_into_the_other_leftover_resumes` | Windows           | ok     | ok                                               |
+| `move_install` `a_second_move_to_another_folder_keeps_...`                  | Windows           | ok     | ok                                               |
+| `move_install` `the_record_is_written_before_the_first_file_...`            | Windows           | ok     | ok                                               |
+| `move_install` `the_fallback_fills_a_folder_it_may_merge_into_...`          | Windows           | ok     | **not run**: `#[cfg(unix)]` since `1d06e09903`   |
+| `golden_files` `every_files_golden_replays`                                 | Windows           | ok     | ok                                               |
+| `watcher` `cancelling_the_token_stops_the_task_...`                         | not red           | ok     | ok                                               |
+| `census` `the_resume_breadcrumb_names_the_in_progress_folder`               | not red           | ok     | ok                                               |
+| `golden_launch` (sideload) `only_an_absolute_path_that_is_certainly_...`    | not red           | ok     | ok, without the file-in-the-way case (unix only) |
+| `golden_session_monitor` `the_session_monitor_goldens_replay_...`           | not red           | ok     | **not run**: the file is `#![cfg(unix)]`         |
+
+#### What still has no Windows result
+
+- 1162 tests that ran on Ubuntu are compiled out on Windows (58 run on Windows only). By crate: `steambridge` 378, `engine`
+  289, `wine` 85, `launch` 78, `steamlaunch` 62, `steaminstall` 57, `proc` 56, the shell 56, `depot` 24, `steampoll` 12,
+  `safety` 10, and 55 in 15 other crates. Whole files are among them, for example `move_install_real` (0 tests on Windows),
+  `two_sessions`, `golden_session_monitor`, `golden_launch_flow` and `session_reactions_rig`. Most gates predate the Round 1
+  commit. Since then 99-14 added some (`8973634bc3`), and this plan added one (the `mv` fallback) and moved one assertion
+  behind one. No `#[ignore]` was added.
+- The 13 tests marked `#[ignore]` on Windows (live services, a real desktop, helper and manual tools).
+- One green run does not show that a timing-dependent test is fixed. The flaky-test todos stay open.
