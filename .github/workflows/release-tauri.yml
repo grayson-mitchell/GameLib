@@ -149,15 +149,12 @@ jobs:
         include:
           - platform: 'macos-latest'
             args: '--target aarch64-apple-darwin'
-            sidecar_triple: 'aarch64-apple-darwin'
           # ubuntu-22.04 = glibc 2.35 floor for the AppImage; see the 260929-vyi
           # header entry.
           - platform: 'ubuntu-22.04'
             args: ''
-            sidecar_triple: 'x86_64-unknown-linux-gnu'
           - platform: 'windows-latest'
             args: ''
-            sidecar_triple: 'x86_64-pc-windows-msvc'
     runs-on: ${{ matrix.platform }}
     env:
       GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -259,8 +256,7 @@ jobs:
       # key decodes but does NOT match the committed pubkey (updates every
       # installed client would reject). It cannot sit next to the "Fail fast"
       # step above because it needs node_modules (the Tauri CLI), so it runs here
-      # instead -- still well before the renderer build, the SEA sidecar build,
-      # and tauri-action.
+      # instead -- still well before the renderer build and tauri-action.
       - name: Verify the updater signing key and password actually decode
         shell: bash
         run: pnpm verify:updater-key
@@ -288,10 +284,9 @@ jobs:
       # to emit to `public/bin/${process.arch}/darwin/` -- the BUILD HOST's arch.
       # macos-latest runners are Apple Silicon, so the (now-retired) Intel
       # Mac leg (`--target` `x86_64-apple-darwin`) emitted bin/arm64/... while
-      # its own x86_64 sidecar resolved bin/x64/... at runtime, shipping a bundle whose
+      # its own x86_64 process resolved bin/x64/... at runtime, shipping a bundle whose
       # Steam bridge could never be found. GAMELIB_BRIDGE_TARGET_ARCH made the
-      # bridge build target-driven exactly like GAMELIB_SIDECAR_TARGET_TRIPLE
-      # does for the SEA sidecar below, and the script passed a matching
+      # bridge build target-driven, and the script passed a matching
       # `clang -arch` so the emitted Mach-O really was the architecture its
       # path claimed. quick-260901-i8i: the Intel leg is gone, so the arch is
       # now a literal -- the env var stays wired (defensive; the step is
@@ -324,19 +319,6 @@ jobs:
           workspaces: './src-tauri -> target'
           key: ${{ matrix.platform }}
 
-      # Compiles build/main/sidecar.js (existing esbuild output) into a
-      # self-contained per-OS executable (Node SEA) BEFORE tauri-action
-      # bundles it as an externalBin -- no cross-job artifact hand-off
-      # window (T-34-07: sidecar substitution mitigation).
-      #
-      # CR-01 (historical): macos-latest runners are Apple-Silicon native, so
-      # without an explicit per-leg triple below the SEA build script (meta/
-      # buildSidecarSea.ts resolveTriple()) would resolve the HOST triple on
-      # both macOS legs -- the (now-retired) Intel Mac leg (`--target`
-      # `x86_64-apple-darwin`) would then emit an aarch64-named, aarch64-arch sidecar that
-      # tauri-action's externalBin resolution could not find/use for the
-      # x86_64 bundle. Each matrix leg's `sidecar_triple` field makes the SEA
-      # build target-driven instead of host-driven via the env var set below.
       # Phase 47 D-04: a release must not ship without the IsThereAnyDeal key.
       # Runs on every release-tauri run including dry runs, because a dry run
       # builds the same artifacts and validating the secret there is the point.
@@ -348,13 +330,6 @@ jobs:
           IN_ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
         run: |
           test -n "$IN_ITAD_API_KEY" || { echo "::error::ITAD_API_KEY repo secret is missing or empty. A release must not ship without the IsThereAnyDeal key (Store Search would show 'not set up in this build'). Create it with: gh secret set ITAD_API_KEY"; exit 1; }
-
-      # Phase 86 (86-17, D-25): no ITAD_API_KEY here. The store search is Rust's and the shell bakes the
-      # key at compile time in the Tauri build step below, so the sidecar bundle never holds a key.
-      - name: Build self-contained sidecar (Node SEA)
-        env:
-          GAMELIB_SIDECAR_TARGET_TRIPLE: ${{ matrix.sidecar_triple }}
-        run: pnpm build:sidecar-sea
 
       # GAP-A (34-16, live run 30084918812): both macOS legs failed with `failed to
       # bundle project: failed codesign application: failed to run command security
@@ -560,31 +535,19 @@ jobs:
             echo "$DELIM"
           } >> "$GITHUB_OUTPUT"
 
-      # CR-02 (gap cycle 2 review): `build/` is BOTH tauri.conf.json's
-      # `frontendDist` AND meta/buildSidecarSea.ts's scratch directory. Once
-      # GAP-1 made `build/` reachable by tauri-action, Tauri began embedding
-      # every SEA/Electron intermediate into the shipped binary via
-      # `generate_context!`/EmbeddedAssets and serving it over
-      # tauri://localhost: a ~58 MB downloaded Node dist tarball
-      # (build/node-dist), the 13 MB UNMINIFIED full-backend bundle
-      # (build/main/sidecar-sea-bundle.js -- Steam auth, token store and
-      # depot code, fetchable from the webview), the raw SEA blob, and the
-      # Electron main/preload output Tauri never loads. This step removes
-      # them AFTER the sidecar binary has already been produced into
-      # src-tauri/binaries/ and BEFORE tauri-action reads frontendDist.
+      # Last check of `build/` before tauri-action reads `frontendDist` (`build/renderer`)
+      # and the bundle resources.
       #
-      # The two `test` lines are deliberate fail-loud guards, not decoration:
-      # if a future prune line over-reaches and eats the renderer output (or
-      # the macOS bridge assets vite copies from public/), this step fails
-      # here rather than silently shipping an empty webview.
+      # The `test` lines are deliberate fail-loud guards, not decoration: if the renderer
+      # output, or the macOS bridge assets vite copies from public/, never reached `build/`,
+      # this step fails here rather than silently shipping an empty webview. The one removal
+      # left is the Linux arm64 `comet` (see the note at the end of the step).
       - name: Prune non-frontend build intermediates before bundling
         shell: bash
         env:
           IS_MACOS: ${{ startsWith(matrix.platform, 'macos') }}
           IS_LINUX: ${{ startsWith(matrix.platform, 'ubuntu') }}
         run: |
-          rm -rf build/main build/preload build/node-dist
-          rm -f build/sea-config.json build/sidecar-prep.blob
           test -f build/index.html
           test -f build/renderer/index.html
           if [ "$IS_MACOS" = "true" ]; then
@@ -641,7 +604,7 @@ jobs:
       # satisfy the assertion). --deep would apply the OUTER entitlements to
       # nested content and seal the Python.framework bundles this tree
       # deliberately leaves unsealed; src-tauri/entitlements.plist is the
-      # app/sidecar file whose allow-jit the failed run vindicated, and must
+      # app's own file, whose allow-jit the failed run vindicated, and must
       # never reach a helper.
       #
       # No APPLE_* env: map here, deliberately (GAP-A). APPLE_CERTIFICATE,
@@ -719,7 +682,7 @@ jobs:
       # Phase 86 D-25: the Rust shell bakes the IsThereAnyDeal key at COMPILE time
       # (`option_env!("ITAD_API_KEY")` in src-tauri/src/info_dispatch.rs, with
       # `cargo:rerun-if-env-changed=ITAD_API_KEY` in build.rs), so the step that
-      # runs the cargo build must carry it, exactly as the sidecar SEA step does.
+      # runs the cargo build must carry it.
       # The "Require the ITAD_API_KEY secret" step above already failed the job if
       # it is empty. Pinned by meta/__tests__/releaseItadKey.test.ts.
       - uses: tauri-apps/tauri-action@v1

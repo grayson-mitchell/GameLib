@@ -12,7 +12,6 @@
     "baseCommit": "b5b5cad3fa2e822602d320b70788d87240fc056e"
   },
   "private": false,
-  "main": "build/main/main.js",
   "homepage": "./",
   "license": "GPL-3.0-only",
   "description": "An Open Source Launcher for GOG, Epic Games, Amazon Games, and Steam",
@@ -33,9 +32,7 @@
     "tauri:dev:keyring": "cross-env GAMELIB_DEV_KEYRING=1 pnpm tauri:dev:run",
     "tauri:dev:vault": "pnpm tauri:dev",
     "tauri:dev:run": "node meta/tauriDevPreflight.cjs && tauri dev",
-    "tauri:dev:packaged": "pnpm exec vite build && pnpm build:sidecar-sea && tauri build --debug",
-    "build:sidecar": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildSidecar.ts",
-    "build:sidecar-sea": "pnpm build:sidecar && node meta/runTs.cjs --bundle --platform=node --target=node22 meta/buildSidecarSea.ts",
+    "tauri:dev:packaged": "pnpm exec vite build && tauri build --debug",
     "debug:react": "pnpm start & npx react-devtools",
     "codecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc-main.tsbuildinfo && tsc -p tsconfig.meta.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/tsc-meta.tsbuildinfo",
     "perf:rerender": "jest --config meta/rerender/jest.config.js --runInBand",
@@ -66,7 +63,6 @@
     "capture:gog": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureGogTranscripts.ts",
     "capture:nile": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureNileTranscripts.ts",
     "capture:legendary": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/captureLegendaryTranscripts.ts",
-    "smoke:exit-check": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/sidecarExitCheck.ts",
     "check:runner-invocations": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/checkRunnerInvocations.ts",
     "lint-translations": "node meta/runTs.cjs --bundle --platform=node --target=node21 meta/lintTranslations.ts",
     "lint-translations:gamelib": "export LINT_TRANSLATIONS_NAMESPACES=gamelib && node meta/runTs.cjs --bundle --platform=node --target=node21 meta/lintTranslations.ts",
@@ -101,8 +97,7 @@
     "verify:updater-key": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/verifyUpdaterSigningKey.ts",
     "sign:macos-resources": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/signMachOResources.ts",
     "gen-tray-icon-variants": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/trayIconVariants.ts",
-    "graph:viz": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/graphifyCodeViz.ts",
-    "smoke:sidecar": "node meta/sidecarStartupSmoke.cjs"
+    "graph:viz": "node meta/runTs.cjs --bundle --platform=node --target=node22 meta/graphifyCodeViz.ts"
   },
   "dependencies": {
     "@fontsource/cabin": "^4.5.10",
@@ -174,7 +169,6 @@
     "js-yaml": "^4.1.1",
     "knip": "6.42.1",
     "node-gyp": "^10.3.1",
-    "postject": "1.0.0-alpha.6",
     "prettier": "^3.7.4",
     "sass": "^1.87.0",
     "ts-jest": "^29.3.2",

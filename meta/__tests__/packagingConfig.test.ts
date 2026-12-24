@@ -159,9 +159,9 @@ describe('src-tauri/tauri.conf.json runner-tree staging (Phase 34.9 Plan 07)', (
     }
   )
 
-  test('bundle.externalBin is exactly ["binaries/gamelib-sidecar"] (regression guard for tauri-apps/tauri#11992)', () => {
+  test('bundle.externalBin is absent: the package holds one program (RET-02)', () => {
     const config = parseTauriConfig()
-    expect(config.bundle.externalBin).toEqual(['binaries/gamelib-sidecar'])
+    expect(config.bundle).not.toHaveProperty('externalBin')
   })
 })
 

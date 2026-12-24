@@ -9,9 +9,6 @@
     "meta/rerender/seam.tsx",
     // (src/frontend/index.tsx is the vite input via index.html and is found by the vite plugin.)
     // The .cjs meta runners are found from package.json scripts, so they are not listed.
-    // src/sidecar/index.ts is the `build:sidecar` esbuild entry: meta/buildSidecar.ts names it as a
-    // string, which knip cannot follow (the old `esbuild` script it was found from is gone).
-    "src/sidecar/index.ts",
     // src/preload is imported by src/frontend/index.tsx (tauriAttach, tauriTransport, api/*) and
     // tauri injects nothing separately; its own jest project covers __tests__. No extra entry needed.
 
@@ -26,7 +23,6 @@
     "meta/buildLsteamclient.ts",
     "meta/buildOverlayArchive.ts",
     "meta/buildRunnersOnedir.ts",
-    "meta/buildSidecarSea.ts",
     "meta/buildSteamBridgeShims.ts",
     "meta/buildSteamClientLayerArchive.ts",
     "meta/captureGogTranscripts.ts",
@@ -69,7 +65,8 @@
   "ignoreBinaries": [
     // Operating-system and external-toolchain commands spawned at runtime by the named files; none
     // is an npm bin, so none can be (or should be) a package.json dependency.
-    // pgrep: meta/sidecarExitCheck.ts (macOS/Linux process tool).
+    // pgrep: meta/captureGogTranscripts.ts and meta/captureNileTranscripts.ts (macOS/Linux process
+    // tool).
     "pgrep",
     // graphify: per-developer `pip install --user` binary, run by meta/graphifyCodeViz.ts.
     "graphify",

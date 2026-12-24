@@ -7,8 +7,7 @@
  *   - the event name and shape of a backend-to-frontend push (`frontendListenerSlot`);
  *   - the markers the renderer classifies a rejected invoke by;
  *   - the store channel names, the snapshot rev key and the store push payload;
- *   - the game log types the renderer can name;
- *   - the ready sentinel the build and smoke scripts in `meta/` wait for.
+ *   - the game log types the renderer can name.
  *
  * The `rustInvoke` wire between the Node sidecar and the shell is gone (Phase 98.5, 98.5-10).
  *
@@ -43,12 +42,6 @@ export const OPEN_EXTERNAL = 'open_external' as const
  * from, without a round-trip per key.
  */
 export const SIDECAR_STORE_SNAPSHOT = 'sidecar_store_snapshot' as const
-
-/**
- * Sentinel line the sidecar stub prints to stdout exactly once, to signal that it is ready. The
- * build and smoke scripts in `meta/` wait for it.
- */
-export const READY_SENTINEL = '__GAMELIB_SIDECAR_READY__' as const
 
 /**
  * Marker prefixed to the `error` of an invoke response rejected because the channel has no

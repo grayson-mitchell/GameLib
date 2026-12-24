@@ -52,7 +52,6 @@
       "icons/icon.ico",
       "icons/icon.png"
     ],
-    "externalBin": ["binaries/gamelib-sidecar"],
     "resources": {
       "../build/locales/": "build/locales",
       "../public/fixes/": "build/fixes",
