@@ -17,7 +17,12 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - The first GOG sign-in on the third draft **passes on Linux** (99-UAT item 58). The earlier `gog_store` is kept in
   `GameLib-gate-99/gog_store-moved-aside-20261225`; it holds sign-in data, ask the user before deleting it.
 - The user wants "human required" said aloud (`spd-say -w "human required"`) whenever they are needed.
-- **Next step:** a short check of the third draft on Mac and Windows, with a first GOG sign-in on an empty profile.
+- The first GOG sign-in on the third draft **passes on the Mac** too (99-UAT item 1). The third draft is installed there and the original
+  `gog_store` is back. The gate folder keeps the folder made by the test (`gog_store-from-draft3-test`, sign-in data; delete it with
+  the rest at the end of 99-22) and the old app as an archive.
+- **Next step:** the same check on **Windows**: close GameLib, install the third draft over the old one, move `%APPDATA%\GameLib\gog_store`
+  into the gate folder, start GameLib, sign in to GOG, close, check the log, put the folder back. Never leave a second runnable
+  copy of the app: on the Mac the Dock opened the old one that had been moved aside. Check the `runner binary gogdl path=` log line first.
 - Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
   2026-11-27 real-title todo).
 - On this machine: 0.15.6 data copy in `data-0.15.6`, the user's own
