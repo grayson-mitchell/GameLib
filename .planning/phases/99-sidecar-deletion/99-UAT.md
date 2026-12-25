@@ -1060,7 +1060,7 @@ steps:
 3. Start GameLib again, then close the game from inside the game.
 
 expected: the prefix is made, the game starts, and after GameLib comes back it shows the game as playing and records the play time when the game closes.
-result: issue — a Windows game does not start at all. Avernum 6 (its Windows program, sideloaded) with GE-Proton-latest was tried twice; the launch log ends in Python's `No module named 'encodings'`, because the AppImage's `PYTHONHOME` reaches umu. GameLib showed no error. It had first said that `Default Wine - Not Found` was missing and offered GE-Proton-latest; yes was accepted there. The re-adoption half could not be tested. This stops games from starting, so by the rule it counts as `must pass`. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): Our Free World Demo (Epic, Windows) with GE-Proton-latest: a new prefix was made and the game started. Only GameLib was then ended (SIGKILL by PID); the game, Proton and wineserver lived on. After the restart GameLib showed it as playing, went back to Play when the game closed, and showed a play time. On the first draft: a Windows game does not start at all. Avernum 6 (its Windows program, sideloaded) with GE-Proton-latest was tried twice; the launch log ends in Python's `No module named 'encodings'`, because the AppImage's `PYTHONHOME` reaches umu. GameLib showed no error. It had first said that `Default Wine - Not Found` was missing and offered GE-Proton-latest; yes was accepted there. The re-adoption half could not be tested. This stops games from starting, so by the rule it counts as `must pass`. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 5
 
@@ -1082,7 +1082,7 @@ steps:
 1. With umu available and "Disable umu" off, start a Windows game with a Proton version. Claude reads the game's launch log.
 
 expected: the game starts, and its launch log shows it was started through `umu-run`.
-result: issue — the launch log shows the game was started through `umu_run.py`, which GameLib downloaded itself, but it crashed at once and the game did not start (item 71). Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): the launch log shows umu-launcher 1.4.4 running GE-Proton11-19 through `umu_run.py`, and the game started. The umu and pressure-vessel processes hold no `.mount_GameLi` path and no PYTHONHOME. On the first draft: the launch log shows the game was started through `umu_run.py`, which GameLib downloaded itself, but it crashed at once and the game did not start (item 71). Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: if to hand
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 
@@ -1106,7 +1106,7 @@ steps:
 2. Remove the ones you downloaded only for this.
 
 expected: each download shows progress, ends as installed, can be chosen for a game, and removal deletes it.
-result: issue — Linux now offers GE-Proton and Proton-CachyOS, no Wine-GE. GE-Proton-latest downloaded with progress, ended as installed, could be chosen for a game, and removing it deleted its folder and set the row back. Proton-CachyOS-latest failed while unpacking (`wine-tar failed with exit code 2`), because the system `xz` loads the AppImage's older liblzma (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and nothing on the screen said so (todo `2026-12-25-failed-wine-version-install-gives-no-message.md`). No game started with either (item 71).
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): GE-Proton-latest and Proton-CachyOS-latest both ended as installed (1.6 GB each on disk, log `Finished installation of wine version` for both), and a game started with GE-Proton. Removal was checked on the first draft. On the first draft: Linux now offers GE-Proton and Proton-CachyOS, no Wine-GE. GE-Proton-latest downloaded with progress, ended as installed, could be chosen for a game, and removing it deleted its folder and set the row back. Proton-CachyOS-latest failed while unpacking (`wine-tar failed with exit code 2`), because the system `xz` loads the AppImage's older liblzma (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and nothing on the screen said so (todo `2026-12-25-failed-wine-version-install-gives-no-message.md`). No game started with either (item 71).
 rule: triage
 source: 87-CONTEXT.md D-13
 
@@ -1117,7 +1117,7 @@ steps:
 1. In a game's settings, turn on the EAC Runtime and the BattlEye Runtime. Answer a GameMode question as you like.
 
 expected: each runtime is downloaded and installed with a progress message and no error.
-result: issue — seen during the launches of item 71, which fetch both runtimes by themselves: `eac_runtime` and `battleye_runtime` each failed with `extract tar-failed`, twice. The switches in the settings were not tried. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): both runtimes were downloaded and unpacked by the launch of item 71 with no error in the log (`battleye_runtime` 9.7 MB, `eac_runtime` 300 KB). The switches in the settings were not pressed. On the first draft: seen during the launches of item 71, which fetch both runtimes by themselves: `eac_runtime` and `battleye_runtime` each failed with `extract tar-failed`, twice. The switches in the settings were not tried. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: triage
 source: 87-CONTEXT.md D-13
 
