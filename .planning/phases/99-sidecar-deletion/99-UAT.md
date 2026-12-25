@@ -1241,7 +1241,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the GOG log.
-result: blocked — needs a GOG sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): Warbreeds (GOG, Windows) installed (progress 0 to 100 %, 135 MB), started under Proton and was uninstalled; the GOG log holds no error. The uninstall kept its 12 KB `DATA/Saves` folder on purpose (`Kept 1 save folder(s)`). The percentage stood still at 21 % and 36 % for some seconds while the downloaded size kept rising. Seen beside it: todo `2026-12-25-gog-user-name-and-id-are-written-to-the-log.md`.
 rule: triage
 source: 92-CONTEXT.md D-15
 
