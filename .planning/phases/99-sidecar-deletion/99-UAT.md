@@ -1189,7 +1189,7 @@ steps:
 2. Play the game and press Shift+F3, then turn the overlay off again and start the game once more.
 
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
-result: blocked — needs an Epic sign-in and a Windows game that starts; both fail in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
+result: blocked — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): the EOS Overlay installed (247 MB, 1.3.8) and the switch turned it on for Our Free World Demo (launch log `EOS Overlay: Enabled`, legendary `Overlay enabled: Yes`, `OverlayPath` set in the prefix), but Shift+F3 did nothing. The demo ships no EOS SDK file, so it has nothing the overlay could attach to. Turning the switch off ran `eos-overlay disable`. The overlay window itself stays unproven: no installed game that uses it is to hand.
 rule: triage
 source: 91-CONTEXT.md D-05 and D-06
 
@@ -1201,7 +1201,7 @@ steps:
 2. Turn "EOS overlay" on for it.
 
 expected: a warning says the game's Wine prefix is not set up yet and to run the game once first; nothing else breaks, and after one run the switch works.
-result: blocked — needs an Epic sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): on the freshly reinstalled demo, whose prefix was removed, the switch answered "The game's Wine prefix is not set up yet. Run the game once, then try again." Nothing else broke. That the switch works after a run was seen in item 82, before the reinstall.
 rule: triage
 source: 91.2-CONTEXT.md D-54
 
@@ -1214,7 +1214,7 @@ steps:
 2. Open the EOS Overlay panel in Settings and compare what it says.
 
 expected: the command succeeds, and the panel's installed state, version and enabled state agree with what the command prints.
-result: blocked — needs item 82, and `legendary` does not run inside the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): `eos-overlay info --prefix <prefix>` exits 0 and prints Installed version `1.3.8`, Installed path, Overlay enabled (No before the switch, Yes after it), Enabled Overlay path and `No enabled Vulkan layers`. The user was asked to compare the panel and named no difference, but did not report its text.
 rule: triage
 source: 91.2-CONTEXT.md D-54
 
@@ -1228,7 +1228,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
-result: blocked — needs an Epic sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): Our Free World Demo: verify and repair, uninstall and install each ended as finished, progress ran from 0 % to the end with plausible sizes and speeds (7 to 14 MB/s), and the log holds no Epic error for these actions.
 rule: triage
 source: 91-CONTEXT.md D-05
 

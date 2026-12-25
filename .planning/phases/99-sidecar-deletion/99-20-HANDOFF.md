@@ -8,8 +8,8 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - Sitting L is answered in `99-UAT.md`, item 88 (tests) included, except 91 to 95 (update to 0.16.1, for 99-22).
 - Both release-blocking Linux faults are fixed (quick `261225-lu0`) and pushed. The draft and tag `v0.16.0` were replaced with the
   user's yes: commit `ea01647234`, build 51730933565, checked (`99-RELEASE.md`, "second draft"). Not published.
-- Re-checked on that draft (AppImage at `~/GameLib-gate-99/app/GameLib.AppImage`): 58 (Epic good; GOG needs a fix), 68, 71, 73, 75, 76 pass.
-  **Still to re-check: 78 and 82 to 86.** Epic, GOG, Amazon, Steam and Humble are signed in; Our Free World Demo (Epic) is installed.
+- Re-checked on that draft (AppImage at `~/GameLib-gate-99/app/GameLib.AppImage`): 58 (Epic good; GOG needs a fix), 68, 71, 73, 75, 76, 78, 83 to 85 pass; 82 needs a game
+  with the EOS SDK. **Still to re-check: 86 (small GOG game).** Epic, GOG, Amazon, Steam and Humble are signed in; Our Free World Demo (Epic) is installed.
 - **New blocker, not fixed: the first GOG sign-in on a new profile** (`2026-12-25-first-gog-sign-in-fails-because-gog-store-is-missing.md`). It
   needs a fix, a push and a third draft, each with the user's yes. The folder was made by hand on this machine.
 - The user wants "human required" said aloud (`spd-say -w "human required"`) whenever they are needed.
