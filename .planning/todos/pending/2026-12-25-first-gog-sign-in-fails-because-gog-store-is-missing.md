@@ -41,6 +41,5 @@ first `nile auth --login --non-interactive` made `nile_config/nile`, parents inc
 live on Linux. Amazon's `register` only runs on the login data that first `auth --login` run produced, so the folder exists by then. Not
 measured: the macOS and Windows binaries, and legendary was measured with `status`, not with `auth --code`.
 
-Still to check live, on the third draft. Linux: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away, never deleted because it
-holds the sign-in; it must complete, and the new folder must be `drwx------` and hold `auth.json`. macOS and Windows: a first GOG sign-in
-on an empty profile.
+Linux **passed live** on the third draft (`d89a33d213`, 2026-12-25): with `gog_store` moved away the sign-in completed, and the new folder is
+`drwx------` and holds `auth.json`. Still to check live, on the third draft: a first GOG sign-in on an empty profile on macOS and on Windows.

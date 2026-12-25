@@ -5,7 +5,7 @@ milestone_name: Node Sidecar Retirement
 current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
-stopped_at: 99-20 first GOG sign-in fixed in code (quick 261225-ras); push and third draft next
+stopped_at: 99-20 third 0.16.0 draft passes the first GOG sign-in on Linux; short Mac and Windows check next
 last_updated: "2026-12-25T06:34:05.338Z"
 last_activity: 2026-12-25
 last_activity_desc: Phase 99 execution started
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-25 - Completed quick task 261225-ras: the first GOG sign-in on a new profile; live check pending on the third draft
+Last activity: 2026-12-25 - Completed quick task 261225-ras: the first GOG sign-in on a new profile; live check passed on Linux
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2938,7 +2938,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261224-fjc | Make three depot outage tests independent of machine speed by moving the tokio clock | 2026-12-24 | ca5cc25528 | — | .planning/quick/261224-fjc-make-the-depot-long-outage-fetch-test-independent-of-a-200-m |
 | 261224-fjd | Give the direct bridge verdict CEG case a real CEG resource and drop its named finding | 2026-12-24 | c40e85d2e3 | — | .planning/quick/261224-fjd-give-the-direct-bridge-verdict-ceg-golden-a-real-ceg-resourc |
 | 261225-lu0 | Two Linux release blockers: programs GameLib starts no longer inherit the AppImage's environment (`gamelib_core::child_env`, with a source gate); multi-button boxes on Linux report the clicked button. Real-AppImage check outstanding | 2026-12-25 | 1aa79d878d, 8cd9ccc2b2, 130a481636 | live check pending | [261225-lu0-linux-appimage-environment-and-two-butto](./quick/261225-lu0-linux-appimage-environment-and-two-butto/) |
-| 261225-ras | First GOG sign-in on a new profile: `gog_store` is created privately (0700) before gogdl runs. Epic and Amazon need no change | 2026-12-25 | b1a1969e68, b25287e7b1 | Tests pass; live check pending (third draft) | [261225-ras-fix-the-first-gog-sign-in-on-a-new-profi](./quick/261225-ras-fix-the-first-gog-sign-in-on-a-new-profi/) |
+| 261225-ras | First GOG sign-in on a new profile: `gog_store` is created privately (0700) before gogdl runs. Epic and Amazon need no change | 2026-12-25 | b1a1969e68, b25287e7b1 | Tests pass; live check passed on Linux (third draft), macOS and Windows pending | [261225-ras-fix-the-first-gog-sign-in-on-a-new-profi](./quick/261225-ras-fix-the-first-gog-sign-in-on-a-new-profi/) |
 
 ## Deferred Items
 
@@ -3138,7 +3138,7 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-25T06:34:04.964Z
-Stopped at: 99-20 first GOG sign-in fixed in code (quick 261225-ras); push and third draft next
+Stopped at: 99-20 third 0.16.0 draft passes the first GOG sign-in on Linux; short Mac and Windows check next
 Resume file: .planning/phases/99-sidecar-deletion/99-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.

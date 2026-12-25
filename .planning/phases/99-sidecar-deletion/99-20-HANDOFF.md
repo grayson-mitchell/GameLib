@@ -14,9 +14,10 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - The **third draft** is built and checked: commit `d89a33d213`, build 51753097060 (`99-RELEASE.md`, "third draft"). Not published. On this
   machine its AppImage is in `GameLib-gate-99/dl-0.16.0-c`. For any later push, move the untracked leftover `src/backend/` aside and put it back
   after: the pre-push prettier check fails on it. The user has not been asked whether it may be deleted.
-- **Next step,** on the third draft: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away (never deleted: it holds the sign-in).
+- The first GOG sign-in on the third draft **passes on Linux** (99-UAT item 58). The earlier `gog_store` is kept in
+  `GameLib-gate-99/gog_store-moved-aside-20261225`; it holds sign-in data, ask the user before deleting it.
 - The user wants "human required" said aloud (`spd-say -w "human required"`) whenever they are needed.
-- After the re-check and the GOG fix: a short check on Mac and Windows, with a first GOG sign-in on an empty profile.
+- **Next step:** a short check of the third draft on Mac and Windows, with a first GOG sign-in on an empty profile.
 - Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
   2026-11-27 real-title todo).
 - On this machine: 0.15.6 data copy in `data-0.15.6`, the user's own
