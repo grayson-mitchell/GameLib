@@ -25,3 +25,15 @@ The Phase 98.5 live gate runs on the Mac only (D-11). The Linux halves of the 98
 ## Fix
 
 Run these on a Linux machine as part of Phase 99 and record each result here or in Phase 99's UAT.
+
+## Run in 99-20 Sitting L (2026-12-25)
+
+The tests ran on Linux (item 88, an issue with its own todo) and a normal start shows no Snap warning (89). Still not run, each
+recorded in `99-UAT.md`:
+
+- item 90, a start from a Snap: needs a GameLib Snap package;
+- item 64, a running download goes on by itself after a restart: needs a large Epic, GOG or Amazon download;
+- item 87, an Amazon install, play and uninstall: needs a small Amazon game;
+- item 82, the Epic overlay in a game: needs an installed Epic game that ships the EOS SDK.
+
+This todo now keeps only those four.

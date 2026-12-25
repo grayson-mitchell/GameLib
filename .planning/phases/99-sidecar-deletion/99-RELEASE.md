@@ -138,3 +138,49 @@ In a private directory outside the repository. Both SHA-256 values are the same 
 The 0.16.0 image on the operator's Mac: `inspected files=520 bytes=146031129 findings=0 result=clean`; `valid on disk`; `satisfies its Designated
 Requirement`; `accepted`, `source=Notarized Developer ID`; `The validate action worked!`. The app installed on that Mac before the sitting is the
 0.15.6 of the image, file for file.
+
+## Triage of the draft sittings
+
+2026-12-25, after the third draft passed the first GOG sign-in on all three systems. The items `Update to 0.16.1` (13 to 17, 53 to 57, 91 to
+95) are still pending, class `needs 0.16.1`: 99-22 runs them.
+
+| Item | System | What happened | Class | Outcome |
+|---|---|---|---|---|
+| 6 | macOS | A GOG download paused on 0.15.6 went on by itself at the first start of 0.16.0 | must pass | Operator decides in Task 2. Recommended: accept. 0.15.6 does not store a pause; a pause made on 0.16.0 is kept (item 24) |
+| 12 | macOS | Move of a game with a DLC | not run | todo `2026-12-23-epic-dlc-record-keeps-the-old-path-after-a-move.md` |
+| 29 | Windows | The window showed "Cannot get game info" while Balrum ran; leaving the page brought it back | other | todo `2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md` |
+| 33 | Windows | GameLib stays on Playing after a Steam game ends | other | todo `2026-12-25-steam-game-end-not-seen-on-windows.md`; recommended for 0.16.1 |
+| 36 | Windows | A GOG shortcut shows the generic icon when the exe has none | other | todo `2026-12-25-gog-shortcut-uses-an-exe-without-an-icon-on-windows.md` |
+| 40 | Windows | The Visual C++ box without the runtime | not run | todo `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` |
+| 42 | Windows | Humble sync times out at page 4, no keys shown; 0.15.6 the same | other | todo `2026-12-25-humble-sync-times-out-at-page-4-on-windows.md`; recommended for 0.16.1 |
+| 43 | Windows | As item 33, no play time; Steam lists the game until it is restarted | other | todo `2026-12-25-steam-game-end-not-seen-on-windows.md`; also `2026-12-25-steam-uninstall-on-windows-leaves-the-client-listing-it.md` |
+| 44 | Windows | The Epic overlay in a game | not run | todo `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` |
+| 46 | Windows | Verify and Repair ends without a message; the Epic runner log is not written | other | todo `2026-12-25-verify-and-repair-ends-without-any-feedback.md`; also `2026-12-25-epic-runner-log-not-written-since-0-16-0.md` |
+| 48 | Windows | Amazon install, play, uninstall | not run | todo `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` |
+| 49 | Windows | A GOG version 1 game | not run | todo `2026-12-12-gog-v1-setup-passes-the-language-as-productid.md` |
+| 50 | Windows | Installer signature test (needs PowerShell 7) | not run | todo `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` |
+| 51 | Windows | An EA or Ubisoft title | not run | todo `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` |
+| 52 | Windows | 37 TypeScript tests and 1 Rust test fail, all read as test harness faults | other | todo `2026-12-25-windows-test-harness-faults-in-jest-and-steampoll.md` |
+| 58 | Linux | Epic and GOG could not sign in | must pass | Fixed before publishing (quick 261225-lu0 and 261225-ras). Epic passed again on the second draft, GOG on the third |
+| 64 | Linux | A running download goes on after a restart | not run | todo `2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md` |
+| 72 | Linux | A game inside gamescope | not run | todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md` |
+| 74 | Linux | MangoHud and GameMode | not run | todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md` |
+| 79 | Linux | Steam still lists a game GameLib uninstalled | other | todo `2026-12-25-steam-uninstall-on-windows-leaves-the-client-listing-it.md` |
+| 82 | Linux | The Epic overlay in a game | not run | todo `2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md` |
+| 87 | Linux | Amazon install, play, uninstall | not run | todo `2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md` |
+| 88 | Linux | 3 Rust tests fail under umask 002, a test assumption | other | todo `2026-12-25-three-rust-tests-fail-under-umask-002.md` |
+| 90 | Linux | A start from a Snap | not run | todo `2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md` |
+
+Found beside the items, for 0.16.1:
+
+- `2026-12-25-no-file-picker-after-a-store-sign-in-on-macos.md` (major, macOS): no folder window opens after a store sign-in until a restart.
+- `2026-12-25-store-helpers-flash-console-windows-on-windows.md` (medium): the operator chose to ship 0.16.0 with it.
+- `2026-12-25-gog-token-kept-past-its-expiry-every-second-hour.md` (medium, any system).
+
+Rehearsal: 7b41e0fe09, same update code as v0.16.0
+
+The three source files, `plugins.updater` and tauri-plugin-updater 2.10.1 are the same in both. `main.rs` changed since, but not in
+`handle_exit`: a cfg on two imports, comments, and a Linux-only repeat of the deep-link commands. It does not matter for the update.
+
+The feed before publishing: version 0.8.0, sha256 `8bf7909b4964fc753342e35884f93929697f07b819e9f232c0d7b02a204bf6bd`, kept as
+`feed-before-0.16.0.json` in the gate folder on the Mac. It is the file to put back if 0.16.0 has to be withdrawn.

@@ -260,6 +260,7 @@ steps:
 expected: the move is not refused, and the game and its DLC are in the new folder and start from there.
 result: skipped — not run: no installed Epic game on this Mac has a DLC (legendary's installed list holds one game, no DLC).
 rule: if to hand
+todo: 2026-12-23-epic-dlc-record-keeps-the-old-path-after-a-move.md
 source: 2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md
 
 ### 13. Update to 0.16.1: the box appears and "Not now" changes nothing
@@ -373,7 +374,7 @@ steps:
 3. Close GameLib, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: pass — 0.15.6 installed over a 0.8.0 install (Windows lists it as 0.15.6). Epic, GOG, Amazon, Steam and Humble signed in. The five values noted: English, GameLib Light (changed), default path, 0 workers, desktop shortcuts on (changed); updates on startup left on. No API key saved: neither key was to hand, so the key half of item 22 cannot be shown. Installed per store: Epic Our Free World Demo, GOG Balrum, Amazon Squirrel with a Gun and Kiborg, Steam many (Terraria among them). 32 finished entries; one hand-paused GOG download (Bloody Hell, paused 08:18:21). Data folder copied (692 files) and log kept, outside the repository. Seen on 0.15.6: each start and later actions (opening the library and others) flashed a cascade of console windows in front of GameLib for a few seconds, one per `powershell Start-Process` helper call (legendary, gogdl, nile) — for item 20 to compare on 0.16.0.
+result: pass — 0.15.6 installed over a 0.8.0 install (Windows lists it as 0.15.6). Epic, GOG, Amazon, Steam and Humble signed in. The five values noted: English, GameLib Light (changed), default path, 0 workers, desktop shortcuts on (changed); updates on startup left on. No API key saved: neither key was to hand, so the key half of item 22 cannot be shown. Installed per store: Epic Our Free World Demo, GOG Balrum, Amazon Squirrel with a Gun and Kiborg, Steam many (Terraria among them). 32 finished entries; one hand-paused GOG download (Bloody Hell, paused 08:18:21). Data folder copied (692 files) and log kept, outside the repository. Seen on 0.15.6: each start and later actions (opening the library and others) flashed a cascade of console windows in front of GameLib for a few seconds, one per `powershell Start-Process` helper call (legendary, gogdl, nile) — for item 20 to compare on 0.16.0. **Third 0.16.0 draft (`d89a33d213`, 2026-12-25):** its setup (sha256 as in `99-RELEASE.md`) went over the second draft; with `gog_store` moved aside the first GOG sign-in passed and the library showed.
 rule: must pass
 source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
 
@@ -500,6 +501,7 @@ steps:
 expected: the game starts, GameLib shows it as launching and then playing, and Stop closes the game and returns the button to Play.
 result: issue — Balrum (GOG) started and the page showed launching, but 4 s after the launch the whole window went blank with "Error: Cannot get game info" in place of playing (log: `[Gog] stdout = false and res.abort = false in getInstallInfo`, then `[Frontend] Error: Cannot get game info`). "Refresh library" on the error page did not clear it (five more of the same error); navigating away and back restored the page. Stop then closed the game (`Killing Comet!`) and the button went back to Play. A todo for triage in 99-21: losing the whole window to an error page while a game runs.
 rule: triage
+todo: 2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 1
 
 ### 30. Closing GameLib while a game runs asks first
@@ -551,6 +553,7 @@ steps:
 expected: GameLib shows it as playing until the game itself is closed, not only the launcher.
 result: issue — Total War: PHARAOH DYNASTIES (Steam, opens its own launcher first). Shown as playing the whole time through launcher close and play (`SteamGame.watch: appId 2951630 running: pids [30324, 35036]` at 09:05:49). After quitting the game the button never went back to Play: at 09:09 no process under the game folder was left and Steam's RunningAppID was 0, but the watch had logged nothing more. Stuck on playing after the game closed; a todo for triage in 99-21. Item 43 shows the same with ADOM, which has no launcher, so this is the end of any Steam game on Windows not being seen, not something particular to launchers; the launcher half of this item passed. Seen before it: the first Play, with the Steam client signed in to an account that does not own the game, started nothing and after 90 s ended Launching (`no process within start window`) without any message to the user — also a todo.
 rule: if to hand
+todo: 2026-12-25-steam-game-end-not-seen-on-windows.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md; 88-VALIDATION.md handoff 3
 
 ### 34. Desktop and Start menu shortcuts are made and removed
@@ -587,6 +590,7 @@ steps:
 expected: the shortcut shows the game's own icon, not a folder or a blank one, and removing it leaves nothing behind.
 result: issue — Balrum's shortcuts show the generic program icon: their IconLocation is `Balrum.exe,0`, and `Balrum.exe` holds no icon (ExtractIconEx count 0), while the game folder has GOG's own `goggame-1769415595.ico`, which is not used. Bloody Hell, whose exe holds an icon, shows its own. Removing left nothing behind (both .lnk files gone). A todo for triage in 99-21: fall back to `goggame-<id>.ico` when the exe has no icon.
 rule: triage
+todo: 2026-12-25-gog-shortcut-uses-an-exe-without-an-icon-on-windows.md
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 
 ### 37. Moving a game with a locked file fails quickly and loses nothing
@@ -638,6 +642,7 @@ steps:
 expected: a box says the Visual C++ runtimes are missing and offers "Download now".
 result: skipped — not run: needs a Windows without the Visual C++ 2022 runtimes (Windows Sandbox or a fresh virtual machine); a todo keeps it.
 rule: if to hand
+todo: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.4-UAT.md test 17
 
 ### 41. Covers and artwork show, also after a restart
@@ -665,6 +670,7 @@ steps:
 expected: the sync ends and lists your Humble keys without opening a visible window.
 result: issue — no visible window opened, but the sync never ends with keys: Humble Keys shows "No Humble keys yet". Every sync on this machine stops at `Humble library: page 4 failed: action failed: timeout` (pages 2 and 3 each needed a fresh page after 8 s without an answer), on 0.16.0 and the same on 0.15.6 (08:13:51). The key cache has been empty since 2026-11-11 and `humble_sync.json` has no `syncedAt` (`syncError=network`), which is why item 22's banner had no time ("showing data from ago"). Nothing was lost over the upgrade. Not disconnected and signed in again, since the sign-in is healthy and the failure is the page fetch. A todo for triage in 99-21.
 rule: triage
+todo: 2026-12-25-humble-sync-times-out-at-page-4-on-windows.md
 source: 94-CONTEXT.md D-11; 94-VALIDATION.md (WebView2, the 2 MB address limit, the referrer)
 
 ### 43. A real Steam game: library, install, play, uninstall
@@ -678,6 +684,7 @@ steps:
 expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
 result: issue — ADOM (Steam 333300). After Refresh the installed games matched the Steam client. It installed from GameLib with visible progress (signed-in CM logon, depot download 09:31 to 09:49, Steam adoption recorded), and Play started it (`running: pids [35500]` 9 s after launch). Quit from inside the game: GameLib stayed on playing until Stop was pressed (`ending Playing state … (no-process)`), the same as item 33 with a game that has no launcher, so the end of a Steam game is not seen on Windows; no play time was recorded for the session (the page shows the account's earlier 438 h 35 m, last played last month). Uninstall from GameLib removed the files and the ACF, but on Windows it deletes them itself (`Steam helper unavailable for appId 333300 (unsupported-platform); deleting in GameLib`), so the running Steam client went on listing ADOM as installed until Steam was restarted. No waiting update to show. Both are todos for triage in 99-21. Seen, not GameLib's: at quit ADOM itself reported "could not remove directory …\OneDrive\Documents\ADOM/…/tmpdata/3550: Access is denied".
 rule: triage
+todo: 2026-12-25-steam-game-end-not-seen-on-windows.md
 source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
 
 ### 44. The Epic overlay works in a game
@@ -691,6 +698,7 @@ steps:
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
 result: skipped — not run: needs an installed Epic game built with Epic Online Services. The overlay installed from the store settings (247 MB, progress shown) and reads enabled (item 45), but the only Epic game to hand, Our Free World Demo, ships no `EOSSDK` library, so Shift+F3 opened nothing, as expected for it. On Windows the overlay is enabled for every game at once, so there is no per-game "EOS overlay" switch, unlike on Linux. A todo keeps it.
 rule: triage
+todo: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 source: 91-CONTEXT.md D-05 and D-06
 
 ### 45. What `eos-overlay info` prints on Windows
@@ -718,6 +726,7 @@ log: paste only command names, exit codes and redacted lines; no token, account 
 expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
 result: issue — Trash Goblin (Epic, 1801.70 MiB download, 5628.17 MiB installed). Size, progress and speed looked sensible; installed 10:27 to 10:50 (`Finished installing`, no error in its install.log). "Verify" is one action, Verify and Repair: it ran `legendary repair` 11:14 to 11:19, found `File does not match hash: "TrashGoblin_Data/resources.assets.resS"` (1 corrupted, 0 missing), downloaded it again and ended `Finished repairing`. But the page gave no feedback at all: the button pulsed for about 4.5 minutes and stopped, with no result message. The corrupt file in a fresh install most likely comes from C: running full (0 bytes free) at 10:28 to 10:30 during item 52's Rust build, while the install was writing; that the install still ended as success is worth a look. Uninstall ended with no error and the game is gone from legendary's installed list and the disk. The Epic runner log `logs\runners\legendary.log` was last written 2026-12-07, so 0.16.0 does not write it (the GOG one is current); the per-game install.log and repair.log were read instead. Todos for triage in 99-21: no feedback after Verify; legendary.log not written.
 rule: triage
+todo: 2026-12-25-verify-and-repair-ends-without-any-feedback.md
 source: 91-CONTEXT.md D-05
 
 ### 47. Real GOG output is read correctly, with one permission prompt
@@ -746,6 +755,7 @@ log: paste only command names, exit codes and redacted lines; no token, account 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
 result: skipped — not run: the only uninstalled Amazon game (Caravan SandWitch) would take most of the day on this connection. Amazon output was still read live in this sitting: the 0.15.6 to 0.16.0 upgrade kept Squirrel with a Gun and Kiborg installed and nile's library sync and sign-in probe ran at each start with no error. A todo keeps the install, play and uninstall run.
 rule: triage
+todo: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 source: 92-CONTEXT.md D-15
 
 ### 49. An old GOG game (version 1) sets up correctly
@@ -759,6 +769,7 @@ steps:
 expected: the game's setup finishes and the game starts; whether the two forms of the setup step behave differently is written down.
 result: skipped — not run: needs an owned GOG game in the old version 1 format. GOG's public build list shows version 2 for the newest builds of every GOG game in the operator's library (nine titles, looked up 2026-12-24).
 rule: if to hand
+todo: 2026-12-12-gog-v1-setup-passes-the-language-as-productid.md
 source: 2026-12-12-gog-v1-setup-passes-the-language-as-productid.md
 
 ### 50. The installer signature check reads a signed program
@@ -774,6 +785,7 @@ steps:
 expected: one test runs and passes: the check reads Microsoft Corporation as the signer of PowerShell.
 result: skipped — not run: needs PowerShell 7 at `C:\Program Files\PowerShell\7\pwsh.exe`, which is not installed on this machine (looked for 2026-12-25); without it the test would pass without checking anything. A todo keeps it.
 rule: if to hand
+todo: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
 
 ### 51. An EA or Ubisoft title installs its launcher after the signature check
@@ -786,6 +798,7 @@ steps:
 expected: the launcher's installer is downloaded fresh, passes the signature check and runs, and the game is recorded as installed.
 result: skipped — not run: needs an owned Epic game that installs through the EA App or Ubisoft Connect. None of the operator's 20 Epic entries names a third-party launcher (looked up 2026-12-24).
 rule: if to hand
+todo: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md
 source: 2026-12-02-legendary-third-party-installer-is-downloaded-and-run-unchecked.md; 91.2-CONTEXT.md D-54
 
 ### 52. The tests build and pass on Windows
@@ -798,6 +811,7 @@ steps:
 expected: both sets of tests build and finish with no failure.
 result: issue — run on main, whose `src/` and `src-tauri/` are identical to tag v0.16.0, after deleting the stale `src-tauri/binaries/` and `build/main/` (sidecar leftovers) and `pnpm install`. TypeScript (`pnpm test:ci`): 645 of 656 suites pass, 11 fail (37 of 13,365 tests), all of them Windows-only harness faults, not product faults: path separators (`\` against `/`) in nordLightPalette, steamclientLayerNotice, sharedBridgeBottleRetired, rendererZodGuard, labelSuiteI18nCensus, storeEmbedSingleOpener and pruneStaleHelperBinaries; and runTsSignals, signMachOResources, verifyRunnerBundle and buildDrmNativeParts, which need macOS or native tools. Rust (`cargo test --workspace`): two first tries could not build because C: ran full (the 104 GB `src-tauri/target` grew until 0 bytes were free, `paging file is too small`, LNK1102); after `cargo clean` it was built with CARGO_TARGET_DIR on D: and ran 10,488 passed, 1 failed, 13 ignored over 600 test programs. The failure, `gamelib-steampoll` `tests/adoption.rs` `on_windows_a_changed_steam_pid_is_never_adopted`, fails each time: it expects the signed-in reading `None` and gets `Some(true)`, most likely because it reads this machine's real Steam sign-in (Steam was running and signed in) rather than only its scripted rig. Todos for triage in 99-21: the Windows test harness faults, and the steampoll test isolation.
 rule: if to hand
+todo: 2026-12-25-windows-test-harness-faults-in-jest-and-steampoll.md
 source: 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
 
 ### 53. Update to 0.16.1: the box appears and "Not now" changes nothing
@@ -896,7 +910,7 @@ steps:
 3. Close GameLib, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: fail — on 0.15.6 (AppImage) Epic and GOG could not sign in, on the old profile and again on an empty one. Both runners exit 1 with no output (`gogdl auth` already at boot, and `auth --code`; `legendary auth --code`), while the bundled `gogdl` run by hand in an empty folder exits 0. Steam, Amazon and Humble signed in. Noted from memory (not read back from the screen): theme changed, desktop shortcuts switched on; saved config shows language en, default path `~/Games/GameLib`, 0 workers, shortcuts on. Completed: Avernum 6, Age of Decadence. Waiting: a Steam download paused by hand (Age of Wonders III, from memory). Installed games exist for Steam only. Also seen: Quit (window and tray) shows the confirmation but GameLib does not exit while a Steam download runs, until the download is paused. Data copy and logs are in the private gate folder `~/GameLib-gate-99`. Causes found later in the sitting: the AppImage passes its `PYTHONHOME` to both helpers (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and Yes in a two-button box counts as a dismissal (todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`). Nothing was fixed. Re-check on the second 0.16.0 draft (`ea01647234`, 2026-12-25): Epic signed in and listed 20 entries with nothing done by hand, so the AppImage fault is gone. GOG failed once more for a new reason: `gog_store` does not exist on a new profile and gogdl cannot save the sign-in. After the folder was made by hand GOG signed in and listed 10 games (`gog:healthy humble:healthy legendary:healthy nile:healthy steam:healthy`). Todo `2026-12-25-first-gog-sign-in-fails-because-gog-store-is-missing.md`; it needs a fix and a new draft. **Third 0.16.0 draft (`d89a33d213`, 2026-12-25): the first GOG sign-in passes.** With `gog_store` moved away GameLib started signed out of GOG; the operator signed in, the log says `Login Successful`, the library was read, and the new folder is `drwx------` and holds `auth.json`.
+result: issue — on 0.15.6 (AppImage) Epic and GOG could not sign in, on the old profile and again on an empty one. Both runners exit 1 with no output (`gogdl auth` already at boot, and `auth --code`; `legendary auth --code`), while the bundled `gogdl` run by hand in an empty folder exits 0. Steam, Amazon and Humble signed in. Noted from memory (not read back from the screen): theme changed, desktop shortcuts switched on; saved config shows language en, default path `~/Games/GameLib`, 0 workers, shortcuts on. Completed: Avernum 6, Age of Decadence. Waiting: a Steam download paused by hand (Age of Wonders III, from memory). Installed games exist for Steam only. Also seen: Quit (window and tray) shows the confirmation but GameLib does not exit while a Steam download runs, until the download is paused. Data copy and logs are in the private gate folder `~/GameLib-gate-99`. Causes found later in the sitting: the AppImage passes its `PYTHONHOME` to both helpers (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and Yes in a two-button box counts as a dismissal (todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`). Nothing was fixed. Re-check on the second 0.16.0 draft (`ea01647234`, 2026-12-25): Epic signed in and listed 20 entries with nothing done by hand, so the AppImage fault is gone. GOG failed once more for a new reason: `gog_store` does not exist on a new profile and gogdl cannot save the sign-in. After the folder was made by hand GOG signed in and listed 10 games (`gog:healthy humble:healthy legendary:healthy nile:healthy steam:healthy`). Todo `2026-12-25-first-gog-sign-in-fails-because-gog-store-is-missing.md`; it needs a fix and a new draft. **Third 0.16.0 draft (`d89a33d213`, 2026-12-25): the first GOG sign-in passes.** With `gog_store` moved away GameLib started signed out of GOG; the operator signed in, the log says `Login Successful`, the library was read, and the new folder is `drwx------` and holds `auth.json`.
 rule: must pass
 source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
 
@@ -974,6 +988,7 @@ steps:
 expected: within about half a minute, with no click at all, the download is running again from where it left off.
 result: skipped — not run: needs a large Amazon, Epic or GOG download; Epic and GOG cannot sign in on this machine and no Amazon game was to hand. A todo keeps it.
 rule: triage
+todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
 
 ### 65. No Node and no sidecar while GameLib runs
@@ -1073,6 +1088,7 @@ steps:
 expected: the game runs inside a gamescope window with the chosen size, and closing it returns the button to Play.
 result: skipped — not run: needs gamescope, which is not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
 rule: if to hand
+todo: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 
 ### 73. A Proton game starts through umu
@@ -1096,6 +1112,7 @@ steps:
 expected: the MangoHud overlay shows over the game, and GameMode reports that it is active.
 result: skipped — not run: needs MangoHud and GameMode, which are not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
 rule: if to hand
+todo: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 
 ### 75. Wine Manager downloads Proton and Wine versions
@@ -1154,6 +1171,7 @@ steps:
 expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
 result: issue — uninstalling Avernum 6 (206060) from GameLib removed its folder and its ACF, but the running Steam client still lists it, as on Windows (item 43); todo `2026-12-25-steam-uninstall-on-windows-leaves-the-client-listing-it.md`. The rest passed, as the user reports: the installed marks match Steam, the install showed progress, the game played, Play came back by itself after quitting from inside, and the play time showed after a Refresh. The first Play failed because GameLib itself had started that Steam client, which had inherited the AppImage's environment; with Steam started from the desktop it ran in four seconds (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`). The first uninstall was refused with nothing deleted, rightly: the test entry of item 71 pointed into the same folder. No waiting update was looked at.
 rule: triage
+todo: 2026-12-25-steam-uninstall-on-windows-leaves-the-client-listing-it.md
 source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
 
 ### 80. Desktop and app menu shortcuts, and "Show in Steam"
@@ -1191,6 +1209,7 @@ steps:
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
 result: blocked — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): the EOS Overlay installed (247 MB, 1.3.8) and the switch turned it on for Our Free World Demo (launch log `EOS Overlay: Enabled`, legendary `Overlay enabled: Yes`, `OverlayPath` set in the prefix), but Shift+F3 did nothing. The demo ships no EOS SDK file, so it has nothing the overlay could attach to. Turning the switch off ran `eos-overlay disable`. The overlay window itself stays unproven: no installed game that uses it is to hand.
 rule: triage
+todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 91-CONTEXT.md D-05 and D-06
 
 ### 83. Turning the overlay on before the game's first run says why it cannot
@@ -1256,6 +1275,7 @@ log: paste only command names, exit codes and redacted lines; no token, account 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
 result: skipped — not run: needs a small Amazon game, and the user has none to hand.
 rule: triage
+todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 92-CONTEXT.md D-15
 
 ### 88. The tests build and pass on Linux
@@ -1272,6 +1292,7 @@ result: issue (2026-12-25, tag v0.16.0). Both sets build. TypeScript: 13149 pass
   build; the rest of the workspace was not run again under 022). No wrong behaviour of GameLib was seen. Todo
   2026-12-25-three-rust-tests-fail-under-umask-002.md.
 rule: if to hand
+todo: 2026-12-25-three-rust-tests-fail-under-umask-002.md
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
 
 ### 89. A normal start shows no Snap warning
@@ -1295,6 +1316,7 @@ steps:
 expected: each start shows the Snap warning exactly once.
 result: skipped — not run: needs a GameLib Snap package, and none is to hand.
 rule: if to hand
+todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
 
 ### 91. Update to 0.16.1: the box appears and "Not now" changes nothing

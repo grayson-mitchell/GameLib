@@ -42,5 +42,6 @@ tests ran with Windows-only harness failures (52, own todo). Still not run, each
 - item 44, the Epic overlay in a game: needs an installed Epic game built with Epic Online Services;
 - item 48, an Amazon install, play and uninstall: the only uninstalled Amazon game was too slow to download that day;
 - item 50, the installer signature check: needs PowerShell 7 at `C:\Program Files\PowerShell\7\pwsh.exe`.
+- item 51, an EA or Ubisoft title and its launcher: needs an owned Epic game that installs through one of them.
 
-This todo now keeps only those four.
+This todo now keeps only those five.
