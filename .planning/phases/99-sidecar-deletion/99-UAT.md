@@ -1289,7 +1289,7 @@ steps:
 2. Start it from the Snap again.
 
 expected: each start shows the Snap warning exactly once.
-result: skipped — not run: needs a GameLib Snap package, and none is built.
+result: skipped — not run: needs a GameLib Snap package, and none is to hand.
 rule: if to hand
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
 
