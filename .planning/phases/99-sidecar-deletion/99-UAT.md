@@ -1266,7 +1266,11 @@ steps:
    TypeScript tests and reads the summary lines.
 
 expected: both sets of tests build and finish with no failure.
-result: pending
+result: issue (2026-12-25, tag v0.16.0). Both sets build. TypeScript: 13149 passed, 0 failed, 214 skipped (656 suites
+  passed, 9 skipped). Rust workspace: 11599 passed, 3 failed, 12 ignored. The three failures are the tests' own: they expect
+  file modes made under umask 022, and this machine uses 002. The same three test files pass under umask 022 (checked on the same
+  build; the rest of the workspace was not run again under 022). No wrong behaviour of GameLib was seen. Todo
+  2026-12-25-three-rust-tests-fail-under-umask-002.md.
 rule: if to hand
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.2-VERIFICATION.md human item 10
 
