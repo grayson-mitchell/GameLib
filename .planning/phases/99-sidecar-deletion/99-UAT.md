@@ -1009,7 +1009,7 @@ steps:
 2. Watch the game page while it starts and runs, then stop it with the Playing (Stop) button.
 
 expected: the game starts, GameLib shows it as launching and then playing, and Stop closes the game and returns the button to Play.
-result: pending
+result: pass — ADOM (Steam, 333300) was started with Play, showed its status and closed with Stop, as the user reports. The log agrees: launched through `steam://rungameid`, seen running 38 seconds later under its own install folder, then ended by `SteamGame.stop` with SIGTERM to that one process.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
 
