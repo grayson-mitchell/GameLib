@@ -9,7 +9,7 @@ commits: 3
 
 # Quick 261225-wfx: three fixes for 0.16.1
 
-Three faults from the 99-20 sittings are fixed in code. None is checked live yet.
+Three faults from the 99-20 sittings are fixed in code. The macOS one passed live for GOG; the two Windows ones are not checked live yet.
 
 - `b6c44f806d` macOS, no folder window after a sign-in: every successful sign-in closed the login window without `endSheet:`. The sheet now ends first.
 - `4b7ab7cb39` Windows, a Steam game stays on Playing: Windows keeps an exited process readable while any program holds a handle to it, so its
@@ -27,5 +27,5 @@ Three faults from the 99-20 sittings are fixed in code. None is checked live yet
 
 ## Live checks owed
 
-- macOS: sign in to GOG, then Move… on a game: the folder window opens. The same after Epic, Amazon and Humble.
+- macOS: passed for GOG on a development build (2026-12-25). Left: Amazon and Humble (the other kind of window), and a cancelled sign-in.
 - Windows: play a Steam game and quit it from inside: the button goes back to Play and play time is recorded. Refresh opens no console window.

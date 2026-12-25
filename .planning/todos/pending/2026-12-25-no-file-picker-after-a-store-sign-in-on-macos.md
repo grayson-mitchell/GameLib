@@ -41,4 +41,6 @@ thread. Live check on macOS: sign in, then open a folder window, for GOG, Epic, 
 
 ## Fixed in code (quick 261225-wfx, `b6c44f806d`)
 
-The close now ends the sheet first, for both kinds of window; a source test pins the order. Still owed: the live check above.
+The close now ends the sheet first, for both kinds of window; a source test pins the order. **GOG passed live**
+on the Mac (development build, 2026-12-25): signed out, signed in, then Move… opened the folder window without a restart. Epic uses the same kind
+of window. Still owed: Amazon and Humble, which use the other kind, and a cancelled sign-in. They can be done on 0.16.1.
