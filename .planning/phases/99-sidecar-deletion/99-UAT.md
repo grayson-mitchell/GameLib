@@ -896,7 +896,7 @@ steps:
 3. Close GameLib, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: pending
+result: fail — on 0.15.6 (AppImage) Epic and GOG could not sign in, on the old profile and again on an empty one. Both runners exit 1 with no output (`gogdl auth` already at boot, and `auth --code`; `legendary auth --code`), while the bundled `gogdl` run by hand in an empty folder exits 0. Steam, Amazon and Humble signed in. Noted from memory (not read back from the screen): theme changed, desktop shortcuts switched on; saved config shows language en, default path `~/Games/GameLib`, 0 workers, shortcuts on. Completed: Avernum 6, Age of Decadence. Waiting: a Steam download paused by hand (Age of Wonders III, from memory). Installed games exist for Steam only. Also seen: Quit (window and tray) shows the confirmation but GameLib does not exit while a Steam download runs, until the download is paused. Data copy and logs are in the private gate folder `~/GameLib-gate-99`. Nothing was fixed.
 rule: must pass
 source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
 
