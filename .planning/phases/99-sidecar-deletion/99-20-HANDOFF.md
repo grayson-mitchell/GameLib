@@ -9,10 +9,9 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - Both release-blocking Linux faults are fixed (quick `261225-lu0`) and pushed. The draft and tag `v0.16.0` were replaced with the
   user's yes: commit `ea01647234`, build 51730933565, checked (`99-RELEASE.md`, "second draft"). Not published.
 - The Linux re-check on that draft is **done**: 58 (Epic), 68, 71, 73, 75, 76, 78, 83 to 86 pass; 82 needs a game that ships the EOS SDK.
-- **Next step: fix the first GOG sign-in on a new profile** (`2026-12-25-first-gog-sign-in-fails-because-gog-store-is-missing.md`, a release
-  blocker on every system) as a quick task: create `gog_store` privately (0700) before gogdl signs in, with a test. Check the same for the
-  first Epic and Amazon sign-in (both worked here on a new profile).
-- Then a push and a third draft (delete the draft and tag, tag again), **each with the user's yes at that time**. Before `git push`, move the
+- The first GOG sign-in on a new profile is **fixed in code** (quick `261225-ras`, `b1a1969e68`), not pushed; its todo stays open for the
+  live checks below. Epic and Amazon need no change: legendary and nile make their own folders (measured on Linux only).
+- **Next step:** a push and a third draft (delete the draft and tag, tag again), **each with the user's yes at that time**. Before `git push`, move the
   untracked leftover `src/backend/` aside and put it back after: the pre-push prettier check fails on it. The user has not been asked
   whether it may be deleted.
 - On the third draft: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away (never deleted: it holds the sign-in).
