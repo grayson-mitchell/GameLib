@@ -184,3 +184,8 @@ The three source files, `plugins.updater` and tauri-plugin-updater 2.10.1 are th
 
 The feed before publishing: version 0.8.0, sha256 `8bf7909b4964fc753342e35884f93929697f07b819e9f232c0d7b02a204bf6bd`, kept as
 `feed-before-0.16.0.json` in the gate folder on the Mac. It is the file to put back if 0.16.0 has to be withdrawn.
+
+**Operator's decision, 2026-12-25 (99-21 Task 2): fixes first.** 0.16.0 is not published yet; its third draft and tag stay as they are. The
+fixes for 0.16.1 are made and tested on `main` first: the Mac folder windows, the end of a Steam game on Windows, the console windows on
+Windows, and the Humble sync on Windows, which does not hold up the others. Then 0.16.0 is published, and 0.16.1 soon after it, so that
+0.16.0 is public with its known faults only for a short time. Asked again before publishing. Item 6 is not decided yet.
