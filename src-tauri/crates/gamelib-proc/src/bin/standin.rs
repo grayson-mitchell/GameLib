@@ -35,6 +35,10 @@
 //!   --spec-detach` runs it through `SpecProcRunner`: a clean exit must leave the grandchild running
 //!   (WR-03).
 //! - `lines`: prints its own pid as one line on stdout, then idles (the streaming-runner test).
+//! - `child-env <via> <capture-file>` (unix; `tests/child_env.rs`): prints its own `PYTHONHOME`
+//!   as `SELF_PYTHONHOME=<value or unset>`, starts `/usr/bin/env` through `<via>` (`helper-tokio`,
+//!   `spec-inherited`, `spec-replace` over `child_env::vars()` plus one game setting `GDK_BACKEND=x11`,
+//!   `game-tracked`, `game-cleared`) and writes what that program printed to the capture file.
 //! - `--gamelib-reaper` (as argv[1]): reaper mode. `main` hands over to the reaper before doing
 //!   anything else, exactly as the shell's `fn main` does (plan 83-08), because the reaper is this
 //!   same executable re-exec'd.
@@ -88,6 +92,8 @@ fn main() {
         Some("game") => game(&args[1..]),
         Some("game-tree") => game_tree(&args[1..]),
         Some("parent") => parent(&args[1..]),
+        #[cfg(unix)]
+        Some("child-env") => child_env(&args[1..]),
         _ => {
             eprintln!(
                 "usage: gamelib-proc-standin <parent|idle|tree|spec-tree|game|game-child> [flags]"
@@ -550,4 +556,59 @@ fn parent(args: &[String]) {
     // Graceful quit: the reaper signals nothing and exits.
     reaper::disarm();
     std::process::exit(0);
+}
+
+/// `child-env <via> <capture-file>`: see the module doc.
+#[cfg(unix)]
+fn child_env(args: &[String]) {
+    let via = args.first().expect("child-env needs a <via>").as_str();
+    let capture = PathBuf::from(args.get(1).expect("child-env needs a <capture-file>"));
+    match std::env::var("PYTHONHOME") {
+        Ok(v) => println!("SELF_PYTHONHOME={v}"),
+        Err(_) => println!("SELF_PYTHONHOME=unset"),
+    }
+    std::io::stdout().flush().expect("flush");
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("build runtime");
+    match via {
+        "helper-tokio" => {
+            let mut cmd = tokio::process::Command::new("/usr/bin/env");
+            cmd.stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let out = rt.block_on(async {
+                let (child, _guard) =
+                    gamelib_proc::spawn_helper_tokio(&mut cmd, "standin-env").expect("spawn env");
+                child.wait_with_output().await.expect("wait env")
+            });
+            std::fs::write(&capture, out.stdout).expect("write capture");
+        }
+        "spec-inherited" | "spec-replace" => {
+            let mut spec = ProcSpec::new("standin-env", "/usr/bin/env");
+            if via == "spec-replace" {
+                spec.replace_env = true;
+                spec.env = gamelib_core::child_env::vars();
+                spec.env.push(("GDK_BACKEND".into(), "x11".into()));
+            }
+            let out = rt.block_on(SpecProcRunner.run(spec, None));
+            std::fs::write(&capture, out.stdout).expect("write capture");
+        }
+        "game-tracked" | "game-cleared" => {
+            let mut cmd = Command::new("/usr/bin/env");
+            let base = if via == "game-cleared" {
+                cmd.env_clear().envs(gamelib_core::child_env::vars());
+                cmd.env("GDK_BACKEND", "x11");
+                gamelib_proc::EnvBase::Cleared
+            } else {
+                gamelib_proc::EnvBase::Inherited
+            };
+            let mut handle = gamelib_proc::spawn_game_tracked_based(cmd, Some(&capture), base)
+                .expect("spawn game");
+            handle.wait_leader_exit().expect("wait leader");
+            handle.reap().expect("reap");
+        }
+        other => panic!("unknown child-env via: {other}"),
+    }
 }

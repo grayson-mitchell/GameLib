@@ -5,6 +5,7 @@
 //! `gamelib-depot`, ...) depend on core and never on each other except by trait. Core has no
 //! `tauri` dependency and builds no tokio runtime of its own.
 
+pub mod child_env;
 pub mod clock;
 pub mod emitter;
 pub mod login_window;

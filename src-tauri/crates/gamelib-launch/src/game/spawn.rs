@@ -38,6 +38,12 @@ impl GameSpawner for ProcGameSpawner {
         if let Some(cwd) = spec.cwd {
             cmd.current_dir(cwd);
         }
-        gamelib_proc::spawn_game_tracked(cmd, Some(spec.capture))
+        // The environment was cleared and then set whole (from a snapshot that is already clean);
+        // the AppImage's variables must not be added back.
+        gamelib_proc::spawn_game_tracked_based(
+            cmd,
+            Some(spec.capture),
+            gamelib_proc::EnvBase::Cleared,
+        )
     }
 }

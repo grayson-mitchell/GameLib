@@ -20,6 +20,7 @@ pub mod spec;
 pub use adopt::{identify, snapshot_members, AdoptProof, Identity, Member};
 pub use children::{global, ChildSet, HelperGuard};
 pub use diag::set_diag_sink;
+pub use gamelib_core::child_env::EnvBase;
 pub use kill_tree::{
     kill_adopted_tree, signal_stamped_pid, terminate_stamped_pids, KillOutcome, StampedOutcome,
     StampedPid, StampedSignal,
@@ -27,7 +28,8 @@ pub use kill_tree::{
 pub use opened_app::end_opened_app;
 pub use runner::ProcRunner;
 pub use spawn::{
-    spawn_game, spawn_game_tracked, spawn_helper, spawn_helper_tokio, spawn_helper_with_pipes,
-    GameHandle, HelperPipes, SpawnClass,
+    spawn_game, spawn_game_based, spawn_game_tracked, spawn_game_tracked_based, spawn_helper,
+    spawn_helper_tokio, spawn_helper_tokio_based, spawn_helper_with_pipes, GameHandle, HelperPipes,
+    SpawnClass,
 };
 pub use spec::SpecProcRunner;

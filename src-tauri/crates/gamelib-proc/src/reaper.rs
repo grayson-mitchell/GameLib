@@ -103,6 +103,8 @@ pub fn start() -> std::io::Result<u32> {
         return Ok(child.id());
     }
     let exe = std::env::current_exe()?;
+    // Not scrubbed: this is GameLib's own binary, which needs the image's libraries
+    // (gamelib_core::child_env).
     let mut child = Command::new(exe)
         .arg(REAPER_FLAG)
         .stdin(Stdio::piped())

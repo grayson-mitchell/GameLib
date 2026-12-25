@@ -4,6 +4,7 @@
 use crate::children::{global, HelperGuard};
 use crate::job::JobSlot;
 use crate::probe;
+use gamelib_core::child_env::{scrub, EnvBase};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -45,6 +46,8 @@ pub fn spawn_helper_with_pipes(
         // descendant, and never the shell's own group.
         cmd.process_group(0);
     }
+    // The AppImage's own environment is not the helper's (gamelib_core::child_env).
+    scrub(&mut cmd, EnvBase::Inherited);
     let mut child = cmd.spawn()?;
     let pipes = HelperPipes {
         stdin: child.stdin.take(),
@@ -91,9 +94,20 @@ pub fn spawn_helper_tokio(
     cmd: &mut tokio::process::Command,
     label: &'static str,
 ) -> std::io::Result<(tokio::process::Child, HelperGuard)> {
+    spawn_helper_tokio_based(cmd, label, EnvBase::Inherited)
+}
+
+/// As `spawn_helper_tokio`, for a command that was cleared (`env_clear`) by its caller: say so with
+/// [`EnvBase::Cleared`], so the AppImage's variables are not added back to it.
+pub fn spawn_helper_tokio_based(
+    cmd: &mut tokio::process::Command,
+    label: &'static str,
+    base: EnvBase,
+) -> std::io::Result<(tokio::process::Child, HelperGuard)> {
     #[cfg(unix)]
     cmd.process_group(0);
     cmd.kill_on_drop(true);
+    scrub(cmd.as_std_mut(), base);
     let child = cmd.spawn()?;
     let pid = child
         .id()
@@ -165,6 +179,7 @@ pub fn run_exit_helpers(
             use std::os::unix::process::CommandExt;
             cmd.process_group(0);
         }
+        scrub(&mut cmd, EnvBase::Inherited);
         match cmd.spawn() {
             Ok(child) => {
                 let pid = child.id();
@@ -232,13 +247,25 @@ pub fn run_exit_helpers(
 /// On unix the child starts its own session (`setsid`), so neither a group signal aimed at
 /// GameLib nor the closing of GameLib's terminal reaches it. It is never put in a Job, never
 /// registered in the `ChildSet` and never `kill_on_drop`.
-pub fn spawn_game(mut cmd: Command, log: Option<&Path>) -> std::io::Result<Child> {
-    prepare_game(&mut cmd, log)?;
+pub fn spawn_game(cmd: Command, log: Option<&Path>) -> std::io::Result<Child> {
+    spawn_game_based(cmd, log, EnvBase::Inherited)
+}
+
+/// As `spawn_game`, for a command whose caller cleared the environment (`env_clear`) and then set
+/// all of it: say so with [`EnvBase::Cleared`].
+pub fn spawn_game_based(
+    mut cmd: Command,
+    log: Option<&Path>,
+    base: EnvBase,
+) -> std::io::Result<Child> {
+    prepare_game(&mut cmd, log, base)?;
     cmd.spawn()
 }
 
-/// The stdio and session setup every `SpawnClass::Game` spawn shares.
-fn prepare_game(cmd: &mut Command, log: Option<&Path>) -> std::io::Result<()> {
+/// The stdio, environment and session setup every `SpawnClass::Game` spawn shares.
+fn prepare_game(cmd: &mut Command, log: Option<&Path>, base: EnvBase) -> std::io::Result<()> {
+    // Values the game's own settings put on the command stay; the AppImage's do not.
+    scrub(cmd, base);
     cmd.stdin(Stdio::null());
     match log {
         Some(path) => {
@@ -322,8 +349,18 @@ pub struct GameHandle {
 /// Windows: the game is created with `CREATE_BREAKAWAY_FROM_JOB` (plainly when the parent's Job
 /// refuses that), then put in the Job `Local\GameLib-Game-<pid>-<stamp>`, created without
 /// kill-on-close. A descendant the game creates before the assignment is not in the Job.
-pub fn spawn_game_tracked(mut cmd: Command, log: Option<&Path>) -> std::io::Result<GameHandle> {
-    prepare_game(&mut cmd, log)?;
+pub fn spawn_game_tracked(cmd: Command, log: Option<&Path>) -> std::io::Result<GameHandle> {
+    spawn_game_tracked_based(cmd, log, EnvBase::Inherited)
+}
+
+/// As `spawn_game_tracked`, for a command whose caller cleared the environment (`env_clear`) and
+/// then set all of it: say so with [`EnvBase::Cleared`].
+pub fn spawn_game_tracked_based(
+    mut cmd: Command,
+    log: Option<&Path>,
+    base: EnvBase,
+) -> std::io::Result<GameHandle> {
+    prepare_game(&mut cmd, log, base)?;
     let child = spawn_outside_parent_job(&mut cmd)?;
     let pid = child.id();
     let stamp = probe::start_time(pid);

@@ -78,11 +78,12 @@ pub fn descendants(pid: u32) -> Vec<u32> {
     #[cfg(unix)]
     {
         for ps in ["/bin/ps", "/usr/bin/ps"] {
-            let output = std::process::Command::new(ps)
-                .args(["-A", "-o", "pid=,ppid="])
+            let mut cmd = std::process::Command::new(ps);
+            cmd.args(["-A", "-o", "pid=,ppid="])
                 .stdin(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .output();
+                .stderr(std::process::Stdio::null());
+            gamelib_core::child_env::scrub(&mut cmd, gamelib_core::child_env::EnvBase::Inherited);
+            let output = cmd.output();
             if let Ok(output) = output {
                 if output.status.success() {
                     return descendants_from_table(&String::from_utf8_lossy(&output.stdout), pid);

@@ -11,7 +11,8 @@
 //! exits on its own, what it started keeps running, as on unix: on Windows its Job is released
 //! (kill-on-close cleared) before it closes (WR-03).
 
-use crate::spawn::spawn_helper_tokio;
+use crate::spawn::spawn_helper_tokio_based;
+use gamelib_core::child_env::EnvBase;
 use gamelib_core::process::{
     BoxFuture, ChunkSink, LineSink, Pipe, PostExit, ProcSpec, SpecOutput, SpecRunner,
 };
@@ -361,7 +362,13 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
         cmd.creation_flags(creation_flags(0, true));
     }
     // The guard lives in this future, so the pid is unregistered when the child is gone.
-    let (mut child, mut guard) = match spawn_helper_tokio(&mut cmd, spec.label) {
+    // A spec that replaced the environment holds all of it: nothing is added back.
+    let base = if spec.replace_env {
+        EnvBase::Cleared
+    } else {
+        EnvBase::Inherited
+    };
+    let (mut child, mut guard) = match spawn_helper_tokio_based(&mut cmd, spec.label, base) {
         Ok(spawned) => spawned,
         Err(e) => {
             return SpecOutput {
