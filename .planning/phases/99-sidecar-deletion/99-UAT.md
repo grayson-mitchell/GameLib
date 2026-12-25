@@ -896,7 +896,7 @@ steps:
 3. Close GameLib, then reply done.
 
 expected: 0.15.6 starts with every store signed in, and the signed-in stores, the five setting values, the Completed list, the waiting download and one installed game per store are all written down before GameLib is closed.
-result: fail — on 0.15.6 (AppImage) Epic and GOG could not sign in, on the old profile and again on an empty one. Both runners exit 1 with no output (`gogdl auth` already at boot, and `auth --code`; `legendary auth --code`), while the bundled `gogdl` run by hand in an empty folder exits 0. Steam, Amazon and Humble signed in. Noted from memory (not read back from the screen): theme changed, desktop shortcuts switched on; saved config shows language en, default path `~/Games/GameLib`, 0 workers, shortcuts on. Completed: Avernum 6, Age of Decadence. Waiting: a Steam download paused by hand (Age of Wonders III, from memory). Installed games exist for Steam only. Also seen: Quit (window and tray) shows the confirmation but GameLib does not exit while a Steam download runs, until the download is paused. Data copy and logs are in the private gate folder `~/GameLib-gate-99`. Nothing was fixed.
+result: fail — on 0.15.6 (AppImage) Epic and GOG could not sign in, on the old profile and again on an empty one. Both runners exit 1 with no output (`gogdl auth` already at boot, and `auth --code`; `legendary auth --code`), while the bundled `gogdl` run by hand in an empty folder exits 0. Steam, Amazon and Humble signed in. Noted from memory (not read back from the screen): theme changed, desktop shortcuts switched on; saved config shows language en, default path `~/Games/GameLib`, 0 workers, shortcuts on. Completed: Avernum 6, Age of Decadence. Waiting: a Steam download paused by hand (Age of Wonders III, from memory). Installed games exist for Steam only. Also seen: Quit (window and tray) shows the confirmation but GameLib does not exit while a Steam download runs, until the download is paused. Data copy and logs are in the private gate folder `~/GameLib-gate-99`. Causes found later in the sitting: the AppImage passes its `PYTHONHOME` to both helpers (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and Yes in a two-button box counts as a dismissal (todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`). Nothing was fixed.
 rule: must pass
 source: 99-CONTEXT.md D-01; 85-CONTEXT.md D-10
 
@@ -1021,7 +1021,7 @@ steps:
 2. Read the question and say yes, then reply done.
 
 expected: GameLib asks before closing and names the running game; after yes, both the game and GameLib are gone.
-result: pending
+result: issue — GameLib asked and named ADOM, but after yes neither GameLib nor the game closed. The log says `quit (window close): stayed`, and both processes were still running. On Linux the second button of a two-button box is read as a dismissal; same as the quit seen on 0.15.6 in item 58, so not new in 0.16.0. Todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
 
