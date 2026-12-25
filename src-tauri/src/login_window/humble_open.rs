@@ -837,6 +837,12 @@ pub(crate) fn rpc_humble_login_take_events(args: &[Value]) -> Result<Value, Stri
 pub(crate) fn rpc_humble_login_close(args: &[Value], app: &AppHandle) -> Result<Value, String> {
     let a = HumbleLoginCloseArgs::from_args(args)?;
     let label = a.label.as_str();
+    // The sheet ends FIRST, as in `request_login_sheet_cancel`: every successful sign-in ends here, and once the
+    // window is closed the `Destroyed` hook can no longer resolve it by label, so `endSheet:` would never run. The
+    // main window then keeps the closed sheet, and AppKit queues every later folder or file window behind it.
+    // Does nothing for a label that is not a presented sheet (a hidden or free-standing window).
+    #[cfg(target_os = "macos")]
+    dismiss_login_window_sheet(app, label);
     // The pristine Epic login window (`open_pristine_epic_login_window`) is a PLAIN
     // `tauri::Window` with a raw `WKWebView` attached, never a Tauri-managed
     // `WebviewWindow` -- so `get_webview_window(label)` can never find it, for ANY

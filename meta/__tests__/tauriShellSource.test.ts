@@ -1760,11 +1760,13 @@ describe('Phase 34.4.2 Plan 02 — AppKit sheet presentation (superseded from ch
 
   // quick-261029-o1w: DELIBERATELY UPDATED 2 -> 3. The third call is GOG's Destroyed hook in
   // `open_pristine_login_sheet` (renamed from `open_gog_login_sheet`, quick-261029-utr).
-  test("Test 2 (INVERTED 2026-08-04, updated 2026-08-04 by Plan 08, updated quick-261029-o1w, updated quick-261029-utr): dismiss_login_window_sheet( is CALLED exactly THREE times in the file (third inside open_pristine_login_sheet) -- the original two: once directly inside the humble_login_open arm's WindowEvent::Destroyed branch (this test's original assertion), and once inside Plan 08's request_login_sheet_cancel, the shared dismissal entry point both close-affordance routes call -- catches either call site being dropped -- once directly inside the humble_login_open arm's WindowEvent::Destroyed branch (this test's original assertion), and once inside Plan 08's request_login_sheet_cancel, the shared dismissal entry point both close-affordance routes call -- catches either call site being dropped", () => {
+  // quick-261225-wfx: DELIBERATELY UPDATED 3 -> 4. The fourth call is in `rpc_humble_login_close`, which every
+  // successful sign-in ends with; its order is pinned by the test after this one.
+  test("Test 2 (INVERTED 2026-08-04, updated 2026-08-04 by Plan 08, updated quick-261029-o1w, updated quick-261029-utr): dismiss_login_window_sheet( is CALLED exactly FOUR times in the file (third inside open_pristine_login_sheet, fourth inside rpc_humble_login_close) -- the original two: once directly inside the humble_login_open arm's WindowEvent::Destroyed branch (this test's original assertion), and once inside Plan 08's request_login_sheet_cancel, the shared dismissal entry point both close-affordance routes call -- catches either call site being dropped -- once directly inside the humble_login_open arm's WindowEvent::Destroyed branch (this test's original assertion), and once inside Plan 08's request_login_sheet_cancel, the shared dismissal entry point both close-affordance routes call -- catches either call site being dropped", () => {
     const code = loadMainRsCode()
     const fileCallSites =
       code.match(/(?<!fn )dismiss_login_window_sheet\(/g) ?? []
-    expect(fileCallSites.length).toBe(3)
+    expect(fileCallSites.length).toBe(4)
 
     const gogStart = code.indexOf('fn open_pristine_login_sheet(')
     expect(gogStart).toBeGreaterThan(-1)
@@ -1788,6 +1790,22 @@ describe('Phase 34.4.2 Plan 02 — AppKit sheet presentation (superseded from ch
     expect(code.slice(cancelStart, cancelEnd)).toContain(
       'dismiss_login_window_sheet('
     )
+  })
+
+  // quick-261225-wfx: closing first left the main window holding a closed sheet, and macOS then showed no folder or
+  // file window until a restart. The dismissal must come before BOTH close calls (managed and pristine window).
+  test('a successful sign-in ends the sheet before it closes the window (rpc_humble_login_close)', () => {
+    const code = loadMainRsCode()
+    const start = code.indexOf('fn rpc_humble_login_close(')
+    expect(start).toBeGreaterThan(-1)
+    const end = fnEndAfter(code, start)
+    expect(end).toBeGreaterThan(start)
+    const body = code.slice(start, end)
+
+    const dismissIdx = body.indexOf('dismiss_login_window_sheet(')
+    expect(dismissIdx).toBeGreaterThan(-1)
+    expect(body.match(/\.close\(\)/g) ?? []).toHaveLength(2)
+    expect(dismissIdx).toBeLessThan(body.indexOf('.close()'))
   })
 
   // quick-261029-osq: the present call site is now gated on `visible && native_bar_installed`
