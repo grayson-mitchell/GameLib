@@ -203,3 +203,18 @@ recommendation to accept it; the answer was "done".
 - The full `GameLib_0.16.0_aarch64.app.tar.gz` has sha256 `f00f03aa2d6e706fe0963e1e29ce8fd44ff33b470f058932f77e20e2c40108c2`, the same
   as GitHub's digest.
 - The installed 0.16.0 on the Mac, started after the promotion, logged `(09:44:26) [INFO]: [Shell]: updater: up to date` and offered nothing.
+
+## 0.16.1 draft
+
+- **Base:** `main`. Since the published tag (`d89a33d213`) the shipped paths hold only this phase's commits, so no release branch is needed:
+  - `b6c44f806d` macOS: folder windows open again after a store sign-in. Passed live on a development build (GOG).
+  - `4b7ab7cb39` Windows: the end of a Steam game is seen, play time recorded. Passed live on a development build.
+  - `6192a4da2e` Windows: no console window for store helpers and system probes. Passed live on a development build.
+  - the version change, `chore(99-22): bump version to 0.16.1`.
+- **Not in it:** Humble sync on Windows (cause unknown, does not hold up the release) and
+  `2026-12-25-gog-token-kept-past-its-expiry-every-second-hour.md` (not one of the fixes the operator chose on 2026-12-25).
+- **Checked on the Mac:** version gates 74 passed, codecheck clean, shell suite 2175 passed and 2 ignored.
+- **Update items 13 to 17, 53 to 57, 91 to 95:** button names, order of the questions and log lines agree with the code; no `expected:` changed.
+- **Commands for Task 2**, `<commit>` being the version change:
+  1. `git push origin <commit>:refs/heads/main`
+  2. `git tag v0.16.1 <commit>` and `git push origin refs/tags/v0.16.1`
