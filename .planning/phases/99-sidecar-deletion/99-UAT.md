@@ -959,7 +959,7 @@ log: known from the Mac sitting (item 6): 0.15.6 does not store that a download 
 Record it as seen; pause it again and check that it stays paused over the next start.
 
 expected: the Completed entries and the waiting download look exactly as noted before the new file was put in place.
-result: pending
+result: pass — the Completed entries (Avernum 6, Age of Decadence) are unchanged and the hand-paused Steam download is still paused at the first start of 0.16.0; it did not resume by itself here, unlike the Mac (item 6), which paused a GOG download. Whether the pause survives the next restart is checked at the next start.
 rule: must pass
 source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md; 99-CONTEXT.md D-03
 
@@ -972,7 +972,7 @@ steps:
 3. Start GameLib again and touch nothing for one minute. Afterwards remove the download, or let it finish.
 
 expected: within about half a minute, with no click at all, the download is running again from where it left off.
-result: pending
+result: skipped — not run: needs a large Amazon, Epic or GOG download; Epic and GOG cannot sign in on this machine and no Amazon game was to hand. A todo keeps it.
 rule: triage
 source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
 
@@ -983,7 +983,7 @@ steps:
 1. With GameLib open, Claude gives a line that lists the processes GameLib started; run it and paste the names.
 
 expected: GameLib has started no `node` and no `gamelib-sidecar` process.
-result: pending
+result: pass — with 0.16.0 running, the process tree under the AppImage holds only `gamelib-shell` and its `--gamelib-reaper`. `pgrep -x node` and `pgrep -f gamelib-sidecar` find nothing; the `node` processes on the machine belong to VS Code and the repo's graph hook, not to GameLib.
 rule: must pass
 source: 99-CONTEXT.md D-07
 
