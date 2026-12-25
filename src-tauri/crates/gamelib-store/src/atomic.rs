@@ -58,8 +58,9 @@ pub fn resolve_final_symlinks(path: &Path) -> PathBuf {
     cur
 }
 
-/// Creates `dir` and any missing ancestors, each new directory 0700 on Unix.
-fn create_dir_private(dir: &Path) -> io::Result<()> {
+/// Creates `dir` and any missing ancestors, each new directory 0700 on Unix. An existing folder is left as it is, mode
+/// included.
+pub fn create_dir_private(dir: &Path) -> io::Result<()> {
     if dir.exists() {
         return Ok(());
     }

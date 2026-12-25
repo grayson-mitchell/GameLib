@@ -4,7 +4,10 @@
 //! The case directory (a committed transcript, or one a test writes) holds:
 //! - `chunks.json`: a JSON array of `{ "pipe": "stdout" | "stderr", "text": string, "delayMs": number }`.
 //! - `meta.json`: at least `exit` `{ "code": number | null, "signal": string | null }`. Optional `"hold": true`
-//!   makes the stub sleep after the replay until it is killed (the abort tests end it with `run_abort`). The
+//!   makes the stub sleep after the replay until it is killed (the abort tests end it with `run_abort`). Optional
+//!   `"authFile"` (any JSON value) makes the stub write that value's text to the path after `--auth-config-path`, with a
+//!   plain write that creates no folder, before the replay, as the real gogdl writes `auth.json` before it prints: when
+//!   the write fails it prints one line on stderr and exits 1 with nothing on stdout, as the real gogdl does. The
 //!   other keys (`gogdlVersion`, `capturedOn`, `source`, `owedLive`, `argv`, `env`, `redaction`) describe the
 //!   capture and are not read here.
 //!
@@ -125,6 +128,26 @@ fn replay(chunks: &Value) {
     }
 }
 
+/// Writes a case's `authFile` where `--auth-config-path` points, with a plain write that makes no folder (the real gogdl
+/// opens the file the same way). A failed write is the real gogdl's: one line on stderr, exit 1, nothing on stdout.
+fn write_auth_file(auth_file: &Value) {
+    let mut args = std::env::args_os().skip(1);
+    let target = loop {
+        match args.next() {
+            Some(arg) if arg == "--auth-config-path" => break args.next(),
+            Some(_) => {}
+            None => break None,
+        }
+    };
+    let Some(target) = target else {
+        fail("authFile is set but no --auth-config-path was given")
+    };
+    if let Err(e) = std::fs::write(&target, auth_file.to_string()) {
+        eprintln!("gamelib-gog-stub: cannot write the auth file: {e}");
+        exit(1)
+    }
+}
+
 /// Sleeps until killed.
 fn hold() -> ! {
     loop {
@@ -174,6 +197,9 @@ fn main() {
     }
     let chunks = read_json(&case.join("chunks.json"));
     let meta = read_json(&case.join("meta.json"));
+    if let Some(auth_file) = meta.get("authFile") {
+        write_auth_file(auth_file);
+    }
     replay(&chunks);
     if meta.get("hold").and_then(Value::as_bool) == Some(true) {
         hold();

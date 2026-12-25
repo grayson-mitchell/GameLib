@@ -179,6 +179,18 @@ fn exchange(token: &str) -> String {
     )
 }
 
+/// A scripted case whose stub also writes `auth_file` (as JSON text) to the `--auth-config-path` file, with a plain write that makes no
+/// folder, as the real gogdl does before it prints (the stub's `authFile` key).
+fn auth_writing_case(dir: &Path, name: &str, stdout: &str, auth_file: Value) -> std::path::PathBuf {
+    let case = scripted_case(dir, name, stdout, "", 0);
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "exit": { "code": 0, "signal": null }, "authFile": auth_file }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
 /// The tracer (D-20): the stub's real `auth-refresh` case answers the code exchange. gogdl is run as `auth --code <code>`,
 /// the stores and the credential cache are seeded (so the next `gog_credentials` spawns nothing), one `signedIn` frame is
 /// sent, the account is answered and the sign-in epoch moves by one.
@@ -255,6 +267,92 @@ async fn an_empty_or_non_string_code_answers_error_with_no_runner_call() {
         );
         assert!(frames(&env.ui).is_empty());
         assert!(!user::is_logged_in(&rig.ctx));
+        assert!(
+            !rig.ctx.paths.store_dir.exists(),
+            "a refused code creates nothing on disk: {code}"
+        );
+    }
+}
+
+/// The first sign-in on a new profile: no `gog_store` exists, and gogdl writes `auth.json` with a plain open that makes no
+/// folder. The sign-in completes only because GameLib made the folder first, and it made it private (the token file's
+/// protection is the folder's mode). Nothing opens a store for writing before the login, which would hide the fault.
+#[tokio::test]
+async fn a_first_sign_in_without_a_gog_store_folder_creates_it_privately_and_completes() {
+    let env = env();
+    let rig = &env.rig;
+    let case = auth_writing_case(
+        rig.tmp.path(),
+        "first-sign-in",
+        &exchange("tok-first-1"),
+        json!({ "tokens": "written by gogdl" }),
+    );
+    assert!(!rig.ctx.paths.store_dir.exists(), "a new profile");
+
+    let answer = dispatch(
+        "gog_login",
+        &[json!("code-first"), rig.host(&case)],
+        &rig.ctx,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(answer["status"], "done", "{answer}");
+    assert_eq!(rig.spawn_count(), 1, "one `gogdl auth --code` run");
+    let written = std::fs::read_to_string(&rig.ctx.paths.auth_json).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&written).unwrap(),
+        json!({ "tokens": "written by gogdl" }),
+        "gogdl's file is where the runner pointed it"
+    );
+    assert!(user::is_logged_in(&rig.ctx));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&rig.ctx.paths.store_dir)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o700, "the folder holding the tokens is private");
+    }
+}
+
+/// A sign-in folder that cannot be made (the user-data folder is a regular file) is the one fixed log line and `error`:
+/// gogdl is never started, and neither the code nor the profile's path reaches the log or the answer.
+#[tokio::test]
+async fn a_sign_in_folder_that_cannot_be_made_answers_error_without_running_gogdl() {
+    const CODE: &str = "code-PLANTED-18";
+    let mut env = env();
+    let root = env.rig.home.root().to_path_buf();
+    let blocker = root.join("not-a-folder");
+    std::fs::write(&blocker, "a file, not a folder").unwrap();
+    env.rig.ctx.paths = GogPaths::derive(&root, &blocker, &root.join("tools"));
+    let rig = &env.rig;
+    let case = auth_writing_case(
+        rig.tmp.path(),
+        "blocked",
+        &exchange("tok-blocked"),
+        json!({}),
+    );
+
+    let answer = dispatch("gog_login", &[json!(CODE), rig.host(&case)], &rig.ctx).await;
+
+    assert_eq!(answer, Ok(json!({ "status": "error" })));
+    assert_eq!(rig.spawn_count(), 0, "gogdl was not started");
+    assert!(frames(&env.ui).is_empty());
+    assert!(!user::is_logged_in(&rig.ctx));
+    let lines = env.log.all();
+    assert_eq!(
+        lines,
+        vec![
+            "INFO [Gog] Logging using GOG credentials".to_string(),
+            "ERROR [Gog] GOG login: the sign-in folder could not be created".to_string(),
+        ]
+    );
+    let root_text = root.to_string_lossy().into_owned();
+    for line in &lines {
+        assert!(!line.contains(CODE) && !line.contains(&root_text), "{line}");
     }
 }
 
