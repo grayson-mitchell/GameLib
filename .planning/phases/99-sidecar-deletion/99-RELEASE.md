@@ -89,6 +89,26 @@ draft and its tag were deleted and made again; the sections above and the sizes 
 | `GameLib_0.16.0_x64-setup.exe` | 95947296 | `f6c2fe7a0dd1cb0a08c63962abfcb751b4b1634bebbb3e1cac546fcc7def0d05` |
 | `GameLib_0.16.0_aarch64.dmg` | 65587564 | `2e9aebc2471cb49440391d2393b6231bce8243cf6626825a84e8c0978cc25b77` |
 
+## 0.16.0 third draft (2026-12-25)
+
+The second draft failed a first GOG sign-in on a new profile (99-UAT item 58; quick `261225-ras`). It was never published. With the operator's yes
+the draft and its tag were deleted and made again.
+
+- **Commit:** `d89a33d21390b064c8e2a9862b0d6e56bda4e622`: the fix `b1a1969e68`, otherwise planning files.
+- **Tests:** all five workflows green on that commit. `Rust test` 51743750169 needed attempt 2: in attempt 1 GitHub had no macOS runner.
+- **Tag:** `v0.16.0`; `git ls-remote --tags origin v0.16.0` gives the same commit.
+- **Build:** `release-tauri.yml`, run 51753097060, attempt 1, all three jobs `success`.
+- **Checker:** `ok 0.16.0 keys=6 assets=8 draft=true`.
+- **Inspection:** Windows `files=245 findings=0 result=clean`, Linux `files=518 findings=0 result=clean`, macOS `files=1038 findings=0
+  result=clean`. macOS signature on the runner: valid, accepted, `source=Notarized Developer ID`, stapled.
+- The downloaded AppImage has the sha256 below. The other two values are GitHub's digests.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `GameLib_0.16.0_amd64.AppImage` | 133155320 | `8dcd1cb4af2d2a0cbfac73d14c33d8ce29624bb11fc43a6f351376681b4aa573` |
+| `GameLib_0.16.0_x64-setup.exe` | 95945688 | `a67baf6dcf38e22aedc89d4ae67a46a0bec5be08af6a44e25c0c2a6e7213b4eb` |
+| `GameLib_0.16.0_aarch64.dmg` | 65585886 | `c19beeeeb57084935ee84c890c6bd3d056a647ab208e0972d5fabda580a9b7ab` |
+
 ## Sizes
 
 | Package | v0.15.6 bytes | 0.16.0 bytes | Difference | Percent |

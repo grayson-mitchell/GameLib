@@ -9,12 +9,12 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 - Both release-blocking Linux faults are fixed (quick `261225-lu0`) and pushed. The draft and tag `v0.16.0` were replaced with the
   user's yes: commit `ea01647234`, build 51730933565, checked (`99-RELEASE.md`, "second draft"). Not published.
 - The Linux re-check on that draft is **done**: 58 (Epic), 68, 71, 73, 75, 76, 78, 83 to 86 pass; 82 needs a game that ships the EOS SDK.
-- The first GOG sign-in on a new profile is **fixed in code** (quick `261225-ras`, `b1a1969e68`), not pushed; its todo stays open for the
+- The first GOG sign-in on a new profile is **fixed in code** (quick `261225-ras`, `b1a1969e68`) and pushed; its todo stays open for the
   live checks below. Epic and Amazon need no change: legendary and nile make their own folders (measured on Linux only).
-- **Next step:** a push and a third draft (delete the draft and tag, tag again), **each with the user's yes at that time**. Before `git push`, move the
-  untracked leftover `src/backend/` aside and put it back after: the pre-push prettier check fails on it. The user has not been asked
-  whether it may be deleted.
-- On the third draft: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away (never deleted: it holds the sign-in).
+- The **third draft** is built and checked: commit `d89a33d213`, build 51753097060 (`99-RELEASE.md`, "third draft"). Not published. On this
+  machine its AppImage is in `GameLib-gate-99/dl-0.16.0-c`. For any later push, move the untracked leftover `src/backend/` aside and put it back
+  after: the pre-push prettier check fails on it. The user has not been asked whether it may be deleted.
+- **Next step,** on the third draft: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away (never deleted: it holds the sign-in).
 - The user wants "human required" said aloud (`spd-say -w "human required"`) whenever they are needed.
 - After the re-check and the GOG fix: a short check on Mac and Windows, with a first GOG sign-in on an empty profile.
 - Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
@@ -27,7 +27,7 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 
 23 of 27 plans are complete. 99-20 is open: Sittings M and W are answered in `99-UAT.md` except their "Update to 0.16.1" items
 (13 to 17 and 53 to 57), which wait for 99-22. All of Sitting L (58 onward) is pending. 0.16.0 is an unpublished draft, tag
-`v0.16.0` on `ea01647234`. Publishing is asked in 99-21, not before.
+`v0.16.0` on `d89a33d213`. Publishing is asked in 99-21, not before.
 
 ## How to go on
 
