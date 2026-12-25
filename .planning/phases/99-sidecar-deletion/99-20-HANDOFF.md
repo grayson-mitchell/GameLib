@@ -1,6 +1,26 @@
-# 99-20 handover: the Mac and Windows sittings are done, Linux is next
+# 99-20 handover: all three sittings are done, two Linux faults are being fixed
 
-Written 2026-12-25 on the Mac, brought up to date the same day on Windows. Delete this file when `99-20-SUMMARY.md` is written.
+Brought up to date 2026-12-25 on Linux. Delete this file when `99-20-SUMMARY.md` is written. **Read this first section; where the
+older text below disagrees (Linux "next", "start at item 58"), this section is right.**
+
+## Now (Linux, 2026-12-25)
+
+- Sitting L is answered in `99-UAT.md` except item 88 (tests) and 91 to 95 (update to 0.16.1, for 99-22).
+- The user decided: **fix both release-blocking Linux faults first, then build a new draft.** Not published, not pushed.
+- Quick task `261225-lu0` (`.planning/quick/261225-lu0-*/`) fixes them. Todos: `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`
+  and `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`. A planner was started; if `261225-lu0-PLAN.md` exists,
+  read it and start the executor (sequential on main, HEAD is ahead of origin); if not, plan again.
+- Item 88 was started on a checkout of `v0.16.0` at `~/GameLib-gate-99/src-0.16.0` (a git worktree), target `~/GameLib-gate-99/target`.
+  Logs: `~/GameLib-gate-99/logs/item88-rust.log` and `item88-jest.log`. Read the summary lines, record item 88, then remove the
+  worktree and the target folder.
+- Then: the user chooses the version of the new draft. Suggested: rebuild as 0.16.0 (never published), so 0.16.1 stays for 99-22.
+  Replacing the tag or draft and any push need the user's yes at that time.
+- On the new draft: repeat Linux items 58 (Epic, GOG), 68, 71, 73, 75, 76, 78 and 82 to 86, and do a short check on Mac and Windows.
+- Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
+  2026-11-27 real-title todo).
+- On this machine: AppImage at `~/GameLib-gate-99/app/GameLib.AppImage` (0.16.0), 0.15.6 data copy in `data-0.15.6`, the user's own
+  earlier data in `data-GameLib-original` and `data-pre-0.15.6-original` (**do not delete; ask the user whether to restore them**).
+  Test entries `Adom test` and `clock test` are still in GameLib; remove them without deleting files.
 
 ## Where the phase is
 
