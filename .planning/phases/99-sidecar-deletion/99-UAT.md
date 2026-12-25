@@ -1047,7 +1047,7 @@ steps:
 3. Start GameLib again, then close the game from inside the game.
 
 expected: the game survives, GameLib shows it as playing again, and when it closes the play time is recorded.
-result: pending
+result: pass — with `/usr/bin/xclock` as the sideloaded stand-in of item 69, not a real title. Only `gamelib-shell` was ended (SIGKILL by PID); the clock kept running. The next start logged `launch re-adoption: 1 adopted`, and both the library tile and the game page showed Playing without a click. Closing the clock at 14:55:42 brought Play back, ran the after-exit script at that second and took the play time from 4 to 7 minutes, so the time across the forced end was counted.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
 
