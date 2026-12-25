@@ -189,3 +189,17 @@ The feed before publishing: version 0.8.0, sha256 `8bf7909b4964fc753342e35884f93
 fixes for 0.16.1 are made and tested on `main` first: the Mac folder windows, the end of a Steam game on Windows, the console windows on
 Windows, and the Humble sync on Windows, which does not hold up the others. Then 0.16.0 is published, and 0.16.1 soon after it, so that
 0.16.0 is public with its known faults only for a short time. Asked again before publishing. Item 6 is not decided yet.
+
+## 0.16.0 published
+
+Published by the operator on 2026-12-26 at 09:42 NZDT (2026-12-25T20:42:39Z), as a pre-release, after the Mac GOG, Windows Steam and Windows
+console fixes had passed live on development builds of `main`. Item 6 was put to the operator in the same question, with the
+recommendation to accept it; the answer was "done".
+
+- `promote-updater-feed.yml` run 51845262453: success. No second `release-tauri.yml` run began.
+- Without an account: the feed's `latest.json` and the release's are the same bytes, sha256
+  `a7614b6fc1c697e2b5732805418d2e2fa30d78011294f1e498892dfd6f46ff6e`, version 0.16.0. `release-check.cjs`: ok, 6 keys, 8 assets.
+- All six package links answer without an account (206 to a request for the first 100 bytes).
+- The full `GameLib_0.16.0_aarch64.app.tar.gz` has sha256 `f00f03aa2d6e706fe0963e1e29ce8fd44ff33b470f058932f77e20e2c40108c2`, the same
+  as GitHub's digest.
+- The installed 0.16.0 on the Mac, started after the promotion, logged `(09:44:26) [INFO]: [Shell]: updater: up to date` and offered nothing.

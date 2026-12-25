@@ -210,8 +210,8 @@ updater plugin verifies packages against it.
 
 **macOS:** builds produced by the release workflow are signed with an Apple Developer ID
 certificate and notarized by Apple. This was verified on the v0.7.0 build (Gatekeeper `accepted`,
-`source=Notarized Developer ID`). That release is still a draft, so no signed macOS release has been
-published yet.
+`source=Notarized Developer ID`). The first published signed macOS
+release is v0.16.0, a pre-release.
 
 **Linux:** builds are not code-signed. The release workflow has no signing step for them.
 

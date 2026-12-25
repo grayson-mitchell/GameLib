@@ -3347,7 +3347,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 24/27 plans executed
+**Plans:** 25/27 plans executed
 
 Plans:
 **Wave 1**
@@ -3397,7 +3397,7 @@ Plans:
 - [x] 99-20-PLAN.md — Live sittings: 0.16.0 over v0.15.6 on three systems
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
+- [x] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
 
 **Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems

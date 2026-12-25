@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
-stopped_at: 99-20 third 0.16.0 draft passes the first GOG sign-in on Linux; short Mac and Windows check next
-last_updated: "2026-12-25T06:34:05.338Z"
-last_activity: 2026-12-25
-last_activity_desc: Phase 99 execution started
+stopped_at: 99-21 done, 0.16.0 published and served by the feed; 99-22 (0.16.1) next
+last_updated: "2026-12-25T20:50:00.000Z"
+last_activity: 2026-12-26
+last_activity_desc: 99-21 complete, 0.16.0 published
 state_head: f7b76a69c3ad79fc2ccbbdde222558150183b5da
 progress:
   total_phases: 48
   completed_phases: 33
   total_plans: 1112
-  completed_plans: 1102
+  completed_plans: 1103
   percent: 69
 ---
 
