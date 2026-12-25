@@ -4,7 +4,7 @@ title: After a store sign-in on macOS no file or folder window opens until GameL
 area: login
 severity: major
 platform: macos
-ready: code
+ready: live-gate
 files:
   - src-tauri/src/login_window/humble_open.rs
   - src-tauri/src/login_window/sheet.rs
@@ -38,3 +38,7 @@ sheet of the main window. The cancel route (`request_login_sheet_cancel`) dismis
 In `rpc_humble_login_close`, call `dismiss_login_window_sheet` before `window.close()`, as the cancel route does. Check both
 kinds of window (the managed one and the GOG/Epic pristine one) and that the call does not wait on the main thread from the main
 thread. Live check on macOS: sign in, then open a folder window, for GOG, Epic, Amazon and Humble; and cancel a sign-in, then the same.
+
+## Fixed in code (quick 261225-wfx, `b6c44f806d`)
+
+The close now ends the sheet first, for both kinds of window; a source test pins the order. Still owed: the live check above.

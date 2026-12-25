@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-25 - Completed quick task 261225-ras: the first GOG sign-in on a new profile; live check passed on Linux
+Last activity: 2026-12-25 - Completed quick task 261225-wfx: three fixes for 0.16.1; live checks owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2939,6 +2939,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261224-fjd | Give the direct bridge verdict CEG case a real CEG resource and drop its named finding | 2026-12-24 | c40e85d2e3 | — | .planning/quick/261224-fjd-give-the-direct-bridge-verdict-ceg-golden-a-real-ceg-resourc |
 | 261225-lu0 | Two Linux release blockers: programs GameLib starts no longer inherit the AppImage's environment (`gamelib_core::child_env`, with a source gate); multi-button boxes on Linux report the clicked button. Real-AppImage check outstanding | 2026-12-25 | 1aa79d878d, 8cd9ccc2b2, 130a481636 | live check pending | [261225-lu0-linux-appimage-environment-and-two-butto](./quick/261225-lu0-linux-appimage-environment-and-two-butto/) |
 | 261225-ras | First GOG sign-in on a new profile: `gog_store` is created privately (0700) before gogdl runs. Epic and Amazon need no change | 2026-12-25 | b1a1969e68, b25287e7b1 | Tests pass; live check passed on Linux (third draft), macOS and Windows pending | [261225-ras-fix-the-first-gog-sign-in-on-a-new-profi](./quick/261225-ras-fix-the-first-gog-sign-in-on-a-new-profi/) |
+| 261225-wfx | Three fixes for 0.16.1: folder windows open after a store sign-in on macOS; a Steam game that ended is seen on Windows; no console windows for store helpers on Windows | 2026-12-25 | b6c44f806d, 4b7ab7cb39, 6192a4da2e | Tests pass; live checks owed on macOS and Windows | [261225-wfx-three-0-16-1-fixes](./quick/261225-wfx-three-0-16-1-fixes/) |
 
 ## Deferred Items
 

@@ -6,7 +6,7 @@ severity: major
 platform: windows
 ready: live-gate
 files:
-  - src-tauri/crates/gamelib-steamlaunch/src/watch.rs
+  - src-tauri/crates/gamelib-steamlaunch/src/prod.rs
 ---
 
 ## Problem
@@ -26,3 +26,9 @@ No play time was recorded for the ADOM session; the page kept the account's earl
 The watch finds the game but its end check does not fire on Windows. Check what `watch.rs` polls after `running:` on Windows
 (the pid set, `RunningAppID`, the folder) and why neither the pids going away nor `RunningAppID` 0 ends it. Test on Windows
 with a one-process game first.
+
+## Fixed in code (quick 261225-wfx, `4b7ab7cb39`)
+
+Windows keeps an exited process readable, start time included, while any program holds a handle to it, so the watch took the ended game for a
+running one. It now asks first whether the process is alive. Still owed on Windows: a game quit from inside goes back to Play and its play time
+is recorded.
