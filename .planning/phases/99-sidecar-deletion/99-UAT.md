@@ -1071,7 +1071,7 @@ steps:
 1. With gamescope installed, turn on gamescope in a game's settings and press Play.
 
 expected: the game runs inside a gamescope window with the chosen size, and closing it returns the button to Play.
-result: pending
+result: skipped — not run: needs gamescope, which is not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
 rule: if to hand
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 
@@ -1094,7 +1094,7 @@ steps:
 2. While it runs, run the line Claude gives to ask whether GameMode is active.
 
 expected: the MangoHud overlay shows over the game, and GameMode reports that it is active.
-result: pending
+result: skipped — not run: needs MangoHud and GameMode, which are not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
 rule: if to hand
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 

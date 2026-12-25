@@ -1,12 +1,13 @@
 ---
 created: 2026-12-25
-title: In the Linux AppImage every Epic and GOG helper run fails, because the AppImage's PYTHONHOME reaches gogdl and legendary
+title: The Linux AppImage's own environment reaches the programs GameLib starts, so Epic and GOG fail (PYTHONHOME) and .tar.xz Wine versions do not unpack (LD_LIBRARY_PATH)
 area: packaging
 severity: major
 platform: linux
 ready: live-gate
 files:
   - src-tauri/crates/gamelib-proc/src/spawn.rs
+  - src-tauri/crates/gamelib-wine/src/extract.rs
 ---
 
 ## Problem
@@ -26,6 +27,13 @@ with the bundled 0.15.6 binaries in an empty folder:
 
 GameLib's log shows only the exit code; the Python error on stderr is not logged. A game's launch log lists the versions as
 `Legendary: invalid`, `gogdl: invalid`, while comet 0.2.0 and Nile 1.2.0 answer, so nile is not affected.
+
+## Second symptom: Proton-CachyOS does not install (item 75)
+
+`Proton-CachyOS-latest` (a `.tar.xz`) downloaded, then `wine-tar failed with exit code 2` and `failed: extract`. GE-Proton (a
+`.tar.gz`) installed. Reproduced with a tiny archive and the running app's `LD_LIBRARY_PATH`: the system `xz` loads the AppImage's
+older `liblzma.so.5` and stops with `version 'XZ_5.4' not found`; `tar` then exits 2. Without the variable it unpacks. So any
+system program GameLib starts can break this way, depending on the distribution's versions.
 
 ## Next
 
