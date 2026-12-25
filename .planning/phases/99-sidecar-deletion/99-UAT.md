@@ -1152,7 +1152,7 @@ steps:
 3. Uninstall it from GameLib.
 
 expected: the library matches Steam, the game installs with visible progress, starts, its play time is recorded, a waiting update is shown if Steam has one, and uninstall removes it in both GameLib and Steam.
-result: pending
+result: issue — uninstalling Avernum 6 (206060) from GameLib removed its folder and its ACF, but the running Steam client still lists it, as on Windows (item 43); todo `2026-12-25-steam-uninstall-on-windows-leaves-the-client-listing-it.md`. The rest passed, as the user reports: the installed marks match Steam, the install showed progress, the game played, Play came back by itself after quitting from inside, and the play time showed after a Refresh. The first Play failed because GameLib itself had started that Steam client, which had inherited the AppImage's environment; with Steam started from the desktop it ran in four seconds (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`). The first uninstall was refused with nothing deleted, rightly: the test entry of item 71 pointed into the same folder. No waiting update was looked at.
 rule: triage
 source: 89-CONTEXT.md D-23; 90-CONTEXT.md D-21
 

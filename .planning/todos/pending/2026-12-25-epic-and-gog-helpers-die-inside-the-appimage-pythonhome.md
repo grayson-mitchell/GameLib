@@ -43,6 +43,14 @@ A Windows game (Avernum 6, sideloaded, GE-Proton-latest) never started, twice. T
 turning umu off is not expected to help (not tried). In the same launches `eac_runtime` and `battleye_runtime` failed with
 `extract tar-failed`, as in the second symptom. The user saw no error: the button just went back to Play.
 
+## Fourth symptom: a Steam client started by GameLib inherits it (item 79)
+
+With Steam closed, Play in GameLib started the client (14:24:57). That `steam` process carried `PYTHONHOME`, `PYTHONPATH`,
+`LD_LIBRARY_PATH` and the GTK variables of the AppImage for its whole life, also after GameLib was ended and the mount they point
+to was gone. Steam's console log repeats `No module named 'encodings'`, and Avernum 6 (Proton) ended at once with exit code 127,
+`steam-runtime-launch-client: ... libXau.so.6: cannot open shared object file`. ADOM (native) did run. After Steam was started from
+the desktop, with none of the variables, the same Play worked in four seconds. Steam also updated itself between the two tries.
+
 ## Next
 
 Remove the AppImage's own variables, `PYTHONHOME` first, from the environment of helpers. Check what games and Wine started by
