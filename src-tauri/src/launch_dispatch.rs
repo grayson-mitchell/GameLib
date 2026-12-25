@@ -447,8 +447,22 @@ fn runner_host_over(
 
 /// [`runner_host_over`] over this process: its environment and its `PATH` (`var_os` finds `Path` on Windows). The
 /// legendary shell arms append it too (91-19), so it is `pub(crate)`.
+///
+/// Both come from one snapshot cleaned of an AppImage's variables (`gamelib_core::child_env`), because the
+/// scripts and the wine commands built over it are children; `PATH` is read from that same snapshot.
 pub(crate) fn runner_host() -> Value {
-    runner_host_over(std::env::vars_os(), std::env::var_os("PATH"))
+    let vars = gamelib_core::child_env::vars_os();
+    let path = vars
+        .iter()
+        .find(|(key, _)| {
+            if cfg!(windows) {
+                key.eq_ignore_ascii_case("PATH")
+            } else {
+                key == "PATH"
+            }
+        })
+        .map(|(_, value)| value.clone());
+    runner_host_over(vars.into_iter(), path)
 }
 
 /// The host facts of a funnel run (T-88.1-14): the runner host (the environment the scripts inherit and the `PATH`)

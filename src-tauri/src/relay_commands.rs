@@ -1,4 +1,5 @@
 use super::*;
+use crate::shell_open::open_with_system;
 
 // ---- The four relay commands (names mirror the transport contract constants) ----
 
@@ -132,7 +133,7 @@ pub(crate) fn open_external_scheme_check(url: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Opens `url` (e.g. steam://rungameid/<appId>) via tauri-plugin-opener (/usr/bin/open →
+/// Opens `url` (e.g. steam://rungameid/<appId>) through `open_with_system` (tauri-plugin-opener off Linux: /usr/bin/open →
 /// Steam.app, the registered steam:// handler), after `open_external_scheme_check`.
 ///
 /// Phase 83 plan 06 (D-17): this is no longer a Tauri command. It used to be listed in
@@ -144,9 +145,7 @@ pub(crate) fn open_external_scheme_check(url: &str) -> Result<(), String> {
 /// for popups and downloads, where `url` is page-controlled and so is validated here too (CR-01).
 pub(crate) fn open_external(url: String, app: AppHandle) -> Result<(), String> {
     open_external_scheme_check(&url)?;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    open_with_system(&app, &url)
 }
 
 /// The boot store snapshot for the renderer's synchronous store bridge (every `bootSetStores`

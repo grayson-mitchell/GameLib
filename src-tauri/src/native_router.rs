@@ -48,6 +48,7 @@ use crate::relay_commands::echo_channel;
 use crate::reset_native;
 use crate::runner_misc_native;
 use crate::settings_native;
+use crate::shell_open::open_with_system;
 use crate::shortcuts_native;
 use crate::sideload_dispatch;
 use crate::signin_dispatch;
@@ -76,7 +77,6 @@ use std::sync::{Arc, Mutex};
 use std::task::{Poll, Waker};
 use std::thread;
 use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 
 /// Whether a native channel is request/response or fire-and-forget.
 #[allow(dead_code)] // the send kind is wired by a later slice of this phase
@@ -464,7 +464,7 @@ pub(crate) struct AppNativeHost(pub(crate) AppHandle);
 
 impl NativeHost for AppNativeHost {
     fn open_url(&self, url: String) {
-        if self.0.opener().open_url(&url, None::<&str>).is_err() {
+        if open_with_system(&self.0, &url).is_err() {
             // Fixed line: the URL is renderer-controlled (T-83-19).
             shell_eprintln!("[shell] native openExternalUrl: the OS opener failed");
         }

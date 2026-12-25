@@ -28,8 +28,8 @@ pub use kill_tree::{
 pub use opened_app::end_opened_app;
 pub use runner::ProcRunner;
 pub use spawn::{
-    spawn_game, spawn_game_based, spawn_game_tracked, spawn_game_tracked_based, spawn_helper,
-    spawn_helper_tokio, spawn_helper_tokio_based, spawn_helper_with_pipes, GameHandle, HelperPipes,
-    SpawnClass,
+    spawn_first_detached, spawn_game, spawn_game_based, spawn_game_tracked,
+    spawn_game_tracked_based, spawn_helper, spawn_helper_tokio, spawn_helper_tokio_based,
+    spawn_helper_with_pipes, GameHandle, HelperPipes, SpawnClass,
 };
 pub use spec::SpecProcRunner;

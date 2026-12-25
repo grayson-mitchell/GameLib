@@ -262,6 +262,32 @@ pub fn spawn_game_based(
     cmd.spawn()
 }
 
+/// Starts the first of `cmds` that spawns, as a `SpawnClass::Game` (own session, null stdio, not
+/// registered: a browser or a Steam client started this way outlives GameLib), and reaps it on a
+/// detached thread that holds no registrant. Only a command that cannot be started (a missing
+/// program) moves on to the next; one that starts and then fails does not. The error is the last
+/// spawn error, or "no command to start" for an empty list. The environment is cleaned as for any
+/// game (`gamelib_core::child_env`), which is the point: the system opener and what it starts must
+/// not inherit the AppImage's variables.
+pub fn spawn_first_detached(cmds: Vec<Command>) -> std::io::Result<()> {
+    let mut last = std::io::Error::other("no command to start");
+    for cmd in cmds {
+        match spawn_game(cmd, None) {
+            Ok(mut child) => {
+                // If the thread cannot start, the child is reaped when GameLib exits.
+                let _ = std::thread::Builder::new()
+                    .name("opener-reap".into())
+                    .spawn(move || {
+                        let _ = child.wait();
+                    });
+                return Ok(());
+            }
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
 /// The stdio, environment and session setup every `SpawnClass::Game` spawn shares.
 fn prepare_game(cmd: &mut Command, log: Option<&Path>, base: EnvBase) -> std::io::Result<()> {
     // Values the game's own settings put on the command stay; the AppImage's do not.
@@ -490,5 +516,61 @@ impl GameHandle {
     /// the leader is known to be gone (`probe::is_alive(pid)` false), when it returns at once.
     pub fn reap_status(&mut self) -> std::io::Result<std::process::ExitStatus> {
         self.child.wait()
+    }
+}
+
+#[cfg(all(test, unix))]
+mod first_detached_tests {
+    use super::*;
+
+    fn wait_for(path: &Path) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if path.exists() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        false
+    }
+
+    #[test]
+    fn spawn_first_detached_skips_a_missing_program_and_starts_the_next() {
+        let dir = gamelib_testutil::FakeHome::new("gamelib-first-detached-");
+        let marker = dir.root().join("started");
+        let mut ok = Command::new("/bin/sh");
+        ok.arg("-c")
+            .arg("echo started > \"$1\"")
+            .arg("sh")
+            .arg(&marker);
+        let cmds = vec![Command::new("gamelib-no-such-opener-program"), ok];
+        spawn_first_detached(cmds).expect("the second command starts");
+        assert!(wait_for(&marker), "the second command ran");
+    }
+
+    #[test]
+    fn spawn_first_detached_does_not_start_a_later_command_after_one_started() {
+        let dir = gamelib_testutil::FakeHome::new("gamelib-first-detached-");
+        let (a, b) = (dir.root().join("a"), dir.root().join("b"));
+        let touch = |p: &Path| {
+            let mut c = Command::new("/bin/sh");
+            c.arg("-c").arg("echo x > \"$1\"").arg("sh").arg(p);
+            c
+        };
+        spawn_first_detached(vec![touch(&a), touch(&b)]).expect("starts");
+        assert!(wait_for(&a));
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!b.exists(), "only the first command that starts is run");
+    }
+
+    #[test]
+    fn spawn_first_detached_reports_the_last_error_when_none_starts_and_for_an_empty_list() {
+        let err = spawn_first_detached(vec![
+            Command::new("gamelib-no-such-opener-a"),
+            Command::new("gamelib-no-such-opener-b"),
+        ])
+        .unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+        assert!(spawn_first_detached(Vec::new()).is_err());
     }
 }

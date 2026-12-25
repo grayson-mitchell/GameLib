@@ -1414,7 +1414,10 @@ pub(crate) fn run_wine_command_for_game(ctx: Arc<NativeCtx>, args: Vec<Value>) -
 /// sidecar is this shell's child, so its environment is this one's. A variable that is not UTF-8 is left
 /// out, as the crate's snapshot holds text.
 pub(crate) fn wine_run_host() -> Value {
-    let env: Map<String, Value> = std::env::vars_os()
+    // Cleaned of an AppImage's variables (`gamelib_core::child_env`): the wine command's environment is
+    // built over this, and the wine command is a child.
+    let env: Map<String, Value> = gamelib_core::child_env::vars_os()
+        .into_iter()
         .filter_map(|(key, value)| {
             Some((
                 key.into_string().ok()?,

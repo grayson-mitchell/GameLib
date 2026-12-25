@@ -339,7 +339,9 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
             steam_config: Box::new(move || steam_config(&config_dir)),
             // The env the TS game inherited: the sidecar's, which is the shell's own plus GameLib's
             // `GAMELIB_*` sidecar handshake variables (none of them a game's concern). Read per launch.
-            game_env: Box::new(|| std::env::vars().collect()),
+            // Cleaned of an AppImage's variables (`gamelib_core::child_env`) BEFORE the game's own settings are
+            // merged on top, so a user's own `GDK_BACKEND` is not mistaken for the image's.
+            game_env: Box::new(gamelib_core::child_env::vars),
             system_root: std::env::var("SystemRoot").ok().filter(|s| !s.is_empty()),
         },
         paths,

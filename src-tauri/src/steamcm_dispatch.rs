@@ -5,6 +5,7 @@
 //! crate's sync facade (which blocks on its own runtime) is legal to call.
 
 use super::*;
+use crate::shell_open::open_with_system;
 use gamelib_steamcm::wrap::WrapHost;
 use std::time::Duration;
 
@@ -26,11 +27,7 @@ impl ShellWrapHost {
     fn new(app: &AppHandle) -> Self {
         let app = app.clone();
         Self {
-            opener: Arc::new(move |url| {
-                app.opener()
-                    .open_url(url, None::<&str>)
-                    .map_err(|e| e.to_string())
-            }),
+            opener: Arc::new(move |url| open_with_system(&app, url)),
             open_bound: STEAM_URL_OPEN_BOUND,
         }
     }

@@ -52,6 +52,10 @@ mod tokio_runner {
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .kill_on_drop(true);
+                gamelib_core::child_env::scrub(
+                    cmd.as_std_mut(),
+                    gamelib_core::child_env::EnvBase::Inherited,
+                );
                 let Ok(child) = cmd.spawn() else {
                     return RunOutput::default();
                 };
@@ -78,6 +82,10 @@ mod tokio_runner {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .kill_on_drop(true);
+            gamelib_core::child_env::scrub(
+                cmd.as_std_mut(),
+                gamelib_core::child_env::EnvBase::Inherited,
+            );
             let mut child = cmd.spawn()?;
             let stdout = child
                 .stdout

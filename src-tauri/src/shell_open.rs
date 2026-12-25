@@ -100,10 +100,37 @@ pub(crate) fn reveal_item(app: &AppHandle, path: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Hands `target` (a URL, or an absolute path that already passed `open_path_policy_check`) to the
+/// system opener. Callers check the scheme or the path first: this does neither.
+///
+/// Linux: the opener plugin starts `xdg-open` or `gio` with GameLib's own environment, which inside
+/// an AppImage holds its variables, and what the opener starts (a browser, or a Steam client for
+/// `steam://`) inherits them. So the commands are the `open` crate's own list, started through
+/// `gamelib_proc::spawn_first_detached`, which cleans the environment (`gamelib_core::child_env`)
+/// and starts the program in its own session. The target is an argument, never part of a shell
+/// line. Elsewhere the plugin is used as before.
+pub(crate) fn open_with_system(app: &AppHandle, target: &str) -> Result<(), String> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = app;
+        gamelib_proc::spawn_first_detached(open::commands(target))
+            .map_err(|e| format!("open: no system opener could be started ({e})"))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        app.opener()
+            .open_url(target, None::<&str>)
+            .map_err(|e| e.to_string())
+    }
+}
+
 /// `ShellOpenPath` body: only an existing non-bundle directory reaches the OS opener.
 pub(crate) fn shell_open_path(app: &AppHandle, args: &[Value]) -> Result<Value, String> {
     let a = ShellOpenPathArgs::from_args(args)?;
     let path = open_path_policy_check(a.path.as_str())?;
+    #[cfg(target_os = "linux")]
+    open_with_system(app, &path.to_string_lossy())?;
+    #[cfg(not(target_os = "linux"))]
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|e| e.to_string())?;

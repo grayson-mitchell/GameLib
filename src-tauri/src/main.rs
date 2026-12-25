@@ -1012,6 +1012,62 @@ fn start_single_instance_accept_loop(app: &tauri::App, primary_listener: Option<
     let _ = (&primary_listener, app);
 }
 
+/// Linux, inside an AppImage only: runs the two commands the deep-link plugin's registration runs
+/// (`update-desktop-database <data dir>/applications`, `xdg-mime default <exe>-handler.desktop
+/// x-scheme-handler/gamelib`) again, cleaned of the AppImage's environment (`gamelib_core::child_env`),
+/// because the plugin starts them with GameLib's own and does not look at how they ended. The file,
+/// folder and mime type are the ones the plugin computes. Off the boot path: a task on the async
+/// runtime, each command bounded to 10 s, ended with the shutdown token; a failure is only logged.
+#[cfg(target_os = "linux")]
+fn repeat_deep_link_commands_clean(app: &tauri::App) {
+    use gamelib_core::process::ProcessRunner;
+    if !gamelib_core::child_env::ChildEnv::current().is_active() {
+        return;
+    }
+    let Ok(bin) = tauri::utils::platform::current_exe() else {
+        return;
+    };
+    let Some(name) = bin.file_name() else {
+        return;
+    };
+    let file_name = format!("{}-handler.desktop", name.to_string_lossy());
+    let Ok(data_dir) = app.path().data_dir() else {
+        return;
+    };
+    let target = data_dir.join("applications");
+    let commands: Vec<(&'static str, Vec<String>)> = vec![
+        (
+            "update-desktop-database",
+            vec![target.to_string_lossy().into_owned()],
+        ),
+        (
+            "xdg-mime",
+            vec![
+                "default".to_string(),
+                file_name,
+                "x-scheme-handler/gamelib".to_string(),
+            ],
+        ),
+    ];
+    let registrant = gamelib_core::shutdown::global().register("deep-link");
+    let token = gamelib_core::shutdown::global().token();
+    tauri::async_runtime::spawn(async move {
+        let _held = registrant;
+        let runner = gamelib_proc::runner::ProcRunner::helper("deep-link");
+        for (program, argv) in commands {
+            let out = tokio::select! {
+                _ = token.cancelled() => return,
+                out = runner.run(program, argv, std::time::Duration::from_secs(10)) => out,
+            };
+            if out.code != Some(0) {
+                shell_eprintln!(
+                    "[shell] WARN: {program} did not finish cleanly for the gamelib:// handler"
+                );
+            }
+        }
+    });
+}
+
 /// Per-platform `gamelib://` scheme registration (Linux `register_all`, Windows self-heal).
 fn register_os_deep_link_scheme(app: &tauri::App) {
     // Runtime `register_all()` stays LINUX-ONLY, and each of the three platforms is a
@@ -1105,12 +1161,17 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
             shell_eprintln!(
                 "[shell] CI=e2e -- skipping gamelib:// OS registration (carried forward from main.ts:501)"
             );
-        } else if let Err(e) = app.deep_link().register_all() {
-            // Fail open (T-34.5-G6-24 discipline): a failed registration degrades deep
-            // links, it must never abort startup.
-            shell_eprintln!(
-                "[shell] WARN: failed to register the gamelib:// protocol handler: {e}"
-            );
+        } else {
+            if let Err(e) = app.deep_link().register_all() {
+                // Fail open (T-34.5-G6-24 discipline): a failed registration degrades deep
+                // links, it must never abort startup.
+                shell_eprintln!(
+                    "[shell] WARN: failed to register the gamelib:// protocol handler: {e}"
+                );
+            }
+            // The plugin ran `update-desktop-database` and `xdg-mime` with GameLib's own
+            // environment and ignores how they ended; inside an AppImage that is the image's.
+            repeat_deep_link_commands_clean(app);
         }
     }
 
@@ -3022,11 +3083,11 @@ mod tests {
             .find("open_external_scheme_check(&url)?;")
             .expect("open_external must call open_external_scheme_check before opening the URL");
         let open_pos = body
-            .find("app.opener()")
-            .expect("open_external must still call app.opener()");
+            .find("open_with_system(&app, &url)")
+            .expect("open_external must still call open_with_system");
         assert!(
             check_pos < open_pos,
-            "open_external_scheme_check must run BEFORE app.opener().open_url"
+            "open_external_scheme_check must run BEFORE open_with_system"
         );
     }
 

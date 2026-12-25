@@ -882,3 +882,307 @@ describe('retired rollback flags', () => {
     }
   })
 })
+
+/**
+ * Quick 261225-lu0: a child of GameLib must not see the variables an AppImage's launch scripts put in
+ * GameLib's own environment (PYTHONHOME, GTK_PATH, a PATH that starts in the mount folder, ...).
+ * `gamelib_core::child_env` is the one implementation of the cleaning; the `gamelib-proc` spawn
+ * functions call it themselves, so a spawn through them is covered. Three things can still reach a child
+ * with the image's environment, and each is counted here per file, in shipped code only (test modules,
+ * `src/bin`, the `*-cli` crates and gamelib-testutil are left out):
+ *
+ * - a bare `Command::new(`: a spawn that does not go through `gamelib-proc` has to call
+ *   `gamelib_core::child_env::scrub` itself, or be a platform that has no AppImage;
+ * - `.opener()`: the opener plugin starts `xdg-open` with GameLib's environment, so a URL or a path goes
+ *   through `shell_open::open_with_system` and only a D-Bus call (reveal) stays on the plugin;
+ * - `env::vars(` and `env::vars_os(`: a copy of the process environment that ends up in a child must
+ *   come from `gamelib_core::child_env::vars` or `vars_os`.
+ *
+ * What it cannot see: a spawn inside a dependency (the opener plugin, the deep-link plugin, wry), a
+ * spawn written through a name this scan does not know (`Command::from`, a renamed import), and what a
+ * row's reason claims; the reason is a reviewer's claim, not a proof. A new, removed or stale row fails,
+ * so a change to this table is always a decision.
+ */
+const SPAWN_GATE_NOTE =
+  "A child of GameLib must not inherit an AppImage's environment: spawn through gamelib-proc (which calls gamelib_core::child_env::scrub), call gamelib_core::child_env::scrub(&mut cmd, EnvBase::Inherited) yourself, take a snapshot from gamelib_core::child_env::vars or vars_os, or open through shell_open::open_with_system. Then add or update the row of this file in SITES with the reason it is right."
+
+interface SiteCounts {
+  commands: number
+  openers: number
+  env: number
+}
+
+interface SiteRow extends Partial<SiteCounts> {
+  reason: string
+}
+
+const NO_SITES: SiteCounts = { commands: 0, openers: 0, env: 0 }
+
+const SITE_SCAN: Record<keyof SiteCounts, RegExp> = {
+  commands: /\bCommand::new\s*\(/g,
+  openers: /\.opener\s*\(\s*\)/g,
+  env: /\benv::vars(?:_os)?\s*\(/g
+}
+
+/** `{` of the block that starts at `open`, to the index after its matching `}`; string and char literals are copied through. */
+function endOfBlock(code: string, open: number): number {
+  let depth = 0
+  let i = open
+  while (i < code.length) {
+    const c = code.charAt(i)
+    if (c === '"') {
+      i++
+      while (i < code.length && code.charAt(i) !== '"')
+        i += code.charAt(i) === '\\' ? 2 : 1
+      i++
+      continue
+    }
+    const raw = /^b?r(#*)"/.exec(code.slice(i, i + 40))
+    if (raw && !/[A-Za-z0-9_]/.test(code.charAt(i - 1))) {
+      const close = `"${raw[1] ?? ''}`
+      const end = code.indexOf(close, i + raw[0].length)
+      i = end === -1 ? code.length : end + close.length
+      continue
+    }
+    if (c === "'") {
+      const lit = /^'(?:\\[^']*|[^\\'])'/.exec(code.slice(i, i + 12))
+      if (lit) {
+        i += lit[0].length
+        continue
+      }
+    }
+    if (c === '{') depth++
+    if (c === '}' && --depth === 0) return i + 1
+    i++
+  }
+  return code.length
+}
+
+/** Comment-stripped Rust with every `#[cfg(test)] mod name { .. }` block (and `mod name;`) removed. */
+function withoutTestModules(code: string): string {
+  // `#[cfg(test)]`, `#[cfg(all(test, unix))]` and so on, but not `cfg(not(test))`.
+  const head =
+    /#\[cfg\((?![^\]]*\bnot\()[^\]]*\btest\b[^\]]*\)\](?:\s*#\[[^\]]*\])*\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*([{;])/g
+  let out = ''
+  let from = 0
+  for (let m = head.exec(code); m; m = head.exec(code)) {
+    if (m.index < from) continue
+    out += code.slice(from, m.index)
+    from =
+      m[1] === '{'
+        ? endOfBlock(code, m.index + m[0].length - 1)
+        : m.index + m[0].length
+    head.lastIndex = from
+  }
+  return out + code.slice(from)
+}
+
+function siteCounts(code: string): SiteCounts {
+  const shipped = withoutTestModules(code)
+  const count = (re: RegExp): number => shipped.match(re)?.length ?? 0
+  return {
+    commands: count(SITE_SCAN.commands),
+    openers: count(SITE_SCAN.openers),
+    env: count(SITE_SCAN.env)
+  }
+}
+
+const isShippedRust = (path: string): boolean => {
+  if (path.startsWith('src-tauri/src/'))
+    return !/\/(?:bin|tests)\/|\/tests\.rs$/.test(path)
+  const crate = /^src-tauri\/crates\/([^/]+)\/src\/(.*)$/.exec(path)
+  if (!crate) return false
+  const [, name = '', rest = ''] = crate
+  return (
+    !name.endsWith('-cli') &&
+    name !== 'gamelib-testutil' &&
+    !/^bin\/|(?:^|\/)tests(?:\/|\.rs$)/.test(rest)
+  )
+}
+
+/** Every difference between what the files hold and what the table says, one line each. */
+function siteProblems(
+  actual: ReadonlyMap<string, SiteCounts>,
+  table: Readonly<Record<string, SiteRow>>
+): string[] {
+  const problems: string[] = []
+  const keys: (keyof SiteCounts)[] = ['commands', 'openers', 'env']
+  const label = {
+    commands: 'Command::new',
+    openers: '.opener()',
+    env: 'env::vars'
+  }
+  for (const path of [...new Set([...actual.keys(), ...Object.keys(table)])]) {
+    const row = table[path]
+    const have = actual.get(path) ?? NO_SITES
+    const want = { ...NO_SITES, ...row }
+    if (!row) {
+      problems.push(`${path}: unlisted sites ${JSON.stringify(have)}`)
+      continue
+    }
+    if (!row.reason.trim()) problems.push(`${path}: the row has no reason`)
+    if (!actual.has(path)) {
+      problems.push(`${path}: stale row, the file has no site (or is gone)`)
+      continue
+    }
+    for (const key of keys) {
+      if (have[key] > want[key])
+        problems.push(
+          `${path}: ${have[key] - want[key]} new ${label[key]} site(s) (table ${want[key]}, file ${have[key]})`
+        )
+      if (have[key] < want[key])
+        problems.push(
+          `${path}: ${want[key] - have[key]} ${label[key]} site(s) gone (table ${want[key]}, file ${have[key]}); update the row`
+        )
+    }
+  }
+  return problems
+}
+
+/** Where a spawn, an opener call or an environment snapshot is allowed, and why it is right there. */
+const SITES: Readonly<Record<string, SiteRow>> = {
+  'src-tauri/src/keyring_dispatch.rs': {
+    commands: 1,
+    reason: 'macOS only: osascript asks Finder to select a path'
+  },
+  'src-tauri/src/native_handlers.rs': {
+    env: 1,
+    reason:
+      'Windows only: expands a registry %VAR% value, never reaches a child'
+  },
+  'src-tauri/src/shell_open.rs': {
+    openers: 3,
+    reason:
+      'reveal stays on the plugin (a D-Bus call to the file manager, not a child of GameLib); the other two are the non-Linux arms of open_with_system and shell_open_path'
+  },
+  'src-tauri/src/shortcuts_dispatch.rs': {
+    env: 1,
+    reason:
+      'Windows only: expands a registry %VAR% value, never reaches a child'
+  },
+  'src-tauri/src/steambridge_dispatch.rs': {
+    commands: 2,
+    reason:
+      'macOS only: osascript for the Steam window, and the per-bottle wineserver -k, which run_exit_helpers scrubs'
+  },
+  'src-tauri/src/steamcm_dispatch.rs': {
+    commands: 1,
+    reason: 'macOS only: pgrep for the Steam client'
+  },
+  'src-tauri/src/wake_lock/linux.rs': {
+    commands: 1,
+    reason: 'scrubbed here: systemd-inhibit'
+  },
+  'src-tauri/crates/gamelib-core/src/child_env.rs': {
+    env: 2,
+    reason: 'the cleaning itself: the one place the process environment is read'
+  },
+  'src-tauri/crates/gamelib-depot/src/steam_api_pin.rs': {
+    commands: 2,
+    reason: 'macOS only: codesign'
+  },
+  'src-tauri/crates/gamelib-info/src/sysinfo/host.rs': {
+    commands: 1,
+    reason: 'macOS only: sysctl'
+  },
+  'src-tauri/crates/gamelib-launch/src/game/spawn.rs': {
+    commands: 1,
+    reason:
+      'ProcGameSpawner hands the command to spawn_game_tracked_based, which scrubs it (EnvBase::Cleared)'
+  },
+  'src-tauri/crates/gamelib-proc/src/probe.rs': {
+    commands: 1,
+    reason: 'scrubbed here: ps'
+  },
+  'src-tauri/crates/gamelib-proc/src/reaper.rs': {
+    commands: 1,
+    reason: "GameLib's own binary, which needs the image's libraries"
+  },
+  'src-tauri/crates/gamelib-proc/src/runner.rs': {
+    commands: 2,
+    reason: 'started through spawn_helper_tokio, which scrubs'
+  },
+  'src-tauri/crates/gamelib-proc/src/spec.rs': {
+    commands: 1,
+    reason: 'started through spawn_helper_tokio_based, which scrubs'
+  },
+  'src-tauri/crates/gamelib-steamcm/src/macowned.rs': {
+    commands: 1,
+    reason: 'macOS only; started through spawn_helper_tokio, which scrubs'
+  },
+  'src-tauri/crates/gamelib-steampoll/src/runtime.rs': {
+    commands: 2,
+    reason: 'scrubbed here (the testing runner)'
+  }
+}
+
+describe('child processes get no AppImage environment', () => {
+  const files = sources(['src-tauri/src', 'src-tauri/crates'], {
+    ext: RUST
+  }).filter((f) => isShippedRust(f.path))
+  const actual = new Map<string, SiteCounts>()
+  for (const f of files) {
+    const counts = siteCounts(f.code)
+    if (counts.commands + counts.openers + counts.env > 0)
+      actual.set(f.path, counts)
+  }
+
+  it('lists every spawn, opener call and environment snapshot, and nothing stale', () => {
+    const problems = siteProblems(actual, SITES)
+    expect(problems.length ? [...problems, SPAWN_GATE_NOTE] : problems).toEqual(
+      []
+    )
+  })
+
+  it('reads the shell and the crates, the named files among them', () => {
+    assertAtOrAboveFloor('child env scan files', files.length, 300)
+    expect(files.map((f) => f.path)).toEqual(
+      expect.arrayContaining([
+        'src-tauri/src/shell_open.rs',
+        'src-tauri/src/launch_dispatch.rs',
+        'src-tauri/crates/gamelib-proc/src/spawn.rs',
+        'src-tauri/crates/gamelib-core/src/child_env.rs'
+      ])
+    )
+  })
+
+  it('can fail: a planted spawn, opener call and snapshot are each reported, the same text in a comment or a test module is not', () => {
+    const plants: [keyof SiteCounts, string][] = [
+      ['commands', 'let c = std::process::Command::new("xdg-open");'],
+      ['openers', 'app.opener().open_url(url, None::<&str>)?;'],
+      ['env', 'let v: Vec<_> = std::env::vars_os().collect();']
+    ]
+    for (const [key, text] of plants) {
+      const planted = siteCounts(strip('planted.rs', `fn f() {\n${text}\n}\n`))
+      expect(planted).toEqual({ ...NO_SITES, [key]: 1 })
+      const bare = new Map([['planted.rs', planted]])
+      expect(siteProblems(bare, {})).toHaveLength(1)
+      expect(siteProblems(bare, { 'planted.rs': { reason: 'x' } })).toEqual([
+        expect.stringContaining('new')
+      ])
+      for (const hidden of [
+        `// ${text}`,
+        `/* ${text} */`,
+        `#[cfg(test)]\nmod tests {\n    fn t() {\n        ${text}\n        let s = "}";\n    }\n}\nfn after() {}\n`
+      ])
+        expect(siteCounts(strip('planted.rs', hidden))).toEqual(NO_SITES)
+    }
+    // Code after a test module is still scanned.
+    expect(
+      siteCounts(
+        strip(
+          'planted.rs',
+          `#[cfg(test)]\nmod tests { fn t() {} }\nfn f() { Command::new("x"); }\n`
+        )
+      ).commands
+    ).toBe(1)
+    // A removed site and a stale row are reported too.
+    const have = new Map([['a.rs', { ...NO_SITES, commands: 1 }]])
+    expect(
+      siteProblems(have, { 'a.rs': { commands: 2, reason: 'x' } })
+    ).toEqual([expect.stringContaining('gone')])
+    expect(siteProblems(new Map(), { 'b.rs': { reason: 'x' } })).toEqual([
+      expect.stringContaining('stale row')
+    ])
+  })
+})

@@ -463,7 +463,10 @@ fn update_setting_shown(env: &dyn Fn(&str) -> Option<String>) -> bool {
 /// (T-98.1-15).
 pub(crate) fn has_executable(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
-        let env = std::env::vars_os()
+        // The process's variables as a child would see them (`gamelib_core::child_env`): the question is
+        // whether the user's own `PATH` holds the executable, not the AppImage's.
+        let env = gamelib_core::child_env::vars_os()
+            .into_iter()
             .map(|(key, value)| {
                 (
                     key.to_string_lossy().into_owned(),
