@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
-stopped_at: Phase 99 planned
-last_updated: "2026-12-23T22:25:18.579Z"
+stopped_at: 99-20 Linux blockers fixed in code (quick 261225-lu0); new draft next
+last_updated: "2026-12-25T02:43:46.975Z"
 last_activity: 2026-12-24
 last_activity_desc: Phase 99 execution started
-state_head: 44ce8a3c15859f4b7ab19fd7294b3941007d8dcb
+state_head: 80a015048f4359e40b2c3a0b0d27104ecebacc58
 progress:
   total_phases: 48
   completed_phases: 33
   total_plans: 1112
-  completed_plans: 1078
+  completed_plans: 1101
   percent: 69
 ---
 
@@ -2936,6 +2936,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261224-fjb | Prove the quit wineserver kills overlap, and end at their bound, by order instead of time | 2026-12-24 | eddbcea4e0 | — | .planning/quick/261224-fjb-make-the-quit-wineserver-concurrency-test-structural-instead |
 | 261224-fjc | Make three depot outage tests independent of machine speed by moving the tokio clock | 2026-12-24 | ca5cc25528 | — | .planning/quick/261224-fjc-make-the-depot-long-outage-fetch-test-independent-of-a-200-m |
 | 261224-fjd | Give the direct bridge verdict CEG case a real CEG resource and drop its named finding | 2026-12-24 | c40e85d2e3 | — | .planning/quick/261224-fjd-give-the-direct-bridge-verdict-ceg-golden-a-real-ceg-resourc |
+| 261225-lu0 | Two Linux release blockers: programs GameLib starts no longer inherit the AppImage's environment (`gamelib_core::child_env`, with a source gate); multi-button boxes on Linux report the clicked button. Real-AppImage check outstanding | 2026-12-25 | 1aa79d878d, 8cd9ccc2b2, 130a481636 | live check pending | [261225-lu0-linux-appimage-environment-and-two-butto](./quick/261225-lu0-linux-appimage-environment-and-two-butto/) |
 
 ## Deferred Items
 
@@ -3134,8 +3135,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 
 ## Session Continuity
 
-Last session: 2026-12-22T21:23:39.525Z
-Stopped at: Phase 99 context gathered
+Last session: 2026-12-25T02:43:46.104Z
+Stopped at: 99-20 Linux blockers fixed in code (quick 261225-lu0); new draft next
 Resume file: .planning/phases/99-sidecar-deletion/99-CONTEXT.md
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
