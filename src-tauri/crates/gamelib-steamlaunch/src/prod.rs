@@ -535,7 +535,7 @@ impl ProcSpawn for ProcSpawner {
     }
 }
 
-/// [`StampedKill`] over `gamelib_proc`: the stamp is `probe::start_time`, and `signal` is 90.2-06's
+/// [`StampedKill`] over `gamelib_proc`: the stamp is `probe::start_time` of a pid that is alive, and `signal` is 90.2-06's
 /// `signal_stamped_pid` (90.2-11), which signals exactly one pid and only while it still carries the
 /// stamp it was found with. Never a group, never a tree.
 ///
@@ -551,7 +551,11 @@ pub const PID_REFUSED: &str = "steamlaunch:pid-refused";
 
 impl StampedKill for ProcStampedKill {
     fn stamp_of(&self, pid: u32) -> Option<u64> {
-        probe::start_time(pid)
+        // Windows keeps an exited process readable, start time included, for as long as any program holds a handle to
+        // it, and Steam holds one to the games it starts. The stamp alone would call such a game running for ever.
+        probe::is_alive(pid)
+            .then(|| probe::start_time(pid))
+            .flatten()
     }
 
     fn signal(&self, pid: u32, stamp: u64, sig: Signal) -> Result<Signalled, String> {
@@ -1071,6 +1075,42 @@ impl BridgeProbes for ProdBridgeProbes {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// 99-UAT items 33 and 43: a game that has ended is over even while another program keeps its process readable. This
+    /// test holds the child the way Steam holds a game on Windows (std keeps the handle; on unix it stays a zombie).
+    #[test]
+    fn an_exited_process_that_is_still_held_has_no_stamp() {
+        #[cfg(unix)]
+        let mut cmd = std::process::Command::new("/bin/sh");
+        #[cfg(unix)]
+        cmd.args(["-c", "read line"]);
+        #[cfg(windows)]
+        let mut cmd = std::process::Command::new("cmd");
+        #[cfg(windows)]
+        cmd.args(["/C", "set /p line="]);
+        let mut child = cmd
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn");
+        let pid = child.id();
+        assert!(
+            ProcStampedKill.stamp_of(pid).is_some(),
+            "a running process has a stamp"
+        );
+
+        // The end of its input ends it. It is not waited for until the check is done.
+        drop(child.stdin.take());
+        let deadline = std::time::Instant::now() + Duration::from_secs(20);
+        let mut stamp = ProcStampedKill.stamp_of(pid);
+        while stamp.is_some() && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+            stamp = ProcStampedKill.stamp_of(pid);
+        }
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(stamp, None, "an exited process has no stamp");
+    }
 
     /// D-981-01: a game's entry holds only the keys its user set, so the launch flag it never set reads
     /// as off and the entry comes back as stored.

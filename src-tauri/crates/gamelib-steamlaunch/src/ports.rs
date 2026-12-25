@@ -402,7 +402,8 @@ pub enum Signalled {
 /// One pid at a time, against the start stamp it was found with (D-19, Pitfall 2): never a group,
 /// never a pid whose stamp moved.
 pub trait StampedKill: Send + Sync + 'static {
-    /// The pid's start stamp (`gamelib_proc::probe::start_time`), `None` when it is gone or unreadable.
+    /// The pid's start stamp (`gamelib_proc::probe::start_time`), `None` when it has exited or is unreadable. A process
+    /// that has exited but is still held (a zombie, or an open handle on Windows) counts as exited.
     fn stamp_of(&self, pid: u32) -> Option<u64>;
     /// Signals `pid` with `sig` if its start stamp still equals `stamp`.
     fn signal(&self, pid: u32, stamp: u64, sig: Signal) -> Result<Signalled, String>;
