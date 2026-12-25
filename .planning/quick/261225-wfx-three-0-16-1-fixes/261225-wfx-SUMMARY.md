@@ -28,4 +28,7 @@ Three faults from the 99-20 sittings are fixed in code. The macOS one passed liv
 ## Live checks owed
 
 - macOS: passed for GOG on a development build (2026-12-25). Left: Amazon and Humble (the other kind of window), and a cancelled sign-in.
-- Windows: play a Steam game and quit it from inside: the button goes back to Play and play time is recorded. Refresh opens no console window.
+- Windows: **passed** 2026-12-25 on a dev build of `main` (`200a891347`): All Will Fall quit from inside went back to Play (`no longer
+  running` at 19:03:10, 2 min after `running:`) and its play time was recorded; Refresh opened no console window. Two findings, each a
+  todo: `steam-last-played-shown-in-the-future` and `steam-launch-times-out-while-steam-updates-the-game`. The new Rust test was not run
+  on Windows. The dev build needed Vite on `127.0.0.1`: this machine refuses connections to `::1` (`EACCES`).
