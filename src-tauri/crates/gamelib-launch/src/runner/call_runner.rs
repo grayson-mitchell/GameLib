@@ -827,7 +827,9 @@ impl Run {
         // The result is built from the byte windows, so the runner's own capture is not kept.
         spec.max_buffer = 0;
         spec.cancel = Some(self.abort.clone());
-        spec.hide_window = false;
+        // Only a helper run comes here (a game goes through `execute_game`): the store CLIs are console programs, and
+        // each run would open a console window in front of GameLib on Windows.
+        spec.hide_window = true;
         spec.read_chunk = RUNNER_READ_CHUNK;
 
         let out = self

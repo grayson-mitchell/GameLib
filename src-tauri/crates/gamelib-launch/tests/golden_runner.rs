@@ -59,6 +59,9 @@
 //! Under the `nile-app-name-ends-at-the-separator` delta (WR-29) a nile call's app name ends at the first `--` after
 //! the command word, so the known-fix and caller arguments past it no longer name the app. No recorded nile call
 //! holds a `--`, so no recording moves; `the_nile_separator_delta_moves_no_recorded_call` pins that.
+//!
+//! Under the `helper-runs-hide-the-console` delta (quick 261225-wfx) a helper run asks for no console window; the
+//! recorded `windowsHide` is false in every case and stays the wanted value for a game.
 
 mod chunk_oracle;
 mod log_oracle;
@@ -1192,7 +1195,8 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             "cwd": want["cwd"],
             "replaceEnv": want["replaceEnv"],
             "timeout": want["timeout"]["none"] == json!(true),
-            "windowsHide": want["windowsHide"],
+            // `helper-runs-hide-the-console`: the TS never asked for it, so each store CLI run opened a console.
+            "windowsHide": if is_game { want["windowsHide"].clone() } else { json!(true) },
             "hasSignal": want["hasSignal"],
             "label": "runner-call",
             "class": want["class"],
@@ -1759,6 +1763,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "app-name-from-filtered-parts",
         "nile-app-name-ends-at-the-separator",
         "windows-no-powershell-spawns-the-absolute-runner-path",
+        "helper-runs-hide-the-console",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");

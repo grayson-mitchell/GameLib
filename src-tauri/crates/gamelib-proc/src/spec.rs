@@ -40,6 +40,14 @@ fn creation_flags(base: u32, hide_window: bool) -> u32 {
     }
 }
 
+/// Starts `cmd` without a console window on Windows; does nothing elsewhere.
+pub(crate) fn hide_console(cmd: &mut tokio::process::Command) {
+    #[cfg(windows)]
+    cmd.creation_flags(creation_flags(0, true));
+    #[cfg(not(windows))]
+    let _ = cmd;
+}
+
 /// The program a spec's child is started from. Unix `exec` and Node (libuv, which the TS spawns
 /// used) resolve a relative program that names a folder (`./x`, `sub/x`) against the child's working
 /// directory, while Rust's std on Windows resolves it against the parent's. That made the
@@ -357,9 +365,8 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
     .stdout(Stdio::piped())
     .stderr(Stdio::piped());
     // A spec that does not ask for a hidden window keeps exactly the flags it had (none).
-    #[cfg(windows)]
     if spec.hide_window {
-        cmd.creation_flags(creation_flags(0, true));
+        hide_console(&mut cmd);
     }
     // The guard lives in this future, so the pid is unregistered when the child is gone.
     // A spec that replaced the environment holds all of it: nothing is added back.

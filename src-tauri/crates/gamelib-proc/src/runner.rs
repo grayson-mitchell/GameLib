@@ -1,9 +1,11 @@
 //! `ProcRunner`: core's `ProcessRunner` over `SpawnClass::Helper` tokio children. The semantics
 //! are those of steampoll's `TokioRunner` (argv only, null stdin, a timeout drops the wait future
 //! so `kill_on_drop` kills the child, a cancelled stream drops the child), with every child
-//! additionally registered in the global `ChildSet` so the exit path can reach it.
+//! additionally registered in the global `ChildSet` so the exit path can reach it. No child gets a console window on
+//! Windows: these are system tools GameLib reads, never something the user sees.
 
 use crate::spawn::spawn_helper_tokio;
+use crate::spec::hide_console;
 use gamelib_core::process::{BoxFuture, RunOutput, StreamingChild};
 use std::process::Stdio;
 use std::time::Duration;
@@ -31,6 +33,7 @@ impl gamelib_core::process::ProcessRunner for ProcRunner {
                 .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
+            hide_console(&mut cmd);
             // The guard lives in this future, so the pid is unregistered when the child is gone.
             let Ok((child, _guard)) = spawn_helper_tokio(&mut cmd, label) else {
                 return RunOutput::default();
@@ -53,6 +56,7 @@ impl gamelib_core::process::ProcessRunner for ProcRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
+        hide_console(&mut cmd);
         let (mut child, guard) = spawn_helper_tokio(&mut cmd, self.label)?;
         let stdout = child
             .stdout
