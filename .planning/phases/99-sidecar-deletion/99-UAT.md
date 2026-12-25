@@ -959,7 +959,7 @@ log: known from the Mac sitting (item 6): 0.15.6 does not store that a download 
 Record it as seen; pause it again and check that it stays paused over the next start.
 
 expected: the Completed entries and the waiting download look exactly as noted before the new file was put in place.
-result: pass — the Completed entries (Avernum 6, Age of Decadence) are unchanged and the hand-paused Steam download is still paused at the first start of 0.16.0; it did not resume by itself here, unlike the Mac (item 6), which paused a GOG download. Whether the pause survives the next restart is checked at the next start.
+result: pass — the Completed entries (Avernum 6, Age of Decadence) are unchanged and the hand-paused Steam download is still paused at the first start of 0.16.0; it did not resume by itself here, unlike the Mac (item 6), which paused a GOG download. The pause also survived the next restart (item 66).
 rule: must pass
 source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md; 99-CONTEXT.md D-03
 
@@ -997,7 +997,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears, and GameLib's log says it is up to date.
-result: pending
+result: pass — the start against today's feed showed no update box and the log reads `updater: up to date`. The restart before it took 4 ms to quit (no download had to be paused first), and the hand-paused Steam download was still paused after the restart.
 rule: must pass
 source: 99-CONTEXT.md D-09
 
