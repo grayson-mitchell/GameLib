@@ -1106,7 +1106,7 @@ steps:
 2. Remove the ones you downloaded only for this.
 
 expected: each download shows progress, ends as installed, can be chosen for a game, and removal deletes it.
-result: pending
+result: issue — Linux now offers GE-Proton and Proton-CachyOS, no Wine-GE. GE-Proton-latest downloaded with progress, ended as installed, could be chosen for a game, and removing it deleted its folder and set the row back. Proton-CachyOS-latest failed while unpacking (`wine-tar failed with exit code 2`), because the system `xz` loads the AppImage's older liblzma (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`), and nothing on the screen said so (todo `2026-12-25-failed-wine-version-install-gives-no-message.md`). No game started with either (item 71).
 rule: triage
 source: 87-CONTEXT.md D-13
 
@@ -1164,7 +1164,7 @@ steps:
 2. Close Steam, turn on "Show in Steam" for a non-Steam game, start Steam and look, then turn it off again.
 
 expected: the shortcuts appear with the game's icon, start the game and are gone when turned off; Steam lists the game while "Show in Steam" is on.
-result: pending
+result: pass — with the sideloaded clock: the desktop shortcut with its picture and the app menu entry appeared, the desktop one started the program, and it was gone after the switch was turned off. "Show in Steam" listed it after a Steam start and was gone after the next one. GNOME refused the desktop shortcut as untrusted until the user allowed it once: todo `2026-12-25-linux-desktop-shortcut-is-untrusted-until-allowed.md`. After the Steam restart Avernum 6 of item 79 was no longer listed as installed.
 rule: triage
 source: 94-CONTEXT.md D-11
 
