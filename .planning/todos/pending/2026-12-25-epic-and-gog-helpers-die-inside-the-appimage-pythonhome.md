@@ -1,6 +1,6 @@
 ---
 created: 2026-12-25
-title: The Linux AppImage's own environment reaches the programs GameLib starts, so Epic and GOG fail (PYTHONHOME) and .tar.xz Wine versions do not unpack (LD_LIBRARY_PATH)
+title: The Linux AppImage's own environment reaches the programs GameLib starts, so no Windows game starts, Epic and GOG cannot sign in, and .tar.xz downloads do not unpack
 area: packaging
 severity: major
 platform: linux
@@ -34,6 +34,14 @@ GameLib's log shows only the exit code; the Python error on stderr is not logged
 `.tar.gz`) installed. Reproduced with a tiny archive and the running app's `LD_LIBRARY_PATH`: the system `xz` loads the AppImage's
 older `liblzma.so.5` and stops with `version 'XZ_5.4' not found`; `tar` then exits 2. Without the variable it unpacks. So any
 system program GameLib starts can break this way, depending on the distribution's versions.
+
+## Third symptom: no Windows game starts (items 71, 73, 76)
+
+A Windows game (Avernum 6, sideloaded, GE-Proton-latest) never started, twice. The launch log shows the command
+`tools/runtimes/umu/umu_run.py <exe>` and then Python's fatal error `No module named 'encodings'` with
+`PYTHONHOME = '/tmp/.mount_GameLi…/usr/'`. umu runs on the system's Python, and Proton's own `proton` script is Python too, so
+turning umu off is not expected to help (not tried). In the same launches `eac_runtime` and `battleye_runtime` failed with
+`extract tar-failed`, as in the second symptom. The user saw no error: the button just went back to Play.
 
 ## Next
 

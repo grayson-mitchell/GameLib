@@ -1060,7 +1060,7 @@ steps:
 3. Start GameLib again, then close the game from inside the game.
 
 expected: the prefix is made, the game starts, and after GameLib comes back it shows the game as playing and records the play time when the game closes.
-result: pending
+result: issue — a Windows game does not start at all. Avernum 6 (its Windows program, sideloaded) with GE-Proton-latest was tried twice; the launch log ends in Python's `No module named 'encodings'`, because the AppImage's `PYTHONHOME` reaches umu. GameLib showed no error. It had first said that `Default Wine - Not Found` was missing and offered GE-Proton-latest; yes was accepted there. The re-adoption half could not be tested. This stops games from starting, so by the rule it counts as `must pass`. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 5
 
@@ -1082,7 +1082,7 @@ steps:
 1. With umu available and "Disable umu" off, start a Windows game with a Proton version. Claude reads the game's launch log.
 
 expected: the game starts, and its launch log shows it was started through `umu-run`.
-result: pending
+result: issue — the launch log shows the game was started through `umu_run.py`, which GameLib downloaded itself, but it crashed at once and the game did not start (item 71). Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: if to hand
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
 
@@ -1117,7 +1117,7 @@ steps:
 1. In a game's settings, turn on the EAC Runtime and the BattlEye Runtime. Answer a GameMode question as you like.
 
 expected: each runtime is downloaded and installed with a progress message and no error.
-result: pending
+result: issue — seen during the launches of item 71, which fetch both runtimes by themselves: `eac_runtime` and `battleye_runtime` each failed with `extract tar-failed`, twice. The switches in the settings were not tried. Todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`.
 rule: triage
 source: 87-CONTEXT.md D-13
 
