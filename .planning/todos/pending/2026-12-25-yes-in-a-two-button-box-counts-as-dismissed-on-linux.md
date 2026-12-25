@@ -30,3 +30,12 @@ Every two-button box on Linux whose second button is the one that acts is affect
 
 Tell a click on button 1 apart from Esc or a closed window on GTK. The three-button form does not give the same trouble for its
 first two buttons (`Yes`/`No` are mapped). Then list the callers of two-button boxes and check them on a GTK desktop.
+
+## Fixed in code (quick 261225-lu0)
+
+rfd 0.16.1's GTK3 async path gives the last custom button the same `Cancel` it gives Esc, so no rfd form could tell them apart; the
+three-button form lost its third button too. On Linux, custom-label boxes are now an in-process `gtk::MessageDialog` with the button
+index as the response id (`show_button_dialog_linux`): a click returns that button's index, Esc and closing return `null`.
+Windows keeps rfd, macOS keeps `NSAlert`. A source gate pins that rfd's custom-label constructors are reachable on Windows only.
+A real GTK desktop still has to prove it: Yes on the quit question quits, Esc and closing stay, the app update offer's "Install"
+acts, and the Steam update question's third button acts.

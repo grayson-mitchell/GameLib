@@ -10,13 +10,16 @@ use serde::Deserialize;
 /// when the dialog was dismissed (Esc / window close) without one. See the `dialog_message`
 /// arm for why this reads rfd's raw result rather than the dialog plugin's.
 ///
-/// rfd reports a click on an `OkCancelCustom` button as `Custom(<its label>)` on every desktop
-/// backend; `Ok` is also accepted as buttons[0] in case a backend reports the first button
-/// generically. Everything else -- `Cancel` above all, which is what a dismissal yields -- is
-/// `None`, so the caller falls back to its declared `cancelId` instead of guessing a button.
-// rfd message-box path only (Windows/Linux); macOS shows an NSAlert. Still unit-tested on every
-// OS, so unused (not dead) on macOS.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+/// rfd's Windows backend reports a click on an `OkCancelCustom` button as `Custom(<its label>)`;
+/// `Ok` is also accepted as buttons[0] in case a backend reports the first button generically.
+/// Everything else -- `Cancel` above all, which is what a dismissal yields -- is `None`, so the
+/// caller falls back to its declared `cancelId` instead of guessing a button. rfd's GTK3 backend
+/// cannot be read this way (its async path returns plain `Ok` or `Cancel`, and `Cancel` for the
+/// second button as well as for Esc), which is why Linux shows its own dialog
+/// (`show_button_dialog_linux`).
+// rfd message-box path on Windows only (macOS shows an NSAlert, Linux a GTK dialog of its own).
+// Still unit-tested on every OS, so unused (not dead) on macOS and Linux.
+#[cfg_attr(any(target_os = "macos", target_os = "linux"), allow(dead_code))]
 pub(crate) fn two_button_choice(
     result: &rfd::MessageDialogResult,
     label0: &str,
@@ -34,10 +37,12 @@ pub(crate) fn two_button_choice(
 /// dismissal or any result that is not a recognised click. `Yes`/`No` are accepted as buttons
 /// 0/1 for backends that report standard variants for custom buttons. `Ok` is deliberately NOT
 /// mapped: on a three-button box it can only come from a fallback, and a fallback must never
-/// pick a button for the user -- the TS host maps `None` to the caller's `cancelId`.
-// rfd message-box path only (Windows/Linux); macOS shows an NSAlert. Still unit-tested on every
-// OS, so unused (not dead) on macOS.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
+/// pick a button for the user -- the TS host maps `None` to the caller's `cancelId`. rfd's GTK3
+/// async path gives its third custom button the same `Cancel` it gives Esc, so Linux does not
+/// use rfd for this box either (`show_button_dialog_linux`).
+// rfd message-box path on Windows only. Still unit-tested on every OS, so unused (not dead)
+// on macOS and Linux.
+#[cfg_attr(any(target_os = "macos", target_os = "linux"), allow(dead_code))]
 pub(crate) fn three_button_choice(
     result: &rfd::MessageDialogResult,
     labels: &[String; 3],
@@ -73,6 +78,79 @@ pub(crate) fn alert_response_choice(code: isize) -> Option<u8> {
 pub(crate) fn is_bare_escape(key_code: u16, modifier_bits: usize) -> bool {
     const CHORD_MASK: usize = 0x1E_0000;
     key_code == 53 && modifier_bits & CHORD_MASK == 0
+}
+
+/// Maps a GTK dialog response id to a button index. The Linux box adds its buttons with the index
+/// as the response id (`ResponseType::Other(index)`), so a click answers `0..count`. Every GTK
+/// built-in response is negative (`DELETE_EVENT` -4 for Esc and the close button, `CANCEL` -6,
+/// `NONE` -1, `OK` -5, ...): those and an id at or past the button count are a dismissal
+/// (`None`), never a button.
+// Linux GTK dialog path only; still unit-tested on every OS, so unused (not dead) elsewhere.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) fn gtk_response_choice(response: i32, count: usize) -> Option<u8> {
+    let index = usize::try_from(response).ok()?;
+    if index < count {
+        u8::try_from(index).ok()
+    } else {
+        None
+    }
+}
+
+/// Linux two- or three-button prompt as an in-process `gtk::MessageDialog` (see
+/// `rpc_dialog_message`). Must run on the main (GTK) thread. Not `run()`: that nests a main loop;
+/// the response handler answers over `tx`, then destroys the dialog, and the box is shown at once.
+/// `labels` is the buttons in order, each added with its index as the response id, so Esc and the
+/// close button (`DELETE_EVENT`) answer `None` and a click answers its own index. Returns the
+/// dialog so a test can drive it.
+///
+/// The dialog has no parent and is modal, as rfd's was. The title is the primary text and the
+/// window title, the message the secondary text, and the message-area labels are selectable, as
+/// rfd made them. Both texts are set as GObject properties (`text`, `secondary-text`), so they
+/// are data and never a printf format (a `%` in a game title shows as typed).
+#[cfg(target_os = "linux")]
+fn show_button_dialog_linux(
+    title: &str,
+    message: &str,
+    level: rfd::MessageLevel,
+    labels: &[String],
+    tx: std::sync::mpsc::Sender<Option<u8>>,
+) -> gtk::MessageDialog {
+    use gtk::glib::translate::IntoGlib;
+    use gtk::prelude::*;
+
+    let message_type = match level {
+        rfd::MessageLevel::Info => gtk::MessageType::Info,
+        rfd::MessageLevel::Warning => gtk::MessageType::Warning,
+        rfd::MessageLevel::Error => gtk::MessageType::Error,
+    };
+    let dialog = gtk::MessageDialog::builder()
+        .modal(true)
+        .message_type(message_type)
+        .buttons(gtk::ButtonsType::None)
+        .text(title)
+        .secondary_text(message)
+        .title(title)
+        .build();
+    if let Ok(area) = dialog.message_area().downcast::<gtk::Container>() {
+        for child in area.children() {
+            if let Ok(label) = child.downcast::<gtk::Label>() {
+                label.set_selectable(true);
+            }
+        }
+    }
+    for (index, label) in labels.iter().enumerate() {
+        let id = u16::try_from(index).unwrap_or(u16::MAX);
+        dialog.add_button(label, gtk::ResponseType::Other(id));
+    }
+    let count = labels.len();
+    dialog.connect_response(move |dialog, response| {
+        let _ = tx.send(gtk_response_choice(response.into_glib(), count));
+        // SAFETY: the dialog is this handler's own and nothing uses it after its answer. `destroy`
+        // does not emit `delete-event`, so the handler is not entered a second time.
+        unsafe { dialog.destroy() };
+    });
+    dialog.show_all();
+    dialog
 }
 
 /// macOS two- or three-button prompt as an in-process `NSAlert` (see `rpc_dialog_message`). Must
@@ -239,7 +317,8 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
 // `null`, never index 0. On macOS the two- and three-button prompts are an in-process NSAlert
 // (rfd's parentless macOS path is an out-of-process CFUserNotification with no Esc for custom
 // labels, which left Esc beeping on the two-button quit confirm until it joined the three-button
-// launch prompt on the NSAlert path); Esc is a dismissal (null), never an index.
+// launch prompt on the NSAlert path); on Linux they are an in-process GTK dialog; Esc is a
+// dismissal (null), never an index.
 //
 // Returns the chosen button's index (`0` / `1`), or `null` when the dialog was
 // DISMISSED (Esc / window close) without a button -- platformApi maps `null` to the
@@ -248,24 +327,33 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
 // dismissal AND for buttons[1], so Esc on Windows/Linux resolved as buttons[1] -- the
 // destructive "Yes" for `askForceUninstall` and `handleExit`.
 //
-// On Windows and Linux the two-button case calls `rfd` directly, NOT the plugin's
-// `blocking_show_with_result()`: tauri-plugin-dialog 2.7.2's
-// `desktop::show_message_dialog` unconditionally remaps rfd's `Cancel` to
-// `Custom(<second label>)` for `OkCancelCustom` (a workaround for GTK), so through the
-// plugin a dismissal is indistinguishable from buttons[1] on every API it offers. rfd
-// 0.16.0 itself reports `Custom(label)` for a click and `Cancel` for a dismissal on all
-// three desktop backends (gtk3, win_cid, macos). The dialog is shown the way the plugin
-// shows it: built and `show()`n on the main thread, awaited on a spawned thread, with
-// the plugin's default title (the package name). Single-button / no-`buttons` calls
-// keep the plugin's OK-only dialog.
+// Three desktop paths, one per OS, all answering the same thing (the index of the clicked button, or
+// `null` for a dismissal):
+//   - macOS: an in-process `NSAlert` (`show_button_alert_macos`).
+//   - Linux: an in-process `gtk::MessageDialog` (`show_button_dialog_linux`), buttons added with their
+//     index as the response id. rfd cannot do this on Linux: rfd 0.16.1's GTK3 async path
+//     (`backend/gtk3/message_dialog.rs`) gives the second button of `OkCancelCustom` and the third
+//     of `YesNoCancelCustom` the response `GTK_RESPONSE_CANCEL`, and maps both that and
+//     `GTK_RESPONSE_DELETE_EVENT` (Esc, the close button) to plain `Cancel`, so no rfd custom-label
+//     form tells the last button from a dismissal (and the plain `Ok`, `Cancel`, `Yes`, `No` it
+//     returns never carry the label). `YesNoCancelCustom` for two buttons would need a visible third
+//     button. Before this the last button of every two- and three-button box read as a dismissal.
+//   - Windows: rfd, called directly and NOT through the plugin's `blocking_show_with_result()`:
+//     tauri-plugin-dialog 2.7.2's `desktop::show_message_dialog` unconditionally remaps rfd's
+//     `Cancel` to `Custom(<second label>)` for `OkCancelCustom` (a workaround for GTK), so through
+//     the plugin a dismissal is indistinguishable from buttons[1] on every API it offers. rfd's
+//     Windows backend reports `Custom(label)` for a click and `Cancel` for a dismissal. The dialog
+//     is shown the way the plugin shows it: built and `show()`n on the main thread, awaited on a
+//     spawned thread, with the plugin's default title (the package name).
+// Single-button / no-`buttons` calls keep the plugin's OK-only dialog on every OS.
 //
-// The message text reaches rfd's description verbatim on both paths: the custom-button
-// `AsyncMessageDialog` below, and the OK-only `app.dialog().message(..)`, whose plugin conversion
-// calls the same `set_description`. On Linux rfd's GTK3 backend shows it through
-// `gtk_message_dialog_format_secondary_text`. rfd 0.16.0 passed it as the printf format; 0.16.1
-// passes it through a "%s" format. Cargo.toml floors rfd there, and `cargoFeatures.test.ts` pins
-// the lockfile (quick 261204-djh). Do not percent-escape the text here: every backend shows it as
-// given, so an escape would show doubled percent signs.
+// The message text is data on every path. The OK-only `app.dialog().message(..)` and the Windows
+// `AsyncMessageDialog` hand it to rfd's `set_description`, which on Linux's GTK3 backend (the OK-only
+// box still goes through it) shows it through `gtk_message_dialog_format_secondary_text` with a "%s"
+// format since rfd 0.16.1 (0.16.0 passed it as the printf format). Cargo.toml floors rfd there, and
+// `cargoFeatures.test.ts` pins the lockfile (quick 261204-djh). The Linux box above sets it as a
+// GObject property. Do not percent-escape the text here: every path shows it as given, so an escape
+// would show doubled percent signs.
 pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Value, String> {
     let opts = DialogMessageArgs::from_args(args)?;
     let message = opts.message.clone().unwrap_or_default();
@@ -294,7 +382,9 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
         // rfd's parentless macOS path is an out-of-process CFUserNotification with no Esc for
         // custom labels, so on macOS every custom-label prompt, two buttons (the quit confirm)
         // as much as three (the launch prompt), is an in-process NSAlert with a scoped Esc
-        // monitor. rfd's message box is reached only on Windows and Linux.
+        // monitor. rfd's GTK3 backend cannot tell the last button from a dismissal, so on Linux every
+        // custom-label prompt is an in-process GTK dialog. rfd's custom-label box is reached only on
+        // Windows.
         #[cfg(target_os = "macos")]
         let choice = {
             let mut labels = vec![label0, label1];
@@ -310,7 +400,20 @@ pub(crate) fn rpc_dialog_message(args: &[Value], app: &AppHandle) -> Result<Valu
             .map_err(|e| e.to_string())?;
             rx.recv().map_err(|e| e.to_string())?
         };
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "linux")]
+        let choice = {
+            let mut labels = vec![label0, label1];
+            labels.extend(label2);
+            let (tx, rx) = mpsc_channel::<Option<u8>>();
+            // The answer comes from the dialog's response handler on the GTK thread; `tx` is dropped
+            // with the dialog if it is destroyed unanswered, which ends the wait below as an error.
+            app.run_on_main_thread(move || {
+                show_button_dialog_linux(&title, &message, level, &labels, tx);
+            })
+            .map_err(|e| e.to_string())?;
+            rx.recv().map_err(|e| e.to_string())?
+        };
+        #[cfg(not(any(target_os = "macos", target_os = "linux")))]
         let choice = {
             let buttons = match &label2 {
                 Some(l2) => rfd::MessageButtons::YesNoCancelCustom(
@@ -374,5 +477,68 @@ impl DialogMessageArgs {
             .first()
             .ok_or_else(|| "dialog_message:bad-args".to_string())?;
         serde_json::from_value(first.clone()).map_err(|_| "dialog_message:bad-args".to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gtk_response_choice_answers_the_index_of_an_added_button() {
+        assert_eq!(gtk_response_choice(0, 2), Some(0));
+        assert_eq!(gtk_response_choice(1, 2), Some(1));
+        assert_eq!(gtk_response_choice(2, 3), Some(2));
+    }
+
+    #[test]
+    fn gtk_response_choice_reads_every_builtin_response_and_a_stray_index_as_a_dismissal() {
+        // GTK_RESPONSE_NONE, REJECT, ACCEPT, DELETE_EVENT, OK, CANCEL, CLOSE, YES, NO, APPLY, HELP.
+        for builtin in [-1, -2, -3, -4, -5, -6, -7, -8, -9, -10, -11] {
+            assert_eq!(gtk_response_choice(builtin, 3), None, "{builtin}");
+        }
+        assert_eq!(gtk_response_choice(2, 2), None);
+        assert_eq!(gtk_response_choice(3, 3), None);
+        assert_eq!(gtk_response_choice(i32::MAX, 3), None);
+        assert_eq!(gtk_response_choice(0, 0), None);
+    }
+
+    /// Drives the real dialog, which needs a display, and shows a box on it for a moment. Ignored by
+    /// default; run it with `cargo test -p gamelib-shell dialogs -- --ignored --test-threads=1`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs a display"]
+    fn the_linux_dialog_answers_the_clicked_button_and_none_when_closed() {
+        use gtk::prelude::*;
+        gtk::init().expect("a display to show the box on");
+        let labels = vec!["First".to_string(), "Second".to_string()];
+        // `%s` and `%d` in the texts must show as typed, never be read as a format.
+        let show = |tx| {
+            show_button_dialog_linux(
+                "Title 100% %s",
+                "Message %d %n",
+                rfd::MessageLevel::Warning,
+                &labels,
+                tx,
+            )
+        };
+        for (response, want) in [
+            (gtk::ResponseType::Other(1), Some(1)),
+            (gtk::ResponseType::Other(0), Some(0)),
+            (gtk::ResponseType::DeleteEvent, None),
+            (gtk::ResponseType::Cancel, None),
+        ] {
+            let (tx, rx) = mpsc_channel::<Option<u8>>();
+            let dialog = show(tx);
+            assert!(dialog.is_visible(), "the box is on screen");
+            dialog.response(response);
+            assert_eq!(
+                rx.recv_timeout(std::time::Duration::from_secs(2))
+                    .expect("an answer"),
+                want,
+                "{response:?}"
+            );
+            assert!(rx.try_recv().is_err(), "one answer only: {response:?}");
+        }
     }
 }

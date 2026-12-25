@@ -56,3 +56,16 @@ the desktop, with none of the variables, the same Play worked in four seconds. S
 Remove the AppImage's own variables, `PYTHONHOME` first, from the environment of helpers. Check what games and Wine started by
 GameLib inherit as well. Log the last stderr lines of a failed helper. Verify in a real AppImage: a
 dev build does not have these variables. Find out how CI or an AppImage smoke test could run one helper from inside the image.
+
+## Fixed in code (quick 261225-lu0)
+
+`gamelib_core::child_env` cleans the environment of every child inside an AppImage: it drops the variables the AppImage's launch
+scripts set (`PYTHONHOME`, `GTK_PATH`, `APPDIR`, ...), removes the AppImage's entries from `PATH`, `LD_LIBRARY_PATH`,
+`XDG_DATA_DIRS` and the other list variables while keeping the user's own, and leaves a game's own settings on the command alone.
+The `gamelib-proc` spawn functions call it themselves; the opener (browser, `steam://`) starts through `open::commands` and
+`spawn_first_detached`; the deep-link registration commands are repeated clean; snapshots of the environment used to build a
+child's environment (launch, Wine, runner host, Steam launch) are cleaned. GameLib's own process and WebKit's helper processes
+keep the AppImage environment on purpose. Failed helpers' stderr is NOT logged (it can hold authorization codes).
+A gate in `rustSourceRules.test.ts` fails on a new bare spawn, opener call or environment snapshot.
+A real AppImage still has to prove it: Epic and GOG sign-in, a Windows game under Proton, `.tar.xz` unpacking, and a Steam client
+started by Play (`/proc/<steam pid>/environ` holds no `.mount_GameLi` path and no `PYTHONHOME`).

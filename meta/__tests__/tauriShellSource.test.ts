@@ -5209,43 +5209,62 @@ describe('the tray recent-games feed is Rust-only (Phase 86 plan 09, D-08)', () 
   })
 })
 
-describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, never rfd (88-HUMAN-UAT item 2, R88F1)', () => {
+describe('dialog_message: a custom-label box is an NSAlert on macOS and a GTK dialog on Linux, never rfd (88-HUMAN-UAT item 2, R88F1; quick 261225-lu0)', () => {
   // rfd's parentless macOS message box is an out-of-process CFUserNotification. It binds Esc to a
   // button titled "Cancel" only, so a box with custom labels (the quit confirm's No/Yes) beeps on Esc
   // and stays open. 74-26 moved the THREE-button launch prompt to an in-process NSAlert with an Esc
-  // monitor but gated that on the third label, which left the TWO-button quit confirm on rfd. This
-  // pins the shape that closed it: rfd's custom-label constructors are reachable only off macOS, and
-  // the macOS branch takes every label set, with no label-count condition. The live half (Esc closes
-  // the real quit dialog, no beep) cannot run in CI; it is 88-HUMAN-UAT item 2.
+  // monitor but gated that on the third label, which left the TWO-button quit confirm on rfd. rfd's
+  // GTK3 backend (0.16.1, `backend/gtk3/message_dialog.rs`, async path) has the same kind of fault on
+  // Linux: the second button of `OkCancelCustom` and the third of `YesNoCancelCustom` answer
+  // `GTK_RESPONSE_CANCEL`, which it maps, together with `GTK_RESPONSE_DELETE_EVENT` (Esc, close), to
+  // plain `Cancel`. So the last button of every two- and three-button box read as a dismissal there
+  // (quit's "Yes" stayed, the update offer's "Install" and the Steam update question's third button
+  // were lost). This pins the shape that closed both: rfd's custom-label constructors are reachable
+  // only on Windows, and the macOS branch and the Linux branch each take every label set, with no
+  // label-count condition. The live halves (Esc closes the real quit dialog, no beep; the last
+  // button of a real Linux box acts) cannot run in CI; they are 88-HUMAN-UAT item 2 and the 99 UAT.
   const MACOS = '#[cfg(target_os = "macos")]'
-  const NOT_MACOS = '#[cfg(not(target_os = "macos"))]'
+  const LINUX = '#[cfg(target_os = "linux")]'
+  const OTHER = '#[cfg(not(any(target_os = "macos", target_os = "linux")))]'
+  const COUNT_CONDITION =
+    /\bif let Some\(|\bif labels\.len\(\)|\bmatch &?label2\b/
+  const RFD_BOX =
+    /MessageButtons::(?:OkCancelCustom|YesNoCancelCustom)|AsyncMessageDialog/g
 
   /** What is wrong with a `rpc_dialog_message` body, as plain sentences; empty means the shape holds. */
   function customLabelBoxProblems(body: string): string[] {
     const problems: string[] = []
     const macos = body.indexOf(MACOS)
-    const notMacos = body.indexOf(NOT_MACOS)
+    const linux = body.indexOf(LINUX)
+    const other = body.indexOf(OTHER)
     if (macos < 0) problems.push('no macOS-gated branch')
-    if (notMacos < 0) problems.push('no non-macOS-gated branch')
-    if (macos < 0 || notMacos < 0) return problems
-    // The macOS branch is the text from its gate to the non-macOS gate (it is written first).
-    const macosBranch = body.slice(macos, notMacos)
-    if (macos > notMacos)
-      problems.push('the macOS branch is not written before the non-macOS one')
+    if (linux < 0) problems.push('no Linux-gated branch')
+    if (other < 0) problems.push('no Windows (neither macOS nor Linux) branch')
+    if (macos < 0 || linux < 0 || other < 0) return problems
+    if (!(macos < linux && linux < other))
+      problems.push(
+        'the branches are not written in the order macOS, Linux, Windows'
+      )
+    // Each branch is the text from its gate to the next one (they are written in that order).
+    const macosBranch = body.slice(macos, linux)
+    const linuxBranch = body.slice(linux, other)
     if (!macosBranch.includes('show_button_alert_macos('))
       problems.push('the macOS branch does not show an in-process NSAlert')
-    if (
-      /\bif let Some\(|\bif labels\.len\(\)|\bmatch label2\b/.test(macosBranch)
-    )
+    if (COUNT_CONDITION.test(macosBranch))
       problems.push(
         'the macOS branch is conditional on the label count, so one count falls through to rfd'
       )
-    // rfd's custom-label constructors may only follow the non-macOS gate.
-    const ctor = /MessageButtons::(?:OkCancelCustom|YesNoCancelCustom)/g
-    for (const m of body.matchAll(ctor)) {
-      if (m.index < notMacos)
+    if (!linuxBranch.includes('show_button_dialog_linux('))
+      problems.push('the Linux branch does not show an in-process GTK dialog')
+    if (COUNT_CONDITION.test(linuxBranch))
+      problems.push(
+        'the Linux branch is conditional on the label count, so one count falls through to rfd'
+      )
+    // rfd's custom-label box may only follow the Windows gate.
+    for (const m of body.matchAll(RFD_BOX)) {
+      if (m.index < other)
         problems.push(
-          `${m[0]} is reachable on macOS (before the non-macOS gate)`
+          `${m[0]} is reachable on macOS or Linux (before the Windows gate)`
         )
     }
     return problems
@@ -5258,7 +5277,7 @@ describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, 
       10
     )
 
-  test('the shipped rpc_dialog_message sends every macOS custom-label box to the NSAlert', () => {
+  test('the shipped rpc_dialog_message sends every macOS custom-label box to the NSAlert and every Linux one to the GTK dialog', () => {
     expect(customLabelBoxProblems(realBody())).toEqual([])
   })
 
@@ -5274,21 +5293,51 @@ describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, 
       '        Some(l2) => rfd::MessageButtons::YesNoCancelCustom(a, b, l2.clone()),',
       '        None => rfd::MessageButtons::OkCancelCustom(a, b),',
       '    };',
-      `    ${NOT_MACOS}`,
+      `    ${LINUX}`,
+      '    let choice = { show_button_dialog_linux(&t, &m, l, &labels, tx) };',
+      `    ${OTHER}`,
       '    let choice = { three_button_choice(&r, &l) };'
     ].join('\n')
     const problems = customLabelBoxProblems(preFix)
     expect(problems.length).toBeGreaterThan(0)
     expect(problems.join('\n')).toContain('conditional on the label count')
-    expect(problems.join('\n')).toContain('reachable on macOS')
+    expect(problems.join('\n')).toContain('reachable on macOS or Linux')
     expect(problems.join('\n')).toContain('does not show an in-process NSAlert')
   })
 
-  test('the guard bites: a macOS branch that drops the NSAlert, or an rfd constructor before the gate, is reported', () => {
+  test('the guard bites: the pre-fix Linux shape (rfd for every label set, as before 261225-lu0) is reported', () => {
+    const rfdOnLinux = [
+      `    ${MACOS}`,
+      '    let choice = { show_button_alert_macos(mtm, &t, &m, l, &labels) };',
+      `    ${LINUX}`,
+      '    let choice = {',
+      '        let buttons = match &label2 {',
+      '            Some(l2) => rfd::MessageButtons::YesNoCancelCustom(a, b, l2.clone()),',
+      '            None => rfd::MessageButtons::OkCancelCustom(a, b),',
+      '        };',
+      '        rfd::AsyncMessageDialog::new().set_buttons(buttons).show()',
+      '    };',
+      `    ${OTHER}`,
+      '    let choice = { rfd::MessageButtons::OkCancelCustom(a, b) };'
+    ].join('\n')
+    const problems = customLabelBoxProblems(rfdOnLinux).join('\n')
+    expect(problems).toContain('does not show an in-process GTK dialog')
+    expect(problems).toContain('conditional on the label count')
+    expect(problems).toContain(
+      'YesNoCancelCustom is reachable on macOS or Linux'
+    )
+    expect(problems).toContain(
+      'AsyncMessageDialog is reachable on macOS or Linux'
+    )
+  })
+
+  test('the guard bites: a macOS branch that drops the NSAlert, or an rfd constructor before the gates, is reported', () => {
     const noAlert = [
       `    ${MACOS}`,
       '    let choice = { 0u8 };',
-      `    ${NOT_MACOS}`,
+      `    ${LINUX}`,
+      '    let choice = { show_button_dialog_linux(&t, &m, l, &labels, tx) };',
+      `    ${OTHER}`,
       '    let choice = { rfd::MessageButtons::OkCancelCustom(a, b) };'
     ].join('\n')
     expect(customLabelBoxProblems(noAlert)).toContain(
@@ -5298,11 +5347,30 @@ describe('dialog_message: a custom-label box on macOS is an in-process NSAlert, 
       '    let b = rfd::MessageButtons::OkCancelCustom(a, b);',
       `    ${MACOS}`,
       '    let choice = { show_button_alert_macos(mtm, &t, &m, l, &labels) };',
-      `    ${NOT_MACOS}`,
+      `    ${LINUX}`,
+      '    let choice = { show_button_dialog_linux(&t, &m, l, &labels, tx) };',
+      `    ${OTHER}`,
       '    let choice = { 0u8 };'
     ].join('\n')
     expect(customLabelBoxProblems(rfdFirst).join('\n')).toContain(
-      'reachable on macOS'
+      'reachable on macOS or Linux'
+    )
+  })
+
+  test('the guard bites: a missing branch, or branches out of order, are reported', () => {
+    expect(customLabelBoxProblems(`    ${MACOS}\n    ${OTHER}`)).toContain(
+      'no Linux-gated branch'
+    )
+    const swapped = [
+      `    ${LINUX}`,
+      '    show_button_dialog_linux(&t, &m, l, &labels, tx);',
+      `    ${MACOS}`,
+      '    show_button_alert_macos(mtm, &t, &m, l, &labels);',
+      `    ${OTHER}`,
+      '    0u8;'
+    ].join('\n')
+    expect(customLabelBoxProblems(swapped)).toContain(
+      'the branches are not written in the order macOS, Linux, Windows'
     )
   })
 })
