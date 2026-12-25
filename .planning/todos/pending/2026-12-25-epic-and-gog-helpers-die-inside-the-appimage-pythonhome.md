@@ -24,10 +24,11 @@ with the bundled 0.15.6 binaries in an empty folder:
 - only `PYTHONHOME` added: both exit 1, `ModuleNotFoundError: No module named 'encodings'`.
 - only `PYTHONPATH` or only `LD_LIBRARY_PATH` added (gogdl): exit 0.
 
-GameLib's log shows only the exit code; the Python error on stderr is not logged.
+GameLib's log shows only the exit code; the Python error on stderr is not logged. A game's launch log lists the versions as
+`Legendary: invalid`, `gogdl: invalid`, while comet 0.2.0 and Nile 1.2.0 answer, so nile is not affected.
 
 ## Next
 
 Remove the AppImage's own variables, `PYTHONHOME` first, from the environment of helpers. Check what games and Wine started by
-GameLib inherit as well, and whether nile is affected. Log the last stderr lines of a failed helper. Verify in a real AppImage: a
+GameLib inherit as well. Log the last stderr lines of a failed helper. Verify in a real AppImage: a
 dev build does not have these variables. Find out how CI or an AppImage smoke test could run one helper from inside the image.

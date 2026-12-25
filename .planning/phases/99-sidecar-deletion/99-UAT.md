@@ -1034,7 +1034,7 @@ steps:
 3. Look at the play time and for the file. Remove the script setting afterwards.
 
 expected: the play time has grown by about the time you played, and the script's file exists with the time the game closed.
-result: pending
+result: pass — with stand-ins for a real title, because Epic and GOG cannot sign in here and the installed native games are Steam's. Play time: `/usr/bin/xclock` added as a sideloaded game ran from 14:47:53 to 14:51:27 and shows 4 minutes (3 min 34 s, rounded). Script: a sideloaded entry for ADOM's own program, which handed over to Steam and exited at once, ran the after-exit script at 14:43:58, the second it ended. The two were not seen in one session (no script was set for the clock). For ADOM as a Steam game the script never ran, and its play time showed only after a manual Refresh: todo `2026-12-25-scripts-card-shown-for-steam-games-but-scripts-never-run.md`.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
 
