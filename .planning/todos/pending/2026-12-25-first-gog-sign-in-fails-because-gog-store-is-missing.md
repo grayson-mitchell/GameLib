@@ -4,10 +4,11 @@ title: The first GOG sign-in fails on a new profile because the gog_store folder
 area: gog
 severity: major
 platform: any
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-gog/src/auth/login.rs
   - src-tauri/crates/gamelib-gog/src/ctx.rs
+  - src-tauri/crates/gamelib-store/src/atomic.rs
 ---
 
 ## Problem
@@ -27,3 +28,19 @@ upgraded signed-in 0.15.6 profiles, which already had the folder.
 
 Create `store_dir` (private, as the other store folders) before gogdl runs a sign-in. Test: a login over a profile without `gog_store`, with
 a gogdl stub that writes the auth file as the real one does. Check the first Epic and Amazon sign-in on a new profile the same way.
+
+## Fixed in code (quick 261225-ras)
+
+GameLib now creates `gog_store` with mode 0700 before gogdl signs in. If the folder cannot be made, the sign-in answers `error` with one
+fixed log line and gogdl is not started. The test signs in on a profile without the folder, with a stub that writes the auth file the way
+the real gogdl does (a plain open that makes no folder), and it failed before the fix with status `error`.
+
+Epic and Amazon: GameLib creates nothing for them either, but legendary and nile make their own folders. This is known from offline runs
+of the bundled Linux x64 binaries on an empty fake profile (`legendary status --offline --json` made `legendaryConfig/legendary`, the
+first `nile auth --login --non-interactive` made `nile_config/nile`, parents included), plus first sign-ins on a new profile that worked
+live on Linux. Amazon's `register` only runs on the login data that first `auth --login` run produced, so the folder exists by then. Not
+measured: the macOS and Windows binaries, and legendary was measured with `status`, not with `auth --code`.
+
+Still to check live, on the third draft. Linux: a first GOG sign-in with `~/.config/GameLib/gog_store` moved away, never deleted because it
+holds the sign-in; it must complete, and the new folder must be `drwx------` and hold `auth.json`. macOS and Windows: a first GOG sign-in
+on an empty profile.
