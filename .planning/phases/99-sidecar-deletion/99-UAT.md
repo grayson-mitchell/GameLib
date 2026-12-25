@@ -1021,7 +1021,7 @@ steps:
 2. Read the question and say yes, then reply done.
 
 expected: GameLib asks before closing and names the running game; after yes, both the game and GameLib are gone.
-result: issue — GameLib asked and named ADOM, but after yes neither GameLib nor the game closed. The log says `quit (window close): stayed`, and both processes were still running. On Linux the second button of a two-button box is read as a dismissal; same as the quit seen on 0.15.6 in item 58, so not new in 0.16.0. Todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`.
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25), with xclock as the sideloaded game: closing the window asked, Esc kept both open, yes closed both. On the first draft: GameLib asked and named ADOM, but after yes neither GameLib nor the game closed. The log says `quit (window close): stayed`, and both processes were still running. On Linux the second button of a two-button box is read as a dismissal; same as the quit seen on 0.15.6 in item 58, so not new in 0.16.0. Todo `2026-12-25-yes-in-a-two-button-box-counts-as-dismissed-on-linux.md`.
 rule: triage
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 1
 
