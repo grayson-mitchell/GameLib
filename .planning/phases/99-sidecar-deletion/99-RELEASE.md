@@ -70,6 +70,25 @@ worked!`. The downloaded dmg gave the same verdicts on the operator's Mac. The W
 - The dmg's SHA-256 is `f289568865adbdfbf167582e5d7eaa3f02ac13025cb19000f045db47e15ce789`, the same as GitHub's digest.
 - The public update feed still says 0.8.0. The release is a draft and a prerelease.
 
+## 0.16.0 second draft (2026-12-25)
+
+The first draft had two Linux faults (99-UAT items 58, 68, 71, 73, 75, 76; quick `261225-lu0`). It was never published. With the operator's yes the
+draft and its tag were deleted and made again; the sections above and the sizes below describe the first draft.
+
+- **Commit:** `ea01647234e1838d8f735c0484f03e286938adfa`: the fixes `1aa79d878d`, `8cd9ccc2b2`, `130a481636`, otherwise planning files.
+- **Tests:** all five workflows green on that commit. `Rust test` 51719290431 needed attempt 2: in attempt 1 GitHub had no macOS runner.
+- **Tag:** `v0.16.0`; `git ls-remote --tags origin v0.16.0` gives the same commit.
+- **Build:** `release-tauri.yml`, run 51730933565, all three jobs `success`.
+- **Checker:** `ok 0.16.0 keys=6 assets=8 draft=true`.
+- **Inspection:** Windows `files=245 findings=0 result=clean`, Linux `files=518 findings=0 result=clean`, macOS `files=1038 findings=0
+  result=clean`. macOS signature on the runner: valid, accepted, `source=Notarized Developer ID`, stapled.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `GameLib_0.16.0_amd64.AppImage` | 133155320 | `66b7580d63d097826776301b455b449a5fbe9ae6c35f9681f147ce043f2e01ab` |
+| `GameLib_0.16.0_x64-setup.exe` | 95947296 | `f6c2fe7a0dd1cb0a08c63962abfcb751b4b1634bebbb3e1cac546fcc7def0d05` |
+| `GameLib_0.16.0_aarch64.dmg` | 65587564 | `2e9aebc2471cb49440391d2393b6231bce8243cf6626825a84e8c0978cc25b77` |
+
 ## Sizes
 
 | Package | v0.15.6 bytes | 0.16.0 bytes | Difference | Percent |

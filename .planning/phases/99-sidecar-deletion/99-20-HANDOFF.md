@@ -1,4 +1,4 @@
-# 99-20 handover: all three sittings are done, two Linux faults are fixed in code
+# 99-20 handover: all three sittings are done, the new draft waits for its Linux re-check
 
 Brought up to date 2026-12-25 on Linux. Delete this file when `99-20-SUMMARY.md` is written. **Read this first section; where the
 older text below disagrees (Linux "next", "start at item 58"), this section is right.**
@@ -6,14 +6,15 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 ## Now (Linux, 2026-12-25)
 
 - Sitting L is answered in `99-UAT.md`, item 88 (tests) included, except 91 to 95 (update to 0.16.1, for 99-22).
-- Both release-blocking Linux faults are fixed in code on `main` (quick `261225-lu0`: `1aa79d878d`, `8cd9ccc2b2`, `130a481636`),
-  not pushed. No real AppImage has proved them yet. Checklist: `261225-lu0-SUMMARY.md`.
-- Next: a new draft of **0.16.0** in place of the old draft and tag, as `99-21-PLAN.md` says for a fix before the release (99-19
-  Tasks 2 and 3). It needs the user's yes for the push, for removing the old draft and tag, and for the new tag.
+- Both release-blocking Linux faults are fixed (quick `261225-lu0`) and pushed. The draft and tag `v0.16.0` were replaced with the
+  user's yes: commit `ea01647234`, build 51730933565, checked (`99-RELEASE.md`, "second draft"). Not published.
+- **Next step: item 58 on the new draft** (Epic and GOG sign-in). The new AppImage is already at
+  `~/GameLib-gate-99/app/GameLib.AppImage` (sha256 starts `66b7580d`); the old build is in `dl-0.16.0`.
+- The user wants "human required" said aloud (`spd-say -w "human required"`) whenever they are needed.
 - On the new draft: repeat Linux items 58 (Epic, GOG), 68, 71, 73, 75, 76, 78 and 82 to 86, and do a short check on Mac and Windows.
 - Still to write after that: `99-20-SUMMARY.md`. A todo must keep the skipped Linux items 64, 87 and 90 (72 and 74 are in the
   2026-11-27 real-title todo).
-- On this machine: AppImage at `~/GameLib-gate-99/app/GameLib.AppImage` (0.16.0), 0.15.6 data copy in `data-0.15.6`, the user's own
+- On this machine: 0.15.6 data copy in `data-0.15.6`, the user's own
   earlier data in `data-GameLib-original` and `data-pre-0.15.6-original` (**do not delete; ask the user whether to restore them**).
   Test entries `Adom test` and `clock test` are still in GameLib; remove them without deleting files.
 
@@ -21,7 +22,7 @@ older text below disagrees (Linux "next", "start at item 58"), this section is r
 
 23 of 27 plans are complete. 99-20 is open: Sittings M and W are answered in `99-UAT.md` except their "Update to 0.16.1" items
 (13 to 17 and 53 to 57), which wait for 99-22. All of Sitting L (58 onward) is pending. 0.16.0 is an unpublished draft, tag
-`v0.16.0` on `29a32b57d6`. Publishing is asked in 99-21, not before.
+`v0.16.0` on `ea01647234`. Publishing is asked in 99-21, not before.
 
 ## How to go on
 
