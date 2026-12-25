@@ -1128,7 +1128,7 @@ steps:
 1. Open the Ratings tab of a few Windows games, among them a well-known one.
 
 expected: games that have a rating show a ProtonDB tier and a Steam Deck rating, and games without one show no wrong or empty value.
-result: pending
+result: pass — the user opened the Ratings tab of Windows games in the Steam library and the ratings show. A game without a rating was not singled out.
 rule: triage
 source: 86-CONTEXT.md D-16 and D-30
 
@@ -1139,7 +1139,7 @@ steps:
 1. Open one game known to use anti-cheat and one that does not.
 
 expected: the first shows its anti-cheat status, and the second shows no anti-cheat line at all.
-result: pending
+result: blocked — GameLib looks anti-cheat data up by the Epic namespace only (`hasAnticheatInfo`), and Epic cannot sign in here (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`). For triage: a Steam game never shows the line, although the downloaded list has Steam ids, among them games in this library.
 rule: triage
 source: 86-CONTEXT.md D-16
 
@@ -1177,7 +1177,7 @@ steps:
 3. If a Cloudflare check page, or an error naming one, appears, say so.
 
 expected: the sync ends and lists your Humble keys without opening a visible window.
-result: pending
+result: pass — "Sync now" on 0.16.0 ended with 47 of 47 orders, 38 keys and no error in the log, and the list is filled. The user mentioned no extra window and no Cloudflare page. No key was revealed.
 rule: triage
 source: 94-CONTEXT.md D-11; 94-VALIDATION.md (WebKitGTK, the 2 MB address limit, the referrer)
 
@@ -1189,7 +1189,7 @@ steps:
 2. Play the game and press Shift+F3, then turn the overlay off again and start the game once more.
 
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
-result: pending
+result: blocked — needs an Epic sign-in and a Windows game that starts; both fail in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
 rule: triage
 source: 91-CONTEXT.md D-05 and D-06
 
@@ -1201,7 +1201,7 @@ steps:
 2. Turn "EOS overlay" on for it.
 
 expected: a warning says the game's Wine prefix is not set up yet and to run the game once first; nothing else breaks, and after one run the switch works.
-result: pending
+result: blocked — needs an Epic sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
 rule: triage
 source: 91.2-CONTEXT.md D-54
 
@@ -1214,7 +1214,7 @@ steps:
 2. Open the EOS Overlay panel in Settings and compare what it says.
 
 expected: the command succeeds, and the panel's installed state, version and enabled state agree with what the command prints.
-result: pending
+result: blocked — needs item 82, and `legendary` does not run inside the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
 rule: triage
 source: 91.2-CONTEXT.md D-54
 
@@ -1228,7 +1228,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: size, progress and speed show sensible numbers during the download, and each action ends as done with no error in the Epic log.
-result: pending
+result: blocked — needs an Epic sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
 rule: triage
 source: 91-CONTEXT.md D-05
 
@@ -1241,7 +1241,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the GOG log.
-result: pending
+result: blocked — needs a GOG sign-in, which fails in the AppImage (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`).
 rule: triage
 source: 92-CONTEXT.md D-15
 
@@ -1254,7 +1254,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
-result: pending
+result: skipped — not run: needs a small Amazon game, and the user has none to hand.
 rule: triage
 source: 92-CONTEXT.md D-15
 
@@ -1277,7 +1277,7 @@ steps:
 1. Start the AppImage and wait one minute.
 
 expected: no box says that GameLib is running as a Snap.
-result: pending
+result: pass — no Snap box was reported in any of the 0.16.0 starts of this sitting, one of them left alone for a minute (item 66), and the log names no Snap.
 rule: triage
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
 
@@ -1289,7 +1289,7 @@ steps:
 2. Start it from the Snap again.
 
 expected: each start shows the Snap warning exactly once.
-result: pending
+result: skipped — not run: needs a GameLib Snap package, and none is built.
 rule: if to hand
 source: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md; 98.4-UAT.md test 18
 
