@@ -908,7 +908,7 @@ steps:
 2. Start it and open Settings, System Information. Watch this first start for any sign-in, password or keyring box (item 60).
 
 expected: GameLib starts from the same place, shows its library, and System Information shows 0.16.0.
-result: pending
+result: pass — the 0.16.0 AppImage was put over the 0.15.6 file under the same name; it started and System Information shows 0.16.0. The three stores signed in on 0.15.6 (Steam, Amazon, Humble) were still signed in. Epic and GOG, which could not sign in on 0.15.6, still fail on 0.16.0 with the same runner exits (`gogdl auth --code`, `legendary auth --code`, both code 1), so that failure is not new in 0.16.0.
 rule: must pass
 source: 99-CONTEXT.md D-01
 
@@ -922,7 +922,7 @@ steps:
    Settings page with the two API keys.
 
 expected: no box asks for a password or a sign-in, neither at the start nor during any of these actions.
-result: pending
+result: pass — no password, sign-in or keyring box appeared at the first start or while each store library was refreshed, Humble Keys was synced (47 items, 38 keys cached, no errors, nothing revealed) and Settings was opened. The log shows one keyring read for the Steam token (`outcome=found`) and no other prompt.
 rule: must pass
 source: 85-CONTEXT.md D-10
 
