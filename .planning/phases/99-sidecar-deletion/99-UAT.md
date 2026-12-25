@@ -1139,7 +1139,7 @@ steps:
 1. Open one game known to use anti-cheat and one that does not.
 
 expected: the first shows its anti-cheat status, and the second shows no anti-cheat line at all.
-result: blocked — GameLib looks anti-cheat data up by the Epic namespace only (`hasAnticheatInfo`), and Epic cannot sign in here (todo `2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md`). For triage: a Steam game never shows the line, although the downloaded list has Steam ids, among them games in this library.
+result: pass — on the second 0.16.0 draft (`ea01647234`, 2026-12-25), with Epic games: ARK: Survival Evolved shows its anti-cheat status, SOMA shows no line. For triage: a Steam game never shows the line, because the data is looked up by the Epic namespace only (`hasAnticheatInfo`).
 rule: triage
 source: 86-CONTEXT.md D-16
 
