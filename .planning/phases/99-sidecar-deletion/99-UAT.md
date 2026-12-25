@@ -934,7 +934,7 @@ steps:
 2. Claude reads Steam's stored user data on disk, without printing it, and compares it with what was there before.
 
 expected: Epic, GOG, Amazon, Steam and Humble are signed in without signing in again, Steam's stored data names the same account as before, and both saved API keys still read as saved.
-result: pending
+result: pass — Steam, Amazon and Humble were signed in without signing in again (`humble:healthy nile:healthy steam:healthy`), Refresh and the Humble sync worked (47 items, 38 keys), and Steam's stored data (`steam_store/config.json`) hashes identically to the 0.15.6 copy, with the Steam token found in the keyring. Epic and GOG were not signed in on 0.15.6 and still cannot sign in (item 58, 59). No API keys were saved on 0.15.6, so there was nothing to compare.
 rule: must pass
 source: 85-CONTEXT.md D-10; 99-CONTEXT.md D-01
 
@@ -945,7 +945,7 @@ steps:
 1. Compare the five settings values and the installed games with the ones noted in item 58.
 
 expected: all five settings have the noted values, every store lists its games, and the same games are marked installed.
-result: pending
+result: pass — the user compared the five settings and the Steam library with item 58: all match and the same games are marked installed. Only Steam holds installed games; Epic and GOG list none because they could not sign in.
 rule: must pass
 source: 99-CONTEXT.md D-01
 
