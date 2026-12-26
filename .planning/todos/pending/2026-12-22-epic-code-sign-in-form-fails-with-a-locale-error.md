@@ -4,11 +4,15 @@ title: Epic's alternative (code) sign-in form fails on every try with a locale e
 area: auth
 severity: minor
 platform: any
-ready: human
+ready: code
 files:
   - src/frontend/screens/Login/components/Runner/index.tsx
   - src-tauri/crates/gamelib-legendary/tests/golden_login.rs
 ---
+
+## Operator decision (2026-12-27)
+
+Remove the code form. Sign-in through the login window stays.
 
 ## Problem
 

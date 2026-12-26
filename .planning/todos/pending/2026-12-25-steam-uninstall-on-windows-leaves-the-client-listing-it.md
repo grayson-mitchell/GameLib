@@ -9,6 +9,10 @@ files:
   - src-tauri/crates/gamelib-steaminstall/src/delete.rs
 ---
 
+## Operator decision (2026-12-27)
+
+On Windows and Linux, hand the uninstall to the Steam client when it is running.
+
 ## Problem
 
 99-20 Sitting W, item 43, ADOM (333300) on 0.16.0:

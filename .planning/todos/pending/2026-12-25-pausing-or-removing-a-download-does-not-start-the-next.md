@@ -8,6 +8,10 @@ ready: code
 files: []
 ---
 
+## Operator decision (2026-12-27)
+
+Pausing or removing the running download starts the next waiting one. A resumed download waits its turn; it does not pre-empt.
+
 ## Problem
 
 99-20 Sitting W, items 24 and 25. Empire Earth Gold Edition (GOG) was paused by hand with Trash Goblin (Epic) queued behind

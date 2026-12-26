@@ -7,8 +7,14 @@ files:
   - the redeem-steam-key refresh origin (grep `redeem-steam-key`)
 severity: medium
 platform: macos
-ready: live-gate
+ready: blocked
 ---
+
+## PARKED 2026-12-24: waits for a Humble game to test with
+
+Operator decision: the fix has landed (see "Landed" below) and only its live check is left. That check uses up an
+unrevealed Humble Steam key for a game the account does not own yet, and none is available now. Unpark (set `ready:`
+back to `live-gate`) when one is.
 
 ## Problem
 
