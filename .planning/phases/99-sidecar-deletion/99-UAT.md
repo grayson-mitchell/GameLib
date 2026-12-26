@@ -891,7 +891,7 @@ steps:
 3. Stop the game.
 
 expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
-result: pending
+result: pass — `Start-Process 'gamelib://launch?appName=1769415595&runner=gog'` (Balrum) was taken by the open 0.16.1 (`(09:07:24) link (windows pipe): started, cold=false`), which launched Balrum; no second GameLib (one `gamelib-shell.exe`). Issue: a console window (System32) opened beside Balrum, from gogdl, which the 0.16.1 fix leaves visible on game launches. The operator closed it twice instead of the game: gogdl ended with `0xC000013A` (`-1073741510`, console closed) at 09:07:53 and 09:09:47, and once GameLib showed an error box (`A link launch failed, showing the error box`; the operator read it as "could not close game"). The run at 09:08:09 ended cleanly. Todo `2026-12-27-gog-game-launch-shows-a-console-window-on-windows.md`. Log `w57-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
