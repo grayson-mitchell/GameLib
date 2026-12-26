@@ -154,7 +154,7 @@ steps:
 2. Compare Completed and the waiting entry with the list noted in item 1.
 
 expected: the Completed entries and the waiting download look exactly as noted before the install.
-result: issue — the 61 Completed entries are identical and the waiting GOG download is still there, but the first start of 0.16.0 resumed it although it had been paused by hand (log 22:49:40 `Installing 1207658777`). 0.15.6 does not store a pause, so 0.16.0 could not know of it. The operator paused it again, 0.16.0 stored that (`userPaused`), and it stayed paused over the next start. GOG's shared redistributables were queued as an update beside it. Nothing was lost.
+result: pass — accepted by the operator 2026-12-27 (first scored `issue`): the 61 Completed entries are identical and the waiting GOG download is still there, but the first start of 0.16.0 resumed it although it had been paused by hand (log 22:49:40 `Installing 1207658777`). 0.15.6 does not store a pause, so 0.16.0 could not know of it. The operator paused it again, 0.16.0 stored that (`userPaused`), and it stayed paused over the next start. GOG's shared redistributables were queued as an update beside it. Nothing was lost.
 rule: must pass
 source: 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 

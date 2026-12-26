@@ -32,3 +32,5 @@ same (99-UAT #24, scored pass as already known).
 The item is marked `must pass`. 99-21 put it to the operator together with the question to publish, recommending acceptance; the
 recorded answer is "done" (`99-RELEASE.md`, `## 0.16.0 published`). Needs: the operator says it is accepted, and this todo moves
 to `completed/`. There is nothing to change in the code: 0.15.6 is already out.
+
+Closed 2026-12-27: the operator accepted 99-UAT #6. Nothing to change in the code.

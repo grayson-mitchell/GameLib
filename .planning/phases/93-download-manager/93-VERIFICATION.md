@@ -1,7 +1,7 @@
 ---
 phase: 93-download-manager
 verified: 2026-12-17T07:48:18Z
-status: human_needed
+status: passed
 score: 12/16 must-haves verified
 covered_files:
   - ".planning/phases/93-download-manager/93-01-PLAN.md"
@@ -82,7 +82,7 @@ covered_files:
   - "src/backend/quitHandler.ts"
   - "src/backend/storeManagers/steam/downloadHandOff.ts"
 covered_digest: "v4:sha256:75767b04265f806d375b54af2048eaf31e24144142d5c7f82ff7b821d8da4589"
-behavior_unverified: 1
+behavior_unverified: 0
 overrides_applied: 2
 overrides:
   - must_have: "A GOG download paused after it reached a percent and resumed in a second run never reports a percent below the first run's last one to the observer"
@@ -135,7 +135,7 @@ human_verification:
 
 **Phase Goal:** The download queue runs in Rust and keeps every behaviour users rely on.
 **Verified:** 2026-12-17T07:48:18Z
-**Status:** human_needed
+**Status:** passed (human items closed 2026-12-27, see the last section; the report below is as first written)
 **Re-verification:** No, initial verification
 **Commit verified:** `84a3377822` on main
 
@@ -242,3 +242,16 @@ No blocking gap found. The queue is implemented in Rust, wired, and the TypeScri
 
 _Verified: 2026-12-17T07:48:18Z_
 _Verifier: Claude (gsd-verifier)_
+
+## Human items closed, 2026-12-27
+
+The code was not verified again. The human items above were closed from later live runs, recorded in `93-UAT.md`:
+
+- SC1, resume after a quit: `93-UAT.md` 1 and 98.5-UAT #26 (GOG restarted by itself with its files kept; the Steam head stayed queued and resumable).
+- Pause over a restart, stall and retry: `93-UAT.md` 2 and 3.
+- Upgrade between signed builds: 99-UAT #6, #24, #63. The operator accepted that a download paused by hand on 0.15.6 goes on by itself once.
+- Bridge updates and the basic flows: 98.5-UAT #25, #26, #30.
+- Three-OS CI: Rust test run 52013020459 on `93e5102dee`.
+- The two narrowed must-haves and the must-not statements: accepted by the operator (`93-UAT.md` 8 to 10).
+
+Not seen live: that a cancelled update offers no "Delete Files". Kept in todo `2026-12-27-cancelled-update-offers-no-delete-files-live-check.md`.
