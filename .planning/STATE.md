@@ -2948,6 +2948,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Fixed in code; live check owed in a new build | — |
 | fast | Linux notification bodies are escaped for a server that reads markup (`body-markup`) | 2026-12-27 | cc6348e1ba | Escaped text seen right on GNOME 42.9; a build and a second server still owed | — |
 | fast | On Linux the install dialog preselects a non-Steam game's Linux version, not Windows | 2026-12-27 | 8192d3bd35 | Tests pass; not seen in a build yet | — |
+| fast | MangoHud is tried before a launch; without a working `--dlsym` mode it runs plain, or the game starts without it | 2026-12-27 | b15f414cf0 | Probe answers Plain on Pop!_OS 22.04; live check owed in a new build | — |
 
 ## Deferred Items
 
