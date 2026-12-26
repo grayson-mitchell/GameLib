@@ -245,6 +245,11 @@ impl WinetricksQueue {
         lock(&self.inner)
     }
 
+    /// Whether an apply run or an install of the queue is under way.
+    pub fn busy(&self) -> bool {
+        self.is_busy(&lock(&self.inner))
+    }
+
     fn is_busy(&self, inner: &Inner) -> bool {
         inner.apply_in_flight
             || inner

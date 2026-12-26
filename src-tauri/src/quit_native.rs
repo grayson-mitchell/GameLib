@@ -12,7 +12,8 @@
 //!
 //! GameLib's own update (99-06) is the second way in: [`end_work_for_update`] asks the same question and ends the same things
 //! through the same ports, on the update's thread, and leaves the exit to the update's restart. It claims the same flight, so
-//! the two never run a teardown beside each other.
+//! the two never run a teardown beside each other. It also asks for a long task the download queue does not hold (a Wine
+//! install, a game move: [`LASTING_WORK`]), since an update restarts an app that nobody asked to close just then.
 //!
 //! The box's buttons are `[No, Yes]` as before. On macOS the first button is the NSAlert default, so Return answers No; Esc and
 //! closing the box are a dismissal (`null`). Only an answer of index 1 is `QuitAndEnd`; every other answer is `Stay`.
@@ -41,6 +42,10 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn games_running(&self) -> Result<Value, String>;
     /// The running games, `[{ runner, key }]`: the tracked runs and the followed Steam games.
     fn running_games(&self) -> Result<Value, String>;
+    /// Whether a long task the other reads do not see is running. Only an update asks.
+    fn other_work_running(&self) -> bool {
+        false
+    }
     /// The library's title for one game: a string, or null for none.
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String>;
     /// Tells the download queue the app is quitting.
@@ -49,6 +54,21 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn stop_games(&self, games: &[(String, String)]) -> Result<u32, String>;
     /// Ends every tracked game and helper; answers how many it ended.
     fn kill_tracked(&self) -> Result<u32, String>;
+}
+
+/// The registrants of the work that outlasts a short wait and that the download queue and the game registry do not hold: a
+/// move, an import, a repair and an uninstall. A Wine install and a Winetricks run are read from their own state
+/// (`wine_dispatch::long_task_running`), as the `wine` registrant is also held by every short read.
+const LASTING_WORK: [&str; 4] = [
+    crate::move_native::REGISTRANT,
+    crate::import_native::REGISTRANT,
+    crate::game_control_native::REGISTRANT,
+    crate::uninstall_native::REGISTRANT,
+];
+
+/// Whether one of the registrants `held` is a [`LASTING_WORK`] one.
+fn holds_lasting_work(held: &[&str]) -> bool {
+    held.iter().any(|name| LASTING_WORK.contains(name))
 }
 
 /// The production reads: the dispatch functions the quit's TypeScript reached over the sidecar bridge, called in process.
@@ -142,6 +162,11 @@ impl QuitReads for DispatchQuitReads {
             crate::launch_dispatch::rpc_launch_games_list(&[]),
             &followed_steam_games(),
         )
+    }
+
+    fn other_work_running(&self) -> bool {
+        crate::wine_dispatch::long_task_running()
+            || holds_lasting_work(&gamelib_core::shutdown::global().held())
     }
 
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
@@ -271,6 +296,11 @@ impl QuitPorts for QuitShell {
 
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
         self.reads.game_title(runner, key)
+    }
+
+    fn other_work_running(&self) -> bool {
+        // A quit keeps its question as it was: it asks the host to exit, and only an update does not.
+        !self.asks_host_to_exit && self.reads.other_work_running()
     }
 
     fn ask(&self, prompt: &QuitPrompt) -> Result<QuitAnswer, String> {
@@ -537,6 +567,7 @@ mod tests {
         games: Result<Value, String>,
         list: Result<Value, String>,
         title: Result<Value, String>,
+        other_work: bool,
     }
 
     impl FakeReads {
@@ -548,11 +579,15 @@ mod tests {
                 games: Ok(json!(false)),
                 list: Ok(json!([])),
                 title: Ok(Value::Null),
+                other_work: false,
             }
         }
     }
 
     impl QuitReads for FakeReads {
+        fn other_work_running(&self) -> bool {
+            self.other_work
+        }
         fn downloads_running(&self) -> Result<Value, String> {
             self.downloads.clone()
         }
@@ -669,6 +704,53 @@ mod tests {
             assert_eq!(host.dialogs.lock().unwrap().len(), 1, "read {broken}");
             assert_eq!(*log.lock().unwrap(), vec!["dialog"]);
         }
+    }
+
+    #[test]
+    fn only_an_update_asks_about_a_long_task() {
+        let working = |log: &Log| {
+            let mut reads = FakeReads::idle(log);
+            reads.other_work = true;
+            reads
+        };
+
+        let log: Log = Default::default();
+        let host = Arc::new(FakeHost::new(&log, json!(0)));
+        run_one(Arc::clone(&host), working(&log));
+        assert_eq!(*log.lock().unwrap(), vec!["exit"], "a quit is as it was");
+
+        let log: Log = Default::default();
+        let host = Arc::new(FakeHost::new(&log, json!(0)));
+        let (_teardown, work) = end_work_for_update(
+            &Arc::new(QuitFlight::new()),
+            Arc::clone(&host) as Arc<dyn NativeHost>,
+            Arc::new(working(&log)),
+            empty_catalog(),
+        )
+        .expect("the question is asked");
+        assert_eq!(work, WorkEnded::Stayed);
+        assert_eq!(*log.lock().unwrap(), vec!["dialog"]);
+        let message = host.dialogs.lock().unwrap()[0]["message"].clone();
+        assert!(
+            message.as_str().unwrap().contains("a game move"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn the_long_tasks_are_read_from_their_registrants() {
+        let shutdown = gamelib_core::shutdown::Shutdown::new();
+        // Short reads hold `wine` too, so it must not count as a task of its own.
+        let _short = [
+            shutdown.register("wine"),
+            shutdown.register("game-runner-op"),
+        ];
+        assert!(!holds_lasting_work(&shutdown.held()));
+        for name in ["app-move", "app-import", "app-repair", "app-uninstall"] {
+            let _task = shutdown.register(name);
+            assert!(holds_lasting_work(&shutdown.held()), "{name}");
+        }
+        assert!(!holds_lasting_work(&shutdown.held()));
     }
 
     #[test]

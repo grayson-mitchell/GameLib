@@ -51,7 +51,7 @@ use crate::settings_native::settings_barrier;
 use crate::uninstall_native::is_plain_app_name;
 
 /// The registrant one repair holds from before its thread starts until the body returns.
-const REGISTRANT: &str = "app-repair";
+pub(crate) const REGISTRANT: &str = "app-repair";
 
 /// What a repair answers when a context it needs is not installed yet.
 const NOT_READY: &str = "repair:not-ready";

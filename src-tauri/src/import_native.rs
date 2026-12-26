@@ -32,7 +32,7 @@ use crate::sideload_dispatch::{install_platform, non_empty_text, text_within};
 use crate::steamlaunch_dispatch::decode_provision_wine;
 
 /// The registrant one import holds from before its thread starts until the body returns.
-const REGISTRANT: &str = "app-import";
+pub(crate) const REGISTRANT: &str = "app-import";
 
 /// What an import answers when the engine context is not installed yet.
 const NOT_READY: &str = "import:not-ready";

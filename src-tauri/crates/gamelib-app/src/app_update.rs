@@ -161,7 +161,7 @@ pub trait AppUpdatePorts {
     /// Fetches the package and checks its signature. `Ok` means it is ready to install.
     fn download(&self) -> Result<(), String>;
 
-    /// Ends what the app is doing, asking first when a game or a download is running.
+    /// Ends what the app is doing, asking first when a game, a download or another long task is running.
     fn end_app_work(&self) -> Result<WorkEnded, String>;
 
     /// Installs the downloaded package. On Windows a successful install does not return: the installer takes over and the
@@ -231,8 +231,8 @@ fn fail<P: AppUpdatePorts + ?Sized>(
 
 /// Runs one offered update. The package is over 100 MB, so the person is asked first: nothing is fetched or held in memory
 /// without a yes. Nothing is ended before the download succeeded, and nothing is installed unless
-/// [`AppUpdatePorts::end_app_work`] answered that the app may go, so an update never cuts a running game or download short
-/// unasked. Every answer but `Install`, an error included, is a no.
+/// [`AppUpdatePorts::end_app_work`] answered that the app may go, so an update never cuts a running game, download or other
+/// long task short unasked. Every answer but `Install`, an error included, is a no.
 ///
 /// A failed step is logged and shown. When the install fails after running work was ended, the app restarts the version it
 /// already has: the download queue is marked as quitting and the games are stopped, so it cannot carry on as it is.

@@ -73,7 +73,8 @@
             "download": "A download is in progress. It will pick up where it left off next time.",
             "gameRunning": "A game is running. Quitting GameLib closes it.",
             "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
-            "gamesRunning": "Several games are running. Quitting GameLib closes them."
+            "gamesRunning": "Several games are running. Quitting GameLib closes them.",
+      "work": "A task such as a Wine download or a game move is still running. Quitting GameLib stops it."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",
