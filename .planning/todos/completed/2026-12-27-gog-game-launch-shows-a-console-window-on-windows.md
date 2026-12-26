@@ -28,3 +28,12 @@ Start the store CLI of a game launch (gogdl, and check legendary and nile the sa
 starts still gets its own console if it is a console program (a GUI child of a hidden-console parent is unaffected; a console child
 needs `CREATE_NEW_CONSOLE` or its own window). Decide whether a console-closed exit (`0xC000013A`) should be an error box at all.
 Test with Balrum and with one console game.
+
+## Resolution
+
+Fixed in quick 261227-czv (`c45b88ac97`). Every store launch, and a sideloaded game's PowerShell wrapper, starts with `CREATE_NO_WINDOW` unless the
+game's own program (`goggame-<id>.info`, legendary's `executable`, `fuel.json`, or an override) is a console program or a batch file.
+`0xC000013A` on a game run now counts as a stop: no error box. `CREATE_NEW_CONSOLE` for the game alone was not possible, because the
+store CLI starts it, not GameLib; `DETACHED_PROCESS` was measured and opens a window for the CLI's own second process.
+
+Owed: a live launch of Balrum from a GameLib build with the fix.
