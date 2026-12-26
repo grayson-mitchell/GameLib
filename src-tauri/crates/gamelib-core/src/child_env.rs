@@ -27,6 +27,11 @@
 //! [`scrub`] (the `gamelib-proc` spawn functions do it themselves), and every copy of the process
 //! environment that ends up in a child goes through [`vars_os`] or [`vars`].
 //!
+//! A relaunch (GameLib's own update, or a restart from the app) starts the new AppImage with the old
+//! one's environment: its launch scripts put the new mount's entries in front of the old mount's. The
+//! old version does the relaunch, so the new one must cope: entries of an older mount of the same
+//! AppImage (`<folder>/.mount_<name><random>` beside `APPDIR`) are removed like its own.
+//!
 //! The module is std only and compiled on every OS; [`ChildEnv::current`] is inactive anywhere but
 //! Linux, and on Linux outside an AppImage (`APPDIR` unset, empty, relative, `/`, or the running
 //! executable not under it, as when GameLib is started from another AppImage's terminal).
@@ -145,7 +150,7 @@ impl ChildEnv {
             .collect()
     }
 
-    /// Cleans `cmd`. A value the caller set keeps everything but the entries under `APPDIR` that also
+    /// Cleans `cmd`. A value the caller set keeps everything but the AppImage's entries that also
     /// occur in the process's own value of the same variable (those are the AppImage's, copied in); a
     /// variable left with nothing is removed. A removal the caller asked for stays one. For
     /// [`EnvBase::Inherited`] every change whose key the caller did not touch is applied too; for
@@ -167,7 +172,7 @@ impl ChildEnv {
             let own_entries: Vec<&[u8]> = own_bytes.split(|c| *c == b':').collect();
             let bytes = os_bytes(value);
             let entries: Vec<&[u8]> = bytes.split(|c| *c == b':').collect();
-            let is_copied = |e: &&[u8]| is_under(e, appdir) && own_entries.contains(e);
+            let is_copied = |e: &&[u8]| is_appimage_entry(e, appdir) && own_entries.contains(e);
             if !entries.iter().any(is_copied) {
                 continue;
             }
@@ -232,6 +237,37 @@ fn components(bytes: &[u8]) -> Vec<&[u8]> {
         .collect()
 }
 
+/// What the AppImage runtime names a mount: this, up to six characters of the file's name, then
+/// [`MOUNT_RANDOM`] random characters.
+const MOUNT_PREFIX: &[u8] = b".mount_";
+const MOUNT_RANDOM: usize = 6;
+
+/// Whether `name` is another mount of the same AppImage: equal to `current` but for the random end.
+fn is_sibling_mount(name: &[u8], current: &[u8]) -> bool {
+    let Some(fixed) = current.len().checked_sub(MOUNT_RANDOM) else {
+        return false;
+    };
+    fixed >= MOUNT_PREFIX.len()
+        && current.starts_with(MOUNT_PREFIX)
+        && name.len() == current.len()
+        && name[..fixed] == current[..fixed]
+}
+
+/// Whether the list entry is an AppImage's: under `APPDIR`, or under an older mount of the same
+/// AppImage beside it (inherited through a relaunch, see the module text).
+fn is_appimage_entry(entry: &[u8], appdir: &[Vec<u8>]) -> bool {
+    if is_under(entry, appdir) {
+        return true;
+    }
+    let Some((current, folder)) = appdir.split_last() else {
+        return false;
+    };
+    is_under(entry, folder)
+        && components(entry)
+            .get(folder.len())
+            .is_some_and(|name| is_sibling_mount(name, current))
+}
+
 /// Whether the list entry is `APPDIR` or lies below it (whole components: `.mount_GameLiXY` is not
 /// under `.mount_GameLiX`).
 fn is_under(entry: &[u8], appdir: &[Vec<u8>]) -> bool {
@@ -244,17 +280,24 @@ fn is_under(entry: &[u8], appdir: &[Vec<u8>]) -> bool {
 
 fn clean_list(value: &[u8], appdir: &[Vec<u8>], xdg_data_dirs: bool) -> Cleaned {
     let entries: Vec<&[u8]> = value.split(|c| *c == b':').collect();
-    let Some(last) = entries.iter().rposition(|e| is_under(e, appdir)) else {
+    let ours: Vec<bool> = entries
+        .iter()
+        .map(|e| is_appimage_entry(e, appdir))
+        .collect();
+    if !ours.contains(&true) {
         return Cleaned::Unchanged;
-    };
+    }
     let kept: Vec<&[u8]> = entries
         .iter()
         .enumerate()
         .filter(|(i, e)| {
-            !is_under(e, appdir)
+            !ours[*i]
                 && !e.is_empty()
-                // The hook puts one `/usr/share` directly behind its own entries.
-                && !(xdg_data_dirs && *i == last + 1 && components(e) == [&b"usr"[..], &b"share"[..]])
+                // Each hook run puts one `/usr/share` directly behind its own entries.
+                && !(xdg_data_dirs
+                    && *i > 0
+                    && ours[*i - 1]
+                    && components(e) == [&b"usr"[..], &b"share"[..]])
         })
         .map(|(_, e)| *e)
         .collect();
@@ -449,6 +492,82 @@ mod tests {
         assert_eq!(
             get(&env, "PATH").as_deref(),
             Some("/tmp/.mount_GameLiXY/usr/bin:/usr/bin")
+        );
+    }
+
+    /// After GameLib's own update the new AppImage starts with the old one's environment, so each list holds
+    /// the new mount's entries, then the old mount's, then the user's (measured on 0.16.0 to 0.16.1).
+    #[test]
+    fn entries_of_an_older_gamelib_mount_are_removed_too() {
+        const OLD: &str = "/tmp/.mount_GameLiAB";
+        let user = "/usr/share:/usr/share/pop:/usr/share";
+        let env = env_of(&[
+            (
+                "LD_LIBRARY_PATH",
+                format!("{0}/usr/lib/:{0}/lib64/:{1}/usr/lib/:{1}/lib64/:", APPDIR, OLD),
+            ),
+            (
+                "PATH",
+                format!("{0}/usr/bin/:{1}/usr/bin/:/home/u/bin:/usr/bin", APPDIR, OLD),
+            ),
+            (
+                "XDG_DATA_DIRS",
+                format!(
+                    "{0}/usr/share/:{0}/usr/share:/usr/share:{1}/usr/share/:{1}/usr/share:/usr/share:{2}",
+                    APPDIR, OLD, user
+                ),
+            ),
+            ("PWD", format!("{OLD}/usr")),
+        ]);
+        assert_eq!(get(&env, "LD_LIBRARY_PATH"), None);
+        assert_eq!(get(&env, "PATH").as_deref(), Some("/home/u/bin:/usr/bin"));
+        assert_eq!(get(&env, "XDG_DATA_DIRS").as_deref(), Some(user));
+        assert_eq!(get(&env, "PWD"), None);
+
+        // A list copied onto a command is cleaned the same way.
+        let mut cmd = Command::new("true");
+        cmd.env(
+            "PATH",
+            format!("{APPDIR}/usr/bin/:{OLD}/usr/bin/:/opt/x:/usr/bin"),
+        );
+        env.apply(&mut cmd, EnvBase::Cleared);
+        let path = cmd
+            .get_envs()
+            .find(|(k, _)| *k == "PATH")
+            .and_then(|(_, v)| v);
+        assert_eq!(path, Some(OsStr::new("/opt/x:/usr/bin")));
+    }
+
+    #[test]
+    fn mounts_of_other_programs_are_kept() {
+        for other in [
+            "/tmp/.mount_OtherAXY",       // another program
+            "/var/tmp/.mount_GameLiAB",   // another folder
+            "/tmp/.mount_GameLiABC",      // another length
+            "/tmp/GameLib-files/sub/dir", // no mount
+        ] {
+            let value = format!("{other}/usr/bin:/usr/bin");
+            let env = env_of(&[("PATH", format!("{APPDIR}/usr/bin/:{value}"))]);
+            assert_eq!(get(&env, "PATH"), Some(value), "{other}");
+        }
+    }
+
+    #[test]
+    fn an_extracted_appimage_has_no_older_mounts() {
+        let vars = vec![
+            (
+                OsString::from("APPDIR"),
+                OsString::from("/home/u/squashfs-root"),
+            ),
+            (
+                OsString::from("PATH"),
+                OsString::from("/home/u/squashfs-root/usr/bin:/home/u/squashfs-home/bin"),
+            ),
+        ];
+        let env = ChildEnv::from_parts(vars, Some(Path::new("/home/u/squashfs-root/usr/bin/x")));
+        assert_eq!(
+            get(&env, "PATH").as_deref(),
+            Some("/home/u/squashfs-home/bin")
         );
     }
 
