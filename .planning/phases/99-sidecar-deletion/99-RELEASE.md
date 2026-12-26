@@ -218,3 +218,25 @@ recommendation to accept it; the answer was "done".
 - **Commands for Task 2**, `<commit>` being the version change:
   1. `git push origin <commit>:refs/heads/main`
   2. `git tag v0.16.1 <commit>` and `git push origin refs/tags/v0.16.1`
+- **Commit and tag:** `c4d3c20f925d4a47940659648dbdd78711f4fac6`; `git ls-remote --tags origin v0.16.1` gives the same commit.
+- **Pushes and workflow starts,** each run by Claude after the operator's yes:
+  - `git push origin c4d3c20f92…:refs/heads/main`: yes.
+  - `gh run rerun 51925585270 --failed` (`Rust test`, the Mac job): yes.
+  - `git push origin refs/tags/v0.16.1`: yes.
+  - `gh run rerun 51932770899 --failed` (`Release Tauri`, the Mac job): yes.
+- **Tests:** all five workflows green on that commit: Test 51925585222, Code check 51925585231, Lint 51925585236, Supply-chain audit
+  51925585245, Rust test 51925585270 (attempt 2; in attempt 1 GitHub had no macOS runner).
+- **Build:** `release-tauri.yml`, run 51932770899: Windows and Linux in attempt 1, macOS in attempt 2 (no macOS runner in attempt 1).
+- **Checker:** `ok 0.16.1 keys=6 assets=8 draft=true`.
+- **Inspection:** Windows `files=245 findings=0 result=clean`, Linux `files=518 findings=0 result=clean`, macOS `files=1038 findings=0
+  result=clean`. The app in the downloaded dmg: 0.16.1, `codesign --verify` ok, accepted, `source=Notarized Developer ID`, stapled.
+- The files below were downloaded; their sha256 is the same as GitHub's digest.
+- The feed before publishing is 0.16.0, sha256 `a7614b6fc1c697e2b5732805418d2e2fa30d78011294f1e498892dfd6f46ff6e`, kept as
+  `feed-before-0.16.1.json` in the gate folder on the Mac.
+
+| File | Bytes | sha256 |
+|---|---|---|
+| `GameLib_0.16.1_amd64.AppImage` | 133151224 | `4039a29b8b30f17b3e4702ee487730002bc16d73f3556800e950d6b7cb567242` |
+| `GameLib_0.16.1_x64-setup.exe` | 95951593 | `3f2ba3349e404599b60bf5e4b56bcabe314efd56d0aea948cf54b863a774fb9d` |
+| `GameLib_0.16.1_aarch64.dmg` | 65557360 | `00b1410c58d0cae4428461f82859cf6c13ca8a052af0e576f0073644349c9348` |
+| `GameLib_0.16.1_aarch64.app.tar.gz` | 66123046 | `1479334433eaf0b6933a9d7530c346f7c7f9591127cc6a8bea45d926d029fa9d` |
