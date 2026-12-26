@@ -250,3 +250,81 @@ Published by the operator on 2026-12-27 at 08:35 NZDT (2026-12-26T19:35:16Z), as
   `aaa60e8008600716965ea174b1ae7c5425cfa6920134cf0624a6eb234c91d57b`, version 0.16.1. `release-check.cjs`: ok, 6 keys, 8 assets,
   draft=false.
 - All package links answer without an account (206 to a request for the first 100 bytes).
+
+## Success criteria
+
+Written by plan 99-23 on 2026-12-27. SC1 to SC5 are the ROADMAP success criteria of Phase 99, D-01 to D-09 the decisions of `99-CONTEXT.md`.
+"99-UAT #N" is item N of `99-UAT.md`, read from its `result:` line. `met with open gap` names a file in `.planning/todos/pending/`. What no row
+proves is listed once under "Not proved" below.
+
+| Key | Statement | Proof | Verdict |
+|---|---|---|---|
+| SC1 | No package holds a Node runtime or a sidecar binary; the signed, notarized macOS build passes `codesign --verify --deep` | Inspection lines and signature verdicts of both releases below (runs 51753097060 and 51932770899); installed app and running processes 99-UAT #8, #9, #26, #27, #65, and repeated after the Linux update 99-UAT #93 | met |
+| SC2 | Credentials and settings carry over from v0.15.6 to 0.16.0, and 0.16.0 updates itself to 0.16.1 | Carry-over 99-UAT #3, #4, #5 (macOS), #21, #22, #23 (Windows), #60, #61, #62 (Linux); update 99-UAT #13 to #17, #53 to #57, #91 to #95, all pass. Open: Epic and GOG on Linux could not be signed in on 0.15.6 (99-UAT #58), and programs started right after a Linux self-update got the old AppImage's paths (99-UAT #93) | met with open gap 2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md, 2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md |
+| SC3 | `src/backend`, the SEA build, the backend jest project, `smoke:sidecar` and the sidecar CI steps are deleted, and `nodeRetired.test.ts` fails if one returns | `git ls-files src/backend src/sidecar` lists nothing (on `93e5102dee`); commits `c7f5fde286`, `7e55990d36`; gate `meta/__tests__/nodeRetired.test.ts` (`a37b08049f` RED, `f97debf387` GREEN), one planted case per rule; 99-15's planted return `src/sidecar/index.ts` failed the gate, which named the file | met |
+| SC4 | `cargo test --workspace` is green on all three systems, and the package size change is recorded | Run 52013020459 on `93e5102dee`, step `cargo test (whole workspace)` success in all three jobs: [macOS](https://github.com/grayson-mitchell/GameLib/actions/runs/52013020459/job/160819657806), [Ubuntu](https://github.com/grayson-mitchell/GameLib/actions/runs/52013020459/job/160819657735), [Windows](https://github.com/grayson-mitchell/GameLib/actions/runs/52013020459/job/160819657518); `## Sizes` above and the table below | met |
+| SC5 | The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract | Commit `3e9c754bde`; test `the conventions hold the Rust shutdown contract and no sidecar rule` in `meta/__tests__/nodeRetired.test.ts` | met |
+| D-01 | 0.16.0 installed by hand over v0.15.6 keeps credentials and settings | 99-UAT #2 to #5, #20 to #23, #59 to #62, all pass, on drafts built before the published one. Open: Epic and GOG on Linux (99-UAT #58, #61) | met with open gap 2026-12-25-epic-and-gog-helpers-die-inside-the-appimage-pythonhome.md |
+| D-02 | 0.16.0 and 0.16.1 are published for real and the update goes through the `updater` release's `latest.json` | Promote runs 51845262453 and 51997969805; feed sha256 in `## 0.16.0 published` and `## 0.16.1 published`; 99-UAT #13 to #17, #53 to #57, #91 to #95 | met |
+| D-03 | The operator runs the live update on macOS, Windows and Linux, and the finished-download list is checked on the same builds | Update: 99-UAT #15 (macOS), #55 (Windows), #93 (Linux). List on install: 99-UAT #24 and #63 pass, 99-UAT #6 is an issue (a download paused on 0.15.6 went on by itself on macOS) | met with open gap 2026-12-17-phase-99-finished-list-survives-an-upgrade.md |
+| D-04 | The update test and the packaging criteria pass; every other failed check is a todo, unless it loses data or blocks a launch | Update and packaging items pass (99-UAT #8, #9, #10, #13 to #17, #26, #28, #53 to #57, #65, #66, #91 to #95). Launch and sign-in blockers of the first draft were fixed before publishing (`1aa79d878d`, `130a481636`, `b1a1969e68`; 99-UAT #71, #73). Other `issue` items each name a todo. Open: 99-UAT #6, marked `must pass`, is still an issue; the operator's recorded answer to "publish and accept it" is one word (`## 0.16.0 published`) | met with open gap 2026-12-17-phase-99-finished-list-survives-an-upgrade.md |
+| D-05 | A check that cannot be run is recorded as not run, keeps a todo saying what it needs, and does not block | 99-UAT #12, #40, #44, #48 to #51, #64, #72, #74, #82, #87, #90: each `skipped` or `blocked` with its need, each with a todo in `pending/` | met |
+| D-06 | Live test gates move to `meta/` or the frontend; port-tracking tests are deleted; every one is listed with its fate | `99-TEST-BASELINE.md`, the fate table (124 files) and `## Reconciliation` (16257 - 3091 - 11 + 137 + 51 = 13343); commits `51abfdb604`, `c7f5fde286` | met |
+| D-07 | The return gate covers the source tree and config, and each release job inspects its built package | `meta/__tests__/nodeRetired.test.ts`; `meta/noNodeInPackage.cjs` with tests `noNodeInPackage.test.ts` and `noNodeInPackageWorkflow.test.ts`; dry run 51495888576, runs 51753097060 and 51932770899, all three jobs clean | met |
+| D-08 | Only the EA/Ubisoft installer signature check is folded in; the Windows move progress and GOG version 1 todos are not | The code was in place (quick 261220-gst), but its Windows checks 99-UAT #50 and #51 are `skipped`. No Phase 99 commit worked on the two todos: GOG version 1 is still pending; move progress had been closed on 2026-12-23 by quick 261223-mnh (`a64011302c`), outside the phase | met with open gap 2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md |
+| D-09 | Phase 99 builds the update check and ships it in 0.16.0 | Commits `9c88d16be3`, `0599a25e5c`, `846334452a`; 99-UAT #10, #28, #66 (offers nothing against an older feed), #13, #53, #91 (offers 0.16.1) | met |
+
+### Release lines for SC1
+
+| Release | System | Job | Inspection line |
+|---|---|---|---|
+| 0.16.0 | Windows | 159990328014 | `inspected files=245 bytes=156654173 findings=0 result=clean` |
+| 0.16.0 | Linux | 159990327570 | `inspected files=518 bytes=342877323 findings=0 result=clean` |
+| 0.16.0 | macOS | 159990328063 | `inspected files=1038 bytes=290180759 findings=0 result=clean` |
+| 0.16.1 | Windows | 160721610672 | `inspected files=245 bytes=156654083 findings=0 result=clean` |
+| 0.16.1 | Linux | 160721572964 | `inspected files=518 bytes=342877745 findings=0 result=clean` |
+| 0.16.1 | macOS | 160721571124 | `inspected files=1038 bytes=290181571 findings=0 result=clean` |
+
+Both macOS jobs ran `codesign --verify --deep --strict --verbose=2`, `spctl --assess` and `stapler validate` on the app in the dmg: `valid on disk`,
+`satisfies its Designated Requirement`, `accepted`, `source=Notarized Developer ID`, `The validate action worked!`. The Windows package is
+unsigned (todo `2026-09-14-windows-releases-ship-unsigned-no-windows-cert-enrolled.md`).
+
+### Sizes of the published packages
+
+v0.15.6 is the last release with the sidecar. `## Sizes` above holds the first 0.16.0 draft; this table holds what was published.
+
+| Package | v0.15.6 bytes | 0.16.0 bytes | 0.16.1 bytes | 0.16.1 against v0.15.6 |
+|---|---|---|---|---|
+| macOS dmg | 104362732 | 65585886 | 65557360 | -38805372 (-37.2 %) |
+| macOS app.tar.gz | 106083534 | 66124058 | 66123046 | -39960488 (-37.7 %) |
+| Linux AppImage | 176953848 | 133155320 | 133151224 | -43802624 (-24.8 %) |
+| Windows setup.exe | 119639793 | 95945688 | 95951593 | -23688200 (-19.8 %) |
+
+### Not proved
+
+- An update from a sidecar build. No build before 0.16.0 checks for updates (D-02, by choice).
+- The install over v0.15.6 with the published 0.16.0: the sittings ran on the drafts before it (`## 0.16.0 second draft`, `## 0.16.0 third draft`).
+- Carry-over of a Humble session on macOS (it had expired, 99-UAT #4), of Epic and GOG on Linux (#58, #61), and of saved API keys on Windows and
+  Linux (none was saved, #22, #61).
+- Not run, macOS: a move with an installed DLC (#12).
+- Not run, Windows: the Visual C++ box without the runtime (#40), the Epic overlay in a game (#44), Amazon install, play and uninstall (#48), a GOG
+  version 1 game (#49), the installer signature check (#50), an EA or Ubisoft title (#51).
+- Not run, Linux: #64 by its own line (a running download after a restart; #93 observed exactly that later), gamescope (#72), MangoHud and GameMode
+  (#74), the Epic overlay in a game (#82, `blocked`), Amazon (#87), a start from a Snap (#90).
+- Run with a stand-in program, not a real title, on Linux: play time and re-adoption (#69, #70).
+- A launcher-style title started by GameLib itself on Windows: #33 used a Steam game, which the Steam client starts.
+- The package inspection has never turned a real release job red; its planted cases run in jest. `nodeRetired.test.ts` reads git's tracked files and
+  does not read `.github/actions/*/action.yml`.
+- 1162 Rust tests that run on Ubuntu are compiled out on Windows (`99-CI-LOG.md`, Round 3).
+- The fixes made after 0.16.1 (`c45b88ac97`, `5a4d775f21`) are in no release; the second has had no live check.
+
+### Gates on the current `main`
+
+`93e5102dee`, on the operator's Mac, 2026-12-27.
+
+| Gate | Result |
+|---|---|
+| `pnpm exec jest --selectProjects Meta` | 170 suites passed, 2 skipped; 4670 tests passed, 18 skipped, 0 failed |
+| `pnpm codecheck` | exit 0 |
+| `pnpm find-deadcode` | PASS, 294 baselined findings |
+| `pnpm planning-gates` | 12/12 passed |
