@@ -842,7 +842,7 @@ steps:
    try this item once more.
 
 expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
-result: pending
+result: pass — "Install" then close at once: `(08:56:54) quit (window close): started`, `updater: the download failed`, `exit finished in 381 ms`; `gamelib-shell.exe` stayed 0.16.0, unchanged. The next start was a working 0.16.0 with all five stores healthy (`gog humble legendary nile steam`), and it offered 0.16.1 again (`08:58:10`); "Not now" pressed. Logs `w54-run1-gamelib.log`, `w54-run2-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
