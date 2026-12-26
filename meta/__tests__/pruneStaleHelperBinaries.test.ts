@@ -53,6 +53,10 @@ let workDir: string
 // unchanged. The new win32-target tests further down pass targetPlatform
 // EXPLICITLY and are unaffected by this override.
 const RUNNER_TARGET_ENV = 'GAMELIB_RUNNER_TARGET_PLATFORM'
+
+// The darwin-target guard needs the runner binary's exec bit. On win32 chmodSync(..., 0o755)
+// sets none, so the fully-populated fixture cannot pass the guard there. CI runs these on Linux.
+const itWithExecBits = process.platform === 'win32' ? it.skip : it
 let previousRunnerTargetEnv: string | undefined
 
 beforeEach(() => {
@@ -210,7 +214,7 @@ describe('computePruneSet', () => {
 })
 
 describe('assessPublicBin', () => {
-  it('T10 fully-populated fixture -> ok: true, reasons: []', () => {
+  itWithExecBits('T10 fully-populated fixture -> ok: true, reasons: []', () => {
     populateValidPublicBin(publicBinPath())
     expect(assessPublicBin(publicBinPath())).toEqual({ ok: true, reasons: [] })
   })
@@ -432,43 +436,25 @@ describe('pruneStaleHelperBinaries', () => {
     expect(existsSync(join(buildBinPath(), 'stale.txt'))).toBe(true)
   })
 
-  it('T18 non-empty prune set + passing guard deletes only the stale entries, leaves shared entries and symlinks untouched, and reports bytesFreed', () => {
-    populateValidPublicBin(publicBinPath())
+  itWithExecBits(
+    'T18 non-empty prune set + passing guard deletes only the stale entries, leaves shared entries and symlinks untouched, and reports bytesFreed',
+    () => {
+      populateValidPublicBin(publicBinPath())
 
-    // Shared file, present identically in both.
-    writeFile(join(buildBinPath(), 'shared.txt'), 'shared-content')
-    writeFile(join(publicBinPath(), 'shared.txt'), 'shared-content')
+      // Shared file, present identically in both.
+      writeFile(join(buildBinPath(), 'shared.txt'), 'shared-content')
+      writeFile(join(publicBinPath(), 'shared.txt'), 'shared-content')
 
-    // Shared symlink, present identically in both.
-    writeFile(join(buildBinPath(), 'real.txt'), 'real-content')
-    writeFile(join(publicBinPath(), 'real.txt'), 'real-content')
-    writeSymlink(join(buildBinPath(), 'link'), 'real.txt')
-    writeSymlink(join(publicBinPath(), 'link'), 'real.txt')
+      // Shared symlink, present identically in both.
+      writeFile(join(buildBinPath(), 'real.txt'), 'real-content')
+      writeFile(join(publicBinPath(), 'real.txt'), 'real-content')
+      writeSymlink(join(buildBinPath(), 'link'), 'real.txt')
+      writeSymlink(join(publicBinPath(), 'link'), 'real.txt')
 
-    // Stale entries, present only in build.
-    const staleContent = 'stale-payload-12345'
-    writeFile(join(buildBinPath(), 'stale.dylib'), staleContent)
-    writeFile(
-      join(
-        buildBinPath(),
-        'arm64',
-        'darwin',
-        'nile',
-        '_internal',
-        'ghost.dylib'
-      ),
-      'ghost-payload'
-    )
-
-    const before = pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
-
-    expect(before.guardEvaluated).toBe(true)
-    expect(before.pruned.sort()).toEqual(
-      ['arm64/darwin/nile/_internal/ghost.dylib', 'stale.dylib'].sort()
-    )
-    expect(existsSync(join(buildBinPath(), 'stale.dylib'))).toBe(false)
-    expect(
-      existsSync(
+      // Stale entries, present only in build.
+      const staleContent = 'stale-payload-12345'
+      writeFile(join(buildBinPath(), 'stale.dylib'), staleContent)
+      writeFile(
         join(
           buildBinPath(),
           'arm64',
@@ -476,31 +462,57 @@ describe('pruneStaleHelperBinaries', () => {
           'nile',
           '_internal',
           'ghost.dylib'
-        )
+        ),
+        'ghost-payload'
       )
-    ).toBe(false)
 
-    // Shared entries survive.
-    expect(existsSync(join(buildBinPath(), 'shared.txt'))).toBe(true)
-    expect(lstatSync(join(buildBinPath(), 'link')).isSymbolicLink()).toBe(true)
-    expect(readlinkSync(join(buildBinPath(), 'link'))).toBe('real.txt')
+      const before = pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
 
-    // bytesFreed equals the summed apparent size of the deleted regular files.
-    expect(before.bytesFreed).toBe(
-      Buffer.byteLength(staleContent) + Buffer.byteLength('ghost-payload')
-    )
-  })
+      expect(before.guardEvaluated).toBe(true)
+      expect(before.pruned.sort()).toEqual(
+        ['arm64/darwin/nile/_internal/ghost.dylib', 'stale.dylib'].sort()
+      )
+      expect(existsSync(join(buildBinPath(), 'stale.dylib'))).toBe(false)
+      expect(
+        existsSync(
+          join(
+            buildBinPath(),
+            'arm64',
+            'darwin',
+            'nile',
+            '_internal',
+            'ghost.dylib'
+          )
+        )
+      ).toBe(false)
 
-  it('T19 idempotence: a second call over the just-pruned tree is a no-op', () => {
-    populateValidPublicBin(publicBinPath())
-    writeFile(join(buildBinPath(), 'stale.txt'), 'stale')
+      // Shared entries survive.
+      expect(existsSync(join(buildBinPath(), 'shared.txt'))).toBe(true)
+      expect(lstatSync(join(buildBinPath(), 'link')).isSymbolicLink()).toBe(
+        true
+      )
+      expect(readlinkSync(join(buildBinPath(), 'link'))).toBe('real.txt')
 
-    pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
-    const second = pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
+      // bytesFreed equals the summed apparent size of the deleted regular files.
+      expect(before.bytesFreed).toBe(
+        Buffer.byteLength(staleContent) + Buffer.byteLength('ghost-payload')
+      )
+    }
+  )
 
-    expect(second.pruned).toEqual([])
-    // No throw is implicit in reaching this line.
-  })
+  itWithExecBits(
+    'T19 idempotence: a second call over the just-pruned tree is a no-op',
+    () => {
+      populateValidPublicBin(publicBinPath())
+      writeFile(join(buildBinPath(), 'stale.txt'), 'stale')
+
+      pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
+      const second = pruneStaleHelperBinaries(buildBinPath(), publicBinPath())
+
+      expect(second.pruned).toEqual([])
+      // No throw is implicit in reaching this line.
+    }
+  )
 
   it('T20 containment: resolveDestPath (reused, not reimplemented) rejects an escaping relPath', () => {
     expect(() => resolveDestPath(buildBinPath(), '../../etc')).toThrow(
