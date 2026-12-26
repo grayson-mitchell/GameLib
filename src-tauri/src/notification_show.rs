@@ -26,14 +26,56 @@ pub(crate) fn show_notification(
     if let Some(title) = title {
         builder = builder.title(title);
     }
-    if let Some(body) = body {
-        builder = builder.body(body);
+    #[cfg(target_os = "linux")]
+    {
+        // Off the caller's thread, because asking the server what it can do is a D-Bus round trip. Like the
+        // plugin's own send, which is a detached task, this holds no shutdown registrant: an exit must not
+        // wait for a notification server that does not answer.
+        let body = body.map(str::to_string);
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Some(body) = body {
+                // A server that cannot be asked gets the text as it is.
+                let capabilities = notify_rust::get_capabilities().unwrap_or_default();
+                builder =
+                    builder.body(notification_backend::freedesktop_body(&body, &capabilities));
+            }
+            if let Err(e) = builder.show() {
+                shell_log(&format!("notification: could not be shown: {e}"));
+            }
+        });
     }
-    builder.show().map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "linux"))]
+    {
+        if let Some(body) = body {
+            builder = builder.body(body);
+        }
+        builder.show().map_err(|e| e.to_string())?;
+    }
     // Resolve the backend label, not null: it makes delivery observable, and the
     // plugin's Ok does not mean delivered (52-UAT item 30).
     Ok(
         notification_backend::backend_label(notification_backend::NotificationBackend::Plugin)
             .to_string(),
     )
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    /// Shows a real notification, to be read by a person: the body must show `&`, `<b>` and `&amp;` as typed,
+    /// with nothing bold. Run it with
+    /// `cargo test -p gamelib-shell a_real_server_shows_markup_characters_as_typed -- --ignored`.
+    #[test]
+    #[ignore = "needs a desktop with a notification server"]
+    fn a_real_server_shows_markup_characters_as_typed() {
+        let capabilities = notify_rust::get_capabilities().expect("a notification server");
+        println!("capabilities: {capabilities:?}");
+        let body = "Tom & Jerry <b>not bold</b> 1 < 2 > 0 &amp; end";
+        notify_rust::Notification::new()
+            .summary("GameLib markup check")
+            .body(&notification_backend::freedesktop_body(body, &capabilities))
+            .show()
+            .expect("shown");
+    }
 }
