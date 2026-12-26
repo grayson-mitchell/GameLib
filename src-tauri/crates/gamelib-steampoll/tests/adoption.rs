@@ -111,13 +111,17 @@ async fn rig_with_runner(
         clock.clone(),
     );
     let steam_root = tempfile::tempdir().unwrap();
+    // The rig's HKCU reader answers a missing `ActiveUser`, which is what `RealRegistry` answers on
+    // Linux and macOS, so a Win32 rig never reads the operator's real Steam sign-in. A test that
+    // needs a value swaps one in with `with_registry`.
     Rig {
         watch: AdoptionWatch::new(
             registry.clone(),
             sink,
             platform,
             Some(steam_root.path().to_path_buf()),
-        ),
+        )
+        .with_registry_reader(FakeRegistry::new(Ok(None))),
         host,
         runner,
         registry,
