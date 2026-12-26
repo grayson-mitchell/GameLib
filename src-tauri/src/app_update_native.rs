@@ -385,12 +385,85 @@ fn check_on_startup() -> Option<bool> {
     )
 }
 
-/// Whether this install can replace itself. macOS replaces the `.app` and Windows runs the installer; on Linux the plugin
-/// can only replace an AppImage, the one [`running_appimage`] answers, so a package or a plain build is left to its own
-/// package manager.
-fn updatable_in_place(platform: Platform, appimage: Option<&Path>) -> bool {
+/// The volume holding a path, as far as replacing an app on it goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Volume {
+    device: u64,
+    read_only: bool,
+}
+
+/// The volume holding `path`, or `None` when it cannot be read.
+#[cfg(unix)]
+fn volume_of(path: &Path) -> Option<Volume> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    let device = std::fs::metadata(path).ok()?.dev();
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `statvfs` is a plain C struct that all zeroes fills validly, `name` is NUL-terminated and outlives the
+    // call, and the struct is read only when the call succeeded.
+    let flags = unsafe {
+        let mut volume: libc::statvfs = std::mem::zeroed();
+        (libc::statvfs(name.as_ptr(), &mut volume) == 0).then_some(volume.f_flag)?
+    };
+    Some(Volume {
+        device,
+        read_only: flags & libc::ST_RDONLY != 0,
+    })
+}
+
+/// Windows has no `.app` to replace.
+#[cfg(not(unix))]
+fn volume_of(_path: &Path) -> Option<Volume> {
+    None
+}
+
+/// Whether the plugin can replace the bundle `exe` runs from, asked before anything is offered: by the install the running
+/// work has been ended. The plugin moves the old bundle into `temp_dir` and the new one out of it with a rename, which works
+/// only within one volume that can be written, so a disk image, another disk and a translocated copy cannot be replaced.
+/// For a program in no bundle it would take the program's own folder for the app (99 review WR-04).
+fn mac_replaceable(
+    exe: Option<&Path>,
+    temp_dir: &Path,
+    volume: impl Fn(&Path) -> Option<Volume>,
+) -> bool {
+    let Some(exe) = exe else {
+        return false;
+    };
+    let Some(contents) = exe
+        .parent()
+        .filter(|folder| folder.ends_with("Contents/MacOS"))
+        .and_then(Path::parent)
+    else {
+        return false;
+    };
+    let Some(bundle) = contents
+        .parent()
+        .filter(|bundle| bundle.extension().is_some_and(|ext| ext == "app"))
+    else {
+        return false;
+    };
+    // macOS runs a quarantined app that was never moved from a read-only copy under this folder.
+    if bundle
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return false;
+    }
+    let holder = bundle.parent().and_then(&volume);
+    matches!(
+        (holder, volume(temp_dir)),
+        (Some(app), Some(temp)) if !app.read_only && app.device == temp.device
+    )
+}
+
+/// Whether this install can replace itself. macOS replaces the `.app`, where [`mac_replaceable`] says it can, and Windows
+/// runs the installer; on Linux the plugin can only replace an AppImage, the one [`running_appimage`] answers, so a
+/// package or a plain build is left to its own package manager.
+fn updatable_in_place(platform: Platform, appimage: Option<&Path>, mac_replaceable: bool) -> bool {
     match platform {
-        Platform::Mac | Platform::Windows => true,
+        Platform::Mac => mac_replaceable,
+        Platform::Windows => true,
         Platform::Linux => appimage.is_some_and(Path::is_file),
     }
 }
@@ -411,6 +484,7 @@ fn gate_facts(
     check_on_startup: Option<bool>,
     platform: Platform,
     appimage: Option<&Path>,
+    mac_replaceable: bool,
 ) -> GateFacts {
     GateFacts {
         dev_build,
@@ -419,7 +493,7 @@ fn gate_facts(
             .iter()
             .any(|argument| argument.starts_with("gamelib://")),
         check_on_startup,
-        updatable_in_place: updatable_in_place(platform, appimage),
+        updatable_in_place: updatable_in_place(platform, appimage, mac_replaceable),
     }
 }
 
@@ -443,6 +517,11 @@ fn process_gate_facts(no_gui: bool) -> GateFacts {
         check_on_startup(),
         platform,
         appimage.as_deref(),
+        mac_replaceable(
+            std::env::current_exe().ok().as_deref(),
+            &std::env::temp_dir(),
+            volume_of,
+        ),
     )
 }
 
@@ -1125,7 +1204,7 @@ mod tests {
     ) -> Option<SkipReason> {
         let arguments: Vec<String> = arguments.iter().map(|a| a.to_string()).collect();
         skip_reason(&gate_facts(
-            false, false, &arguments, setting, platform, appimage,
+            false, false, &arguments, setting, platform, appimage, true,
         ))
     }
 
@@ -1160,6 +1239,111 @@ mod tests {
                 "{appimage:?}"
             );
         }
+    }
+
+    const BUNDLE_EXE: &str = "/Applications/GameLib.app/Contents/MacOS/gamelib-shell";
+
+    /// Whether the bundle of `exe` can be replaced when every path but the temporary folder is on `bundle`.
+    fn replaceable(exe: &str, bundle: Option<Volume>) -> bool {
+        let temp_dir = Path::new("/private/var/folders/x/T");
+        mac_replaceable(Some(Path::new(exe)), temp_dir, |path| {
+            if path == temp_dir {
+                Some(Volume {
+                    device: 1,
+                    read_only: false,
+                })
+            } else {
+                bundle
+            }
+        })
+    }
+
+    const SAME_VOLUME: Option<Volume> = Some(Volume {
+        device: 1,
+        read_only: false,
+    });
+
+    #[test]
+    fn a_bundle_on_a_writable_volume_with_the_temporary_folder_can_be_replaced() {
+        assert!(replaceable(BUNDLE_EXE, SAME_VOLUME));
+        assert!(replaceable(
+            "/Users/u/Applications/My GameLib.app/Contents/MacOS/gamelib-shell",
+            SAME_VOLUME
+        ));
+    }
+
+    #[test]
+    fn a_read_only_translocated_or_other_volume_location_is_not_offered_an_update() {
+        // The mounted disk image: read-only, and a volume of its own.
+        let image = Some(Volume {
+            device: 2,
+            read_only: true,
+        });
+        assert!(!replaceable(
+            "/Volumes/GameLib/GameLib.app/Contents/MacOS/gamelib-shell",
+            image
+        ));
+        assert!(!replaceable(
+            BUNDLE_EXE,
+            Some(Volume {
+                device: 1,
+                read_only: true
+            })
+        ));
+        // A writable external disk: the plugin's rename cannot cross volumes.
+        assert!(!replaceable(
+            BUNDLE_EXE,
+            Some(Volume {
+                device: 2,
+                read_only: false
+            })
+        ));
+        assert!(!replaceable(
+            "/private/var/folders/x/T/AppTranslocation/0A-1B/d/GameLib.app/Contents/MacOS/gamelib-shell",
+            SAME_VOLUME
+        ));
+        assert!(!replaceable(BUNDLE_EXE, None));
+        assert_eq!(
+            skip_reason(&gate_facts(
+                false,
+                false,
+                &[],
+                Some(true),
+                Platform::Mac,
+                None,
+                false
+            )),
+            Some(SkipReason::NotUpdatableInPlace)
+        );
+    }
+
+    /// The plugin takes the folder of a program that is in no bundle for the app, and would replace that folder.
+    #[test]
+    fn a_program_outside_a_bundle_is_not_offered_an_update() {
+        for exe in [
+            "/Users/u/GameLib/src-tauri/target/release/gamelib-shell",
+            "/Applications/GameLib.app/Contents/gamelib-shell",
+            "/Applications/GameLib/Contents/MacOS/gamelib-shell",
+            "gamelib-shell",
+        ] {
+            assert!(!replaceable(exe, SAME_VOLUME), "{exe}");
+        }
+        assert!(!mac_replaceable(None, Path::new("/tmp"), |_| SAME_VOLUME));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_volume_of_a_folder_is_read_from_the_system() {
+        let temp = volume_of(&std::env::temp_dir()).expect("the temporary folder's volume");
+        assert!(!temp.read_only);
+        assert_eq!(volume_of(Path::new("/no/such/folder")), None);
+        // macOS mounts its system volume read-only.
+        #[cfg(target_os = "macos")]
+        assert!(
+            volume_of(Path::new("/"))
+                .expect("the system volume")
+                .read_only
+        );
     }
 
     /// The environment a process whose executable is `exe` reads, with `APPDIR` naming `appdir`.
@@ -1288,9 +1472,9 @@ mod tests {
 
     #[test]
     fn a_development_build_and_no_gui_reach_the_facts() {
-        let facts = gate_facts(true, false, &[], Some(true), Platform::Mac, None);
+        let facts = gate_facts(true, false, &[], Some(true), Platform::Mac, None, true);
         assert_eq!(skip_reason(&facts), Some(SkipReason::DevBuild));
-        let facts = gate_facts(false, true, &[], Some(true), Platform::Mac, None);
+        let facts = gate_facts(false, true, &[], Some(true), Platform::Mac, None, true);
         assert_eq!(skip_reason(&facts), Some(SkipReason::NoGui));
     }
 
