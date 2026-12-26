@@ -240,3 +240,13 @@ recommendation to accept it; the answer was "done".
 | `GameLib_0.16.1_x64-setup.exe` | 95951593 | `3f2ba3349e404599b60bf5e4b56bcabe314efd56d0aea948cf54b863a774fb9d` |
 | `GameLib_0.16.1_aarch64.dmg` | 65557360 | `00b1410c58d0cae4428461f82859cf6c13ca8a052af0e576f0073644349c9348` |
 | `GameLib_0.16.1_aarch64.app.tar.gz` | 66123046 | `1479334433eaf0b6933a9d7530c346f7c7f9591127cc6a8bea45d926d029fa9d` |
+
+## 0.16.1 published
+
+Published by the operator on 2026-12-27 at 08:35 NZDT (2026-12-26T19:35:16Z), as a pre-release.
+
+- `promote-updater-feed.yml` run 51997969805: success. No second `release-tauri.yml` run began.
+- Without an account: the feed's `latest.json` and the release's are the same bytes, sha256
+  `aaa60e8008600716965ea174b1ae7c5425cfa6920134cf0624a6eb234c91d57b`, version 0.16.1. `release-check.cjs`: ok, 6 keys, 8 assets,
+  draft=false.
+- All package links answer without an account (206 to a request for the first 100 bytes).
