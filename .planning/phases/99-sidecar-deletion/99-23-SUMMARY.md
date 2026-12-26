@@ -73,6 +73,10 @@ status: complete
 
 **No row is `not met`: nine of the fourteen criteria and decisions are `met`, and SC2, D-01, D-03, D-04 and D-08 are `met with open gap`.**
 
+**Changed after this plan:** `6a6b1e17d3` (2026-12-27) records that the operator accepted 99-UAT #6. In `99-RELEASE.md` D-03 and D-04 are
+now `met` (eleven `met`; SC2, D-01 and D-08 keep open gaps), and the finished-list todo is in `completed/`. The verdict and todo tables
+below show the state when this plan ended.
+
 ## Performance
 
 - **Duration:** about 20 min
