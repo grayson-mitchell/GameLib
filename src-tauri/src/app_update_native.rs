@@ -22,8 +22,11 @@
 //! `run_once_when_online`'s, bounded by [`ONLINE_WAIT_BOUND`], under `app-update-check`, which its thread keeps for the check
 //! itself: one request, at most [`CHECK_TIMEOUT`], dropped by the token. A found offer goes to a thread named `app-update`
 //! that holds NO registrant while a box is open, so a person who has not answered never holds an exit open. It holds
-//! `app-update` only while the package downloads, at most [`DOWNLOAD_TIMEOUT`], dropped by the token; the bytes live in
-//! memory, so an exit leaves the installed version as it was. No process or timer outlives these.
+//! `app-update` while the package downloads, at most [`DOWNLOAD_TIMEOUT`], dropped by the token; the bytes live in
+//! memory, so an exit then leaves the installed version as it was. It holds `app-update` again while the install replaces
+//! the app on macOS and Linux, so an exit waits for that within its one budget; on Windows it holds nothing there, as the
+//! exit work runs inside the install. Neither covers a kill, or an exit that skips the shell's exit work. No process or
+//! timer outlives these.
 
 use super::*;
 
@@ -127,6 +130,9 @@ pub(crate) struct ShellUpdatePorts {
     shutdown: Shutdown,
     package: Box<dyn UpdatePackage>,
     bytes: Mutex<Option<Vec<u8>>>,
+    /// Whether the replacement holds a registrant, so that an exit waits for it. Never on Windows: the plugin's hook runs
+    /// the exit work on this thread inside the install, and its drain would wait for this thread's own registrant.
+    install_holds_registrant: bool,
     /// The claimed quit flight and what ending the work did, while the update may still install.
     teardown: Mutex<Option<(UpdateTeardown, WorkEnded)>>,
 }
@@ -207,10 +213,22 @@ impl AppUpdatePorts for ShellUpdatePorts {
         let bytes = locked(&self.bytes)
             .take()
             .ok_or("there is no downloaded package")?;
+        // Registered before the exit is read, so an exit that begins after the read waits for the replacement: the plugin
+        // swaps the app's own files (99 review WR-02). Released on return, before the restart asks for an exit of its own.
+        let _replacing = self
+            .install_holds_registrant
+            .then(|| self.shutdown.register(OFFER_NAME));
+        if self.exiting() {
+            return Err(EXITING.to_string());
+        }
         self.package.install(bytes)
     }
 
     fn restart(&self) {
+        // An exit somebody asked for is not turned into a restart.
+        if self.exiting() {
+            return;
+        }
         // As `relaunchApp`: an app exit asked for while the restart is under way is dropped.
         self.latch.begin();
         // Called off the main thread, the relaunch asks the event loop to exit and never returns. This thread holds no
@@ -474,6 +492,7 @@ fn offer_on_thread(app: AppHandle, offer: Offer, update: Update) {
         shutdown: gamelib_core::shutdown::global().clone(),
         package: Box::new(FeedPackage::new(update)),
         bytes: Mutex::new(None),
+        install_holds_registrant: !cfg!(windows),
         teardown: Mutex::new(None),
     };
     // The thread ends by itself, or with the process.
@@ -583,6 +602,9 @@ mod tests {
         /// `None` never finishes.
         download: Option<Result<Vec<u8>, String>>,
         install: Result<(), String>,
+        shutdown: Shutdown,
+        /// What an exit would wait for while the install ran.
+        held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>>,
     }
 
     impl UpdatePackage for FakePackage {
@@ -595,6 +617,10 @@ mod tests {
         }
         fn install(&self, bytes: Vec<u8>) -> Result<(), String> {
             record(&self.log, format!("install {bytes:?}"));
+            self.held_at_install
+                .lock()
+                .unwrap()
+                .push(self.shutdown.held());
             self.install.clone()
         }
     }
@@ -625,6 +651,7 @@ mod tests {
         ports: ShellUpdatePorts,
         log: Log,
         host: Arc<FakeHost>,
+        held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>>,
     }
 
     impl Rig {
@@ -636,6 +663,8 @@ mod tests {
                 dialogs: Mutex::new(Vec::new()),
                 relaunch: script.relaunch,
             });
+            let shutdown = Shutdown::new();
+            let held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>> = Default::default();
             let ports = ShellUpdatePorts {
                 host: Arc::clone(&host) as Arc<dyn NativeHost>,
                 reads: Arc::new(FakeReads {
@@ -646,16 +675,24 @@ mod tests {
                 flight: Arc::new(QuitFlight::new()),
                 // Its own latch: the process's one is read by `app_exit`'s tests.
                 latch: Box::leak(Box::new(RelaunchLatch::new())),
-                shutdown: Shutdown::new(),
+                shutdown: shutdown.clone(),
                 package: Box::new(FakePackage {
                     log: Arc::clone(&log),
                     download: script.download,
                     install: script.install,
+                    shutdown,
+                    held_at_install: Arc::clone(&held_at_install),
                 }),
                 bytes: Mutex::new(None),
+                install_holds_registrant: true,
                 teardown: Mutex::new(None),
             };
-            Rig { ports, log, host }
+            Rig {
+                ports,
+                log,
+                host,
+                held_at_install,
+            }
         }
 
         fn run(&self) -> UpdateOutcome {
@@ -848,6 +885,38 @@ mod tests {
         rig.ports.shutdown.token().cancel();
         assert_eq!(rig.run(), UpdateOutcome::Declined);
         assert!(rig.calls().is_empty());
+    }
+
+    #[test]
+    fn an_exit_waits_for_the_replacement_and_not_for_the_restart() {
+        let rig = Rig::new(Script::accepting());
+        assert_eq!(rig.run(), UpdateOutcome::Restarting);
+        assert_eq!(*rig.held_at_install.lock().unwrap(), [vec![OFFER_NAME]]);
+        assert!(rig.ports.shutdown.held().is_empty());
+    }
+
+    #[test]
+    fn the_windows_install_holds_nothing_its_own_exit_work_would_wait_for() {
+        let mut rig = Rig::new(Script::accepting());
+        rig.ports.install_holds_registrant = false;
+        assert_eq!(rig.run(), UpdateOutcome::Restarting);
+        assert_eq!(
+            *rig.held_at_install.lock().unwrap(),
+            [Vec::<&'static str>::new()]
+        );
+        assert!(this_module().contains("install_holds_registrant: !cfg!(windows),"));
+    }
+
+    #[test]
+    fn an_exit_that_has_begun_stops_the_install_and_the_restart() {
+        let rig = Rig::new(Script::accepting());
+        *rig.ports.bytes.lock().unwrap() = Some(vec![7]);
+        rig.ports.shutdown.token().cancel();
+        assert_eq!(rig.ports.install(), Err(EXITING.to_string()));
+        rig.ports.restart();
+        assert!(rig.calls().is_empty(), "{:?}", rig.calls());
+        assert!(!rig.ports.latch.is_set());
+        assert!(rig.ports.shutdown.held().is_empty());
     }
 
     /// Lets the spawned tasks run up to their next wait without moving the paused clock.
