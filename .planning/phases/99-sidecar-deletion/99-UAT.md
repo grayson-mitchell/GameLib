@@ -827,7 +827,7 @@ steps:
 log: `updater: 0.16.1 offered`.
 
 expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
-result: pending
+result: pass — on 2026-12-27 the published 0.16.0 (third-draft setup) said 0.16.1 is available; after "Not now" Settings still showed 0.16.0. Log `(08:54:35) updater: 0.16.1 offered`, no download line, and `gamelib-shell.exe` unchanged. The console windows still open at start: their fix is in 0.16.1, not 0.16.0. Log kept as `GameLib-gate-99\logs\w53-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-09
 
