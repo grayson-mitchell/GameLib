@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: 99-22 Task 3, 0.16.1 published; the live update passes on macOS (items 13 to 17); Windows (53 to 57) and Linux (91 to 95) next
-last_updated: "2026-12-26T19:55:00.000Z"
+last_updated: "2026-12-26T20:53:38.427Z"
 last_activity: 2026-12-27
 last_activity_desc: 0.16.1 published, live update passes on macOS
-state_head: f7b76a69c3ad79fc2ccbbdde222558150183b5da
+state_head: b3580ac1965351d1ea6d64910cc7ca82e41fd243
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-27 - Completed quick task 261227-czv: no console window beside a game launch on Windows; live check owed
+Last activity: 2026-12-27 - Completed quick task 261227-d5n: Windows test harness faults (jest path separators, win32 skips, steampoll scripted sign-in)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2941,6 +2941,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261225-ras | First GOG sign-in on a new profile: `gog_store` is created privately (0700) before gogdl runs. Epic and Amazon need no change | 2026-12-25 | b1a1969e68, b25287e7b1 | Tests pass; live check passed on Linux (third draft), macOS and Windows pending | [261225-ras-fix-the-first-gog-sign-in-on-a-new-profi](./quick/261225-ras-fix-the-first-gog-sign-in-on-a-new-profi/) |
 | 261225-wfx | Three fixes for 0.16.1: folder windows open after a store sign-in on macOS; a Steam game that ended is seen on Windows; no console windows for store helpers on Windows | 2026-12-25 | b6c44f806d, 4b7ab7cb39, 6192a4da2e | Tests pass; macOS live check passed for GOG; Windows live checks owed | [261225-wfx-three-0-16-1-fixes](./quick/261225-wfx-three-0-16-1-fixes/) |
 | 261227-czv | No console window beside a game launch on Windows; a closed console window counts as a stop | 2026-12-27 | c45b88ac97 | Seven crates' tests pass on Windows; checked through the real gogdl; live Balrum launch owed | [261227-czv-gog-game-launch-on-windows-shows-a-conso](./quick/261227-czv-gog-game-launch-on-windows-shows-a-conso/) |
+| 261227-d5n | Fix todo: Windows test harness faults (path separators in jest census suites, win32 skips for POSIX-only tests, steampoll adoption rig reads a scripted ActiveUser) | 2026-12-27 | b3580ac196 | — | [261227-d5n-fix-todo-windows-test-harness-faults-in-](./quick/261227-d5n-fix-todo-windows-test-harness-faults-in-/) |
 
 ## Deferred Items
 
