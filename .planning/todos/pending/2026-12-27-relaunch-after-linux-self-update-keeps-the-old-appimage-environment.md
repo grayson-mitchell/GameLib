@@ -4,10 +4,9 @@ title: After a self-update on Linux the relaunched GameLib hands the old AppImag
 area: packaging
 severity: medium
 platform: linux
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-core/src/child_env.rs
-  - src-tauri/src/app_update_native.rs
 ---
 
 ## Problem
@@ -32,11 +31,14 @@ tried: Proton games and a Steam client started by GameLib in that session.
 The updater's relaunch starts the new AppImage with the old process's environment, and the AppImage's launch scripts put their
 entries in front of what they inherit. The unit test `a_sibling_mount_folder_is_not_under_appdir` pins that another mount is left alone.
 
-## Next
+## Fixed in code (quick 261227-en4, `5a4d775f21`)
 
-Clean the environment before the relaunch (as `child_env` does for a child), so the new AppImage starts from the user's own. The process
-that relaunches is the OLD version, so this helps only updates that start from a version with the fix; to help 0.16.0 and 0.16.1 as
-well, the new version must also drop stale GameLib mounts from what it inherits. Prove it with a real AppImage update.
+`child_env` in the started version also drops entries of an older mount of the same AppImage (`.mount_<name><6 random>` beside
+`APPDIR`), so it does not matter which version did the relaunch. The old process and its mount still stay until GameLib is closed; that is
+left as it is.
 
-A user who has it: close GameLib and start it again. Checked the same day: after a normal start `gogdl` and a
+A real AppImage update to a version with this fix still has to prove it: right after the relaunch, `/proc/<pid>/environ` of a helper
+(`gogdl`, say) holds no `.mount_GameLi` path.
+
+A user on 0.16.1 who has just updated: close GameLib and start it again. Checked the same day: after a normal start `gogdl` and a
 launched program had no AppImage entry left, and the old process and mount were gone.

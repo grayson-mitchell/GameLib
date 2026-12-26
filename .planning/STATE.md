@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
-stopped_at: 99-22 Task 3, 0.16.1 published; the live update passes on macOS (items 13 to 17); Windows (53 to 57) and Linux (91 to 95) next
+stopped_at: 99-22 complete, the live update passes on macOS, Windows and Linux; 99-23 (evidence table and todos) next; the gate folders still wait for the operator's word
 last_updated: "2026-12-26T20:53:38.427Z"
 last_activity: 2026-12-27
-last_activity_desc: 0.16.1 published, live update passes on macOS
+last_activity_desc: 99-22 complete, live update passes on all three systems
 state_head: b3580ac1965351d1ea6d64910cc7ca82e41fd243
 progress:
   total_phases: 48
   completed_phases: 33
   total_plans: 1112
-  completed_plans: 1103
+  completed_plans: 1104
   percent: 69
 ---
 
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-27 - Completed quick task 261227-d5n: Windows test harness faults (jest path separators, win32 skips, steampoll scripted sign-in)
+Last activity: 2026-12-27 - Completed 99-22 (0.16.1, live update on three systems) and quick task 261227-en4: stale AppImage paths after a Linux self-update
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2942,6 +2942,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261225-wfx | Three fixes for 0.16.1: folder windows open after a store sign-in on macOS; a Steam game that ended is seen on Windows; no console windows for store helpers on Windows | 2026-12-25 | b6c44f806d, 4b7ab7cb39, 6192a4da2e | Tests pass; macOS live check passed for GOG; Windows live checks owed | [261225-wfx-three-0-16-1-fixes](./quick/261225-wfx-three-0-16-1-fixes/) |
 | 261227-czv | No console window beside a game launch on Windows; a closed console window counts as a stop | 2026-12-27 | c45b88ac97 | Seven crates' tests pass on Windows; checked through the real gogdl; live Balrum launch passed | [261227-czv-gog-game-launch-on-windows-shows-a-conso](./quick/261227-czv-gog-game-launch-on-windows-shows-a-conso/) |
 | 261227-d5n | Fix todo: Windows test harness faults (path separators in jest census suites, win32 skips for POSIX-only tests, steampoll adoption rig reads a scripted ActiveUser) | 2026-12-27 | b3580ac196 | — | [261227-d5n-fix-todo-windows-test-harness-faults-in-](./quick/261227-d5n-fix-todo-windows-test-harness-faults-in-/) |
+| 261227-en4 | Programs started after a Linux self-update no longer get the old AppImage's paths (`child_env` drops older mounts of the same AppImage) | 2026-12-27 | 5a4d775f21 | Fixed in code; live check owed at the next real update | [261227-en4-relaunch-after-linux-self-update-keeps-t](./quick/261227-en4-relaunch-after-linux-self-update-keeps-t/) |
 
 ## Deferred Items
 

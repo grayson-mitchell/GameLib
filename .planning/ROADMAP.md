@@ -3400,7 +3400,7 @@ Plans:
 - [x] 99-21-PLAN.md — Triage, 0.16.0 published, updater feed moved
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
+- [x] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
 
 **Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 99-23-PLAN.md — Evidence table and todos
