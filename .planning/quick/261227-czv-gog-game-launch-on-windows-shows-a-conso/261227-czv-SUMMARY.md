@@ -30,7 +30,7 @@ no window, console game its window, each with and without PowerShell.
 
 - `cargo test` for gamelib-proc, -launch, -gog, -nile, -legendary, -sideload, -steamlaunch on Windows: all pass (`-j 4`; the default
   job count ran rustc out of memory). `cargo check --workspace --all-targets` passes. clippy on the same crates: nothing new.
-- Not run: the shell crate's own tests, macOS and Linux (CI).
+- Shell crate: 2095 pass on Windows. Not run: macOS and Linux (CI).
 
 ## Known limits
 
