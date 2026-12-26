@@ -92,6 +92,25 @@ jobs:
             echo "found=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # 99 review WR-06: release-tauri.yml inspects each package only after
+      # tauri-action has uploaded it, so a published release may hold a rejected
+      # one. A leg leaves `checks-passed-<platform>.txt` on the release only after
+      # all its checks passed; without all three nothing is promoted and this job
+      # goes red. The names must equal release-tauri.yml's matrix platforms
+      # (pinned by meta/__tests__/releaseChecksMarker.test.ts). assets.json is
+      # the list the download step read.
+      - name: Refuse a release whose package checks did not all pass
+        if: steps.download.outputs.found == 'true'
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          MISSING=$(node -e "const names = (require('./assets.json').assets || []).map(function (a) { return a.name }); process.stdout.write(['macos-latest', 'ubuntu-22.04', 'windows-latest'].filter(function (leg) { return !names.includes('checks-passed-' + leg + '.txt') }).join(' '))")
+          if [ -n "$MISSING" ]; then
+            echo "::error::$TAG carries no passed-checks mark for: $MISSING. A package inspection or signature check failed or never ran, so the updater feed was NOT updated."
+            exit 1
+          fi
+
       # Purely observational -- the file is never modified, only inspected.
       # Gives an auditable record linking the feed's current contents to the
       # release tag it was copied from.
