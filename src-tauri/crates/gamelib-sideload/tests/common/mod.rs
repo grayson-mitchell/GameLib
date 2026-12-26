@@ -1293,6 +1293,13 @@ pub fn build_rig(name: &str, golden: &Value) -> Result<Rig, String> {
         } else if relative.ends_with(".app") {
             // An application bundle is a folder.
             std::fs::create_dir_all(&path).map_err(|e| e.to_string())?;
+            // The recorded mode, whatever this machine's umask is.
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+                    .map_err(|e| e.to_string())?;
+            }
         } else {
             write(&path, "#!/bin/sh\n");
             // The hooks rig planted an executable file; the launch rig's default is a file that is not.

@@ -39,6 +39,17 @@ fn mode_of(m: u64) -> u64 {
     }
 }
 
+/// The group and other write bits this machine's umask leaves on a new file. The oracle recorded under umask 022, which
+/// leaves none, so there (as on CI) this is 0 and every mode bit is compared.
+#[cfg(unix)]
+fn umask_write_bits() -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let probe = dir.path().join("probe");
+    fs::write(&probe, "").unwrap();
+    fs::metadata(&probe).unwrap().permissions().mode() & 0o022
+}
+
 fn collect_tree(root: &Path, acf_rel: Option<&str>) -> Vec<Value> {
     fn walk(base: &Path, dir: &Path, acf_rel: Option<&str>, out: &mut Vec<Value>) {
         let mut names: Vec<String> = fs::read_dir(dir)
@@ -93,6 +104,15 @@ fn collect_tree(root: &Path, acf_rel: Option<&str>) -> Vec<Value> {
     }
     let mut out = Vec::new();
     walk(root, root, acf_rel, &mut out);
+    #[cfg(unix)]
+    {
+        let extra = u64::from(umask_write_bits());
+        for e in &mut out {
+            if let Some(m) = e.get("mode").and_then(Value::as_u64) {
+                e["mode"] = json!(m & !extra);
+            }
+        }
+    }
     out
 }
 

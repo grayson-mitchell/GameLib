@@ -27,3 +27,14 @@ assumption; no wrong behaviour of GameLib was seen.
 
 Have the tests set the modes of the files they seed, or compare modes after applying the process's umask to the
 recorded value. Do not drop the mode comparison. Until then: `(umask 022; cargo test ...)`.
+
+## Resolution (2026-12-27)
+
+Fixed in the tests only; no recorded result was changed.
+
+- `gamelib-engine` and `gamelib-sideload`: the seeded notices file (0644) and `.app` folder (0755) get the recorded mode explicitly.
+- `gamelib-depot`: the pipeline creates the files itself, so the test clears the group and other write bits that this machine's umask
+  leaves on a new file. Under umask 022, as on CI, that is none, and every mode bit is compared as before.
+
+The three tests pass under umask 002 and 022, and the three whole crates pass under 002. With 0755 changed to 0775 in the depot
+recording, that test fails under both, so the comparison still works.
