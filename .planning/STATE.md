@@ -2946,6 +2946,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Three Rust golden tests (depot, engine, sideload) no longer depend on the umask; tests only; todo closed | 2026-12-27 | 6743e3e3e2 | Pass under umask 002 and 022 | — |
 | fast | Linux desktop shortcuts GameLib writes are marked trusted (`gio set metadata::trusted`) | 2026-12-27 | 44b68d2d07 | Fixed in code; live check owed in a new build | — |
 | fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Fixed in code; live check owed in a new build | — |
+| fast | Linux notification bodies are escaped for a server that reads markup (`body-markup`) | 2026-12-27 | cc6348e1ba | Escaped text seen right on GNOME 42.9; a build and a second server still owed | — |
 
 ## Deferred Items
 
