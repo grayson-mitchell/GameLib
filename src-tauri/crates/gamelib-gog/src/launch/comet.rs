@@ -274,6 +274,7 @@ pub async fn start<'a>(ctx: &'a GogCtx, host: &'a RunnerHost) -> Option<Comet<'a
         skip_error_handler: true,
         observe: true,
         spawn_class: SpawnClassArg::Helper,
+        game_program: None,
     };
     let registrant = ctx.shutdown().register(COMET_ABORT_ID);
     let mut run: Pin<Box<dyn Future<Output = ExecResult> + Send + 'a>> =

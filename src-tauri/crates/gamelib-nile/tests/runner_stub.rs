@@ -268,3 +268,37 @@ async fn an_error_line_on_an_exit_zero_run_is_not_a_failure_but_a_non_zero_exit_
     .expect("the run started");
     assert_eq!(bad.error.as_deref(), Some("Process exited with code 1"));
 }
+
+/// A launch names the program nile starts (`fuel.json`'s `Main.Command`), which decides whether a Windows launch keeps
+/// its console window (quick 261227-czv); no other command names one, and a game without the file names none.
+#[tokio::test]
+async fn a_launch_names_the_games_own_program() {
+    let rig = Rig::new();
+    let game = rig.tmp.path().join("game");
+    std::fs::create_dir_all(&game).unwrap();
+    let entry =
+        json!({ "app_name": "amzn.x", "install": { "install_path": game.to_string_lossy() } });
+    rig.ctx
+        .library()
+        .lock()
+        .library
+        .insert("amzn.x".to_string(), serde_json::from_value(entry).unwrap());
+    let program = |command: &NileCommand| {
+        gamelib_nile::runner::call_args(&rig.ctx, command, RunOptions::default())
+            .unwrap()
+            .game_program
+    };
+    let launch = NileCommand::Launch {
+        argv: vec!["launch".into(), "amzn.x".into()],
+        app: "amzn.x".into(),
+        title: "X".into(),
+    };
+    assert_eq!(program(&launch), None);
+    std::fs::write(
+        game.join("fuel.json"),
+        "{ // the publisher's\n \"Main\": { \"Command\": \"bin/x.exe\" } }",
+    )
+    .unwrap();
+    assert_eq!(program(&launch), Some(game.join("bin/x.exe")));
+    assert_eq!(program(&NileCommand::Version), None);
+}

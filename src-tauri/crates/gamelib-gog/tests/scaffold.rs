@@ -612,6 +612,7 @@ fn runner_args(bin: &str, env: Vec<(String, String)>, abort_id: &str) -> RunnerC
         skip_error_handler: true,
         observe: true,
         spawn_class: SpawnClassArg::Helper,
+        game_program: None,
     }
 }
 

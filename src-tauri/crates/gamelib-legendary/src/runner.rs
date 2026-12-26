@@ -137,6 +137,8 @@ pub struct RunOptions {
     /// not total time, so a child that keeps printing is never cut off, and it is per run (each run of a retrying
     /// op gets its own window). Callers set it from [`crate::library::ReadBounds`].
     pub idle_timeout: Option<Duration>,
+    /// The program `legendary launch` starts, when known: it decides whether a Windows launch keeps its console window.
+    pub game_program: Option<PathBuf>,
 }
 
 /// Why a run could not even start.
@@ -256,6 +258,7 @@ pub fn call_args(
         skip_error_handler: options.skip_error_handler,
         observe: options.observe,
         spawn_class: options.spawn_class,
+        game_program: options.game_program,
     })
 }
 

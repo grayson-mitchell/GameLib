@@ -88,6 +88,25 @@ pub fn fetch_fuel_json_ordered(
     }
 }
 
+/// The program `nile launch` starts: `fuel.json`'s `Main.Command` in the game's folder. Logs nothing: it only decides
+/// whether a Windows launch keeps its console window, and `None` is an answer.
+pub(crate) fn launch_program(ctx: &NileCtx, app_name: &str) -> Option<PathBuf> {
+    let install_path = ctx
+        .library()
+        .lock()
+        .library
+        .get(app_name)?
+        .get("install")?
+        .get("install_path")?
+        .as_str()
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)?;
+    let bytes = read_bounded(&install_path.join("fuel.json")).ok()?;
+    let fuel = parse_fuel(&String::from_utf8_lossy(&bytes))?;
+    let command = fuel.get("Main")?.get("Command")?.as_str()?;
+    Some(install_path.join(command))
+}
+
 /// The largest `fuel.json` read. A publisher's file is a few KiB; anything past this is refused unread.
 pub const MAX_FUEL_BYTES: u64 = 4 * 1024 * 1024;
 

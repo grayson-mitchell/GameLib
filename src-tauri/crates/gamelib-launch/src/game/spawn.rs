@@ -19,6 +19,8 @@ pub struct GameSpawn<'a> {
     pub cwd: Option<&'a str>,
     /// The 0600 capture file both of the game's streams are written to.
     pub capture: &'a Path,
+    /// Windows: start without a console window. Elsewhere it changes nothing.
+    pub hide_console: bool,
 }
 
 /// Starts a game for a game-class run.
@@ -40,10 +42,11 @@ impl GameSpawner for ProcGameSpawner {
         }
         // The environment was cleared and then set whole (from a snapshot that is already clean);
         // the AppImage's variables must not be added back.
-        gamelib_proc::spawn_game_tracked_based(
+        gamelib_proc::spawn_game_tracked_console(
             cmd,
             Some(spec.capture),
             gamelib_proc::EnvBase::Cleared,
+            spec.hide_console,
         )
     }
 }

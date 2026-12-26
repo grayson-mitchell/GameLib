@@ -685,6 +685,8 @@ async fn launch_inner(
             observe: false,
             // D-05: the game outlives GameLib's helpers, so it is a `SpawnClass::Game` process.
             spawn_class: SpawnClassArg::Game,
+            // The runner is the game itself.
+            game_program: None,
         };
         // The run's result is read (delta `sideload-launch-reads-the-run-result`; the TS dropped it, so a game that failed to
         // start still answered `launched: true`): an abort is the player ending the game, an error a game that did not run.

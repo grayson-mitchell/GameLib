@@ -61,7 +61,8 @@
 //! holds a `--`, so no recording moves; `the_nile_separator_delta_moves_no_recorded_call` pins that.
 //!
 //! Under the `helper-runs-hide-the-console` delta (quick 261225-wfx) a helper run asks for no console window; the
-//! recorded `windowsHide` is false in every case and stays the wanted value for a game.
+//! recorded `windowsHide` is false in every case. Under `game-runs-hide-the-console` (quick 261227-czv) a game run asks
+//! for none on Windows either (no recorded game is a console program).
 
 mod chunk_oracle;
 mod log_oracle;
@@ -394,6 +395,7 @@ impl GameSpawner for CaseGameSpawner {
         recorded.env = spec.env.to_vec();
         recorded.replace_env = true;
         recorded.cwd = spec.cwd.map(PathBuf::from);
+        recorded.hide_window = spec.hide_console;
         // A game has no timeout and can be cancelled through the registry: what the helper spec's two
         // golden-visible fields (no timeout, a signal) meant.
         recorded.cancel = Some(CancellationToken::new());
@@ -935,6 +937,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             } else {
                 SpawnClassArg::Helper
             },
+            game_program: None,
         };
         let recorder = o.observe.then(|| Arc::new(StreamRecorder::default()));
         built.push((call.instance.unwrap_or(0), args, recorder));
@@ -1196,7 +1199,8 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             "replaceEnv": want["replaceEnv"],
             "timeout": want["timeout"]["none"] == json!(true),
             // `helper-runs-hide-the-console`: the TS never asked for it, so each store CLI run opened a console.
-            "windowsHide": if is_game { want["windowsHide"].clone() } else { json!(true) },
+            // `game-runs-hide-the-console`: the same for a game run, on Windows.
+            "windowsHide": !is_game || platform == Platform::Windows,
             "hasSignal": want["hasSignal"],
             "label": "runner-call",
             "class": want["class"],
@@ -1764,6 +1768,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "nile-app-name-ends-at-the-separator",
         "windows-no-powershell-spawns-the-absolute-runner-path",
         "helper-runs-hide-the-console",
+        "game-runs-hide-the-console",
     ] {
         let reason = deltas[name].as_str().unwrap_or_default();
         assert!(reason.len() > 20, "delta {name} has no reason");

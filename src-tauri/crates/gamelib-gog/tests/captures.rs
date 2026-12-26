@@ -169,6 +169,7 @@ fn call_args(case: &Path, config: &Path, abort_id: &str) -> RunnerCallArgs {
         skip_error_handler: true,
         observe: true,
         spawn_class: SpawnClassArg::Helper,
+        game_program: None,
     }
 }
 

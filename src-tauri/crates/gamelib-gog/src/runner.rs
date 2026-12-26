@@ -326,6 +326,10 @@ pub fn call_args(
         skip_error_handler: options.skip_error_handler,
         observe: options.observe,
         spawn_class: spawn_class_for(command),
+        game_program: match command {
+            GogdlCommand::Launch(launch) => crate::launch::program::launch_program(launch),
+            _ => None,
+        },
     })
 }
 

@@ -32,7 +32,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// plus `CREATE_NO_WINDOW` when the spec asks to hide its window (Pitfall 12, the TS `windowsHide`).
 /// Pure, so every OS tests the arithmetic; only the Windows spawn arm applies it.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn creation_flags(base: u32, hide_window: bool) -> u32 {
+pub(crate) fn creation_flags(base: u32, hide_window: bool) -> u32 {
     if hide_window {
         base | CREATE_NO_WINDOW
     } else {

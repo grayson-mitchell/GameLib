@@ -4,6 +4,7 @@
 //! tails, and is registered in the [`registry::TrackedRegistry`] for as long as it runs.
 //!
 //! - [`capture`]: the capture file's name and mode, and the tailer that turns its growth into chunks.
+//! - [`console`]: whether a Windows game needs a console window.
 //! - [`end`]: when a game run is over (`close`: leader and its whole group; `exit`: the leader plus the
 //!   TS drain grace).
 //! - [`record`]: the per-launch record a funnel launch leaves on disk for a later start to re-adopt the game
@@ -18,6 +19,7 @@
 //! died can take SIGPIPE, so the game's output goes to a file and GameLib is only a reader of it.
 
 pub mod capture;
+pub(crate) mod console;
 pub mod end;
 pub mod readopt;
 pub mod record;

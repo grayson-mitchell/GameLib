@@ -241,6 +241,7 @@ fn game_call(track_key: &str, stub_args: &[&str]) -> RunnerCallArgs {
         skip_error_handler: false,
         observe: true,
         spawn_class: SpawnClassArg::Game,
+        game_program: None,
     }
 }
 

@@ -755,23 +755,35 @@ async fn launch_inner(
             Err(LaunchError::new("Error: Path is not valid"))
         }
     };
+    let mut override_exe: Option<&str> = None;
     match launch_arguments {
         Some(arguments) if arguments.kind.as_deref() == Some("altExe") => {
             // An empty executable is no `--override-exe`: the TS builder dropped the falsy value (91.1-13).
             if let Some(executable) = arguments.executable.as_deref().filter(|e| !e.is_empty()) {
-                command = command.text("--override-exe", executable);
+                override_exe = Some(executable);
             }
         }
         _ => {
             if let Some(target) = target_exe {
                 rooted(target)?;
-                command = command.text("--override-exe", target);
+                override_exe = Some(target);
             } else if let Some(exe) = known_fix_exe.as_deref() {
                 rooted(exe)?;
-                command = command.text("--override-exe", exe);
+                override_exe = Some(exe);
             }
         }
     }
+    if let Some(exe) = override_exe {
+        command = command.text("--override-exe", exe);
+    }
+    // legendary joins the executable to the game's folder, as `Path::join` does (a rooted one stands alone).
+    let game_program = override_exe
+        .or_else(|| {
+            game_info["install"]["executable"]
+                .as_str()
+                .filter(|e| !e.is_empty())
+        })
+        .map(|exe| std::path::Path::new(install_path.as_deref().unwrap_or_default()).join(exe));
     if prepared.offline_mode {
         command = set_flag(command, "--offline");
     }
@@ -812,6 +824,7 @@ async fn launch_inner(
             spawn_class: SpawnClassArg::Game,
             // A game runs until the user ends it; only the long reads are bounded for silence (D-51).
             idle_timeout: None,
+            game_program,
         },
         &request.host,
         sink,

@@ -370,6 +370,7 @@ fn site_call(
         skip_error_handler: false,
         observe: true,
         spawn_class: SpawnClassArg::Game,
+        game_program: None,
     }
 }
 

@@ -488,6 +488,8 @@ async fn run_game(
         env: &prepared.env,
         cwd: cwd.as_deref(),
         capture: &path,
+        // Wine runs on macOS and Linux only.
+        hide_console: false,
     };
     let handle = match ctx.game_spawner.spawn(&spawn) {
         Ok(handle) => handle,

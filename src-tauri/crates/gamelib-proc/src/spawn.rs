@@ -326,18 +326,20 @@ fn prepare_game(cmd: &mut Command, log: Option<&Path>, base: EnvBase) -> std::io
 /// Windows: spawns the game outside GameLib's own Job, so a Job that kills on close (one GameLib
 /// was started in) cannot take the game with it. When that Job forbids breakaway the spawn is
 /// refused with access denied, and the game is created plainly instead, inside the parent's Job.
-/// This replaces any creation flags the caller set on `cmd`.
+/// `hide_console` starts it without a console window. This replaces any creation flags the caller
+/// set on `cmd`.
 #[cfg(windows)]
-fn spawn_outside_parent_job(cmd: &mut Command) -> std::io::Result<Child> {
+fn spawn_outside_parent_job(cmd: &mut Command, hide_console: bool) -> std::io::Result<Child> {
+    use crate::spec::creation_flags;
     use std::os::windows::process::CommandExt;
     use windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED;
     use windows_sys::Win32::System::Threading::CREATE_BREAKAWAY_FROM_JOB;
 
-    cmd.creation_flags(CREATE_BREAKAWAY_FROM_JOB);
+    cmd.creation_flags(creation_flags(CREATE_BREAKAWAY_FROM_JOB, hide_console));
     match cmd.spawn() {
         Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED as i32) => {
             crate::diag::diag("game spawn: breakaway refused; created inside the parent's job");
-            cmd.creation_flags(0);
+            cmd.creation_flags(creation_flags(0, hide_console));
             cmd.spawn()
         }
         other => other,
@@ -345,7 +347,7 @@ fn spawn_outside_parent_job(cmd: &mut Command) -> std::io::Result<Child> {
 }
 
 #[cfg(not(windows))]
-fn spawn_outside_parent_job(cmd: &mut Command) -> std::io::Result<Child> {
+fn spawn_outside_parent_job(cmd: &mut Command, _hide_console: bool) -> std::io::Result<Child> {
     cmd.spawn()
 }
 
@@ -382,12 +384,24 @@ pub fn spawn_game_tracked(cmd: Command, log: Option<&Path>) -> std::io::Result<G
 /// As `spawn_game_tracked`, for a command whose caller cleared the environment (`env_clear`) and
 /// then set all of it: say so with [`EnvBase::Cleared`].
 pub fn spawn_game_tracked_based(
-    mut cmd: Command,
+    cmd: Command,
     log: Option<&Path>,
     base: EnvBase,
 ) -> std::io::Result<GameHandle> {
+    spawn_game_tracked_console(cmd, log, base, false)
+}
+
+/// As `spawn_game_tracked_based`; `hide_console` starts the program without a console window on
+/// Windows (`CREATE_NO_WINDOW`) and does nothing elsewhere. A console program it starts then has no
+/// window either; a GUI program is not affected.
+pub fn spawn_game_tracked_console(
+    mut cmd: Command,
+    log: Option<&Path>,
+    base: EnvBase,
+    hide_console: bool,
+) -> std::io::Result<GameHandle> {
     prepare_game(&mut cmd, log, base)?;
-    let child = spawn_outside_parent_job(&mut cmd)?;
+    let child = spawn_outside_parent_job(&mut cmd, hide_console)?;
     let pid = child.id();
     let stamp = probe::start_time(pid);
     #[cfg(windows)]

@@ -513,6 +513,8 @@ impl ProcSpawn for ProcSpawner {
             env: &game.env,
             cwd: cwd.as_deref(),
             capture: &game.capture,
+            // The game's own program: a console here is the game's.
+            hide_console: false,
         };
         let mut handle = ProcGameSpawner.spawn(&spec).map_err(|e| e.to_string())?;
         let started = GameStarted {

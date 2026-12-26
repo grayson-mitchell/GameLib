@@ -44,6 +44,7 @@ use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSin
 use super::{lock, Flight, Registered, RunnerEvent, RunnerName, RunnerTables};
 use crate::ctx::LaunchCtx;
 use crate::game::capture;
+use crate::game::console::{needs_console, CONSOLE_CLOSED_EXIT};
 use crate::game::end::{self, Ended, GameEnd};
 use crate::game::record;
 use crate::game::registry::{GameGuard, RunIds};
@@ -159,6 +160,10 @@ pub struct RunnerCallArgs {
     pub observe: bool,
     #[serde(default)]
     pub spawn_class: SpawnClassArg,
+    /// The game's own program, when the store CLI of a game run starts it and the caller knows it. Only its header is
+    /// read, on Windows, to tell whether the launch keeps its console window ([`needs_console`]).
+    #[serde(skip)]
+    pub game_program: Option<PathBuf>,
 }
 
 /// What the shell knows of its own process and appends to a call: the environment the child inherits
@@ -618,6 +623,8 @@ struct Run {
     stderr: Arc<Mutex<ByteWindow>>,
     /// The bundle of the app a game run has macOS start ([`call_runner_opening_app`]).
     opened_app: Option<PathBuf>,
+    /// Windows: a game run starts without a console window.
+    hide_console: bool,
 }
 
 /// The log writers of a sanitized call: one [`SanitizedStream`] per pipe, so a line cut by a read waits
@@ -912,6 +919,7 @@ impl Run {
             env: &self.env,
             cwd: self.cwd.as_deref(),
             capture: &path,
+            hide_console: self.hide_console,
         };
         let handle = match self.ctx.game_spawner.spawn(&spawn) {
             Ok(handle) => handle,
@@ -998,6 +1006,10 @@ impl Run {
             Some(status) => (status.code(), exit_signal(&status)),
             None => (None, None),
         };
+        // The player closed a console game's window: they ended the game, as a stop does, and it is no failed launch.
+        if code == Some(CONSOLE_CLOSED_EXIT) {
+            return self.classify_failure("console closed", true);
+        }
         self.settle(code, signal)
     }
 }
@@ -1242,6 +1254,14 @@ async fn run_call(
         env.insert(key.clone(), value.clone());
     }
     let capture_name = capture_name_of(&app_name, &track_key);
+    // The store CLI and PowerShell are console programs; only a console game needs their window. A sideloaded game is
+    // the runner itself. A store game whose program is unknown is taken for a GUI program.
+    let hide_console = windows && args.spawn_class == SpawnClassArg::Game && {
+        let game_program = args.game_program.clone().or_else(|| {
+            (runner == RunnerName::Sideload).then(|| PathBuf::from(&general_runner_path))
+        });
+        !game_program.is_some_and(|program| needs_console(&program))
+    };
 
     let run = Run {
         ctx: ctx.clone(),
@@ -1267,6 +1287,7 @@ async fn run_call(
         stdout: Arc::new(Mutex::new(ByteWindow::new())),
         stderr: Arc::new(Mutex::new(ByteWindow::new())),
         opened_app,
+        hide_console,
     };
 
     // Node 18.20.2 and later (the project needs 22) refuses to start a batch file without a shell: `spawn` throws

@@ -28,6 +28,7 @@
 pub mod argv;
 pub mod comet;
 pub mod hooks;
+pub(crate) mod program;
 pub mod redmod;
 pub mod steps;
 

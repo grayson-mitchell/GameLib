@@ -186,6 +186,7 @@ impl Rig {
             skip_error_handler: false,
             observe,
             spawn_class: SpawnClassArg::Helper,
+            game_program: None,
         }
     }
 

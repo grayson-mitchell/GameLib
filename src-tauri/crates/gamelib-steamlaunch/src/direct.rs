@@ -1786,6 +1786,8 @@ impl DirectGames for FunnelDirectGames {
             env: &env,
             cwd: Some(&cwd),
             capture: &capture,
+            // The game's own program, with no store CLI or PowerShell before it: a console here is the game's.
+            hide_console: false,
         };
         let handle = match self.funnel.game_spawner.spawn(&spec) {
             Ok(handle) => handle,

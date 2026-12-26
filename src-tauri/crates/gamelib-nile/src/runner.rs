@@ -254,6 +254,10 @@ pub fn call_args(
         skip_error_handler: command.skips_error_handler(),
         observe: command.observes(),
         spawn_class: spawn_class_for(command),
+        game_program: match command {
+            NileCommand::Launch { app, .. } => crate::library::fuel::launch_program(ctx, app),
+            _ => None,
+        },
     })
 }
 

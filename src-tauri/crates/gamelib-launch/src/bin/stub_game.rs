@@ -343,6 +343,7 @@ impl ManagerHooks for FunnelHooks {
             skip_error_handler: false,
             observe: true,
             spawn_class: SpawnClassArg::Game,
+            game_program: None,
         };
         let ctx = self.ctx.clone();
         Box::pin(async move {
