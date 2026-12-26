@@ -1,39 +1,26 @@
 ---
 created: 2026-12-22T00:00:00Z
-title: Phase 99 Linux checks carried from the 98 family
+title: Phase 99 Linux checks not run - Snap start, Amazon, Epic overlay
 area: verification
 severity: medium
 platform: linux
 ready: blocked
 files:
-  - .planning/phases/98.2-shell-cutover-play-refresh-and-game-management/98.2-UAT.md
-  - .planning/phases/98.2-shell-cutover-play-refresh-and-game-management/98.2-VERIFICATION.md
+  - .planning/phases/99-sidecar-deletion/99-UAT.md
   - .planning/phases/98.4-shell-cutover-sign-in-capture-links-quit-and-boot/98.4-UAT.md
 ---
 
 ## Problem
 
-The Phase 98.5 live gate runs on the Mac only (D-11). The Linux halves of the 98 family's deferred checks are not in
-`98.5-UAT.md` and were never run. This is D-11's other-OS half.
+The Phase 98.5 live gate ran on the Mac only (D-11), and the Linux halves of the 98 family's deferred checks were carried into
+Phase 99. 99-20 Sitting L (2026-12-25) ran the tests on Linux (99-UAT #88, an issue with its own todo) and saw no Snap warning
+on a normal start (#89).
 
-## Items
+#64, a running download that goes on by itself after a restart, was `skipped` in that sitting. 99-22 observed it on the
+published 0.16.0 AppImage with a GOG download (99-UAT #93, pass, 2026-12-27), so it is closed.
 
-- `98.2-UAT.md` #9, Linux half: the tests build and pass on Linux.
-- `98.2-VERIFICATION.md` human item 10, Linux half: build and run the tests on Linux.
-- `98.4-UAT.md` #18: GameLib started from a Snap shows the Snap warning once per start; a non-Snap start shows nothing.
+## What is open
 
-## Fix
-
-Run these on a Linux machine as part of Phase 99 and record each result here or in Phase 99's UAT.
-
-## Run in 99-20 Sitting L (2026-12-25)
-
-The tests ran on Linux (item 88, an issue with its own todo) and a normal start shows no Snap warning (89). Still not run, each
-recorded in `99-UAT.md`:
-
-- item 90, a start from a Snap: needs a GameLib Snap package;
-- item 64, a running download goes on by itself after a restart: needs a large Epic, GOG or Amazon download;
-- item 87, an Amazon install, play and uninstall: needs a small Amazon game;
-- item 82, the Epic overlay in a game: needs an installed Epic game that ships the EOS SDK.
-
-This todo now keeps only those four.
+- #90, a start from a Snap shows the Snap warning once (`98.4-UAT.md` #18): needs a GameLib Snap package.
+- #87, an Amazon install, play and uninstall: needs a small Amazon game.
+- #82, the Epic overlay in a game (`blocked`): needs an installed Epic game that ships the EOS SDK.

@@ -132,9 +132,14 @@ the other languages.
 
 ## Installation
 
-GameLib does not publish prebuilt binaries yet, so you install it by **building
-from source**. The build produces an **AppImage** on Linux, an **NSIS installer** on Windows, and an
-**app bundle and dmg** on macOS. The steps below are a quickstart; see [Development environment](#development-environment) for full details.
+Pre-releases are on the [Releases page](https://github.com/grayson-mitchell/GameLib/releases): an
+**AppImage** for Linux, an **NSIS installer** for Windows and a **dmg** for macOS on Apple Silicon.
+From version 0.16.0, an installed GameLib offers a newer release when it starts (on Linux, the
+AppImage only). Older versions have to be replaced by hand.
+
+You can also **build from source**. The build produces an AppImage on Linux, an NSIS installer on
+Windows, and an app bundle and dmg on macOS. The steps below are a quickstart; see
+[Development environment](#development-environment) for full details.
 
 ### Prerequisites
 
@@ -210,8 +215,8 @@ updater plugin verifies packages against it.
 
 **macOS:** builds produced by the release workflow are signed with an Apple Developer ID
 certificate and notarized by Apple. This was verified on the v0.7.0 build (Gatekeeper `accepted`,
-`source=Notarized Developer ID`). The first published signed macOS
-release is v0.16.0, a pre-release.
+`source=Notarized Developer ID`). The published releases v0.8.0, v0.16.0 and
+v0.16.1, all pre-releases, were built this way.
 
 **Linux:** builds are not code-signed. The release workflow has no signing step for them.
 

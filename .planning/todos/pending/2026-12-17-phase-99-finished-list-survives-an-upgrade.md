@@ -1,6 +1,6 @@
 ---
 created: 2026-12-18T00:00:00.000Z
-title: "Phase 99 owes the finished download list an upgrade check, with its signed update-from-previous-release test"
+title: 'Upgrade from 0.15.6 resumed a hand-paused download on macOS (99-UAT #6): accept it or not'
 area: downloads
 files:
   - src-tauri/crates/gamelib-downloads/src/finished.rs
@@ -8,27 +8,27 @@ files:
   - src-tauri/crates/gamelib-downloads/src/actor.rs
 severity: medium
 platform: macos
-ready: live-gate
+ready: human
 ---
 
-## Why
+## Problem
 
-Check 4 of the Phase 93 download-queue live checks ("the finished list survives an upgrade", D-13) needs two signed
-builds: the previous release installed, then the new signed build installed over it. Phase 98's gate runs from
-`pnpm tauri:dev`, which has no signed build and no previous release to upgrade from, so the check cannot run there.
-Phase 98 D-12 moved it out of the 98 family's final gate (98.5) and into Phase 99, whose success criterion 2 is the signed
-update-from-previous-release test ("Auto-update from the previous release to this build succeeds, and credentials and
-settings carry over"). Run this check inside that test, on the same two builds.
+Phase 93 download-queue live check 4 (D-13), "the finished list survives an upgrade", was moved to Phase 99 and run with the
+install of 0.16.0 over 0.15.6.
 
-Checks 1, 2, 3, 5 and 6 and the "Also check" items of `2026-12-17-phase-93-download-queue-live-checks.md` stay with the
-98 family's final gate (98.5). Nothing here has been run.
+## What passed, and is closed
 
-If a step needs the network off, turn it off only for that action and turn it back on before reporting (the operator
-needs the network to talk to Claude). Record the result as pass or issue, with the date.
+- macOS: the 61 Completed entries and the waiting download are the same (99-UAT #6).
+- Windows: all 32 Completed entries came over (99-UAT #24).
+- Linux: Completed and the paused download are unchanged (99-UAT #63).
+- The same lists over the update 0.16.0 to 0.16.1: 99-UAT #15, #55, #93.
 
-## The check (carried verbatim from the 93 todo, check 4)
+## What is open
 
-**The finished list survives an upgrade** (D-13).
-- Do: on the previous signed build, have at least two finished entries and one queued item; note both lists. Install
-  the new signed build over it and open it.
-- Passes: the finished entries and the queue look the same as noted.
+99-UAT #6 is an `issue`: on macOS the first start of 0.16.0 resumed a GOG download that had been paused by hand on 0.15.6.
+0.15.6 does not store a pause, so 0.16.0 could not know of it. A pause made on 0.16.0 is kept. Nothing was lost. Windows did the
+same (99-UAT #24, scored pass as already known).
+
+The item is marked `must pass`. 99-21 put it to the operator together with the question to publish, recommending acceptance; the
+recorded answer is "done" (`99-RELEASE.md`, `## 0.16.0 published`). Needs: the operator says it is accepted, and this todo moves
+to `completed/`. There is nothing to change in the code: 0.15.6 is already out.

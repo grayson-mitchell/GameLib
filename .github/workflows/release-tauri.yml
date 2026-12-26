@@ -11,8 +11,8 @@
 # OBSERVED: dry run 51495888576 (2026-12-24) ran the package inspection on all
 # three legs, each clean, and the macOS signature step: signature valid,
 # `source=Notarized Developer ID`, ticket validated.
-# NOT YET OBSERVED: no update has been installed between two published
-# versions, or on Windows or Linux at all (plan 99-22).
+# OBSERVED: on 2026-12-27 an installed 0.16.0 updated itself to 0.16.1, both
+# published, on macOS, Windows and Linux (AppImage).
 #
 # D-03/D-04: signing plumbing is wired to GitHub Actions secrets. On run
 # 50223530964 the macOS leg had the Apple set enrolled and signed (the v0.15.6

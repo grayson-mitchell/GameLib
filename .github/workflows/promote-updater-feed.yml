@@ -21,12 +21,11 @@
 # (which point at the versioned release's assets) first become publicly
 # resolvable, since a draft release's assets are not public.
 #
-# OBSERVED LIVE: this workflow has run for a real publish event once, for
-# v0.8.0 (run 36904385028, 2026-10-01), and the feed still offered 0.8.0 on
-# 2026-12-23. One update from that feed was installed in a rehearsal on macOS
-# (a debug build labelled 0.7.9 took 0.8.0; see 99-UPDATE-REHEARSAL.md in the
-# Phase 99 folder). NOT YET OBSERVED: an update between two published
-# versions, or any update on Windows or Linux (plan 99-22).
+# OBSERVED LIVE: this workflow has run for real publish events: v0.8.0 (run
+# 36904385028, 2026-10-01), v0.16.0 (run 51845262453, 2026-12-26) and v0.16.1
+# (run 51997969805, 2026-12-27). On 2026-12-27 an installed 0.16.0 took 0.16.1
+# from this feed on macOS, Windows and Linux (AppImage). Versions before 0.16.0
+# do not check for updates.
 name: Promote updater feed
 
 on:

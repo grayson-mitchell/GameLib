@@ -31,3 +31,12 @@ If the step exits 2 on Linux, the control lacks a needle there: the needle list 
 exits 1, a release binary carries the dev vault and that is a real defect to fix before release.
 
 Nothing in plan 98.5-23 pushes or dispatches; this is for a person.
+
+## Result
+
+The release runs of Phase 99 ran the step on the ubuntu-22.04 runner. They were tag pushes, not the dry-run dispatch asked for
+above, and they run the same step. Run 51932770899, job 160721572964 (2026-12-26 UTC): the step is green, 3 min 23 s of its 45
+minute bound, the whole job 16 min of 60. The release binary held none of the needles and the debug control did. Run
+51753097060 printed the same.
+
+closed by Phase 99: run 51932770899, 2026-12-27
