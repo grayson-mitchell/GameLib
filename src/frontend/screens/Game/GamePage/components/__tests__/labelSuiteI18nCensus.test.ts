@@ -17,7 +17,7 @@
  * from the test side.
  */
 import { readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { basename, join } from 'path'
 import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { makeFaithfulT } from './faithfulTranslate'
 import { at } from '../../../../__tests__/fixtures/indexed'
@@ -34,7 +34,7 @@ const SUITE_DIR = __dirname
  * the pre-fix mock shape in their explanatory prose, and a naive text match
  * would report the documentation as the defect.
  */
-const SELF = __filename.split('/').pop()!
+const SELF = basename(__filename)
 
 const i18nSuites = readdirSync(SUITE_DIR)
   .filter((f) => /\.test\.tsx?$/.test(f))

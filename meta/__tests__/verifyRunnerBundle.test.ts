@@ -43,6 +43,11 @@ const ARCH = 'arm64'
 // arguably the correct Linux answer, so it is asserted below, not skipped (quick-260921-o95).
 const HOST_HAS_CODESIGN = process.platform === 'darwin'
 
+// The fixtures are a macOS runner tree whose pass cases need POSIX exec bits and symlinks with
+// forward-slash targets. NTFS has no exec bit, and Windows rewrites a symlink target's forward
+// slashes as backslashes, so these describes cannot pass on win32. CI runs them on Linux.
+const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
+
 // C2-04's own PACKAGE_JSON_PATH, module-scope, identical form to
 // cleanDistMac.test.ts:32. Deliberately declared here rather than imported
 // from that file -- see the rationale comment above the describe block below.
@@ -220,7 +225,7 @@ function buildGogdlFrameworkFixture(
   return { darwinDir, frameworkDir, binaryPaths }
 }
 
-describe('verifyRunnerBundle', () => {
+describeOnPosix('verifyRunnerBundle', () => {
   let root: string
 
   afterEach(() => {
@@ -381,7 +386,7 @@ describe('verifyRunnerBundle', () => {
   })
 })
 
-describe('framework structural integrity (F-34.9-01)', () => {
+describeOnPosix('framework structural integrity (F-34.9-01)', () => {
   let root: string
 
   afterEach(() => {
@@ -602,266 +607,275 @@ describe('framework structural integrity (F-34.9-01)', () => {
   })
 })
 
-describe('Resources alias structural integrity (F-34.9-01/quick-260901-e7o)', () => {
-  let root: string
+describeOnPosix(
+  'Resources alias structural integrity (F-34.9-01/quick-260901-e7o)',
+  () => {
+    let root: string
 
-  afterEach(() => {
-    if (root) {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
+    afterEach(() => {
+      if (root) {
+        rmSync(root, { recursive: true, force: true })
+      }
+    })
 
-  it('Resources alias absent: ok becomes false, message names the framework + "Resources alias does not exist"', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-absent-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const resourcesAliasPath = join(frameworkDir, 'Resources')
+    it('Resources alias absent: ok becomes false, message names the framework + "Resources alias does not exist"', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-absent-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const resourcesAliasPath = join(frameworkDir, 'Resources')
 
-    // Known-bad state proven BEFORE summarise runs (standing project rule).
-    rmSync(resourcesAliasPath)
-    expect(existsSync(resourcesAliasPath)).toBe(false)
+      // Known-bad state proven BEFORE summarise runs (standing project rule).
+      rmSync(resourcesAliasPath)
+      expect(existsSync(resourcesAliasPath)).toBe(false)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.resourcesAliasExists).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.resourcesAliasExists).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) => f.includes(frameworkDir))
-    expect(failure).toBeDefined()
-    expect(failure).toContain('Resources alias does not exist')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) => f.includes(frameworkDir))
+      expect(failure).toBeDefined()
+      expect(failure).toContain('Resources alias does not exist')
+    })
 
-  it('Resources alias is a real directory, not a symlink: ok becomes false', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-dir-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const resourcesAliasPath = join(frameworkDir, 'Resources')
+    it('Resources alias is a real directory, not a symlink: ok becomes false', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-dir-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const resourcesAliasPath = join(frameworkDir, 'Resources')
 
-    rmSync(resourcesAliasPath)
-    mkdirSync(resourcesAliasPath)
-    writeFileSync(join(resourcesAliasPath, 'dummy.txt'), 'not an alias')
-    expect(lstatSync(resourcesAliasPath).isSymbolicLink()).toBe(false)
-    expect(lstatSync(resourcesAliasPath).isDirectory()).toBe(true)
+      rmSync(resourcesAliasPath)
+      mkdirSync(resourcesAliasPath)
+      writeFileSync(join(resourcesAliasPath, 'dummy.txt'), 'not an alias')
+      expect(lstatSync(resourcesAliasPath).isSymbolicLink()).toBe(false)
+      expect(lstatSync(resourcesAliasPath).isDirectory()).toBe(true)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.resourcesAliasExists).toBe(true)
-    expect(gogdl?.frameworks[0]?.resourcesAliasIsSymlink).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.resourcesAliasExists).toBe(true)
+      expect(gogdl?.frameworks[0]?.resourcesAliasIsSymlink).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) => f.includes(frameworkDir))
-    expect(failure).toBeDefined()
-    expect(failure).toContain('Resources alias is a real directory')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) => f.includes(frameworkDir))
+      expect(failure).toBeDefined()
+      expect(failure).toContain('Resources alias is a real directory')
+    })
 
-  it('Resources alias symlink target does not resolve (dangling): ok becomes false', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-dangling-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const resourcesAliasPath = join(frameworkDir, 'Resources')
+    it('Resources alias symlink target does not resolve (dangling): ok becomes false', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-dangling-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const resourcesAliasPath = join(frameworkDir, 'Resources')
 
-    rmSync(resourcesAliasPath)
-    symlinkSync('Versions/Current/ResourcesMissing', resourcesAliasPath)
-    expect(lstatSync(resourcesAliasPath).isSymbolicLink()).toBe(true)
-    expect(
-      existsSync(join(frameworkDir, 'Versions/Current/ResourcesMissing'))
-    ).toBe(false)
+      rmSync(resourcesAliasPath)
+      symlinkSync('Versions/Current/ResourcesMissing', resourcesAliasPath)
+      expect(lstatSync(resourcesAliasPath).isSymbolicLink()).toBe(true)
+      expect(
+        existsSync(join(frameworkDir, 'Versions/Current/ResourcesMissing'))
+      ).toBe(false)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.resourcesAliasIsSymlink).toBe(true)
-    expect(gogdl?.frameworks[0]?.resolvedResourcesTargetExists).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.resourcesAliasIsSymlink).toBe(true)
+      expect(gogdl?.frameworks[0]?.resolvedResourcesTargetExists).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) => f.includes(frameworkDir))
-    expect(failure).toBeDefined()
-    expect(failure).toContain(
-      'Resources alias symlink target "Versions/Current/ResourcesMissing" ' +
-        'does not resolve to an existing path'
-    )
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) => f.includes(frameworkDir))
+      expect(failure).toBeDefined()
+      expect(failure).toContain(
+        'Resources alias symlink target "Versions/Current/ResourcesMissing" ' +
+          'does not resolve to an existing path'
+      )
+    })
 
-  it('Resources alias symlink target escapes the runner tree (T-e7o-01): ok becomes false, message says UNSAFE', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-escape-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const resourcesAliasPath = join(frameworkDir, 'Resources')
+    it('Resources alias symlink target escapes the runner tree (T-e7o-01): ok becomes false, message says UNSAFE', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-res-escape-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const resourcesAliasPath = join(frameworkDir, 'Resources')
 
-    // 60 "../" segments: deep enough from this fixture's nesting depth
-    // (tmp root / Contents/Resources/app.asar.unpacked/build/bin/arm64/
-    // darwin/gogdl/_internal/Python.framework/Resources) that the naive
-    // `join()`-based existence check clamps at the filesystem root "/"
-    // (which exists -- satisfying the "dangling" branch) while the
-    // `resolve()`-based containment check correctly reports it as escaping
-    // the runner tree. Proves containment is a genuine, load-bearing
-    // addition and not vacuous -- a target this naive check would wrongly
-    // accept as "resolved" must still be rejected as unsafe.
-    const escapeTarget = Array(60).fill('..').join('/')
-    rmSync(resourcesAliasPath)
-    symlinkSync(escapeTarget, resourcesAliasPath)
+      // 60 "../" segments: deep enough from this fixture's nesting depth
+      // (tmp root / Contents/Resources/app.asar.unpacked/build/bin/arm64/
+      // darwin/gogdl/_internal/Python.framework/Resources) that the naive
+      // `join()`-based existence check clamps at the filesystem root "/"
+      // (which exists -- satisfying the "dangling" branch) while the
+      // `resolve()`-based containment check correctly reports it as escaping
+      // the runner tree. Proves containment is a genuine, load-bearing
+      // addition and not vacuous -- a target this naive check would wrongly
+      // accept as "resolved" must still be rejected as unsafe.
+      const escapeTarget = Array(60).fill('..').join('/')
+      rmSync(resourcesAliasPath)
+      symlinkSync(escapeTarget, resourcesAliasPath)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    const fw = gogdl?.frameworks[0]
-    expect(fw?.resourcesAliasIsSymlink).toBe(true)
-    // The naive existence check is satisfied (clamped to "/", which exists)
-    // -- the vacuity control that proves this test is not merely
-    // re-testing the dangling-target branch above.
-    expect(fw?.resolvedResourcesTargetExists).toBe(true)
-    expect(fw?.resourcesAliasTargetContained).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      const fw = gogdl?.frameworks[0]
+      expect(fw?.resourcesAliasIsSymlink).toBe(true)
+      // The naive existence check is satisfied (clamped to "/", which exists)
+      // -- the vacuity control that proves this test is not merely
+      // re-testing the dangling-target branch above.
+      expect(fw?.resolvedResourcesTargetExists).toBe(true)
+      expect(fw?.resourcesAliasTargetContained).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find(
-      (f) => f.includes(frameworkDir) && f.includes('Resources alias')
-    )
-    expect(failure).toBeDefined()
-    expect(failure).toContain('UNSAFE')
-    expect(failure).toContain('escapes the runner tree')
-  })
-})
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find(
+        (f) => f.includes(frameworkDir) && f.includes('Resources alias')
+      )
+      expect(failure).toBeDefined()
+      expect(failure).toContain('UNSAFE')
+      expect(failure).toContain('escapes the runner tree')
+    })
+  }
+)
 
-describe('_internal sibling stub structural integrity (F-34.9-01/quick-260901-e7o)', () => {
-  let root: string
+describeOnPosix(
+  '_internal sibling stub structural integrity (F-34.9-01/quick-260901-e7o)',
+  () => {
+    let root: string
 
-  afterEach(() => {
-    if (root) {
-      rmSync(root, { recursive: true, force: true })
-    }
-  })
+    afterEach(() => {
+      if (root) {
+        rmSync(root, { recursive: true, force: true })
+      }
+    })
 
-  it('sibling stub absent: ok becomes false, message names "_internal sibling stub"', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-absent-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const internalDir = join(frameworkDir, '..')
-    const siblingStubPath = join(internalDir, 'Python')
+    it('sibling stub absent: ok becomes false, message names "_internal sibling stub"', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-absent-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const internalDir = join(frameworkDir, '..')
+      const siblingStubPath = join(internalDir, 'Python')
 
-    rmSync(siblingStubPath)
-    expect(existsSync(siblingStubPath)).toBe(false)
+      rmSync(siblingStubPath)
+      expect(existsSync(siblingStubPath)).toBe(false)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.siblingStubApplicable).toBe(true)
-    expect(gogdl?.frameworks[0]?.siblingStubExists).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.siblingStubApplicable).toBe(true)
+      expect(gogdl?.frameworks[0]?.siblingStubExists).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) =>
-      f.includes('_internal sibling stub')
-    )
-    expect(failure).toBeDefined()
-    expect(failure).toContain('does not exist')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) =>
+        f.includes('_internal sibling stub')
+      )
+      expect(failure).toBeDefined()
+      expect(failure).toContain('does not exist')
+    })
 
-  it('sibling stub is a real file, not a symlink: ok becomes false', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-file-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const internalDir = join(frameworkDir, '..')
-    const siblingStubPath = join(internalDir, 'Python')
+    it('sibling stub is a real file, not a symlink: ok becomes false', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-file-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const internalDir = join(frameworkDir, '..')
+      const siblingStubPath = join(internalDir, 'Python')
 
-    rmSync(siblingStubPath)
-    writeFileSync(siblingStubPath, machoBuffer())
-    chmodSync(siblingStubPath, 0o755)
-    expect(lstatSync(siblingStubPath).isSymbolicLink()).toBe(false)
+      rmSync(siblingStubPath)
+      writeFileSync(siblingStubPath, machoBuffer())
+      chmodSync(siblingStubPath, 0o755)
+      expect(lstatSync(siblingStubPath).isSymbolicLink()).toBe(false)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.siblingStubExists).toBe(true)
-    expect(gogdl?.frameworks[0]?.siblingStubIsSymlink).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.siblingStubExists).toBe(true)
+      expect(gogdl?.frameworks[0]?.siblingStubIsSymlink).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) =>
-      f.includes('_internal sibling stub')
-    )
-    expect(failure).toBeDefined()
-    expect(failure).toContain('is a real file, not a symlink')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) =>
+        f.includes('_internal sibling stub')
+      )
+      expect(failure).toBeDefined()
+      expect(failure).toContain('is a real file, not a symlink')
+    })
 
-  it('sibling stub symlink target does not resolve (dangling): ok becomes false', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-dangling-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const internalDir = join(frameworkDir, '..')
-    const siblingStubPath = join(internalDir, 'Python')
+    it('sibling stub symlink target does not resolve (dangling): ok becomes false', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-dangling-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const internalDir = join(frameworkDir, '..')
+      const siblingStubPath = join(internalDir, 'Python')
 
-    rmSync(siblingStubPath)
-    symlinkSync('Python.framework/Versions/3.14/PythonMissing', siblingStubPath)
-    expect(lstatSync(siblingStubPath).isSymbolicLink()).toBe(true)
+      rmSync(siblingStubPath)
+      symlinkSync(
+        'Python.framework/Versions/3.14/PythonMissing',
+        siblingStubPath
+      )
+      expect(lstatSync(siblingStubPath).isSymbolicLink()).toBe(true)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks[0]?.siblingStubIsSymlink).toBe(true)
-    expect(gogdl?.frameworks[0]?.resolvedSiblingStubTargetExists).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks[0]?.siblingStubIsSymlink).toBe(true)
+      expect(gogdl?.frameworks[0]?.resolvedSiblingStubTargetExists).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find((f) =>
-      f.includes('_internal sibling stub')
-    )
-    expect(failure).toBeDefined()
-    expect(failure).toContain('does not resolve to an existing path')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find((f) =>
+        f.includes('_internal sibling stub')
+      )
+      expect(failure).toBeDefined()
+      expect(failure).toContain('does not resolve to an existing path')
+    })
 
-  it('sibling stub symlink target escapes the runner tree (T-e7o-01): ok becomes false, message says UNSAFE', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-escape-'))
-    const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
-    const internalDir = join(frameworkDir, '..')
-    const siblingStubPath = join(internalDir, 'Python')
+    it('sibling stub symlink target escapes the runner tree (T-e7o-01): ok becomes false, message says UNSAFE', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-escape-'))
+      const { frameworkDir } = buildGogdlFrameworkFixture(root, 'well-formed')
+      const internalDir = join(frameworkDir, '..')
+      const siblingStubPath = join(internalDir, 'Python')
 
-    const escapeTarget = Array(60).fill('..').join('/')
-    rmSync(siblingStubPath)
-    symlinkSync(escapeTarget, siblingStubPath)
+      const escapeTarget = Array(60).fill('..').join('/')
+      rmSync(siblingStubPath)
+      symlinkSync(escapeTarget, siblingStubPath)
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    const fw = gogdl?.frameworks[0]
-    expect(fw?.siblingStubIsSymlink).toBe(true)
-    expect(fw?.resolvedSiblingStubTargetExists).toBe(true)
-    expect(fw?.siblingStubTargetContained).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      const fw = gogdl?.frameworks[0]
+      expect(fw?.siblingStubIsSymlink).toBe(true)
+      expect(fw?.resolvedSiblingStubTargetExists).toBe(true)
+      expect(fw?.siblingStubTargetContained).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.ok).toBe(false)
-    const failure = summary.failures.find(
-      (f) => f.includes('_internal sibling stub') && f.includes(frameworkDir)
-    )
-    expect(failure).toBeDefined()
-    expect(failure).toContain('UNSAFE')
-    expect(failure).toContain('escapes the runner tree')
-  })
+      const summary = summarise(results)
+      expect(summary.ok).toBe(false)
+      const failure = summary.failures.find(
+        (f) => f.includes('_internal sibling stub') && f.includes(frameworkDir)
+      )
+      expect(failure).toBeDefined()
+      expect(failure).toContain('UNSAFE')
+      expect(failure).toContain('escapes the runner tree')
+    })
 
-  it('scoping: a framework whose parent directory is NOT named "_internal" never fires the sibling-stub check', () => {
-    root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-scope-'))
-    const { darwinDir } = buildPassCaseFixture(root, ARCH)
-    const gogdlDir = join(darwinDir, 'gogdl')
-    const notInternalDir = join(gogdlDir, 'NotInternal')
-    mkdirSync(notInternalDir, { recursive: true })
+    it('scoping: a framework whose parent directory is NOT named "_internal" never fires the sibling-stub check', () => {
+      root = mkdtempSync(join(tmpdir(), 'verify-runner-bundle-sib-scope-'))
+      const { darwinDir } = buildPassCaseFixture(root, ARCH)
+      const gogdlDir = join(darwinDir, 'gogdl')
+      const notInternalDir = join(gogdlDir, 'NotInternal')
+      mkdirSync(notInternalDir, { recursive: true })
 
-    const frameworkDir = join(notInternalDir, 'Python.framework')
-    const versionsDir = join(frameworkDir, 'Versions')
-    const versionDir = join(versionsDir, '3.14')
-    const resourcesDir = join(versionDir, 'Resources')
-    mkdirSync(resourcesDir, { recursive: true })
-    writeFileSync(join(versionDir, 'Python'), machoBuffer())
-    chmodSync(join(versionDir, 'Python'), 0o755)
-    writeFileSync(join(resourcesDir, 'dummy.txt'), 'resource')
-    symlinkSync('Versions/Current/Python', join(frameworkDir, 'Python'))
-    symlinkSync('Versions/Current/Resources', join(frameworkDir, 'Resources'))
-    symlinkSync('3.14', join(versionsDir, 'Current'))
-    // Deliberately NO sibling stub planted at notInternalDir/Python -- since
-    // this framework's parent is not "_internal", siblingStubApplicable
-    // must be false and the check must never fire against its absence.
+      const frameworkDir = join(notInternalDir, 'Python.framework')
+      const versionsDir = join(frameworkDir, 'Versions')
+      const versionDir = join(versionsDir, '3.14')
+      const resourcesDir = join(versionDir, 'Resources')
+      mkdirSync(resourcesDir, { recursive: true })
+      writeFileSync(join(versionDir, 'Python'), machoBuffer())
+      chmodSync(join(versionDir, 'Python'), 0o755)
+      writeFileSync(join(resourcesDir, 'dummy.txt'), 'resource')
+      symlinkSync('Versions/Current/Python', join(frameworkDir, 'Python'))
+      symlinkSync('Versions/Current/Resources', join(frameworkDir, 'Resources'))
+      symlinkSync('3.14', join(versionsDir, 'Current'))
+      // Deliberately NO sibling stub planted at notInternalDir/Python -- since
+      // this framework's parent is not "_internal", siblingStubApplicable
+      // must be false and the check must never fire against its absence.
 
-    const results = inspectRunnerTree(root, ARCH)
-    const gogdl = results.find((r) => r.runner === 'gogdl')
-    expect(gogdl?.frameworks).toHaveLength(1)
-    const fw = gogdl?.frameworks[0]
-    expect(fw?.siblingStubApplicable).toBe(false)
-    expect(fw?.siblingStubExists).toBe(false)
+      const results = inspectRunnerTree(root, ARCH)
+      const gogdl = results.find((r) => r.runner === 'gogdl')
+      expect(gogdl?.frameworks).toHaveLength(1)
+      const fw = gogdl?.frameworks[0]
+      expect(fw?.siblingStubApplicable).toBe(false)
+      expect(fw?.siblingStubExists).toBe(false)
 
-    const summary = summarise(results)
-    expect(summary.failures.join(' ')).not.toContain('_internal sibling stub')
-    expect(summary.ok).toBe(true)
-  })
-})
+      const summary = summarise(results)
+      expect(summary.failures.join(' ')).not.toContain('_internal sibling stub')
+      expect(summary.ok).toBe(true)
+    })
+  }
+)
 
 describe('censusTree (--expect-files/--expect-symlinks/--expect-bytes, quick-260901-e7o)', () => {
   let root: string
@@ -889,7 +903,7 @@ describe('censusTree (--expect-files/--expect-symlinks/--expect-bytes, quick-260
   })
 })
 
-describe('CLI --expect-* census flags (quick-260901-e7o)', () => {
+describeOnPosix('CLI --expect-* census flags (quick-260901-e7o)', () => {
   let root: string
   let logSpy: ReturnType<typeof jest.spyOn>
   let errorSpy: ReturnType<typeof jest.spyOn>

@@ -28,3 +28,13 @@ most likely reads the real sign-in rather than only its scripted rig.
 posix-normalise the paths in those suites (as Phase 82 did for 13 others, see the windows-local-jest-failures memory); skip the
 four tool-bound ones on win32 with a reason; give the steampoll rig its own sign-in reading. CI runs ubuntu only, so none of
 this is seen there.
+
+## Resolution (2026-12-27)
+
+All faults were in the tests, not Windows defects (quick 261227-d5n, `64fbda808e`, `a43caf7279` and `125124e6b7`). The six census
+suites (nordLightPalette, storeEmbedSingleOpener, labelSuiteI18nCensus, sharedBridgeBottleRetired, steamclientLayerNotice,
+rendererZodGuard) now compare paths in posix form, or build their prefix checks on the host separator. buildDrmNativeParts and
+signMachOResources were path-shape faults too, not tool-bound, and pass on win32 unskipped. pruneStaleHelperBinaries was an exec-bit
+fault, not a separator one: its three darwin-fixture tests (T10, T18, T19) skip on win32. runTsSignals (6 tests) and verifyRunnerBundle
+(5 describes) skip on win32, each alias stating its reason. The steampoll adoption rig now reads a scripted `ActiveUser`, so no
+test in `tests/adoption.rs` reads the operator's real Steam sign-in.

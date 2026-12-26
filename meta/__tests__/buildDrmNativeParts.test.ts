@@ -1,6 +1,6 @@
 import { createHash } from 'crypto'
 import { readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { join, sep } from 'path'
 
 import {
   buildDetourPayloadSteps,
@@ -61,7 +61,9 @@ describe('buildDetourPayloadSteps', () => {
     ]) {
       expect(a).toContain(f)
     }
-    expect(a.some((x) => x.endsWith('ntdll-patch/detour.c'))).toBe(true)
+    expect(
+      a.some((x) => x.split(sep).join('/').endsWith('ntdll-patch/detour.c'))
+    ).toBe(true)
   })
 
   it('assembles shim.S with the per-build macros', () => {
@@ -77,9 +79,10 @@ describe('buildDetourPayloadSteps', () => {
   it('links with the link script and every defsym', () => {
     const a = at(steps, 2, 'steps').args
     expect(
-      at(a, a.indexOf('-T') + 1, 'link script arg').endsWith(
-        'ntdll-patch/link.ld'
-      )
+      at(a, a.indexOf('-T') + 1, 'link script arg')
+        .split(sep)
+        .join('/')
+        .endsWith('ntdll-patch/link.ld')
     ).toBe(true)
     expect(a).toContain('CAVE_VA=0x1700ae000')
     expect(a).toContain('BM_RESUME=0x17004497b')

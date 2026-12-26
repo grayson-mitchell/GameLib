@@ -194,32 +194,45 @@ afterEach(() => {
   }
 })
 
+// On Windows, Node's process.kill ends the target outright for SIGTERM, SIGINT, SIGHUP and
+// SIGKILL, so the wrapper's handlers never run and forwarding cannot be observed there. CI runs
+// these on Linux.
+const posixSignals = process.platform === 'win32' ? test.skip : test
+
 describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
-  test('T1: SIGTERM to the wrapper PID alone kills the child, removes the tmpdir, wrapper exits 143', async () => {
-    const { wrapperChild, ready, closed } = launch(FIXTURE)
-    const { pid, dir } = await ready
+  posixSignals(
+    'T1: SIGTERM to the wrapper PID alone kills the child, removes the tmpdir, wrapper exits 143',
+    async () => {
+      const { wrapperChild, ready, closed } = launch(FIXTURE)
+      const { pid, dir } = await ready
 
-    wrapperChild.kill('SIGTERM')
-    const { code, signal } = await closed
+      wrapperChild.kill('SIGTERM')
+      const { code, signal } = await closed
 
-    expect(code).toBe(143)
-    expect(signal).toBeNull()
-    expect(await waitForDeath(pid, 3000)).toBe(true)
-    expect(existsSync(dir)).toBe(false)
-  }, 30000)
+      expect(code).toBe(143)
+      expect(signal).toBeNull()
+      expect(await waitForDeath(pid, 3000)).toBe(true)
+      expect(existsSync(dir)).toBe(false)
+    },
+    30000
+  )
 
-  test('T2: SIGINT to the wrapper PID alone does the same, wrapper exits 130', async () => {
-    const { wrapperChild, ready, closed } = launch(FIXTURE)
-    const { pid, dir } = await ready
+  posixSignals(
+    'T2: SIGINT to the wrapper PID alone does the same, wrapper exits 130',
+    async () => {
+      const { wrapperChild, ready, closed } = launch(FIXTURE)
+      const { pid, dir } = await ready
 
-    wrapperChild.kill('SIGINT')
-    const { code, signal } = await closed
+      wrapperChild.kill('SIGINT')
+      const { code, signal } = await closed
 
-    expect(code).toBe(130)
-    expect(signal).toBeNull()
-    expect(await waitForDeath(pid, 3000)).toBe(true)
-    expect(existsSync(dir)).toBe(false)
-  }, 30000)
+      expect(code).toBe(130)
+      expect(signal).toBeNull()
+      expect(await waitForDeath(pid, 3000)).toBe(true)
+      expect(existsSync(dir)).toBe(false)
+    },
+    30000
+  )
 
   test('T3 (invariant 1): node is never spawned on a failed compile, proven with an in-test positive control', async () => {
     const srcDir = mkdtempSync(join(tmpdir(), 'runts-signals-src-'))
@@ -254,16 +267,20 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
     }
   }, 30000)
 
-  test('T4 (C4-04): external SIGKILL to the child alone (wrapper untouched) makes the wrapper exit 137, not a flat 1', async () => {
-    const { ready, closed } = launch(FIXTURE)
-    const { pid, dir } = await ready
+  posixSignals(
+    'T4 (C4-04): external SIGKILL to the child alone (wrapper untouched) makes the wrapper exit 137, not a flat 1',
+    async () => {
+      const { ready, closed } = launch(FIXTURE)
+      const { pid, dir } = await ready
 
-    process.kill(pid, 'SIGKILL')
-    const { code } = await closed
+      process.kill(pid, 'SIGKILL')
+      const { code } = await closed
 
-    expect(code).toBe(137)
-    expect(existsSync(dir)).toBe(false)
-  }, 30000)
+      expect(code).toBe(137)
+      expect(existsSync(dir)).toBe(false)
+    },
+    30000
+  )
 
   test('T5 (C4-02): a symlinkSync failure inside the wrapper no longer leaks the tmpdir', async () => {
     const source = readFileSync(WRAPPER, 'utf8')
@@ -284,109 +301,119 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
     expect(stderr()).toContain('forced symlink failure')
   }, 30000)
 
-  test('T6 (C5-02): SIGHUP to the wrapper PID alone kills the child, removes the tmpdir, wrapper exits 129', async () => {
-    const { wrapperChild, ready, closed } = launch(FIXTURE)
-    const { pid, dir } = await ready
+  posixSignals(
+    'T6 (C5-02): SIGHUP to the wrapper PID alone kills the child, removes the tmpdir, wrapper exits 129',
+    async () => {
+      const { wrapperChild, ready, closed } = launch(FIXTURE)
+      const { pid, dir } = await ready
 
-    wrapperChild.kill('SIGHUP')
-    const { code, signal } = await closed
-
-    expect(code).toBe(129)
-    expect(signal).toBeNull()
-    expect(await waitForDeath(pid, 3000)).toBe(true)
-    expect(existsSync(dir)).toBe(false)
-  }, 30000)
-
-  test('T7 (C5-02 non-vacuity control): with SIGHUP removed from FORWARDED_SIGNALS, the wrapper is signal-terminated instead of forwarding, and the tmpdir survives', async () => {
-    const source = readFileSync(WRAPPER, 'utf8')
-    const MARKER = "['SIGTERM', 'SIGINT', 'SIGHUP']"
-
-    // If this marker is ever renamed or reordered, this assertion must go
-    // red, not silently pass -- same idiom as T5's "what happens when the
-    // check fails to load".
-    expect(source.split(MARKER).length - 1).toBe(1)
-
-    const probeSource = source.replace(MARKER, "['SIGTERM', 'SIGINT']")
-    const { wrapperChild, ready, exited } = launch(
-      FIXTURE,
-      writeProbe(probeSource)
-    )
-    const { pid: childPid, dir } = await ready
-    const wrapperPid = wrapperChild.pid as number
-
-    try {
-      // Signal the WRAPPER pid, mirroring T6 -- the probe no longer has a
-      // SIGHUP handler, so Node's default disposition terminates the
-      // wrapper directly instead of forwarding to the child: this is the
-      // pre-fix orphan+leak shape C5-02 exists to close, made permanent as
-      // a control rather than a one-off manual observation.
       wrapperChild.kill('SIGHUP')
-      // 'exit', not 'close': the orphaned fixture holds the stdio pipes open
-      // until its own deadline.
-      const { code, signal } = await exited
+      const { code, signal } = await closed
 
-      expect(code).toBeNull()
-      expect(signal).toBe('SIGHUP')
-      expect(isAlive(childPid)).toBe(true)
-      // Non-vacuity: the tmpdir SURVIVES because nothing forwarded the
-      // signal to the child before the wrapper itself died.
-      expect(existsSync(dir)).toBe(true)
-      // ...and the afterEach's leak check can see such a survivor.
-      expect(listRunTsDirs()).toHaveLength(1)
-    } finally {
-      // T7 leaks BY DESIGN -- that leak is the observation under test. Clean
-      // up here so the suite's own leak-detecting afterEach stays green
-      // unmodified, per the plan's explicit instruction not to relax it
-      // rather than bend the gate.
-      if (existsSync(dir)) {
-        rmSync(dir, { recursive: true, force: true })
-      }
-      // The child (fixture) is orphaned -- kill it directly by its own pid.
-      if (isAlive(childPid)) {
-        try {
-          process.kill(childPid, 'SIGKILL')
-        } catch {
-          // already gone
+      expect(code).toBe(129)
+      expect(signal).toBeNull()
+      expect(await waitForDeath(pid, 3000)).toBe(true)
+      expect(existsSync(dir)).toBe(false)
+    },
+    30000
+  )
+
+  posixSignals(
+    'T7 (C5-02 non-vacuity control): with SIGHUP removed from FORWARDED_SIGNALS, the wrapper is signal-terminated instead of forwarding, and the tmpdir survives',
+    async () => {
+      const source = readFileSync(WRAPPER, 'utf8')
+      const MARKER = "['SIGTERM', 'SIGINT', 'SIGHUP']"
+
+      // If this marker is ever renamed or reordered, this assertion must go
+      // red, not silently pass -- same idiom as T5's "what happens when the
+      // check fails to load".
+      expect(source.split(MARKER).length - 1).toBe(1)
+
+      const probeSource = source.replace(MARKER, "['SIGTERM', 'SIGINT']")
+      const { wrapperChild, ready, exited } = launch(
+        FIXTURE,
+        writeProbe(probeSource)
+      )
+      const { pid: childPid, dir } = await ready
+      const wrapperPid = wrapperChild.pid as number
+
+      try {
+        // Signal the WRAPPER pid, mirroring T6 -- the probe no longer has a
+        // SIGHUP handler, so Node's default disposition terminates the
+        // wrapper directly instead of forwarding to the child: this is the
+        // pre-fix orphan+leak shape C5-02 exists to close, made permanent as
+        // a control rather than a one-off manual observation.
+        wrapperChild.kill('SIGHUP')
+        // 'exit', not 'close': the orphaned fixture holds the stdio pipes open
+        // until its own deadline.
+        const { code, signal } = await exited
+
+        expect(code).toBeNull()
+        expect(signal).toBe('SIGHUP')
+        expect(isAlive(childPid)).toBe(true)
+        // Non-vacuity: the tmpdir SURVIVES because nothing forwarded the
+        // signal to the child before the wrapper itself died.
+        expect(existsSync(dir)).toBe(true)
+        // ...and the afterEach's leak check can see such a survivor.
+        expect(listRunTsDirs()).toHaveLength(1)
+      } finally {
+        // T7 leaks BY DESIGN -- that leak is the observation under test. Clean
+        // up here so the suite's own leak-detecting afterEach stays green
+        // unmodified, per the plan's explicit instruction not to relax it
+        // rather than bend the gate.
+        if (existsSync(dir)) {
+          rmSync(dir, { recursive: true, force: true })
+        }
+        // The child (fixture) is orphaned -- kill it directly by its own pid.
+        if (isAlive(childPid)) {
+          try {
+            process.kill(childPid, 'SIGKILL')
+          } catch {
+            // already gone
+          }
+        }
+        if (isAlive(wrapperPid)) {
+          try {
+            process.kill(wrapperPid, 'SIGKILL')
+          } catch {
+            // already gone
+          }
         }
       }
-      if (isAlive(wrapperPid)) {
-        try {
-          process.kill(wrapperPid, 'SIGKILL')
-        } catch {
-          // already gone
-        }
-      }
-    }
-  }, 30000)
+    },
+    30000
+  )
 
-  test('T8 (C5-01 regression pin): SIGTERM delivered inside a widened post-mkdtempSync window is still handled cleanly, no tmpdir survivor', async () => {
-    const source = readFileSync(WRAPPER, 'utf8')
-    const MARKER =
-      "tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamelib-runts-'))"
+  posixSignals(
+    'T8 (C5-01 regression pin): SIGTERM delivered inside a widened post-mkdtempSync window is still handled cleanly, no tmpdir survivor',
+    async () => {
+      const source = readFileSync(WRAPPER, 'utf8')
+      const MARKER =
+        "tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gamelib-runts-'))"
 
-    // If this marker is ever renamed or the assignment shape changes, this
-    // assertion must go red, not silently pass -- same idiom as T5/T7.
-    expect(source.split(MARKER).length - 1).toBe(1)
+      // If this marker is ever renamed or the assignment shape changes, this
+      // assertion must go red, not silently pass -- same idiom as T5/T7.
+      expect(source.split(MARKER).length - 1).toBe(1)
 
-    // Splice a blocking wait immediately after mkdtempSync -- the reviewer's
-    // own reproduction technique for C5-01, widening a window that is normally
-    // a few statements wide. The probe prints a line once inside it and leaves
-    // only when the release file exists, which is created after the SIGTERM is
-    // sent, so the signal is inside the window however loaded the machine is.
-    // The wait stays synchronous: the window is a blocked event loop. In the
-    // FIXED wrapper it lands AFTER `process.on('exit', cleanup)` and the
-    // FORWARDED_SIGNALS loop are registered (mkdtempSync now runs last).
-    //
-    // RED half (recorded manually in 260814-u2u, not a permanent control): in
-    // the PRE-fix ordering (mkdtempSync first, handlers after), a SIGTERM
-    // inside the window got Node's default disposition
-    // (`{code: null, signal: 'SIGTERM'}`) and the tmpdir survived.
-    const INSIDE = 'runts-probe: inside window'
-    const releasePath = join(profile.root, 'release')
-    const probeSource = source.replace(
-      MARKER,
-      MARKER +
-        `
+      // Splice a blocking wait immediately after mkdtempSync -- the reviewer's
+      // own reproduction technique for C5-01, widening a window that is normally
+      // a few statements wide. The probe prints a line once inside it and leaves
+      // only when the release file exists, which is created after the SIGTERM is
+      // sent, so the signal is inside the window however loaded the machine is.
+      // The wait stays synchronous: the window is a blocked event loop. In the
+      // FIXED wrapper it lands AFTER `process.on('exit', cleanup)` and the
+      // FORWARDED_SIGNALS loop are registered (mkdtempSync now runs last).
+      //
+      // RED half (recorded manually in 260814-u2u, not a permanent control): in
+      // the PRE-fix ordering (mkdtempSync first, handlers after), a SIGTERM
+      // inside the window got Node's default disposition
+      // (`{code: null, signal: 'SIGTERM'}`) and the tmpdir survived.
+      const INSIDE = 'runts-probe: inside window'
+      const releasePath = join(profile.root, 'release')
+      const probeSource = source.replace(
+        MARKER,
+        MARKER +
+          `
   {
     fs.writeSync(1, ${JSON.stringify(INSIDE + '\n')})
     const _giveUp = Date.now() + 20000
@@ -394,21 +421,23 @@ describe('meta/runTs.cjs signal forwarding (C4-01/C4-02/C4-04)', () => {
       if (Date.now() >= _giveUp) throw new Error('T8 probe: never released')
     }
   }`
-    )
+      )
 
-    const { wrapperChild, closed, printed } = launch(
-      FIXTURE,
-      writeProbe(probeSource)
-    )
+      const { wrapperChild, closed, printed } = launch(
+        FIXTURE,
+        writeProbe(probeSource)
+      )
 
-    await printed(INSIDE)
-    wrapperChild.kill('SIGTERM')
-    writeFileSync(releasePath, '')
+      await printed(INSIDE)
+      wrapperChild.kill('SIGTERM')
+      writeFileSync(releasePath, '')
 
-    const { code, signal } = await closed
+      const { code, signal } = await closed
 
-    expect(code).toBe(143)
-    expect(signal).toBeNull()
-    expect(listRunTsDirs()).toEqual([])
-  }, 30000)
+      expect(code).toBe(143)
+      expect(signal).toBeNull()
+      expect(listRunTsDirs()).toEqual([])
+    },
+    30000
+  )
 })

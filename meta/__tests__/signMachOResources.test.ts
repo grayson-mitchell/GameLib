@@ -40,7 +40,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, isAbsolute, join } from 'node:path'
 
 import { parse as parsePlist } from 'plist'
 
@@ -396,7 +396,7 @@ describe('preflightEntitlements -- resolves every mapped path before any codesig
       resolved['steam-bridge-helper'],
       'resolved helper path'
     )
-    expect(helperPath.startsWith('/')).toBe(true)
+    expect(isAbsolute(helperPath)).toBe(true)
     expect(existsSync(helperPath)).toBe(true)
   })
 
@@ -435,7 +435,7 @@ describe('signMachOResources -- driver behaviour, captured from a dry run', () =
       entitledArgs[entitledArgs.indexOf('--entitlements') + 1],
       'entitlements value'
     )
-    expect(entitlementsValue.startsWith('/')).toBe(true)
+    expect(isAbsolute(entitlementsValue)).toBe(true)
     expect(existsSync(entitlementsValue)).toBe(true)
     expect(basename(entitlementsValue)).toBe(
       'steam-bridge-helper.entitlements.plist'

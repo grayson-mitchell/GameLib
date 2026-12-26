@@ -7,7 +7,7 @@
 import { createHash } from 'crypto'
 import { homedir } from 'os'
 import { existsSync, readdirSync, readFileSync } from 'fs'
-import { join } from 'path'
+import { join, sep } from 'path'
 
 import {
   STEAMCLIENT_LAYER_CATALOGUE,
@@ -196,7 +196,7 @@ describe('steamclientLayerCatalogue', () => {
     expect(componentStagingDir(BUILD)).toBe(drmNativeOutputDir(BUILD))
     expect(componentStagingDir(BUILD)).toBe(lsteamclientOutputDir(BUILD))
     expect(payloadFileName(BUILD)).toBe(`detour-cx${BUILD}.bin`)
-    expect(componentArchivePath(BUILD)).toBe(
+    expect(componentArchivePath(BUILD).split(sep).join('/')).toBe(
       `build/steamclient-layer/steamclient-layer-cx${BUILD}.tar.gz`
     )
   })
