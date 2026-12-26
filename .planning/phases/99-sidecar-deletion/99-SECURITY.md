@@ -105,7 +105,7 @@ block, two open threats are below the block threshold.
 
 ## Outside the Register
 
-- `src-tauri/deny.toml` ignores three `zip` advisories with the reason that nothing invokes the updater. That is not true since 99-06.
+- `src-tauri/deny.toml` ignores six `zip` advisories with the reason that nothing invokes the updater. That is not true since 99-06.
 
 ## Accepted Risks Log
 
