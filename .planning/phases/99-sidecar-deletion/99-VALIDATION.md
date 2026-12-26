@@ -1,9 +1,9 @@
 ---
 phase: "99"
 slug: "sidecar-deletion"
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-23"
 ---
 
@@ -32,21 +32,24 @@ Filled from the PLAN.md `<verify>` blocks by `/gsd-validate-phase`. Requirement-
 
 | Requirement | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|-----------------|-----------|-------------------|-------------|--------|
-| RET-03 | tree and config stay Node-free | unit | jest `meta/__tests__/nodeRetired.test.ts` | ❌ W0 | ⬜ pending |
-| RET-03 | release legs run the package inspection | unit (YAML) | jest, same file or a workflow test | ❌ W0 | ⬜ pending |
-| RET-02 | inspection detects planted Node and passes a clean control | unit | jest `meta/__tests__/noNodeInPackage.test.ts` | ❌ W0 | ⬜ pending |
-| RET-02 | built packages are clean | CI | `release-tauri.yml` dry run | ❌ | ⬜ pending |
-| RET-02 | macOS signature verifies | CI + manual | `codesign --verify --deep --strict` | ❌ | ⬜ pending |
-| RET-02 | update install runs the shutdown teardown first; check is bounded | Rust unit / source pin | `cargo test --bin gamelib-shell updat` | ❌ W0 | ⬜ pending |
-| SC4 | workspace green on three OSes | CI | `rust-test.yml` | ✅ (red) | ⬜ pending |
-| SC5 | sidecar convention replaced by the shutdown contract | gate | `nodeRetired.test.ts` | ❌ W0 | ⬜ pending |
+| RET-03 | tree and config stay Node-free | unit | jest `meta/__tests__/nodeRetired.test.ts` | yes | green |
+| RET-03 | release legs run the package inspection | unit (YAML) | jest `meta/__tests__/noNodeInPackageWorkflow.test.ts` | yes | green |
+| RET-02 | inspection detects planted Node and passes a clean control | unit | jest `meta/__tests__/noNodeInPackage.test.ts` | yes | green |
+| RET-02 | built packages are clean | CI | `release-tauri.yml` runs 51753097060 and 51932770899 | yes | green |
+| RET-02 | macOS signature verifies | CI + manual | `codesign --verify --deep --strict` in the same runs | yes | green |
+| RET-02 | update install runs the shutdown teardown first; check is bounded | Rust unit / source pin | `cargo test -p gamelib-app app_update`; `cargo test --bin gamelib-shell -- update exit` | yes | green |
+| SC4 | workspace green on three OSes | CI | `rust-test.yml` run 52013020459 on `93e5102dee` | yes | green |
+| SC5 | sidecar convention replaced by the shutdown contract | gate | jest `meta/__tests__/nodeRetired.test.ts` | yes | green |
+
+Every task that is not an operator checkpoint has an `<automated>` command in its plan. Run for this audit on 2026-12-27: six Meta
+suites with 209 tests, 19 `app_update` tests and 99 shell tests, all green.
 
 ## Wave 0 Requirements
 
-- [ ] `meta/testUtils/` home for relocated helpers
-- [ ] `meta/noNodeInPackage.cjs` and its test
-- [ ] `meta/__tests__/nodeRetired.test.ts`
-- [ ] Baseline record: jest suite and test counts per project before any move
+- [x] `meta/testUtils/` home for relocated helpers
+- [x] `meta/noNodeInPackage.cjs` and its test
+- [x] `meta/__tests__/nodeRetired.test.ts`
+- [x] Baseline record: jest suite and test counts per project before any move
 
 ## Manual-Only Verifications
 
@@ -58,10 +61,18 @@ Filled from the PLAN.md `<verify>` blocks by `/gsd-validate-phase`. Requirement-
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-27
+
+## Validation Audit 2026-12-26
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
