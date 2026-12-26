@@ -864,7 +864,7 @@ log: in the order `updater: 0.16.1 offered`, the download going on before it, an
 the package was fetched.
 
 expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back as 0.16.1, with the same stores signed in, the same settings, library and Completed list, the game still in the download list, one GameLib in the installed programs and no old process.
-result: pending
+result: pass — the running download was Caravan SandWitch (Amazon; a GOG Alan Wake added by mistake was cancelled first). Closed with Yes: `stays in the download queue`. Next 0.16.0 start: the download went on at 09:03:08, then `updater: 0.16.1 offered` at 09:03:19; after "Install" the question about the download came only after the update was fetched (operator; 0.16.0 does not log the fetch), Yes, and GameLib came back as 0.16.1. Checked by Claude: `gamelib-shell.exe` 0.16.1; one GameLib (0.16.1) in the installed programs; all five stores healthy; `config.json` and `store/config.json` identical to a snapshot taken before; Completed list 35 before and after; queue unchanged (Caravan SandWitch, Galaxy Common Redistributables), Caravan SandWitch going on by itself at 09:04:15; no old GameLib, Node or sidecar process. No console windows on the first 0.16.1 start. Logs `w55-run1-gamelib.log`, `w55-run2-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 
