@@ -16,5 +16,6 @@
 pub mod env;
 pub mod gamescope;
 pub mod known_fix_env;
+pub mod mangohud;
 pub mod wine_flags;
 pub mod wrappers;

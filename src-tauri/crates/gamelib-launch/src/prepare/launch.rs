@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use super::deps::PrepareDeps;
 use super::settings_log::{filter_game_settings_for_log, js_truthy};
 use crate::builders::gamescope::{build_gamescope_command, GamescopeSettings};
+use crate::builders::mangohud::MangoHudMode;
 use crate::builders::wrappers::{check_wrapper_options, WrapperVariable};
 use crate::ctx::LaunchCtx;
 
@@ -409,6 +410,34 @@ pub async fn prepare_launch(
         }
     }
 
+    // Only a game that is really wrapped in MangoHud: inside gamescope its own option shows the overlay, and
+    // `setup_wrappers` leaves this command out.
+    if game_scope_command.is_empty() {
+        if let Some(bin) = mango_hud_command.first().cloned() {
+            match deps.mangohud_mode(bin.clone()).await {
+                MangoHudMode::Dlsym => {}
+                MangoHudMode::Plain => {
+                    mango_hud_command = vec![bin];
+                    log.push(entry(
+                        "warning",
+                        vec![json!(
+                            "The installed MangoHud does not work with `--dlsym`, so it is started without it. The overlay may not show in some OpenGL games."
+                        )],
+                    ));
+                }
+                MangoHudMode::Broken => {
+                    mango_hud_command.clear();
+                    log.push(entry(
+                        "warning",
+                        vec![json!(
+                            "Mangohud is enabled, but the installed MangoHud cannot start a program. The game is started without it."
+                        )],
+                    ));
+                }
+            }
+        }
+    }
+
     if umu_supported(settings)
         && ctx.engine.is_online()
         && !deps.runtime_is_installed("umu").await
@@ -599,11 +628,24 @@ mod tests {
 
     /// `prepare_on` with the anti-cheat info the lookup answers.
     fn prepare_with(platform: Platform, settings: Value, anticheat: Value) -> PrepareLaunchReply {
+        prepare_mango(platform, settings, anticheat, MangoHudMode::Dlsym)
+    }
+
+    /// `prepare_with` over a MangoHud that works the way `mangohud` says.
+    fn prepare_mango(
+        platform: Platform,
+        settings: Value,
+        anticheat: Value,
+        mangohud: MangoHudMode,
+    ) -> PrepareLaunchReply {
         let home = FakeHome::new("prepare-launch-");
         let ctx = ctx_on(&home, platform);
         let host = WineHost::default();
         let mut deps = ScriptedPrepareDeps::new(&ctx, &host);
         deps.anticheat = anticheat;
+        deps.mangohud = mangohud;
+        deps.executables
+            .insert("mangohud".into(), Some("/usr/bin/mangohud".into()));
         deps.executables
             .insert("gamescope".into(), Some("/usr/bin/gamescope".into()));
         let args: PrepareLaunchArgs = serde_json::from_value(json!({
@@ -672,6 +714,33 @@ mod tests {
             status,
             json!({"level": "info", "parts": ["Anticheat Status: Broken"]})
         );
+    }
+
+    #[test]
+    fn a_mangohud_that_does_not_work_never_stops_the_game() {
+        let run = |mode, settings| prepare_mango(Platform::Linux, settings, Value::Null, mode);
+        let warnings =
+            |reply: &PrepareLaunchReply| reply.log.iter().filter(|e| e.level == "warning").count();
+        for (mode, command, warned) in [
+            (MangoHudMode::Dlsym, vec!["/usr/bin/mangohud", "--dlsym"], 0),
+            (MangoHudMode::Plain, vec!["/usr/bin/mangohud"], 1),
+            (MangoHudMode::Broken, vec![], 1),
+        ] {
+            let reply = run(mode, json!({"showMangohud": true}));
+            assert!(reply.success);
+            let command: Vec<String> = command.into_iter().map(String::from).collect();
+            assert_eq!(reply.mango_hud_command, Some(command), "{mode:?}");
+            assert_eq!(warnings(&reply), warned, "{mode:?}");
+        }
+        // Switched off, or shown by gamescope itself: MangoHud's state is no matter of this launch.
+        let off = run(MangoHudMode::Broken, json!({"showMangohud": false}));
+        assert_eq!(
+            (off.mango_hud_command.as_deref(), warnings(&off)),
+            (Some(&[][..]), 0)
+        );
+        let mut settings = gamescope_settings("");
+        settings["showMangohud"] = json!(true);
+        assert_eq!(warnings(&run(MangoHudMode::Broken, settings)), 0);
     }
 
     fn gamescope_settings(options: &str) -> Value {

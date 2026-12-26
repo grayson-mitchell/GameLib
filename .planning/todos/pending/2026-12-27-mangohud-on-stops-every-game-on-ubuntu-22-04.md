@@ -4,9 +4,10 @@ title: "With \"Enable Mangohud\" on, a game does not start when the distribution
 area: launch
 severity: medium
 platform: linux
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-launch/src/prepare/launch.rs
+  - src-tauri/crates/gamelib-launch/src/builders/mangohud.rs
 ---
 
 ## Problem
@@ -32,3 +33,13 @@ So this package's `--dlsym` mode stops every program. Likely, not confirmed: gli
 Before a launch with MangoHud on, run `mangohud --dlsym true` once, bounded, with the child environment. If it fails, leave `--dlsym`
 out and say so in the launch log. If plain `mangohud` fails too, start the game without it and say so. Then check that the overlay
 shows over a native OpenGL game without `--dlsym`; that was not tried.
+
+## Fixed in code (2026-12-27)
+
+Before a game is wrapped in MangoHud, `probe_mangohud` starts `true` through it (a helper, 5 s limit per try): with `--dlsym`, then
+without. The first that exits 0 is used. If neither does, the game starts without MangoHud. Both fallbacks write a warning to the
+game's launch log. A launch inside gamescope is not probed, because gamescope shows the overlay itself.
+
+Run against this machine's MangoHud 0.6.5, the probe answers `Plain`.
+
+Still to see, in a build with this fix: Endless Sky starts with "Enable Mangohud" on, and whether the overlay shows without `--dlsym`.

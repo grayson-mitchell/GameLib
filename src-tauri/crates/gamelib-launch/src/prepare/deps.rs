@@ -42,6 +42,7 @@ use tokio_util::sync::CancellationToken;
 use super::crossover::crossover_bottle_folder;
 use super::epic::{epic_service_offline, EpicService};
 use crate::builders::gamescope::probe_gamescope_help;
+use crate::builders::mangohud::{probe_mangohud, MangoHudMode};
 use crate::ctx::LaunchCtx;
 use crate::raise::{start_install_raise, InstallRaiseArgs};
 
@@ -66,6 +67,9 @@ pub trait PrepareDeps: Send + Sync {
 
     /// `probeGamescopeHelp`: the `--help` text of the gamescope at `bin` (empty when the probe fails).
     fn gamescope_help(&self, bin: String) -> Fut<'_, String>;
+
+    /// Which way the MangoHud at `bin` can start a program ([`probe_mangohud`]).
+    fn mangohud_mode(&self, bin: String) -> Fut<'_, MangoHudMode>;
 
     /// `isRuntimeInstalled`.
     fn runtime_is_installed(&self, name: &'static str) -> Fut<'_, bool>;
@@ -274,6 +278,10 @@ impl PrepareDeps for CtxPrepareDeps<'_> {
 
     fn gamescope_help(&self, bin: String) -> Fut<'_, String> {
         Box::pin(async move { probe_gamescope_help(&*self.ctx.engine.proc, &bin).await })
+    }
+
+    fn mangohud_mode(&self, bin: String) -> Fut<'_, MangoHudMode> {
+        Box::pin(async move { probe_mangohud(&*self.ctx.engine.proc, &bin).await })
     }
 
     fn runtime_is_installed(&self, name: &'static str) -> Fut<'_, bool> {
@@ -787,6 +795,9 @@ pub mod testing {
         pub anticheat: Value,
         /// Where each executable is, by name; an absent or `null` entry is not on the `PATH`.
         pub executables: BTreeMap<String, Option<String>>,
+        /// Which way MangoHud works. `Dlsym` unless a test says otherwise: the TS never asked, so no golden
+        /// records it.
+        pub mangohud: MangoHudMode,
         /// Whether the umu runtime is installed.
         pub runtime_installed: bool,
         /// What the umu runtime download answers.
@@ -839,6 +850,7 @@ pub mod testing {
                 system_info: None,
                 anticheat: Value::Null,
                 executables: BTreeMap::new(),
+                mangohud: MangoHudMode::Dlsym,
                 runtime_installed: false,
                 download_answer: true,
                 launch_settings_reply: None,
@@ -898,6 +910,10 @@ pub mod testing {
 
         fn gamescope_help(&self, bin: String) -> Fut<'_, String> {
             self.real.gamescope_help(bin)
+        }
+
+        fn mangohud_mode(&self, _bin: String) -> Fut<'_, MangoHudMode> {
+            Box::pin(async move { self.mangohud })
         }
 
         fn runtime_is_installed(&self, name: &'static str) -> Fut<'_, bool> {
