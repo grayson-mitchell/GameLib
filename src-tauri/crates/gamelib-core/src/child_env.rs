@@ -32,13 +32,17 @@
 //! old version does the relaunch, so the new one must cope: entries of an older mount of the same
 //! AppImage (`<folder>/.mount_<name><random>` beside `APPDIR`) are removed like its own.
 //!
+//! The working folder is cleaned with the environment: `AppRun` starts GameLib in `$APPDIR/usr`, and a child
+//! that stays there (a Steam client's launch script) is left in a folder that is gone once GameLib closes. A
+//! command with no working folder of its own starts in the user's home folder instead.
+//!
 //! The module is std only and compiled on every OS; [`ChildEnv::current`] is inactive anywhere but
 //! Linux, and on Linux outside an AppImage (`APPDIR` unset, empty, relative, `/`, or the running
 //! executable not under it, as when GameLib is started from another AppImage's terminal).
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// Whether a command starts from GameLib's own environment or was cleared. std has no way to ask a
@@ -71,6 +75,8 @@ pub struct ChildEnv {
     appdir: Option<Vec<Vec<u8>>>,
     own: Vec<(OsString, OsString)>,
     changes: BTreeMap<OsString, Option<OsString>>,
+    /// Where a command with no working folder of its own starts; `None` leaves it GameLib's.
+    start_in: Option<PathBuf>,
 }
 
 impl ChildEnv {
@@ -91,9 +97,29 @@ impl ChildEnv {
             appdir,
             own,
             changes: BTreeMap::new(),
+            start_in: None,
         };
         env.compute_changes();
         env
+    }
+
+    /// Moves children out of the AppImage when `cwd`, the process's working folder, is inside it or cannot be
+    /// read (its mount is gone): to `HOME` when that is a folder, else to `/`.
+    fn with_cwd(mut self, cwd: Option<&Path>) -> ChildEnv {
+        let Some(appdir) = &self.appdir else {
+            return self;
+        };
+        if cwd.is_some_and(|dir| !is_appimage_entry(&os_bytes(dir.as_os_str()), appdir)) {
+            return self;
+        }
+        let home = self
+            .own
+            .iter()
+            .find(|(k, _)| k == "HOME")
+            .map(|(_, v)| PathBuf::from(v))
+            .filter(|dir| dir.is_absolute() && dir.is_dir());
+        self.start_in = Some(home.unwrap_or_else(|| PathBuf::from("/")));
+        self
     }
 
     /// The cleaning of this process: its variables and executable. Linux only; elsewhere inactive.
@@ -101,11 +127,13 @@ impl ChildEnv {
     pub fn current() -> ChildEnv {
         if cfg!(target_os = "linux") {
             ChildEnv::from_parts(std::env::vars_os(), std::env::current_exe().ok().as_deref())
+                .with_cwd(std::env::current_dir().ok().as_deref())
         } else {
             ChildEnv {
                 appdir: None,
                 own: std::env::vars_os().collect(),
                 changes: BTreeMap::new(),
+                start_in: None,
             }
         }
     }
@@ -154,11 +182,15 @@ impl ChildEnv {
     /// occur in the process's own value of the same variable (those are the AppImage's, copied in); a
     /// variable left with nothing is removed. A removal the caller asked for stays one. For
     /// [`EnvBase::Inherited`] every change whose key the caller did not touch is applied too; for
-    /// [`EnvBase::Cleared`] nothing the caller did not set is added.
+    /// [`EnvBase::Cleared`] nothing the caller did not set is added. For both, a command with no working
+    /// folder of its own gets one outside the AppImage; one the caller set stays.
     pub fn apply(&self, cmd: &mut Command, base: EnvBase) {
         let Some(appdir) = &self.appdir else {
             return;
         };
+        if let (Some(dir), None) = (&self.start_in, cmd.get_current_dir()) {
+            cmd.current_dir(dir);
+        }
         let set: Vec<(OsString, Option<OsString>)> = cmd
             .get_envs()
             .map(|(k, v)| (k.to_owned(), v.map(OsStr::to_owned)))
@@ -397,6 +429,42 @@ mod tests {
         assert_eq!(get(&env, "APPDIR"), None);
         let own = env_of(&[("PYTHONHOME", "/opt/py".to_string())]);
         assert_eq!(get(&own, "PYTHONHOME").as_deref(), Some("/opt/py"));
+    }
+
+    #[test]
+    fn a_child_starts_outside_the_appimage_unless_the_caller_chose_a_folder() {
+        let started_in = |home: &str, cwd: Option<&str>, own: Option<&str>| {
+            let env = env_of(&[("HOME", home.to_string())]).with_cwd(cwd.map(Path::new));
+            let mut cmd = Command::new("true");
+            if let Some(own) = own {
+                cmd.current_dir(own);
+            }
+            env.apply(&mut cmd, EnvBase::Cleared);
+            cmd.get_current_dir().map(Path::to_path_buf)
+        };
+        let tmp = std::env::temp_dir();
+        let home = tmp.to_str().unwrap();
+        let mount = a("/usr");
+        assert_eq!(started_in(home, Some(&mount), None), Some(tmp.clone()));
+        // The mount is gone, or an older one of the same AppImage.
+        assert_eq!(started_in(home, None, None), Some(tmp.clone()));
+        let old = Some("/tmp/.mount_GameLiZZ/usr");
+        assert_eq!(started_in(home, old, None), Some(tmp.clone()));
+        // No usable home folder.
+        let root = Some(PathBuf::from("/"));
+        assert_eq!(started_in("/no/such/home", Some(&mount), None), root);
+        assert_eq!(started_in("", Some(&mount), None), root);
+        // The caller's folder stays, and so does a GameLib folder outside the AppImage.
+        assert_eq!(
+            started_in(home, Some(&mount), Some("/opt/game")),
+            Some(PathBuf::from("/opt/game"))
+        );
+        assert_eq!(started_in(home, Some("/home/u"), None), None);
+        // No AppImage: nothing is set.
+        let plain = ChildEnv::from_parts(Vec::new(), Some(&exe())).with_cwd(None);
+        let mut cmd = Command::new("true");
+        plain.apply(&mut cmd, EnvBase::Inherited);
+        assert_eq!(cmd.get_current_dir(), None);
     }
 
     #[test]

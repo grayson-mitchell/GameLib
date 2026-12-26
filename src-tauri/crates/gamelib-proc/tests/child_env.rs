@@ -1,7 +1,8 @@
 //! Real children, started by a stand-in that looks like GameLib inside an AppImage (Linux): the
 //! stand-in sits under `<tmp>/.mount_GameLiTest/usr/bin/` with an environment shaped as `AppRun`
-//! leaves it, and starts `/usr/bin/env` through each spawn path. What `env` prints is what a helper,
-//! a game or a system tool would see.
+//! leaves it and the working folder `AppRun` gives it (`<mount>/usr`), and starts a shell that prints its
+//! working folder and `/usr/bin/env` through each spawn path. What it prints is what a helper, a game or a
+//! system tool would see.
 //!
 //! Two controls keep the test able to fail: the stand-in itself must still see the AppImage's
 //! `PYTHONHOME` (GameLib's own process is not cleaned), and the same run with the stand-in outside
@@ -62,11 +63,13 @@ fn run(home: &FakeHome, dir: &Path, mount: &Path, via: &str) -> Seen {
     let exe = dir.join("gamelib-proc-standin");
     std::fs::copy(env!("CARGO_BIN_EXE_gamelib-proc-standin"), &exe).expect("copy stand-in");
     let capture = home.root().join(format!("capture-{via}.txt"));
+    std::fs::create_dir_all(mount.join("usr")).expect("create the mount's usr");
     let mut cmd = Command::new(&exe);
     cmd.arg("child-env")
         .arg(via)
         .arg(&capture)
         .env_clear()
+        .current_dir(mount.join("usr"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -178,6 +181,11 @@ fn children_see_no_appimage_variable_and_keep_the_users_entries() {
             home.root().to_str(),
             "{via}: an unrelated variable was lost"
         );
+        assert_eq!(
+            seen.child.get("CHILD_CWD").map(PathBuf::from),
+            home.root().canonicalize().ok(),
+            "{via}: the child did not start in the home folder"
+        );
     }
 }
 
@@ -190,6 +198,11 @@ fn outside_the_mount_folder_nothing_changes() {
     for via in VIAS {
         let seen = run(&home, &elsewhere, &mount, via);
         assert_eq!(seen.own_pythonhome, format!("{m}/usr/"), "{via}");
+        assert_eq!(
+            seen.child.get("CHILD_CWD").map(PathBuf::from),
+            mount.join("usr").canonicalize().ok(),
+            "{via}: the working folder was changed with no AppImage active"
+        );
         // The stand-in is not under APPDIR, so no AppImage is active and every variable passes.
         // `spec-replace` and `game-cleared` start from the unscrubbed snapshot, which holds all of it too.
         for (key, value) in appimage_env(&mount) {
