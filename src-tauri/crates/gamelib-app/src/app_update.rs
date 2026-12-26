@@ -1,5 +1,5 @@
-//! The launch update check's decision (99-03, D-09): for an offered version, the order ask, download, end the app's work,
-//! install, restart, as one pure function over ports. The GAME update check is [`crate::updates`]; this is GameLib's own.
+//! The launch update check's decision (99-03, D-09): for an offered version, the order ask, announce, download, end the
+//! app's work, install, restart, as one pure function over ports. The GAME update check is [`crate::updates`]; this is GameLib's own.
 //!
 //! The shell supplies every effect through [`AppUpdatePorts`]: it finds the offer, shows the boxes, fetches the package,
 //! ends the running work and restarts. Nothing here reads a clock, opens a socket or shows anything. The wording is [`Text`]
@@ -62,6 +62,13 @@ pub struct UpdatePrompt {
     /// `[not now, install]`.
     pub buttons: [Text; 2],
     pub cancel_id: u8,
+}
+
+/// The notice that the download has begun, so that the restart that follows it does not come unannounced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadNotice {
+    pub title: Text,
+    pub message: Text,
 }
 
 /// The box for an update that failed: what happened and what to do next. It never carries the raw error.
@@ -158,6 +165,9 @@ pub trait AppUpdatePorts {
     /// Shows the update box. A dismissal answers `NotNow`; `Err` is a box that could not be shown or an unreadable answer.
     fn ask_install(&self, prompt: &UpdatePrompt) -> Result<UpdateAnswer, String>;
 
+    /// Says that the download has begun. It asks nothing and never fails: a notice that cannot be shown changes nothing.
+    fn announce_download(&self, notice: &DownloadNotice);
+
     /// Fetches the package and checks its signature. `Ok` means it is ready to install.
     fn download(&self) -> Result<(), String>;
 
@@ -192,6 +202,18 @@ fn update_prompt(version: &str) -> UpdatePrompt {
             Text::plain("gamelib:box.update.install", "Install"),
         ],
         cancel_id: 0,
+    }
+}
+
+/// The notice for the download of one offered version.
+fn download_notice(version: &str) -> DownloadNotice {
+    DownloadNotice {
+        title: Text::plain("gamelib:box.update.downloading.title", "Downloading update"),
+        message: Text {
+            key: "gamelib:box.update.downloading.message",
+            default: "GameLib {{version}} is downloading. GameLib closes and starts again when the download is done.",
+            params: vec![("version", version.to_string())],
+        },
     }
 }
 
@@ -240,6 +262,7 @@ pub fn run_offer<P: AppUpdatePorts + ?Sized>(ports: &P, offer: &Offer) -> Update
     if ports.ask_install(&update_prompt(&offer.version)) != Ok(UpdateAnswer::Install) {
         return UpdateOutcome::Declined;
     }
+    ports.announce_download(&download_notice(&offer.version));
     if let Err(error) = ports.download() {
         return fail(ports, UpdateStep::Download, "the download", &error);
     }
@@ -319,6 +342,15 @@ mod tests {
             *self.prompt.borrow_mut() = Some(prompt.clone());
             self.answer.clone()
         }
+        fn announce_download(&self, notice: &DownloadNotice) {
+            let version: String = notice
+                .message
+                .params
+                .iter()
+                .map(|(_, value)| value.as_str())
+                .collect();
+            self.record(format!("announce_download({version:?})"));
+        }
         fn download(&self) -> Result<(), String> {
             self.record("download");
             self.download.clone()
@@ -349,8 +381,11 @@ mod tests {
         }
     }
 
-    const EVERY_STEP: [&str; 5] = [
+    const ANNOUNCE: &str = "announce_download(\"0.16.1\")";
+
+    const EVERY_STEP: [&str; 6] = [
         "ask_install(\"0.16.1\")",
+        ANNOUNCE,
         "download",
         "end_app_work",
         "install",
@@ -425,6 +460,7 @@ mod tests {
             ports.calls(),
             [
                 ASK,
+                ANNOUNCE,
                 "download",
                 "log_error(updater: the download failed: offline)",
                 "show_failure(gamelib:box.update.failed.download)",
@@ -440,7 +476,7 @@ mod tests {
             ..Fake::accepting()
         };
         let outcome = run_offer(&ports, &offer());
-        assert_eq!(ports.calls(), [ASK, "download", "end_app_work"]);
+        assert_eq!(ports.calls(), [ASK, ANNOUNCE, "download", "end_app_work"]);
         assert_eq!(outcome, UpdateOutcome::Stayed);
     }
 
@@ -455,6 +491,7 @@ mod tests {
             ports.calls(),
             [
                 ASK,
+                ANNOUNCE,
                 "download",
                 "end_app_work",
                 "log_error(updater: ending the running work failed: a quit is open)",
@@ -464,8 +501,9 @@ mod tests {
         assert_eq!(outcome, UpdateOutcome::Failed(UpdateStep::EndWork));
     }
 
-    const FAILED_INSTALL: [&str; 6] = [
+    const FAILED_INSTALL: [&str; 7] = [
         ASK,
+        ANNOUNCE,
         "download",
         "end_app_work",
         "install",
@@ -631,6 +669,8 @@ mod tests {
         let prompt = update_prompt("0.16.1");
         let [not_now, install] = prompt.buttons;
         let mut texts = vec![prompt.title, prompt.message, not_now, install];
+        let notice = download_notice("0.16.1");
+        texts.extend([notice.title, notice.message]);
         for step in [
             UpdateStep::Download,
             UpdateStep::EndWork,

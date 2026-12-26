@@ -4,7 +4,7 @@
 //!
 //! One start: [`start`] (in `run_setup`) reads the facts and holds the check, making no request. The first `frontendReady`
 //! releases it ([`on_frontend_ready`]), [`UPDATE_CHECK_DELAY`] later it waits for the network, asks the feed once, and offers
-//! a newer version in one box. A start by a `gamelib://` link makes no request: an argument is read with the facts, and the
+//! a newer version in one box. After a yes, a system notification says that the download has begun. A start by a `gamelib://` link makes no request: an argument is read with the facts, and the
 //! link macOS delivers as an event later is read at check time ([`crate::links_native::start_link`]).
 //!
 //! The delay is past the download queue's own startup wait, so the box never stands in front of
@@ -22,7 +22,8 @@
 //! `run_once_when_online`'s, bounded by [`ONLINE_WAIT_BOUND`], under `app-update-check`, which its thread keeps for the check
 //! itself: one request, at most [`CHECK_TIMEOUT`], dropped by the token. A found offer goes to a thread named `app-update`
 //! that holds NO registrant while a box is open, so a person who has not answered never holds an exit open. It holds
-//! `app-update` while the package downloads, at most [`DOWNLOAD_TIMEOUT`], dropped by the token; the bytes live in
+//! `app-update` while the package downloads, ended after [`DOWNLOAD_IDLE`] with nothing arriving or after
+//! [`DOWNLOAD_CEILING`] in all, and dropped by the token; the bytes live in
 //! memory, so an exit then leaves the installed version as it was. It holds `app-update` again while the install replaces
 //! the app on macOS and Linux, so an exit waits for that within its one budget; on Windows it holds nothing there, as the
 //! exit work runs inside the install. Neither covers a kill, or an exit that skips the shell's exit work. No process or
@@ -37,8 +38,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use gamelib_app::app_update::{
-    offer_from, run_offer, skip_reason, AppUpdatePorts, FailurePrompt, GateFacts, Offer,
-    SkipReason, UpdateAnswer, UpdatePrompt, WorkEnded,
+    offer_from, run_offer, skip_reason, AppUpdatePorts, DownloadNotice, FailurePrompt, GateFacts,
+    Offer, SkipReason, UpdateAnswer, UpdatePrompt, WorkEnded,
 };
 use gamelib_app::Platform;
 use gamelib_core::child_env::ChildEnv;
@@ -47,6 +48,7 @@ use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
 use serde_json::json;
 use tauri_plugin_updater::{Update, UpdaterExt};
+use tokio::sync::Notify;
 
 use crate::app_lifecycle::RelaunchLatch;
 use crate::boot_native::ONLINE_WAIT_BOUND;
@@ -61,8 +63,11 @@ pub(crate) const UPDATE_CHECK_DELAY: Duration = Duration::from_secs(15);
 /// The most the one request to the feed may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The most the package download may take. The plugin sets no limit of its own.
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// The longest wait between two parts of the package. A slow download that keeps moving is not cut off.
+const DOWNLOAD_IDLE: Duration = Duration::from_secs(120);
+
+/// The most the whole download may take, however it moves. The plugin sets no limit of its own.
+const DOWNLOAD_CEILING: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// The registrant of the wait after `frontendReady`.
 const DELAY_REGISTRANT: &str = "app-update-delay";
@@ -76,14 +81,17 @@ const OFFER_NAME: &str = "app-update";
 /// What a download answers once exit has begun.
 const EXITING: &str = "the app is exiting";
 
+/// What a download answers when it stops moving.
+const STALLED: &str = "no data arrived";
+
 /// A downloaded package, or why there is none.
 pub(crate) type PackageDownload<'a> = Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + 'a>>;
 
 /// The package of one offer. Production is [`FeedPackage`]; a test hands a fake, as the plugin's `Update` cannot be built
 /// outside the plugin.
 pub(crate) trait UpdatePackage: Send + Sync {
-    /// Fetches the package and checks its signature.
-    fn download(&self) -> PackageDownload<'_>;
+    /// Fetches the package and checks its signature, and notifies `moved` for every part that arrives.
+    fn download(&self, moved: Arc<Notify>) -> PackageDownload<'_>;
     /// Installs the fetched bytes. On Windows a successful install does not return.
     fn install(&self, bytes: Vec<u8>) -> Result<(), String>;
 }
@@ -93,16 +101,16 @@ struct FeedPackage(Update);
 
 impl FeedPackage {
     fn new(mut update: Update) -> FeedPackage {
-        update.timeout = Some(DOWNLOAD_TIMEOUT);
+        update.timeout = Some(DOWNLOAD_CEILING);
         FeedPackage(update)
     }
 }
 
 impl UpdatePackage for FeedPackage {
-    fn download(&self) -> PackageDownload<'_> {
+    fn download(&self, moved: Arc<Notify>) -> PackageDownload<'_> {
         Box::pin(async move {
             self.0
-                .download(|_, _| {}, || {})
+                .download(move |_, _| moved.notify_one(), || {})
                 .await
                 .map_err(|error| error.to_string())
         })
@@ -110,6 +118,24 @@ impl UpdatePackage for FeedPackage {
 
     fn install(&self, bytes: Vec<u8>) -> Result<(), String> {
         self.0.install(bytes).map_err(|error| error.to_string())
+    }
+}
+
+/// Runs `download` to its end, unless no part of the package arrives for `idle`.
+async fn unless_stalled(
+    download: impl Future<Output = Result<Vec<u8>, String>>,
+    moved: &Notify,
+    idle: Duration,
+) -> Result<Vec<u8>, String> {
+    tokio::pin!(download);
+    loop {
+        tokio::select! {
+            biased;
+            done = &mut download => return done,
+            // A part arrived: the wait starts again.
+            _ = moved.notified() => {}
+            _ = tokio::time::sleep(idle) => return Err(STALLED.to_string()),
+        }
     }
 }
 
@@ -177,14 +203,36 @@ impl AppUpdatePorts for ShellUpdatePorts {
         }
     }
 
+    fn announce_download(&self, notice: &DownloadNotice) {
+        if self.exiting() {
+            return;
+        }
+        let catalog = (self.catalog)();
+        if let Err(error) = crate::app_shell_native::run_notify(
+            &self.host,
+            render_text(&catalog, &notice.title),
+            render_text(&catalog, &notice.message),
+        ) {
+            shell_log_detail(
+                "WARN: updater: the download notice could not be shown",
+                &error,
+            );
+        }
+    }
+
     fn download(&self) -> Result<(), String> {
         let token = self.shutdown.token();
         let registrant = self.shutdown.register(OFFER_NAME);
+        let moved = Arc::new(Notify::new());
         let bytes = tauri::async_runtime::block_on(async {
             tokio::select! {
                 biased;
                 _ = token.cancelled() => Err(EXITING.to_string()),
-                bytes = self.package.download() => bytes,
+                bytes = unless_stalled(
+                    self.package.download(Arc::clone(&moved)),
+                    &moved,
+                    DOWNLOAD_IDLE,
+                ) => bytes,
             }
         });
         drop(registrant);
@@ -527,6 +575,8 @@ mod tests {
         log: Log,
         answers: Mutex<VecDeque<Value>>,
         dialogs: Mutex<Vec<Value>>,
+        /// Kept apart from the log: a notification is delivered on a thread of its own.
+        notices: Mutex<Vec<Vec<Value>>>,
         relaunch: Result<(), String>,
     }
 
@@ -552,6 +602,10 @@ mod tests {
                 AppOp::Relaunch => {
                     record(&self.log, "relaunch");
                     self.relaunch.clone().map(|()| Value::Null)
+                }
+                AppOp::Notify => {
+                    self.notices.lock().unwrap().push(args);
+                    Ok(Value::Null)
                 }
                 AppOp::ExitApp => {
                     record(&self.log, "exit");
@@ -608,7 +662,7 @@ mod tests {
     }
 
     impl UpdatePackage for FakePackage {
-        fn download(&self) -> PackageDownload<'_> {
+        fn download(&self, _moved: Arc<Notify>) -> PackageDownload<'_> {
             record(&self.log, "download");
             match self.download.clone() {
                 Some(answer) => Box::pin(std::future::ready(answer)),
@@ -661,6 +715,7 @@ mod tests {
                 log: Arc::clone(&log),
                 answers: Mutex::new(script.answers.into()),
                 dialogs: Mutex::new(Vec::new()),
+                notices: Mutex::new(Vec::new()),
                 relaunch: script.relaunch,
             });
             let shutdown = Shutdown::new();
@@ -917,6 +972,66 @@ mod tests {
         assert!(rig.calls().is_empty(), "{:?}", rig.calls());
         assert!(!rig.ports.latch.is_set());
         assert!(rig.ports.shutdown.held().is_empty());
+    }
+
+    #[test]
+    fn an_accepted_update_says_that_it_is_downloading() {
+        let rig = Rig::new(Script::accepting());
+        rig.run();
+        let waited = std::time::Instant::now();
+        while rig.host.notices.lock().unwrap().is_empty() && waited.elapsed().as_secs() < 5 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            *rig.host.notices.lock().unwrap(),
+            [vec![
+                json!("Downloading update"),
+                json!("GameLib 0.16.1 is downloading. GameLib closes and starts again when the download is done."),
+            ]]
+        );
+    }
+
+    #[test]
+    fn a_slow_download_that_keeps_moving_is_not_cut_off() {
+        run_paused(async {
+            let moved = Notify::new();
+            let download = async {
+                // Forty minutes in all, a part every 100 seconds.
+                for _ in 0..24 {
+                    tokio::time::sleep(Duration::from_secs(100)).await;
+                    moved.notify_one();
+                }
+                Ok(vec![7])
+            };
+            assert_eq!(
+                unless_stalled(download, &moved, DOWNLOAD_IDLE).await,
+                Ok(vec![7])
+            );
+        });
+    }
+
+    #[test]
+    fn the_feed_package_reports_each_part_and_has_a_ceiling() {
+        let module = this_module();
+        assert!(module.contains(".download(move |_, _| moved.notify_one(), || {})"));
+        assert!(module.contains("update.timeout = Some(DOWNLOAD_CEILING);"));
+    }
+
+    #[test]
+    fn a_download_that_stops_moving_is_ended() {
+        run_paused(async {
+            let moved = Notify::new();
+            let download = async {
+                moved.notify_one();
+                std::future::pending::<Result<Vec<u8>, String>>().await
+            };
+            let started = tokio::time::Instant::now();
+            assert_eq!(
+                unless_stalled(download, &moved, DOWNLOAD_IDLE).await,
+                Err(STALLED.to_string())
+            );
+            assert_eq!(started.elapsed().as_secs(), DOWNLOAD_IDLE.as_secs());
+        });
     }
 
     /// Lets the spawned tasks run up to their next wait without moving the paused clock.

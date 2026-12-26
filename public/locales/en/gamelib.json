@@ -88,6 +88,10 @@
             }
         },
         "update": {
+            "downloading": {
+                "message": "GameLib {{version}} is downloading. GameLib closes and starts again when the download is done.",
+                "title": "Downloading update"
+            },
             "failed": {
                 "download": "GameLib couldn't download the update. Check your internet connection. GameLib will offer the update again the next time it starts.",
                 "install": "GameLib couldn't install the update, so you still have the previous version. If this keeps happening, download the new version from the GameLib releases page.",
