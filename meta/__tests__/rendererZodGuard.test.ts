@@ -16,7 +16,7 @@
  * Known limit (T-67-14, accepted): does not trace into node_modules or src/backend.
  */
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, relative, resolve, sep } from 'node:path'
 import { at } from './fixtures/indexed'
 
 const REPO = join(__dirname, '..', '..')
@@ -92,7 +92,7 @@ function isIpcTarget(
   // storeChannels.json is read by storePolicy.ts, which the preload imports by design (85-16,
   // 85-17). Every `.ts` module under ipc is still forbidden.
   if (abs.endsWith('.json')) return false
-  return abs === IPC_DIR || abs.startsWith(IPC_DIR + '/')
+  return abs === IPC_DIR || abs.startsWith(IPC_DIR + sep)
 }
 
 function isForbidden(
@@ -132,7 +132,7 @@ export function transitiveChain(
   for (const spec of valueImportSpecifiers(source)) {
     if (isForbidden(spec, entry, exists)) return [entry, spec]
     const next = resolveSpecifier(spec, entry, exists)
-    if (!next || !(next === COMMON || next.startsWith(COMMON + '/'))) continue
+    if (!next || !(next === COMMON || next.startsWith(COMMON + sep))) continue
     if (visited.has(next)) continue
     visited.add(next)
     const sub = transitiveChain(next, read, visited)

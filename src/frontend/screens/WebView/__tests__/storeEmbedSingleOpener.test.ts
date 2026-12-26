@@ -27,7 +27,7 @@
  */
 
 import { readFileSync, readdirSync, statSync } from 'fs'
-import { join, relative } from 'path'
+import { join, relative, sep } from 'path'
 
 import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
@@ -59,7 +59,7 @@ function openersIn(files: string[]): string[] {
     .filter((file) =>
       stripSourceComments(readFileSync(file, 'utf8')).includes(CALL)
     )
-    .map((file) => relative(FRONTEND_ROOT, file))
+    .map((file) => relative(FRONTEND_ROOT, file).split(sep).join('/'))
     .sort()
 }
 

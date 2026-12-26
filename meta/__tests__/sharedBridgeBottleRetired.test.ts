@@ -31,7 +31,7 @@
 import { assertAtOrAboveFloor } from '../testUtils/censusFloor'
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
-import { join, relative } from 'path'
+import { join, relative, sep } from 'path'
 
 const ROOT = join(__dirname, '..', '..')
 const SELF = join(__dirname, 'sharedBridgeBottleRetired.test.ts')
@@ -229,7 +229,7 @@ describe('the shared bridge bottle stays retired (G-95-3)', () => {
   const texts = new Map<string, string>()
   const hits: string[] = []
   for (const f of files) {
-    const rel = relative(ROOT, f)
+    const rel = relative(ROOT, f).split(sep).join('/')
     const src = readFileSync(f, 'utf8')
     texts.set(rel, scanText(src, rel))
     for (const h of findHits(src, rel)) hits.push(`${rel}: ${h}`)

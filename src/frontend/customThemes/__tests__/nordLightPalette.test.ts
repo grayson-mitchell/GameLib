@@ -16,7 +16,7 @@
  * colours computed at render time by `color-mix()` between two palette colours.
  */
 import { readFileSync, readdirSync } from 'fs'
-import { join, relative } from 'path'
+import { join, relative, sep } from 'path'
 import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 import { cssBlock, customProps } from 'frontend/testUtils/scssTokenSource'
 import { contrastRatio, parseColour } from '../colour'
@@ -117,7 +117,7 @@ const nordLightRules = (): Array<{ file: string; body: string }> =>
   stylesheetsUnder(FRONTEND_ROOT).flatMap((file) => {
     const source = readStripped(file)
     return [...source.matchAll(NORD_LIGHT_SELECTOR)].map((m) => ({
-      file: relative(REPO_ROOT, file),
+      file: relative(REPO_ROOT, file).split(sep).join('/'),
       body: blockAfter(source, m.index ?? 0)
     }))
   })
