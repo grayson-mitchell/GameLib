@@ -877,7 +877,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears and GameLib is still 0.16.1.
-result: pending
+result: pass — the second start of the updated GameLib showed no box in one minute; log `(09:06:19) updater: up to date`, `gamelib-shell.exe` still 0.16.1.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
