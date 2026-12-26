@@ -28,11 +28,15 @@ import type { InstallPlatform, Runner } from 'common/types'
 interface DefaultPlatformInput {
   /** Host is macOS. */
   isMac: boolean
+  /** Host is Linux. */
+  isLinux: boolean
   runner: Runner
   /** STEAM-only depot signal, from `resolveDepotAvailability()`. */
   macDepotOffered: boolean
   /** `gameInfo.is_mac_native` — the store library's own statement. */
   isMacNative: boolean
+  /** `gameInfo.is_linux_native` — the store library's own statement. */
+  isLinuxNative: boolean
 }
 
 /**
@@ -54,7 +58,10 @@ export function resolveMacNativeOffered({
   runner,
   macDepotOffered,
   isMacNative
-}: Omit<DefaultPlatformInput, 'isMac'>): boolean {
+}: Pick<
+  DefaultPlatformInput,
+  'runner' | 'macDepotOffered' | 'isMacNative'
+>): boolean {
   return hasCapability(runner, 'usesBottleRuntime')
     ? macDepotOffered
     : isMacNative
@@ -66,17 +73,27 @@ export function resolveMacNativeOffered({
  * Steam behaviour is deliberately UNCHANGED — see the 34.15 D-14 note in `index.tsx` for why
  * Windows is the correct unknown-case answer there, and note that that reasoning is Steam-specific
  * and does not transfer to runners whose library data states mac-nativeness outright.
+ *
+ * On Linux a non-Steam game with a Linux build preselects it (2026-12-27: Endless Sky on GOG opened on
+ * Windows beside its own Linux option). This is the field the availability seed and Console Mode read. Steam
+ * is left out: its client picks the build there, and its Windows value keeps the 34.13 gating rows as they are.
  */
 export function resolveDefaultPlatform({
   isMac,
+  isLinux,
   runner,
   macDepotOffered,
-  isMacNative
+  isMacNative,
+  isLinuxNative
 }: DefaultPlatformInput): InstallPlatform {
   const macOffered = resolveMacNativeOffered({
     runner,
     macDepotOffered,
     isMacNative
   })
-  return isMac && macOffered ? 'Mac' : 'Windows'
+  if (isMac && macOffered) return 'Mac'
+  if (isLinux && isLinuxNative && !hasCapability(runner, 'usesBottleRuntime')) {
+    return 'linux'
+  }
+  return 'Windows'
 }

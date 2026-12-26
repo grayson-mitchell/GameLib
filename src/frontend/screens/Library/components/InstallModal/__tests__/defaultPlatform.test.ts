@@ -29,11 +29,13 @@ describe('resolveDefaultPlatform (quick 260824-u8b)', () => {
         expect(
           resolveDefaultPlatform({
             isMac: true,
+            isLinux: false,
             runner,
             // The exact live condition: a non-Steam title has no depot probe at all, so this is
             // false. Before this fix that alone forced 'Windows'.
             macDepotOffered: false,
-            isMacNative: true
+            isMacNative: true,
+            isLinuxNative: false
           })
         ).toBe('Mac')
       }
@@ -45,9 +47,11 @@ describe('resolveDefaultPlatform (quick 260824-u8b)', () => {
         expect(
           resolveDefaultPlatform({
             isMac: true,
+            isLinux: false,
             runner,
             macDepotOffered: false,
-            isMacNative: false
+            isMacNative: false,
+            isLinuxNative: false
           })
         ).toBe('Windows')
       }
@@ -68,9 +72,11 @@ describe('resolveDefaultPlatform (quick 260824-u8b)', () => {
       expect(
         resolveDefaultPlatform({
           isMac: true,
+          isLinux: false,
           runner: 'steam',
           macDepotOffered: false,
-          isMacNative: true
+          isMacNative: true,
+          isLinuxNative: false
         })
       ).toBe('Windows')
     })
@@ -79,9 +85,11 @@ describe('resolveDefaultPlatform (quick 260824-u8b)', () => {
       expect(
         resolveDefaultPlatform({
           isMac: true,
+          isLinux: false,
           runner: 'steam',
           macDepotOffered: true,
-          isMacNative: false
+          isMacNative: false,
+          isLinuxNative: false
         })
       ).toBe('Mac')
     })
@@ -102,13 +110,58 @@ describe('resolveDefaultPlatform (quick 260824-u8b)', () => {
         expect(
           resolveDefaultPlatform({
             isMac: false,
+            isLinux: false,
             runner,
             macDepotOffered: true,
-            isMacNative: true
+            isMacNative: true,
+            isLinuxNative: false
           })
         ).toBe('Windows')
       }
     )
+  })
+})
+
+describe('a Linux host (2026-12-27)', () => {
+  const onLinux = (runner: Runner, isLinuxNative: boolean) =>
+    resolveDefaultPlatform({
+      isMac: false,
+      isLinux: true,
+      runner,
+      macDepotOffered: true,
+      isMacNative: true,
+      isLinuxNative
+    })
+
+  it.each(NON_STEAM_RUNNERS)(
+    'defaults to linux for a %s title with a Linux build, else to Windows',
+    (runner) => {
+      expect(onLinux(runner, true)).toBe('linux')
+      expect(onLinux(runner, false)).toBe('Windows')
+    }
+  )
+
+  it('leaves Steam on Windows, and no other host picks linux', () => {
+    expect(onLinux('steam', true)).toBe('Windows')
+    expect(
+      resolveDefaultPlatform({
+        isMac: false,
+        isLinux: false,
+        runner: 'gog',
+        macDepotOffered: false,
+        isMacNative: false,
+        isLinuxNative: true
+      })
+    ).toBe('Windows')
+  })
+
+  it('SOURCE GATE: the dialog takes its default from this function', () => {
+    const source = stripSourceComments(
+      readFileSync(join(__dirname, '..', 'index.tsx'), 'utf-8')
+    )
+    expect(source).toContain('resolveDefaultPlatform({')
+    expect(source).toContain('useState<InstallPlatform>(defaultPlatform)')
+    expect(source).toContain('setPlatformToInstall(defaultPlatform)')
   })
 })
 
