@@ -20,26 +20,28 @@ The launch log holds `can't get libdl.so`, a text of MangoHud's own libraries, a
 
 ## Cause
 
-Not GameLib's environment: reproduced in a plain terminal shell.
+Not GameLib's environment: reproduced in a plain terminal shell, without GameLib.
 
-- `mangohud --dlsym /bin/true`: `can't get libdl.so`, exit 1.
-- `mangohud /bin/true`: exit 0.
+- `mangohud --dlsym /bin/true`: `can't get libdl.so`, exit 1. Every program stops.
+- `mangohud /bin/true`: exit 0, but `mangohud .../Endless Sky/start.sh` ends in under a second with `can't get dlopen()` and a bus
+  error. A small Python program that loads libGL and asks for `glXGetProcAddress` stops the same way.
 
-So this package's `--dlsym` mode stops every program. Likely, not confirmed: glibc 2.34 and later hold libdl inside libc, and MangoHud
-0.6.5 looks for a loaded `libdl.so`. GameLib always passes `--dlsym` (`prepare_launch`, taken over from the TypeScript).
-
-## Next
-
-Before a launch with MangoHud on, run `mangohud --dlsym true` once, bounded, with the child environment. If it fails, leave `--dlsym`
-out and say so in the launch log. If plain `mangohud` fails too, start the game without it and say so. Then check that the overlay
-shows over a native OpenGL game without `--dlsym`; that was not tried.
+So this package cannot preload its libraries here at all, and `mangohud` without `--dlsym` is no way out. Likely, not confirmed in its
+source: glibc 2.34 and later hold libdl inside libc, and MangoHud 0.6.5 looks for `dlopen` in `libdl.so`. It is the only version the
+machine's package sources offer.
 
 ## Fixed in code (2026-12-27)
 
-Before a game is wrapped in MangoHud, `probe_mangohud` starts `true` through it (a helper, 5 s limit per try): with `--dlsym`, then
-without. The first that exits 0 is used. If neither does, the game starts without MangoHud. Both fallbacks write a warning to the
-game's launch log. A launch inside gamescope is not probed, because gamescope shows the overlay itself.
+`b15f414cf0` fell back to plain `mangohud`, chosen by a probe that started `true`. That was wrong: an OpenGL game would still have
+died. Corrected the same day: `probe_mangohud` starts `true` through `mangohud --dlsym` once (a helper, 5 s limit). If that does not
+exit 0, the game gets `/usr/bin/env MANGOHUD=1` in place of the `mangohud` script. That turns on MangoHud's Vulkan layer and preloads
+nothing, and a warning in the game's launch log says that OpenGL games start without the overlay. Inside gamescope nothing is probed,
+because gamescope shows the overlay itself.
 
-Run against this machine's MangoHud 0.6.5, the probe answers `Plain`.
+Endless Sky started with `/usr/bin/env MANGOHUD=1` in a terminal kept running until it was stopped after 8 s. No overlay is expected
+there: it is an OpenGL game.
 
-Still to see, in a build with this fix: Endless Sky starts with "Enable Mangohud" on, and whether the overlay shows without `--dlsym`.
+## Still to see, in a build with this fix
+
+1. Endless Sky starts with "Enable Mangohud" on, the Linux version and the Windows version.
+2. The overlay shows over a Vulkan game, for example a Proton game that draws through DXVK.

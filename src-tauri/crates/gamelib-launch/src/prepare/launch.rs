@@ -414,27 +414,16 @@ pub async fn prepare_launch(
     // `setup_wrappers` leaves this command out.
     if game_scope_command.is_empty() {
         if let Some(bin) = mango_hud_command.first().cloned() {
-            match deps.mangohud_mode(bin.clone()).await {
-                MangoHudMode::Dlsym => {}
-                MangoHudMode::Plain => {
-                    mango_hud_command = vec![bin];
-                    log.push(entry(
-                        "warning",
-                        vec![json!(
-                            "The installed MangoHud does not work with `--dlsym`, so it is started without it. The overlay may not show in some OpenGL games."
-                        )],
-                    ));
-                }
-                MangoHudMode::Broken => {
-                    mango_hud_command.clear();
-                    log.push(entry(
-                        "warning",
-                        vec![json!(
-                            "Mangohud is enabled, but the installed MangoHud cannot start a program. The game is started without it."
-                        )],
-                    ));
-                }
+            let mode = deps.mangohud_mode(bin.clone()).await;
+            if mode == MangoHudMode::VulkanOnly {
+                log.push(entry(
+                    "warning",
+                    vec![json!(
+                        "The installed MangoHud stops OpenGL games on this system, so only its Vulkan overlay is turned on. An OpenGL game starts without the overlay. A newer MangoHud may fix this."
+                    )],
+                ));
             }
+            mango_hud_command = mode.command(bin);
         }
     }
 
@@ -723,8 +712,11 @@ mod tests {
             |reply: &PrepareLaunchReply| reply.log.iter().filter(|e| e.level == "warning").count();
         for (mode, command, warned) in [
             (MangoHudMode::Dlsym, vec!["/usr/bin/mangohud", "--dlsym"], 0),
-            (MangoHudMode::Plain, vec!["/usr/bin/mangohud"], 1),
-            (MangoHudMode::Broken, vec![], 1),
+            (
+                MangoHudMode::VulkanOnly,
+                vec!["/usr/bin/env", "MANGOHUD=1"],
+                1,
+            ),
         ] {
             let reply = run(mode, json!({"showMangohud": true}));
             assert!(reply.success);
@@ -733,14 +725,14 @@ mod tests {
             assert_eq!(warnings(&reply), warned, "{mode:?}");
         }
         // Switched off, or shown by gamescope itself: MangoHud's state is no matter of this launch.
-        let off = run(MangoHudMode::Broken, json!({"showMangohud": false}));
+        let off = run(MangoHudMode::VulkanOnly, json!({"showMangohud": false}));
         assert_eq!(
             (off.mango_hud_command.as_deref(), warnings(&off)),
             (Some(&[][..]), 0)
         );
         let mut settings = gamescope_settings("");
         settings["showMangohud"] = json!(true);
-        assert_eq!(warnings(&run(MangoHudMode::Broken, settings)), 0);
+        assert_eq!(warnings(&run(MangoHudMode::VulkanOnly, settings)), 0);
     }
 
     fn gamescope_settings(options: &str) -> Value {
