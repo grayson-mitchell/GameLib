@@ -37,6 +37,8 @@ no window, console game its window, each with and without PowerShell.
 - A store game whose program cannot be read (missing `goggame` file, say) is taken for a GUI program.
 - A GUI launcher that starts a console game is unaffected: Windows gives that game its own window.
 
-## Live check owed
+## Live check
 
-- Windows: Balrum from a build with the fix. Its `Balrum.exe` is a GUI program (read from the installed file), so no window is expected.
+- Windows: **passed live** 2026-12-27 on a dev build of `main`, started with no console as the installed app is: Balrum from GameLib, no console window
+  beside it, quit normally with no error box (operator). `gamelib.log`: launched 09:54:39, ended 09:54:50, no `Error launching game`.
+- Not checked live with a real game: a console game, Epic, Amazon and sideload (tests and the probe game only).

@@ -36,4 +36,5 @@ game's own program (`goggame-<id>.info`, legendary's `executable`, `fuel.json`, 
 `0xC000013A` on a game run now counts as a stop: no error box. `CREATE_NEW_CONSOLE` for the game alone was not possible, because the
 store CLI starts it, not GameLib; `DETACHED_PROCESS` was measured and opens a window for the CLI's own second process.
 
-Owed: a live launch of Balrum from a GameLib build with the fix.
+Windows **passed live** 2026-12-27 on a dev build of `main`, started with no console as the installed app is: Balrum from GameLib, no console window
+beside it, quit normally with no error box (operator). `gamelib.log`: launched 09:54:39, ended 09:54:50, no `Error launching game`.
