@@ -1171,6 +1171,63 @@ async fn linux_writes_both_entries_when_both_folders_exist() {
     assert!(out.exists_after && out.refused.is_empty());
 }
 
+/// GNOME refuses a Desktop launcher without `metadata::trusted`: the copy GameLib wrote is marked, the menu
+/// entry is not, a failed `gio` fails nothing, and a file GameLib refused to write is never marked.
+#[tokio::test]
+async fn linux_marks_only_the_desktop_copy_it_wrote_as_trusted() {
+    for (code, foreign) in [
+        (Some(0), false),
+        (Some(1), false),
+        (None, false),
+        (Some(0), true),
+    ] {
+        let (profile, ctx, _) = linux_rig();
+        let runner = Arc::new(gamelib_shortcuts::testing::ScriptedRunner::answering(
+            SpecOutput {
+                code,
+                ..SpecOutput::default()
+            },
+        ));
+        let ctx = ctx.with_proc(runner.clone());
+        let (desktop, menu) = shortcut_files(
+            Platform::Linux,
+            &profile.paths,
+            OUTCOME_TITLE,
+            OUTCOME_APP,
+            None,
+        );
+        let (desktop, menu) = (desktop.expect("desktop"), menu.expect("menu"));
+        fs::create_dir_all(desktop.parent().expect("a parent")).expect("desktop dir");
+        fs::create_dir_all(menu.parent().expect("a parent")).expect("menu dir");
+        if foreign {
+            fs::write(&desktop, "[Desktop Entry]\nName=Theirs\nExec=/usr/bin/x\n").expect("theirs");
+        }
+
+        let out = add_with_desktop(
+            &ctx,
+            add_args(outcome_game(), true, true, true, false),
+            None,
+        )
+        .await;
+
+        let marks: Vec<(String, Vec<String>)> = runner
+            .spawns()
+            .into_iter()
+            .map(|s| (s.program, s.argv))
+            .collect();
+        if foreign {
+            assert!(marks.is_empty(), "{marks:?}");
+            assert_eq!(out.refused.len(), 1);
+            continue;
+        }
+        let path = desktop.to_string_lossy().into_owned();
+        let argv = ["set", &path, "metadata::trusted", "true"].map(str::to_string);
+        assert_eq!(marks, vec![("gio".to_string(), argv.to_vec())]);
+        assert_eq!(out.message(), None, "{code:?}");
+        assert_eq!(out.written.len(), 2, "{code:?}");
+    }
+}
+
 #[test]
 fn win32_shortcut_files_have_no_desktop_path_without_a_registry_folder_and_use_it_when_given() {
     let paths = ShortcutPaths {

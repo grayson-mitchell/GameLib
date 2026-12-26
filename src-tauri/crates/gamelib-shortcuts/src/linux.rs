@@ -37,6 +37,9 @@
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use std::time::Duration;
+
+use gamelib_core::process::{ProcSpec, SpecRunner};
 
 use crate::launch_url::launch_url;
 use crate::proof::{is_gamelib_desktop_file, judge_write_target, WriteRefused, WriteTarget};
@@ -44,6 +47,9 @@ use crate::proof::{is_gamelib_desktop_file, judge_write_target, WriteRefused, Wr
 /// The Desktop copy's mode (`writeFile(..., { mode: 0o777 })`). The umask applies, as it does to
 /// Node's `mode` option, and only when the file is created.
 pub const DESKTOP_COPY_MODE: u32 = 0o777;
+
+/// How long `gio` gets to mark a shortcut before it is ended.
+const MARK_TRUSTED_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// The one argument `Exec=xdg-open` hands the protocol handler: the percent-encoded launch URL (the
 /// `.lnk` arm's encoder), every `%` written `%%`, inside double quotes.
@@ -139,6 +145,27 @@ pub fn write_desktop_file(
         let _ = fs::remove_file(path);
         failed(e)
     })
+}
+
+/// Marks the Desktop copy GameLib has just written as trusted (`metadata::trusted`, what "Allow Launching"
+/// sets). GNOME's desktop icons refuse to start a launcher without it, executable or not. Only ever called
+/// for a file [`write_desktop_file`] wrote. The file works without the mark on other desktops, and `gio` may
+/// be missing there, so a failure is the caller's to log and never a failed shortcut. The reason holds no path.
+pub async fn mark_trusted(proc: &dyn SpecRunner, path: &Path) -> Result<(), String> {
+    let path = path.to_str().ok_or("the path is not UTF-8")?;
+    let mut spec = ProcSpec::new("shortcuts-trust", "gio");
+    spec.argv = ["set", path, "metadata::trusted", "true"]
+        .map(str::to_string)
+        .to_vec();
+    spec.timeout = Some(MARK_TRUSTED_TIMEOUT);
+    let out = proc.run(spec, None).await;
+    match out.code {
+        Some(0) => Ok(()),
+        Some(code) => Err(format!("gio exited {code}")),
+        None if out.timed_out => Err("gio did not exit in time".to_string()),
+        None if out.cancelled => Err("gio was stopped by shutdown".to_string()),
+        None => Err("gio could not run".to_string()),
+    }
 }
 
 #[cfg(test)]
