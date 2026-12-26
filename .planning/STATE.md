@@ -2945,6 +2945,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-en4 | Programs started after a Linux self-update no longer get the old AppImage's paths (`child_env` drops older mounts of the same AppImage) | 2026-12-27 | 5a4d775f21 | Fixed in code; live check owed at the next real update | [261227-en4-relaunch-after-linux-self-update-keeps-t](./quick/261227-en4-relaunch-after-linux-self-update-keeps-t/) |
 | fast | Three Rust golden tests (depot, engine, sideload) no longer depend on the umask; tests only; todo closed | 2026-12-27 | 6743e3e3e2 | Pass under umask 002 and 022 | — |
 | fast | Linux desktop shortcuts GameLib writes are marked trusted (`gio set metadata::trusted`) | 2026-12-27 | 44b68d2d07 | Fixed in code; live check owed in a new build | — |
+| fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Fixed in code; live check owed in a new build | — |
 
 ## Deferred Items
 
