@@ -69,3 +69,19 @@ keep the AppImage environment on purpose. Failed helpers' stderr is NOT logged (
 A gate in `rustSourceRules.test.ts` fails on a new bare spawn, opener call or environment snapshot.
 A real AppImage still has to prove it: Epic and GOG sign-in, a Windows game under Proton, `.tar.xz` unpacking, and a Steam client
 started by Play (`/proc/<steam pid>/environ` holds no `.mount_GameLi` path and no `PYTHONHOME`).
+
+## Resolution (2026-12-27)
+
+Proven live on Linux (Pop!_OS) in real AppImages:
+
+- Epic and GOG sign-in: 99-UAT item 58, second and third 0.16.0 drafts. GOG's first failure there had another cause (the missing
+  `gog_store` folder, its own todo).
+- A Windows game under Proton started by GameLib: items 71 and 73. Its processes held no `.mount_GameLi` path and no `PYTHONHOME`.
+- `.tar.xz` unpacking: item 75 (Proton-CachyOS installed) and item 76 (both anti-cheat runtimes).
+- A Steam client started by Play, on 2026-12-27: with Steam closed, Play on ADOM started it (11:13:39). The client's environment
+  held no `PYTHONHOME` and no `.mount_GameLi` path. GameLib was then closed and its mount was gone; in that same client The Age of
+  Decadence (230070, `AoD64.exe`) started under Proton and was still running a minute later. None of its processes held an AppImage
+  path, and Steam's console log had no `encodings` or `libXau` error. That is the case that failed in item 79.
+
+Left over, with no harm seen: children inherit GameLib's working folder, which is inside the mount. Todo
+`2026-12-27-linux-children-inherit-the-appimage-working-folder.md`.
