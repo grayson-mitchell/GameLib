@@ -1332,7 +1332,7 @@ steps:
 log: `updater: 0.16.1 offered`.
 
 expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
-result: pending
+result: pass — on 2026-12-27 the published 0.16.0 AppImage (digest equal to the release asset) showed the update box; after "Not now" System Information still showed 0.16.0 (operator). Log `(10:18:16) updater: 0.16.1 offered`, no download line, all five stores healthy, `exit finished in 564 ms`. Checked by Claude: the AppImage file, `config.json`, `store/config.json` and the download list are unchanged. Log kept as `GameLib-gate-99/logs/l91-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-09
 
@@ -1347,7 +1347,7 @@ steps:
    try this item once more.
 
 expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
-result: pending
+result: pass — "Install" then close at once: `(10:20:32) quit (window close): started`, `updater: the download failed`, `exit finished in 475 ms`; the AppImage stayed the 0.16.0 file, unchanged, with no partial file beside it. The next start was a working 0.16.0 with all five stores healthy, and it offered 0.16.1 again (`10:21:18`); "Not now" pressed. Settings and download list unchanged. Logs `l92-run1-gamelib.log`, `l92-run2-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
@@ -1368,7 +1368,7 @@ log: in the order `updater: 0.16.1 offered`, the download going on before it, an
 the package was fetched.
 
 expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back as 0.16.1 from the same file, with the same stores signed in, the same settings, library and Completed list, and the game still in the download list.
-result: pending
+result: pass — the running download was Alan Wake (GOG). Closed with Yes on 0.16.0: `stays in the download queue`. Next 0.16.0 start: the download went on by itself at 10:24:12, then `updater: 0.16.1 offered` at 10:24:24; after "Install" the question about the download came only after the update was fetched (operator; the log does not show the fetch), Yes, `exit finished in 390 ms` at 10:25:34, and GameLib came back by itself as 0.16.1. Checked by Claude: the file at the old path is the published 0.16.1 (digest equal to the release asset) and executable; all five stores healthy; `config.json` and `store/config.json` identical to a copy taken before; the same 6 Completed entries; Alan Wake still queued and going on by itself at 10:25:40; no `node` and no `gamelib-sidecar` (item 65 repeated). The operator found library, settings and Download Manager right. Issue: until the next normal start the relaunched GameLib hands the old AppImage's library paths to the programs it starts (a `.tar.xz` does not unpack with them), and the old AppImage process stays; both the old process and its mount were gone after GameLib was closed. Todo `2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md`. Logs `l93-run1-gamelib.log`, `l93-run2-gamelib.log`, `l93-run3-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 
@@ -1381,7 +1381,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears and GameLib is still 0.16.1.
-result: pending
+result: pass — the second start of the updated GameLib showed no box (operator); log `(10:28:55) updater: up to date`, 17 s after the start, and the AppImage is still the published 0.16.1. The stale library paths of item 93 were gone after this normal start. Log `l94-l95-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
@@ -1394,7 +1394,7 @@ steps:
 3. Stop the game.
 
 expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
-result: pending
+result: pass — `xdg-open` with `gamelib://launch?appName=gZD9DKJMF9X2m4eA3zrrDC&runner=sideload` (the sideloaded entry "clock test", xclock) was taken by the open 0.16.1 (`(10:29:19) link (second instance): started, cold=false`), which launched it; the clock opened and there was one GameLib only. Log `l94-l95-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
