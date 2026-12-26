@@ -276,7 +276,7 @@ steps:
 log: `updater: 0.16.1 offered`.
 
 expected: a box says that version 0.16.1 is available, with the buttons "Not now" and "Install"; after "Not now" GameLib is still 0.16.0 and nothing was downloaded or changed.
-result: pending
+result: pass — 2026-12-27. `(08:37:18) updater: 0.16.1 offered`, 16 s after the start; the operator read the box as an update to 0.16.1 being available and pressed "Not now". The installed app was still 0.16.0, every key of the settings files and both download lists were the same as before, and the exit was clean.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-09
 
@@ -291,7 +291,7 @@ steps:
    this item once more.
 
 expected: the next start is a 0.16.0 that works as before, with the same stores signed in, and it offers 0.16.1 again.
-result: pending
+result: pass — 2026-12-27. Offer at 08:40:15, Cmd+Q at 08:40:17 during the download: `WARN: updater: the download failed`, `exit finished in 417 ms`. The app on disk was still 0.16.0 with a valid signature. The next start had all five stores healthy and offered 0.16.1 again (08:40:47); settings and lists unchanged.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
@@ -312,7 +312,7 @@ log: in the order `updater: 0.16.1 offered`, the download going on before it, an
 the package was fetched.
 
 expected: GameLib downloads the update, asks about the running download, and after Yes closes and comes back by itself as 0.16.1, with the same stores signed in, the same settings, library and Completed list, no Keychain box, and the game still in the download list.
-result: pending
+result: pass — 2026-12-27, with Alan Wake (GOG) downloading. The start at 08:44:35 went on with the download by itself (`Installing 1207659037` at 08:44:41), then `(08:44:52) updater: 0.16.1 offered`, `(08:45:24) The app is quitting; 1207659037 stays in the download queue`, `exit finished in 376 ms`; 0.16.1 started by itself at 08:45:25 and logged `(08:45:42) updater: up to date`. All five stores healthy, no settings key changed, 62 finished entries as before, the game still queued and going on. The app in Applications is 0.16.1: `codesign --verify` ok, accepted, `source=Notarized Developer ID`, stapled; `noNodeInPackage` 518 files, 0 findings. The question about the download has no log line of its own; the operator answered "yes" to the list of what to look for, which also named the version, the stores and no Keychain box.
 rule: must pass
 source: 99-CONTEXT.md D-02, D-03; 2026-12-17-phase-99-finished-list-survives-an-upgrade.md
 
@@ -325,7 +325,7 @@ steps:
 log: `updater: up to date`.
 
 expected: no update box appears and GameLib is still 0.16.1.
-result: pending
+result: pass — 2026-12-27. The second start of 0.16.1 logged `(08:47:06) updater: up to date` and offered nothing; the operator reported no box.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
@@ -339,7 +339,7 @@ steps:
 4. Stop the game.
 
 expected: the GameLib that is already open takes the link and starts the game, and no second GameLib appears.
-result: pending
+result: pass — 2026-12-27, Endless Sky (GOG): `(08:48:04) link (OS deep link): started, cold=false`, `Launching Endless Sky (1829678475)`. One GameLib process ran, from Applications, although an old 0.11.0 copy is also on this Mac. The game was quit and GameLib closed cleanly.
 rule: must pass
 source: 99-CONTEXT.md D-02
 
