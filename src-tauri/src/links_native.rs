@@ -43,7 +43,7 @@ use gamelib_i18n::Catalog;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_nile::ctx::NileCtx;
 use serde_json::{json, Map};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
@@ -258,6 +258,27 @@ pub(crate) fn process_age_secs() -> f64 {
         .get_or_init(Instant::now)
         .elapsed()
         .as_secs_f64()
+}
+
+/// The sources whose link can be the one that started this process: its own arguments and the OS's event. A link from a second
+/// instance (the socket, the Windows pipe) goes to a GameLib that was already running.
+const START_SOURCES: [&str; 2] = ["cold start", "OS deep link"];
+
+/// Set once a link started this process ([`note_start_link`]).
+static STARTED_BY_LINK: AtomicBool = AtomicBool::new(false);
+
+/// The process's mark of a start by a link.
+pub(crate) fn start_link() -> &'static AtomicBool {
+    &STARTED_BY_LINK
+}
+
+/// Marks `started` when this link is the one that started GameLib: it came from a [`START_SOURCES`] source before the window
+/// was ready. macOS does not put that link in the arguments, it arrives as an event once the app runs (99 review CR-02), so
+/// the fact is taken where the link is received. A link to a GameLib whose window is up is not a start.
+pub(crate) fn note_start_link(started: &AtomicBool, source: &str, renderer_ready: bool) {
+    if !renderer_ready && START_SOURCES.contains(&source) {
+        started.store(true, Ordering::SeqCst);
+    }
 }
 
 /// The running platform's path rules.
@@ -592,6 +613,7 @@ fn run_link(ctx: &Arc<NativeCtx>, url: &str, source: &'static str, cold: bool, e
 /// link is the `link` thread's.
 pub(crate) fn dispatch(ctx: &Arc<NativeCtx>, url: String, source: &'static str) {
     let ready = Arc::clone(crate::frontend_ready_native::global());
+    note_start_link(start_link(), source, ready.is_ready());
     let cold = links::is_cold(ready.is_ready(), process_age_secs());
     let env = LinkEnv {
         ready,

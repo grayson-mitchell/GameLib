@@ -4,7 +4,10 @@
 //!
 //! One start: [`start`] (in `run_setup`) reads the facts and holds the check, making no request. The first `frontendReady`
 //! releases it ([`on_frontend_ready`]), [`UPDATE_CHECK_DELAY`] later it waits for the network, asks the feed once, and offers
-//! a newer version in one box. The delay is past the download queue's own startup wait, so the box never stands in front of
+//! a newer version in one box. A start by a `gamelib://` link makes no request: an argument is read with the facts, and the
+//! link macOS delivers as an event later is read at check time ([`crate::links_native::start_link`]).
+//!
+//! The delay is past the download queue's own startup wait, so the box never stands in front of
 //! an unloaded window and a stored download is running again when the person answers. One `updater:` line says what
 //! happened; the feed's release notes are neither shown nor logged, and the plugin's error text goes to stderr only.
 //!
@@ -27,11 +30,12 @@ use super::*;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use gamelib_app::app_update::{
     offer_from, run_offer, skip_reason, AppUpdatePorts, FailurePrompt, GateFacts, Offer,
-    UpdateAnswer, UpdatePrompt, WorkEnded,
+    SkipReason, UpdateAnswer, UpdatePrompt, WorkEnded,
 };
 use gamelib_app::Platform;
 use gamelib_core::child_env::ChildEnv;
@@ -408,9 +412,26 @@ async fn ask_feed(app: &AppHandle) -> Result<Option<Update>, String> {
     updater.check().await.map_err(|error| error.to_string())
 }
 
-/// The check, on the thread `run_once_when_online` gave it, which holds its registrant until this returns. A found offer is
-/// handed to a thread of its own.
+/// Runs `ask` unless a link started GameLib. It is read here, at check time, and not with the facts [`start`] reads: macOS
+/// hands the starting link over after setup, and the check comes long after the window is ready, when the mark is final.
+fn unless_started_by_a_link(started: &AtomicBool, ask: impl FnOnce()) {
+    if started.load(Ordering::SeqCst) {
+        shell_log(&format!(
+            "updater: skipped ({})",
+            SkipReason::StartedByLink.word()
+        ));
+        return;
+    }
+    ask();
+}
+
+/// The check, on the thread `run_once_when_online` gave it, which holds its registrant until this returns.
 fn check(app: AppHandle) {
+    unless_started_by_a_link(crate::links_native::start_link(), move || check_feed(app));
+}
+
+/// One request to the feed; a found offer is handed to a thread of its own.
+fn check_feed(app: AppHandle) {
     let token = gamelib_core::shutdown::global().token();
     let answered = tauri::async_runtime::block_on(async {
         tokio::select! {
@@ -470,11 +491,11 @@ fn offer_on_thread(app: AppHandle, offer: Offer, update: Update) {
 mod tests {
     use super::*;
     use crate::downloads_dispatch::STARTUP_DELAY;
-    use gamelib_app::app_update::{SkipReason, UpdateOutcome, UpdateStep};
+    use gamelib_app::app_update::{UpdateOutcome, UpdateStep};
     use gamelib_i18n::Catalog;
     use serde_json::Value;
     use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     type Log = Arc<Mutex<Vec<String>>>;
 
@@ -1008,10 +1029,11 @@ mod tests {
         }
     }
 
+    /// Windows and Linux give the starting link to the new process as an argument. macOS does not: see the next test.
     #[test]
-    fn a_start_by_a_link_is_skipped_on_all_three_systems() {
+    fn a_start_by_a_link_argument_is_skipped_on_windows_and_linux() {
         let file = an_existing_file();
-        for platform in EVERY_PLATFORM {
+        for platform in [Platform::Windows, Platform::Linux] {
             assert_eq!(
                 skipped(
                     &["--some-flag", "gamelib://launch?appName=1"],
@@ -1023,6 +1045,47 @@ mod tests {
                 "{platform:?}"
             );
         }
+    }
+
+    /// How often the feed is asked after `links`, each a (source, window ready) pair, have been received.
+    fn asked_after(links: &[(&str, bool)]) -> usize {
+        let started = AtomicBool::new(false);
+        for (source, ready) in links {
+            crate::links_native::note_start_link(&started, source, *ready);
+        }
+        let mut asked = 0;
+        unless_started_by_a_link(&started, || asked += 1);
+        asked
+    }
+
+    #[test]
+    fn a_start_by_a_link_the_os_delivers_as_an_event_is_not_checked() {
+        // The macOS cold start: no argument says so, so the facts at setup let it through.
+        assert_eq!(skipped(&[], Some(true), Platform::Mac, None), None);
+        // The event then arrives before the window is ready.
+        assert_eq!(asked_after(&[("OS deep link", false)]), 0);
+        assert_eq!(asked_after(&[("cold start", false)]), 0);
+        // A later link does not undo it.
+        assert_eq!(
+            asked_after(&[("OS deep link", false), ("OS deep link", true)]),
+            0
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_running_gamelib_is_not_a_start_by_a_link() {
+        assert_eq!(asked_after(&[]), 1);
+        assert_eq!(asked_after(&[("OS deep link", true)]), 1);
+        for source in ["second instance", "windows pipe"] {
+            assert_eq!(asked_after(&[(source, false)]), 1, "{source}");
+        }
+    }
+
+    #[test]
+    fn every_received_link_is_noted_before_it_is_handled() {
+        let links = code(include_str!("links_native.rs"));
+        let body = fn_body(&links, "pub(crate) fn dispatch(");
+        assert!(body.contains("note_start_link(start_link(), source, ready.is_ready());"));
     }
 
     #[test]
