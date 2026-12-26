@@ -34,6 +34,7 @@ use gamelib_app::app_update::{
     UpdateAnswer, UpdatePrompt, WorkEnded,
 };
 use gamelib_app::Platform;
+use gamelib_core::child_env::ChildEnv;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
@@ -315,12 +316,21 @@ fn check_on_startup() -> Option<bool> {
 }
 
 /// Whether this install can replace itself. macOS replaces the `.app` and Windows runs the installer; on Linux the plugin
-/// can only replace an AppImage, which `APPIMAGE` names, so a package or a plain build is left to its own package manager.
+/// can only replace an AppImage, the one [`running_appimage`] answers, so a package or a plain build is left to its own
+/// package manager.
 fn updatable_in_place(platform: Platform, appimage: Option<&Path>) -> bool {
     match platform {
         Platform::Mac | Platform::Windows => true,
         Platform::Linux => appimage.is_some_and(Path::is_file),
     }
+}
+
+/// The AppImage this process is really running from: what `APPIMAGE` names, and only when `env` says this process runs from
+/// an AppImage (`APPDIR` set and the executable under it). Every child of any AppImage inherits `APPIMAGE`, and the plugin
+/// writes the new GameLib over whatever it names, so a GameLib build started from another AppImage's terminal must not
+/// read it as its own (99 review CR-01).
+fn running_appimage(env: &ChildEnv, appimage: Option<PathBuf>) -> Option<PathBuf> {
+    appimage.filter(|_| env.is_active())
 }
 
 /// The facts of one start over what it was started with. `arguments` are the program's, without its own name.
@@ -352,7 +362,10 @@ fn process_gate_facts(no_gui: bool) -> GateFacts {
     } else {
         Platform::Linux
     };
-    let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let appimage = running_appimage(
+        &ChildEnv::current(),
+        std::env::var_os("APPIMAGE").map(PathBuf::from),
+    );
     gate_facts(
         tauri::is_dev(),
         no_gui,
@@ -940,6 +953,57 @@ mod tests {
                 skipped(&[], Some(true), Platform::Linux, appimage),
                 Some(SkipReason::NotUpdatableInPlace),
                 "{appimage:?}"
+            );
+        }
+    }
+
+    /// The environment a process whose executable is `exe` reads, with `APPDIR` naming `appdir`.
+    fn env_of(appdir: Option<&str>, exe: &str) -> ChildEnv {
+        ChildEnv::from_parts(
+            appdir.map(|dir| ("APPDIR".into(), dir.into())),
+            Some(Path::new(exe)),
+        )
+    }
+
+    #[test]
+    fn an_inherited_appimage_is_not_replaced() {
+        // A file that exists stands for another application's AppImage, inherited through its terminal.
+        let other = an_existing_file();
+        for appdir in [None, Some("/tmp/.mount_EditorAbCdEf")] {
+            let env = env_of(appdir, "/home/u/GameLib/target/release/gamelib-shell");
+            let appimage = running_appimage(&env, Some(other.clone()));
+            assert_eq!(
+                skipped(&[], Some(true), Platform::Linux, appimage.as_deref()),
+                Some(SkipReason::NotUpdatableInPlace),
+                "{appdir:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_published_appimage_still_updates_also_after_it_relaunched_itself() {
+        let own = an_existing_file();
+        // The second env is the one after a self-update: the old mount's entries are still in the list variables.
+        let first = env_of(
+            Some("/tmp/.mount_GameLiAbCdEf"),
+            "/tmp/.mount_GameLiAbCdEf/usr/bin/gamelib-shell",
+        );
+        let relaunched = ChildEnv::from_parts(
+            [
+                ("APPDIR".into(), "/tmp/.mount_GameLiGhIjKl".into()),
+                (
+                    "PATH".into(),
+                    "/tmp/.mount_GameLiGhIjKl/usr/bin:/tmp/.mount_GameLiAbCdEf/usr/bin:/usr/bin"
+                        .into(),
+                ),
+            ],
+            Some(Path::new("/tmp/.mount_GameLiGhIjKl/usr/bin/gamelib-shell")),
+        );
+        for env in [first, relaunched] {
+            let appimage = running_appimage(&env, Some(own.clone()));
+            assert_eq!(
+                skipped(&[], Some(true), Platform::Linux, appimage.as_deref()),
+                None
             );
         }
     }
