@@ -1553,6 +1553,25 @@ async fn the_game_folder_of_a_linux_install_is_refused() {
     }
 }
 
+/// The `game` folder of a Linux install, moved out on its own, does not make the folder it lies in the install: that one has
+/// neither of the installer's files. With either of them beside `game`, it is the install.
+#[tokio::test]
+async fn a_folder_with_only_the_game_folder_of_a_linux_install_is_refused() {
+    let mut world = world();
+    world.seed_build("linux");
+    let shared = world.folder("Games");
+    std::fs::write(shared.join("precious.txt"), "keep").unwrap();
+    let inner = world.folder("Games/game");
+    world.mark(&inner, APP);
+    world.assert_not_the_game_folder(&shared).await;
+
+    let root = world.folder("disk/My copy");
+    std::fs::write(root.join("start.sh"), "#!/bin/sh").unwrap();
+    let inner = world.folder("disk/My copy/game");
+    world.mark(&inner, APP);
+    world.assert_recorded(&root).await;
+}
+
 /// A picked path that is itself a link is refused, with and without a trailing separator: uninstall would only unlink it,
 /// and the kept saves would be looked for in what it points at. A link further up the path is followed.
 #[cfg(unix)]

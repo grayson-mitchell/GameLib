@@ -24,7 +24,8 @@
 //! - this game's `goggame-<id>.info` or `gameinfo` id is in it, under whatever name; or, with no GOG file that names a
 //!   game, the build is the Linux one, the folder has the short `gameinfo`, bears GOG's folder name for the game and has
 //!   no subfolder of that name. A Windows or Mac folder without this game's file is never taken;
-//! - for a Linux build, it is not the `game` folder of an install (a folder below one that holds `gameinfo`).
+//! - for a Linux build, it is not the `game` folder of an install (a folder below one that holds `gameinfo`), and its own
+//!   `game` counts only beside a `gameinfo` or a `start.sh`.
 //!
 //! The recorded install path is deliberately no evidence: its last part can be that of a shared folder (`D:\Games`).
 
@@ -38,6 +39,8 @@ use serde_json::Value;
 /// The folders under an install that hold `goggame-<id>.info`: the install itself, a Mac bundle's resources, a Linux
 /// install's game folder. The install itself is first and the Linux one is last.
 const MARKER_PLACES: [&[&str]; 3] = [&[], &["Contents", "Resources"], &["game"]];
+/// What the Linux installer puts beside `game`. Without either, a `game` folder does not make the folder above it an install.
+const LINUX_INSTALL_FILES: [&str; 2] = ["gameinfo", "start.sh"];
 /// The most of a `gameinfo` that is read: its first five lines are a title, two versions, a language and the id.
 const GAMEINFO_READ_BOUND: u64 = 4096;
 /// The most of another `goggame-<id>.info` that is read for its `rootGameId`. A longer one is not read as a DLC's.
@@ -248,7 +251,12 @@ pub fn is_own_folder(
 
     // A file under `game` is the folder's own only where a Linux build keeps it. A game whose folder is itself called
     // `game` (by the library, or renamed to that) would otherwise name the folder above it the game's.
-    let game_is_the_installs = linux_build && name.as_ref() != Some(&game);
+    // Nor does a `game` folder that was moved out of an install on its own: a whole one has the installer's files beside it.
+    let game_is_the_installs = linux_build
+        && name.as_ref() != Some(&game)
+        && LINUX_INSTALL_FILES
+            .iter()
+            .any(|file| path.join(file).is_file());
     let places: &[&[&str]] = if game_is_the_installs {
         &MARKER_PLACES
     } else {
@@ -332,6 +340,9 @@ mod tests {
             let tree = Tree::new();
             let renamed = tree.folder("My copy");
             mark(&renamed.join(place), APP);
+            if linux {
+                write(&renamed.join("start.sh"), "#!/bin/sh");
+            }
             assert!(
                 is_own_folder(&renamed, APP, Some(NAME), true, linux),
                 "{place}"
