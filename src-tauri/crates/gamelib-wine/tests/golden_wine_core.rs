@@ -2,7 +2,9 @@
 //!
 //! - `vectors/valid_wine.json`: `valid_wine` over each wine type, present, missing and partly present,
 //!   on a fake HOME with the vector's files created;
-//! - `vectors/wine_env.json`: both env builders over every wine type, platform and toggle;
+//! - `vectors/wine_env.json`: both env builders over every wine type, platform and toggle. The file is the
+//!   recording plus one hand edit (quick 261227-k0y): the expected map of `wine-linux-fps-cap-and-hud` lost
+//!   its `DXVK_FRAME_RATE` line, because a Linux launch no longer sets it. Its settings are as recorded;
 //! - `golden/wine_command`: `run_wine_command` spawn traces over a scripted spawn seam.
 //!
 //! A count floor lives in this file next to each replay, so editing the JSON alone cannot lower the bar,
@@ -487,6 +489,39 @@ async fn the_wine_valid_op_refuses_a_bad_argument() {
         .await,
         Ok(json!(false))
     );
+}
+
+/// quick 261227-k0y: DXVK removed `DXVK_FRAME_RATE` (doitsujin/dxvk PR 5331), so only a Mac launch sets it. No
+/// recorded vector turns the limit on for a Mac, so this is what pins the macOS half.
+#[test]
+fn the_dxvk_fps_limit_reaches_a_mac_launch_only() {
+    let paths = WineEnvPaths {
+        flatpak_home: PathBuf::from("/nonexistent/home"),
+        runtime_path: PathBuf::from("/nonexistent/runtimes"),
+    };
+    for kind in ["wine", "proton"] {
+        let settings: GameSettingsView = serde_json::from_value(json!({
+            "enableDXVKFpsLimit": true,
+            "DXVKFpsCap": "60",
+            "wineVersion": { "bin": "/opt/w/bin/wine", "name": "w", "type": kind },
+        }))
+        .unwrap();
+        for (platform, want) in [(Platform::Mac, Some("60")), (Platform::Linux, None)] {
+            let env = setup_wine_env_vars(
+                &settings,
+                None,
+                platform,
+                &EnvSnapshot::default(),
+                &paths,
+                &|_| false,
+            );
+            assert_eq!(
+                env.get("DXVK_FRAME_RATE").map(String::as_str),
+                want,
+                "{kind} on {platform:?}"
+            );
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------

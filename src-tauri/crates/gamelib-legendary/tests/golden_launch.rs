@@ -61,11 +61,12 @@ use serde_json::{json, Value};
 
 const SLICE: &str = "launch";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 4] = [
+const DELTAS: [&str; 5] = [
     "legendary-launch-runner-failure-is-a-result",
     "legendary-launch-hand-off-claims-the-rotation",
     "legendary-launch-copy-failure-names-no-path-in-the-general-log",
     "legendary-log-fixed-text",
+    "legendary-launch-disable-umu-ignored",
 ];
 /// The cases `MANIFEST.json` counts (91.1-05's floor).
 const CASE_FLOOR: usize = 79;
@@ -1067,6 +1068,28 @@ fn apply_deltas(id: &str, expected: &mut Value) {
                 "getInstallInfo failed with Error: Failed to parse install info for OracleLaunch with: invalid-json"
             );
         }
+        // `legendary-launch-disable-umu-ignored` (quick 261227-k0y): the Disable umu setting is retired and a saved
+        // `true` is not read, so this case launches as its sibling without the setting does. The recorded input
+        // keeps it.
+        "launch--linux--umu-disabled-in-settings" => {
+            let (_, sibling) = cases()
+                .into_iter()
+                .find(|(id, _)| id == "launch--linux--umu")
+                .expect("the sibling case");
+            expected["runnerCalls"] = sibling["runnerCalls"].clone();
+            expected["timeline"] = sibling["timeline"].clone();
+            let calls = sibling["rustInvocations"]
+                .as_array()
+                .expect("the sibling's calls");
+            let at = calls
+                .iter()
+                .position(|call| call[0] == "info_umu_get")
+                .expect("the sibling asks for the umu id");
+            expected["rustInvocations"]
+                .as_array_mut()
+                .expect("the case's calls")
+                .insert(at, calls[at].clone());
+        }
         _ => {}
     }
 }
@@ -1414,11 +1437,12 @@ fn deltas_json_names_exactly_the_differences_this_replay_knows() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 4] = [
+    const DELTA_CASES: [&str; 5] = [
         "setup--linux--prerequisites-lookup-throws",
         "launch--windows--runner-throws",
         "launch--windows--verbose-logs",
         "launch--linux--fake-epic-exe-prefix-folder-missing",
+        "launch--linux--umu-disabled-in-settings",
     ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();

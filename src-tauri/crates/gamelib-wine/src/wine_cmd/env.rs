@@ -98,8 +98,6 @@ pub struct GameSettingsView {
     pub prefer_system_libs: bool,
     #[serde(rename = "advertiseAvxForRosetta", default)]
     pub advertise_avx_for_rosetta: bool,
-    #[serde(rename = "disableUMU", default)]
-    pub disable_umu: bool,
     #[serde(rename = "wineVersion")]
     pub wine_version: WineInstallation,
 }
@@ -337,7 +335,9 @@ pub fn build_wine_env_vars(
             put(&mut ret, "DXVK_HUD", "fps");
         }
     }
-    if settings.enable_dxvk_fps_limit {
+    // DXVK removed `DXVK_FRAME_RATE` (doitsujin/dxvk PR 5331, 2025-11-17), so a Linux launch does not set it;
+    // the Gamescope limiter does that job there. The macOS limit is unchanged.
+    if is_mac && settings.enable_dxvk_fps_limit {
         put(&mut ret, "DXVK_FRAME_RATE", &settings.dxvk_fps_cap);
     }
     if settings.enable_fsr {

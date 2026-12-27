@@ -169,18 +169,15 @@ pub fn umu_path(ctx: &WineCtx, host: &WineHost) -> PathBuf {
         .unwrap_or_else(|| js_join(&[&ctx.runtime_path.to_string_lossy(), "umu", "umu_run.py"]))
 }
 
-/// `isUmuSupported` with `checkUmuInstalled` left at its default: Linux, a proton wine, umu not disabled in
-/// the settings, and umu present.
+/// `isUmuSupported` with `checkUmuInstalled` left at its default: Linux, a proton wine, and umu present.
 pub fn umu_supported(ctx: &WineCtx, settings: &GameSettingsView, host: &WineHost) -> bool {
     umu_supported_unchecked(ctx, settings) && umu_path(ctx, host).exists()
 }
 
 /// `isUmuSupported(deps, settings, false)`: the same test without the one that asks whether umu is installed
-/// (Linux, a proton wine, umu not disabled). Reads neither the `PATH` nor the file system.
+/// (Linux and a proton wine). Reads neither the `PATH` nor the file system.
 pub fn umu_supported_unchecked(ctx: &WineCtx, settings: &GameSettingsView) -> bool {
-    ctx.engine.platform == Platform::Linux
-        && settings.wine_version.kind == WineKind::Proton
-        && !settings.disable_umu
+    ctx.engine.platform == Platform::Linux && settings.wine_version.kind == WineKind::Proton
 }
 
 /// Spawns `spec` through the seam, ending it on the app's shutdown token, on the caller's cancel and
