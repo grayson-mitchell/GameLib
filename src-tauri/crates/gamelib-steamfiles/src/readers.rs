@@ -323,7 +323,7 @@ fn with_loginusers_current_user<T>(
         .map("users")?
         .iter()
         .filter_map(|(key, v)| match v {
-            MergedValue::Map(m) => Some((key.as_ref(), m)),
+            MergedValue::Map(m) => Some((key, m)),
             _ => None,
         })
         .collect();
