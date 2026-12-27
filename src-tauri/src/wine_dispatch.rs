@@ -470,8 +470,8 @@ fn install_blocking(
 }
 
 /// The body of `installWineVersion`: decode first (a bad call is rejected the same way before and
-/// after the install), then [`install_blocking`] on the blocking pool. It answers `undefined` like the
-/// TS handler.
+/// after the install), then [`install_blocking`] on the blocking pool. It answers how the install ended
+/// ([`install_answer`]): a failed one resolves too, so the renderer reads it from the answer.
 async fn install_channel(wine: Option<Arc<WineCtx>>, args: Vec<Value>) -> Result<Value, String> {
     let release = parse_wine_version(&args)
         .map_err(|(path, code)| invalid_args("installWineVersion", &[path], &[code]))?
@@ -483,8 +483,19 @@ async fn install_channel(wine: Option<Arc<WineCtx>>, args: Vec<Value>) -> Result
         .map_err(|_| "installWineVersion: the install did not finish".to_string())?;
     // The crate refuses a version or archive name that is not one plain path component before it
     // does anything; that is the renderer's argument being wrong.
-    ended.map_err(|_| invalid_args("installWineVersion", &["0"], &["invalid_value"]))?;
-    Ok(Value::Null)
+    let outcome =
+        ended.map_err(|_| invalid_args("installWineVersion", &["0"], &["invalid_value"]))?;
+    Ok(install_answer(outcome))
+}
+
+/// The renderer's `WineInstallResult`: the outcome and, for a failed install, the step it stopped at.
+fn install_answer(outcome: gamelib_wine::manager::install::Outcome) -> Value {
+    match outcome {
+        gamelib_wine::manager::install::Outcome::Error(step) => {
+            json!({ "outcome": outcome.as_str(), "step": step.as_str() })
+        }
+        _ => json!({ "outcome": outcome.as_str() }),
+    }
 }
 
 /// The arguments `wine_manager_remove` is given: the version, and nothing else. The crate removes the
@@ -2060,7 +2071,7 @@ mod tests {
 
         fn download<'a>(
             &'a self,
-            _req: gamelib_engine::fetch::FetchRequest,
+            req: gamelib_engine::fetch::FetchRequest,
             dest: &'a std::path::Path,
             _progress: &'a (dyn Fn(gamelib_engine::fetch::Progress) + Send + Sync),
             _cancel: CancellationToken,
@@ -2069,7 +2080,13 @@ mod tests {
             Result<gamelib_engine::fetch::DownloadOutcome, gamelib_engine::fetch::FetchError>,
         > {
             Box::pin(async move {
-                std::fs::write(dest, GOLDEN_ARCHIVE)
+                // A URL that says `truncated` answers a file that is not a readable archive.
+                let archive: &[u8] = if req.url.contains("truncated") {
+                    b"this is not a tar archive"
+                } else {
+                    GOLDEN_ARCHIVE
+                };
+                std::fs::write(dest, archive)
                     .map_err(|_| gamelib_engine::fetch::FetchError::Network)?;
                 Ok(gamelib_engine::fetch::DownloadOutcome {
                     bytes: GOLDEN_ARCHIVE.len() as u64,
@@ -2246,7 +2263,7 @@ mod tests {
 
         let answer =
             tauri::async_runtime::block_on(install_channel(Some(Arc::clone(&wine)), vec![entry]));
-        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(answer, Ok(json!({ "outcome": "success" })));
 
         let installed = home
             .root()
@@ -2281,6 +2298,23 @@ mod tests {
     }
 
     #[test]
+    fn a_download_that_is_no_archive_answers_the_unpack_step_through_the_arm() {
+        let home = gamelib_testutil::FakeHome::new("wine-dispatch-install-bad-");
+        let wine = wine_over_fetch(&home, Arc::new(Recorded::default()), Arc::new(ServesGolden));
+        // A file that is no archive, with no checksum list in the way: `tar` cannot read it.
+        let mut entry = golden_entry();
+        entry["checksum"] = json!("");
+        entry["download"] =
+            json!("https://downloads.oracle.invalid/GE-Proton9-27.truncated.tar.xz");
+        seed_stored(&wine, std::slice::from_ref(&entry));
+
+        let answer =
+            tauri::async_runtime::block_on(install_channel(Some(Arc::clone(&wine)), vec![entry]));
+        assert_eq!(answer, Ok(json!({ "outcome": "error", "step": "unpack" })));
+        assert_ne!(stored_list(&wine)[0]["isInstalled"], json!(true));
+    }
+
+    #[test]
     fn a_renderer_supplied_install_dir_is_never_where_the_install_goes() {
         let home = gamelib_testutil::FakeHome::new("wine-dispatch-install-dir-");
         let wine = wine_over_fetch(&home, Arc::new(Recorded::default()), Arc::new(ServesGolden));
@@ -2295,7 +2329,7 @@ mod tests {
 
         let answer =
             tauri::async_runtime::block_on(install_channel(Some(Arc::clone(&wine)), vec![sent]));
-        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(answer, Ok(json!({ "outcome": "success" })));
 
         assert!(!elsewhere.exists(), "the supplied directory was used");
         let computed = home
@@ -2352,7 +2386,7 @@ mod tests {
         let sent = golden_entry();
         let answer =
             tauri::async_runtime::block_on(install_channel(Some(Arc::clone(&wine)), vec![sent]));
-        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(answer, Ok(json!({ "outcome": "success" })));
         delivered(&host);
         let after_install = frames_of(&frames);
         eprintln!("install frames: {after_install:#?}");
@@ -2523,7 +2557,7 @@ mod tests {
         });
         let answer = tauri::async_runtime::block_on(install_channel(Some(wine), vec![r]));
         assert!(canceller.join().unwrap(), "the install registered a cancel");
-        assert_eq!(answer, Ok(Value::Null));
+        assert_eq!(answer, Ok(json!({ "outcome": "abort" })));
         let pushes = emitter.0.lock().unwrap();
         let progress: Vec<&Value> = pushes
             .iter()

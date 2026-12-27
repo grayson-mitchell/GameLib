@@ -1557,7 +1557,7 @@
           "strict": true
         }
       ],
-      "returns": "void"
+      "returns": "WineInstallResult"
     },
     {
       "channel": "isAddedToSteam",

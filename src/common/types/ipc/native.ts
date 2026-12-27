@@ -39,6 +39,7 @@ import type {
   UserInfo,
   UploadedLogData,
   VerifyResult,
+  WineInstallResult,
   WikiInfo,
   WineInstallation,
   WineVersionInfo,
@@ -434,9 +435,10 @@ export interface NativeAsync {
   // slice (`gamelib-wine`'s install and `wine_manager_remove`). Both take one `WineVersionInfo` as the
   // renderer holds it; the Rust decode is strict (an unknown key rejects with the invalid-args marker).
   // An install is cancelled by `abort(version)`. Remove acts on the version only: the directory removed
-  // is the one the store holds, never the `installDir` the renderer sent (T-34.5-16). Both answer
-  // `undefined`; progress, notifications and `wineVersionsUpdated` are pushed as before.
-  installWineVersion: (release: WineVersionInfo) => Promise<void>
+  // is the one the store holds, never the `installDir` the renderer sent (T-34.5-16). Install answers how
+  // it ended, a failed one included; remove answers `undefined`. Progress, notifications and
+  // `wineVersionsUpdated` are pushed as before.
+  installWineVersion: (release: WineVersionInfo) => Promise<WineInstallResult>
   removeWineVersion: (release: WineVersionInfo) => Promise<void>
   // Phase 87 (87-24, D-14): whether the wine the renderer holds can run, answered by the Rust `wine`
   // slice (`gamelib-wine`'s `wine_valid`): the binaries its type needs exist (a `wine` also needs its
