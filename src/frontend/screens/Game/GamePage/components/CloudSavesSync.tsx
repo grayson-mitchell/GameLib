@@ -9,10 +9,10 @@ import { syncSaves } from 'frontend/helpers'
 import useUiState from 'frontend/state/uiState'
 import GameContext from '../../GameContext'
 import {
-  cloudSavesPathMissing,
   cloudSavesValue,
   executeCloudSync,
-  needsForceConfirm
+  needsForceConfirm,
+  useCloudSavePaths
 } from '../actions/cloudSync'
 import type {
   InstallActionGate,
@@ -35,6 +35,9 @@ interface Props {
  * (T-100-14). A sync the renderer sees reject shows fixed text under the row
  * with Retry instead of an error dialog (D-12, D-18); the raw error reaches
  * only the log.
+ *
+ * A saves folder nobody has worked out is looked up on click (G-100-8). When
+ * none is found, the row says so and Retry repeats what was asked.
  */
 const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -45,11 +48,12 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const syncRow = useRowAction('syncSaves', gameInfo.app_name)
 
   const [autoSyncSaves] = useSetting('autoSyncSaves', false)
-  const [savesPath] = useSetting('savesPath', '')
-  const [gogSaves] = useSetting('gogSaves', [])
+  const paths = useCloudSavePaths(gameInfo.app_name, gameInfo.runner)
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
-  const [lastSyncType, setLastSyncType] = useState<SyncDirection | null>(null)
+  const [lastAttempt, setLastAttempt] = useState<SyncDirection | 'open' | null>(
+    null
+  )
 
   if (!gameSettings) return null
   if (!gameInfo.is_installed) return null
@@ -87,11 +91,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     manual: t('gamelib:gamepage.installTab.cloudSaves.manual', 'Manual')
   }[value]
 
-  const pathMissing = cloudSavesPathMissing({
-    runner,
-    savesPath,
-    gogSaves
-  })
+  const pathMissing = paths.missing
 
   const reasonFor = (gate: InstallActionGate) =>
     gate.reason ? gateReasonText(gate.reason, t) : undefined
@@ -99,17 +99,21 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const closeMenu = () => setAnchorEl(null)
 
   const runSync = (syncType: SyncDirection) => {
-    setLastSyncType(syncType)
-    return syncRow.run(() =>
-      executeCloudSync({
+    setLastAttempt(syncType)
+    return syncRow.run(async () => {
+      const found = await paths.ensure()
+      if (!found) {
+        throw new Error(`no saves folder found for ${gameInfo.app_name}`)
+      }
+      await executeCloudSync({
         appName: gameInfo.app_name,
         runner,
         syncType,
-        savesPath,
-        gogSaves,
+        savesPath: found.savesPath,
+        gogSaves: found.gogSaves,
         syncSaves
       })
-    )
+    })
   }
 
   const handleSync = (syncType: SyncDirection) => {
@@ -143,15 +147,55 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     return runSync(syncType)
   }
 
-  const handleOpenFolder = () => {
+  const handleOpenFolder = async () => {
+    setLastAttempt('open')
+    const found = await paths.ensure()
+    if (!found) return
     if (isStore(runner, 'gog')) {
-      gogSaves.forEach((save) => {
+      found.gogSaves.forEach((save) => {
         window.api.openFolder(save.location)
       })
     } else {
-      window.api.openFolder(savesPath)
+      window.api.openFolder(found.savesPath)
     }
   }
+
+  const retryLabel = t('gamelib:gamepage.installTab.retry', 'Retry')
+  const retryNoFolder = () => {
+    if (lastAttempt === 'open') void handleOpenFolder()
+    else if (lastAttempt) void handleSync(lastAttempt)
+    else void paths.ensure()
+  }
+  // Retry follows the gate of a sync it would repeat (D-11).
+  const retriesSync = lastAttempt !== null && lastAttempt !== 'open'
+
+  // Hidden while an attempt runs, so Retry cannot start a second one.
+  const failure =
+    syncRow.phase === 'busy'
+      ? undefined
+      : paths.missing
+        ? {
+            message: t(
+              'gamelib:gamepage.installTab.cloudSaves.noFolder',
+              "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+            ),
+            retryLabel,
+            onRetry: retryNoFolder,
+            retryDisabled: retriesSync && gates.syncNow.disabled,
+            retryDisabledReason: reasonFor(gates.syncNow)
+          }
+        : syncRow.phase === 'failed'
+          ? {
+              message: t(
+                'gamelib:gamepage.installTab.cloudSaves.failed',
+                'Syncing saves failed. Details are in the log.'
+              ),
+              retryLabel,
+              onRetry: () => {
+                if (retriesSync) void handleSync(lastAttempt)
+              }
+            }
+          : undefined
 
   const syncCommands: { name: string; value: SyncDirection }[] = [
     { name: tCommon('setting.manualsync.download'), value: '--skip-upload' },
@@ -167,20 +211,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     <>
       <FactRow
         label={label}
-        failure={
-          syncRow.phase === 'failed'
-            ? {
-                message: t(
-                  'gamelib:gamepage.installTab.cloudSaves.failed',
-                  'Syncing saves failed. Details are in the log.'
-                ),
-                retryLabel: t('gamelib:gamepage.installTab.retry', 'Retry'),
-                onRetry: () => {
-                  if (lastSyncType) handleSync(lastSyncType)
-                }
-              }
-            : undefined
-        }
+        failure={failure}
         actions={
           <>
             {gates.syncNow.show && (

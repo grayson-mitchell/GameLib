@@ -294,6 +294,7 @@
         "installTab": {
             "autoSync": {
                 "description": "Downloads your saves before you play and uploads them when you quit.",
+                "finding": "Finding saves folder…",
                 "label": "Auto-sync saves",
                 "needsFolder": "Set a saves folder in ⚙ → Cloud Saves Sync first."
             },
@@ -314,6 +315,7 @@
                 "label": "Cloud saves",
                 "manual": "Manual",
                 "needsFolder": "Set a saves folder in ⚙ → Cloud Saves Sync first.",
+                "noFolder": "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync.",
                 "openFolder": "Open saves folder",
                 "syncing": "Syncing…",
                 "syncNow": "Sync now ▾"

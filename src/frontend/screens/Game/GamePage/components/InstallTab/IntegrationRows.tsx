@@ -5,7 +5,7 @@ import type { GameInfo } from 'common/types'
 import useSetting from 'frontend/hooks/useSetting'
 import GameContext from '../../../GameContext'
 import { toggleShortcuts } from '../../actions/shortcutsToggle'
-import { cloudSavesPathMissing } from '../../actions/cloudSync'
+import { useCloudSavePaths } from '../../actions/cloudSync'
 import { useSteamShortcut } from '../../actions/useSteamShortcut'
 import RunsForMeToggle from '../RunsForMeToggle'
 import { SwitchRow } from './SwitchRow'
@@ -24,6 +24,10 @@ interface Props {
  * The switch flips from the backend's answer alone (`toggleShortcuts`), its
  * pending state pulses inside the row, and a failure shows fixed text with a
  * Retry link (D-12, D-18). The raw error only reaches the log.
+ *
+ * Turning Auto-sync on moves the switch at once, then looks the saves folder up
+ * if none is saved, and snaps back off when none is found (G-100-8), so launch
+ * never auto-syncs an empty folder list.
  */
 const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -32,8 +36,11 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { is } = useContext(GameContext)
 
   const [autoSyncSaves, setAutoSyncSaves] = useSetting('autoSyncSaves', false)
-  const [savesPath] = useSetting('savesPath', '')
-  const [gogSaves] = useSetting('gogSaves', [])
+  const paths = useCloudSavePaths(appName, runner)
+  const [autoSyncBusy, setAutoSyncBusy] = useState(false)
+  // Set when this switch's own lookup found nothing: the failure and its Retry
+  // belong to the row that asked.
+  const [autoSyncNotFound, setAutoSyncNotFound] = useState(false)
 
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
@@ -95,6 +102,24 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
       setFailed: setShortcutsFailed
     })
 
+  const toggleAutoSync = async () => {
+    if (autoSyncSaves) {
+      setAutoSyncSaves(false)
+      return
+    }
+    setAutoSyncSaves(true)
+    setAutoSyncNotFound(false)
+    setAutoSyncBusy(true)
+    try {
+      if (!(await paths.ensure())) {
+        setAutoSyncSaves(false)
+        setAutoSyncNotFound(true)
+      }
+    } finally {
+      setAutoSyncBusy(false)
+    }
+  }
+
   // What `addShortcut(appName, runner, true)` writes per OS: one .app in
   // ~/Applications on macOS, plus a Desktop link when the user has "Add desktop
   // shortcuts automatically" on, and the label says so (G-100-11); a Desktop and
@@ -122,11 +147,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     hasCapability(runner, 'supportsCloudSaves') &&
     Boolean(gameInfo.cloud_save_enabled) &&
     !is.linuxNative
-  const autoSyncNeedsFolder = cloudSavesPathMissing({
-    runner,
-    savesPath,
-    gogSaves
-  })
+  const autoSyncNeedsFolder = paths.missing
 
   const busyLabel = hasShortcuts
     ? t('gamepage.installTab.switch.removing', 'Removing…')
@@ -178,6 +199,11 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
             'Downloads your saves before you play and uploads them when you quit.'
           )}
           checked={autoSyncSaves}
+          busy={autoSyncBusy}
+          busyLabel={t(
+            'gamepage.installTab.autoSync.finding',
+            'Finding saves folder…'
+          )}
           disabled={autoSyncNeedsFolder}
           disabledReason={
             autoSyncNeedsFolder
@@ -187,7 +213,19 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
                 )
               : undefined
           }
-          onToggle={() => setAutoSyncSaves(!autoSyncSaves)}
+          failure={
+            autoSyncNeedsFolder && autoSyncNotFound && !autoSyncBusy
+              ? {
+                  message: t(
+                    'gamepage.installTab.cloudSaves.noFolder',
+                    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+                  ),
+                  retryLabel: t('gamepage.installTab.retry', 'Retry'),
+                  onRetry: toggleAutoSync
+                }
+              : undefined
+          }
+          onToggle={toggleAutoSync}
         />
       )}
       {isInstalled && (
