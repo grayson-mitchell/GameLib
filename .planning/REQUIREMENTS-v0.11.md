@@ -46,8 +46,8 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 ### Retirement
 
 - [ ] **RET-01**: `gamelib://` links, single-instance handling and quit work with no sidecar
-- [ ] **RET-02**: The macOS, Windows and Linux packages contain no Node runtime or sidecar binary; the signed and notarized macOS build passes `codesign --verify --deep`; auto-update from the previous release works
-- [ ] **RET-03**: `src/backend`, the SEA build, the backend jest project and the sidecar CI steps are deleted, and a gate fails if any of them returns
+- [x] **RET-02**: The macOS, Windows and Linux packages contain no Node runtime or sidecar binary; the signed and notarized macOS build passes `codesign --verify --deep`; auto-update from the previous release works
+- [x] **RET-03**: `src/backend`, the SEA build, the backend jest project and the sidecar CI steps are deleted, and a gate fails if any of them returns
 - [x] **RET-04**: Dev builds do not prompt for the Keychain on every launch (`devSecretVault` ported, cfg-gated out of release builds)
 
 ## Future Requirements
@@ -90,8 +90,8 @@ Every requirement below is a "still works after the port" guarantee unless it sa
 | STM-05 | Phase 97.3 (2026-12-18, `97.3-UAT.md` items 1-4) | Complete |
 | RET-01 | Phases 98 to 98.5 | Pending |
 | RET-04 | Phase 98.5 | Complete |
-| RET-02 | Phase 99 | Pending |
-| RET-03 | Phase 99 | Pending |
+| RET-02 | Phase 99 | Complete |
+| RET-03 | Phase 99 | Complete |
 
 Coverage: 25/25 requirements mapped, each to exactly one phase (82-99).
 

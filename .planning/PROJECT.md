@@ -202,6 +202,7 @@ Not yet defined — run `/gsd-new-milestone`. Candidates carried out of v0.8, in
 - ✓ Restart-on-Play replaces the Steam restart hold for unadopted depot installs (1026 waiting edge unverified live) — v0.10 Phase 81
 - ✓ Steam library state, game sessions and update detection live in one Rust owner (`gamelib-steamlib`); the sidecar library is a read-only mirror and the Phase 80 TS poll-event handler, ack/outbox and `polls=ts` path are gone (STM-01; live checks carried to the Phase 90.2 gate) — v0.11 Phase 89
 - ✓ Humble key handling (sync, claim, redeem, reveal) and desktop/Steam shortcuts run from Rust (`gamelib-humble`, `gamelib-shortcuts`); an unusable Humble session surfaces as expired with a Reconnect prompt instead of an empty library (SVC-04, SVC-05) — v0.11 Phase 94
+- ✓ No Node at runtime: `src/backend`, the SEA build and the sidecar are deleted, the macOS, Windows and Linux packages carry no Node program, `nodeRetired.test.ts` and a package check keep it so, and 0.16.0 updated itself to 0.16.1 on all three systems (RET-02, RET-03) — v0.11 Phase 99
 
 ### Active
 
@@ -210,7 +211,6 @@ Not yet defined — run `/gsd-new-milestone`. Candidates carried out of v0.8, in
 - [ ] Epic device-auth single sign-in path (Phase 34.7 — on hold)
 - [ ] Phase 23 G-23-01 / G-23-02 (blocked depot key; resumed-install progress never reaches 100%)
 - [ ] v0.10 follow-ups: Phase 81 1026 waiting-edge live check; 74 WR-01/WR-02 and 72 WR-01 decisions; review warnings open in 65/66/70/76/80; Nyquist validation for 11 phases (see `milestones/v0.10-MILESTONE-AUDIT.md`)
-- [ ] No Node at runtime: every remaining `src/backend` subsystem ported to Rust and the SEA sidecar deleted — v0.11
 
 ### Future
 
@@ -229,7 +229,7 @@ Not yet defined — run `/gsd-new-milestone`. Candidates carried out of v0.8, in
 ## Context
 
 - **Origin**: forked from Heroic Games Launcher v2.22.0 (https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher); no longer tracks upstream (see Constraints)
-- **Architecture** (since v0.8): Rust/Tauri v2 shell (`src-tauri/`) + headless Node sidecar built as a SEA (`meta/buildSidecarSea.ts`) over stdio JSON-RPC + React/TypeScript renderer; store managers in `src/backend/storeManagers/` (gog, legendary/Epic, nile/Amazon, steam, humble, sideload). The Electron build was removed in Phase 35.
+- **Architecture** (since v0.11 Phase 99): Rust/Tauri v2 shell (`src-tauri/`) + React/TypeScript renderer, no Node at runtime; the stores and all other backend work are Rust crates in `src-tauri/crates/`. The Node sidecar of v0.8 to v0.10 was deleted in Phase 99, the Electron build in Phase 35.
 - **State at v0.10 close (2026-11-20)**: 3,423 commits over 14 days since the v0.9 tag; 3,279 files changed (+400,691 / −156,377). Rust crates in `src-tauri/crates/`: gamelib-scan, -depot, -steamfiles, -steamcm, -steampoll (each with a CLI) and gamelib-i18n. Node still runs as the SEA sidecar; v0.11 retires it.
 - **State at v0.9 close (2026-11-06)**: 2,456 commits over 21 days since the v0.8 tag; 1,299 files changed outside `.planning/` (+342,931 / −27,737). The macOS Steam path is now the native bridge in per-game bottles, with CrossOver first and a pinned Wine-Staging + DXVK fallback. The audit's test-health notes (`macArchKnownFixRouting`, three pre-existing failing sidecar suites) are unverified.
 - **State at v0.8 close (2026-10-16)**: 6,240 commits in the milestone over 88 days; jest suites green at zero headroom on the lint ceilings; `pnpm i18n` emits zero warnings across 43 offered locales; 140 evidence-table rows in five archived ledgers remain open in `audit-open` by tool limitation.
@@ -291,4 +291,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-21 after Phase 90.5 (Steam quirk fixes): 20/20 plans, verification passed.*
+*Last updated: 2026-12-27 after Phase 99 (Sidecar deletion): 27/27 plans, verification passed.*

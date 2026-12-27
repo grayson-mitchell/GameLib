@@ -5,16 +5,16 @@ milestone_name: Node Sidecar Retirement
 current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
-stopped_at: 99-22 complete, the live update passes on macOS, Windows and Linux; 99-23 (evidence table and todos) next; the gate folders still wait for the operator's word
+stopped_at: Phase 99 complete (verification passed 2026-12-27); next Phase 100
 last_updated: "2026-12-26T20:53:38.427Z"
 last_activity: 2026-12-27
-last_activity_desc: 99-22 complete, live update passes on all three systems
+last_activity_desc: Phase 99 complete
 state_head: b3580ac1965351d1ea6d64910cc7ca82e41fd243
 progress:
   total_phases: 48
   completed_phases: 33
   total_plans: 1112
-  completed_plans: 1104
+  completed_plans: 1105
   percent: 69
 ---
 
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 99 (Sidecar deletion) — EXECUTING
-Plan: 1 of 27
-Status: Executing Phase 99
-Last activity: 2026-12-27 - Completed 99-22 (0.16.1, live update on three systems) and quick task 261227-en4: stale AppImage paths after a Linux self-update
+Phase: 99 (Sidecar deletion) — COMPLETE 2026-12-27
+Plan: 27 of 27
+Status: Verified (passed); next Phase 100
+Last activity: 2026-12-27 — Phase 99 complete; four live checks of the update fixes wait for the next release (99-UAT 96 to 99)
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3142,8 +3142,8 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 ## Session Continuity
 
 Last session: 2026-12-25T06:34:04.964Z
-Stopped at: 99-20 third 0.16.0 draft passes the first GOG sign-in on Linux; short Mac and Windows check next
-Resume file: .planning/phases/99-sidecar-deletion/99-CONTEXT.md
+Stopped at: Phase 99 complete; next Phase 100
+Resume file: .planning/ROADMAP.md (Phase 100)
 
 History: the pre-2026-09-24 Session Continuity narrative lives verbatim in STATE-HISTORY.md § Session Continuity archive.
 

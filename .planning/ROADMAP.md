@@ -228,7 +228,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 98.3: Shell cutover — bridge install and maintenance orchestrator** — complete 2026-12-21 (16 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.4: Shell cutover — sign-in capture, links, quit and boot** — complete 2026-12-21 (13 plans; live checks wait for the 98.5 gate)
 - [x] **Phase 98.5: Shell cutover — sidecar off, TS deletion and live gate** — complete 2026-12-23 (40 plans; verification passed, 12 live-gate gaps accepted open as todos)
-- [ ] **Phase 99: Sidecar deletion** — planned (27 plans in 14 waves)
+- [x] **Phase 99: Sidecar deletion** — complete 2026-12-27 (27 plans; verification passed, 0.16.0 and 0.16.1 published; four live checks of the unreleased update fixes wait for the next release, 99-UAT 96 to 99)
 - [ ] **Phase 100: Game page without the ⋮ menu**
 - [ ] **Phase 101: Steam Verify & Move install**
 
@@ -3347,7 +3347,7 @@ Plans:
   4. `cargo test --workspace` is green on all three OS legs, and the package size delta is recorded
   5. The CLAUDE.md sidecar convention is replaced by the Rust shutdown contract
 
-**Plans:** 25/27 plans executed
+**Plans:** 27/27 plans complete
 
 Plans:
 **Wave 1**
@@ -3403,7 +3403,7 @@ Plans:
 - [x] 99-22-PLAN.md — 0.16.1 published, live auto-update on three systems
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 99-23-PLAN.md — Evidence table and todos
+- [x] 99-23-PLAN.md — Evidence table and todos
 
 ### Phase 100: Game page without the ⋮ menu
 

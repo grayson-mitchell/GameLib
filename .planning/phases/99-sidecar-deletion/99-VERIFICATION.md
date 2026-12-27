@@ -1,10 +1,15 @@
 ---
 phase: 99-sidecar-deletion
 verified: 2026-12-27T02:20:49Z
-status: human_needed
+status: passed
 score: 10/10 must-haves verified
 behavior_unverified: 0
-overrides_applied: 0
+overrides_applied: 1
+overrides:
+  - must_have: "Live checks of the review fixes that landed on main after 0.16.1 (four human items)"
+    reason: "The fixes are in no released package and touch no success criterion. The operator chose to close the phase and run the checks before and at the next release: 99-UAT items 96 to 99, todo 2026-12-27-live-checks-of-the-phase-99-update-fixes-before-the-next-release. None of them has been run."
+    accepted_by: "operator"
+    accepted_at: "2026-12-27T00:00:00Z"
 covered_files:
   - ".claude/skills/gamelib-conventions/SKILL.md"
   - ".github/workflows/promote-updater-feed.yml"
@@ -83,7 +88,7 @@ covered_files:
   - "src-tauri/src/quit_native.rs"
   - "src-tauri/tauri.conf.json"
 covered_digest: "v4:sha256:2efd3d659ed05ab08d8aa743b2c6b9f9a29c062c22337e9712babe7fa6b19d1d"
-human_verification:
+deferred_human_checks:
   - test: "NOW (before the next release): Mac update rehearsal with a build of current main, same method as 99-25. Lower the version on the build command line only, use its own home folder, close the installed GameLib first. Start it, press Install. While there, also start one from a disk image, and accept one update while a Wine version is downloading."
     expected: "0.16.1 is offered; after Install a notification says the download has begun, then GameLib closes and comes back as 0.16.1. With the Wine download running it asks before it cuts it off. From the disk image the log says the app cannot update in place and no box appears."
     why_human: "The updater was rewritten after 0.16.1 (review fixes WR-01 to WR-04) and has only unit tests. A wrong refusal or a failed install would ship in the next release, and users on that release could not update by themselves."
@@ -102,10 +107,10 @@ human_verification:
 
 **Phase Goal:** GameLib ships and updates with no Node runtime, and a gate keeps it that way.
 **Verified:** 2026-12-27T02:20:49Z (HEAD `45fc00c662`)
-**Status:** human_needed
+**Status:** passed (the verifier reported `human_needed`; the operator moved the four live checks to the next release on 2026-12-27, see `overrides`)
 **Re-verification:** No, initial verification
 
-All five success criteria hold for what was published. The status is `human_needed` only because `main` now carries updater and release-workflow changes that are in no released package and have never run live.
+All five success criteria hold for what was published. The verifier set `human_needed` only because `main` now carries updater and release-workflow changes that are in no released package and have never run live.
 
 ## Goal Achievement
 
