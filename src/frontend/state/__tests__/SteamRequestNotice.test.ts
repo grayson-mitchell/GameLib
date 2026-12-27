@@ -56,6 +56,7 @@ describe('SteamRequestNotice store', () => {
     ['direct-launch-needs-steam', undefined],
     ['stop-not-permitted', undefined],
     ['launch-steam-updating', undefined],
+    ['launch-steam-other-account', undefined],
     ['launch-not-started', undefined],
     ['bridge-wait-steam-not-running', undefined],
     ['bridge-wait-steam-not-signed-in', undefined],

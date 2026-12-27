@@ -47,6 +47,7 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'stop-not-permitted',
   // quick 261227-hqg: a launch through Steam ended with no game.
   'launch-steam-updating',
+  'launch-steam-other-account',
   'launch-not-started',
   // debug bridged-launch-steam-signed-out: the persistent "waiting for Steam" notice and its retraction.
   'bridge-wait-steam-not-running',

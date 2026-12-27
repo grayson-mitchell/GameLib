@@ -531,7 +531,10 @@ impl WatchHost {
         WatchHost {
             stop,
             claims: Arc::new(PollRunningClaims),
-            misses: Arc::new(MissNotice::new(notice_seq)),
+            misses: Arc::new(MissNotice::new(
+                notice_seq,
+                Arc::new(crate::prod::persisted_steam_id64),
+            )),
         }
     }
 }
@@ -2054,7 +2057,10 @@ mod tests {
                 watches: Arc::new(WatchRegistry::new()),
             },
             claims: fake.clone(),
-            misses: Arc::new(MissNotice::new(Arc::new(NoticeSeq::new()))),
+            misses: Arc::new(MissNotice::new(
+                Arc::new(NoticeSeq::new()),
+                Arc::new(|| None),
+            )),
         }
     }
 
@@ -2474,5 +2480,122 @@ mod tests {
                 "running {running}, scans fail {scans_fail}"
             );
         }
+    }
+
+    // Another account: every name and id below is made up.
+
+    /// Every log record of this test binary, at every level and from every thread.
+    static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    struct Capture;
+
+    impl log::Log for Capture {
+        fn enabled(&self, _metadata: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            locked(&RECORDS).push(record.args().to_string());
+        }
+        fn flush(&self) {}
+    }
+
+    fn install_logger() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            static CAPTURE: Capture = Capture;
+            log::set_logger(&CAPTURE).expect("install the capture logger");
+            log::set_max_level(log::LevelFilter::Trace);
+        });
+    }
+
+    const OWN_ID: u64 = 76_561_197_960_266_839;
+    const CLIENT_ID: u64 = 76_561_197_960_267_950;
+    const MARKERS: [&str; 4] = [
+        "marker-owner-account",
+        "marker-owner-persona",
+        "marker-client-account",
+        "marker-client-persona",
+    ];
+
+    /// A Steam root whose `loginusers.vdf` has GameLib's user and, most recent, the client's.
+    fn root_signed_in_to_another_account() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a temp Steam root");
+        std::fs::create_dir_all(root.path().join("config")).expect("config");
+        let user = |id: u64, account: &str, persona: &str, most_recent: u8| {
+            format!(
+                "\"{id}\" {{ \"AccountName\" \"{account}\" \"PersonaName\" \"{persona}\" \"MostRecent\" \"{most_recent}\" }}"
+            )
+        };
+        let text = format!(
+            "\"users\" {{ {} {} }}",
+            user(OWN_ID, MARKERS[0], MARKERS[1], 0),
+            user(CLIENT_ID, MARKERS[2], MARKERS[3], 1),
+        );
+        std::fs::write(root.path().join("config").join("loginusers.vdf"), text)
+            .expect("loginusers.vdf");
+        root
+    }
+
+    /// One watch of 900300 to its end, GameLib's own id being `own`.
+    fn run_with_own_id(root: &Path, own: Option<u64>) -> (Vec<String>, Vec<(usize, Value)>) {
+        let fake = Arc::new(Fake {
+            steam_root: Some(root.to_path_buf()),
+            ..Fake::default()
+        });
+        let host = WatchHost {
+            misses: Arc::new(MissNotice::new(
+                Arc::new(NoticeSeq::new()),
+                Arc::new(move || own),
+            )),
+            ..host(&fake)
+        };
+        watch_to_end(&fake, &host, "darwin", |_| {});
+        let out = (
+            locked(&fake.statuses).clone(),
+            locked(&fake.notices).clone(),
+        );
+        out
+    }
+
+    #[test]
+    fn another_account_is_said_without_a_name_or_an_id() {
+        install_logger();
+        let root = root_signed_in_to_another_account();
+        let (statuses, notices) = run_with_own_id(root.path(), Some(OWN_ID));
+        assert_one_notice(&statuses, &notices, "launch-steam-other-account");
+
+        let payload = notices[0].1.to_string();
+        let records = locked(&RECORDS).clone();
+        assert!(
+            records
+                .iter()
+                .any(|r| r.contains("launch notice launch-steam-other-account")),
+            "the logger saw this watch"
+        );
+        let secrets = MARKERS
+            .iter()
+            .map(|m| m.to_string())
+            .chain([OWN_ID.to_string(), CLIENT_ID.to_string()]);
+        for secret in secrets {
+            assert!(
+                !payload.contains(&secret),
+                "the payload carries an identity"
+            );
+            assert!(
+                !records.iter().any(|r| r.contains(&secret)),
+                "a log record carries an identity"
+            );
+        }
+    }
+
+    #[test]
+    fn an_account_that_cannot_be_read_gives_the_plain_notice() {
+        let root = root_signed_in_to_another_account();
+        let (statuses, notices) = run_with_own_id(root.path(), None);
+        assert_one_notice(&statuses, &notices, "launch-not-started");
+
+        let empty = tempfile::tempdir().expect("a Steam root with no loginusers.vdf");
+        let (statuses, notices) = run_with_own_id(empty.path(), Some(OWN_ID));
+        assert_one_notice(&statuses, &notices, "launch-not-started");
     }
 }

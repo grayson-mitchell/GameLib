@@ -1309,6 +1309,7 @@
         },
         "launch": {
             "notStarted": "{{game}} doesn't seem to have started. Check Steam for a message, then press Play again.",
+            "otherAccount": "{{game}} doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again.",
             "updating": "Steam is updating {{game}}. Press Play when the update finishes."
         },
         "optInDlc": {

@@ -768,6 +768,18 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     }
   )
 
+  it('renders launch-steam-other-account with the sign-in icon and no action', () => {
+    requestState = req({ kind: 'launch-steam-other-account', title: 'WazHack' })
+    const out = render()
+    expect(text(out)).toBe(
+      "WazHack WazHack doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again."
+    )
+    expect(find(out, (e) => e.props.icon === faRightToBracket)).toBeDefined()
+    expect(
+      find(out, (e) => cls(e).includes('noticeStackAction'))
+    ).toBeUndefined()
+  })
+
   it.each([
     [
       'launch-steam-updating',

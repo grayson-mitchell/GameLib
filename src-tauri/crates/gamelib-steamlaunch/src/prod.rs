@@ -266,6 +266,16 @@ impl StoreEnrich for SteamcmStoreEnrich {
     }
 }
 
+/// GameLib's own Steam account as a SteamID64, from the persisted sign-in of the installed Steam
+/// services. No services, no stored id or one that does not parse is `None`.
+pub fn persisted_steam_id64() -> Option<u64> {
+    gamelib_steamsvc::services::current()?
+        .policy
+        .persisted_steam_id64()?
+        .parse()
+        .ok()
+}
+
 /// [`AuthTrigger`] over the installed Steam services (`gamelib_steamsvc::services::current()`).
 pub struct SteamsvcAuthTrigger;
 
