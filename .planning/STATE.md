@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 99
-current_phase_name: Sidecar deletion
+current_phase: 100
+current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 99 complete (verification passed 2026-12-27); next Phase 100
-last_updated: "2026-12-27T02:43:46.272Z"
+last_updated: "2026-12-27T09:13:02.464Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 99 complete
-state_head: 27b6efdb8b1f43d9afb39e66e403cdd684bbaee9
+last_activity_desc: Phase 100 execution started
+state_head: 237c9d08e306d631f726e7c63f6524c410ad8c63
 progress:
   total_phases: 48
   completed_phases: 33
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 99 — Sidecar deletion
+**Current focus:** Phase 100 — Game page without the ⋮ menu
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 99 (Sidecar deletion) — COMPLETE 2026-12-27
-Plan: 27 of 27
-Status: Verified (passed); next Phase 100
-Last activity: 2026-12-27 — Phase 99 complete; four live checks of the update fixes wait for the next release (99-UAT 96 to 99); quick task 261227-k0y: removed the Linux Legacy settings tab and Disable umu
+Phase: 100 (Game page without the ⋮ menu) — EXECUTING
+Plan: 15 of 21
+Status: Executing Phase 100
+Last activity: 2026-12-27 — Phase 100 execution started
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
