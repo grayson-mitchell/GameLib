@@ -542,6 +542,8 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2xs) var(--space-sm);
+    /* Follows the category row, so keep it off the chips (D-23). */
+    margin-top: var(--space-sm);
 
     .store-icon {
       padding: 0;

@@ -638,6 +638,13 @@ const GamePageContent = React.memo(function GamePageContent({
                           <EditDetailsButton gameInfo={gameInfo} />
                         </div>
                         <div className="mainInfoBody">
+                          <div className="titleRow">
+                            <h1 style={{ opacity: art_logo ? 0 : 1 }}>
+                              {title}
+                            </h1>
+                            <FavouriteHeart appName={appName} title={title} />
+                          </div>
+                          <LibraryRow gameInfo={gameInfo} title={title} />
                           <div className="gameMeta">
                             <StoreBadgeLink
                               runner={runner}
@@ -657,14 +664,6 @@ const GamePageContent = React.memo(function GamePageContent({
                             />
                             <EngineBadge state={engineState} />
                           </div>
-
-                          <div className="titleRow">
-                            <h1 style={{ opacity: art_logo ? 0 : 1 }}>
-                              {title}
-                            </h1>
-                            <FavouriteHeart appName={appName} title={title} />
-                          </div>
-                          <LibraryRow gameInfo={gameInfo} title={title} />
                           <div className="gameNotices">
                             <HiddenNotice appName={appName} />
                             <EngineNotices state={engineState} />

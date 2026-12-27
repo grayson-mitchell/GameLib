@@ -1,10 +1,10 @@
 ---
 status: diagnosed
 phase: 100-game-page-without-the-menu
-source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21]
+source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23]
 authored_by: 100-10
 started: 2026-11-22
-updated: 2026-11-22T06:13:29.382Z
+updated: 2026-12-27T09:17:36.000Z
 ---
 
 This is the live contract for Phase 100: the game page with the ⋮ menu deleted, every action now sitting next to the
@@ -50,7 +50,7 @@ Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VE
 ## Tests
 
 ### 1. Midnight theme: left card and links
-expected: In midnight, the left card heart is an outline when off and a filled --fav colour when on, the title row with the heart sits aligned with and without an art logo, the category chips are outlined, and Hide, Edit details and the store link are readable (D-15)
+expected: In midnight, the title row (h1 and heart) sits directly under the art band with the category chips under it and the store, developer and genre row after them; the heart is an outline when off and a filled --fav colour when on; the title row sits aligned with and without an art logo; the category chips are outlined; and Hide, Edit details and the store link are readable (D-15, D-23)
 result: issue
 reported: "pass, but i want tile to be at the top (rather than 3rd row)"
 severity: cosmetic
