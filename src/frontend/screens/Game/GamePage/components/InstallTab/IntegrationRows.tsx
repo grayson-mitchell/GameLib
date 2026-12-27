@@ -53,8 +53,13 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   // Steam games are already in Steam; every other runner can be added as a
   // non-Steam shortcut, installed or not.
   const canShowInSteam = hasCapability(runner, 'canAddSteamShortcut')
-  const { addedToSteam, steamRefresh, steamFailed, handleAddToSteam } =
-    useSteamShortcut(appName, runner, canShowInSteam)
+  const {
+    addedToSteam,
+    steamChecked,
+    steamRefresh,
+    steamFailed,
+    handleAddToSteam
+  } = useSteamShortcut(appName, runner, canShowInSteam)
 
   useEffect(() => {
     if (!isInstalled) return
@@ -171,7 +176,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
         'gamepage.installTab.showInSteam.description',
         'Adds a non-Steam shortcut, so the game appears in Big Picture and on Steam Deck.'
       )}
-      checked={addedToSteam}
+      checked={steamChecked}
       busy={steamRefresh}
       busyLabel={steamBusyLabel}
       failure={

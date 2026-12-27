@@ -386,7 +386,9 @@
             "size": "Size",
             "switch": {
                 "adding": "Adding…",
-                "removing": "Removing…"
+                "removing": "Removing…",
+                "turningOff": "Turning off…",
+                "turningOn": "Turning on…"
             },
             "thirdParty": "Third-party manager",
             "update": "Update",
