@@ -33,7 +33,7 @@ Phase 95 adds `gamelib-steambridge` (with `gamelib-steambridge-cli`): the Steam 
 Phase 93 adds `gamelib-downloads` (no `-cli`): the download manager, that is the persisted queue and finished list, the queue rules, the stall watchdog and the actor that runs them. It has no `tauri` dependency and depends on no runner crate: it reaches a runner, the shell, the renderer and the clock only through the traits in `src/ports.rs`, which the shell implements (`src-tauri/src/downloads_*.rs`), and it persists only through `gamelib-store`. Its workspace dependencies are `gamelib-core`, `gamelib-store`, `gamelib-i18n` and `gamelib-log`. Its goldens are under `tests/fixtures/golden/<family>/`.
 
 Every crate sets `rust-version = "1.77.2"` and the two `[lints.clippy]` deny lines
-(`dbg_macro`, `todo`). Exception: `gamelib-depot`, `gamelib-depot-cli`, `gamelib-steamsvc`, `gamelib-steaminstall`, `gamelib-steambridge`, `gamelib-steambridge-cli` and `gamelib-steamlaunch` set `rust-version = "1.89"`
+(`dbg_macro`, `todo`). Exception: `gamelib-depot`, `gamelib-depot-cli`, `gamelib-steamsvc`, `gamelib-steaminstall`, `gamelib-steambridge`, `gamelib-steambridge-cli`, `gamelib-steamlaunch`, `gamelib-legendary` and `gamelib-nile` set `rust-version = "1.89"`
 because their dependencies need it (aes 0.9: 1.89; cbc, sha1, prost: 1.85). Adding a crate or dependency changes `Cargo.lock`: update
 `EXPECTED_LOCKFILE_CRATE_NAMES` in the same commit (`cargoFeatures.test.ts` fails otherwise).
 

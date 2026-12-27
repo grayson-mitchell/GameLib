@@ -9,8 +9,12 @@
 //!     [`MAX_DELAY_MS`], so a replayed run of hundreds of chunks stays fast.
 //!   - `code`: the exit code.
 //!   - `hold`: `true` sleeps after the replay until the process is killed (the same as `NILE_STUB_HANG=1`).
-//!   - `installed`: a JSON value written as `<NILE_CONFIG_PATH>/nile/installed.json` after the replay, as nile writes its record
-//!     of the game when an install ends (so a test proves the run, not a seed, left it).
+//!   - `files`: `[{ "path": string, "text": string }]`, files written after the replay (absolute paths inside the test's own
+//!     folder), as nile writes the game.
+//!   - `manifest`: `{ "app": string, "bytes": number[] }`, written after `files` as
+//!     `<NILE_CONFIG_PATH>/nile/manifests/<app>.raw`.
+//!   - `installed`: a JSON value written as `<NILE_CONFIG_PATH>/nile/installed.json` last, as nile writes its record of the game
+//!     when an install ends (so a test proves the run, not a seed, left it). nile writes these three in this order.
 //! - `NILE_STUB_HANG`: `1` makes the stub never exit after it has printed; the abort and shutdown tests end it.
 //! - `NILE_STUB_RECORD`: when set, a file the stub writes first, holding `{ "argv": [...], "nileConfigPath": string | null }`:
 //!   the arguments after the program name and the `NILE_CONFIG_PATH` the stub was given.
@@ -19,7 +23,7 @@
 //!   shutdown test checks is gone afterwards.
 
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::exit;
 use std::time::Duration;
 
@@ -100,6 +104,46 @@ fn replay(script: &Value) {
     }
 }
 
+/// `<NILE_CONFIG_PATH>/nile`.
+fn nile_dir(key: &str) -> PathBuf {
+    let config = std::env::var_os("NILE_CONFIG_PATH")
+        .unwrap_or_else(|| fail(&format!("`{key}` needs NILE_CONFIG_PATH")));
+    Path::new(&config).join("nile")
+}
+
+/// Writes one file, with its folders.
+fn write(path: &Path, bytes: &[u8]) {
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(path, bytes))
+        .unwrap_or_else(|e| fail(&format!("cannot write a scripted file: {e}")));
+}
+
+/// What the script has nile leave behind: the game's files, its manifest, its record.
+fn leave(script: &Value) {
+    for file in script
+        .get("files")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let path = file.get("path").and_then(Value::as_str).unwrap_or("");
+        let text = file.get("text").and_then(Value::as_str).unwrap_or("");
+        write(Path::new(path), text.as_bytes());
+    }
+    if let Some(manifest) = script.get("manifest") {
+        let app = manifest.get("app").and_then(Value::as_str).unwrap_or("");
+        let bytes: Vec<u8> = serde_json::from_value(manifest["bytes"].clone())
+            .unwrap_or_else(|e| fail(&format!("`manifest.bytes` is not bytes: {e}")));
+        let dir = nile_dir("manifest").join("manifests");
+        write(&dir.join(format!("{app}.raw")), &bytes);
+    }
+    if let Some(installed) = script.get("installed") {
+        let path = nile_dir("installed").join("installed.json");
+        write(&path, installed.to_string().as_bytes());
+    }
+}
+
 /// Sleeps until killed.
 fn hold() -> ! {
     loop {
@@ -121,15 +165,7 @@ fn main() {
     let script: Value = serde_json::from_str(&text)
         .unwrap_or_else(|e| fail(&format!("the script is not JSON: {e}")));
     replay(&script);
-    if let Some(installed) = script.get("installed") {
-        let config = std::env::var_os("NILE_CONFIG_PATH")
-            .unwrap_or_else(|| fail("`installed` needs NILE_CONFIG_PATH"));
-        let dir = Path::new(&config).join("nile");
-        let path = dir.join("installed.json");
-        std::fs::create_dir_all(&dir)
-            .and_then(|()| std::fs::write(&path, installed.to_string()))
-            .unwrap_or_else(|e| fail(&format!("cannot write installed.json: {e}")));
-    }
+    leave(&script);
     let hang = std::env::var_os("NILE_STUB_HANG").is_some_and(|v| v == "1")
         || script.get("hold").and_then(Value::as_bool) == Some(true);
     if hang {

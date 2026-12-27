@@ -21,12 +21,16 @@ use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::dispatch;
-use gamelib_nile::game::install::stop;
+use gamelib_nile::game::install::{install, stop};
+use gamelib_nile::game::InstallArgs;
 use gamelib_nile::library;
+use gamelib_nile::manifest::{encode, ManifestFile};
 use gamelib_nile::parse::progress::{Action, ProgressParser};
 use gamelib_nile::runner::{CallRunnerSeam, NileRunner, SeamFuture};
 use gamelib_nile::testing::golden_cases;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use replay::*;
@@ -148,9 +152,14 @@ struct Stub {
 impl Stub {
     /// A world over the golden's seed on linux, whose runner is the production seam over the stub.
     fn new(maxed: bool) -> Stub {
+        Stub::on("linux", maxed)
+    }
+
+    /// [`Stub::new`] on a platform as the goldens spell it. The disk always has room unless a test says otherwise.
+    fn on(platform: &str, maxed: bool) -> Stub {
         let golden = real_install_golden();
         let mut case = json!({
-            "platform": "linux",
+            "platform": platform,
             "input": { "seed": golden["input"]["seed"].clone() },
             "delivered": golden["delivered"].clone(),
         });
@@ -181,7 +190,8 @@ impl Stub {
         world.ctx = world
             .ctx
             .clone()
-            .with_runner(Arc::new(CallRunnerSeam::new(world.ctx.launch.clone())));
+            .with_runner(Arc::new(CallRunnerSeam::new(world.ctx.launch.clone())))
+            .with_free_space(|_| Some(u64::MAX));
         Stub {
             world,
             tmp: tempfile::tempdir().unwrap(),
@@ -216,8 +226,11 @@ impl Stub {
         };
         let path = self.tmp.path().join("script.json");
         let mut script = json!({ "chunks": list, "code": code });
+        // A run that records the game also leaves its files and manifest, so that it can be checked.
         if let Some(installed) = installed {
             script["installed"] = installed;
+            script["manifest"] = manifest_key(&GAME);
+            script["files"] = self.files_key(&GAME);
         }
         std::fs::write(&path, script.to_string()).unwrap();
         path
@@ -509,4 +522,537 @@ async fn bad_arguments_are_refused_before_any_run() {
         Err("nile_stop:bad-args".to_string())
     );
     assert!(stub.spawned().is_empty(), "no run was started");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// What a run leaves on disk, checked against its manifest (quick 261228-8i2)
+// ---------------------------------------------------------------------------------------------------------
+
+/// A small game: two files, one in a folder.
+const GAME: [(&str, &str); 2] = [("Game.exe", "the program"), ("data/a.pak", "the data")];
+/// The same run with its second file lost.
+const LOST: [(&str, &str); 1] = [("Game.exe", "the program")];
+const OTHER_APP: &str = "amzn1.adg.product.other";
+const DAMAGED_TEXT: &str = "some files are missing or incomplete";
+
+fn listed(path: &str, text: &str) -> ManifestFile {
+    let sha256: [u8; 32] = Sha256::digest(text.as_bytes()).into();
+    ManifestFile {
+        path: path.to_string(),
+        size: text.len() as u64,
+        hash: sha256.to_vec(),
+        sha256: Some(sha256),
+    }
+}
+
+/// The `.raw` nile stores for a game of these files.
+fn manifest_bytes(files: &[(&str, &str)]) -> Vec<u8> {
+    let listed: Vec<ManifestFile> = files.iter().map(|(p, t)| listed(p, t)).collect();
+    encode(&listed, true)
+}
+
+/// The stub's `manifest` key.
+fn manifest_key(files: &[(&str, &str)]) -> Value {
+    json!({ "app": APP, "bytes": manifest_bytes(files) })
+}
+
+/// Another game's record, which no run of this app may touch.
+fn other_record() -> Value {
+    json!({ "id": OTHER_APP, "version": "9", "path": "/elsewhere", "size": 1 })
+}
+
+/// What one scripted run prints and leaves behind.
+struct Run {
+    pieces: Vec<(Pipe, String)>,
+    code: i64,
+    /// The manifest nile stores; `None` writes none.
+    manifest: Option<Vec<u8>>,
+    /// The files that arrive, in the game's folder.
+    files: Vec<(&'static str, &'static str)>,
+    /// Whether nile writes its record of the game.
+    record: bool,
+    hold: bool,
+}
+
+impl Stub {
+    /// A run that ends well and leaves the whole of [`GAME`].
+    fn whole(&self) -> Run {
+        Run {
+            pieces: delivered_chunks(&self.case, 0),
+            code: 0,
+            manifest: Some(manifest_bytes(&GAME)),
+            files: GAME.to_vec(),
+            record: true,
+            hold: false,
+        }
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.world.roots.home.join("Games").join(TITLE)
+    }
+
+    fn file(&self, path: &str) -> PathBuf {
+        path.split('/')
+            .fold(self.folder(), |joined, part| joined.join(part))
+    }
+
+    fn files_key(&self, files: &[(&str, &str)]) -> Value {
+        files
+            .iter()
+            .map(|(path, text)| json!({ "path": self.file(path).to_string_lossy(), "text": text }))
+            .collect()
+    }
+
+    /// The script of one run, and the host that plays it.
+    fn play(&self, run: &Run) -> Value {
+        let chunks: Vec<Value> = run
+            .pieces
+            .iter()
+            .map(|(pipe, text)| {
+                let pipe = if *pipe == Pipe::Stdout {
+                    "stdout"
+                } else {
+                    "stderr"
+                };
+                json!({ "pipe": pipe, "text": text })
+            })
+            .collect();
+        let mut script = json!({
+            "chunks": chunks,
+            "code": run.code,
+            "hold": run.hold,
+            "files": self.files_key(&run.files),
+        });
+        if let Some(bytes) = &run.manifest {
+            script["manifest"] = json!({ "app": APP, "bytes": bytes });
+        }
+        if run.record {
+            let mut records = vec![other_record()];
+            records.extend(self.nile_record().as_array().cloned().unwrap_or_default());
+            script["installed"] = Value::Array(records);
+        }
+        let path = self.tmp.path().join("script.json");
+        std::fs::write(&path, script.to_string()).unwrap();
+        self.host(&path, false)
+    }
+
+    /// The state before an install: only the other game is recorded.
+    fn seed_other(&self) {
+        std::fs::create_dir_all(&self.ctx().paths.nile_config).unwrap();
+        std::fs::write(
+            &self.ctx().paths.installed_json,
+            json!([other_record()]).to_string(),
+        )
+        .unwrap();
+    }
+
+    async fn install(&self, run: &Run) -> Value {
+        let host = self.play(run);
+        dispatch("nile_install", &self.args(&host), self.ctx())
+            .await
+            .expect("the install answers")
+    }
+
+    /// What nile would leave behind after a run, put there before it: the manifest, the records and the files.
+    fn seed_left(&self, manifest: &[u8], files: &[(&str, &str)]) {
+        let raw = self.ctx().paths.manifest(APP).unwrap();
+        std::fs::create_dir_all(raw.parent().unwrap()).unwrap();
+        std::fs::write(raw, manifest).unwrap();
+        let mut records = vec![other_record()];
+        records.extend(self.nile_record().as_array().cloned().unwrap());
+        std::fs::write(
+            &self.ctx().paths.installed_json,
+            Value::Array(records).to_string(),
+        )
+        .unwrap();
+        for (path, text) in files {
+            let target = self.file(path);
+            std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+            std::fs::write(target, text).unwrap();
+        }
+    }
+
+    /// The records of `installed.json` as the file holds them.
+    fn records(&self) -> Value {
+        let text = std::fs::read_to_string(&self.ctx().paths.installed_json).unwrap();
+        serde_json::from_str(&text).unwrap()
+    }
+
+    fn raw(&self) -> Option<Vec<u8>> {
+        std::fs::read(self.ctx().paths.manifest(APP).unwrap()).ok()
+    }
+
+    fn lines(&self) -> Vec<String> {
+        self.world.recorder.lines.lock().unwrap().clone()
+    }
+
+    fn says_installed(&self) -> bool {
+        library::entries(self.ctx())
+            .iter()
+            .map(|e| e.to_value())
+            .any(|e| e["app_name"] == APP && e["is_installed"] == true)
+    }
+
+    fn writes(&self) -> usize {
+        settle(self.ctx());
+        self.world.writes.seen.lock().unwrap().len()
+    }
+}
+
+/// A scripted answer to how much space is free.
+type FreeSpace = fn(&std::path::Path) -> Option<u64>;
+
+fn failed(cause: &str) -> Value {
+    json!({ "status": "error", "error": DAMAGED_TEXT, "cause": cause })
+}
+
+fn unconfirmed() -> Value {
+    json!({ "status": "done", "unconfirmed": true })
+}
+
+/// The whole transcript with every piece that says the run is over left out.
+fn without_complete(pieces: Vec<(Pipe, String)>) -> Vec<(Pipe, String)> {
+    pieces
+        .into_iter()
+        .filter(|(_, text)| !text.contains("Download complete"))
+        .collect()
+}
+
+/// The two lines nile ends a run with when it found nothing to download.
+fn up_to_date() -> Vec<(Pipe, String)> {
+    vec![
+        (
+            Pipe::Stderr,
+            "INFO [DOWNLOAD]:\t Game is up to date\n".to_string(),
+        ),
+        (
+            Pipe::Stderr,
+            "INFO [CLI]:\t Download complete\n".to_string(),
+        ),
+    ]
+}
+
+/// The failed install's end: no record and no manifest of the game, the other game's record as it was, the files that did
+/// arrive still there, and the library says not installed.
+fn assert_forgotten(stub: &Stub) {
+    assert_eq!(stub.records(), json!([other_record()]));
+    assert_eq!(stub.raw(), None, "the manifest is removed");
+    assert_eq!(
+        std::fs::read_to_string(stub.file("Game.exe")).unwrap(),
+        "the program",
+        "no game file is deleted"
+    );
+    assert!(!stub.says_installed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_install_whose_files_are_all_there_is_done() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = stub.whole();
+    assert_eq!(stub.install(&run).await, json!({ "status": "done" }));
+    assert_eq!(stub.raw(), run.manifest);
+    assert!(stub.says_installed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_install_that_lost_a_file_is_a_failed_install() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = Run {
+        files: LOST.to_vec(),
+        ..stub.whole()
+    };
+    assert_eq!(stub.install(&run).await, failed("incomplete"));
+    assert_forgotten(&stub);
+    assert_eq!(stub.spawned().len(), 1, "nile ran once");
+    assert!(stub.lines().contains(&format!(
+        "ERROR Nile: Failed to install {APP} {DAMAGED_TEXT}"
+    )));
+    assert_eq!(
+        stub.world.recorder.frontend_on("refreshLibrary"),
+        [json!("nile")]
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lost_file_is_a_full_disk_only_when_almost_no_space_is_left() {
+    const LIMIT: u64 = 64 * 1024 * 1024;
+    assert_eq!(gamelib_nile::game::files::NO_SPACE_LEFT, LIMIT);
+    let answers: [(FreeSpace, &str); 3] = [
+        (|_| Some(64 * 1024 * 1024 - 1), "diskFull"),
+        (|_| Some(64 * 1024 * 1024), "incomplete"),
+        (|_| None, "incomplete"),
+    ];
+    for (free, cause) in answers {
+        let mut stub = Stub::new(false);
+        stub.world.ctx = stub.world.ctx.clone().with_free_space(free);
+        stub.seed_other();
+        let run = Run {
+            files: LOST.to_vec(),
+            ..stub.whole()
+        };
+        assert_eq!(stub.install(&run).await, failed(cause));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_download_nile_refused_for_space_is_a_full_disk_although_it_says_complete() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = Run {
+        pieces: vec![
+            (
+                Pipe::Stderr,
+                "ERROR [DOWNLOAD]:\t Not enough space available\n".to_string(),
+            ),
+            (
+                Pipe::Stderr,
+                "INFO [CLI]:\t Download complete\n".to_string(),
+            ),
+        ],
+        manifest: None,
+        files: Vec::new(),
+        record: false,
+        ..stub.whole()
+    };
+    assert_eq!(
+        stub.install(&run).await,
+        json!({ "status": "error", "error": "nile reported a failed download", "cause": "diskFull" })
+    );
+    assert_eq!(stub.records(), json!([other_record()]));
+    assert_eq!(stub.writes(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn whole_files_without_nile_saying_it_ended_are_not_confirmed() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = stub.whole();
+    let run = Run {
+        pieces: without_complete(run.pieces.clone()),
+        ..run
+    };
+    assert_eq!(stub.install(&run).await, unconfirmed());
+    assert!(stub.says_installed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_that_cannot_be_checked_is_not_confirmed_and_says_so_once() {
+    let outside = {
+        let files = [listed("../outside", "x")];
+        encode(&files, false)
+    };
+    for (what, manifest, record) in [
+        ("no manifest", None, true),
+        ("a broken manifest", Some(b"broken".to_vec()), true),
+        ("a manifest naming a path outside", Some(outside), true),
+        ("no record", Some(manifest_bytes(&GAME)), false),
+    ] {
+        let stub = Stub::new(false);
+        stub.seed_other();
+        let run = Run {
+            manifest,
+            record,
+            ..stub.whole()
+        };
+        assert_eq!(stub.install(&run).await, unconfirmed(), "{what}");
+        let warning = format!("WARNING Nile: Installed {APP}, but its files could not be checked");
+        let lines = stub.lines();
+        assert_eq!(
+            lines.iter().filter(|line| **line == warning).count(),
+            1,
+            "{what}: {lines:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_nonzero_exit_after_nile_recorded_the_game_forgets_it() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = Run {
+        code: 1,
+        ..stub.whole()
+    };
+    assert_eq!(
+        stub.install(&run).await,
+        json!({ "status": "error", "error": "Process exited with code 1" })
+    );
+    assert_forgotten(&stub);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_run_that_left_no_record_and_no_manifest_writes_nothing() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let before = std::fs::read(&stub.ctx().paths.installed_json).unwrap();
+    let run = Run {
+        code: 1,
+        manifest: None,
+        record: false,
+        ..stub.whole()
+    };
+    assert_eq!(stub.install(&run).await["status"], "error");
+    assert_eq!(
+        std::fs::read(&stub.ctx().paths.installed_json).unwrap(),
+        before
+    );
+    assert_eq!(stub.writes(), 0);
+    assert!(stub.world.recorder.frontend_on("refreshLibrary").is_empty());
+    assert!(!stub.lines().iter().any(|line| line.contains("correct")));
+}
+
+/// A quit between nile's record and GameLib's check leaves the record and the manifest of a broken game, and the next run of
+/// nile only says "up to date". The failed check must forget both, or the game stays broken and recorded for good.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_broken_game_recorded_before_the_run_is_forgotten_and_installs_again() {
+    let stub = Stub::new(false);
+    stub.seed_left(&manifest_bytes(&GAME), &LOST);
+
+    let run = Run {
+        pieces: up_to_date(),
+        manifest: Some(manifest_bytes(&GAME)),
+        files: Vec::new(),
+        ..stub.whole()
+    };
+    assert_eq!(stub.install(&run).await, failed("incomplete"));
+    assert_forgotten(&stub);
+
+    assert_eq!(
+        stub.install(&stub.whole()).await,
+        json!({ "status": "done" })
+    );
+    assert!(stub.says_installed());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_game_that_owns_a_patch_file_installs() {
+    const MODDED: [(&str, &str); 2] = [("mod.pak", "a mod"), ("mod.pak.patch", "its patch")];
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = Run {
+        manifest: Some(manifest_bytes(&MODDED)),
+        files: MODDED.to_vec(),
+        ..stub.whole()
+    };
+    assert_eq!(stub.install(&run).await, json!({ "status": "done" }));
+}
+
+/// An abort is read before anything is looked at: nile's record and manifest stay as the run left them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_install_that_lost_a_file_writes_nothing() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let run = Run {
+        files: LOST.to_vec(),
+        hold: true,
+        ..stub.whole()
+    };
+    let host = stub.play(&run);
+    let args = stub.args(&host);
+    let driver = async {
+        wait_for(
+            "the run to record the game",
+            Duration::from_secs(30),
+            || {
+                std::fs::read_to_string(&stub.ctx().paths.installed_json)
+                    .is_ok_and(|text| text.contains(APP))
+            },
+        )
+        .await;
+        assert!(stop(stub.ctx(), APP));
+    };
+    let (answer, ()) = tokio::join!(dispatch("nile_install", &args, stub.ctx()), driver);
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    assert_eq!(stub.records().as_array().map(Vec::len), Some(2));
+    assert_eq!(stub.raw(), run.manifest);
+    assert_eq!(stub.writes(), 0);
+}
+
+/// An `installed.json` that cannot be read after the run is put back from before it, without this game.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_record_file_broken_by_the_failed_run_is_written_again_without_the_game() {
+    let stub = Stub::new(false);
+    stub.seed_other();
+    let broken = stub
+        .ctx()
+        .paths
+        .installed_json
+        .to_string_lossy()
+        .into_owned();
+    let run = Run {
+        code: 1,
+        record: false,
+        ..stub.whole()
+    };
+    let host = stub.play(&run);
+    // The stub breaks the file as its own `files` are written.
+    let path = stub.tmp.path().join("script.json");
+    let mut script: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    script["files"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({ "path": broken, "text": "[{ half" }));
+    std::fs::write(&path, script.to_string()).unwrap();
+    let answer = dispatch("nile_install", &stub.args(&host), stub.ctx()).await;
+    assert_eq!(answer.unwrap()["status"], "error");
+    assert_eq!(stub.records(), json!([other_record()]));
+    assert_eq!(stub.raw(), None);
+}
+
+/// A Windows install: a lost file fails it before the setup, a whole one is set up, and a setup that cannot even start takes
+/// the record out and keeps the manifest, so that Install again only runs the setup. The run is scripted: a Windows context
+/// spells the stub's path as Windows does, which no other host can start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn on_windows_the_files_are_checked_before_the_setup() {
+    let program = "redist\\vc_redist.x64.exe";
+    for (files, scripted, want, runs) in [
+        (LOST.to_vec(), Some(0), failed("incomplete"), 0),
+        (GAME.to_vec(), Some(0), json!({ "status": "done" }), 1),
+        (
+            GAME.to_vec(),
+            None,
+            json!({ "status": "error", "error": "post-install-spawn-failed" }),
+            1,
+        ),
+    ] {
+        let stub = Stub::on("win32", false);
+        stub.seed_left(&manifest_bytes(&GAME), &files);
+        std::fs::write(
+            stub.file("fuel.json"),
+            json!({ "PostInstall": [{ "Command": program, "Args": ["/q"] }] }).to_string(),
+        )
+        .unwrap();
+        let spawns = Arc::new(Spawns::new(
+            stub.world.recorder.clone(),
+            scripted
+                .map(|code| (program, vec![ps_exit(code)]))
+                .into_iter()
+                .collect(),
+        ));
+        let setup = ports(Arc::new(Steps::inert()), spawns.clone());
+        let ctx = stub
+            .ctx()
+            .clone()
+            .with_runner(ReplayRunner::new(vec![Reply::Transcript {
+                chunks: up_to_date(),
+                exit: Exit::Code(Some(0)),
+                writes: Vec::new(),
+            }]));
+        let args: InstallArgs = serde_json::from_value(stub.args(&json!({}))[0].clone()).unwrap();
+        let status = install(&ctx, &RunnerHost::default(), &args, &setup)
+            .await
+            .unwrap();
+        assert_eq!(status.to_value(), want);
+        assert_eq!(spawns.calls.lock().unwrap().len(), runs, "{want}");
+        match want["status"].as_str() {
+            Some("done") => assert!(stub.says_installed()),
+            _ => {
+                assert_eq!(stub.records(), json!([other_record()]), "{want}");
+                assert_eq!(stub.raw().is_some(), runs == 1, "{want}");
+                assert!(!stub.says_installed());
+            }
+        }
+    }
 }

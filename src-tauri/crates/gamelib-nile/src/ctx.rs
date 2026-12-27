@@ -14,6 +14,7 @@ use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::installed_games::FailedSetups;
 
 use crate::auth::AuthState;
+use crate::game::{files, plain_app_name};
 use crate::library::LibraryState;
 use crate::runner::{CallRunnerSeam, NileRunner};
 
@@ -64,6 +65,16 @@ impl NilePaths {
             nile_config,
         }
     }
+
+    /// `<nile_config>/manifests/<app>.raw`, the manifest nile stored for a game; only for a name [`plain_app_name`]
+    /// accepts, so it is never a path outside that folder.
+    pub fn manifest(&self, app: &str) -> Option<PathBuf> {
+        plain_app_name(app).then(|| {
+            self.nile_config
+                .join("manifests")
+                .join(format!("{app}.raw"))
+        })
+    }
 }
 
 /// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context, the
@@ -87,6 +98,8 @@ pub struct NileCtx {
     auth: Arc<AuthState>,
     library: Arc<LibraryState>,
     failed_setups: Arc<FailedSetups>,
+    /// How the free space of a game's disk is read: [`files::free_bytes`] unless a test answers instead.
+    free_space: fn(&Path) -> Option<u64>,
 }
 
 impl NileCtx {
@@ -102,6 +115,7 @@ impl NileCtx {
             auth: Arc::default(),
             library: Arc::default(),
             failed_setups: Arc::default(),
+            free_space: files::free_bytes,
         }
     }
 
@@ -113,6 +127,17 @@ impl NileCtx {
     /// Replaces the runner seam (the production runner, or a scripted one in a test).
     pub fn with_runner(mut self, runner: Arc<dyn NileRunner>) -> NileCtx {
         self.runner = runner;
+        self
+    }
+
+    /// The free bytes of the disk `folder` is on; `None` where the system does not say.
+    pub fn free_bytes(&self, folder: &Path) -> Option<u64> {
+        (self.free_space)(folder)
+    }
+
+    /// Replaces how the free space is read (a test's answer).
+    pub fn with_free_space(mut self, free_space: fn(&Path) -> Option<u64>) -> NileCtx {
+        self.free_space = free_space;
         self
     }
 

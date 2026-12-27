@@ -9,30 +9,43 @@
 //! Progress is nile's output read by [`crate::parse::progress::ProgressParser`] (the TS `onInstallOrUpdateOutput`) through the
 //! [`ProgressSink`] each run is given, and sent as the TS sent it.
 //!
-//! - **install** writes nothing itself: nile writes `installed.json`, and a clean run is followed by the Windows setup
-//!   (`setup.rs`), the install state (so a withdrawn install is never recorded as installed) and the install-end line.
-//!   Only the exit status is a failure signal: an `ERROR` line on an exit-0 run is not one (`install-error-line`).
+//! **A run that exits 0 is not taken at its word** (quick 261228-8i2). nile 1.2.0 can lose a file on a full disk or a dropped
+//! connection, say `Download complete`, write its record and exit 0. So after a run that was not aborted GameLib judges it:
+//! an error of the run, a line by which nile says it gave up ([`gamelib_core::helper_output`]) or a file of the stored
+//! manifest that is missing or of another size ([`super::files`]) is a failure. Whole files and `Download complete` are done.
+//! Everything else, a manifest that cannot be read among it, is done and `unconfirmed`.
+//!
+//! - **install** writes nothing itself while nile runs: nile writes `installed.json`. A failed one is forgotten
+//!   ([`super::before`]), its files kept. Any other is followed by the Windows setup (`setup.rs`), the install state (so a
+//!   withdrawn install is never recorded as installed) and the install-end line.
 //! - **update** is the same run with `update`, then the `done` status update.
 //! - **repair** is `nile verify` over the install path, unobserved (no progress), answering the run's `ExecResult`.
 //! - **stop** ends the run registered under the app name.
+//!
+//! **Cancel, pause and quit** end a run as before. An abort is read first and writes nothing. A quit drops the op, and the
+//! check of the files, on its blocking thread, stops at the next file.
 
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gamelib_core::helper_output::{FailCause, Heard, Helper};
 use gamelib_launch::runner::call_runner::{claim_abort_id, ExecResult, RunnerHost};
 use gamelib_launch::runner::stream::NullSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::Level;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
+use super::before::{show_not_installed, RunBefore};
+use super::files::{self, NO_SPACE_LEFT};
 use super::progress_sink::ProgressSink;
 use super::{game_info_or_stub, log_writer, run_settings, InstallArgs, Status};
 use crate::command::NileCommand;
 use crate::ctx::{NileCtx, Platform};
 use crate::library::install_info::install_state;
-use crate::library::load::{
-    get_game_info, get_install_metadata, refresh_installed, remove_from_installed_config,
-};
+use crate::library::load::{get_game_info, get_install_metadata, remove_from_installed_config};
 use crate::library::log;
+use crate::manifest::{self, ManifestFile};
 use crate::parse::progress::Action;
 use crate::runner::{run_nile, RunOptions};
 use crate::setup::{setup, SetupPorts};
@@ -47,6 +60,11 @@ pub const REPAIR_ALREADY_RUNNING: &str = "nile_repair:already-running";
 /// What a setup that did not finish answers (`withdrawNileInstallAfterSetupFailure`).
 pub const SETUP_NOT_FINISHED: &str =
     "Amazon setup did not finish (a setup program did not start or reported an error)";
+
+/// The error of a run in which nile says it gave up and still exits 0.
+const NILE_FAILED: &str = "nile reported a failed download";
+/// The error of a run after which a file is missing or not what the manifest says.
+const FILES_DAMAGED: &str = "some files are missing or incomplete";
 
 /// The result a run that could not even start answers: its fixed text is the error.
 pub(super) fn failed_run(text: &str) -> ExecResult {
@@ -69,10 +87,7 @@ pub fn withdraw_nile_install_after_setup_failure(
     title: &str,
     blocking_failures: usize,
 ) -> Status {
-    remove_from_installed_config(ctx, app_name);
-    refresh_installed(ctx);
-    install_state(ctx, app_name, false);
-    ctx.emitter().emit("refreshLibrary", vec![json!("nile")]);
+    take_out_record(ctx, app_name);
     log(
         ctx,
         Level::Warning,
@@ -83,12 +98,111 @@ pub fn withdraw_nile_install_after_setup_failure(
     Status::error(SETUP_NOT_FINISHED.to_string())
 }
 
+/// Takes the game's record out and shows it as not installed. The manifest stays, so that Install again only runs the setup.
+fn take_out_record(ctx: &NileCtx, app_name: &str) {
+    remove_from_installed_config(ctx, app_name);
+    show_not_installed(ctx, app_name);
+}
+
 /// The record's `path` (`getInstallMetadata(...)?.path`).
 fn metadata_path(ctx: &NileCtx, app_name: &str) -> Option<String> {
     match get_install_metadata(ctx, app_name)?.get("path") {
         Some(Json::Str(path)) => Some(path.clone()),
         _ => None,
     }
+}
+
+/// The manifest nile has stored for the game; `None` when there is none or it cannot be read.
+fn stored_manifest(ctx: &NileCtx, app_name: &str) -> Option<Vec<ManifestFile>> {
+    let bytes = std::fs::read(ctx.paths.manifest(app_name)?).ok()?;
+    manifest::read(&bytes)
+}
+
+/// What GameLib makes of a run that was not aborted.
+enum Verdict {
+    /// The files are whole and nile said it ended.
+    Confirmed,
+    /// Nothing says it failed, and nothing says it worked.
+    Unconfirmed,
+    Failed {
+        error: String,
+        cause: Option<FailCause>,
+    },
+    /// A shutdown ended the check of the files.
+    Stopped,
+}
+
+/// The cause of a failed run: a full disk when nile says so, or when files are damaged and next to no space is left in the
+/// game's folder; else, with damaged files, that they are incomplete.
+fn cause_of(ctx: &NileCtx, heard: Heard, damaged: u64, folder: Option<&Path>) -> Option<FailCause> {
+    if heard.disk_full {
+        return Some(FailCause::DiskFull);
+    }
+    if damaged == 0 {
+        return None;
+    }
+    let full = folder
+        .and_then(|folder| ctx.free_bytes(folder))
+        .is_some_and(|free| free < NO_SPACE_LEFT);
+    Some(if full {
+        FailCause::DiskFull
+    } else {
+        FailCause::Incomplete
+    })
+}
+
+/// Judges a run from how it ended, what nile printed and the files in the folder of the record.
+async fn verdict(
+    ctx: &NileCtx,
+    app_name: &str,
+    res: &ExecResult,
+    heard: Heard,
+    folder: Option<&Path>,
+) -> Verdict {
+    if let Some(error) = &res.error {
+        return Verdict::Failed {
+            error: error.clone(),
+            cause: cause_of(ctx, heard, 0, folder),
+        };
+    }
+    let manifest = stored_manifest(ctx, app_name);
+    let damaged = match (folder, manifest) {
+        (Some(folder), Some(manifest)) => {
+            let token = ctx.shutdown().token();
+            let damaged = files::check_sizes(
+                folder.to_path_buf(),
+                manifest.clone(),
+                manifest,
+                token.clone(),
+            )
+            .await;
+            if damaged.is_none() && token.is_cancelled() {
+                return Verdict::Stopped;
+            }
+            damaged
+        }
+        _ => None,
+    };
+    let error = if heard.failed {
+        NILE_FAILED
+    } else if damaged.is_some_and(|damaged| damaged > 0) {
+        FILES_DAMAGED
+    } else if damaged == Some(0) && heard.finished {
+        return Verdict::Confirmed;
+    } else {
+        return Verdict::Unconfirmed;
+    };
+    Verdict::Failed {
+        error: error.to_string(),
+        cause: cause_of(ctx, heard, damaged.unwrap_or(0), folder),
+    }
+}
+
+/// The folder nile recorded for the game.
+fn game_folder(ctx: &NileCtx, app_name: &str) -> Option<PathBuf> {
+    metadata_path(ctx, app_name)
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
 }
 
 /// `NileGame.install`. `Err` is only an install or update of the app that is already in flight (a fixed text).
@@ -117,7 +231,9 @@ async fn install_claimed(
         max_workers: settings.max_workers,
         app: app.to_string(),
     };
+    let before = RunBefore::read(ctx, app);
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Installing));
+    let watched = WatchedSink::new(Helper::Nile, progress);
     let res = run_nile(
         ctx,
         &command,
@@ -126,7 +242,7 @@ async fn install_claimed(
             ..RunOptions::default()
         },
         host,
-        progress,
+        watched.clone(),
     )
     .await
     .unwrap_or_else(|e| failed_run(e.text()));
@@ -134,23 +250,35 @@ async fn install_claimed(
     if res.abort == Some(true) {
         return Status::abort();
     }
-    if let Some(error) = res.error {
-        if !error.contains("signal") {
-            log(
-                ctx,
-                Level::Error,
-                &format!("Failed to install {app} {error}"),
-            );
+    // Before the setup, which may rewrite files of the game.
+    let folder = game_folder(ctx, app);
+    let unconfirmed = match verdict(ctx, app, &res, watched.heard(), folder.as_deref()).await {
+        Verdict::Confirmed => false,
+        Verdict::Unconfirmed => true,
+        Verdict::Stopped => return Status::abort(),
+        Verdict::Failed { error, cause } => {
+            if !error.contains("signal") {
+                log(
+                    ctx,
+                    Level::Error,
+                    &format!("Failed to install {app} {error}"),
+                );
+            }
+            before.forget(ctx);
+            return Status::error(error).with_cause(cause);
         }
-        return Status::error(error);
-    }
-    let path = metadata_path(ctx, app);
+    };
 
     if ctx.platform == Platform::Windows {
+        let path = metadata_path(ctx, app);
         let blocking = match setup(ctx, ports, app, path.as_deref()).await {
             Ok(outcome) => outcome.blocking_failures,
-            // The TS let a setup rejection reject the install; here it is the install's error, in a fixed word.
-            Err(error) => return Status::error(error.category().to_string()),
+            // The TS let a setup rejection reject the install; here it is the install's error, in a fixed word, and the
+            // game is not recorded, as after a withdrawal.
+            Err(error) => {
+                take_out_record(ctx, app);
+                return Status::error(error.category().to_string());
+            }
         };
         if blocking > 0 {
             let title = match game_info_or_stub(ctx, app).get("title") {
@@ -174,7 +302,17 @@ async fn install_claimed(
         Level::Info,
         &format!("install end for {app}: library says installed={installed}"),
     );
-    Status::done()
+    if unconfirmed {
+        log(
+            ctx,
+            Level::Warning,
+            &format!("Installed {app}, but its files could not be checked"),
+        );
+    }
+    Status {
+        unconfirmed,
+        ..Status::done()
+    }
 }
 
 /// `NileGame.update`. `Err` is only an install, update or repair of the app that is already in flight.
