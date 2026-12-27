@@ -43,6 +43,10 @@
 //! number. A settle whose generation is older than its app's latest is superseded: it starts the
 //! queued run and records nothing. A pause, a cancel, a stall trip and a quit take no generation, so
 //! the settle of the run they end is processed like any other.
+//!
+//! A cancel takes its entry out of the queue at once. If the same title is queued again before the
+//! cancelled run has ended, the entry in the queue is the new request's: that run's settle records
+//! the history and moves the queue on, and neither removes the entry nor says it is done.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -197,6 +201,9 @@ struct InFlight {
     /// Why it was stopped, if it was. A stopped run is only unwinding, so its app's next run may be
     /// queued behind it.
     stop: Option<Stop>,
+    /// What was asked for, when the download was queued again after the cancel that stopped this
+    /// run.
+    requeued: Option<Json>,
     /// The element as it was when the run started, with its `startTime`.
     element: Json,
     cancel: CancellationToken,
@@ -458,6 +465,8 @@ impl Actor {
             return;
         };
         let is_gog = runner == "gog";
+        // Ahead of the lookup: the cancelled run may end while it is still out.
+        self.queued_again(&element);
         self.send_queued(&element);
 
         if self.queue.iter().any(|e| element::same_entry(e, &element)) {
@@ -550,6 +559,8 @@ impl Actor {
         let mut pass = Pass::Next;
         // Asking for a deferred title by hand is asking for it to run.
         let mut asked_for = false;
+        // What this element needs queued ahead of it, which asks for that entry too.
+        let mut needed = None;
         match queue.iter().position(|e| element::same_entry(e, &element)) {
             Some(index) => {
                 let replaced = &queue[index];
@@ -577,6 +588,7 @@ impl Actor {
                 match redist {
                     Redist::Needed(redist) => {
                         pass = Pass::Next;
+                        needed = Some(redist.clone());
                         match queue.iter_mut().find(|e| is_redist(e)) {
                             Some(queued) => add_dependencies(queued, &redist),
                             None => queue.push(redist),
@@ -595,6 +607,9 @@ impl Actor {
         }
         if asked_for {
             self.end_deferral(&element);
+        }
+        if let Some(redist) = needed {
+            self.queued_again(&redist);
         }
         self.log(
             Level::Info,
@@ -638,7 +653,14 @@ impl Actor {
         if self.is_current(&entry) {
             self.current = None;
         }
-        if index == 0 && self.runs.is_empty() {
+        self.advance_after_removal(index, &entry).await;
+    }
+
+    /// Moves the queue on after `removed` has left it from `index`, when nothing is in flight to do
+    /// so at its end. The head leaves its place to the next one, and the redistributables may have
+    /// held games behind them. What may not start still does not: see [`Actor::advance`].
+    async fn advance_after_removal(&mut self, index: usize, removed: &Json) {
+        if (index == 0 || is_redist(removed)) && self.runs.is_empty() {
             self.advance(Pass::Next).await;
         }
     }
@@ -666,9 +688,15 @@ impl Actor {
         if let Some(index) = index {
             external = element::is_steam_managed_externally(&self.queue[index]);
             let mut queue = self.queue.clone();
-            queue.remove(index);
+            let gone = queue.remove(index);
             if !self.save_queue_after_removal(queue) {
                 return false;
+            }
+            // A request for it that a cancelled run was to leave alone has gone with it.
+            for run in &mut self.runs {
+                if element::same_entry(&run.element, &gone) {
+                    run.requeued = None;
+                }
             }
         }
         if !external || force_status {
@@ -974,6 +1002,7 @@ impl Actor {
             id,
             generation,
             stop: None,
+            requeued: None,
             element,
             cancel,
             events,
@@ -989,6 +1018,7 @@ impl Actor {
         let InFlight {
             generation,
             stop,
+            requeued,
             mut element,
             ..
         } = self.runs.remove(index);
@@ -1031,8 +1061,8 @@ impl Actor {
             return self.advance(Pass::Next).await;
         }
         // It is over. A cancel still on its way from an open dialog must not find it, or it would
-        // delete what was just installed.
-        if self.is_current(&element) {
+        // delete what was just installed. A download queued again is not over.
+        if requeued.is_none() && self.is_current(&element) {
             self.current = None;
         }
         let runner = element::runner(&element).map(str::to_owned);
@@ -1041,10 +1071,37 @@ impl Actor {
             let status = (!outcome.unreported).then_some(outcome.status);
             self.add_to_finished(element, status);
         }
-        if !self.remove_from_queue(&app, runner.as_deref(), false) {
-            return self.end_loop();
+        match requeued {
+            Some(asked) => self.keep_queued_again(&asked),
+            None => {
+                if !self.remove_from_queue(&app, runner.as_deref(), false) {
+                    return self.end_loop();
+                }
+            }
         }
         self.advance(Pass::Next).await;
+    }
+
+    /// Notes on every cancelled run of `element`'s entry that the download was asked for again.
+    fn queued_again(&mut self, element: &Json) {
+        for run in &mut self.runs {
+            if run.stop == Some(Stop::Cancelled) && element::same_entry(&run.element, element) {
+                run.requeued = Some(element.clone());
+            }
+        }
+    }
+
+    /// The end of a cancelled run whose download was queued again as `asked`. The run sent its own
+    /// `done` as it ended, so a download that waits for its turn is shown as queued again.
+    fn keep_queued_again(&self, asked: &Json) {
+        let queued = self.queue.iter().find(|e| element::same_entry(e, asked));
+        // Not in the queue yet while its size is being looked up.
+        let entry = queued.unwrap_or(asked);
+        if !element::user_paused(entry) {
+            self.send_queued(entry);
+        }
+        self.emit();
+        self.publish();
     }
 
     /// Whether the queued entry of `ran` lists a dependency that `ran` did not have.
@@ -1230,6 +1287,10 @@ impl Actor {
         for run in &mut self.runs {
             if element::same_entry(&run.element, element) {
                 run.stop = run.stop.max(Some(why));
+                // This cancel takes back whatever had been asked for.
+                if why == Stop::Cancelled {
+                    run.requeued = None;
+                }
                 run.cancel.cancel();
             }
         }
@@ -1242,10 +1303,9 @@ impl Actor {
     async fn cancel(&mut self, app: &str, runner: &str, remove_downloaded: bool) {
         let named =
             |e: &Json| element::app_name(e) == Some(app) && element::runner(e) == Some(runner);
-        let Some(index) = self.queue.iter().position(&named) else {
+        let Some(queued) = self.queue.iter().find(|e| named(e)).cloned() else {
             return;
         };
-        let queued = self.queue[index].clone();
         let current = self.current.clone().filter(|e| named(e));
         let started = current.is_some() || element::start_time(&queued).is_some();
         let target = current.clone().unwrap_or(queued);
@@ -1265,16 +1325,19 @@ impl Actor {
         if current.is_some() {
             self.unqueue(app);
         }
+        // Read only now: the DLC entries that left above may have been ahead of it.
+        let index = self.queue.iter().position(&named);
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
-        self.remove_from_queue(app, Some(runner), true);
+        let removed = self.remove_from_queue(app, Some(runner), true);
         if current.is_some() {
             self.current = None;
         }
         if remove_downloaded && started {
-            self.delete_cancelled(target);
+            self.delete_cancelled(target.clone());
         }
-        if index == 0 && self.runs.is_empty() {
-            self.advance(Pass::Next).await;
+        // An entry that could not be removed is still queued, and nobody asked for it to run.
+        if let (true, Some(index)) = (removed, index) {
+            self.advance_after_removal(index, &target).await;
         }
     }
 
