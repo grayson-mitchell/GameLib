@@ -128,6 +128,10 @@ const useRawNoFolder = create<Partial<Record<string, boolean>>>()(
 registerStoreForReset(useRawNoFolder)
 const useNoFolder = bindStoreHooks(useRawNoFolder)
 
+// One lookup per game at a time: a second click joins it, so legendary and its
+// Wine prefix check never run twice at once.
+const inFlight = new Map<string, Promise<CloudSavePaths | null>>()
+
 /**
  * The saved saves folder, whether a lookup found none (`missing`) and
  * `ensure()`, which looks the folder up if needed and saves it through the same
@@ -139,7 +143,7 @@ export function useCloudSavePaths(appName: string, runner: Runner) {
   const [gogSaves, setGogSaves] = useSetting('gogSaves', [])
   const resolvedNone = useNoFolder((state) => Boolean(state[appName]))
 
-  const ensure = async (): Promise<CloudSavePaths | null> => {
+  const lookUp = async (): Promise<CloudSavePaths | null> => {
     let found: Awaited<ReturnType<typeof resolveCloudSavePaths>> = null
     try {
       found = await resolveCloudSavePaths({
@@ -158,6 +162,15 @@ export function useCloudSavePaths(appName: string, runner: Runner) {
       else setSavesPath(found.savesPath)
     }
     return found
+  }
+
+  const ensure = (): Promise<CloudSavePaths | null> => {
+    let pending = inFlight.get(appName)
+    if (!pending) {
+      pending = lookUp().finally(() => inFlight.delete(appName))
+      inFlight.set(appName, pending)
+    }
+    return pending
   }
 
   const missing = cloudSavesPathMissing({
