@@ -3410,7 +3410,7 @@ Plans:
 **Goal:** The game page has no ⋮ menu: every action sits next to what it changes. The left card is the game (store link, Edit details, Favourite heart by the title, category chips, Hide); the Install tab is the hub for your copy (Location → Open/Move, Size → Modify, Version → Verify/Check for updates, integration switch rows, red Uninstall last behind a confirmation); the ⚙ dialog owns how the game runs; the footer holds only tier-one actions. Requirements and the left-card play-time block are removed as duplicates; pending and error states live inside each row. Design source: sketch 012 (folds in 010, 011) — `.claude/skills/sketch-findings-gamelib/references/game-page.md`.
 **Requirements**: TBD
 **Depends on:** Nothing (frontend-only; independent of the v0.11 port phases)
-**Plans:** 20/21 plans executed
+**Plans:** 21/21 plans executed
 
 Plans:
 **Wave 1**
@@ -3466,7 +3466,7 @@ Plans:
 - [x] 100-20-PLAN.md — Switch rows move at once and snap back on failure (G-100-11b, D-24)
 
 **Wave 17** *(UAT gap closure, blocked on Wave 16 completion)*
-- [ ] 100-21-PLAN.md — D-24 in the design record and UAT, full gate run
+- [x] 100-21-PLAN.md — D-24 in the design record and UAT, full gate run
 
 ### Phase 101: Steam Verify & Move install
 

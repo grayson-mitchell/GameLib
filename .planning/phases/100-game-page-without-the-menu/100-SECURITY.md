@@ -11,7 +11,7 @@ created: "2026-11-22"
 # Phase 100 — Security
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
-> Register authored at plan time (`<threat_model>` in all 14 plans); verified at ASVS L1 (grep depth) by `/gsd-secure-phase` during the 2026-11-22 re-verification.
+> Register authored at plan time (`<threat_model>` in all 21 plans); verified at ASVS L1 (grep depth) by `/gsd-secure-phase` during the 2026-11-22 re-verification.
 
 ---
 
@@ -70,6 +70,27 @@ created: "2026-11-22"
 | T-100-38 | T | double-fire of a destructive action | medium | mitigate | Each danger button ignores clicks while its row is busy (aria-busy, aria-disabled, early return) and while the gate is disabled — *evidence:* `DangerZone.tsx:67,87` `aria-busy` + early return | closed |
 | T-100-39 | I | danger-zone failure text | low | mitigate | Fixed translated messages; raw errors only in the log (T-100-01 path) — *evidence:* covered by the plan's tests (all 23 phase suites green 2026-11-22) | closed |
 | T-100-40 | R | UAT items authored as passed | low | mitigate | Items 19-20 are `result: pending`; the operator runs them through /gsd-verify-work; each `expected:` ends with its D-IDs — *evidence:* `100-HUMAN-UAT.md`: 20/20 `result: pending` | closed |
+| T-100-41 | D | left card grid (an oversized element hides the right panel) | medium | mitigate | `.gameMeta .store-icon > img` is fixed at 28px with object-fit contain, and both grid items carry `min-width: 0`, so no left-card content can starve the Install tab; two CSS specs pin both — *evidence:* `GamePage/index.css` `.store-icon > img` 28px and `min-width: 0` on the grid items; pinned by `gamePageActionDock.test.ts` | closed |
+| T-100-42 | R | UAT item 1 authored as passed | low | mitigate | Only item 1's `expected:` line changes; its `result:` stays `issue` for the operator's /gsd-verify-work re-run — *evidence:* item 1's `result:` is unchanged in `100-HUMAN-UAT.md` | closed |
+| T-100-43 | D | rpc_dialog_open / rpc_dialog_save (sheet on an off-screen window hangs the caller forever) | high | mitigate | Explicit `set_parent` to the main window, which is unminimised and shown first; the source gate pins parent-before-pick for both handlers with a pre-fix self-test — *evidence:* `dialogs.rs` `parent_to_main_window` (unminimise, show, `set_parent`) before either pick; `dialogOptionForwarding.test.ts`. There is no separate save-dialog handler any more | closed |
+| T-100-44 | S | native picker attached to a third-party login webview window | medium | mitigate | The parent is always the main window by label, never AppKit's main/first window guess, so a sheet can no longer be attached to the Epic/GOG login webview — *evidence:* parent looked up by `MAIN_WINDOW_LABEL` only | closed |
+| T-100-45 | I | shell picker log lines | low | mitigate | Lines record only presented / returned a path / cancelled; the picked path is never logged — *evidence:* `dialogs.rs` log lines are fixed text; the path is never interpolated | closed |
+| T-100-46 | R | silent picker hang | medium | mitigate | present/return shell_log lines plus the Move row's busy look from moveRow.phase make a never-shown picker visible in gamelib.log and in the row — *evidence:* presented / returned / cancelled `shell_log` lines; `installTabRows.test.tsx` busy Move row | closed |
+| T-100-47 | T | darwin removeShortcuts deleting a user's own ~/Desktop/<title>.app | high | mitigate | macDesktopItemIsOurs: a non-link Desktop item is removed or counted only while Desktop shortcuts are on; with them off only GameLib's symlink is unlinked (unlinking a link never follows it); tests pin a real Desktop directory surviving with the setting off — *evidence:* met by the Rust proof instead of `macDesktopItemIsOurs`: `remove.rs` deletes only what `proof.rs` attributes; `tests/remove.rs#a_users_own_desktop_bundle_is_kept_uncounted_and_logged_as_unproven` | closed |
+| T-100-48 | T | Desktop slot rm -rf while Desktop shortcuts are on (add and remove) | critical | mitigate | Pre-existing and outside this gap's root cause; recorded by plan 100-21 as todo 2026-11-22-macos-desktop-shortcut-slot-can-delete-a-real-app-bundle (severity critical, ready code) for its own design — *evidence:* closed in code, so no todo was filed: `mac.rs` `link_desktop` and `remove.rs` refuse an item they cannot prove; `golden_add.rs#darwin_a_real_desktop_bundle_gamelib_cannot_prove_it_wrote_is_refused_not_replaced`, `remove.rs#a_users_own_same_named_app_survives_and_is_refused` | closed |
+| T-100-49 | R | removal logs | low | mitigate | "removed" lines only for items that existed and were removed; a refused removal logs its file and the Privacy & Security hint — *evidence:* `remove.rs` `failed_delete` has its own log line with the hint; `tests/remove.rs#a_proven_desktop_link_that_cannot_be_deleted_is_logged_as_a_failed_delete` | closed |
+| T-100-50 | I | TCC prompt with no reason | low | mitigate | NSDesktopFolderUsageDescription in src-tauri/Info.plist; packagingConfig pins it and plutil lints it — *evidence:* `src-tauri/Info.plist` (`plutil -lint` OK); `packagingConfig.test.ts` | closed |
+| T-100-51 | D | + Category popover legibility in a light theme (an unreadable control is an unusable one) | low | mitigate | Surface swapped to --modal-background; 30 per-theme contrast cases pin text and hint at 4.5:1 and the outline at 3:1 — *evidence:* `LeftCard/index.css` `.categoryPopover` uses `--modal-background`; `themeTokens.test.ts` contrast cases for every built-in theme | closed |
+| T-100-52 | R | UAT item 21 authored as passed | low | mitigate | Item 21 is `result: pending` with its D-ID; the parser check pins it — *evidence:* item 21 is `result: pending` | closed |
+| T-100-53 | D | saves-folder lookup on page mount (a CLI run and prefix setup the user did not ask for) | medium | mitigate | The lookup runs only inside ensure(), which is called only from click handlers (Open, a sync command, turning Auto-sync on, Retry); no effect calls it — *evidence:* `paths.ensure()` is called only from click handlers (`CloudSavesSync.tsx`, `IntegrationRows.tsx`); `cloudSync.ts` has no effect | closed |
+| T-100-54 | T | persisting a resolved saves folder | low | mitigate | Only backend-resolved, non-empty locations are persisted, through the same per-game settings setters ⚙ → Cloud Saves Sync uses; the empty-location placeholder ⚙ writes is never persisted from the page — *evidence:* `cloudSync.test.ts` `resolveCloudSavePaths` | closed |
+| T-100-55 | T | force download / force upload | high | mitigate | The overwrite confirmation is unchanged (T-100-14) and runs before the resolve-and-sync; a render case pins showDialogModal before any sync — *evidence:* `CloudSavesSync.tsx` `handleSync` shows the dialog before `runSync`; `installTabRows.test.tsx` pins the order | closed |
+| T-100-56 | R | a failed lookup or sync | low | mitigate | ensure() reports rejections through reportRowActionFailure; a sync that finds no folder throws a named error the row logs; the row shows fixed text, raw errors only in the log (T-100-01) — *evidence:* `runSync` throws a named error when no folder is found; `installTabRows.test.tsx` | closed |
+| T-100-57 | T | optimistic switch claiming a state the backend never wrote (the 2026-10-12 "flip with no way back" defect) | medium | mitigate | The confirmed value is set only from the answer; the pending overlay is cleared in every driver's finally, so a contradiction or rejection reverts; render and unit tests pin the snap-back — *evidence:* `shortcutsToggle.ts`, `useSteamShortcut.ts` and `RunsForMeToggle.tsx` clear pending in `finally`; `shortcutsToggle.test.ts`, `installTabRows.test.tsx` | closed |
+| T-100-58 | T | double submit while pending | low | mitigate | SwitchRow already ignores click / Space / Enter while busy; busy covers the whole call in all three drivers — *evidence:* `SwitchRow.tsx` `inert = busy || disabled` | closed |
+| T-100-59 | R | a timeout reported as a failure, or swallowed | low | mitigate | A timeout logs at info level and re-reads the backend state (probe or slice) instead of showing red text; probe failures are logged — *evidence:* all three drivers branch on `isInvokeTimeout`. No renderer invoke has a timeout today, so the branch is dormant (todo 2026-12-27-nothing-times-out-a-renderer-invoke-any-more) | closed |
+| T-100-60 | R | UAT item 11 authored as passed | low | mitigate | Only its `expected:` line changes; `result:` stays `issue` for the operator's re-run; the parser check pins it — *evidence:* item 11's `result:` still opens with `issue` | closed |
+| T-100-61 | R | UAT truth that cannot be met (a "no Desktop prompt" expectation while Desktop shortcuts are on) | low | mitigate | Item 11 states the prompt rule per setting, and recipe step 5 explains dev-run attribution, so a legitimate one-time prompt is not judged a failure and an unexpected one still is — *evidence:* item 11 and recipe step 5 state the prompt rule per setting | closed |
 | T-100-SC | T | npm/pip/cargo installs (all plans) | low | accept | this plan installs no package; no legitimacy checkpoint needed — *evidence:* accepted (see log) | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -77,6 +98,8 @@ created: "2026-11-22"
 *Disposition: mitigate (implementation required) · accept (documented risk) · transfer (third-party)*
 
 Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older code that nothing imports) still builds an unencoded `protondb.com/search?q=${title}`. Phase 100's live link is `ProtonDbLink.tsx`, which encodes the title (T-100-24).
+
+**Architecture note (2026-12-28).** Phases 98–99 deleted the Node sidecar after rows 01–40 were verified. Where those rows name the sidecar, the Rust backend now does the work: the `moveInstall` path guard of T-100-10 and T-100-30 is `gamelib-app`'s `is_plausible_absolute_path` (`move_game.rs`). The 60 s invoke cap of T-100-29 and T-100-34 no longer exists.
 
 ---
 
@@ -101,6 +124,7 @@ Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older co
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-11-22 | 41 | 41 | 0 | /gsd-secure-phase (orchestrator, L1 short-circuit) |
+| 2026-12-28 | 62 | 62 | 0 | /gsd-execute-phase verify:post (orchestrator, L1 short-circuit; gap plans 15–21) |
 
 ---
 
@@ -111,4 +135,4 @@ Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older co
 - [x] `threats_open: 0` confirmed
 - [x] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-11-22
+**Approval:** verified 2026-11-22; plans 15–21 verified 2026-12-28
