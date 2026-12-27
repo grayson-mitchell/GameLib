@@ -6446,10 +6446,30 @@
     "resumeCurrentDownload": {
       "kind": "send",
       "slice": "downloads",
-      "args": [],
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 256,
+          "optional": true
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"],
+          "optional": true
+        }
+      ],
       "returns": "void",
-      "valid": [[]],
-      "invalid": [[1], ["x"], [null]]
+      "valid": [[], ["a", "gog"], ["570", "steam"]],
+      "invalid": [
+        [1],
+        ["x"],
+        [null],
+        ["", "gog"],
+        ["a", "zoom"],
+        ["a", "gog", true]
+      ]
     },
     "pauseCurrentDownload": {
       "kind": "send",

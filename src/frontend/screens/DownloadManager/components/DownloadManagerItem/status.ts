@@ -10,7 +10,7 @@
 // merged error+cancel "(Canceled)" treatment byte-for-byte unchanged
 // (D-UAT-06 acceptance: "Do NOT regress GOG/Epic/Amazon").
 
-import { DMStatus, Runner } from 'common/types'
+import { DMQueueElement, DMStatus, Runner } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
 
 // Not exported: used only within this module (ts-prune / `pnpm find-deadcode`
@@ -48,4 +48,29 @@ export function classifyDMItemStatus(
   const showRemoveAction = isSteamError && !current
 
   return { finished, isSteamError, canceled, showRemoveAction }
+}
+
+interface WaitingRowInfo {
+  /** The download is paused, by the user or by the queue moving past it. */
+  paused: boolean
+  /** The row has a Resume button of its own. */
+  offersResume: boolean
+  /** It has started, so removing it asks whether to keep its files. */
+  confirmRemove: boolean
+}
+
+/** What a row under Up Next offers. A current row and a finished row get nothing from here. */
+export function classifyWaitingRow(
+  element: DMQueueElement,
+  current: boolean,
+  finishedRow: boolean
+): WaitingRowInfo {
+  const waiting = !current && !finishedRow
+  const paused = waiting && element.userPaused === true
+
+  return {
+    paused,
+    offersResume: paused,
+    confirmRemove: waiting && element.startTime > 0
+  }
 }
