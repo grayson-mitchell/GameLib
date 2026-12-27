@@ -177,6 +177,9 @@ fn delete_proven(item: &Shortcut) -> bool {
 pub struct FilesOutcome {
     pub removed: Vec<PathBuf>,
     pub refused: Vec<PathBuf>,
+    /// The part of `refused` GameLib proved it wrote and could not delete (G-100-11). Only the log line
+    /// tells them apart; the op's outcome does not.
+    pub failed_delete: Vec<PathBuf>,
 }
 
 /// Removes the proven files of `planned`, the Desktop item first (a macOS Desktop link is judged against
@@ -192,7 +195,11 @@ pub fn remove_shortcut_files(platform: Platform, planned: &Planned) -> FilesOutc
         match judge(platform, &item.path, link_target) {
             Verdict::Absent => {}
             Verdict::Ours if delete_proven(item) => outcome.removed.push(item.path.clone()),
-            Verdict::Ours | Verdict::Unproven => outcome.refused.push(item.path.clone()),
+            Verdict::Ours => {
+                outcome.refused.push(item.path.clone());
+                outcome.failed_delete.push(item.path.clone());
+            }
+            Verdict::Unproven => outcome.refused.push(item.path.clone()),
         }
     }
     outcome
@@ -327,10 +334,23 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
                 .is_some_and(|desktop| old.removed.contains(&desktop.path)));
     files.removed.extend(old.removed.iter().cloned());
     files.refused.extend(old.refused.iter().cloned());
-    if !files.refused.is_empty() {
+    // A legacy file is refused only when it is this game's and would not delete.
+    files.failed_delete.extend(old.refused.iter().cloned());
+    if files
+        .refused
+        .iter()
+        .any(|path| !files.failed_delete.contains(path))
+    {
         ctx.note(
             "shortcuts remove: an item was left in place, it is not provably a GameLib shortcut",
         );
+    }
+    if !files.failed_delete.is_empty() {
+        ctx.note(if ctx.platform == Platform::Mac {
+            "shortcuts remove: GameLib's own shortcut could not be deleted and is still there, access can be allowed in System Settings → Privacy & Security → Files and Folders"
+        } else {
+            "shortcuts remove: GameLib's own shortcut could not be deleted and is still there"
+        });
     }
 
     let exists_after = shortcuts_proven_at(
