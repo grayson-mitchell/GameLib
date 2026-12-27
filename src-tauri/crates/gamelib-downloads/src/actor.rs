@@ -59,7 +59,7 @@ use tokio_util::sync::CancellationToken;
 use crate::element::{self, DmStatus, Kind};
 use crate::finished;
 use crate::handle::{ActorEnds, Command, DownloadsHandle, QueueSnapshot, QueueState};
-use crate::notify::process_notification;
+use crate::notify::{known_title, process_notification, shown_title};
 use crate::ports::{CancelDelete, DownloadsCtx, RunError, RunOutcome};
 use crate::run::run_element;
 use crate::store::DownloadStore;
@@ -1284,13 +1284,9 @@ impl Actor {
     fn delete_cancelled(&self, element: Json) {
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         let external = element::is_steam_managed_externally(&element);
-        let title = self
-            .ctx
-            .host
-            .game_title(element::runner(&element).unwrap_or_default(), &app)
-            .filter(|title| !title.is_empty())
-            .or_else(|| element::game_info_title(&element).map(str::to_owned))
-            .unwrap_or_else(|| app.clone());
+        let runner = element::runner(&element).unwrap_or_default();
+        let known = known_title(&self.ctx, &element, runner, &app);
+        let title = shown_title(&self.ctx, known);
         let registrant = self.ctx.shutdown.register("downloads-cancel-delete");
         let delete = self.ctx.host.cancel_delete(element);
         let ctx = self.ctx.clone();

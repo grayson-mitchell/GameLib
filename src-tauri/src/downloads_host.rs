@@ -36,6 +36,7 @@ use gamelib_safety::census::known_install_key;
 use gamelib_safety::remove::remove_tree;
 use gamelib_safety::safe_path::CaseMode;
 use gamelib_safety::wire::{Known, Outcome, Request, Target, TargetKind};
+use gamelib_steamlib::owner::Owner;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -123,6 +124,11 @@ pub(crate) trait HostStores: Send + Sync + 'static {
     fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths>;
 }
 
+/// The Steam library's entry for `app`; none without a library owner.
+fn steam_library_info(owner: Option<&Owner>, app: &str) -> Option<Value> {
+    Some(owner?.get(app)?.to_value())
+}
+
 /// [`HostStores`] over the process's installed contexts.
 struct InstalledStores;
 
@@ -145,6 +151,9 @@ impl HostStores for InstalledStores {
             "sideload" => {
                 let ctx = sideload_dispatch::sideload_ctx()?;
                 Some(gamelib_sideload::library::game_info(ctx, app))
+            }
+            "steam" => {
+                steam_library_info(gamelib_steamlib::dispatch::facade::current().as_ref(), app)
             }
             _ => None,
         }
@@ -1749,6 +1758,22 @@ mod tests {
             block(rig.host.gog_redist_element(element("gog", "/g", "Windows"))),
             Err("gog_redist_queue_element:no-install-info".to_owned())
         );
+    }
+
+    #[test]
+    fn a_steam_games_library_entry_is_found_by_its_app_id() {
+        let home = FakeHome::new("downloads-host-steam-title-");
+        let stores = crate::safety_dispatch::tests::five_stores(
+            &home,
+            "/games/gog/g1",
+            "/games/sideload/s1",
+        );
+        let title = |app: &str| {
+            steam_library_info(Some(&stores.steam), app).map(|info| info["title"].clone())
+        };
+        assert_eq!(title("440"), Some(json!("Steam One")));
+        assert_eq!(title("1"), None);
+        assert_eq!(steam_library_info(None, "440"), None);
     }
 
     #[test]

@@ -2138,3 +2138,137 @@ async fn queueing_a_paused_download_again_keeps_its_pause_and_its_start_time() {
     assert_eq!(queue.entry("a")["startTime"], started);
     assert_eq!(queue.user_paused("a"), Some(json!(true)));
 }
+
+impl Queue {
+    /// Queues an element of `kind` whose queued game info holds `title`, or no game info at all.
+    async fn enqueue_titled(&self, app: &str, runner: &str, kind: &str, title: Option<&str>) {
+        let mut element = element_value(app, runner);
+        element["type"] = json!(kind);
+        match title {
+            Some(title) => element["params"]["gameInfo"]["title"] = json!(title),
+            None => {
+                element["params"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("gameInfo");
+            }
+        }
+        self.run(Command::Enqueue {
+            element: element.into(),
+        })
+        .await;
+    }
+
+    /// Every dialog so far, as `title: message`.
+    fn dialogs(&mut self) -> Vec<String> {
+        let effects = self.effects().iter();
+        effects
+            .filter(|e| e["kind"] == "dialog")
+            .map(|e| {
+                let text = |at: usize| e["args"][at].as_str().unwrap().to_owned();
+                format!("{}: {}", text(0), text(1))
+            })
+            .collect()
+    }
+
+    /// The warning lines saying that nothing has a title for the game.
+    fn untitled_warnings(&mut self) -> Vec<String> {
+        let effects = self.effects().iter();
+        effects
+            .filter(|e| e["kind"] == "log" && e["level"] == "WARNING")
+            .filter_map(|e| e["text"].as_str())
+            .filter(|text| text.contains("has a title"))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+/// A queue whose library answers a null title for each key.
+fn untitled_library(keys: &[&str], rust: Value) -> Queue {
+    let games: serde_json::Map<String, Value> = keys
+        .iter()
+        .map(|key| (key.to_string(), json!({ "info": { "title": null } })))
+        .collect();
+    Queue::new(json!({ "games": games, "rust": rust }))
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_queued_title_names_a_game_the_library_has_no_title_for() {
+    for (kind, verb) in [("install", "Installation"), ("update", "Update")] {
+        let mut queue = untitled_library(&["gog:a"], json!({}));
+        queue
+            .enqueue_titled("a", "gog", kind, Some("Queued A"))
+            .await;
+        queue.settle("a", "done").await;
+
+        assert_eq!(
+            queue.notifications(),
+            [
+                format!("Queued A: {verb} Started"),
+                format!("Queued A: {verb} Finished"),
+            ],
+            "{kind}"
+        );
+        assert!(queue.untitled_warnings().is_empty(), "{kind}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_game_nobody_has_a_title_for_is_shown_as_a_game_and_logged_by_id() {
+    for (kind, verb) in [("install", "Installation"), ("update", "Update")] {
+        let mut queue = untitled_library(&["gog:1207658777"], json!({}));
+        queue.enqueue_titled("1207658777", "gog", kind, None).await;
+        queue.settle("1207658777", "error").await;
+
+        assert_eq!(
+            queue.notifications(),
+            [
+                format!("A game: {verb} Started"),
+                format!("A game: {verb} Failed"),
+            ],
+            "{kind}"
+        );
+        let warnings = queue.untitled_warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        assert!(warnings[0].contains("1207658777") && warnings[0].contains("gog"));
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_untitled_games_failure_dialog_and_kept_files_notice_show_no_app_id() {
+    let kept = json!({ "steaminstall_delete_cancelled": [
+        { "resolve": { "status": "deleted", "keptSharedDirectory": true } }
+    ] });
+    let mut queue = untitled_library(&["steam:1207658777", "steam:570570"], kept);
+    queue
+        .enqueue_titled("1207658777", "steam", "install", None)
+        .await;
+    queue.settle("1207658777", "error").await;
+
+    let dialogs = queue.dialogs();
+    assert_eq!(dialogs.len(), 1, "{dialogs:?}");
+    assert!(
+        dialogs[0].contains("The installation of A game failed"),
+        "{}",
+        dialogs[0]
+    );
+
+    queue
+        .enqueue_titled("570570", "steam", "install", None)
+        .await;
+    queue.run(cancel_of("570570", "steam", true)).await;
+    queue.settle("570570", "abort").await;
+
+    let notices = queue.notifications();
+    assert!(
+        notices.iter().any(|n| n
+            == "A game: Download removed. Its folder was kept because another Steam game uses it."),
+        "{notices:?}"
+    );
+    for shown in notices.iter().chain(&queue.dialogs()) {
+        assert!(
+            !shown.contains("1207658777") && !shown.contains("570570"),
+            "{shown}"
+        );
+    }
+}

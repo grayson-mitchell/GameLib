@@ -7,6 +7,28 @@ use serde_json::Map;
 use crate::element::{self, DmStatus, Kind};
 use crate::ports::{DownloadsCtx, RunOutcome};
 
+/// The game's title: the live library's, else the one queued with `element`. `None` when neither has
+/// one.
+pub(crate) fn known_title(
+    ctx: &DownloadsCtx,
+    element: &Json,
+    runner: &str,
+    app: &str,
+) -> Option<String> {
+    ctx.host
+        .game_title(runner, app)
+        .filter(|title| !title.is_empty())
+        .or_else(|| element::game_info_title(element).map(str::to_owned))
+}
+
+/// What the user is shown for a game: `known`, else the catalogue's text for a game nobody can name.
+/// An app id is never shown.
+pub(crate) fn shown_title(ctx: &DownloadsCtx, known: Option<String>) -> String {
+    known.unwrap_or_else(|| {
+        (ctx.catalog)().t_unescaped("gamelib:notify.unknownGame", "A game", &Map::new())
+    })
+}
+
 /// Logs how `element`'s run ended and shows the notification for it, if it has one.
 ///
 /// `paused` is whether the queue is paused now: an abort is then a pause, and otherwise a cancel.
@@ -26,13 +48,7 @@ pub fn process_notification(
     }
     let install = element::kind(element) == Some(Kind::Install);
     let action = if install { "Installation" } else { "Update" };
-    // The live title, else the one captured when the element was queued, else the app name.
-    let title = ctx
-        .host
-        .game_title(runner, app)
-        .filter(|title| !title.is_empty())
-        .or_else(|| element::game_info_title(element).map(str::to_owned))
-        .unwrap_or_else(|| app.to_owned());
+    let title = shown_title(ctx, known_title(ctx, element, runner, app));
     let notify = |key: &str, default: &str| {
         let body = (ctx.catalog)().t_unescaped(key, default, &Map::new());
         ctx.host.notify(&title, &body);
