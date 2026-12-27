@@ -46,7 +46,8 @@
 //!
 //! A cancel takes its entry out of the queue at once. If the same title is queued again before the
 //! cancelled run has ended, the entry in the queue is the new request's: that run's settle records
-//! the history and moves the queue on, and neither removes the entry nor says it is done.
+//! the history and moves the queue on, and neither removes the entry nor says it is done. An entry a
+//! cancel could not remove does not start while that run unwinds, unless it is asked for again.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -374,11 +375,22 @@ impl Actor {
         current.is_some_and(|current| element::same_entry(current, element))
     }
 
-    /// Whether the queued element at `index` may start: the user's pause is not on it, and it is not
-    /// a game whose redistributables are paused ahead of it.
+    /// Whether `element` is queued only because its cancel could not be saved: the cancelled run is
+    /// still unwinding, and the download has not been asked for since.
+    fn is_left_by_a_cancel(&self, element: &Json) -> bool {
+        self.runs.iter().any(|run| {
+            run.stop == Some(Stop::Cancelled)
+                && run.requeued.is_none()
+                && element::same_entry(&run.element, element)
+        })
+    }
+
+    /// Whether the queued element at `index` may start: the user's pause is not on it, no cancel has
+    /// left it behind, and it is not a game whose redistributables are paused ahead of it.
     fn may_start(&self, index: usize) -> bool {
         let entry = &self.queue[index];
         !element::user_paused(entry)
+            && !self.is_left_by_a_cancel(entry)
             && !(needs_redist(entry)
                 && self.queue[..index]
                     .iter()
@@ -1199,6 +1211,7 @@ impl Actor {
         self.resumed = true;
         self.held_offline = false;
         if let Some(head) = self.queue.first().cloned() {
+            self.queued_again(&head);
             self.end_deferral(&head);
             let mut queue = self.queue.clone();
             // Ahead of the start: a Steam head is asked about first, and a quit in that wait must
@@ -1227,6 +1240,7 @@ impl Actor {
             return self.resume().await;
         }
         let entry = self.queue[index].clone();
+        self.queued_again(&entry);
         self.end_deferral(&entry);
         let mut queue = self.queue.clone();
         if element::strip_user_paused(&mut queue[index]) && !self.save_queue(queue) {

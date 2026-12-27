@@ -2606,3 +2606,34 @@ async fn a_cancelled_run_puts_up_no_tile_for_a_request_that_has_left_the_queue()
 
     assert_eq!(queue.last_status("570"), "done");
 }
+
+// Something else moving the queue on must not pick up the entry while the cancelled run unwinds.
+#[tokio::test(start_paused = true)]
+async fn an_entry_a_cancel_could_not_remove_is_passed_over_until_it_can_be() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.fail_store_writes(true);
+    queue.run(cancel_of("a", "gog", false)).await;
+    queue.fail_store_writes(false);
+
+    queue.scenario.enqueue("c", "gog").await;
+    assert_eq!(queue.pending(), ["install:gog:a", "install:gog:c"]);
+    queue.settle("a", "abort").await;
+
+    assert_eq!(queue.queued(), ["c"]);
+    assert_eq!(queue.pending(), ["install:gog:c"]);
+    assert_eq!(queue.installs("a"), 1);
+}
+
+// Pressing Resume on the row the cancel left behind is asking for it.
+#[tokio::test(start_paused = true)]
+async fn an_entry_a_cancel_could_not_remove_runs_when_resumed() {
+    let mut queue = Queue::with(&["a"]).await;
+    queue.fail_store_writes(true);
+    queue.run(cancel_of("a", "gog", false)).await;
+    queue.fail_store_writes(false);
+    queue.run(Command::Resume).await;
+    queue.settle("a", "abort").await;
+
+    assert_eq!(queue.queued(), ["a"]);
+    assert_eq!(queue.installs("a"), 2);
+}
