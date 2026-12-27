@@ -11,6 +11,8 @@ use gamelib_store::json::{Json, Num, Obj};
 /// The element key of the persisted user pause (D-01). The user's pause sets it, and so does the
 /// queue on a deferred Steam download it moves past.
 pub const USER_PAUSED: &str = "userPaused";
+/// The key of a finished entry whose run the store did not confirm.
+pub const UNCONFIRMED: &str = "unconfirmed";
 
 /// The element key that says this game was looked up and needs none of the GOG redistributables, so
 /// a paused redistributables entry does not hold it. Only the queue sets it.
@@ -282,6 +284,19 @@ pub fn strip_user_paused(element: &mut Json) -> bool {
     }
 }
 
+/// Marks a history entry as done without the store having confirmed it. `false` when `element` is not an object.
+pub fn set_unconfirmed(element: &mut Json) -> bool {
+    set(element, UNCONFIRMED, Json::Bool(true))
+}
+
+/// Removes that mark. `true` when the key was there.
+pub fn strip_unconfirmed(element: &mut Json) -> bool {
+    match element {
+        Json::Obj(obj) => obj.remove(UNCONFIRMED).is_some(),
+        _ => false,
+    }
+}
+
 /// Whether the element is marked as needing none of the GOG redistributables. Only a JSON `true`
 /// counts.
 pub fn needs_no_redist(element: &Json) -> bool {
@@ -408,6 +423,7 @@ mod tests {
         let mut scalar = Json::Null;
         assert!(!set_start_time(&mut scalar, 1));
         assert!(!set_user_paused(&mut scalar));
+        assert!(!set_unconfirmed(&mut scalar));
         assert!(!set_status(&mut scalar, None));
         let mut no_params = parse("{}");
         assert!(!set_size(&mut no_params, "1 GB"));
@@ -426,6 +442,10 @@ mod tests {
         );
         assert!(strip_user_paused(&mut e));
         assert!(!strip_user_paused(&mut e));
+        assert!(set_unconfirmed(&mut e));
+        assert_eq!(e.get(UNCONFIRMED), Some(&Json::Bool(true)));
+        assert!(strip_unconfirmed(&mut e));
+        assert!(!strip_unconfirmed(&mut e));
         assert_eq!(text(&e), r#"{"type":"install","future":1}"#);
     }
 

@@ -2637,3 +2637,135 @@ async fn an_entry_a_cancel_could_not_remove_runs_when_resumed() {
     assert_eq!(queue.queued(), ["a"]);
     assert_eq!(queue.installs("a"), 2);
 }
+
+/// Settles a run of one `kind` of `a` with the store answer `reply`, and answers the queue for its effects.
+async fn settled_with(kind: &str, reply: Value) -> Queue {
+    let queue = Queue::new(json!({}));
+    let mut element = element_value("a", "gog");
+    element["type"] = json!(kind);
+    queue
+        .run(Command::Enqueue {
+            element: element.into(),
+        })
+        .await;
+    queue
+        .scenario
+        .fakes
+        .runner
+        .settle("a", &json!({ "resolve": reply }));
+    park().await;
+    queue
+}
+
+// A failure whose cause is known says it; one without says what it said before.
+#[tokio::test(start_paused = true)]
+async fn a_failed_run_names_the_cause_it_knows() {
+    for (kind, cause, body) in [
+        (
+            "install",
+            Some("diskFull"),
+            "Installation failed: the disk is full. Free some space, then try again.",
+        ),
+        (
+            "update",
+            Some("diskFull"),
+            "Update failed: the disk is full. Free some space, then try again.",
+        ),
+        (
+            "install",
+            Some("incomplete"),
+            "Installation failed: some files are missing or incomplete. Try again.",
+        ),
+        (
+            "update",
+            Some("incomplete"),
+            "Update failed: some files are missing or incomplete. Try again.",
+        ),
+        ("install", None, "Installation Failed"),
+        ("update", None, "Update Failed"),
+        (
+            "install",
+            Some("a word nobody knows"),
+            "Installation Failed",
+        ),
+    ] {
+        let mut reply = json!({ "status": "error" });
+        if let Some(cause) = cause {
+            reply["cause"] = json!(cause);
+        }
+        let mut queue = settled_with(kind, reply).await;
+        assert_eq!(
+            queue.notifications().last(),
+            Some(&format!("Title of a: {body}")),
+            "{kind} {cause:?}"
+        );
+    }
+}
+
+/// Every log line so far, as `LEVEL text`.
+fn log_lines(queue: &mut Queue) -> Vec<String> {
+    let effects = queue.effects().iter();
+    effects
+        .filter(|e| e["kind"] == "log")
+        .map(|e| {
+            let text = |key: &str| e[key].as_str().unwrap().to_owned();
+            format!("{} {}", text("level"), text("text"))
+        })
+        .collect()
+}
+
+// A done run the store could not confirm is kept as done, said so, and marked in the history.
+#[tokio::test(start_paused = true)]
+async fn an_unconfirmed_run_is_done_and_says_it_could_not_be_confirmed() {
+    for (kind, body, line) in [
+        (
+            "install",
+            "Installed, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check.",
+            "WARNING Installation of a ended, but the store did not confirm it",
+        ),
+        (
+            "update",
+            "Updated, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check.",
+            "WARNING Update of a ended, but the store did not confirm it",
+        ),
+    ] {
+        let mut queue = settled_with(kind, json!({ "status": "done", "unconfirmed": true })).await;
+
+        assert_eq!(
+            queue.notifications().last(),
+            Some(&format!("Title of a: {body}"))
+        );
+        let lines = log_lines(&mut queue);
+        assert!(lines.iter().any(|l| l == line), "{lines:?}");
+        assert!(!lines.iter().any(|l| l.contains("Finished ")), "{lines:?}");
+        let entry = queue.scenario.file()["finished"][0].clone();
+        assert_eq!(entry["status"], "done");
+        assert_eq!(entry["unconfirmed"], true);
+    }
+}
+
+// The mark is the history's: an entry that comes back (Retry, or a new run of the game) starts without it.
+#[tokio::test(start_paused = true)]
+async fn the_unconfirmed_mark_never_travels_back_into_the_queue() {
+    let mut queue = settled_with("install", json!({ "status": "done", "unconfirmed": true })).await;
+    let entry = queue.scenario.file()["finished"][0].clone();
+    assert_eq!(entry["unconfirmed"], true);
+
+    queue
+        .run(Command::Enqueue {
+            element: entry.into(),
+        })
+        .await;
+    assert_eq!(queue.scenario.file()["queue"][0]["params"]["appName"], "a");
+    assert_eq!(queue.scenario.file()["queue"][0].get("unconfirmed"), None);
+
+    queue.settle("a", "done").await;
+    let finished = queue.scenario.file()["finished"].clone();
+    assert_eq!(finished.as_array().unwrap().len(), 1);
+    assert_eq!(finished[0]["status"], "done");
+    assert_eq!(finished[0].get("unconfirmed"), None);
+    assert_eq!(
+        queue.notifications().last().map(String::as_str),
+        Some("Title of a: Installation Finished")
+    );
+}

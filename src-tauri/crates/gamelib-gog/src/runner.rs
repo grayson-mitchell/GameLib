@@ -23,6 +23,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::Duration;
 
+use gamelib_core::helper_output::gogdl;
 use gamelib_core::process::Pipe;
 
 use gamelib_launch::ctx::LaunchCtx;
@@ -495,24 +496,16 @@ fn idle_timeout_text(command: &GogdlCommand) -> String {
     format!("gog_{word}:idle-timeout")
 }
 
-/// The stderr lines by which gogdl 1.3.0 (`meta/releaseTags.ts`) reports a run it gave up on. Its exit code is no
-/// proof of anything there: after either line the download managers simply return, gogdl exits 0 and no manifest is
-/// written. A version bump must check both lines again.
-const GOGDL_FAILURE_LINES: [&str; 2] = [
-    // `task_executor.py`: a file write failed.
-    "[TASK_EXEC] CRITICAL: Task writer failed",
-    // `linux.py`: no game data, so the file list is empty.
-    "[LINUX] ERROR: Could not fetch game data. Check your connection or auth.",
-];
-
 /// The error of a run gogdl reported as failed: fixed, so it holds no path and none of gogdl's output.
-const REPORTED_FAILURE: &str = "gogdl reported a failed download";
+pub(crate) const REPORTED_FAILURE: &str = "gogdl reported a failed download";
 
-/// Whether `stderr` holds one of [`GOGDL_FAILURE_LINES`] as a whole line.
+/// Whether `stderr` holds a line by which gogdl reports a run it gave up on ([`gogdl::WRITER_FAILED`],
+/// [`gogdl::NO_GAME_DATA`]). Its exit code is no proof of anything there. This reads a result's window: the runs that are
+/// watched as they stream (install, update) are also read by their own [`gamelib_launch::runner::watched::WatchedSink`].
 fn reports_failure(stderr: &str) -> bool {
     stderr
-        .lines()
-        .any(|line| GOGDL_FAILURE_LINES.contains(&line.trim()))
+        .split(['\n', '\r'])
+        .any(|line| line.starts_with(gogdl::WRITER_FAILED) || line.starts_with(gogdl::NO_GAME_DATA))
 }
 
 /// Makes an error of a downloading run that answered neither an abort nor an error and that gogdl reported as failed.
@@ -904,11 +897,11 @@ mod tests {
     }
 
     #[test]
-    fn a_reported_failure_is_a_whole_line_of_stderr() {
-        for line in GOGDL_FAILURE_LINES {
+    fn a_reported_failure_is_the_head_of_a_stderr_line() {
+        for line in [gogdl::WRITER_FAILED, gogdl::NO_GAME_DATA] {
             for stderr in [
                 line.to_string(),
-                format!("{line}\r\n"),
+                format!("{line}. More of the line\r\n"),
                 format!("[V2] INFO: before\r\n{line}\r\n[V2] INFO: after\r\n"),
             ] {
                 assert!(reports_failure(&stderr), "{stderr:?}");
@@ -919,7 +912,6 @@ mod tests {
             "[V2] INFO: the log says [TASK_EXEC] CRITICAL: Task writer failed somewhere",
             "[TASK_EXEC] INFO: Task writer failed",
             "[LINUX] INFO: Could not fetch game data. Check your connection or auth.",
-            "[TASK_EXEC] CRITICAL: Task writer failed to be slow",
         ] {
             assert!(!reports_failure(stderr), "{stderr:?}");
         }
@@ -929,7 +921,7 @@ mod tests {
     fn only_a_downloading_run_is_failed_by_what_it_printed() {
         let printed = || ExecResult {
             stdout: String::new(),
-            stderr: GOGDL_FAILURE_LINES[0].to_string(),
+            stderr: gogdl::WRITER_FAILED.to_string(),
             full_command: String::new(),
             error: None,
             abort: None,

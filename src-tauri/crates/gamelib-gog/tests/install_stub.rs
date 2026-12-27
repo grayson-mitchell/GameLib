@@ -29,11 +29,12 @@ use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
 use gamelib_gog::dispatch;
 use gamelib_gog::library::branches::set_branch_password;
 use gamelib_gog::library::install_info::install_info_key;
+use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::progress_sink::progress_for;
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::ReqwestHttp;
+use gamelib_info::http::{Http, HttpError, HttpFuture, Request};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{
@@ -53,6 +54,8 @@ const PASSWORD: &str = "pw-PLANTED-21";
 /// Answers `auth` from the real transcript (the credentials every install asks first) and runs everything else for real.
 struct AuthThenStub {
     real: CallRunnerSeam,
+    /// A file written as the download runs, for what the stub cannot write itself.
+    writes: Option<PathBuf>,
 }
 
 impl GogRunner for AuthThenStub {
@@ -85,7 +88,19 @@ impl GogRunner for AuthThenStub {
                 }
             });
         }
+        if let Some(file) = &self.writes {
+            std::fs::write(file, "{}").unwrap();
+        }
         self.real.run(args, host, sink)
+    }
+}
+
+/// No request leaves the machine.
+struct Offline;
+
+impl Http for Offline {
+    fn send(&self, _request: Request) -> HttpFuture<'_> {
+        Box::pin(async { Err(HttpError::Network("offline test".to_string())) })
     }
 }
 
@@ -141,7 +156,7 @@ fn launch(
         },
         "0.11.0".to_string(),
         Shutdown::new(),
-        Arc::new(ReqwestHttp::new()),
+        Arc::new(Offline),
     ));
     Arc::new(LaunchCtx::new(engine, knownfix, wine, info).with_log_sink(log))
 }
@@ -165,6 +180,7 @@ fn world(shutdown: Shutdown) -> World {
     )
     .with_runner(Arc::new(AuthThenStub {
         real: CallRunnerSeam::new(launch),
+        writes: None,
     }));
     World {
         rig: Rig {
@@ -240,6 +256,22 @@ fn held_install_case(dir: &Path) -> PathBuf {
     case
 }
 
+/// A copy of a recorded case whose stub writes the game's manifest once it has replayed, as a real run does.
+fn writing_the_manifest(dir: &Path, recorded: &str) -> PathBuf {
+    let case = dir.join(format!("{recorded}-writes"));
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::copy(
+        transcript(recorded).join("chunks.json"),
+        case.join("chunks.json"),
+    )
+    .unwrap();
+    let meta = std::fs::read_to_string(transcript(recorded).join("meta.json")).unwrap();
+    let mut meta: Value = serde_json::from_str(&meta).unwrap();
+    meta["manifest"] = json!(APP);
+    std::fs::write(case.join("meta.json"), meta.to_string()).unwrap();
+    case
+}
+
 async fn wait_for(what: &str, bound: Duration, condition: impl Fn() -> bool) {
     let started = Instant::now();
     while !condition() {
@@ -275,7 +307,7 @@ async fn tracer_install_streams_progress_and_records_the_install() {
     let w = world(Shutdown::new());
     let observed = RecordingInstallObserver::on_this_thread();
     seed(&w);
-    let case = transcript("install-capture-title");
+    let case = writing_the_manifest(w.rig.tmp.path(), "install-capture-title");
     let args = [install_args(&w), w.rig.host(&case)];
 
     let answer = dispatch("gog_install", &args, &w.rig.ctx).await;
@@ -489,4 +521,175 @@ async fn the_branch_password_reaches_gogdl_only_after_password() {
         serde_json::to_string(&installed(&w).iter().map(Json::to_value).collect::<Vec<_>>())
             .unwrap();
     assert!(!entries.contains(PASSWORD), "{entries}");
+}
+
+const WRITER_FULL: &str = "Writer exception [Errno 28] No space left on device\n";
+const WRITER_FAILED: &str = "[TASK_EXEC] CRITICAL: Task writer failed\n";
+
+/// The capture title recorded as installed, so an update of it runs.
+fn seed_installed(world: &World) {
+    let record = Json::from(json!({
+        "appName": APP,
+        "platform": "osx",
+        "executable": "",
+        "install_path": join_path(false, &games(world).to_string_lossy(), FOLDER),
+        "install_size": "1 B",
+        "is_dlc": false,
+        "version": "1.0.11",
+        "buildId": "1",
+        "language": "en-US",
+        "versionEtag": ""
+    }));
+    store(&world.rig.ctx, GogStore::Installed)
+        .unwrap()
+        .set("installed", Json::Arr(vec![record]))
+        .unwrap();
+    refresh_installed(&world.rig.ctx);
+}
+
+fn installed_values(world: &World) -> Vec<Value> {
+    installed(world).iter().map(Json::to_value).collect()
+}
+
+/// A full disk is a failure with that cause, at exit 0 too and wherever in a long output the lines stand; nothing is recorded.
+#[tokio::test]
+async fn a_full_disk_fails_an_install_and_an_update_and_names_the_cause() {
+    let chatter = "[PROGRESS] INFO: still going\n".repeat(600 * 1024 / 29 + 1);
+    let long = format!("{WRITER_FAILED}{chatter}");
+    let preflight = "Unable to proceed, Not enough disk space\n";
+    let cases: [(&str, &str, &str, i64, &str); 3] = [
+        (
+            "full",
+            WRITER_FULL,
+            WRITER_FAILED,
+            0,
+            "gogdl reported a failed download",
+        ),
+        (
+            "full-early",
+            WRITER_FULL,
+            &long,
+            0,
+            "gogdl reported a failed download",
+        ),
+        ("preflight", preflight, "", 2, "Process exited with code 2"),
+    ];
+    for (name, stdout, stderr, code, error) in cases {
+        let w = world(Shutdown::new());
+        seed(&w);
+        let case = scripted_case(w.rig.tmp.path(), name, stdout, stderr, code);
+
+        let answer = dispatch(
+            "gog_install",
+            &[install_args(&w), w.rig.host(&case)],
+            &w.rig.ctx,
+        )
+        .await;
+        assert_eq!(
+            answer,
+            Ok(json!({ "status": "error", "error": error, "cause": "diskFull" })),
+            "{name}"
+        );
+        assert!(installed(&w).is_empty(), "{name}");
+
+        seed_installed(&w);
+        let before = installed_values(&w);
+        let args = [json!(APP), Value::Null, w.rig.host(&case)];
+        let answer = dispatch("gog_update", &args, &w.rig.ctx).await;
+        assert_eq!(
+            answer,
+            Ok(json!({ "status": "error", "cause": "diskFull" })),
+            "{name}"
+        );
+        assert_eq!(installed_values(&w), before, "{name}");
+        assert_eq!(w.rig.spawn_count(), 2, "{name}: both runs were gogdl's");
+    }
+}
+
+/// A run the user ended is an abort with no cause, whatever it had printed.
+#[tokio::test]
+async fn a_cancelled_run_on_a_full_disk_is_still_an_abort() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = scripted_case(w.rig.tmp.path(), "held-full", WRITER_FULL, WRITER_FAILED, 0);
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let install = dispatch("gog_install", &args, &w.rig.ctx);
+    let canceller = async {
+        wait_for("the lines to be logged", Duration::from_secs(30), || {
+            w.log.all().join("\n").contains("Task writer failed")
+        })
+        .await;
+        assert!(run_abort(&w.rig.ctx.launch, APP));
+    };
+    let (answer, ()) = tokio::join!(install, canceller);
+
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    assert!(installed(&w).is_empty());
+}
+
+/// gogdl prints no success line: the manifest it writes during the run is the proof, and a run without it is recorded but
+/// not confirmed.
+#[tokio::test]
+async fn an_install_is_confirmed_by_the_manifest_gogdl_writes() {
+    for (writes, expected) in [
+        (true, json!({ "status": "done" })),
+        (false, json!({ "status": "done", "unconfirmed": true })),
+    ] {
+        let w = world(Shutdown::new());
+        seed(&w);
+        let case = if writes {
+            writing_the_manifest(w.rig.tmp.path(), "install-capture-title")
+        } else {
+            transcript("install-capture-title")
+        };
+
+        let answer = dispatch(
+            "gog_install",
+            &[install_args(&w), w.rig.host(&case)],
+            &w.rig.ctx,
+        )
+        .await;
+
+        assert_eq!(answer, Ok(expected), "writes: {writes}");
+        assert_eq!(installed(&w).len(), 1, "writes: {writes}");
+    }
+}
+
+/// A native Linux build's manifest is in the install folder, and it is the one that confirms it.
+#[tokio::test]
+async fn a_native_linux_install_is_confirmed_by_the_manifest_in_its_folder() {
+    for (writes, expected) in [
+        (true, json!({ "status": "done" })),
+        (false, json!({ "status": "done", "unconfirmed": true })),
+    ] {
+        let mut w = world(Shutdown::new());
+        seed(&w);
+        let info = Json::from(json!({
+            "game": { "app_name": APP, "version": "1.0.12", "buildId": "1" },
+            "manifest": { "versionEtag": "", "download_size": 1 }
+        }));
+        cache(&w.rig.ctx, GogCache::InstallInfo)
+            .unwrap()
+            .set(&install_info_key(APP, "linux", "null", None), info)
+            .unwrap();
+        let file = games(&w).join(FOLDER).join(".gogdl-linux-manifest");
+        w.rig.ctx = w.rig.ctx.clone().with_runner(Arc::new(AuthThenStub {
+            real: CallRunnerSeam::new(w.rig.ctx.launch.clone()),
+            writes: writes.then_some(file),
+        }));
+        let case = scripted_case(w.rig.tmp.path(), "linux", "", "[LINUX] INFO: done\n", 0);
+        let mut args = install_args(&w);
+        args["platformToInstall"] = json!("Linux");
+
+        let answer = dispatch("gog_install", &[args, w.rig.host(&case)], &w.rig.ctx).await;
+
+        assert_eq!(answer, Ok(expected), "writes: {writes}");
+        assert_eq!(installed_values(&w)[0]["platform"], "linux");
+    }
 }

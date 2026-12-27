@@ -563,6 +563,7 @@ impl Actor {
         // Only the queue marks an element, whatever the caller sent.
         element::strip_user_paused(&mut element);
         element::strip_needs_no_redist(&mut element);
+        element::strip_unconfirmed(&mut element);
         let title = element::game_info_title(&element)
             .or_else(|| element::app_name(&element))
             .unwrap_or_default()
@@ -725,10 +726,15 @@ impl Actor {
         true
     }
 
-    fn add_to_finished(&mut self, mut element: Json, status: Option<DmStatus>) {
+    fn add_to_finished(&mut self, mut element: Json, status: Option<DmStatus>, unconfirmed: bool) {
         // History is not paused, and the marks are the queue's.
         element::strip_user_paused(&mut element);
         element::strip_needs_no_redist(&mut element);
+        // Only this run's own answer says it could not be confirmed.
+        element::strip_unconfirmed(&mut element);
+        if unconfirmed {
+            element::set_unconfirmed(&mut element);
+        }
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         // Read now: the renderer clears the history by writing this same row.
         let mut history = self.store.finished();
@@ -1081,7 +1087,7 @@ impl Actor {
         // A run deferred to a guided setup installed nothing, so it is not history.
         if !outcome.deferred_to_setup {
             let status = (!outcome.unreported).then_some(outcome.status);
-            self.add_to_finished(element, status);
+            self.add_to_finished(element, status, done && outcome.unconfirmed);
         }
         match requeued {
             Some(asked) => self.keep_queued_again(&asked),

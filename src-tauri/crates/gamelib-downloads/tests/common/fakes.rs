@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::actor::spawn_actor;
 use gamelib_downloads::element;
@@ -218,6 +219,7 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
                 action: None,
                 timed_out: reject["isTimeout"] == json!(true),
                 busy: false,
+                cause: None,
             }),
             ..RunOutcome::of(element::DmStatus::Error)
         };
@@ -228,19 +230,22 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
     }
     let text = |key: &str| resolve.get(key).and_then(Value::as_str);
     let busy = resolve["busy"] == json!(true);
-    let error =
-        (text("error").is_some() || text("errorAction").is_some() || busy).then(|| RunError {
-            message: text("error").unwrap_or_default().to_owned(),
-            action: text("errorAction").map(str::to_owned),
-            timed_out: false,
-            busy,
-        });
+    let cause = text("cause").and_then(FailCause::parse);
+    let failed = text("error").is_some() || text("errorAction").is_some();
+    let error = (failed || busy || cause.is_some()).then(|| RunError {
+        message: text("error").unwrap_or_default().to_owned(),
+        action: text("errorAction").map(str::to_owned),
+        timed_out: false,
+        busy,
+        cause,
+    });
     RunOutcome {
         status: element::DmStatus::parse(text("status").unwrap()).unwrap(),
         deferred_to_setup: resolve["deferredToSetup"] == json!(true),
         handed_off_to_steam: resolve["handedOffToSteam"] == json!(true),
         error,
         unreported: false,
+        unconfirmed: resolve["unconfirmed"] == json!(true),
     }
 }
 
