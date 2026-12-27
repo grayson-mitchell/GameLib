@@ -38,6 +38,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
   const [shortcutsFailed, setShortcutsFailed] = useState(false)
+  const [macDesktopShortcuts, setMacDesktopShortcuts] = useState(false)
 
   // Steam games are already in Steam; every other runner can be added as a
   // non-Steam shortcut, installed or not.
@@ -61,6 +62,27 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     }
   }, [isInstalled, appName, runner])
 
+  // Read once, for the macOS shortcut label alone.
+  useEffect(() => {
+    if (platform !== 'darwin') return
+    let cancelled = false
+    window.api
+      .requestAppSettings()
+      .then((settings) => {
+        if (!cancelled) {
+          setMacDesktopShortcuts(settings.addDesktopShortcuts === true)
+        }
+      })
+      .catch((error) => {
+        window.api.logError(
+          `requestAppSettings failed for the shortcut label: ${error}`
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [platform])
+
   if (!isInstalled && !canShowInSteam) return null
 
   const handleShortcuts = () =>
@@ -74,11 +96,17 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     })
 
   // What `addShortcut(appName, runner, true)` writes per OS: one .app in
-  // ~/Applications on macOS, a Desktop and a Start Menu .lnk on Windows, a
-  // Desktop and an applications .desktop on Linux.
+  // ~/Applications on macOS, plus a Desktop link when the user has "Add desktop
+  // shortcuts automatically" on, and the label says so (G-100-11); a Desktop and
+  // a Start Menu .lnk on Windows; a Desktop and an applications .desktop on Linux.
   const shortcutsLabel =
     platform === 'darwin'
-      ? t('gamepage.installTab.shortcuts.macLabel', 'Applications shortcut')
+      ? macDesktopShortcuts
+        ? t(
+            'gamepage.installTab.shortcuts.macDesktopLabel',
+            'Applications & Desktop shortcut'
+          )
+        : t('gamepage.installTab.shortcuts.macLabel', 'Applications shortcut')
       : platform === 'win32'
         ? t(
             'gamepage.installTab.shortcuts.windowsLabel',
