@@ -372,6 +372,7 @@
                 "description": "Opens the game without opening GameLib first.",
                 "failed": "Couldn't update the shortcuts. Details are in the log.",
                 "linuxLabel": "Desktop & app menu shortcuts",
+                "macDesktopLabel": "Applications & Desktop shortcut",
                 "macLabel": "Applications shortcut",
                 "windowsLabel": "Desktop & Start menu shortcuts"
             },
