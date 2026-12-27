@@ -101,12 +101,10 @@ describe('Engine control placement (quick 261104-tm6)', () => {
     )
   })
 
-  test('261121-dzl: the Wine note is neutral, the Legacy banner keeps the danger style (#2)', () => {
+  test('261121-dzl: the Wine note is neutral (#2)', () => {
     const wine = slice("index={'wine'}>")
     expect(wine).toContain('settingsNote')
     expect(wine).not.toContain('defaults-hint')
-    const legacy = slice("index={'legacy'}>")
-    expect(legacy).toContain('defaults-hint')
   })
 })
 
@@ -154,7 +152,11 @@ describe('Inert Wine toggles hidden for macOS Steam titles (quick 261104-uxr)', 
     expect(tools).toBeGreaterThan(wine.lastIndexOf('{!isMacSteamTitle && ('))
   })
 
-  test('D: the Legacy tab keeps its FPS limit toggle', () => {
-    expect(slice("index={'legacy'}>")).toContain('<EnableDXVKFpsLimit />')
+  test('D: the FPS limit toggle is in the Wine tab only, on macOS (261227-k0y)', () => {
+    expect(count(source, '<EnableDXVKFpsLimit />')).toBe(1)
+    expect(slice("index={'wine'}>")).toContain(
+      '{isMac && <EnableDXVKFpsLimit />}'
+    )
+    expect(source).not.toContain("index={'legacy'}")
   })
 })

@@ -344,7 +344,6 @@
         "default-steam-path": "",
         "maxworkers": "",
         "steamruntime": "",
-        "disableUMU": "",
         "defaultWinePrefix": "",
         "discordRPC": "",
         "gamemode": "",
@@ -592,8 +591,7 @@
             "other": "სხვა",
             "games_settings_defaults": "",
             "systemInformation": "",
-            "sync": "",
-            "legacy": ""
+            "sync": ""
         },
         "systemInformation": {
             "cpu": "CPU:",
@@ -618,7 +616,6 @@
             "heroicVersion": "",
             "nileVersion": ""
         },
-        "legacy_warning": "",
         "eacRuntime": {
             "name": "",
             "installing": "",

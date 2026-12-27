@@ -35,6 +35,9 @@
 //! - `anticheat-empty-list-no-line` (`golden/prepare_launch/deltas.json`, quick 261203-nwz): the 68 recorded
 //!   empty-list cases hold `Anticheats: ` with nothing after it, and the replay compares the empty entry Rust
 //!   writes in their place.
+//! - `disable-umu-setting-ignored` (`golden/prepare_launch/deltas.json`, quick 261227-k0y): a saved `disableUMU`
+//!   is not read. The online Linux cases with it on expect the umu runtime check and download after their
+//!   recorded calls; the macOS and Windows cases are replayed without the key.
 //! - the settings object in the `Game Settings:` entry is compared as JSON, so the order of its keys (the TS
 //!   kept merge order, Rust's maps are sorted) is not compared; every key and value is.
 //!
@@ -73,6 +76,11 @@ use serde_json::{json, Map, Value};
 
 /// `golden/prepare_launch` holds 582 cases, the MANIFEST floor; a later edit may raise this, never lower it.
 const PREPARE_LAUNCH_FLOOR: usize = 582;
+
+/// The delta id of `disableUMU` being ignored (quick 261227-k0y), and the online Linux Proton cases recorded with
+/// it on, which now ask for the umu runtime.
+const DISABLE_UMU_DELTA: &str = "disable-umu-setting-ignored";
+const DISABLE_UMU_DOWNLOAD_CASES: usize = 25;
 
 /// The version the oracle's requests carried in their `User-Agent` (`GameLib/oracle (+...)`).
 const ORACLE_VERSION: &str = "oracle";
@@ -895,11 +903,23 @@ fn run_prepare(id: &str, dir: &Path, input: &Value) -> PrepareRun {
     }
 }
 
-fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
+/// Replays one case. `Ok(true)` when the case is one `disable-umu-setting-ignored` adds the umu download to.
+fn replay_case(case: &Value, used: &mut Used) -> Result<bool, String> {
     let id = case["id"].as_str().unwrap();
     let dir = golden_dir().join("expected").join(id);
-    let input = read_json(&dir.join("input.json"));
+    let mut input = read_json(&dir.join("input.json"));
     used.0.insert("discord-rpc-dropped");
+    let umu_disabled = input["gameSettings"]["disableUMU"] == true;
+    let linux = input["os"] == "linux";
+    // No settings reader hands the retired key over, and only the Linux log dump keeps every key.
+    if !linux {
+        if let Some(settings) = input["gameSettings"].as_object_mut() {
+            if settings.remove("disableUMU").is_some() {
+                used.0.insert(DISABLE_UMU_DELTA);
+            }
+        }
+    }
+    let asks_for_umu = linux && umu_disabled && input["onlineMonitor"] == true;
     let PrepareRun {
         rig,
         expected_spawns,
@@ -971,13 +991,19 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
             "{id}: the golden recorded {want_http} GET(s) for exchange {epic:?}"
         ));
     }
-    let want_calls: Vec<Value> = want_requests
+    let mut want_calls: Vec<Value> = want_requests
         .as_array()
         .unwrap()
         .iter()
         .filter(|r| r["kind"] != "http")
         .cloned()
         .collect();
+    if asks_for_umu {
+        used.0.insert(DISABLE_UMU_DELTA);
+        for channel in ["wine_runtime_is_installed", "wine_runtime_download"] {
+            want_calls.push(json!({ "kind": "rust", "channel": channel, "args": ["umu"] }));
+        }
+    }
     if want_calls != got_calls {
         return Err(format!(
             "{id}: requests want {} got {}",
@@ -986,7 +1012,8 @@ fn replay_case(case: &Value, used: &mut Used) -> Result<(), String> {
         ));
     }
 
-    compare_events(id, &rig, &read_json(&dir.join("events.json")), used)
+    compare_events(id, &rig, &read_json(&dir.join("events.json")), used)?;
+    Ok(asks_for_umu)
 }
 
 /// The text the system-information line prints, from the `SystemInformation` the TS scripted: the same
@@ -1075,13 +1102,14 @@ fn system_info_text(info: &Value, platform: Platform) -> String {
 // ---------------------------------------------------------------------------------------------
 
 /// The differences this file documents; each must be used by at least one case.
-const DELTAS: [&str; 6] = [
+const DELTAS: [&str; 7] = [
     "observation-points",
     "epic-status-log-fixed-text",
     "wine-spawn-failure-line",
     "discord-rpc-dropped",
     "settings-key-order",
     EMPTY_ANTICHEAT_DELTA,
+    DISABLE_UMU_DELTA,
 ];
 
 #[test]
@@ -1107,11 +1135,13 @@ fn every_golden_prepare_launch_case_replays() {
     used.0.insert("settings-key-order");
     let mut compared = 0usize;
     let mut linux = 0usize;
+    let mut umu_downloads = 0usize;
     for case in cases {
         linux += usize::from(case["os"] == "linux");
         compared += 1;
-        if let Err(problem) = replay_case(case, &mut used) {
-            failures.push(problem);
+        match replay_case(case, &mut used) {
+            Ok(asked) => umu_downloads += usize::from(asked),
+            Err(problem) => failures.push(problem),
         }
     }
     println!(
@@ -1131,6 +1161,7 @@ fn every_golden_prepare_launch_case_replays() {
     );
     assert_eq!(compared, cases.len());
     assert!(linux > 0, "the Linux cases are in the replay");
+    assert_eq!(umu_downloads, DISABLE_UMU_DOWNLOAD_CASES);
     for delta in DELTAS {
         assert!(
             used.0.contains(delta),
@@ -1297,8 +1328,16 @@ fn the_prepare_launch_deltas_file_records_the_empty_anticheat_list() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
         deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from([EMPTY_ANTICHEAT_DELTA, "discord-rpc-dropped"])
+        BTreeSet::from([
+            EMPTY_ANTICHEAT_DELTA,
+            "discord-rpc-dropped",
+            DISABLE_UMU_DELTA
+        ])
     );
+    let umu_reason = deltas[DISABLE_UMU_DELTA]
+        .as_str()
+        .expect("the reason is a string");
+    assert!(umu_reason.starts_with("quick 261227-k0y:"), "{umu_reason}");
     let reason = deltas[EMPTY_ANTICHEAT_DELTA]
         .as_str()
         .expect("the reason is a string");

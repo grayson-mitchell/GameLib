@@ -193,7 +193,6 @@ pub fn settings_value(settings: &GameSettingsView) -> Value {
         ("verboseLogs", settings.verbose_logs),
         ("preferSystemLibs", settings.prefer_system_libs),
         ("advertiseAvxForRosetta", settings.advertise_avx_for_rosetta),
-        ("disableUMU", settings.disable_umu),
     ];
     for (name, on) in flags {
         if on {

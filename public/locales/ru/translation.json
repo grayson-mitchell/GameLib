@@ -789,7 +789,6 @@
         "custom_css": {
             "warning": "Warning: это относится ко всему фронтенду. Это означает, что неправильный стиль может сделать GameLib непригодным к использованию. При необходимости настройку можно изменить вручную в файле `~/.config/heroic/config.json`. НЕ копируйте стили из источников, которым вы не доверяете."
         },
-        "disableUMU": "Отключить уму",
         "download-proton-steam": "Загрузите GE-Proton в каталог Steam",
         "dxfpslimit": "Ограничить FPS в играх DirectX",
         "hdr": "Включить HDR",
@@ -843,8 +842,7 @@
             "sync": "Синхронизация облачных сохранений",
             "wineExt": "Расширения Wine",
             "systemInformation": "Информация о системе",
-            "gamescope": "Gamescope",
-            "legacy": "Старые"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Открыть файл конфигурации",
         "reset-heroic": "Сброс GameLib",
@@ -912,7 +910,6 @@
             "title": "Пользовательские стили CSS"
         },
         "launchOptions": "Параметры запуска",
-        "legacy_warning": "Предупреждение: настройки на этой вкладке в основном устарели и могут не работать.",
         "steamgriddb": {
             "apikey": {
                 "title": "Ключ API для SteamGridDB",

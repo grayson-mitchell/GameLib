@@ -775,7 +775,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -818,8 +817,7 @@
             "sync": "Salvare-Sincronizare",
             "wineExt": "Extensii de vin",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "Deschideți fișierul de configurare",
         "reset-heroic": "Resetează eroic",
@@ -852,7 +850,6 @@
             }
         },
         "launchOptions": "Opțiuni de Lansare...",
-        "legacy_warning": "",
         "systemInformation": {
             "cpu": "",
             "gpuWithNumber": "",

@@ -762,7 +762,6 @@
             },
             "description": "Bruk rammeløst vindu (behøver omstart)"
         },
-        "disableUMU": "Skru av umu",
         "verboseLogs": {
             "description": "Aktiver detaljerte logger"
         },
@@ -837,8 +836,7 @@
             "sync": "Skylagring-synkronisering",
             "wineExt": "Wine Extensions",
             "systemInformation": "Systeminformasjon",
-            "gamescope": "Gamescope",
-            "legacy": "Foreldret"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Åpne konfigurasjonsfil",
         "reset-heroic": "Tilbakestill GameLib",
@@ -906,7 +904,6 @@
             "title": "Egendefinert CSS-stil"
         },
         "launchOptions": "Startalternativer",
-        "legacy_warning": "Advarsel: Innstilingene på denne siden er stort sett foreldret og fungerer muligens ikke.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API-nøkkel",

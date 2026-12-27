@@ -356,7 +356,6 @@
         "disable_controller": "Díchumasaigh nascleanúint GameLib ag baint úsáide as an rialtán",
         "disable_logs": "Díchumasaigh Logaí",
         "disablePlaytimeSync": "Díchumasaigh sioncrónú ama súgartha",
-        "disableUMU": "Díchumasaigh umu",
         "discordRPC": "Cumasaigh Láithreacht Shaibhir Discord",
         "download-no-https": "Íoslódáil cluichí gan HTTPS (úsáideach do CDNanna m.sh. LanCache)",
         "download-proton-steam": "Íoslódáil GE-Proton chuig eolaire Steam",
@@ -892,8 +891,7 @@
             "log": "Logáil",
             "other": "Eile",
             "sync": "Sioncrónú Sábhálacha Néil",
-            "systemInformation": "Faisnéis Córais",
-            "legacy": "Oidhreacht"
+            "systemInformation": "Faisnéis Córais"
         },
         "offline": {
             "warning": "Ní cheadaíonn an cluiche seo mód as líne go sainráite, mar sin is ar do phriacal féin atá sé seo a chur air. Seans nach n-oibreoidh an cluiche."
@@ -929,7 +927,6 @@
             "systemSpecifications": "Sonraíochtaí an Chórais:"
         },
         "launchOptions": "Roghanna Seolta",
-        "legacy_warning": "Rabhadh: Tá na socruithe ar an táb seo imithe i léig den chuid is mó agus b'fhéidir nach n-oibreoidh siad ar chor ar bith.",
         "steamgriddb": {
             "apikey": {
                 "title": "Eochair API SteamGridDB",

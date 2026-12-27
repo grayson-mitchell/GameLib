@@ -763,7 +763,6 @@
             },
             "label": "Luba katkiste või keelatud sohivastaste meetmetega mängude paigaldamine"
         },
-        "disableUMU": "Keela umu",
         "verboseLogs": {
             "description": "Luba üksikasjalised logid"
         },
@@ -842,8 +841,7 @@
             "sync": "Pilvesalvestuste sünkroniseerimine",
             "wineExt": "Wine'i laiendused",
             "systemInformation": "Süsteemi teave",
-            "gamescope": "Gamescope",
-            "legacy": "Igand"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Ava konfiguratsioonifail",
         "reset-heroic": "Lähtesta GameLib",
@@ -911,7 +909,6 @@
             "title": "Kasutajaliidese CSS stiil"
         },
         "launchOptions": "Käivitusvalikud",
-        "legacy_warning": "Hoiatus: Sätted sellel vahelehel on enamasti aegunud ja ei pruugi üldse toimida.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API võti",

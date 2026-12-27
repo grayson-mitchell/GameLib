@@ -1,0 +1,3 @@
+{
+  "disable-umu-setting-ignored": "quick 261227-k0y: the Disable umu setting is retired and a saved `disableUMU: true` is not read, so the two recorded Linux Proton cases that had it answer as their sibling recordings without the setting do: proton-disable-umu as proton-umu-on-path, and proton-disable-umu-with-wrapper as proton-umu-default-runtime-with-wrapper. TS: umu is skipped and the wrapper names Proton itself. Rust: umu is used, as for every Proton game on Linux that has umu."
+}

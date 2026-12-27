@@ -60,7 +60,6 @@ import {
   settingsTabOrder,
   SettingsTab
 } from './tabs'
-import DisableUMU from '../../components/DisableUMU'
 import VerboseLogs from '../../components/VerboseLogs'
 import WinetricksSettings from '../WinetricksSettings'
 import {
@@ -148,7 +147,6 @@ export default function GamesSettings({
     showWinetricksTab,
     showCloudSavesTab,
     showGamescopeTab: isLinux,
-    showLegacyTab: isLinux && !isNative,
     showLogsTab: !isDefault
   })
   // Lazy: the remembered tab (and its one-time key migration) is read once on
@@ -184,8 +182,7 @@ export default function GamesSettings({
     advanced: t('settings.navbar.advanced', 'Advanced'),
     logs: t('gamelib:settings.navbar.logs', 'Logs'),
     saves: t('settings.navbar.sync', 'Cloud Saves Sync'),
-    gamescope: t('settings.navbar.gamescope', 'Gamescope'),
-    legacy: t('settings.navbar.legacy', 'Legacy')
+    gamescope: t('settings.navbar.gamescope', 'Gamescope')
   }
 
   useEffect(() => {
@@ -399,20 +396,6 @@ export default function GamesSettings({
       <TabPanel value={value} index={'gamescope'}>
         <Gamescope />
       </TabPanel>
-
-      {isLinux && (
-        <TabPanel value={value} index={'legacy'}>
-          <span className="defaults-hint">
-            <FontAwesomeIcon icon={faInfoCircle} />
-            {t(
-              'settings.legacy_warning',
-              'Warning: The settings on this tab are mostly deprecated and might not work at all.'
-            )}
-          </span>
-          <EnableDXVKFpsLimit />
-          <DisableUMU />
-        </TabPanel>
-      )}
     </>
   )
 }

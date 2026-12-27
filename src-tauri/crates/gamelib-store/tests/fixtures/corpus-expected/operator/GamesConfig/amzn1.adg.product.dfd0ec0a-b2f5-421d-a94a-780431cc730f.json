@@ -7,7 +7,6 @@
 		"autoInstallVkd3d": false,
 		"battlEyeRuntime": false,
 		"beforeLaunchScriptPath": "",
-		"disableUMU": false,
 		"eacRuntime": false,
 		"enableEsync": true,
 		"enableFsync": false,

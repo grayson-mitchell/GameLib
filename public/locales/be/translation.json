@@ -768,7 +768,6 @@
         "verboseLogs": {
             "description": "Уключыць падрабязныя журналы"
         },
-        "disableUMU": "Адключыць umu",
         "download-proton-steam": "Спампаваць GE-Proton у каталог Steam",
         "custom_css": {
             "warning": "Папярэджанне: гэта тычыцца ўсяго фронтэнда. Гэта азначае, що няправільны стыль можа зрабіць GameLib непрыдатным для выкарыстання. Пры неабходнасці налады можна змяніць уручную ў `~/.config/heroic/config.json`. НЕ капіюйце стылі з крыніц, якім вы не давяраеце."
@@ -835,8 +834,7 @@
             "sync": "Сінхранізацыя захаванняў з воблакам",
             "wineExt": "Wine Extensions",
             "systemInformation": "Інфармацыя аб сістэме",
-            "gamescope": "Gamescope",
-            "legacy": ""
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Адкрыйце файл канфігурацыі",
         "reset-heroic": "Скінуць GameLib",
@@ -904,7 +902,6 @@
             "title": "Уласны стыль CSS"
         },
         "launchOptions": "Параметры запуску...",
-        "legacy_warning": "",
         "steamgriddb": {
             "apikey": {
                 "title": "",

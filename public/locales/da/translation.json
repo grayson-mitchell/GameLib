@@ -535,7 +535,6 @@
             "warning": "Advarsel: Dette gælder for hele frontend. Det betyder, at den forkerte stil kan gøre GameLib ubrugelig. Hvis det er nødvendigt, kan indstillingen ændres manuelt i `~/.config/heroic/config.json`. Kopier IKKE stilarter fra kilder, du ikke stoler på."
         },
         "disablePlaytimeSync": "Deaktiver synkronisering af spilletid",
-        "disableUMU": "Deaktiver umu",
         "download-proton-steam": "Download GE-Proton til Steam-mappen",
         "dxfpslimit": "Begræns FPS på DirectX-spil",
         "experimental_features": {
@@ -651,8 +650,7 @@
             "games_settings": "Spilindstillinger",
             "games_settings_defaults": "Spilstandarder",
             "gamescope": "Gamescope",
-            "systemInformation": "Systemoplysninger",
-            "legacy": ""
+            "systemInformation": "Systemoplysninger"
         },
         "battlEyeRuntime": {
             "installing": "Installerer BattlEye Runtime...",
@@ -717,7 +715,6 @@
             "systemSpecifications": "Systemspecifikationer:"
         },
         "launchOptions": "Opstartsinstillinger...",
-        "legacy_warning": "",
         "steamgriddb": {
             "apikey": {
                 "title": "",

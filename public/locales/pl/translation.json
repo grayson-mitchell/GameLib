@@ -770,7 +770,6 @@
         "custom_css": {
             "warning": "Ostrzeżenie: dotyczy to całego frontendu. Oznacza to, że niewłaściwy styl może sprawić, że GameLib będzie nieużywalny. W razie potrzeby, można zmienić ustawienia ręcznie w `~/.config/heroic/config.json`. NIE kopiuj stylów ze źródeł, którym nie ufasz."
         },
-        "disableUMU": "Wyłącz umu",
         "advertiseAvxForRosetta": "Promuj AVX dla Rosetty",
         "dxfpslimit": "Ogranicz klatki na sekundę w grach DirectX",
         "download-proton-steam": "Pobierz GE-Proton do katalogu Steam",
@@ -844,8 +843,7 @@
             "sync": "Synchronizuj zapisy w chmurze",
             "wineExt": "Rozszerzenia Wine",
             "systemInformation": "Informacje o systemie",
-            "gamescope": "Gamescope",
-            "legacy": "Przestarzałe"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Otwórz plik konfiguracyjny",
         "reset-heroic": "Zresetuj GameLib",
@@ -913,7 +911,6 @@
             "title": "Własny styl CSS"
         },
         "launchOptions": "Opcje startowe",
-        "legacy_warning": "Uwaga: Ustawienia w tej zakładce są w większości przestarzałe i mogą w ogóle nie działać.",
         "steamgriddb": {
             "apikey": {
                 "title": "Klucz API SteamGridDB",

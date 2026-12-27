@@ -768,7 +768,6 @@
         "verboseLogs": {
             "description": "Activa els registres detallats"
         },
-        "disableUMU": "Desactiva l'umu",
         "custom_css": {
             "warning": "Avís: s'aplica a tota la interfície. Això significa que amb un estil erroni pots inutilitzar el GameLib. Si ho necessites, pots canviar manualment l'opció des de `~/.config/heroic/config.json`. No copiïs estils d'orígens desconeguts o de poca confiança."
         },
@@ -840,8 +839,7 @@
             "sync": "Sincronització de desades al núvol",
             "wineExt": "Extensions del Wine",
             "systemInformation": "Informació del sistema",
-            "gamescope": "Gamescope",
-            "legacy": "Obsolets"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Obre el fitxer de configuració",
         "reset-heroic": "Restableix el GameLib",
@@ -909,7 +907,6 @@
             "title": "Estil CSS personalitzat"
         },
         "launchOptions": "Opcions d'execució",
-        "legacy_warning": "Atenció: La majoria dels paràmetres d'aquesta pestanya estan obsolets i podrien no funcionar.",
         "steamgriddb": {
             "apikey": {
                 "title": "Clau de l'API del SteamGridDB",

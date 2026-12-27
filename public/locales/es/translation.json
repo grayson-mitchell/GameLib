@@ -774,7 +774,6 @@
         "custom_css": {
             "warning": "Advertencia: esto se aplica a todo el frontend. Eso significa que el estilo incorrecto podría provocar que GameLib no se pueda usar. De ser necesario, la configuración se puede cambiar manualmente en `~/.config/heroic/config.json`. NO COPIAR estilos de fuentes no confiables."
         },
-        "disableUMU": "Desactivar umu",
         "advertiseAvxForRosetta": "Promociona AVX para Rosetta",
         "hdr": "Activar HDR",
         "wineWayland": "Activar Wine-Wayland (Experimental) (La version de Wine debe ser compatible)",
@@ -846,8 +845,7 @@
             "sync": "Sincronización de los juegos guardados en la nube",
             "wineExt": "Extensiones de Wine",
             "systemInformation": "Información del sistema",
-            "gamescope": "Gamescope",
-            "legacy": "Obsoleto"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Abrir archivo de configuración",
         "reset-heroic": "Restablecer GameLib",
@@ -915,7 +913,6 @@
             "title": "Estilo CSS personalizado"
         },
         "launchOptions": "Opciones de arranque",
-        "legacy_warning": "Advertencia: La mayoría de los ajustes de esta pestaña están obsoletos y es posible que no funcionen.",
         "steamgriddb": {
             "apikey": {
                 "title": "Clave API de SteamGridDB",

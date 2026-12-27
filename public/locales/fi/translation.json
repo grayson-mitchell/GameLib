@@ -783,7 +783,6 @@
         "no-tray-icon": "Piiloita ilmoitusalueen kuvake (vaatii uudelleenkäynnistyksen)",
         "analyticsOptIn": "Lähetä anonyymiä tietoa auttaaksesi GameLibin kehittämisessä",
         "before-launch-script-path": "Valitse skripti, joka ajetaan ennen kuin peli käynnistyy",
-        "disableUMU": "Poista umu käytöstä",
         "custom_css": {
             "warning": "Varoitus: tämä pätee koko käyttöliittymään. Tämä tarkoittaa, että väärä tyyli voi tehdä GameLibista käyttökelvottoman. Asetusta voi tarvittaessa muuttaa `~/.config/heroic/config.json` tiedostossa. Älä kopioi tyylejä lähteistä joihin et luota."
         },
@@ -828,8 +827,7 @@
             "sync": "Pilven tallennusten yhdennys",
             "wineExt": "Wine Extensions",
             "systemInformation": "Järjestelmätiedot",
-            "gamescope": "Gamescope",
-            "legacy": "Vanhentuneet"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Avaa asetustiedosto",
         "reset-heroic": "Nollaa GameLib",
@@ -891,7 +889,6 @@
             "title": "Mukautettu CSS-tyyli"
         },
         "launchOptions": "Käynnistysasetukset...",
-        "legacy_warning": "Varoitus: tämän välilehden asetukset ovat enimmäkseen vanhentuneet eivätkä välttämättä toimi lainkaan.",
         "offline": {
             "warning": "Peli ei erikseen salli offline-tilaa, käytä tätä omalla vastuullasi. Peli ei välttämättä toimi."
         },

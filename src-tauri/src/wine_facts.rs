@@ -619,6 +619,17 @@ mod tests {
         read_json(&family_dir().join("MANIFEST.json"))
     }
 
+    fn drop_retired(value: &mut Value) {
+        match value {
+            Value::Object(map) => {
+                map.remove("disableUMU");
+                map.values_mut().for_each(drop_retired);
+            }
+            Value::Array(items) => items.iter_mut().for_each(drop_retired),
+            _ => {}
+        }
+    }
+
     /// Every golden of `channel` as `(id, json)`, exactly as many as the manifest records.
     fn goldens(channel: &str) -> Vec<(String, Value)> {
         let mut cases: Vec<(String, Value)> = std::fs::read_dir(family_dir().join(channel))
@@ -627,7 +638,12 @@ mod tests {
             .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
             .map(|path| {
                 let id = path.file_stem().unwrap().to_string_lossy().into_owned();
-                (format!("{channel}/{id}"), read_json(&path))
+                let mut golden = read_json(&path);
+                // Recorded while the `disableUMU` setting existed (quick 261227-k0y); no reader answers it now.
+                if let Some(effects) = golden.get_mut("effects") {
+                    drop_retired(effects);
+                }
+                (format!("{channel}/{id}"), golden)
             })
             .collect();
         cases.sort_by(|a, b| a.0.cmp(&b.0));

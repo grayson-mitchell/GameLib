@@ -14,6 +14,9 @@
 //! `fresh-from-file` sibling's golden. A delta that no longer differs fails, as does a difference with
 //! no delta.
 //!
+//! The recorded answers still hold the retired `disableUMU` setting (quick 261227-k0y); [`golden`] removes it
+//! from them, and from nothing else, so a reader that still answered the key fails.
+//!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar, and a
 //! replay that read no case fails. POSIX only, as the TS oracle's replays are.
 #![cfg(unix)]
@@ -24,14 +27,17 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use common::{check_floor, fixtures, read_json, Profile};
+use common::{check_floor, drop_retired, fixtures, read_json, Profile};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{
     factory_defaults, game_settings, global_settings_merged, SettingsFacts,
 };
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform, WineInstallationView};
+use gamelib_engine::settings_write::{set_setting, WriteRefusal};
 use gamelib_store::host::StoreHost;
+use gamelib_store::migrate::strip::accepts;
+use gamelib_store::schema::schemas;
 use serde_json::{Map, Value};
 
 /// `golden/game_settings` holds 28 cases; a later edit may raise this, never lower it.
@@ -186,12 +192,17 @@ fn replay(case: &Value) -> Answers {
     }
 }
 
-/// The golden answers of a case.
+/// The golden answers of a case, without the retired setting.
 fn golden(case: &Value) -> Answers {
+    let answer = |key: &str| {
+        let mut value = case[key].clone();
+        drop_retired(&mut value);
+        value
+    };
     Answers {
-        factory: case["factoryDefaults"].clone(),
-        global: case["globalSettings"].clone(),
-        game: case["gameSettings"].clone(),
+        factory: answer("factoryDefaults"),
+        global: answer("globalSettings"),
+        game: answer("gameSettings"),
     }
 }
 
@@ -349,10 +360,85 @@ fn a_malformed_document_answers_defaults() {
     assert!(!global.contains_key("winePrefix"));
     let game = game_settings(&ctx, &facts, APP);
     assert_eq!(game["language"], "");
-    assert!(!game.contains_key("disableUMU"), "the document exists");
     assert!(game["winePrefix"]
         .as_str()
         .is_some_and(|p| p.ends_with("Games/GameLib/Prefixes/shared")));
+}
+
+/// quick 261227-k0y: the retired `disableUMU` key is dropped by both readers, so a saved value reaches neither the
+/// renderer nor a launch. A v2 document keeps unknown keys by design, and `runWineCommand` refuses settings the
+/// strict `settings_game` schema does not declare, so a reader that still answered the key would break it.
+#[test]
+fn a_saved_retired_setting_is_dropped_when_read() {
+    let profile = Profile::new();
+    let global_path = profile.app_folder.join("config.json");
+    write_doc(
+        &global_path,
+        &serde_json::json!({
+            "defaultSettings": { "disableUMU": true, "nvidiaPrime": true },
+            "version": "v2"
+        }),
+    );
+    write_doc(
+        &profile
+            .app_folder
+            .join("GamesConfig")
+            .join(format!("{APP}.json")),
+        &serde_json::json!({
+            APP: { "disableUMU": true, "launcherArgs": "--stored" },
+            "version": "v2"
+        }),
+    );
+    let ctx_of = |profile: &Profile| {
+        EngineCtx::new(
+            Arc::new(StoreHost::new()),
+            Arc::new(SystemClock),
+            Platform::Linux,
+            EnginePaths {
+                app_folder: profile.app_folder.clone(),
+                user_data: profile.user_data.clone(),
+                tools_path: profile.tools.clone(),
+                user_home: profile.root().to_path_buf(),
+                temp: profile.root().join("tmp"),
+            },
+            Shutdown::new(),
+        )
+    };
+    let ctx = ctx_of(&profile);
+    let facts = SettingsFacts::default();
+
+    let global = global_settings_merged(&ctx, &facts);
+    assert!(!global.contains_key("disableUMU"), "global");
+    assert_eq!(global["nvidiaPrime"], true);
+    let game = game_settings(&ctx, &facts, APP);
+    assert!(!game.contains_key("disableUMU"), "game");
+    assert_eq!(game["launcherArgs"], "--stored");
+    assert!(
+        accepts(&schemas().settings_game, &Value::Object(game).into()),
+        "the strict settings_game check of runWineCommand"
+    );
+
+    // Saving another setting still works, and the global write leaves the stale key behind.
+    let yes = Value::Bool(true);
+    set_setting(&ctx, &facts, "default", "showFps", Some(&yes)).expect("a global write");
+    let stored = read_json(&global_path);
+    assert_eq!(stored["defaultSettings"]["showFps"], true);
+    assert_eq!(stored["defaultSettings"].get("disableUMU"), None);
+    set_setting(&ctx, &facts, APP, "showFps", Some(&yes)).expect("a game write");
+    assert_eq!(game_settings(&ctx, &facts, APP)["showFps"], true);
+    for target in ["default", APP] {
+        assert_eq!(
+            set_setting(&ctx, &facts, target, "disableUMU", Some(&yes)).err(),
+            Some(WriteRefusal::UnknownKey),
+            "{target}"
+        );
+    }
+
+    // With no document at all, neither the factory defaults nor a new game's settings hold it.
+    let fresh = Profile::new();
+    let ctx = ctx_of(&fresh);
+    assert!(!factory_defaults(&ctx, &facts).contains_key("disableUMU"));
+    assert!(!game_settings(&ctx, &facts, APP).contains_key("disableUMU"));
 }
 
 /// 99-14: `~` is the home folder only at the start of a stored `winePrefix`. Anywhere else it is part of the

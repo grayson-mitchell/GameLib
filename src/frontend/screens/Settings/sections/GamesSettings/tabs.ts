@@ -11,7 +11,6 @@ export type SettingsTab =
   | 'logs'
   | 'saves'
   | 'gamescope'
-  | 'legacy'
 
 type TabStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -45,7 +44,6 @@ export function settingsTabOrder({
   showWinetricksTab,
   showCloudSavesTab,
   showGamescopeTab,
-  showLegacyTab,
   showLogsTab
 }: {
   runFirst: boolean
@@ -53,7 +51,6 @@ export function settingsTabOrder({
   showWinetricksTab: boolean
   showCloudSavesTab: boolean
   showGamescopeTab: boolean
-  showLegacyTab: boolean
   showLogsTab: boolean
 }): SettingsTab[] {
   const order: SettingsTab[] = []
@@ -65,7 +62,6 @@ export function settingsTabOrder({
   if (showLogsTab) order.push('logs')
   if (showCloudSavesTab) order.push('saves')
   if (showGamescopeTab) order.push('gamescope')
-  if (showLegacyTab) order.push('legacy')
   return order
 }
 
@@ -108,7 +104,8 @@ export function rememberTab(
 // depends on runner/isCrossover, which differ between the Default page and a
 // game), so any value that is not rendered falls back to the starting tab and
 // the Tabs value never points at a missing <Tab>. The Other tab was removed in
-// 261104-unp; a stored 'other' maps to 'run'.
+// 261104-unp; a stored 'other' maps to 'run'. A stored 'legacy' (removed in
+// 261227-k0y) takes the hidden-value path to the starting tab.
 // Phase 100 D-07: initialTab is a transient request (the library card's Logs
 // item opens the dialog on Logs). It wins when that tab is visible, and it is
 // never written through rememberTab, so it cannot change the remembered tab.

@@ -58,7 +58,6 @@
 		"hideWindowOnProtocolLaunch": false,
 		"beforeLaunchScriptPath": "",
 		"afterLaunchScriptPath": "",
-		"disableUMU": false,
 		"verboseLogs": true,
 		"downloadProtonToSteam": false,
 		"enableSteamNativeInstall": true,

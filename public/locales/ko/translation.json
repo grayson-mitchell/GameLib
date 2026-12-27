@@ -782,7 +782,6 @@
         "verboseLogs": {
             "description": ""
         },
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -825,8 +824,7 @@
             "sync": "클라우드 저장 동기화",
             "wineExt": "Wine Extensions",
             "systemInformation": "시스템 정보",
-            "gamescope": "Gamescope",
-            "legacy": ""
+            "gamescope": "Gamescope"
         },
         "open-config-file": "구성 파일 열기",
         "reset-heroic": "GameLib 재설정",
@@ -891,7 +889,6 @@
             "title": "실험적 기능"
         },
         "launchOptions": "실행 옵션...",
-        "legacy_warning": "",
         "custom_css": {
             "title": ""
         },

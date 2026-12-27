@@ -37,10 +37,11 @@ const TRACER: &str = "wine--darwin";
 const LAUNCH_FLOOR: usize = 51;
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
     "nile-proton-wrapper-has-no-leading-space",
     "nile-launch-aborted-names-no-undefined",
     "nile-launch-failure-says-the-game-did-not-start",
+    "nile-launch-disable-umu-ignored",
 ];
 
 /// What the golden expects after the named differences: each rewrite is one case's, documented in `deltas.json`. A case can be
@@ -49,6 +50,27 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_proton_wrapper(id, expected);
     delta_aborted_without_reason(id, expected);
     delta_did_not_start(id, expected);
+    delta_disable_umu_ignored(id, expected);
+}
+
+/// `nile-launch-disable-umu-ignored` (quick 261227-k0y): the Disable umu setting is retired and a saved `true` is not read,
+/// so this case launches as its sibling without the setting does. The recorded input keeps it.
+fn delta_disable_umu_ignored(id: &str, expected: &mut Value) {
+    if id != "umu-disabled--linux" {
+        return;
+    }
+    let (_, sibling) = case_named("umu-gameid--linux");
+    expected["runnerCalls"] = sibling["runnerCalls"].clone();
+    expected["timeline"] = sibling["timeline"].clone();
+    let calls = sibling["rust"].as_array().expect("the sibling's calls");
+    let at = calls
+        .iter()
+        .position(|call| call["channel"] == "info_umu_get")
+        .expect("the sibling asks for the umu id");
+    expected["rust"]
+        .as_array_mut()
+        .expect("the case's calls")
+        .insert(at, calls[at].clone());
 }
 
 /// `nile-launch-failure-says-the-game-did-not-start` (G-92.2-2): a launch that failed before the game ran, or right as
@@ -91,13 +113,9 @@ fn delta_aborted_without_reason(id: &str, expected: &mut Value) {
 }
 
 /// `nile-proton-wrapper-has-no-leading-space`: the TS handed nile `--wrapper ' "<proton>" waitforexitandrun'` for a proton launch
-/// with no umu and no wrappers; the Rust value starts at the quote. Cases: wine-proton--linux, umu-not-installed--linux,
-/// umu-disabled--linux.
+/// with no umu and no wrappers; the Rust value starts at the quote. Cases: wine-proton--linux, umu-not-installed--linux.
 fn delta_proton_wrapper(id: &str, expected: &mut Value) {
-    if !matches!(
-        id,
-        "wine-proton--linux" | "umu-not-installed--linux" | "umu-disabled--linux"
-    ) {
+    if !matches!(id, "wine-proton--linux" | "umu-not-installed--linux") {
         return;
     }
     for call in expected["runnerCalls"].as_array_mut().into_iter().flatten() {

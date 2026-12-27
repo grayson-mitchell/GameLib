@@ -706,7 +706,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "msync": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
@@ -739,8 +738,7 @@
             "sync": "Синһронизација Чувања у Облаку",
             "wineExt": "Вине Ектенсионс",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "default_hint": "Промене у овом одељку се примењују само као подразумеване вредности приликом инсталирања игара. Ако желите да промените подешавања већ инсталиране игре, користите дугме Подешавања на страници игре.",
         "eacRuntime": {
@@ -785,7 +783,6 @@
             "details": ""
         },
         "launchOptions": "Опције покретања...",
-        "legacy_warning": "",
         "systemInformation": {
             "cpu": "",
             "gpuWithNumber": "",

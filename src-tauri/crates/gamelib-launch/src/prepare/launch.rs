@@ -446,15 +446,14 @@ pub async fn prepare_launch(
     })
 }
 
-/// `isUmuSupported(deps, settings, false)` on Linux: a Proton game that has not disabled umu (only a literal
-/// `true` does). The umu runtime's own presence is not asked (`checkUmuInstalled` is false).
+/// `isUmuSupported(deps, settings, false)` on Linux: a Proton game. The umu runtime's own presence is not asked
+/// (`checkUmuInstalled` is false).
 fn umu_supported(settings: &Value) -> bool {
-    let proton = settings
+    settings
         .get("wineVersion")
         .and_then(|wine| wine.get("type"))
         .and_then(Value::as_str)
-        == Some("proton");
-    proton && settings.get("disableUMU") != Some(&Value::Bool(true))
+        == Some("proton")
 }
 
 #[cfg(test)]

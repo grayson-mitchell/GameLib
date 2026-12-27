@@ -781,7 +781,6 @@
         "custom_css": {
             "warning": "Waarschuwing: dit geldt voor de gehele frontend. Dit betekent dat de verkeerde stijl GameLib onbruikbaar kan maken.Zodra nodig kan deze instelling handmatig aangepast worden in `~/.config/heroic/config.json`. Kopieer GEEN stijlen van bronnen die je niet vertrouwt."
         },
-        "disableUMU": "Umu uitschakelen",
         "download-proton-steam": "Download GE-Proton naar de Steam map",
         "dxfpslimit": "Limiteer DirectX Games FPS",
         "enable-quick-sync-menu": "",
@@ -823,8 +822,7 @@
             "sync": "Cloud Opslag Synchronisatie",
             "wineExt": "Wine Extensions",
             "systemInformation": "Systeeminformatie",
-            "gamescope": "Gamescope",
-            "legacy": ""
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Open Config Bestand",
         "reset-heroic": "Reset GameLib",
@@ -892,7 +890,6 @@
             "searchMsg": "Zoeken naar uitvoerbaar gamescope bestand."
         },
         "launchOptions": "Opstartopties",
-        "legacy_warning": "",
         "steamgriddb": {
             "apikey": {
                 "title": "",

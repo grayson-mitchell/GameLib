@@ -30,7 +30,6 @@
 		},
 		"wineCrossoverBottle": "GameLib",
 		"winePrefix": "/Users/operator/Games/GameLib/Prefixes/shared",
-		"disableUMU": false,
 		"steamOverlayOverride": "automatic",
 		"engineOverride": "automatic"
 	},

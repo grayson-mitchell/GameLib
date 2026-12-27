@@ -30,6 +30,19 @@ pub fn read_json(path: &Path) -> Value {
         .unwrap_or_else(|e| panic!("{path:?}: {e}"))
 }
 
+/// Removes the retired `disableUMU` setting (quick 261227-k0y) from a recorded answer, wherever it sits. The
+/// recordings were made while the setting existed; the engine no longer answers it.
+pub fn drop_retired(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            map.remove("disableUMU");
+            map.values_mut().for_each(drop_retired);
+        }
+        Value::Array(items) => items.iter_mut().for_each(drop_retired),
+        _ => {}
+    }
+}
+
 /// A list is usable only at or above its floor: an empty or shrunken list is an error, so a replay
 /// cannot pass by iterating nothing.
 pub fn check_floor(what: &str, count: usize, floor: usize) -> Result<(), String> {

@@ -334,7 +334,6 @@ pub fn factory_defaults(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<String, V
     put("hideWindowOnProtocolLaunch", Value::Bool(true));
     put("beforeLaunchScriptPath", Value::String(String::new()));
     put("afterLaunchScriptPath", Value::String(String::new()));
-    put("disableUMU", Value::Bool(false));
     put("verboseLogs", Value::Bool(true));
     put("downloadProtonToSteam", Value::Bool(false));
     put("enableSteamNativeInstall", Value::Bool(true));
@@ -408,6 +407,17 @@ fn migrate_focus_row(stored: &Map<String, Value>) -> Value {
     }
 }
 
+/// Settings GameLib no longer has (quick 261227-k0y). A v2 document keeps unknown keys by design, so a saved value
+/// stays on disk; it is dropped as the settings are read, or it would reach the renderer and come back in
+/// `runWineCommand`, whose strict `settings_game` check refuses an undeclared key.
+const RETIRED_SETTINGS: [&str; 1] = ["disableUMU"];
+
+fn drop_retired(settings: &mut Map<String, Value>) {
+    for key in RETIRED_SETTINGS {
+        settings.remove(key);
+    }
+}
+
 /// `GlobalConfigV0.getSettings()` over the flushed store state: the stored `defaultSettings` merged over
 /// the factory defaults, with the same read-side fix-ups.
 ///
@@ -423,7 +433,7 @@ pub fn global_settings_merged(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<Str
         return factory_defaults(ctx, facts);
     };
     // `stored.defaultSettings ?? {}`; a value that is not an object reads as no settings.
-    let stored = entries
+    let mut stored = entries
         .into_iter()
         .find(|(key, _)| key == "defaultSettings")
         .map(|(_, value)| value.to_value())
@@ -432,6 +442,7 @@ pub fn global_settings_merged(ctx: &EngineCtx, facts: &SettingsFacts) -> Map<Str
             _ => None,
         })
         .unwrap_or_default();
+    drop_retired(&mut stored);
     let mut merged = factory_defaults(ctx, facts);
     for (key, value) in &stored {
         merged.insert(key.clone(), value.clone());
@@ -506,11 +517,10 @@ const GAME_INHERITED: [&str; 31] = [
 /// `GameConfigV0.readSettings()`: the game's own settings over the global defaults it inherits.
 ///
 /// The defaults come from [`global_settings_merged`]; `language` is always `''` and
-/// `enableQuickSavesMenu` `false`. `disableUMU: false` is a default only when the game has no document
-/// at all (a document that exists but is empty leaves it unset). Off Windows the game inherits
-/// `wineVersion` and the global `winePrefix` (the shared prefix when that is empty or absent), on
-/// macOS also `wineCrossoverBottle`; a leading `~` in the game's own `winePrefix` expands to the home
-/// directory. On Windows none of those three is merged and no `~` is expanded.
+/// `enableQuickSavesMenu` `false`. Off Windows the game inherits `wineVersion` and the global
+/// `winePrefix` (the shared prefix when that is empty or absent), on macOS also `wineCrossoverBottle`;
+/// a leading `~` in the game's own `winePrefix` expands to the home directory. On Windows none of those
+/// three is merged and no `~` is expanded. A retired setting in the game's entry is dropped.
 ///
 /// A game document that is not an object, or an entry for the app that is not one, reads as no settings.
 pub fn game_settings(ctx: &EngineCtx, facts: &SettingsFacts, app_name: &str) -> Map<String, Value> {
@@ -533,20 +543,16 @@ pub fn game_settings(ctx: &EngineCtx, facts: &SettingsFacts, app_name: &str) -> 
     defaults.insert("enableQuickSavesMenu".to_string(), Value::Bool(false));
 
     let mut own = Map::new();
-    match read_game_doc(ctx, app_name) {
-        Some(entries) => {
-            if let Some(Value::Object(entry)) = entries
-                .into_iter()
-                .find(|(key, _)| key == app_name)
-                .map(|(_, value)| value.to_value())
-            {
-                own = entry;
-            }
-        }
-        None => {
-            defaults.insert("disableUMU".to_string(), Value::Bool(false));
+    if let Some(entries) = read_game_doc(ctx, app_name) {
+        if let Some(Value::Object(entry)) = entries
+            .into_iter()
+            .find(|(key, _)| key == app_name)
+            .map(|(_, value)| value.to_value())
+        {
+            own = entry;
         }
     }
+    drop_retired(&mut own);
 
     if ctx.platform != Platform::Windows {
         if let Some(wine) = global.get("wineVersion") {

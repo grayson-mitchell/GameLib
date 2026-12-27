@@ -760,7 +760,6 @@
             "warning": "Peringatan: ini berlaku untuk seluruh antarmuka. Artinya, gaya yang salah dapat membuat GameLib tidak dapat digunakan. Jika diperlukan, pengaturan dapat diubah secara manual di `~/.config/heroic/config.json`. Jangan menyalin gaya dari sumber yang tidak tepercaya."
         },
         "disablePlaytimeSync": "Nonaktifkan sinkronisasi waktu bermain",
-        "disableUMU": "Nonaktifkan umu",
         "download-proton-steam": "Unduh GE-Proton ke direktori Steam",
         "dxfpslimit": "Batasi FPS Game DirectX",
         "hdr": "Aktifkan HDR",
@@ -825,8 +824,7 @@
             "sync": "Sinkronisasi Penyimpanan",
             "wineExt": "Ekstensi Wine",
             "gamescope": "Gamescope",
-            "systemInformation": "Informasi Sistem",
-            "legacy": "Warisan"
+            "systemInformation": "Informasi Sistem"
         },
         "open-config-file": "Buka Berkas Pengaturan",
         "reset-heroic": "Reset GameLib",
@@ -894,7 +892,6 @@
             "warning": "Game ini tidak secara eksplisit mengizinkan mode offline, aktifkan dengan risiko Anda sendiri. Game mungkin tidak berfungsi."
         },
         "launchOptions": "Opsi Peluncuran",
-        "legacy_warning": "Peringatan: Pengaturan pada tab ini sebagian besar sudah tidak berlaku dan mungkin tidak berfungsi sama sekali.",
         "steamgriddb": {
             "apikey": {
                 "title": "Kunci API SteamGridDB",

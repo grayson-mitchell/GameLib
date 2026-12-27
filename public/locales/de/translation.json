@@ -764,7 +764,6 @@
             },
             "label": "Installation von Spielen mit defektem oder abgelehntem Anticheat zulassen"
         },
-        "disableUMU": "umu ausschalten",
         "custom_css": {
             "warning": "Achtung: Dies bezieht sich auf das gesamte Frontend. Das bedeutet, das ein falscher Style GameLib unbenutzbar machen kann. Falls nötig, kann diese Einstellung manuell in `~/.config/heroic/config.json` geändert werden. Kopiere KEINE Styles aus Quellen, denen du nicht vertraust."
         },
@@ -839,8 +838,7 @@
             "sync": "Cloud-Speichersynchronisation",
             "wineExt": "Wine-Erweiterungen",
             "systemInformation": "Systeminformationen",
-            "gamescope": "Gamescope",
-            "legacy": "Veraltet"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Konfigurationsdatei öffnen",
         "reset-heroic": "GameLib zurücksetzen",
@@ -908,7 +906,6 @@
             "title": "Nutzerdefinierter CSS Style"
         },
         "launchOptions": "Startoptionen",
-        "legacy_warning": "Warnung: Die Einstellungen auf dieser Seite sind größtenteils veraltet und funktionieren möglicherweise überhaupt nicht mehr.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API Schlüssel",

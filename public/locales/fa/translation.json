@@ -775,7 +775,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -818,8 +817,7 @@
             "sync": "همگام سازی ذخیره های ابری",
             "wineExt": "افزونه های Wine",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "باز کردن فایل پیکربندی",
         "reset-heroic": "Reset GameLib",
@@ -875,7 +873,6 @@
             "nileVersion": ""
         },
         "launchOptions": "گزینه های اجرا...",
-        "legacy_warning": "",
         "experimental_features": {
             "title": ""
         },

@@ -774,7 +774,6 @@
         "verboseLogs": {
             "description": ""
         },
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -817,8 +816,7 @@
             "sync": "同步雲端存檔",
             "wineExt": "Wine 擴充元件",
             "systemInformation": "系統資訊",
-            "gamescope": "",
-            "legacy": ""
+            "gamescope": ""
         },
         "open-config-file": "開啟配置檔案",
         "reset-heroic": "重置 GameLib",
@@ -877,7 +875,6 @@
             "title": "實驗性功能"
         },
         "launchOptions": "啟動選項…",
-        "legacy_warning": "",
         "offline": {
             "warning": ""
         },

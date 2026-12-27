@@ -519,7 +519,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -786,8 +785,7 @@
             "other": "אחר",
             "sync": "סנכרן שמירות בענן",
             "systemInformation": "מידע מערכת",
-            "gamescope": "",
-            "legacy": ""
+            "gamescope": ""
         },
         "open-config-file": "פתח את קובץ התצורה",
         "reset-heroic": "אפס את GameLib",
@@ -850,7 +848,6 @@
             }
         },
         "launchOptions": "פותח הגדרות...",
-        "legacy_warning": "",
         "offline": {
             "warning": ""
         },

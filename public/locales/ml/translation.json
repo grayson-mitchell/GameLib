@@ -775,7 +775,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -818,8 +817,7 @@
             "sync": "ഒന്നിപ്പിക്കല് സൂക്ഷിക്കൂ",
             "wineExt": "Wine Extensions",
             "gamescope": "ഗെയിംസ്കോപ്",
-            "systemInformation": "സിസ്റ്റം വിവരങ്ങൾ",
-            "legacy": ""
+            "systemInformation": "സിസ്റ്റം വിവരങ്ങൾ"
         },
         "open-config-file": "Open Config File",
         "reset-heroic": "Reset GameLib",
@@ -881,7 +879,6 @@
             "details": ""
         },
         "launchOptions": "വിക്ഷേപണ ബദലുകൾ...",
-        "legacy_warning": "",
         "offline": {
             "warning": ""
         },
