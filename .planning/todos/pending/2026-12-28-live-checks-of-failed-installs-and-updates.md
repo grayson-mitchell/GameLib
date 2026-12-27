@@ -1,0 +1,71 @@
+---
+created: 2026-12-28
+title: "Live checks: failed Epic, GOG and Amazon installs and updates (quick 261228-8i2)"
+area: downloads
+severity: medium
+platform: any
+ready: live-gate
+files:
+  - src-tauri/crates/gamelib-legendary/src/game/install.rs
+  - src-tauri/crates/gamelib-gog/src/game/install.rs
+  - src-tauri/crates/gamelib-nile/src/game/install.rs
+---
+
+## Problem
+
+Quick 261228-8i2 made a failed install or update end as failed. It is tested over stand-in helpers only: no real helper has filled a
+real disk, and no real Amazon update has run with the folder GameLib now passes.
+
+## Checks
+
+None of it blocks the merge; the code paths are covered by tests over stand-in helpers, but no real helper has filled a real
+disk. Start the app with `pnpm tauri:dev`.
+
+**Every system: a small disk that fills up during the download.** The helpers check the free space before they start, so begin
+with enough and take it away while the download runs.
+
+1. Make a disk of about 4 GB. macOS: `hdiutil create -size 4g -fs APFS -volname Small ~/small.dmg`, then open it. Windows:
+   Disk Management, Create VHD, fixed size, then initialise and format it. Linux: `fallocate -l 4G ~/small.img`,
+   `mkfs.ext4 ~/small.img`, and mount it with `-o loop`.
+2. Install a game of 1 to 2 GB onto it from each of Epic, GOG and Amazon, one after the other. When the progress shows about a
+   third, copy a big file onto the disk until it is full.
+3. Expect: the notification says that the installation failed because the disk is full; the game is shown as not installed;
+   the files are still in its folder. Free the space and press Install again: it ends as installed. Then run Verify: it finds
+   nothing wrong.
+   For Amazon, free as much as the whole game needs, not only what is missing: nile asks for the full size again before it
+   starts, and says that there is not enough space otherwise. It then keeps the files that are already right.
+
+**macOS**
+
+- The three installs above. For Epic also a game with a native Mac build.
+- Amazon Verify on a good game: "All files verified". Change one byte of a large game file, Verify again: "Repaired 1 damaged
+  file", and the version shown on the game page is the one from before.
+- A Steam game in a bottle with a depot that this account cannot read: Verify says that only part of the game could be checked.
+  If no such game is at hand, say so and leave it to the tests.
+
+**Windows** (the operator's Windows computer)
+
+- The Epic and Amazon installs above. No uninstaller and no permission prompt appears at any moment after the failure.
+- Amazon: the game's setup programs do not run after a failed download, and do run after the retry.
+
+**Linux**
+
+- The GOG install above with a game that has a native Linux version, and one with a Windows version.
+- Do not test a GOG update of a native Linux game with the network cut: that is the separate open todo
+  `2026-12-28-gog-linux-update-deletes-the-game-when-gog-answers-an-error.md`.
+
+**Updates, on any one system, when a game has one on offer** (GOG and Epic can install an older build; for Amazon take what is
+on offer)
+
+- Fill the disk during the update. Expect: "Update failed: the disk is full", the game keeps its old version, and the update is
+  still offered. Free the space and update again: it works, and the game starts.
+- Amazon, with the game installed in a folder of your own choice (not `~/Games/nile`): after the update the new files are in that
+  folder, the game page still shows it, and no folder of the game appears under `~/Games/nile`.
+- Change a settings file of the Amazon game before its update: the update ends as finished.
+- Epic, after the failed update: free too little space and update again, so that it stops for space once more. Then run Verify:
+  it reads all files again (its progress counts up) and repairs what is damaged.
+
+**Cancel, pause and quit, on any one system, for each store**
+
+- Cancel, pause and resume an install; quit GameLib in the middle of one and start it again. Everything is as before: no
+  failure is reported and the download carries on.

@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 21 plans executed; verification gaps_found 16/18 (2026-12-28); next /gsd-plan-phase 100 --gaps
-last_updated: "2026-12-27T09:13:02.464Z"
+last_updated: "2026-12-27T23:05:39.748Z"
 last_activity: 2026-12-28
 last_activity_desc: Phase 100 re-verified, four gaps left
-state_head: 237c9d08e306d631f726e7c63f6524c410ad8c63
+state_head: c77d8cfca8096775174cba8e7bd6708bcce27ef5
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 21 of 21
 Status: Executing Phase 100
-Last activity: 2026-12-27 — Phase 100 execution started
+Last activity: 2026-12-28 — Completed quick task 261228-8i2: failed installs and updates are never recorded as finished
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2956,6 +2956,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Proven in a local AppImage; todo closed | — |
 | fast | The Linux dialog test reads the text on screen, percent signs included; the rfd OK box was checked by eye | 2026-12-27 | 8b4848629c | Todo closed | — |
 | 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
+| 261228-8i2 | A failed Epic, GOG or Amazon install or update is never recorded as finished; a full disk is named; Amazon files are checked against the manifest; Amazon updates go into the game's own folder | 2026-12-28 | c77d8cfca8 | Verified; live checks open | [261228-8i2-failed-installs-and-updates-never-record](./quick/261228-8i2-failed-installs-and-updates-never-record/) |
 
 ## Deferred Items
 

@@ -10,6 +10,8 @@ files:
   - src-tauri/crates/gamelib-legendary/src/game/update.rs
   - src-tauri/crates/gamelib-nile/src/game/install.rs
   - src-tauri/crates/gamelib-gog/src/game/install.rs
+resolved: 2026-12-28
+resolution: "Quick 261228-8i2. Live checks: 2026-12-28-live-checks-of-failed-installs-and-updates.md"
 ---
 
 ## Problem
