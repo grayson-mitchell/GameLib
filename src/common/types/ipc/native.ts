@@ -1047,7 +1047,7 @@ export interface NativeSync {
   // queue actor in the order they were sent. None awaits anything or rejects.
   removeFromDMQueue: (appName: string) => void
   pauseCurrentDownload: () => void
-  resumeCurrentDownload: () => void
+  resumeCurrentDownload: (appName?: string, runner?: Runner) => void
   cancelDownload: (
     removeDownloaded: boolean,
     appName: string,

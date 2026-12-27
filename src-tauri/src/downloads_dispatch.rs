@@ -373,6 +373,10 @@ pub(crate) enum QueueSend {
     Remove(String),
     Pause,
     Resume,
+    ResumeEntry {
+        app_name: String,
+        runner: String,
+    },
     Cancel {
         remove_downloaded: bool,
         app_name: String,
@@ -396,22 +400,31 @@ pub(crate) fn parse_pause(args: &[Value]) -> Result<SendPayload, &'static str> {
     }
 }
 
+/// Whether `app_name` and `runner` name a download as a queue control may.
+fn names_a_download(app_name: &str, runner: &str) -> bool {
+    !app_name.is_empty()
+        && app_name.chars().count() <= 256
+        && matches!(runner, "legendary" | "gog" | "sideload" | "nile" | "steam")
+}
+
+/// No argument resumes the current download; an app and its runner resume that one.
 pub(crate) fn parse_resume(args: &[Value]) -> Result<SendPayload, &'static str> {
     match args {
         [] => Ok(SendPayload::Downloads(QueueSend::Resume)),
-        _ => Err("too_big"),
+        [Value::String(app_name), Value::String(runner)] if names_a_download(app_name, runner) => {
+            Ok(SendPayload::Downloads(QueueSend::ResumeEntry {
+                app_name: app_name.clone(),
+                runner: runner.clone(),
+            }))
+        }
+        _ => Err("invalid_type"),
     }
 }
 
 pub(crate) fn parse_cancel(args: &[Value]) -> Result<SendPayload, &'static str> {
     match args {
         [Value::Bool(remove_downloaded), Value::String(app_name), Value::String(runner)]
-            if !app_name.is_empty()
-                && app_name.chars().count() <= 256
-                && matches!(
-                    runner.as_str(),
-                    "legendary" | "gog" | "sideload" | "nile" | "steam"
-                ) =>
+            if names_a_download(app_name, runner) =>
         {
             Ok(SendPayload::Downloads(QueueSend::Cancel {
                 remove_downloaded: *remove_downloaded,
@@ -429,6 +442,7 @@ fn run_send_in(slot: &Slot, send: QueueSend) -> Result<(), String> {
         QueueSend::Remove(app_name) => Command::Remove { app_name },
         QueueSend::Pause => Command::Pause,
         QueueSend::Resume => Command::Resume,
+        QueueSend::ResumeEntry { app_name, runner } => Command::ResumeEntry { app_name, runner },
         QueueSend::Cancel {
             remove_downloaded,
             app_name,
@@ -1018,6 +1032,7 @@ mod tests {
             ),
             (parse_pause, vec![]),
             (parse_resume, vec![]),
+            (parse_resume, vec![json!("a"), json!("gog")]),
             (parse_cancel, vec![json!(true), json!("a"), json!("gog")]),
         ] {
             let Ok(SendPayload::Downloads(send)) = parse(&args) else {
@@ -1033,6 +1048,10 @@ mod tests {
                 },
                 Command::Pause,
                 Command::Resume,
+                Command::ResumeEntry {
+                    app_name: "a".to_string(),
+                    runner: "gog".to_string(),
+                },
                 Command::Cancel {
                     app_name: "a".to_string(),
                     runner: "gog".to_string(),
@@ -1049,7 +1068,17 @@ mod tests {
         assert!(parse_remove(&[json!("a".repeat(257))]).is_err());
         assert!(parse_remove(&[json!(1)]).is_err());
         assert!(parse_pause(&[json!(1)]).is_err());
-        assert!(parse_resume(&[json!(null)]).is_err());
+        for args in [
+            vec![json!(null)],
+            vec![json!(null), json!(null)],
+            vec![json!("a")],
+            vec![json!(""), json!("gog")],
+            vec![json!("a".repeat(257)), json!("gog")],
+            vec![json!("a"), json!("zoom")],
+            vec![json!("a"), json!("gog"), json!(true)],
+        ] {
+            assert!(parse_resume(&args).is_err(), "{args:?}");
+        }
         assert!(parse_cancel(&[]).is_err());
         assert!(parse_cancel(&[json!("true")]).is_err());
         assert!(parse_cancel(&[json!(true), json!(true)]).is_err());

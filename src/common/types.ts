@@ -758,8 +758,13 @@ export interface DMQueueElement {
   startTime: number
   endTime: number
   status?: DMStatus
-  /** Set on the queue head when the user pressed pause, so the download stays paused after a relaunch. */
+  /**
+   * Set when the user pressed pause on this download, so it stays paused after a relaunch, and by the
+   * queue on a Steam download from an earlier session that it moved past. Any entry can carry it.
+   */
   userPaused?: boolean
+  /** Set by the queue on a GOG game that needs none of the redistributables it has queued. */
+  needsNoRedist?: boolean
 }
 
 type ProtonVerb =

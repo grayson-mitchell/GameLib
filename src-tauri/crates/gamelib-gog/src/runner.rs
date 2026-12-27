@@ -495,6 +495,44 @@ fn idle_timeout_text(command: &GogdlCommand) -> String {
     format!("gog_{word}:idle-timeout")
 }
 
+/// The stderr lines by which gogdl 1.3.0 (`meta/releaseTags.ts`) reports a run it gave up on. Its exit code is no
+/// proof of anything there: after either line the download managers simply return, gogdl exits 0 and no manifest is
+/// written. A version bump must check both lines again.
+const GOGDL_FAILURE_LINES: [&str; 2] = [
+    // `task_executor.py`: a file write failed.
+    "[TASK_EXEC] CRITICAL: Task writer failed",
+    // `linux.py`: no game data, so the file list is empty.
+    "[LINUX] ERROR: Could not fetch game data. Check your connection or auth.",
+];
+
+/// The error of a run gogdl reported as failed: fixed, so it holds no path and none of gogdl's output.
+const REPORTED_FAILURE: &str = "gogdl reported a failed download";
+
+/// Whether `stderr` holds one of [`GOGDL_FAILURE_LINES`] as a whole line.
+fn reports_failure(stderr: &str) -> bool {
+    stderr
+        .lines()
+        .any(|line| GOGDL_FAILURE_LINES.contains(&line.trim()))
+}
+
+/// Makes an error of a downloading run that answered neither an abort nor an error and that gogdl reported as failed.
+fn mark_reported_failure(command: &GogdlCommand, result: &mut ExecResult) {
+    let downloads = matches!(
+        command,
+        GogdlCommand::Download(_)
+            | GogdlCommand::Update(_)
+            | GogdlCommand::Repair(_)
+            | GogdlCommand::Redist(_)
+    );
+    if downloads
+        && result.abort != Some(true)
+        && result.error.is_none()
+        && reports_failure(&result.stderr)
+    {
+        result.error = Some(REPORTED_FAILURE.to_string());
+    }
+}
+
 /// `runRunnerCommand`: runs `command` through the context's runner. `sink` watches the stream (the TS `onOutput`); a
 /// caller that does not watch passes [`gamelib_launch::runner::stream::NullSink`] and leaves `observe` false, so
 /// identical runs in flight share one spawn.
@@ -590,6 +628,7 @@ pub async fn run_gogdl(
     if idle.is_some() && activity.fired.load(Ordering::Acquire) && result.abort == Some(true) {
         return Err(RunError::IdleTimeout(timeout_text));
     }
+    mark_reported_failure(command, &mut result);
     if let Some(error) = result.error.as_mut() {
         *error = reduce_in_text(error, &program);
         result.stderr = reduce_in_text(&result.stderr, &program);
@@ -862,5 +901,91 @@ mod tests {
                 ("C".to_string(), "3".to_string()),
             ]
         );
+    }
+
+    #[test]
+    fn a_reported_failure_is_a_whole_line_of_stderr() {
+        for line in GOGDL_FAILURE_LINES {
+            for stderr in [
+                line.to_string(),
+                format!("{line}\r\n"),
+                format!("[V2] INFO: before\r\n{line}\r\n[V2] INFO: after\r\n"),
+            ] {
+                assert!(reports_failure(&stderr), "{stderr:?}");
+            }
+        }
+        for stderr in [
+            "",
+            "[V2] INFO: the log says [TASK_EXEC] CRITICAL: Task writer failed somewhere",
+            "[TASK_EXEC] INFO: Task writer failed",
+            "[LINUX] INFO: Could not fetch game data. Check your connection or auth.",
+            "[TASK_EXEC] CRITICAL: Task writer failed to be slow",
+        ] {
+            assert!(!reports_failure(stderr), "{stderr:?}");
+        }
+    }
+
+    #[test]
+    fn only_a_downloading_run_is_failed_by_what_it_printed() {
+        let printed = || ExecResult {
+            stdout: String::new(),
+            stderr: GOGDL_FAILURE_LINES[0].to_string(),
+            full_command: String::new(),
+            error: None,
+            abort: None,
+        };
+        let redist = GogdlCommand::Redist(crate::command::RedistArgs {
+            ids: Vec::new(),
+            path: "/r".to_string(),
+            max_workers: None,
+        });
+        let mut result = printed();
+        mark_reported_failure(&redist, &mut result);
+        assert_eq!(result.error.as_deref(), Some(REPORTED_FAILURE));
+
+        let mut aborted = ExecResult {
+            abort: Some(true),
+            ..printed()
+        };
+        mark_reported_failure(&redist, &mut aborted);
+        assert_eq!(aborted.error, None);
+
+        let mut failed = ExecResult {
+            error: Some("Process exited with code 1".to_string()),
+            ..printed()
+        };
+        mark_reported_failure(&redist, &mut failed);
+        assert_eq!(failed.error.as_deref(), Some("Process exited with code 1"));
+
+        let others = [
+            GogdlCommand::Info(crate::command::InfoArgs {
+                app: "1".to_string(),
+                os: "osx".to_string(),
+                branch: None,
+                build: None,
+                password: None,
+            }),
+            GogdlCommand::Import {
+                folder: "/g".to_string(),
+            },
+            GogdlCommand::Auth,
+            GogdlCommand::Launch(LaunchArgv {
+                install_path: "/g".to_string(),
+                override_exe: None,
+                app_id: "1".to_string(),
+                wine_flags: Vec::new(),
+                platform: "osx".to_string(),
+                launch_options: String::new(),
+                known_fix_args: Vec::new(),
+                launcher_args: String::new(),
+                caller_args: Vec::new(),
+                prefer_task: false,
+            }),
+        ];
+        for command in others {
+            let mut result = printed();
+            mark_reported_failure(&command, &mut result);
+            assert_eq!(result.error, None, "{command:?}");
+        }
     }
 }

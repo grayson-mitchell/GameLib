@@ -26,6 +26,9 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element;
 use gamelib_downloads::handle::QueueState;
 use gamelib_downloads::ports::{BoxFuture, CancelDelete, Dialog, Emitter, Host};
+use gamelib_gog::redist::{
+    covers, read_redist_manifest, RedistManifest, RedistManifestRead, REDIST_MANIFEST_NAME,
+};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::epic::{epic_service_offline, EpicService};
 use gamelib_log::{Level, Prefix};
@@ -33,6 +36,7 @@ use gamelib_safety::census::known_install_key;
 use gamelib_safety::remove::remove_tree;
 use gamelib_safety::safe_path::CaseMode;
 use gamelib_safety::wire::{Known, Outcome, Request, Target, TargetKind};
+use gamelib_steamlib::owner::Owner;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -83,10 +87,11 @@ impl InfoQuery {
     }
 }
 
-/// The update element of the GOG redistributables, and whether they are on disk at all.
+/// The update element of the GOG redistributables, and what is installed of them.
 pub(crate) struct GogRedist {
     pub(crate) element: Value,
-    pub(crate) present: bool,
+    /// The redist folder's manifest, `None` when there is none that can be read.
+    pub(crate) installed: Option<RedistManifest>,
 }
 
 /// What the host asks of the store crates. Production is [`InstalledStores`]; a test scripts it.
@@ -119,6 +124,11 @@ pub(crate) trait HostStores: Send + Sync + 'static {
     fn legendary_paths(&self) -> Option<gamelib_legendary::ctx::LegendaryPaths>;
 }
 
+/// The Steam library's entry for `app`; none without a library owner.
+fn steam_library_info(owner: Option<&Owner>, app: &str) -> Option<Value> {
+    Some(owner?.get(app)?.to_value())
+}
+
 /// [`HostStores`] over the process's installed contexts.
 struct InstalledStores;
 
@@ -141,6 +151,9 @@ impl HostStores for InstalledStores {
             "sideload" => {
                 let ctx = sideload_dispatch::sideload_ctx()?;
                 Some(gamelib_sideload::library::game_info(ctx, app))
+            }
+            "steam" => {
+                steam_library_info(gamelib_steamlib::dispatch::facade::current().as_ref(), app)
             }
             _ => None,
         }
@@ -201,9 +214,13 @@ impl HostStores for InstalledStores {
         let ctx = gog_dispatch::gog_ctx()?;
         let game_info = gamelib_gog::library::overlay::game_info(ctx, "gog-redist")
             .map_or_else(|| json!({}), |info| info.to_value());
+        let manifest = ctx.paths.gog_redist_path.join(REDIST_MANIFEST_NAME);
         Some(GogRedist {
             element: gamelib_gog::redist::queue_element(ctx, &game_info),
-            present: ctx.paths.gog_redist_path.exists(),
+            installed: match read_redist_manifest(&manifest) {
+                RedistManifestRead::Parsed(manifest) => Some(manifest),
+                _ => None,
+            },
         })
     }
 
@@ -700,6 +717,10 @@ impl Host for ShellHost {
                 return Ok(None);
             }
             let info = stores.install_info(query).await?;
+            // No install info is a failed lookup, which is not the same as a game that needs none.
+            if !info["manifest"].is_object() {
+                return Err("gog_redist_queue_element:no-install-info".to_owned());
+            }
             let Some(listed) = info["manifest"].get("dependencies") else {
                 return Ok(None);
             };
@@ -707,11 +728,20 @@ impl Host for ShellHost {
                 Value::Array(_) => listed.clone(),
                 _ => json!([]),
             };
-            let none_listed = dependencies.as_array().is_some_and(Vec::is_empty);
             let redist = stores
                 .gog_redist()
                 .ok_or_else(|| "gog_redist_queue_element:not-ready".to_owned())?;
-            if none_listed && redist.present {
+            let needed: Vec<String> = dependencies
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| id.as_str().map(str::to_owned))
+                .collect();
+            if redist
+                .installed
+                .as_ref()
+                .is_some_and(|installed| covers(installed, &needed))
+            {
                 return Ok(None);
             }
             let mut queued = redist.element;
@@ -930,7 +960,8 @@ mod tests {
     struct FakeStores {
         game_info: Option<Value>,
         install_info: Value,
-        redist_present: bool,
+        /// The text of the redist folder's manifest; unset is no manifest.
+        redist_manifest: Option<String>,
         known: Option<Vec<Known>>,
         fetch_error: Option<String>,
         asked: Mutex<Vec<InfoQuery>>,
@@ -953,7 +984,7 @@ mod tests {
         fn gog_redist(&self) -> Option<GogRedist> {
             Some(GogRedist {
                 element: json!({ "type": "update", "params": { "appName": "gog-redist", "runner": "gog" } }),
-                present: self.redist_present,
+                installed: self.redist_manifest.as_deref().and_then(parsed_manifest),
             })
         }
         fn fetch_known_fixes(
@@ -1642,45 +1673,107 @@ mod tests {
         assert_eq!(ops[0].1["knownInstalls"], Value::Null);
     }
 
+    /// The redist manifest of `text`, read as production reads it.
+    fn parsed_manifest(text: &str) -> Option<RedistManifest> {
+        let home = FakeHome::new("downloads-host-redist-");
+        let path = home.root().join(REDIST_MANIFEST_NAME);
+        std::fs::write(&path, text).unwrap();
+        match read_redist_manifest(&path) {
+            RedistManifestRead::Parsed(manifest) => Some(manifest),
+            _ => None,
+        }
+    }
+
+    /// A redist manifest with a depot for `ISI` and `MSVC2017`, listing `installed` as installed.
+    fn redist_manifest(installed: &[&str]) -> String {
+        let depot = |id: &str| json!({ "dependencyId": id, "executable": { "path": format!("__redist/{id}/setup.exe") } });
+        json!({ "depots": [depot("ISI"), depot("MSVC2017")], "HGLInstalled": installed })
+            .to_string()
+    }
+
     #[test]
-    fn a_windows_gog_install_with_dependencies_gets_the_redist_element() {
+    fn a_windows_gog_install_with_a_missing_dependency_gets_the_redist_element() {
+        for manifest in [
+            Some(redist_manifest(&["ISI"])),
+            Some("{ not json".to_owned()),
+            None,
+        ] {
+            let rig = rig(FakeStores {
+                install_info: json!({ "manifest": { "dependencies": ["MSVC2017"] } }),
+                redist_manifest: manifest.clone(),
+                ..FakeStores::default()
+            });
+            let queued = block(rig.host.gog_redist_element(element("gog", "/g", "Windows")))
+                .unwrap()
+                .unwrap_or_else(|| panic!("an element with {manifest:?}"))
+                .to_value();
+            assert_eq!(queued["params"]["appName"], "gog-redist");
+            assert_eq!(queued["params"]["dependencies"], json!(["MSVC2017"]));
+        }
+    }
+
+    #[test]
+    fn a_windows_gog_install_whose_dependencies_are_installed_gets_none() {
         let rig = rig(FakeStores {
             install_info: json!({ "manifest": { "dependencies": ["MSVC2017"] } }),
-            redist_present: true,
+            redist_manifest: Some(redist_manifest(&["ISI", "MSVC2017"])),
             ..FakeStores::default()
         });
-        let queued = block(rig.host.gog_redist_element(element("gog", "/g", "Windows")))
-            .unwrap()
-            .expect("an element")
-            .to_value();
-        assert_eq!(queued["params"]["appName"], "gog-redist");
-        assert_eq!(queued["params"]["dependencies"], json!(["MSVC2017"]));
+        assert_eq!(
+            block(rig.host.gog_redist_element(element("gog", "/g", "Windows"))),
+            Ok(None)
+        );
     }
 
     #[test]
     fn the_redist_element_is_for_missing_redistributables_on_windows_gog_only() {
         let none_listed = json!({ "manifest": { "dependencies": [] } });
+        let complete = Some(redist_manifest(&["ISI"]));
         let cases = [
-            ("gog", "Windows", none_listed.clone(), false, true),
-            ("gog", "windows", none_listed.clone(), true, false),
-            ("gog", "osx", none_listed.clone(), false, false),
-            ("nile", "Windows", none_listed, false, false),
-            ("gog", "Windows", json!({ "manifest": {} }), false, false),
-            ("gog", "Windows", Value::Null, false, false),
+            ("gog", "Windows", none_listed.clone(), None, true),
+            ("gog", "windows", none_listed.clone(), complete, false),
+            ("gog", "osx", none_listed.clone(), None, false),
+            ("nile", "Windows", none_listed, None, false),
+            ("gog", "Windows", json!({ "manifest": {} }), None, false),
         ];
-        for (runner, platform, info, present, queued) in cases {
+        for (runner, platform, info, manifest, queued) in cases {
             let rig = rig(FakeStores {
                 install_info: info.clone(),
-                redist_present: present,
+                redist_manifest: manifest.clone(),
                 ..FakeStores::default()
             });
             let answer = block(rig.host.gog_redist_element(element(runner, "/g", platform)));
             assert_eq!(
                 answer.unwrap().is_some(),
                 queued,
-                "{runner} {platform} {info} present={present}"
+                "{runner} {platform} {info} {manifest:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_redist_lookup_with_no_install_info_fails_and_is_not_none_needed() {
+        let rig = rig(FakeStores::default());
+        assert_eq!(
+            block(rig.host.gog_redist_element(element("gog", "/g", "Windows"))),
+            Err("gog_redist_queue_element:no-install-info".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_steam_games_library_entry_is_found_by_its_app_id() {
+        let home = FakeHome::new("downloads-host-steam-title-");
+        let stores = crate::safety_dispatch::tests::five_stores(
+            &home,
+            "/games/gog/g1",
+            "/games/sideload/s1",
+        );
+        let title = |app: &str| {
+            steam_library_info(Some(&stores.steam), app).map(|info| info["title"].clone())
+        };
+        assert_eq!(title("440"), Some(json!("Steam One")));
+        assert_eq!(title("1"), None);
+        assert_eq!(steam_library_info(None, "440"), None);
     }
 
     #[test]

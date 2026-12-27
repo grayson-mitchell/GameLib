@@ -8,8 +8,13 @@
 
 use gamelib_store::json::{Json, Num, Obj};
 
-/// The element key of the persisted user pause (D-01). Only the user's pause sets it.
+/// The element key of the persisted user pause (D-01). The user's pause sets it, and so does the
+/// queue on a deferred Steam download it moves past.
 pub const USER_PAUSED: &str = "userPaused";
+
+/// The element key that says this game was looked up and needs none of the GOG redistributables, so
+/// a paused redistributables entry does not hold it. Only the queue sets it.
+pub const NEEDS_NO_REDIST: &str = "needsNoRedist";
 
 /// The TS `DMStatus`: how a run ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,6 +84,12 @@ fn param_strings<'a>(element: &'a Json, key: &str) -> Vec<&'a str> {
         Some(items) => items.iter().filter_map(Json::as_str).collect(),
         None => Vec::new(),
     }
+}
+
+/// `startTime`, in milliseconds since the epoch, when a run of the element has stamped one.
+pub fn start_time(element: &Json) -> Option<u64> {
+    let ms = element.get("startTime")?.as_f64()?;
+    (ms >= 1.0).then_some(ms as u64)
 }
 
 /// `params.appName`.
@@ -271,6 +282,26 @@ pub fn strip_user_paused(element: &mut Json) -> bool {
     }
 }
 
+/// Whether the element is marked as needing none of the GOG redistributables. Only a JSON `true`
+/// counts.
+pub fn needs_no_redist(element: &Json) -> bool {
+    element.get(NEEDS_NO_REDIST) == Some(&Json::Bool(true))
+}
+
+/// Marks the element as needing none of the GOG redistributables. `false` when `element` is not an
+/// object.
+pub fn set_needs_no_redist(element: &mut Json) -> bool {
+    set(element, NEEDS_NO_REDIST, Json::Bool(true))
+}
+
+/// Removes the redistributables mark. `true` when the key was there.
+pub fn strip_needs_no_redist(element: &mut Json) -> bool {
+    match element {
+        Json::Obj(obj) => obj.remove(NEEDS_NO_REDIST).is_some(),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -429,6 +460,26 @@ mod tests {
         assert_eq!(install_path(&e), None);
         assert_eq!(platform(&e), None);
         assert!(params(&e).is_some_and(|p| !p.contains_key("path")));
+    }
+
+    #[test]
+    fn the_redist_mark_is_set_read_and_stripped() {
+        let mut e = parse(r#"{"type":"install"}"#);
+        assert!(!needs_no_redist(&e));
+        assert!(set_needs_no_redist(&mut e));
+        assert!(needs_no_redist(&e));
+        assert_eq!(text(&e), r#"{"type":"install","needsNoRedist":true}"#);
+        assert!(strip_needs_no_redist(&mut e));
+        assert!(!strip_needs_no_redist(&mut e));
+        assert!(!needs_no_redist(&parse(r#"{"needsNoRedist":"true"}"#)));
+    }
+
+    #[test]
+    fn a_start_time_of_zero_is_none() {
+        assert_eq!(start_time(&parse(r#"{"startTime":1700}"#)), Some(1700));
+        for raw in [r#"{"startTime":0}"#, r#"{"startTime":"1"}"#, "{}"] {
+            assert_eq!(start_time(&parse(raw)), None, "{raw}");
+        }
     }
 
     #[test]

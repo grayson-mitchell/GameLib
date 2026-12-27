@@ -18,6 +18,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::element::{self, DmStatus};
+use crate::notify::{known_title, shown_title};
 use crate::ports::{BoxFuture, Dialog, DialogButton, DownloadsCtx, RunError, RunOutcome};
 use crate::watchdog::{with_stall_timeout, Trip, WatchdogEvent, INSTALL_NO_PROGRESS_TIMEOUT};
 
@@ -43,12 +44,22 @@ pub async fn run_element(
         );
         return RunOutcome::of(DmStatus::Error);
     };
+    let known = known_title(ctx, element, runner, app);
+    if known.is_none() {
+        ctx.host.log(
+            Level::Warning,
+            &format!(
+                "Neither the library nor the queued download has a title for app {app} of runner {runner}"
+            ),
+        );
+    }
     let run = Run {
         ctx,
         element,
         app,
         runner,
-        title: title(ctx, runner, app),
+        log_name: known.clone().unwrap_or_else(|| app.to_owned()),
+        title: shown_title(ctx, known),
     };
     match kind {
         RunKind::Install => run.install(cancel, watchdog_events).await,
@@ -56,20 +67,15 @@ pub async fn run_element(
     }
 }
 
-/// The title the run's own copy uses: the live library's, else the app name.
-fn title(ctx: &DownloadsCtx, runner: &str, app: &str) -> String {
-    ctx.host
-        .game_title(runner, app)
-        .filter(|title| !title.is_empty())
-        .unwrap_or_else(|| app.to_owned())
-}
-
 struct Run<'a> {
     ctx: &'a DownloadsCtx,
     element: &'a Json,
     app: &'a str,
     runner: &'a str,
+    /// What the user is shown.
     title: String,
+    /// What a log line names the game by: its title, else the app name.
+    log_name: String,
 }
 
 impl Run<'_> {
@@ -345,7 +351,7 @@ impl Run<'_> {
     fn log_offline(&self, what: &str) {
         self.ctx.host.log(
             Level::Warning,
-            &format!("App offline, skipping {what} for game '{}'.", self.title),
+            &format!("App offline, skipping {what} for game '{}'.", self.log_name),
         );
     }
 
