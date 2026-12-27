@@ -1307,6 +1307,10 @@
             "signInRequiredNotice": "GameLib isn't signed in to Steam, so it can't download this game. Sign in to Steam again, then install.",
             "withOptionsLabel": "Install with options…"
         },
+        "launch": {
+            "notStarted": "{{game}} doesn't seem to have started. Check Steam for a message, then press Play again.",
+            "updating": "Steam is updating {{game}}. Press Play when the update finishes."
+        },
         "optInDlc": {
             "finished": "Optional content updated",
             "steamManaged": "Steam manages this copy's optional content. Turn it on or off in Steam."

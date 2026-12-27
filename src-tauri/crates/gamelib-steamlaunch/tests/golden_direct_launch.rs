@@ -46,6 +46,7 @@ use gamelib_steamlaunch::direct::{
     DirectLaunchOutcome, DirectLaunchVerdict, DirectRun, FollowHost, KnownFixDrm, LaunchPics,
     LaunchPlan, NoticeSeq, OnDirectExit, Reason, SteamBottle, Verdict, Warning,
 };
+use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::ports::{GameSpawn, GameStarted, LaunchCtx, LaunchStoreName, ProcSpawn};
 use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::stop::STEAM_DIRECT_TRACK_RUNNER;
@@ -208,6 +209,10 @@ impl TrackedRuns for NoFollowFacts {
 /// The follow the replay runs after a leader exit: one look of the early window (poll and window both
 /// 2 s), so a recorded exit that is followed scripts one poller read and one scan answering "no
 /// successor" (the amendments of G-90.2-4-WATCH).
+impl LaunchMisses for NoFollowFacts {
+    fn missed(&self, _ctx: &LaunchCtx, _app_id: &str) {}
+}
+
 fn follow_host() -> FollowHost {
     FollowHost {
         watch: WatchHost {
@@ -218,6 +223,7 @@ fn follow_host() -> FollowHost {
                 watches: Arc::new(WatchRegistry::new()),
             },
             claims: Arc::new(PollRunningClaims),
+            misses: Arc::new(NoFollowFacts),
         },
         options: WatchOptions {
             poll: std::time::Duration::from_millis(2_000),

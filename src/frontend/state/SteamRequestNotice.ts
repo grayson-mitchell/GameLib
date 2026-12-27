@@ -45,6 +45,9 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'direct-launch-failed',
   'direct-launch-needs-steam',
   'stop-not-permitted',
+  // quick 261227-hqg: a launch through Steam ended with no game.
+  'launch-steam-updating',
+  'launch-not-started',
   // debug bridged-launch-steam-signed-out: the persistent "waiting for Steam" notice and its retraction.
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in',

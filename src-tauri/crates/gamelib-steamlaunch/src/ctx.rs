@@ -7,7 +7,7 @@
 //! | --- | --- | --- |
 //! | [`Enricher`] | `StoreMetadataWrite` over the `steam_metadata` store, `KnownFixReader` | route, install, play |
 //! | [`StopHost`] | `SettingsSteamLibraries`, `HostProcFacts`, `FunnelTrackedRuns`, one `WatchRegistry` | the watch (its registry), adoption (its libraries) |
-//! | [`WatchHost`] | `WatchHost::new(<the StopHost>)` | play's terminals |
+//! | [`WatchHost`] | `WatchHost::new(<the StopHost>, <the direct host's NoticeSeq>)` | play's terminals |
 //! | [`DirectHost`] | `SteamcmLaunchPics`, `KnownFixDrmReader`, `SettingsSteamBottle`, `FunnelDirectGames`, one `NoticeSeq` | adoption and stop (the notice seq; stop's through the `steamlaunch_stop` op), play |
 //! | [`AdoptionHost`] | one `AdoptionState`, the direct host's `NoticeSeq`, the stop host's libraries, `SteamfilesAcfParse` | install, play |
 //! | [`RouteHost`] | `KnownFixDrmReader`, `SettingsSteamBottle`, `ConfigSteamBottleFacts`, the shell's monitors and lease, the built 64-bit shim | install, update, play |
@@ -91,7 +91,7 @@ impl Hosts {
         let enricher = Arc::new(parts.enricher);
         let route = Arc::new(parts.route);
         let stop = parts.stop;
-        let watch = WatchHost::new(stop.clone());
+        let watch = WatchHost::new(stop.clone(), Arc::clone(&parts.direct.notice_seq));
         // The direct launch's follow runs over the one watch host, so Stop's cascade reaches it.
         let mut direct = parts.direct;
         direct.follow = Some(FollowHost {

@@ -22,7 +22,9 @@
 //! The wire (D-15: the `gameStatusUpdate` name and payload, to the frontend and the app-runtime bus):
 //! normal `[launching, playing, done]`; Stop during Launching `[launching]` and Stop's own `done`; never
 //! detected (the start window, no install folder, an unexpected failure, the win32 bail with the poller
-//! not reading the appId) `[launching, done]`; already running at Play (the poller reports the appId) no
+//! not reading the appId) `[launching, done]`, and when it is the start window that ended the search, one
+//! `steamRequestNotice` after the `done` ([`crate::launch_miss`]; no other end gives one, and neither does a
+//! game Steam reports running); already running at Play (the poller reports the appId) no
 //! `launching`, then `[playing, done]` on posix when the game is under the install folder (nothing at all
 //! when it is not) and on win32 as ever; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
 //! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
@@ -63,6 +65,8 @@ use serde_json::{json, Value};
 
 pub use gamelib_launch::CancellationToken;
 
+use crate::direct::NoticeSeq;
+use crate::launch_miss::{LaunchMisses, MissNotice};
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
 use crate::steam_log::SteamLaunchLog;
@@ -77,7 +81,7 @@ const DECIDE_SLICE: Duration = Duration::from_millis(20);
 pub const WATCH_REGISTRANT: &str = "steamlaunch-watch";
 
 const LAST_APP_ID: &str = "steampoll_running_last_app_id";
-const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
+pub(crate) const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
 const RUNNING_HOLD: &str = "steampoll_running_hold";
 const RUNNING_RELEASE: &str = "steampoll_running_release";
 
@@ -99,6 +103,8 @@ struct RunState {
     launching_sent: bool,
     playing_sent: bool,
     done_sent: bool,
+    /// The start window ended the search with no game seen: the fallback `done` also gives a notice.
+    window_ended: bool,
     /// The run has ended: nothing may send `launching` from now on.
     finished: bool,
     /// `launching` was sent or decided against, or the watch ended (`launchingDecided`).
@@ -510,19 +516,22 @@ impl WatchOptions {
 }
 
 /// What a watch reads beyond the [`LaunchCtx`]: the per-boot [`StopHost`] (its Steam libraries, its
-/// process facts and the one [`WatchRegistry`] Stop cancels through) and the poller claim.
+/// process facts and the one [`WatchRegistry`] Stop cancels through), the poller claim and what hears of
+/// a launch that ended with no game.
 #[derive(Clone)]
 pub struct WatchHost {
     pub stop: StopHost,
     pub claims: Arc<dyn RunningClaims>,
+    pub misses: Arc<dyn LaunchMisses>,
 }
 
 impl WatchHost {
-    /// The production host over the per-boot `stop` host.
-    pub fn new(stop: StopHost) -> WatchHost {
+    /// The production host over the per-boot `stop` host and the shared notice seq.
+    pub fn new(stop: StopHost, notice_seq: Arc<NoticeSeq>) -> WatchHost {
         WatchHost {
             stop,
             claims: Arc::new(PollRunningClaims),
+            misses: Arc::new(MissNotice::new(notice_seq)),
         }
     }
 }
@@ -1148,6 +1157,9 @@ impl Watch {
             }
             if !self.playing_sent() && self.window_passed() {
                 log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                if !running_at_play {
+                    self.handle.state().window_ended = true;
+                }
                 return;
             }
         }
@@ -1203,6 +1215,10 @@ impl Watch {
             }
             if self.window_passed() {
                 log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                // A look that read this appId, with a failed or empty scan, is not a miss.
+                if wanted != Some(running) {
+                    self.handle.state().window_ended = true;
+                }
                 return;
             }
         }
@@ -1513,10 +1529,11 @@ impl Watch {
 
     /// The TS `finally`: the run is over, the registry forgets it, a watch that showed `launching` and
     /// never resolved it ends Launching (as Playing on posix when the poller already reads the game),
-    /// and the claim is released (`true` when the watch sent `done` or was cancelled).
+    /// and the claim is released (`true` when the watch sent `done` or was cancelled). A `done` sent here
+    /// after the start window ended the search is followed by the miss report.
     fn finish(&self, ticket: Option<&ClaimTicket>) {
         let cancelled = self.handle.is_cancelled();
-        let (terminal, fallback) = {
+        let (terminal, fallback, window_ended) = {
             let mut st = self.handle.state();
             st.finished = true;
             st.decided = true;
@@ -1527,10 +1544,12 @@ impl Watch {
                     && !st.done_sent
                     && !cancelled
                     && !self.ctx.shutting_down(),
+                st.window_ended,
             )
         };
         self.handle.notify();
         self.host.stop.watches.remove_if(&self.app_id, &self.handle);
+        let mut not_detected = false;
         if fallback {
             let app_id = &self.app_id;
             if !self.poller_reports() {
@@ -1538,6 +1557,7 @@ impl Watch {
                     "SteamGame.watch: appId {app_id}: not detected running; ending Launching"
                 );
                 self.send("done");
+                not_detected = true;
             } else if !self.win {
                 // posix holds no claim, so the poller's own `playing` may predate our `launching`.
                 log::info!("SteamGame.watch: appId {app_id}: the RunningAppID poller reports it running; ending Launching as Playing");
@@ -1561,6 +1581,10 @@ impl Watch {
                 }
             }));
         }
+        // Before the run settles, so the watch's registrant is still held.
+        if not_detected && window_ended {
+            self.host.misses.missed(&self.ctx, &self.app_id);
+        }
         self.handle.state().settled = true;
         self.handle.notify();
     }
@@ -1572,12 +1596,14 @@ mod tests {
     //! [`SystemClock`](crate::prod::SystemClock).
 
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicU64;
     use std::time::Instant;
 
     use gamelib_core::shutdown::Shutdown;
     use gamelib_i18n::Catalog;
 
     use super::*;
+    use crate::direct::{ACF_READ_UPDATE, NEXT_NOTICE_SEQ, STEAM_REQUEST_NOTICE};
     use crate::ports::{
         AuthTrigger, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
         GameStarted, InstallOps, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
@@ -1585,7 +1611,7 @@ mod tests {
         SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
     };
     use crate::procscan::ProcFacts;
-    use crate::prod::{StdFiles, SystemClock};
+    use crate::prod::{StdFiles, SteampollOps, SystemClock};
     use crate::stop::{SteamLibraries, TrackedRuns};
 
     #[test]
@@ -1750,6 +1776,20 @@ mod tests {
         held: Mutex<Option<ClaimTicket>>,
         /// The appId the RunningAppID poller reports, when a test says so.
         poller: Mutex<Option<String>>,
+        /// Steam's RunningAppID as a fresh read answers it (0: none).
+        running: AtomicU64,
+        /// Every process listing fails.
+        scans_fail: bool,
+        /// The `defaultSteamPath` setting, when a test sets one.
+        steam_root: Option<PathBuf>,
+        /// What the ACF update op answers (`Null`: no manifest).
+        acf: Value,
+        /// The ACF update op goes to the production poll crate.
+        real_acf: bool,
+        /// The args of every ACF update op.
+        acf_args: Mutex<Vec<Value>>,
+        /// Every `steamRequestNotice` payload, with the number of status frames sent before it.
+        notices: Mutex<Vec<(usize, Value)>>,
     }
 
     impl LaunchOwner for Fake {
@@ -1757,7 +1797,7 @@ mod tests {
             Err("fake:owner".to_string())
         }
         fn entry(&self, _app_id: &str) -> Option<Value> {
-            None
+            Some(json!({ "title": "Fixture Game" }))
         }
         fn metadata(&self, _app_id: &str) -> Option<Value> {
             None
@@ -1770,13 +1810,22 @@ mod tests {
         }
     }
     impl PollOps for Fake {
-        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
             match op {
                 RUNNING_HOLD => Ok(json!(7)),
                 LAST_APP_ID => Ok(locked(&self.poller)
                     .clone()
                     .map_or_else(|| json!(0), Value::String)),
-                READ_RUNNING_APP_ID => Ok(json!(0)),
+                READ_RUNNING_APP_ID => Ok(json!(self.running.load(Ordering::SeqCst))),
+                ACF_READ_UPDATE => {
+                    locked(&self.acf_args).push(args.clone());
+                    if self.real_acf {
+                        PollOps::op(&SteampollOps, op, args)
+                    } else {
+                        Ok(self.acf.clone())
+                    }
+                }
+                NEXT_NOTICE_SEQ => Ok(json!(41)),
                 _ => Ok(Value::Null),
             }
         }
@@ -1831,7 +1880,12 @@ mod tests {
         }
     }
     impl Frontend for Fake {
-        fn emit(&self, _channel: &str, payload: Value) {
+        fn emit(&self, channel: &str, payload: Value) {
+            if channel == STEAM_REQUEST_NOTICE {
+                let before = locked(&self.statuses).len();
+                locked(&self.notices).push((before, payload[0].clone()));
+                return;
+            }
             let status = payload[0]["status"].as_str().unwrap_or("?").to_string();
             locked(&self.statuses).push(status);
         }
@@ -1850,7 +1904,7 @@ mod tests {
     impl ProcSpawn for Fake {
         fn spawn(&self, _req: SpawnRequest) -> SpawnOutput {
             SpawnOutput {
-                code: Some(0),
+                code: Some(if self.scans_fail { 2 } else { 0 }),
                 ..SpawnOutput::default()
             }
         }
@@ -1884,7 +1938,9 @@ mod tests {
             Vec::new()
         }
         fn global_settings(&self) -> Option<Value> {
-            None
+            self.steam_root
+                .as_ref()
+                .map(|root| json!({ "defaultSteamPath": root }))
         }
         fn game_settings(&self, _app_id: &str) -> Option<Value> {
             None
@@ -1998,6 +2054,7 @@ mod tests {
                 watches: Arc::new(WatchRegistry::new()),
             },
             claims: fake.clone(),
+            misses: Arc::new(MissNotice::new(Arc::new(NoticeSeq::new()))),
         }
     }
 
@@ -2190,5 +2247,232 @@ mod tests {
             .watches
             .playing_app_ids(|| poller(&ctx))
             .is_empty());
+    }
+
+    // Quick 261227-hqg: the notice after a start window that ended with no game.
+
+    /// Counts the misses a watch reports, without deciding anything about them.
+    #[derive(Default)]
+    struct CountedMisses(Mutex<Vec<String>>);
+
+    impl LaunchMisses for CountedMisses {
+        fn missed(&self, _ctx: &LaunchCtx, app_id: &str) {
+            locked(&self.0).push(app_id.to_string());
+        }
+    }
+
+    const SHORT: Duration = Duration::from_millis(300);
+
+    /// Runs one watch of 900300 with a short start window to its end over `host`, calling `meanwhile`
+    /// once `launching` has been decided.
+    fn watch_to_end(
+        fake: &Arc<Fake>,
+        host: &WatchHost,
+        platform: &'static str,
+        meanwhile: impl FnOnce(&Fake),
+    ) {
+        let ctx = ctx(fake, platform);
+        let opts = WatchOptions {
+            poll: Duration::from_millis(20),
+            start_window: SHORT,
+            ..WatchOptions::default()
+        };
+        let started = start_watch(&ctx, host, "900300", opts);
+        assert_eq!(started.status, WatchStatus::Started);
+        started.wait_decided();
+        meanwhile(fake);
+        wait_until("the watch to settle", || started.settled());
+    }
+
+    /// The frames and notices of one watch run to its end with the production miss notice.
+    fn run_short(fake: Fake, platform: &'static str) -> (Vec<String>, Vec<(usize, Value)>) {
+        let fake = Arc::new(fake);
+        watch_to_end(&fake, &host(&fake), platform, |_| {});
+        let out = (
+            locked(&fake.statuses).clone(),
+            locked(&fake.notices).clone(),
+        );
+        out
+    }
+
+    fn manifest_fields(state_flags: u32) -> Value {
+        json!({
+            "steamappsDir": "/fake/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": state_flags,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null,
+        })
+    }
+
+    fn assert_one_notice(statuses: &[String], notices: &[(usize, Value)], kind: &str) {
+        assert_eq!(statuses, ["launching", "done"]);
+        assert_eq!(notices.len(), 1, "one notice: {notices:?}");
+        let (frames_before, payload) = &notices[0];
+        assert_eq!(*frames_before, 2, "the notice follows the done");
+        assert_eq!(
+            *payload,
+            json!({ "appId": "900300", "title": "Fixture Game", "kind": kind, "seq": 41 })
+        );
+    }
+
+    #[test]
+    fn a_window_that_ends_during_an_update_says_so() {
+        for platform in ["darwin", "win32"] {
+            let fake = Arc::new(Fake {
+                steam_root: Some(PathBuf::from("/fake/Steam")),
+                acf: manifest_fields(1026),
+                ..Fake::default()
+            });
+            watch_to_end(&fake, &host(&fake), platform, |_| {});
+            assert_one_notice(
+                &locked(&fake.statuses),
+                &locked(&fake.notices),
+                "launch-steam-updating",
+            );
+            assert_eq!(
+                *locked(&fake.acf_args),
+                [json!({
+                    "roots": {
+                        "steamRoot": "/fake/Steam",
+                        "bottleSteamappsRoot": null,
+                        "bridgeSteamappsRoot": null,
+                    },
+                    "appId": "900300",
+                    "source": "native",
+                })]
+            );
+        }
+    }
+
+    /// The same over a real manifest and the production poll op, so the args and the reply are the ones
+    /// that crate reads and writes.
+    #[test]
+    fn the_update_is_read_from_the_manifest_under_the_steam_root() {
+        let root = tempfile::tempdir().expect("a temp Steam root");
+        let steamapps = root.path().join("steamapps");
+        std::fs::create_dir_all(&steamapps).expect("steamapps");
+        std::fs::write(
+            steamapps.join("libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+                root.path().display().to_string().replace('\\', "\\\\")
+            ),
+        )
+        .expect("libraryfolders.vdf");
+        std::fs::write(
+            steamapps.join("appmanifest_900300.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\"900300\"\n\t\"buildid\"\t\"100\"\n\t\"StateFlags\"\t\"1026\"\n}\n",
+        )
+        .expect("appmanifest");
+        let (statuses, notices) = run_short(
+            Fake {
+                steam_root: Some(root.path().to_path_buf()),
+                real_acf: true,
+                ..Fake::default()
+            },
+            "darwin",
+        );
+        assert_one_notice(&statuses, &notices, "launch-steam-updating");
+    }
+
+    #[test]
+    fn a_window_that_ends_with_no_manifest_says_the_game_did_not_start() {
+        for platform in ["darwin", "win32"] {
+            let (statuses, notices) = run_short(Fake::default(), platform);
+            assert_one_notice(&statuses, &notices, "launch-not-started");
+        }
+    }
+
+    #[test]
+    fn a_stop_during_the_window_gives_no_notice() {
+        for platform in ["darwin", "win32"] {
+            let fake = Arc::new(Fake::default());
+            let host = host(&fake);
+            watch_to_end(&fake, &host, platform, |_| {
+                assert!(cancel_watch(&host.stop.watches, "900300").cancelled);
+            });
+            assert_eq!(*locked(&fake.statuses), ["launching"]);
+            assert!(locked(&fake.notices).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_game_the_poller_reports_as_the_window_ends_gives_no_notice() {
+        for (platform, frames) in [
+            ("darwin", vec!["launching", "playing"]),
+            ("win32", vec!["launching"]),
+        ] {
+            let fake = Arc::new(Fake::default());
+            watch_to_end(&fake, &host(&fake), platform, |f| {
+                *locked(&f.poller) = Some("900300".to_string());
+            });
+            assert_eq!(*locked(&fake.statuses), frames, "{platform}");
+            assert!(locked(&fake.notices).is_empty(), "{platform}");
+        }
+    }
+
+    #[test]
+    fn a_game_steam_reports_running_gives_no_notice() {
+        // win32: every read names the game, every scan fails, the poller still answers 0.
+        let (statuses, notices) = run_short(
+            Fake {
+                running: AtomicU64::new(900_300),
+                scans_fail: true,
+                ..Fake::default()
+            },
+            "win32",
+        );
+        assert_eq!(statuses, ["launching", "done"]);
+        assert!(notices.is_empty(), "{notices:?}");
+        // linux: the watch asks only the poller; the fresh read names the game.
+        let (statuses, notices) = run_short(
+            Fake {
+                running: AtomicU64::new(900_300),
+                ..Fake::default()
+            },
+            "linux",
+        );
+        assert_eq!(statuses, ["launching", "done"]);
+        assert!(notices.is_empty(), "{notices:?}");
+    }
+
+    /// The win32 search loop itself does not count a look that read this game as a miss, so the report
+    /// is never asked for; a look that read no game does.
+    #[test]
+    fn a_win32_look_that_read_the_game_is_not_reported_as_a_miss() {
+        for (running, scans_fail, expected) in
+            [(900_300, true, 0), (900_300, false, 0), (0, false, 1)]
+        {
+            let fake = Arc::new(Fake {
+                running: AtomicU64::new(running),
+                scans_fail,
+                ..Fake::default()
+            });
+            let counted = Arc::new(CountedMisses::default());
+            let host = WatchHost {
+                misses: counted.clone(),
+                ..host(&fake)
+            };
+            // Enough looks cannot pass to reach `maxEmptyWhileReported`: the window ends first.
+            let ctx = ctx(&fake, "win32");
+            let opts = WatchOptions {
+                poll: Duration::from_millis(20),
+                start_window: SHORT,
+                max_empty_while_reported: u32::MAX,
+                ..WatchOptions::default()
+            };
+            let started = start_watch(&ctx, &host, "900300", opts);
+            wait_until("the watch to settle", || started.settled());
+            assert_eq!(*locked(&fake.statuses), ["launching", "done"]);
+            assert_eq!(
+                locked(&counted.0).len(),
+                expected,
+                "running {running}, scans fail {scans_fail}"
+            );
+        }
     }
 }
