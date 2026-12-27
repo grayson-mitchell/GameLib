@@ -4,11 +4,12 @@
 //! **TTL.** A credentials object is kept for the lifetime GOG states for it, less a safety margin, and that lifetime is
 //! the token's own: it starts at the `loginTime` gogdl writes (seconds), not at the fetch, because `gogdl auth` renews
 //! only a token that has already ended and so can answer one with seconds left. In milliseconds, `start` is the smaller
-//! of `loginTime * 1000` and `fetchedAt` (`fetchedAt` when there is no usable `loginTime`; the smaller, so a clock set
-//! back after the sign-in cannot lengthen the lifetime), `end = start + expires_in * 1000`, and the token is fresh while
-//! `now < end - 60000`. One exception: a token that was itself fetched at or after `end - 60000` is fresh until `end`.
-//! gogdl had nothing newer to give then, and without this every call in the last minute would run it again. An
-//! `expires_in` that is not a number is never fresh. The limit that stays: a call made in a token's last seconds can
+//! of `loginTime * 1000` and `fetchedAt` (`fetchedAt` when there is no usable `loginTime`: none, not a number, or 0 or
+//! below). The smaller guards only against a clock set back past `loginTime`: a smaller step back keeps the token that
+//! much longer (`gogdl` reads the same clock and would not renew earlier either). `end = start + expires_in * 1000`,
+//! and the token is fresh while `now < end - 60000`. One exception: a token that was itself fetched at or after
+//! `end - 60000` is fresh until `end`. gogdl had nothing newer to give then, and without this every call in the last
+//! minute would run it again. An `expires_in` that is not a number is never fresh. The limit that stays: a call made in a token's last seconds can
 //! still reach GOG after the end and get one 401, because gogdl cannot renew early; the next call renews. Offline,
 //! nothing is spawned: the answer is the TS warning and an `unknown` verdict.
 //!
@@ -96,10 +97,12 @@ impl GogCredentials {
     }
 
     /// `credentials.loginTime`, in seconds since the epoch: when gogdl got the token, and so when its `expires_in`
-    /// began to run. `None` unless it is a finite number.
+    /// began to run. `None` unless it is a finite number above 0.
     pub fn login_time(&self) -> Option<f64> {
         match output::property(&self.value, "loginTime") {
-            Some(JsValue::Number(n)) => n.as_f64().filter(|seconds| seconds.is_finite()),
+            Some(JsValue::Number(n)) => n
+                .as_f64()
+                .filter(|seconds| seconds.is_finite() && *seconds > 0.0),
             _ => None,
         }
     }
@@ -515,9 +518,12 @@ mod tests {
     #[test]
     fn an_unusable_login_time_leaves_the_lifetime_counted_from_the_fetch() {
         let fetched_at = LOGIN_MS;
-        // A login time the clock has not reached (the clock was set back), none, and two that are not numbers.
+        // A login time the clock has not reached (the clock was set back), one that is no time at all (0 or below), none,
+        // and two that are not numbers.
         for member in [
             r#", "loginTime": 2000000.5"#,
+            r#", "loginTime": 0"#,
+            r#", "loginTime": -1797012057.5"#,
             "",
             r#", "loginTime": "1000000""#,
             r#", "loginTime": null"#,
