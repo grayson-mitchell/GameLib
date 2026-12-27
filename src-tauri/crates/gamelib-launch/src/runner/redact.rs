@@ -2,7 +2,9 @@
 //! that is ever written to a log (88.2-07, D-02, T-88.2-10). A port of `commandRunner.ts` whose differences are recorded in
 //! `golden/redaction/deltas.json` (quick 261129-21u).
 //!
-//! The eight flags are matched by exact array element, never by prefix, so `--code` can never swallow
+//! The ten flags are the eight the TS knew and comet's two account flags, `--user-id` and `--username`: the GOG account
+//! is as private as a token in a log a user sends on (quick 261227-hqf, delta `comet-account-flags-redacted`). They are
+//! matched by exact array element, never by prefix, so `--code` can never swallow
 //! `--code-verifier` or the other way round. On the PowerShell branch the arguments are not array
 //! members but one string (the member after `-ArgumentList`), each a single-quoted verbatim literal
 //! `'"value"'` (the delta `powershell-verbatim-literals`: the TS wrote `"`"value`""`, an expandable
@@ -24,8 +26,9 @@
 
 use std::collections::BTreeMap;
 
-/// The runner flags whose value is a credential, in the order the TS loop visits them.
-pub const SENSITIVE_FLAGS: [&str; 8] = [
+/// The runner flags whose value is a credential or names the user's account: the eight in the order the TS loop visits
+/// them, then comet's two account flags.
+pub const SENSITIVE_FLAGS: [&str; 10] = [
     "--code",
     "--token",
     "--code-verifier",
@@ -34,6 +37,8 @@ pub const SENSITIVE_FLAGS: [&str; 8] = [
     "--client-id",
     "--access-token",
     "--refresh-token",
+    "--user-id",
+    "--username",
 ];
 
 /// The words that mark a caller-added environment variable as holding a credential: the env counterpart of
@@ -693,6 +698,8 @@ mod tests {
             "sec-client",
             "sec-access",
             "sec-refresh",
+            "sec-user-id",
+            "sec-user-name",
             "sec-code-2",
             "sec-eq",
             "hu$$ter 2\\x",
@@ -704,13 +711,13 @@ mod tests {
         }
         parts.extend(argv(&[
             "--code",
-            secrets[8],
+            secrets[10],
             "--client-id=sec-eq",
             "--keep",
         ]));
         parts.extend(argv(&["C:\\games\\my game", "plain"]));
         // A value with a space and a backslash behind a flag.
-        parts.extend(argv(&["--password", secrets[10]]));
+        parts.extend(argv(&["--password", secrets[12]]));
         let command =
             crate::runner::call_runner::powershell_command("C:\\tools\\legendary.exe", &parts);
         let got =
@@ -731,6 +738,27 @@ mod tests {
         let plain = get_runner_call_without_credentials(&parts, &[], &BTreeMap::new(), "r");
         for secret in secrets {
             assert!(!plain.contains(secret), "{secret} survived: {plain}");
+        }
+    }
+
+    #[test]
+    fn comets_account_flags_are_redacted_and_stay_readable() {
+        let parts = ["--user-id", "u-synth", "--username", "n synth", "--quit"];
+        assert_eq!(
+            line(&parts, "comet"),
+            "comet --user-id <redacted> --username <redacted> --quit"
+        );
+        assert_eq!(
+            line(&["--user-id=u-synth", "--username=n-synth"], "comet"),
+            "comet --user-id=<redacted> --username=<redacted>"
+        );
+        let command = crate::runner::call_runner::powershell_command("comet.exe", &argv(&parts));
+        let got =
+            get_runner_call_without_credentials(&command, &[], &BTreeMap::new(), "powershell");
+        assert!(!got.contains("synth"), "{got}");
+        assert_eq!(got.matches("<redacted>").count(), 2, "{got}");
+        for flag in ["--user-id", "--username"] {
+            assert!(got.contains(flag), "{flag} missing: {got}");
         }
     }
 

@@ -10,9 +10,10 @@
 //! **Skip rules**, in the TS order: no stored username; `experimentalFeatures.cometSupport === false`; credentials that are
 //! missing, or lack the access token, refresh token or user id (a Warning under `Gog`, and the game still launches).
 //!
-//! **Tokens** are on comet's argv (`--access-token`, `--refresh-token`: both are `SENSITIVE_FLAGS`, so the runner's own log
-//! line redacts them) and comet's output is untrusted and may echo them: [`CometSink`] replaces both with `<redacted>` before
-//! a line reaches the `comet` runner log (T-92-131). No token is in a log line or an answer here.
+//! **Tokens and the account** are on comet's argv (`--access-token`, `--refresh-token`, `--user-id`, `--username`: all four
+//! are `SENSITIVE_FLAGS`, so every line the runner logs of the command redacts their values) and comet's output is untrusted
+//! and may echo them: [`CometSink`] replaces both tokens and the user id ([`comet_secrets`]) with `<redacted>` before a line
+//! reaches the `comet` runner log (T-92-131). No token, user id or user name is in a log line or an answer here.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -61,6 +62,17 @@ pub fn redact_secrets(text: &str, secrets: &[String]) -> String {
         }
     }
     out
+}
+
+/// What [`CometSink`] replaces in comet's output: both tokens, and the user id, which is in the path of the request URLs
+/// comet prints with an error. An empty value is left out.
+fn comet_secrets(access: &str, refresh: &str, user_id: &str) -> Vec<String> {
+    // Not the user name: comet never prints it, and replacing a short name inside every line would damage the log.
+    [access, refresh, user_id]
+        .into_iter()
+        .filter(|secret| !secret.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// How much of the end of `text` could still become the start of a secret: the longest tail that is a proper prefix of one (at
@@ -241,7 +253,7 @@ pub async fn start<'a>(ctx: &'a GogCtx, host: &'a RunnerHost) -> Option<Comet<'a
     let disabled = settings.get("disableLogs").is_some_and(js_truthy);
     let sink = Arc::new(CometSink::new(
         ctx.launch.log_sink.clone(),
-        vec![access.clone(), refresh.clone()],
+        comet_secrets(&access, &refresh, &user_id),
         disabled,
     ));
     let args = RunnerCallArgs {
@@ -421,6 +433,24 @@ mod tests {
         sink.chunk(Pipe::Stdout, &ACCESS[5..]);
         sink.flush();
         assert_eq!(written(&lines), "caf\u{e9} \u{1f3ae} <redacted>");
+    }
+
+    #[test]
+    fn the_user_id_in_a_request_url_comet_prints_is_redacted() {
+        const USER: &str = "40000000000000001";
+        let lines = Arc::new(Lines::default());
+        let sink = CometSink::new(lines.clone(), comet_secrets(ACCESS, REFRESH, USER), false);
+        sink.chunk(
+            Pipe::Stderr,
+            &format!("error for url (https://gameplay.gog.com/clients/1/users/{USER}/sessions)\n"),
+        );
+        sink.chunk(Pipe::Stdout, &format!("{ACCESS} {REFRESH}\n"));
+        sink.flush();
+        assert_eq!(
+            written(&lines),
+            "error for url (https://gameplay.gog.com/clients/1/users/<redacted>/sessions)\n\
+             <redacted> <redacted>\n"
+        );
     }
 
     #[test]

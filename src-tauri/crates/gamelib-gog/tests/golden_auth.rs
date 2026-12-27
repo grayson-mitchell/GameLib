@@ -98,7 +98,15 @@ const DELTAS: &[&str] = &[
     "gog-credentials-parse-failure-logs-length-only",
     "gog-credentials-put-fenced-by-sign-in-epoch",
     "gog-http-bare-axios-bounded",
+    "gog-galaxy-id-drift-names-no-id",
 ];
+/// Delta `gog-galaxy-id-drift-names-no-id`: the sign-in case whose stored galaxy id differs from the account's. The TS
+/// ended the warning with both ids; Rust ends the sentence before them.
+const DRIFT_CASES: &[&str] = &["login--darwin--galaxy-id-drift"];
+/// The drift warning, to the end of its sentence.
+const DRIFT_LINE: &str = "GOG userData.galaxyUserId drifted from a previously stored value -- GOG playtime session URLs are about to change.";
+/// How the recorded line goes on: the two ids.
+const DRIFT_IDS_TAIL: &str = " previous=";
 /// Delta `gog-login-parse-failure-logs-length-only` (T-92-83): the sign-in cases whose recorded logs hold a JSON parse error
 /// text. The TS logged `... stdoutLength: <N>, error <err>`, and `String(err)` quotes V8's excerpt of gogdl's stdout (a token
 /// exchange); Rust's line ends at the length, N being the UTF-16 length of the trimmed stdout it parsed.
@@ -1281,6 +1289,24 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
                 }
             })
             .collect::<Result<_, String>>()?;
+        // Delta `gog-galaxy-id-drift-names-no-id`: the recorded warning goes on with the two ids.
+        let want_logs: Vec<(String, String, String)> = want_logs
+            .into_iter()
+            .map(|(level, prefix, text)| {
+                let ids = text
+                    .strip_prefix(DRIFT_LINE)
+                    .is_some_and(|tail| tail.starts_with(DRIFT_IDS_TAIL));
+                match ids {
+                    false => Ok((level, prefix, text)),
+                    true if DRIFT_CASES.contains(&name) => {
+                        Ok((level, prefix, DRIFT_LINE.to_string()))
+                    }
+                    true => Err(format!(
+                        "{name}: logs: a drift warning with ids that no delta names: {text}"
+                    )),
+                }
+            })
+            .collect::<Result<_, String>>()?;
         same(name, "logs", json!(got_logs), json!(want_logs))?;
     }
 
@@ -1470,6 +1496,24 @@ fn the_transport_error_delta_names_the_cases_whose_recorded_logs_hold_a_connect_
         .map(|(name, _)| name)
         .collect();
     assert_eq!(found, TRANSPORT_ERROR_CASES);
+}
+
+/// The drift delta names exactly the cases whose recorded logs hold the two ids.
+#[test]
+fn the_drift_delta_names_the_cases_whose_recorded_logs_hold_the_ids() {
+    let found: Vec<String> = golden_cases("auth")
+        .into_iter()
+        .filter(|(_, case)| {
+            case["logs"].as_array().into_iter().flatten().any(|l| {
+                l["text"].as_str().is_some_and(|t| {
+                    t.strip_prefix(DRIFT_LINE)
+                        .is_some_and(|tail| tail.starts_with(DRIFT_IDS_TAIL))
+                })
+            })
+        })
+        .map(|(name, _)| name)
+        .collect();
+    assert_eq!(found, DRIFT_CASES);
 }
 
 /// Nothing is held out of the replay: every difference is a named delta with its reason.

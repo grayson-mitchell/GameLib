@@ -727,6 +727,42 @@ async fn comet_pid_is_gone_when_the_game_exits() {
     wait_gone(game[0], "the game").await;
 }
 
+/// The account comet is told about (`--user-id`, `--username`) is in none of its lines in `gamelib.log`, and neither are
+/// its tokens: the flags stay readable, their values do not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comets_start_and_abort_lines_name_no_account_and_no_token() {
+    let world = world_with(GameCase::CleanExit, true);
+    world.seed_native_game();
+    let reply = answers_within(
+        &world,
+        "the launch",
+        world.hooks().launch(RunnerName::Gog, APP, hook_args(APP)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    assert!(reply.launched, "{}", world.logged());
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    wait_gone(comet[0], "comet").await;
+
+    let logged = world.logged();
+    for opening in ["Running command", "Abort command"] {
+        assert!(
+            logged.lines().any(|line| line.contains(opening)
+                && line.contains("--user-id")
+                && line.contains("--username")),
+            "no {opening} line for comet: {logged}"
+        );
+    }
+    for planted in [
+        "gamelib-stub-user",
+        "gamelib-stub-name",
+        "gamelib-stub-access",
+        "gamelib-stub-refresh",
+    ] {
+        assert!(!logged.contains(planted), "{planted} is logged: {logged}");
+    }
+}
+
 /// D-17: and when the game errors.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn comet_pid_is_gone_when_the_game_errors() {
