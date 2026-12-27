@@ -793,6 +793,8 @@ export interface DMQueueElement {
   userPaused?: boolean
   /** Set by the queue on a GOG game that needs none of the redistributables it has queued. */
   needsNoRedist?: boolean
+  /** Set by the queue on a finished entry whose store never said that every file arrived. */
+  unconfirmed?: boolean
 }
 
 type ProtonVerb =
