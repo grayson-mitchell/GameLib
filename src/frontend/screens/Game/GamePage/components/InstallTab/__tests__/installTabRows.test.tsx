@@ -728,6 +728,55 @@ describe('Location row (CR-02)', () => {
 
     expect(renderLocation(game).tree).toBeNull()
   })
+
+  describe('G-100-20: Move reads busy while its folder picker is open', () => {
+    // Move…, then Yes in the confirmation, as the two buttons do.
+    function pressMoveAndConfirm(game: GameInfo) {
+      const showDialogModal = jest.fn()
+      useUiState.setState({ showDialogModal })
+      const tree = renderLocation(game).tree as ReactElement<Props>
+      const move = findAction(tree, 'Move…') as ReactElement<Props>
+      ;(move.props.onClick as () => void)()
+      const dialog = showDialogModal.mock.calls[0]?.[0] as {
+        buttons: Array<{ onClick: () => Promise<void> }>
+      }
+      return { showDialogModal, done: dialog.buttons[0]!.onClick() }
+    }
+
+    const moveAction = (game: GameInfo) =>
+      findAction(
+        renderLocation(game).tree as ReactElement<Props>,
+        'Move…'
+      ) as ReactElement<Props>
+
+    it('reads Moving… and ignores clicks while the picker is pending', async () => {
+      const game = makeGame('legendary')
+      mockApi.openDialog.mockReturnValue(new Promise(() => undefined))
+      const { showDialogModal } = pressMoveAndConfirm(game)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(mockApi.openDialog).toHaveBeenCalledTimes(1)
+
+      const move = moveAction(game)
+      expect(move.props.busy).toBe(true)
+      const button = FactAction(
+        move.props as unknown as Parameters<typeof FactAction>[0]
+      ) as ReactElement<Props>
+      expect(textOf(button)).toBe('Moving…')
+      ;(button.props.onClick as (event: unknown) => void)({})
+      expect(showDialogModal).toHaveBeenCalledTimes(1)
+    })
+
+    it('is idle again, with no failure, once the picker is cancelled', async () => {
+      const game = makeGame('legendary')
+      mockApi.openDialog.mockResolvedValue(null)
+      await pressMoveAndConfirm(game).done
+
+      const { tree } = renderLocation(game)
+      expect(moveAction(game).props.busy).toBe(false)
+      expect(failureOf(tree)).toBeUndefined()
+      expect(mockApi.moveInstall).not.toHaveBeenCalled()
+    })
+  })
 })
 
 describe('Danger zone (WR-05)', () => {
