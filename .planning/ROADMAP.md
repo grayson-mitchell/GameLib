@@ -3410,7 +3410,7 @@ Plans:
 **Goal:** The game page has no ⋮ menu: every action sits next to what it changes. The left card is the game (store link, Edit details, Favourite heart by the title, category chips, Hide); the Install tab is the hub for your copy (Location → Open/Move, Size → Modify, Version → Verify/Check for updates, integration switch rows, red Uninstall last behind a confirmation); the ⚙ dialog owns how the game runs; the footer holds only tier-one actions. Requirements and the left-card play-time block are removed as duplicates; pending and error states live inside each row. Design source: sketch 012 (folds in 010, 011) — `.claude/skills/sketch-findings-gamelib/references/game-page.md`.
 **Requirements**: TBD
 **Depends on:** Nothing (frontend-only; independent of the v0.11 port phases)
-**Plans:** 10/14 plans executed
+**Plans:** 17/21 plans executed
 
 Plans:
 **Wave 1**
@@ -3444,14 +3444,29 @@ Plans:
 - [x] 100-10-PLAN.md — 100-HUMAN-UAT.md (D-15 themes, D-16 store walk) and the full phase-gate run
 
 **Wave 11** *(gap closure, blocked on Wave 10 completion)*
-- [ ] 100-11-PLAN.md — Shell: moveInstall, changeInstallPath, steamRemoveAllCopies on LONG_RUNNING_CHANNELS with Rust pins and the TS mirror (CR-02)
-- [ ] 100-12-PLAN.md — Version row renders with no install.version ("Unknown", Verify reachable) plus a hook-harness render test; RowFailure Retry obeys its gate (CR-01)
+- [x] 100-11-PLAN.md — Shell: moveInstall, changeInstallPath, steamRemoveAllCopies on LONG_RUNNING_CHANNELS with Rust pins and the TS mirror (CR-02)
+- [x] 100-12-PLAN.md — Version row renders with no install.version ("Unknown", Verify reachable) plus a hook-harness render test; RowFailure Retry obeys its gate (CR-01)
 
 **Wave 12** *(gap closure, blocked on 100-12)*
-- [ ] 100-13-PLAN.md — Location row truthful past 60 s (timeout hand-off, failure hidden while moving), gate-aware Retry, non-sticky failures, Open for third-party games (CR-02, WR-04, WR-02)
+- [x] 100-13-PLAN.md — Location row truthful past 60 s (timeout hand-off, failure hidden while moving), gate-aware Retry, non-sticky failures, Open for third-party games (CR-02, WR-04, WR-02)
 
 **Wave 13** *(gap closure, blocked on 100-11 and 100-13)*
-- [ ] 100-14-PLAN.md — Danger-zone failure path for Uninstall and Remove all copies (WR-05), UAT items 19-20, review dispositions, full phase-gate run
+- [x] 100-14-PLAN.md — Danger-zone failure path for Uninstall and Remove all copies (WR-05), UAT items 19-20, review dispositions, full phase-gate run
+
+**Wave 14** *(UAT gap closure; wave 1 of the 100-15 to 100-21 round)*
+- [x] 100-15-PLAN.md — Title row, heart and category row lead the left card; sideload badge size (G-100-1, G-100-9)
+- [x] 100-17-PLAN.md — Folder and file pickers attach to the main window; Move… reads busy while its picker is open (G-100-20)
+- [x] 100-19-PLAN.md — macOS shortcut label names the Desktop, Desktop prompt reason, honest failed-delete log (G-100-11)
+
+**Wave 15** *(UAT gap closure, blocked on Wave 14 completion)*
+- [ ] 100-16-PLAN.md — Category popover on the modal surface, measured in every theme; nord light joins the UAT walk (G-100-12)
+- [ ] 100-18-PLAN.md — Cloud saves work out the saves folder on demand, with an inline failure and Retry (G-100-8)
+
+**Wave 16** *(UAT gap closure, blocked on Wave 15 completion)*
+- [ ] 100-20-PLAN.md — Switch rows move at once and snap back on failure (G-100-11b, D-24)
+
+**Wave 17** *(UAT gap closure, blocked on Wave 16 completion)*
+- [ ] 100-21-PLAN.md — D-24 in the design record and UAT, full gate run
 
 ### Phase 101: Steam Verify & Move install
 
