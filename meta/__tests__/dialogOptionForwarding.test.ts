@@ -8,6 +8,9 @@
  *  3. No frontend file calls `window.api.openDialog` directly — every call site goes through
  *     the total `useOpenDialog` hook, so a rejected picker can never be an unhandled rejection.
  *
+ * G-100-20 (plan 100-17) adds a fourth: `rpc_dialog_open` parents its picker to the main window,
+ * brought back if hidden or minimised, and logs when it is presented and how it returned.
+ *
  * Item 1 of that todo (`openDialog` on `LONG_RUNNING_CHANNELS`) is NOT pinned here — it shipped
  * in Phase 35 plan 07 and is already covered by `longRunningChannels.test.ts`.
  *
@@ -18,7 +21,8 @@
  */
 import {
   readHandlerBody,
-  readTauriShellProductionSource
+  readTauriShellProductionSource,
+  readTopLevelFnBody
 } from '../testUtils/tauriShellSource'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -138,6 +142,97 @@ describe('the dialog_open handler forwards the caller options (quick task 260902
     const raw = readTauriShellProductionSource()
     expect(raw).toContain('buttonLabel')
     expect(raw).toMatch(/tauri-plugin-dialog 2\.7\.2/)
+  })
+})
+
+describe('dialog_open parents the picker to the main window (G-100-20)', () => {
+  const source = stripSourceComments(readTauriShellProductionSource())
+  // Read inside each test: a missing helper then fails these tests, not the whole file.
+  const handler = () => extractHandler(source, 'dialog_open')
+  const helper = () => readTopLevelFnBody(source, 'parent_to_main_window')
+
+  /** True when `first` and `then` are both present and `first` comes first. */
+  const inOrder = (body: string, first: string, then: string) => {
+    const a = body.indexOf(first)
+    const b = body.indexOf(then)
+    return a >= 0 && b >= 0 && a < b
+  }
+  const parentsBeforePick = (body: string) =>
+    inOrder(body, 'parent_to_main_window(', 'blocking_pick_')
+  const logsBothOutcomes = (body: string) =>
+    inOrder(
+      body,
+      'blocking_pick_',
+      'shell_log("dialog_open: picker returned a path")'
+    ) &&
+    inOrder(
+      body,
+      'blocking_pick_',
+      'shell_log("dialog_open: picker cancelled")'
+    )
+
+  test('the handler parents the picker before it blocks on the pick', () => {
+    expect(parentsBeforePick(handler())).toBe(true)
+  })
+
+  test('the parent is the main window, looked up by label', () => {
+    expect(helper()).toContain('get_window(MAIN_WINDOW_LABEL)')
+    expect(helper()).toContain('.set_parent(&window)')
+  })
+
+  // tauri 2.11.5 answers None from `get_webview_window` while the window holds a second webview
+  // (the store embed), which would leave the picker parentless again.
+  test('the lookup still finds a main window that holds a child webview', () => {
+    expect(helper()).not.toContain('get_webview_window')
+  })
+
+  test('a minimised or hidden main window is brought back before it is used as the parent', () => {
+    const body = helper()
+    expect(inOrder(body, 'is_minimized()', 'unminimize()')).toBe(true)
+    expect(inOrder(body, 'is_visible()', 'show()')).toBe(true)
+    expect(inOrder(body, 'show()', 'set_focus()')).toBe(true)
+    expect(inOrder(body, 'set_focus()', '.set_parent(')).toBe(true)
+  })
+
+  // Whole literals, so no line can carry the picked path (T-100-45).
+  test('gamelib.log hears when the picker is presented and how it returned', () => {
+    expect(helper()).toContain(
+      'shell_log("dialog_open: presenting the picker on the main window")'
+    )
+    expect(helper()).toContain(
+      'shell_log("WARN: dialog_open: no main window, presenting the picker without a parent")'
+    )
+    expect(logsBothOutcomes(handler())).toBe(true)
+  })
+
+  // SELF-TEST: rpc_dialog_open's body as it stood before the fix, comment-stripped.
+  const PRE_FIX_PARENTLESS_ARM = [
+    '    let mut builder = app.dialog().file();',
+    '    if let Some(title) = options.title.as_deref().filter(|s| !s.is_empty()) {',
+    '        builder = builder.set_title(title);',
+    '    }',
+    '    let picked = if wants_file {',
+    '        builder.blocking_pick_file()',
+    '    } else {',
+    '        builder.blocking_pick_folder()',
+    '    };',
+    '    match picked {',
+    '        Some(path) => Ok(Value::String(path.to_string())),',
+    '        None => Ok(Value::Null),',
+    '    }'
+  ].join('\n')
+
+  test('self-test: the pre-fix arm has no parent and no log lines', () => {
+    expect(PRE_FIX_PARENTLESS_ARM).toContain('blocking_pick_folder')
+    expect(parentsBeforePick(PRE_FIX_PARENTLESS_ARM)).toBe(false)
+    expect(logsBothOutcomes(PRE_FIX_PARENTLESS_ARM)).toBe(false)
+    expect(PRE_FIX_PARENTLESS_ARM).not.toContain('.set_parent(')
+  })
+
+  test('self-test: a parent set after the pick does not count', () => {
+    const late =
+      'builder.blocking_pick_folder();\nparent_to_main_window(b, app);'
+    expect(parentsBeforePick(late)).toBe(false)
   })
 })
 
