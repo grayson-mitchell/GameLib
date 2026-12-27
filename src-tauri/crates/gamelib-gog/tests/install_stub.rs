@@ -29,6 +29,7 @@ use gamelib_gog::ctx::{GogCtx, GogPaths, Platform};
 use gamelib_gog::dispatch;
 use gamelib_gog::library::branches::set_branch_password;
 use gamelib_gog::library::install_info::install_info_key;
+use gamelib_gog::library::overlay::refresh_installed;
 use gamelib_gog::progress_sink::progress_for;
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
@@ -489,4 +490,114 @@ async fn the_branch_password_reaches_gogdl_only_after_password() {
         serde_json::to_string(&installed(&w).iter().map(Json::to_value).collect::<Vec<_>>())
             .unwrap();
     assert!(!entries.contains(PASSWORD), "{entries}");
+}
+
+const WRITER_FULL: &str = "Writer exception [Errno 28] No space left on device\n";
+const WRITER_FAILED: &str = "[TASK_EXEC] CRITICAL: Task writer failed\n";
+
+/// The capture title recorded as installed, so an update of it runs.
+fn seed_installed(world: &World) {
+    let record = Json::from(json!({
+        "appName": APP,
+        "platform": "osx",
+        "executable": "",
+        "install_path": join_path(false, &games(world).to_string_lossy(), FOLDER),
+        "install_size": "1 B",
+        "is_dlc": false,
+        "version": "1.0.11",
+        "buildId": "1",
+        "language": "en-US",
+        "versionEtag": ""
+    }));
+    store(&world.rig.ctx, GogStore::Installed)
+        .unwrap()
+        .set("installed", Json::Arr(vec![record]))
+        .unwrap();
+    refresh_installed(&world.rig.ctx);
+}
+
+fn installed_values(world: &World) -> Vec<Value> {
+    installed(world).iter().map(Json::to_value).collect()
+}
+
+/// A full disk is a failure with that cause, at exit 0 too and wherever in a long output the lines stand; nothing is recorded.
+#[tokio::test]
+async fn a_full_disk_fails_an_install_and_an_update_and_names_the_cause() {
+    let chatter = "[PROGRESS] INFO: still going\n".repeat(600 * 1024 / 29 + 1);
+    let long = format!("{WRITER_FAILED}{chatter}");
+    let preflight = "Unable to proceed, Not enough disk space\n";
+    let cases: [(&str, &str, &str, i64, &str); 3] = [
+        (
+            "full",
+            WRITER_FULL,
+            WRITER_FAILED,
+            0,
+            "gogdl reported a failed download",
+        ),
+        (
+            "full-early",
+            WRITER_FULL,
+            &long,
+            0,
+            "gogdl reported a failed download",
+        ),
+        ("preflight", preflight, "", 2, "Process exited with code 2"),
+    ];
+    for (name, stdout, stderr, code, error) in cases {
+        let w = world(Shutdown::new());
+        seed(&w);
+        let case = scripted_case(w.rig.tmp.path(), name, stdout, stderr, code);
+
+        let answer = dispatch(
+            "gog_install",
+            &[install_args(&w), w.rig.host(&case)],
+            &w.rig.ctx,
+        )
+        .await;
+        assert_eq!(
+            answer,
+            Ok(json!({ "status": "error", "error": error, "cause": "diskFull" })),
+            "{name}"
+        );
+        assert!(installed(&w).is_empty(), "{name}");
+
+        seed_installed(&w);
+        let before = installed_values(&w);
+        let args = [json!(APP), Value::Null, w.rig.host(&case)];
+        let answer = dispatch("gog_update", &args, &w.rig.ctx).await;
+        assert_eq!(
+            answer,
+            Ok(json!({ "status": "error", "cause": "diskFull" })),
+            "{name}"
+        );
+        assert_eq!(installed_values(&w), before, "{name}");
+        assert_eq!(w.rig.spawn_count(), 2, "{name}: both runs were gogdl's");
+    }
+}
+
+/// A run the user ended is an abort with no cause, whatever it had printed.
+#[tokio::test]
+async fn a_cancelled_run_on_a_full_disk_is_still_an_abort() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = scripted_case(w.rig.tmp.path(), "held-full", WRITER_FULL, WRITER_FAILED, 0);
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "hold": true, "exit": { "code": 0, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    let args = [install_args(&w), w.rig.host(&case)];
+
+    let install = dispatch("gog_install", &args, &w.rig.ctx);
+    let canceller = async {
+        wait_for("the lines to be logged", Duration::from_secs(30), || {
+            w.log.all().join("\n").contains("Task writer failed")
+        })
+        .await;
+        assert!(run_abort(&w.rig.ctx.launch, APP));
+    };
+    let (answer, ()) = tokio::join!(install, canceller);
+
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    assert!(installed(&w).is_empty());
 }

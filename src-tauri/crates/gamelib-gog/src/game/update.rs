@@ -18,7 +18,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use gamelib_core::helper_output::{FailCause, Helper};
 use gamelib_launch::runner::call_runner::{claim_abort_id, join_path, RunnerHost};
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::Level;
 use gamelib_store::json::{Json, Obj};
 use regex::Regex;
@@ -43,7 +45,7 @@ use crate::library::write_installed;
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::redist::{required_redist_list, update_redist, RedistStatus};
-use crate::runner::{run_gogdl, RunOptions};
+use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE};
 use crate::setup::{
     announce_dlc_removal_elevation, setup, wait_for_permission_notice, SetupGameInfo, SetupInstall,
     SetupRequest, WineCommand,
@@ -311,6 +313,8 @@ async fn update_claimed(
     });
 
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Updating));
+    // The lines are read as they stream: a result keeps only the end of a long run's output.
+    let watched = WatchedSink::new(Helper::Gogdl, progress.clone());
     let res = run_gogdl(
         ctx,
         &command,
@@ -322,7 +326,7 @@ async fn update_claimed(
             ..RunOptions::default()
         },
         host,
-        progress.clone(),
+        watched.clone(),
     )
     .await;
     progress.finish();
@@ -334,7 +338,9 @@ async fn update_claimed(
     if res.abort == Some(true) {
         return Ok(Status::abort());
     }
-    if let Some(error) = res.error {
+    let heard = watched.heard();
+    let reported = || heard.failed.then(|| REPORTED_FAILURE.to_string());
+    if let Some(error) = res.error.or_else(reported) {
         log(
             ctx,
             Level::Error,
@@ -343,7 +349,8 @@ async fn update_claimed(
         send_game_status(ctx, app, "done");
         // Its baseline is dropped and the saved total kept: a retry may continue the download.
         end_failed_run(ctx, app);
-        return Ok(Status::error(None));
+        let cause = heard.disk_full.then_some(FailCause::DiskFull);
+        return Ok(Status::error(None).with_cause(cause));
     }
     // A run that finished is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
     clear_baseline(ctx, app);

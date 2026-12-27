@@ -12,7 +12,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use gamelib_core::helper_output::{FailCause, Helper};
 use gamelib_launch::runner::call_runner::{claim_abort_id, join_path, ExecResult, RunnerHost};
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 
@@ -31,7 +33,7 @@ use crate::library::reads::{game_info_or_stub, object_of};
 use crate::library::write_installed;
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
-use crate::runner::{run_gogdl, RunOptions};
+use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE};
 use crate::setup::{
     setup, withdraw_install_after_setup_failure, SetupGameInfo, SetupInstall, SetupRequest,
     SETUP_NOT_RUN_ERROR,
@@ -126,6 +128,8 @@ async fn install_claimed(
     });
 
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Installing));
+    // The lines are read as they stream: a result keeps only the end of a long run's output.
+    let watched = WatchedSink::new(Helper::Gogdl, progress.clone());
     let res = run_gogdl(
         ctx,
         &command,
@@ -137,7 +141,7 @@ async fn install_claimed(
             ..RunOptions::default()
         },
         host,
-        progress.clone(),
+        watched.clone(),
     )
     .await;
     progress.finish();
@@ -146,14 +150,17 @@ async fn install_claimed(
     if res.abort == Some(true) {
         return Ok(Status::abort());
     }
-    if let Some(error) = res.error {
+    let heard = watched.heard();
+    let reported = || heard.failed.then(|| REPORTED_FAILURE.to_string());
+    if let Some(error) = res.error.or_else(reported) {
         log(
             ctx,
             Level::Error,
             &format!("Failed to install GOG game  {app}: {error}"),
         );
         end_failed_run(ctx, app);
-        return Ok(Status::error(Some(error)));
+        let cause = heard.disk_full.then_some(FailCause::DiskFull);
+        return Ok(Status::error(Some(error)).with_cause(cause));
     }
     clear_baseline(ctx, app);
 

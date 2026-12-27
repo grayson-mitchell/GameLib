@@ -243,6 +243,7 @@ pub(crate) fn outcome_of_result(result: &Value, cancelled: bool) -> RunOutcome {
                 action: text("errorAction").map(str::to_owned),
                 timed_out: flag("timedOut"),
                 busy: flag("busy"),
+                cause: None,
             }),
             ..RunOutcome::of(DmStatus::Error)
         },
@@ -1190,6 +1191,7 @@ mod tests {
                 action: Some("signIn".to_owned()),
                 timed_out: false,
                 busy: false,
+                cause: None,
             }
         );
         let silent = outcome_of_result(

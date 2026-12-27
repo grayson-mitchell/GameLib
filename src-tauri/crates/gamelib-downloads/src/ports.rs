@@ -20,6 +20,8 @@ use gamelib_store::json::Json;
 /// Re-exported so a [`Runner`] implementation names the token from here and needs no `tokio-util` of its own.
 pub use tokio_util::sync::CancellationToken;
 
+use gamelib_core::helper_output::FailCause;
+
 use crate::element::DmStatus;
 use crate::handle::QueueState;
 
@@ -39,6 +41,8 @@ pub struct RunError {
     /// Another operation holds the title and the run touched nothing, so whatever that operation
     /// shows stays, and the user is told to try again when it finishes.
     pub busy: bool,
+    /// Why the run failed, where the store knows. The notification says it.
+    pub cause: Option<FailCause>,
 }
 
 /// The catalogue in the user's language now. It is asked at each use and never held, so a language

@@ -20,6 +20,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element::{self, DmStatus};
 use gamelib_downloads::ports::{BoxFuture, CancellationToken, RunError, RunOutcome, Runner};
@@ -379,15 +380,16 @@ fn sideload(element: &Json, kind: &str) -> BoxFuture<RunOutcome> {
 /// the op's own reads (an install-info pass), which then reports a failure of its own. An op the exit cut short is an abort
 /// too: it was interrupted, it did not fail.
 fn outcome_of(answer: Result<Value, String>, cancelled: bool) -> RunOutcome {
+    let mut cause = None;
     let message = match answer {
         Ok(value) => match value.get("status").and_then(Value::as_str) {
             Some("done") => return RunOutcome::of(DmStatus::Done),
             Some("abort") => return RunOutcome::of(DmStatus::Abort),
-            _ => value
-                .get("error")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .to_owned(),
+            _ => {
+                let text = |key: &str| value.get(key).and_then(Value::as_str);
+                cause = text("cause").and_then(FailCause::parse);
+                text("error").unwrap_or_default().to_owned()
+            }
         },
         Err(text) if text.ends_with(":shutdown") => return RunOutcome::of(DmStatus::Abort),
         Err(text) => text,
@@ -395,7 +397,11 @@ fn outcome_of(answer: Result<Value, String>, cancelled: bool) -> RunOutcome {
     if cancelled {
         return RunOutcome::of(DmStatus::Abort);
     }
-    failed(message)
+    let mut outcome = failed(message);
+    if let Some(error) = &mut outcome.error {
+        error.cause = cause;
+    }
+    outcome
 }
 
 fn failed(message: String) -> RunOutcome {
@@ -406,6 +412,7 @@ fn failed(message: String) -> RunOutcome {
             message,
             action: None,
             busy: false,
+            cause: None,
         }),
         ..RunOutcome::of(DmStatus::Error)
     }
@@ -1034,9 +1041,21 @@ mod tests {
                 message: "gog_install:already-running".into(),
                 action: None,
                 timed_out: false,
-                busy: false
+                busy: false,
+                cause: None
             }
         );
+        // A failed answer can say why, in one of two known words.
+        for (word, cause) in [
+            ("diskFull", Some(FailCause::DiskFull)),
+            ("incomplete", Some(FailCause::Incomplete)),
+            ("anything else", None),
+        ] {
+            let named = run_with(Ok(json!({ "status": "error", "cause": word })));
+            assert_eq!(named.error.unwrap().cause, cause, "{word}");
+        }
+        let cancelled = outcome_of(Ok(json!({ "status": "error", "cause": "diskFull" })), true);
+        assert_eq!(cancelled, RunOutcome::of(DmStatus::Abort));
         let silent = run_with(Err("legendary_info:idle-timeout".into()));
         assert!(silent.error.unwrap().timed_out);
     }

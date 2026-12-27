@@ -2637,3 +2637,67 @@ async fn an_entry_a_cancel_could_not_remove_runs_when_resumed() {
     assert_eq!(queue.queued(), ["a"]);
     assert_eq!(queue.installs("a"), 2);
 }
+
+/// Settles a run of one `kind` of `a` with the store answer `reply`, and answers the queue for its effects.
+async fn settled_with(kind: &str, reply: Value) -> Queue {
+    let queue = Queue::new(json!({}));
+    let mut element = element_value("a", "gog");
+    element["type"] = json!(kind);
+    queue
+        .run(Command::Enqueue {
+            element: element.into(),
+        })
+        .await;
+    queue
+        .scenario
+        .fakes
+        .runner
+        .settle("a", &json!({ "resolve": reply }));
+    park().await;
+    queue
+}
+
+// A failure whose cause is known says it; one without says what it said before.
+#[tokio::test(start_paused = true)]
+async fn a_failed_run_names_the_cause_it_knows() {
+    for (kind, cause, body) in [
+        (
+            "install",
+            Some("diskFull"),
+            "Installation failed: the disk is full. Free some space, then try again.",
+        ),
+        (
+            "update",
+            Some("diskFull"),
+            "Update failed: the disk is full. Free some space, then try again.",
+        ),
+        (
+            "install",
+            Some("incomplete"),
+            "Installation failed: some files are missing or incomplete. Try again.",
+        ),
+        (
+            "update",
+            Some("incomplete"),
+            "Update failed: some files are missing or incomplete. Try again.",
+        ),
+        ("install", None, "Installation Failed"),
+        ("update", None, "Update Failed"),
+        (
+            "install",
+            Some("a word nobody knows"),
+            "Installation Failed",
+        ),
+    ] {
+        let mut reply = json!({ "status": "error" });
+        if let Some(cause) = cause {
+            reply["cause"] = json!(cause);
+        }
+        let mut queue = settled_with(kind, reply).await;
+        assert_eq!(
+            queue.notifications().last(),
+            Some(&format!("Title of a: {body}")),
+            "{kind} {cause:?}"
+        );
+    }
+}

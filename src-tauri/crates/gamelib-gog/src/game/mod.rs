@@ -27,6 +27,7 @@ pub mod update;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
@@ -75,6 +76,8 @@ pub const SLICE: OpSlice = OpSlice {
 pub struct Status {
     pub status: &'static str,
     pub error: Option<String>,
+    /// Why a failed download failed, where GameLib knows.
+    pub cause: Option<FailCause>,
 }
 
 impl Status {
@@ -82,6 +85,7 @@ impl Status {
         Status {
             status: "done",
             error: None,
+            cause: None,
         }
     }
 
@@ -89,6 +93,7 @@ impl Status {
         Status {
             status: "abort",
             error: None,
+            cause: None,
         }
     }
 
@@ -96,15 +101,24 @@ impl Status {
         Status {
             status: "error",
             error,
+            cause: None,
         }
     }
 
-    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn with_cause(mut self, cause: Option<FailCause>) -> Status {
+        self.cause = cause;
+        self
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".into(), Value::from(self.status));
         if let Some(error) = &self.error {
             out.insert("error".into(), Value::from(error.clone()));
+        }
+        if let Some(cause) = self.cause {
+            out.insert("cause".into(), Value::from(cause.as_str()));
         }
         Value::Object(out)
     }
