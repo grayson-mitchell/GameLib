@@ -768,6 +768,50 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     }
   )
 
+  it('renders launch-steam-other-account with the sign-in icon and no action', () => {
+    requestState = req({ kind: 'launch-steam-other-account', title: 'WazHack' })
+    const out = render()
+    expect(text(out)).toBe(
+      "WazHack WazHack doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again."
+    )
+    expect(find(out, (e) => e.props.icon === faRightToBracket)).toBeDefined()
+    expect(
+      find(out, (e) => cls(e).includes('noticeStackAction'))
+    ).toBeUndefined()
+  })
+
+  it.each([
+    [
+      'launch-steam-updating',
+      'WazHack Steam is updating WazHack. Press Play when the update finishes.',
+      faHourglassHalf
+    ],
+    [
+      'launch-not-started',
+      "WazHack WazHack doesn't seem to have started. Check Steam for a message, then press Play again.",
+      faTriangleExclamation
+    ]
+  ])(
+    'renders %s with its icon, no action button and the normal countdown',
+    (kind, expected, icon) => {
+      requestState = req({ kind, title: 'WazHack' })
+      const out = render()
+      expect(text(out)).toBe(expected)
+      expect(find(out, (e) => e.props.icon === icon)).toBeDefined()
+      expect(
+        find(out, (e) => e.props.icon === faRightToBracket)
+      ).toBeUndefined()
+      expect(
+        find(out, (e) => cls(e).includes('noticeStackAction'))
+      ).toBeUndefined()
+      expect(
+        find(out, (e) => cls(e).includes('steamEngineLaunchNoticeBar'))
+      ).toBeDefined()
+      jest.advanceTimersByTime(8000)
+      expect(cls(toast(render()))).toContain('noticeStackToast--leaving')
+    }
+  )
+
   describe('Phase 81 D-05: Launch without Steam on a refused Play restart', () => {
     const adopt = (over: Record<string, unknown> = {}) =>
       req({

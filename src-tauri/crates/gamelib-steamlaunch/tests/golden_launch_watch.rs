@@ -44,6 +44,7 @@ use std::time::{Duration, Instant};
 use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
 };
+use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::ports::{
     Clock, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest, StampedKill,
 };
@@ -91,6 +92,8 @@ struct World {
     exes: HashMap<u32, String>,
     hold_pending: bool,
     claims: Mutex<Vec<ClaimTicket>>,
+    /// The appIds the watch reported as launches that ended with no game.
+    misses: Mutex<Vec<String>>,
 }
 
 fn pids_of(value: &Value) -> Vec<u32> {
@@ -137,6 +140,7 @@ impl World {
             exes,
             hold_pending: world["holdPending"] == Value::Bool(true),
             claims: Mutex::new(Vec::new()),
+            misses: Mutex::new(Vec::new()),
         }
     }
 
@@ -285,6 +289,19 @@ impl RunningClaims for WorldPorts {
     }
 }
 
+impl LaunchMisses for WorldPorts {
+    fn missed(&self, _ctx: &LaunchCtx, app_id: &str) {
+        locked(&self.0.misses).push(app_id.to_string());
+    }
+}
+
+/// The recorded cases whose start window ends a shown Launching with no game (quick 261227-hqg).
+const MISSED_CASES: [&str; 3] = [
+    "watch--posix-never-detected-start-window",
+    "watch--posix-scan-failures-before-playing-wait-out-the-window",
+    "watch--win32-never-detected-start-window",
+];
+
 /// The case with `<HOME>` spelled [`ORACLE_HOME`], read again from its file.
 fn at_oracle_home(case: &GoldenCase) -> GoldenCase {
     let path = golden_root()
@@ -395,7 +412,8 @@ impl Run {
                 tracked: ports.clone(),
                 watches: Arc::new(WatchRegistry::new()),
             },
-            claims: ports,
+            claims: ports.clone(),
+            misses: ports,
         };
         let app = case
             .steps
@@ -460,6 +478,18 @@ fn replay_at_oracle_home(case: &GoldenCase) -> Vec<String> {
         watch::cancel_watch(&run.host.stop.watches, &run.app);
         run.world.nudge();
         let _ = run.quiet(true);
+    }
+    let expected = if MISSED_CASES.contains(&case.case.as_str()) {
+        vec![run.app.clone()]
+    } else {
+        Vec::new()
+    };
+    let misses = locked(&run.world.misses).clone();
+    if misses != expected {
+        problems.push(format!(
+            "{}: reported misses {misses:?}, expected {expected:?}",
+            case.case
+        ));
     }
     locked(&run.world.claims).clear();
     problems

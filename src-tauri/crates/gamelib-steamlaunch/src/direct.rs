@@ -1239,18 +1239,23 @@ fn run_folder(
     })
 }
 
-/// `pushDirectLaunchNotice`: the in-app notice of a closed kind, with the library title. Never fails.
-pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str) {
+/// The `steamRequestNotice` frame of a closed kind, with the library title and the next seq. Never fails.
+pub fn emit_notice(ctx: &LaunchCtx, notice_seq: &NoticeSeq, app_id: &str, kind: &str) {
     let title = ctx
         .owner
         .entry(app_id)
         .and_then(|e| e.get("title")?.as_str().map(str::to_string))
         .unwrap_or_default();
-    let seq = host.notice_seq.next(ctx, app_id);
+    let seq = notice_seq.next(ctx, app_id);
     ctx.frontend.emit(
         STEAM_REQUEST_NOTICE,
         json!([{ "appId": app_id, "title": title, "kind": kind, "seq": seq }]),
     );
+}
+
+/// `pushDirectLaunchNotice`: the in-app notice of a closed kind, with the library title. Never fails.
+pub fn push_notice(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, kind: &str) {
+    emit_notice(ctx, &host.notice_seq, app_id, kind);
     log::info!("launch without Steam notice {kind} pushed for appId {app_id} (surface=in-app)");
 }
 

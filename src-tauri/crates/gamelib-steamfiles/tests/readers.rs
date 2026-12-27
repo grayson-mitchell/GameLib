@@ -494,3 +494,64 @@ fn loginusers_offline_mode_fails_soft() {
         None
     );
 }
+
+fn current_id(text: &str) -> Option<u64> {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("loginusers.vdf");
+    std::fs::write(&p, text).unwrap();
+    read_loginusers_current_id64(&p)
+}
+
+// Made-up SteamID64s, above the individual-universe base.
+const FIRST_ID: u64 = 76_561_197_960_266_839;
+const SECOND_ID: u64 = 76_561_197_960_267_950;
+
+#[test]
+fn loginusers_current_id_is_the_most_recent_user() {
+    let users = |body: String| format!("\"users\" {{ {body} }}");
+    let (first, second) = (FIRST_ID.to_string(), SECOND_ID.to_string());
+    let two = format!("{}{}", user(&first, "0", None), user(&second, "1", None));
+    assert_eq!(current_id(&users(two)), Some(SECOND_ID));
+    let two = format!("{}{}", user(&first, "1", None), user(&second, "0", None));
+    assert_eq!(current_id(&users(two)), Some(FIRST_ID));
+    // Case-insensitive keys, as Steam's KV is.
+    assert_eq!(
+        current_id(&format!(
+            "\"Users\" {{ \"{first}\" {{ \"mostrecent\" \"0\" }} \"{second}\" {{ \"mostrecent\" \"1\" }} }}"
+        )),
+        Some(SECOND_ID)
+    );
+    // A sole user with no mark is the user; several unmarked users give no pick.
+    assert_eq!(current_id(&users(user(&first, "0", None))), Some(FIRST_ID));
+    let two = format!("{}{}", user(&first, "0", None), user(&second, "0", None));
+    assert_eq!(current_id(&users(two)), None);
+}
+
+#[test]
+fn loginusers_current_id_refuses_a_key_that_is_not_an_individual_id() {
+    let users = |body: String| format!("\"users\" {{ {body} }}");
+    for key in [
+        "name",
+        "",
+        "-1",
+        "765611",
+        // The base itself (account 0), and past the 32-bit account range.
+        "76561197960265728",
+        "76561202255233024",
+        "99999999999999999999",
+    ] {
+        assert_eq!(current_id(&users(user(key, "1", None))), None, "{key:?}");
+    }
+}
+
+#[test]
+fn loginusers_current_id_fails_soft() {
+    assert_eq!(current_id(""), None);
+    assert_eq!(current_id("\"users\" { \"76561197960266839\" {"), None);
+    assert_eq!(current_id("\"users\" \"x\""), None);
+    assert_eq!(current_id("\"users\" { }"), None);
+    assert_eq!(
+        read_loginusers_current_id64(Path::new("/nonexistent/gamelib/loginusers.vdf")),
+        None
+    );
+}

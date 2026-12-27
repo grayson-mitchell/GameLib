@@ -73,6 +73,9 @@ type RequestKind =
   | 'direct-launch-needs-steam'
   | 'direct-launch-exit-steam-took-over'
   | 'stop-not-permitted'
+  | 'launch-steam-updating'
+  | 'launch-steam-other-account'
+  | 'launch-not-started'
   | 'bridge-wait-steam-not-running'
   | 'bridge-wait-steam-not-signed-in'
 const REQUEST_KINDS: readonly string[] = [
@@ -92,6 +95,9 @@ const REQUEST_KINDS: readonly string[] = [
   'direct-launch-needs-steam',
   'direct-launch-exit-steam-took-over',
   'stop-not-permitted',
+  'launch-steam-updating',
+  'launch-steam-other-account',
+  'launch-not-started',
   'bridge-wait-steam-not-running',
   'bridge-wait-steam-not-signed-in'
 ]
@@ -872,6 +878,24 @@ export default function SteamEngineLaunchNotice() {
           "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself.",
           { game }
         )
+      case 'launch-steam-updating':
+        return t(
+          'steam.launch.updating',
+          'Steam is updating {{game}}. Press Play when the update finishes.',
+          { game }
+        )
+      case 'launch-steam-other-account':
+        return t(
+          'steam.launch.otherAccount',
+          "{{game}} doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again.",
+          { game }
+        )
+      case 'launch-not-started':
+        return t(
+          'steam.launch.notStarted',
+          "{{game}} doesn't seem to have started. Check Steam for a message, then press Play again.",
+          { game }
+        )
       case 'bridge-wait-steam-not-running':
         return t(
           'steam.bridge.waiting.notRunning',
@@ -931,11 +955,14 @@ export default function SteamEngineLaunchNotice() {
         paused: hoveredRequest,
         waiting: waitingRequest,
         persistent: isBridgeWaitKind(shownRequest.kind),
-        icon: isBridgeWaitKind(shownRequest.kind)
-          ? faHourglassHalf
-          : shownRequest.kind.startsWith('direct-launch-')
-            ? faTriangleExclamation
-            : faRightToBracket,
+        icon:
+          isBridgeWaitKind(shownRequest.kind) ||
+          shownRequest.kind === 'launch-steam-updating'
+            ? faHourglassHalf
+            : shownRequest.kind.startsWith('direct-launch-') ||
+                shownRequest.kind === 'launch-not-started'
+              ? faTriangleExclamation
+              : faRightToBracket,
         title: isBridgeWaitKind(shownRequest.kind)
           ? t('steam.bridge.waiting.title', 'Waiting for Steam')
           : requestGame,
