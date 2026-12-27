@@ -2,7 +2,8 @@
 name = "gamelib-nile"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.77.2"
+# Exception to the README rule (1.77.2): prost needs 1.85, so this crate is on 1.89 like the depot crate (quick 261228-8i2).
+rust-version = "1.89"
 publish = false
 
 [lib]
@@ -10,8 +11,9 @@ path = "src/lib.rs"
 
 [dependencies]
 # Tauri-free Amazon services over nile (Phase 92.2, STO-03): the nile config layout, the Amazon state readers and the
-# runner flows, from the TypeScript sidecar. The dependency set is the one `gamelib-gog` locks, minus `flate2` and
-# `libc` (nile has no zlib manifests and no Darwin-release check), and `json5` is its one package of its own. No `tauri`,
+# runner flows, from the TypeScript sidecar. The dependency set is the one `gamelib-gog` locks, minus `flate2` (nile has
+# no zlib manifests), and `json5` is its one package of its own. nile's stored manifest is read with `prost` and `xz2`,
+# its files are hashed with `sha2`, and `libc` and `windows-sys` ask for the free space (quick 261228-8i2). No `tauri`,
 # no `keyring` (the shell owns the Keychain), no `shlex` crate (see gamelib-launch's Cargo.toml, Pitfall 12), and no
 # environment reads: the roots arrive in `NileCtx`.
 # May depend on `gamelib-launch`, `gamelib-proc`, `gamelib-store`, `gamelib-core`, `gamelib-engine`, `gamelib-info`,
@@ -45,6 +47,17 @@ indexmap = "2"
 # 92.2-RESEARCH (published 2018, 1.68M weekly downloads, github.com/callum-oakley/json5-rs); pinned to the audited version.
 json5 = "=1.3.8"
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
+# nile's stored manifest (protobuf, the body often lzma) and the sha256 of the files it lists. All locked already.
+prost = "0.14"
+xz2 = { version = "0.1", features = ["static"] }
+sha2 = "0.10"
+
+# The free space of a game's disk, one call per system.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.186"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
 
 [features]
 # Test seams: the extra dispatch ops that pin the contract (echo, panic), the launch crate's seams, gamelib-info's
@@ -72,3 +85,5 @@ tokio = { version = "1", features = ["test-util"] }
 [lints.clippy]
 dbg_macro = "deny"
 todo = "deny"
+# `tests/replay/mod.rs` spells `map_or(true, ..)`, which clippy flags from rust-version 1.82 on.
+unnecessary_map_or = "allow"

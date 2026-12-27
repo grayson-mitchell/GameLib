@@ -45,6 +45,7 @@ const DELTAS: &[&str] = &[
     "nile-install-refuses-an-app-in-flight",
     "nile-install-shortcuts-run-after-the-op",
     "nile-progress-and-setup-bus-events-are-observer-calls",
+    "nile-run-without-a-file-check-is-unconfirmed",
     "nile-stop-is-the-abort-not-the-tracked-kill",
     "nile-store-writes-that-change-nothing-are-not-events",
 ];
@@ -114,6 +115,58 @@ fn spawns_of(name: &str, recorder: Arc<Recorder>) -> Arc<Spawns> {
 // What the recording says Rust does, deltas applied
 // ---------------------------------------------------------------------------------------------------------
 
+/// The cases whose run the TS answered done and Rust cannot check.
+const UNCHECKED_INSTALLS: &[&str] = &[
+    "install-end-diagnostics",
+    "install-end-not-installed",
+    "install-end-unknown-game",
+    "install-error-line",
+    "install-max-workers",
+    "install-real",
+    "install-real-line",
+    "install-real-split-mid-line",
+    "install-real-whole",
+    "install-resumed",
+    "install-setup-fails",
+    "install-setup-ok",
+];
+
+/// The same, of the updates.
+const UNCHECKED_UPDATES: &[&str] = &["update", "update-progress"];
+
+/// delta `nile-run-without-a-file-check-is-unconfirmed`: the warning's first word for a case it holds for, else `None`. On
+/// Windows the setup of `install-setup-fails` withdraws the install, and that answer stands.
+fn unchecked(name: &str) -> Option<&'static str> {
+    if name == "install-setup-fails--win32" {
+        return None;
+    }
+    if UNCHECKED_UPDATES.contains(&base_name(name)) {
+        return Some("Updated");
+    }
+    UNCHECKED_INSTALLS
+        .contains(&base_name(name))
+        .then_some("Installed")
+}
+
+/// delta `nile-run-without-a-file-check-is-unconfirmed`: the recorded done answer (the second one of `install-resumed`) also
+/// says it is unconfirmed.
+fn expected_case(name: &str, case: &Value) -> Value {
+    let mut case = case.clone();
+    if unchecked(name).is_none() {
+        return case;
+    }
+    let returned = &mut case["result"]["returned"];
+    let answer = if base_name(name) == "install-resumed" {
+        &mut returned["second"]
+    } else {
+        returned
+    };
+    if answer["status"] == "done" {
+        answer["unconfirmed"] = json!(true);
+    }
+    case
+}
+
 /// The recorded log less the lines the TS wrote for what Rust leaves to the launcher.
 ///
 /// delta `nile-install-shortcuts-run-after-the-op`: the TS `install()` started `addShortcuts()` after the install state was
@@ -129,6 +182,12 @@ fn expected_log(name: &str, case: &Value) -> Vec<Value> {
         if let Some(at) = empty.filter(|at| *at >= 2) {
             lines.drain(at - 2..=at);
         }
+    }
+    // delta `nile-run-without-a-file-check-is-unconfirmed`: the warning is the last line.
+    if let Some(done) = unchecked(name) {
+        lines.push(json!(format!(
+            "WARNING Nile: {done} {APP}, but its files could not be checked"
+        )));
     }
     lines
 }
@@ -252,7 +311,8 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         awaiting,
         progress,
     };
-    compare_install_style(name, case, &world, &spawns, &before, &answer, expect)
+    let case = expected_case(name, case);
+    compare_install_style(name, &case, &world, &spawns, &before, &answer, expect)
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {

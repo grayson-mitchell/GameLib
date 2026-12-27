@@ -21,6 +21,7 @@ pub mod ctx;
 pub mod game;
 pub mod launch;
 pub mod library;
+pub mod manifest;
 pub mod parse;
 pub mod runner;
 pub mod setup;
