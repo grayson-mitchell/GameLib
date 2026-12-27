@@ -2,47 +2,63 @@
 //! (quick 261227-hqf).
 //!
 //! `gog_uninstall` deletes the recorded folder as a whole, and its guard does not know an ordinary parent such as
-//! `D:\Games`. So a picked folder is recorded only on evidence, and everything that cannot be read counts against it.
-//! A move does not ask: it records the folder it just filled.
+//! `D:\Games`. So a picked folder is recorded only on evidence, everything that cannot be read counts against it, and in
+//! doubt it is refused: a refused right folder costs the user an error message, a recorded wrong one their files. A move
+//! does not ask: it records the folder it just filled.
 //!
-//! The evidence is the folder's GOG file, in one of the places the pinned gogdl (v1.3.0, `gogdl/imports.py`) looks when
-//! it imports: `goggame-<id>.info` in the folder (a Windows build), in `Contents/Resources` (a Mac build) or in `game` (a
-//! Linux build, and looked for there for a Linux build only), or the Linux installer's `gameinfo`, whose fifth line is the game's id. A folder with no GOG file at all
-//! (an old Linux build has a short `gameinfo`) is the game's when it bears GOG's folder name for it and is not a parent
-//! of a game folder.
+//! **The GOG files** are the ones the pinned gogdl (v1.3.0, `gogdl/imports.py`) knows an install by: `goggame-<id>.info`
+//! in the folder (a Windows build), in `Contents/Resources` (a Mac build) or in `game` (a Linux build, and looked for
+//! there for a Linux build only), and the Linux installer's `gameinfo`, whose fifth line is the game's id (an old one is
+//! shorter and names none). A DLC puts its own `goggame-<its id>.info` beside the game's, with the game's id as
+//! `rootGameId`; gogdl tells the two apart by it, and so does this.
+//!
+//! **A folder is the game's** when all of these hold:
+//!
+//! - it is an existing folder, not a filesystem root, and not itself a symlink or junction (uninstall would only unlink
+//!   it, while the kept saves are looked for in what it points at);
+//! - every `goggame-*.info` in its places is this game's or one of its DLC's, and its `gameinfo` names no other game: a
+//!   shared folder holds other games' files;
+//! - no direct subfolder holds a GOG file of any game, this one included, or cannot be read: the game would be below the
+//!   folder, not be it. Only the files of a Linux build's own `game` are left out (a Mac bundle's `Contents/Resources`
+//!   is not a direct subfolder's place, so it needs no exception);
+//! - this game's `goggame-<id>.info` or `gameinfo` id is in it, under whatever name; or, with no GOG file that names a
+//!   game, the build is the Linux one, the folder has the short `gameinfo`, bears GOG's folder name for the game and has
+//!   no subfolder of that name. A Windows or Mac folder without this game's file is never taken;
+//! - for a Linux build, it is not the `game` folder of an install (a folder below one that holds `gameinfo`).
 //!
 //! The recorded install path is deliberately no evidence: its last part can be that of a shared folder (`D:\Games`).
 
 use std::fs;
-use std::io::{ErrorKind, Read};
-use std::path::Path;
+use std::io::{self, ErrorKind, Read};
+use std::path::{Path, PathBuf};
 
 use gamelib_safety::safe_path::{fold_key, is_fs_root};
+use serde_json::Value;
 
 /// The folders under an install that hold `goggame-<id>.info`: the install itself, a Mac bundle's resources, a Linux
-/// install's game folder. The Linux one is last.
+/// install's game folder. The install itself is first and the Linux one is last.
 const MARKER_PLACES: [&[&str]; 3] = [&[], &["Contents", "Resources"], &["game"]];
 /// The most of a `gameinfo` that is read: its first five lines are a title, two versions, a language and the id.
 const GAMEINFO_READ_BOUND: u64 = 4096;
+/// The most of another `goggame-<id>.info` that is read for its `rootGameId`. A longer one is not read as a DLC's.
+const GAME_FILE_READ_BOUND: u64 = 1024 * 1024;
 
-/// What the GOG files of a folder say.
+/// What the GOG files of a picked folder say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Markers {
-    /// This game's own.
+    /// This game's own, with nothing beside it but its DLC's.
     Own,
-    /// Only another GOG game's.
-    Other,
-    /// No GOG file that names a game.
+    /// No GOG file names this game or another, and there is a `gameinfo` of the short old form.
+    OldLinux,
+    /// Nothing that names this game.
     Absent,
-    /// A place could not be read, so another game's file may be there.
-    Unknown,
+    /// Another game's file, or a file or place that could not be read.
+    Refused,
 }
 
-/// The fifth line of the folder's `gameinfo`, when it has a `gameinfo` with one that is not empty. `Err` is a `gameinfo`
-/// that could not be read.
-fn gameinfo_id(dir: &Path) -> std::io::Result<Option<String>> {
-    let path = dir.join("gameinfo");
-    match fs::metadata(&path) {
+/// The first `bound` bytes of `path`. `None` when there is no plain file there.
+fn read_start(path: &Path, bound: u64) -> io::Result<Option<Vec<u8>>> {
+    match fs::metadata(path) {
         // Only a plain file is opened: opening a pipe would wait for a writer.
         Ok(meta) if meta.is_file() => {}
         Ok(_) => return Ok(None),
@@ -50,74 +66,127 @@ fn gameinfo_id(dir: &Path) -> std::io::Result<Option<String>> {
         Err(e) => return Err(e),
     }
     let mut bytes = Vec::new();
-    fs::File::open(&path)?
-        .take(GAMEINFO_READ_BOUND)
-        .read_to_end(&mut bytes)?;
-    Ok(String::from_utf8_lossy(&bytes)
-        .lines()
-        .nth(4)
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_string))
+    fs::File::open(path)?.take(bound).read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
 }
 
-/// Whether `place` holds any `goggame-<id>.info`. A place that is not there holds none.
-fn holds_a_game_file(place: &Path) -> std::io::Result<bool> {
+/// The `gameinfo` of `dir`: `None` when it has no plain file of that name, `Some(None)` for one with no fifth line (the
+/// old short form), `Some(Some(id))` for the game it names. `Err` is one that could not be read.
+fn gameinfo(dir: &Path) -> io::Result<Option<Option<String>>> {
+    let Some(bytes) = read_start(&dir.join("gameinfo"), GAMEINFO_READ_BOUND)? else {
+        return Ok(None);
+    };
+    Ok(Some(
+        String::from_utf8_lossy(&bytes)
+            .lines()
+            .nth(4)
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string),
+    ))
+}
+
+/// The folder `place`, one of [`MARKER_PLACES`], under `dir`.
+fn under(dir: &Path, place: &[&str]) -> PathBuf {
+    place
+        .iter()
+        .fold(dir.to_path_buf(), |path, part| path.join(part))
+}
+
+/// The entries of `place` named `goggame-<id>.info`, each with its id. A place that is not there, or is no folder, holds
+/// none; `Err` is one that cannot be listed.
+fn game_files(place: &Path) -> io::Result<Vec<(String, PathBuf)>> {
     match fs::metadata(place) {
         Ok(meta) if meta.is_dir() => {}
-        Ok(_) => return Ok(false),
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(false),
+        Ok(_) => return Ok(Vec::new()),
+        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(Vec::new())
+        }
         Err(e) => return Err(e),
     }
+    let mut files = Vec::new();
     for entry in fs::read_dir(place)? {
-        let name = entry?.file_name().to_string_lossy().to_ascii_lowercase();
-        if name.starts_with("goggame-") && name.ends_with(".info") {
-            return Ok(true);
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if let Some(id) = name
+            .strip_prefix("goggame-")
+            .and_then(|rest| rest.strip_suffix(".info"))
+        {
+            files.push((id.to_string(), entry.path()));
         }
     }
-    Ok(false)
+    Ok(files)
 }
 
-/// What the GOG files of `dir` say about the game `app`, looking for `goggame-<id>.info` under each of `places`.
+/// Whether the game file says it belongs to the game `app`, as a DLC's does in `rootGameId`. One that cannot be read
+/// counts as another game's.
+fn has_root_game(file: &Path, app: &str) -> bool {
+    read_start(file, GAME_FILE_READ_BOUND)
+        .ok()
+        .flatten()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .is_some_and(|data| data.get("rootGameId").and_then(Value::as_str) == Some(app))
+}
+
+/// What the GOG files that lie in `dir`, under each of `places`, say about the game `app`.
 fn markers_of(dir: &Path, app: &str, places: &[&[&str]]) -> Markers {
-    let places: Vec<_> = places
-        .iter()
-        .map(|parts| {
-            parts
-                .iter()
-                .fold(dir.to_path_buf(), |path, part| path.join(part))
-        })
-        .collect();
-    let gameinfo = gameinfo_id(dir);
-    let own_file = format!("goggame-{app}.info");
-    if places.iter().any(|place| place.join(&own_file).is_file())
-        || matches!(&gameinfo, Ok(Some(id)) if id == app)
-    {
-        return Markers::Own;
-    }
-    let mut unknown = false;
-    match gameinfo {
-        Ok(Some(_)) => return Markers::Other,
-        Ok(None) => {}
-        Err(_) => unknown = true,
-    }
-    for place in &places {
-        match holds_a_game_file(place) {
-            Ok(true) => return Markers::Other,
-            Ok(false) => {}
-            Err(_) => unknown = true,
+    let mut own = false;
+    let mut dlcs = Vec::new();
+    for place in places {
+        let Ok(files) = game_files(&under(dir, place)) else {
+            return Markers::Refused;
+        };
+        for (id, file) in files {
+            if id == app && file.is_file() {
+                own = true;
+            } else if has_root_game(&file, app) {
+                dlcs.push(id);
+            } else {
+                return Markers::Refused;
+            }
         }
     }
-    if unknown {
-        Markers::Unknown
+    let mut old_linux = false;
+    match gameinfo(dir) {
+        Ok(Some(Some(id))) if id == app => own = true,
+        // A DLC's installer may have written it.
+        Ok(Some(Some(id))) if dlcs.contains(&id) => {}
+        Ok(Some(Some(_))) | Err(_) => return Markers::Refused,
+        Ok(Some(None)) => old_linux = true,
+        Ok(None) => {}
+    }
+    if own {
+        Markers::Own
+    } else if old_linux {
+        Markers::OldLinux
     } else {
         Markers::Absent
     }
 }
 
-/// Whether a direct subfolder of `dir` bears the game's folder name or holds a GOG file of its own, or `dir` cannot be
-/// listed: the game would then be inside `dir`, not be `dir`.
-fn may_be_a_parent(dir: &Path, app: &str, name: &[String], insensitive: bool) -> bool {
+/// Whether the direct subfolder `dir` holds a GOG file of any game, or cannot be read. `install_place` is a Linux
+/// build's own `game`: the game files lying in it are the install's.
+fn holds_a_marker(dir: &Path, install_place: bool) -> bool {
+    // The first place is `dir` itself, so a subfolder that cannot be listed ends here too.
+    for (at, place) in MARKER_PLACES.iter().enumerate() {
+        match game_files(&under(dir, place)) {
+            Ok(files) if files.is_empty() || (install_place && at == 0) => {}
+            _ => return true,
+        }
+    }
+    // A `gameinfo` of any length is an install.
+    !matches!(gameinfo(dir), Ok(None))
+}
+
+/// Whether the game may be below `dir` instead of being it: a direct subfolder holds a GOG file or cannot be read, or
+/// bears `name` (given when the folder has no GOG file of the game's to stand on), or `dir` cannot be listed.
+/// `install_place` is the folded name of the subfolder that is part of the install.
+fn may_be_a_parent(
+    dir: &Path,
+    name: Option<&[String]>,
+    install_place: Option<&[String]>,
+    insensitive: bool,
+) -> bool {
     let Ok(entries) = fs::read_dir(dir) else {
         return true;
     };
@@ -126,11 +195,16 @@ fn may_be_a_parent(dir: &Path, app: &str, name: &[String], insensitive: bool) ->
             return true;
         };
         let path = entry.path();
-        if !path.is_dir() {
-            continue;
+        match fs::metadata(&path) {
+            Ok(meta) if meta.is_dir() => {}
+            Ok(_) => continue,
+            // A link to nothing.
+            Err(e) if e.kind() == ErrorKind::NotFound => continue,
+            Err(_) => return true,
         }
-        if fold_key(Path::new(&entry.file_name()), insensitive) == name
-            || markers_of(&path, app, &MARKER_PLACES) != Markers::Absent
+        let key = fold_key(Path::new(&entry.file_name()), insensitive);
+        if name.is_some_and(|name| key == name)
+            || holds_a_marker(&path, install_place.is_some_and(|place| key == place))
         {
             return true;
         }
@@ -139,10 +213,8 @@ fn may_be_a_parent(dir: &Path, app: &str, name: &[String], insensitive: bool) ->
 }
 
 /// Whether `path` is shown to be the folder of the game `app`, whose library folder name is `folder_name` (empty or
-/// `None` when the library has none). It is an existing folder, not a filesystem root, that either holds this game's GOG
-/// file, or holds no GOG file that names a game, bears the folder name and is not a parent of a game folder.
-/// `insensitive` is whether the target platform folds case in a path, `linux_build` whether the installed build is the
-/// Linux one. Touches only the disk.
+/// `None` when the library has none), by the rule in the module's words. `insensitive` is whether the target platform
+/// folds case in a path, `linux_build` whether the installed build is the Linux one. Touches only the disk.
 pub fn is_own_folder(
     path: &Path,
     app: &str,
@@ -150,28 +222,50 @@ pub fn is_own_folder(
     insensitive: bool,
     linux_build: bool,
 ) -> bool {
-    if is_fs_root(path) || !path.is_dir() {
+    // Rebuilt without a trailing separator, with which `symlink_metadata` would follow a link.
+    let path: PathBuf = path.components().collect();
+    // Not following the link: a symlink or a junction is not a folder here.
+    if is_fs_root(&path) || !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir()) {
         return false;
     }
+    let key = |part: &std::ffi::OsStr| fold_key(Path::new(part), insensitive);
+    let game = key("game".as_ref());
     let name = folder_name
         .filter(|name| !name.is_empty())
-        .map(|name| fold_key(Path::new(name), insensitive));
+        .map(|name| key(name.as_ref()));
+    let last = path.file_name().map(key);
+
+    // The `game` folder of a Linux install is inside it.
+    if linux_build
+        && last.as_ref() == Some(&game)
+        && path.parent().is_some_and(|above| {
+            !matches!(fs::symlink_metadata(above.join("gameinfo")),
+                Err(e) if e.kind() == ErrorKind::NotFound)
+        })
+    {
+        return false;
+    }
+
     // A file under `game` is the folder's own only where a Linux build keeps it. A game whose folder is itself called
     // `game` (by the library, or renamed to that) would otherwise name the folder above it the game's.
-    let places: &[&[&str]] =
-        if linux_build && name != Some(fold_key(Path::new("game"), insensitive)) {
-            &MARKER_PLACES
-        } else {
-            &MARKER_PLACES[..2]
-        };
-    match markers_of(path, app, places) {
-        Markers::Own => true,
-        Markers::Other | Markers::Unknown => false,
-        Markers::Absent => name.is_some_and(|name| {
-            path.file_name()
-                .is_some_and(|last| fold_key(Path::new(last), insensitive) == name)
-                && !may_be_a_parent(path, app, &name, insensitive)
-        }),
+    let game_is_the_installs = linux_build && name.as_ref() != Some(&game);
+    let places: &[&[&str]] = if game_is_the_installs {
+        &MARKER_PLACES
+    } else {
+        &MARKER_PLACES[..2]
+    };
+    let install_place = game_is_the_installs.then_some(game.as_slice());
+
+    match markers_of(&path, app, places) {
+        Markers::Own => !may_be_a_parent(&path, None, install_place, insensitive),
+        Markers::OldLinux => {
+            linux_build
+                && name.is_some_and(|name| {
+                    last.as_ref() == Some(&name)
+                        && !may_be_a_parent(&path, Some(&name), install_place, insensitive)
+                })
+        }
+        Markers::Absent | Markers::Refused => false,
     }
 }
 
@@ -208,6 +302,14 @@ mod tests {
 
     fn mark(folder: &Path, app: &str) {
         write(&folder.join(format!("goggame-{app}.info")), "{}");
+    }
+
+    /// The GOG file of a DLC of the game under test.
+    fn mark_dlc(folder: &Path, dlc: &str) {
+        write(
+            &folder.join(format!("goggame-{dlc}.info")),
+            &format!(r#"{{"gameId": "{dlc}", "rootGameId": "{APP}"}}"#),
+        );
     }
 
     fn gameinfo(folder: &Path, app: &str) {
@@ -256,20 +358,35 @@ mod tests {
         gameinfo(&named, OTHER);
         assert!(!own(&named));
 
-        // A short one names no game, so the folder name decides.
+        // A short one names no game, so on a Linux build the folder name decides.
+        let linux = |path: &Path| is_own_folder(path, APP, Some(NAME), true, true);
         write(&named.join("gameinfo"), "Oracle Quest\n1.0\n");
-        assert!(own(&named));
+        assert!(linux(&named));
+        assert!(!own(&named));
         write(&renamed.join("gameinfo"), "Oracle Quest\n1.0\n");
-        assert!(!own(&renamed));
+        assert!(!linux(&renamed));
     }
 
-    /// The game's own file wins over a second game file beside it (a DLC has its own).
+    /// A Linux DLC's installer may write `gameinfo`: its id is taken when that DLC's file is there too.
+    #[test]
+    fn a_gameinfo_that_names_a_dlc_of_the_game_is_not_another_games() {
+        let tree = Tree::new();
+        let folder = tree.folder("My copy");
+        mark(&folder.join("game"), APP);
+        gameinfo(&folder, OTHER);
+        let linux = || is_own_folder(&folder, APP, Some(NAME), true, true);
+        assert!(!linux());
+        mark_dlc(&folder.join("game"), OTHER);
+        assert!(linux());
+    }
+
+    /// A second game file beside the game's is a DLC's when it names the game as its root.
     #[test]
     fn a_folder_with_the_games_file_and_a_dlcs_is_the_games() {
         let tree = Tree::new();
         let folder = tree.folder("My copy");
         mark(&folder, APP);
-        mark(&folder, OTHER);
+        mark_dlc(&folder, OTHER);
         assert!(own(&folder));
     }
 
@@ -277,6 +394,7 @@ mod tests {
     fn the_folder_name_folds_case_only_where_the_platform_does() {
         let tree = Tree::new();
         let folder = tree.folder("oracle quest");
+        write(&folder.join("gameinfo"), "Oracle Quest\n1.0\n");
         let named = |name, insensitive| is_own_folder(&folder, APP, name, insensitive, true);
         assert!(named(Some(NAME), true));
         assert!(!named(Some(NAME), false));
@@ -285,8 +403,8 @@ mod tests {
         assert!(!named(None, true));
     }
 
-    /// A parent is refused: one that holds the game's folder by its name, and one that holds it under another name with
-    /// its GOG file, although the parent bears the game's folder name.
+    /// A parent is refused: one with no GOG file of the game's, and one that holds a game folder with its GOG file,
+    /// although the parent bears the game's folder name.
     #[test]
     fn a_parent_of_the_game_is_refused() {
         let tree = Tree::new();

@@ -881,6 +881,11 @@ impl World {
         self.write(&folder.join(format!("goggame-{app}.info")), "{}");
     }
 
+    /// Writes this game's GOG file into the Mac bundle `folder`.
+    fn mark_mac(&self, folder: &Path) {
+        self.mark(&folder.join("Contents").join("Resources"), APP);
+    }
+
     /// The game installed as a `platform` build recorded at `installed_at`, its library entry naming `folder_name`.
     fn seed_game(&self, platform: &str, folder_name: &str, installed_at: &Path) {
         let mut record = self.installed_record();
@@ -972,7 +977,8 @@ async fn a_changed_path_is_recorded_and_the_game_leaves_the_missing_folders() {
     world.seed_record(None);
     let before = world.snapshot().await;
     assert_eq!(before["missingInstallFolders"], json!([APP]));
-    world.folder(&format!("moved/{FOLDER}"));
+    let game = world.folder(&format!("moved/{FOLDER}"));
+    world.mark_mac(&game);
     let parent = world.home.root().join("moved");
 
     assert_eq!(world.change(&parent).await, Ok(Value::Null));
@@ -992,6 +998,7 @@ async fn a_path_that_ends_with_the_folder_name_is_recorded_as_it_is() {
     let world = world();
     world.seed_record(None);
     let game = world.folder(&format!("moved/{FOLDER}"));
+    world.mark_mac(&game);
 
     assert_eq!(world.change(&game).await, Ok(Value::Null));
 
@@ -1019,7 +1026,7 @@ async fn a_write_installed_json_refuses_is_rejected_and_the_old_path_stays() {
     let world = world();
     world.seed_record(None);
     let before = world.snapshot().await;
-    world.folder(&format!("moved/{FOLDER}"));
+    world.mark_mac(&world.folder(&format!("moved/{FOLDER}")));
     let blocked = &world.ctx.paths.installed_json;
     std::fs::remove_file(blocked).unwrap();
     std::fs::create_dir(blocked).unwrap();
@@ -1086,6 +1093,7 @@ async fn a_path_change_of_an_app_in_flight_is_refused() {
     world.seed_record(None);
     let before = world.installed_bytes();
     let game = world.folder(&format!("moved/{FOLDER}"));
+    world.mark_mac(&game);
     let claim = claim_abort_id(&world.ctx.launch, APP).unwrap();
 
     assert_eq!(world.change(&game).await, rejected("already-running"));
@@ -1194,13 +1202,14 @@ async fn a_path_that_is_no_folder_of_the_game_is_refused() {
     world.assert_not_the_game_folder(&other).await;
 }
 
-/// GOG's folder name is enough without a marker, and a marker is enough under any name.
+/// This game's marker is enough, under GOG's folder name or any other.
 #[tokio::test]
 async fn a_moved_folder_and_a_renamed_one_with_the_marker_are_recorded() {
     let world = world();
     world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
 
     let moved = world.folder(&format!("disk/{WIN_FOLDER}"));
+    world.mark(&moved, APP);
     assert_eq!(world.change(&moved).await, Ok(Value::Null));
     assert_eq!(world.path_on_disk(), moved.to_string_lossy());
 
@@ -1215,8 +1224,9 @@ async fn a_moved_folder_and_a_renamed_one_with_the_marker_are_recorded() {
 #[tokio::test]
 async fn the_folder_name_folds_case_except_on_linux() {
     let world = world();
-    world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
+    world.seed_game("linux", WIN_FOLDER, &world.home.root().join("old/x"));
     let lowered = world.folder("disk/capture title");
+    world.gameinfo(&lowered, None);
 
     let mut linux = world.ctx.clone();
     linux.platform = Platform::Linux;
@@ -1226,4 +1236,354 @@ async fn the_folder_name_folds_case_except_on_linux() {
         rejected("not-the-game-folder")
     );
     assert_eq!(world.change(&lowered).await, Ok(Value::Null));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The own-folder rule, each refused and each accepted shape through the op (quick 261227-hqf)
+// ---------------------------------------------------------------------------------------------------------
+
+/// Another GOG game.
+const OTHER_APP: &str = "9999999999";
+/// A DLC of the capture title.
+const DLC_APP: &str = "1555555555";
+
+/// A Linux installer's `gameinfo`: the short old form (no id) when `app` is `None`.
+fn gameinfo_text(app: Option<&str>) -> String {
+    match app {
+        Some(app) => format!("{TITLE}\n1.0\n2.0\nen-US\n{app}\n{app}\n57000000000000001\n"),
+        None => format!("{TITLE}\n1.0\n"),
+    }
+}
+
+impl World {
+    /// The game installed as a `platform` build, its recorded folder `old/x` on disk, its library folder `WIN_FOLDER`. A
+    /// Linux build runs on a Linux host, which compares names exactly.
+    fn seed_build(&mut self, platform: &str) {
+        if platform == "linux" {
+            self.ctx.platform = Platform::Linux;
+        }
+        let old = self.folder("old/x");
+        self.seed_game(platform, WIN_FOLDER, &old);
+    }
+
+    /// The GOG file of the DLC `dlc` of the game `root`, as gogdl reads it (`rootGameId`).
+    fn mark_dlc(&self, folder: &Path, dlc: &str, root: &str) {
+        self.write(
+            &folder.join(format!("goggame-{dlc}.info")),
+            &json!({ "gameId": dlc, "rootGameId": root, "name": "Extra" }).to_string(),
+        );
+    }
+
+    fn gameinfo(&self, folder: &Path, app: Option<&str>) {
+        self.write(&folder.join("gameinfo"), &gameinfo_text(app));
+    }
+
+    async fn assert_recorded(&self, path: &Path) {
+        assert_eq!(
+            self.change(path).await,
+            Ok(Value::Null),
+            "{}",
+            path.display()
+        );
+        assert_eq!(self.path_on_disk(), path.to_string_lossy());
+    }
+
+    /// Picks `picked`, then uninstalls through the real guard. `beside`, a file that is not the game's, must survive, and
+    /// the pick must have been refused.
+    async fn assert_refused_and_uninstall_spares(&self, picked: &Path, beside: &Path) {
+        let answer = self.change(picked).await;
+        let removed = dispatch(
+            "gog_uninstall",
+            &uninstall_args(census(json!([]))),
+            &self.ctx,
+        )
+        .await
+        .unwrap();
+        assert!(
+            beside.is_file(),
+            "{} was deleted after {answer:?}",
+            beside.display()
+        );
+        assert_eq!(answer, rejected("not-the-game-folder"));
+        assert_eq!(removed, json!({ "stdout": "", "stderr": "" }));
+        assert_eq!(self.installed_count(), 0);
+    }
+}
+
+/// The verifier's first probe: this game's GOG file lies loose in a shared folder, above the real game folder.
+#[tokio::test]
+async fn a_parent_with_a_loose_file_of_this_game_is_refused_and_uninstall_spares_it() {
+    let mut world = world();
+    world.seed_build("windows");
+    let shared = world.folder("Games");
+    let precious = shared.join("precious.txt");
+    world.write(&precious, "mine");
+    world.mark(&shared, APP);
+    world.mark(&world.folder(&format!("Games/{WIN_FOLDER}")), APP);
+
+    world
+        .assert_refused_and_uninstall_spares(&shared, &precious)
+        .await;
+}
+
+/// The verifier's second probe: a shared folder with this game's file, another game's file and another game's subfolder.
+#[tokio::test]
+async fn a_shared_folder_with_another_games_folder_is_refused_and_uninstall_spares_it() {
+    let mut world = world();
+    world.seed_build("windows");
+    let shared = world.folder("Games");
+    let precious = shared.join("precious.txt");
+    world.write(&precious, "mine");
+    world.mark(&shared, APP);
+    world.mark(&shared, OTHER_APP);
+    world.mark(&world.folder("Games/Other Game"), OTHER_APP);
+
+    world
+        .assert_refused_and_uninstall_spares(&shared, &precious)
+        .await;
+}
+
+/// Other games' files lie loose beside this game's, with no subfolder to give the shared folder away: a game file of
+/// another game's own, one that cannot be read as GOG's, and another game's `gameinfo`.
+#[tokio::test]
+async fn a_folder_with_another_games_loose_file_is_refused_and_uninstall_spares_it() {
+    let loose: [(&str, String); 4] = [
+        (
+            "goggame-9999999999.info",
+            json!({ "gameId": OTHER_APP, "rootGameId": OTHER_APP }).to_string(),
+        ),
+        ("goggame-9999999999.info", "{}".to_string()),
+        ("goggame-9999999999.info", "not json".to_string()),
+        ("gameinfo", gameinfo_text(Some(OTHER_APP))),
+    ];
+    for (name, text) in loose {
+        let mut world = world();
+        world.seed_build("windows");
+        let shared = world.folder("Games");
+        world.mark(&shared, APP);
+        let beside = shared.join(name);
+        world.write(&beside, &text);
+
+        world
+            .assert_refused_and_uninstall_spares(&shared, &beside)
+            .await;
+    }
+}
+
+/// The verifier's parent named like the game, over a renamed game folder with no GOG file, on each kind of build.
+#[tokio::test]
+async fn a_parent_named_like_the_game_over_an_unmarked_folder_is_refused_and_uninstall_spares_it() {
+    for platform in ["windows", "linux"] {
+        let mut world = world();
+        world.seed_build(platform);
+        let outer = world.folder(&format!("Store/{WIN_FOLDER}"));
+        let precious = outer.join("precious.txt");
+        world.write(&precious, "mine");
+        world.folder(&format!("Store/{WIN_FOLDER}/renamed by hand"));
+
+        world
+            .assert_refused_and_uninstall_spares(&outer, &precious)
+            .await;
+    }
+}
+
+/// A direct subfolder that holds a GOG file of any game, this one included, makes the picked folder a parent, although
+/// this game's file is in it.
+#[tokio::test]
+async fn a_folder_with_a_game_in_a_subfolder_is_refused() {
+    let files: [(&str, String); 7] = [
+        ("goggame-1313144493.info", "{}".to_string()),
+        ("goggame-9999999999.info", "{}".to_string()),
+        (
+            "Contents/Resources/goggame-9999999999.info",
+            "{}".to_string(),
+        ),
+        ("game/goggame-1313144493.info", "{}".to_string()),
+        ("gameinfo", gameinfo_text(Some(OTHER_APP))),
+        ("gameinfo", gameinfo_text(Some(APP))),
+        // A short one names no game, but it is still an install.
+        ("gameinfo", gameinfo_text(None)),
+    ];
+    for (name, text) in files {
+        let mut world = world();
+        world.seed_build("windows");
+        let shared = world.folder("Games");
+        world.mark(&shared, APP);
+        let inner = world.folder("Games/renamed by hand");
+        world.write(&inner.join(name), &text);
+
+        world.assert_not_the_game_folder(&shared).await;
+    }
+}
+
+/// A subfolder that cannot be listed may hold anything, and so may one whose GOG places cannot.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_folder_with_a_subfolder_that_cannot_be_read_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    for locked in ["closed", "open/game"] {
+        let mut world = world();
+        world.seed_build("windows");
+        let folder = world.folder("Games");
+        world.mark(&folder, APP);
+        let locked = world.folder(&format!("Games/{locked}"));
+        set(&locked, 0o000);
+        // A privileged user lists it all the same, and then there is nothing to test.
+        let listed = std::fs::read_dir(&locked).is_ok();
+        let answer = world.change(&folder).await;
+        set(&locked, 0o700);
+
+        assert!(
+            listed || answer == rejected("not-the-game-folder"),
+            "{}: {answer:?}",
+            locked.display()
+        );
+    }
+}
+
+/// A DLC's own GOG file lies beside the game's in a real install: it names the game as its root.
+#[tokio::test]
+async fn a_folder_with_the_games_file_and_its_dlcs_is_recorded() {
+    let mut world = world();
+    world.seed_build("windows");
+    let game = world.folder("disk/My copy");
+    world.mark(&game, APP);
+    world.mark_dlc(&game, DLC_APP, APP);
+    world.mark_dlc(&game, "1666666666", APP);
+    world.folder("disk/My copy/data");
+
+    world.assert_recorded(&game).await;
+}
+
+/// A DLC's file is no evidence of its own.
+#[tokio::test]
+async fn a_folder_with_only_a_dlcs_file_is_refused() {
+    let mut world = world();
+    world.seed_build("windows");
+    let folder = world.folder(&format!("disk/{WIN_FOLDER}"));
+    world.mark_dlc(&folder, DLC_APP, APP);
+
+    world.assert_not_the_game_folder(&folder).await;
+}
+
+/// Real games have an inner folder with their own name: with this game's file in the picked folder it is no reason to
+/// refuse.
+#[tokio::test]
+async fn a_marked_game_with_an_inner_folder_of_its_own_name_is_recorded() {
+    let mut world = world();
+    world.seed_build("windows");
+    let game = world.folder(&format!("disk/{WIN_FOLDER}"));
+    world.mark(&game, APP);
+    world.folder(&format!("disk/{WIN_FOLDER}/{WIN_FOLDER}"));
+
+    world.assert_recorded(&game).await;
+}
+
+/// With no GOG file that names the game, a Windows or a Mac folder is refused, whatever it is called.
+#[tokio::test]
+async fn an_unmarked_windows_or_mac_folder_is_refused() {
+    for (platform, name) in [("windows", WIN_FOLDER), ("osx", WIN_FOLDER)] {
+        let mut world = world();
+        world.seed_build(platform);
+        let folder = world.folder(&format!("disk/{name}"));
+        world.assert_not_the_game_folder(&folder).await;
+        // The short `gameinfo` is a Linux build's form only.
+        world.gameinfo(&folder, None);
+        world.assert_not_the_game_folder(&folder).await;
+    }
+}
+
+/// With no GOG file that names the game, a Linux build's folder is taken on its short `gameinfo` and the library's folder
+/// name together, and only when nothing in it looks like the game below it.
+#[tokio::test]
+async fn an_unmarked_linux_folder_needs_a_gameinfo_the_name_and_no_game_below_it() {
+    let mut world = world();
+    world.seed_build("linux");
+
+    let bare = world.folder(&format!("bare/{WIN_FOLDER}"));
+    world.assert_not_the_game_folder(&bare).await;
+
+    let renamed = world.folder("disk/My copy");
+    world.gameinfo(&renamed, None);
+    world.assert_not_the_game_folder(&renamed).await;
+
+    let outer = world.folder(&format!("outer/{WIN_FOLDER}"));
+    world.gameinfo(&outer, None);
+    world.folder(&format!("outer/{WIN_FOLDER}/{WIN_FOLDER}"));
+    world.assert_not_the_game_folder(&outer).await;
+
+    let game = world.folder(&format!("good/{WIN_FOLDER}"));
+    world.gameinfo(&game, None);
+    world.folder(&format!("good/{WIN_FOLDER}/game"));
+    world.folder(&format!("good/{WIN_FOLDER}/support"));
+    world.assert_recorded(&game).await;
+}
+
+/// A whole Linux install: `gameinfo` in the folder, the game's and a DLC's files in `game`.
+#[tokio::test]
+async fn a_linux_install_is_recorded_under_any_name() {
+    let mut world = world();
+    world.seed_build("linux");
+    let root = world.folder("disk/My copy");
+    world.gameinfo(&root, Some(APP));
+    let inner = world.folder("disk/My copy/game");
+    world.mark(&inner, APP);
+    world.mark_dlc(&inner, DLC_APP, APP);
+    world.folder("disk/My copy/support");
+
+    world.assert_recorded(&root).await;
+}
+
+/// The `game` folder of a Linux install is part of it, never the install, although this game's file is in it.
+#[tokio::test]
+async fn the_game_folder_of_a_linux_install_is_refused() {
+    for id in [Some(APP), None] {
+        let mut world = world();
+        world.seed_build("linux");
+        let root = world.folder(&format!("disk/{WIN_FOLDER}"));
+        world.gameinfo(&root, id);
+        let inner = world.folder(&format!("disk/{WIN_FOLDER}/game"));
+        world.mark(&inner, APP);
+
+        world.assert_not_the_game_folder(&inner).await;
+        world.assert_recorded(&root).await;
+    }
+}
+
+/// A picked path that is itself a link is refused, with and without a trailing separator: uninstall would only unlink it,
+/// and the kept saves would be looked for in what it points at. A link further up the path is followed.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_picked_link_is_refused_and_a_link_above_the_folder_is_not() {
+    use std::os::unix::fs::symlink;
+    for platform in ["windows", "linux"] {
+        let mut world = world();
+        world.seed_build(platform);
+        let game = world.folder(&format!("disk/{WIN_FOLDER}"));
+        world.mark(&game, APP);
+        let link = world.home.root().join("link to it");
+        symlink(&game, &link).unwrap();
+
+        world.assert_not_the_game_folder(&link).await;
+        let trailing = PathBuf::from(format!("{}/", link.display()));
+        world.assert_not_the_game_folder(&trailing).await;
+
+        let above = world.home.root().join("disk link");
+        symlink(world.home.root().join("disk"), &above).unwrap();
+        world.assert_recorded(&above.join(WIN_FOLDER)).await;
+    }
+}
+
+/// A Mac folder that differs from GOG's name in case only is not completed with the name again.
+#[tokio::test]
+async fn a_mac_folder_that_differs_in_case_only_is_not_completed_again() {
+    let world = world();
+    world.seed_record(None);
+    let game = world.folder(&format!("moved/{}", FOLDER.to_lowercase()));
+    world.mark(&game.join("Contents").join("Resources"), APP);
+
+    world.assert_recorded(&game).await;
 }

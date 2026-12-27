@@ -23,6 +23,7 @@
 //! [`record_install_path`] is also what `gog_change_install_path` records with, for a game the user moved by hand. That op
 //! asks first whether the folder is the game's own ([`super::own_folder`]); a move does not, it records the folder it filled.
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -32,12 +33,15 @@ use gamelib_launch::move_install::{
 };
 use gamelib_launch::runner::call_runner::{claim_abort_id, join_path};
 use gamelib_log::{Level, Prefix};
+use gamelib_safety::safe_path::fold_key;
 use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::install::log;
 use super::setup_retry::settle_setup_mark;
-use super::uninstall::{installed_list, is_app, joined_known, protected_roots, RemovalInputs};
+use super::uninstall::{
+    folds_case, installed_list, is_app, joined_known, protected_roots, RemovalInputs,
+};
 use super::{InstallPorts, Status};
 use crate::ctx::{GogCtx, Platform};
 use crate::library::overlay::{game_info, refresh_installed};
@@ -99,7 +103,7 @@ pub(crate) struct Placement {
 }
 
 /// Looks the game up and completes `new_install_path`. On a Mac install the game's folder name is appended unless the path
-/// already ends with it (D-35-19-16): the caller that hands the raw parent the user picked (a directory picker cannot select
+/// already ends with it, in any case on a platform that folds case (D-35-19-16): the caller that hands the raw parent the user picked (a directory picker cannot select
 /// a `.app`) and the mover, which has already completed the path, both get a path that ends with the folder name. The name is
 /// the library's, else the last part of the recorded path; with neither, the path stays as given. Completing a completed path
 /// changes nothing. Writes nothing.
@@ -143,12 +147,14 @@ pub(crate) fn place_install_path(
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
     });
+    // As the platform compares names: a folder that differs from the name in case only is that folder.
+    let folded = |name: &OsStr| fold_key(Path::new(name), folds_case(ctx));
     let path = match name {
         Some(name)
             if platform_is_mac
                 && !Path::new(new_install_path)
                     .file_name()
-                    .is_some_and(|last| last.to_string_lossy() == name) =>
+                    .is_some_and(|last| folded(last) == folded(name.as_ref())) =>
         {
             join_path(false, new_install_path, &name)
         }
