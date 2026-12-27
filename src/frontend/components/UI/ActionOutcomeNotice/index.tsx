@@ -75,6 +75,11 @@ function verifyBody(
         'gamelib:gamepage.installTab.verifyResult.busy',
         'Another task for this game or store is still running. Try Verify again when it has finished.'
       )
+    case 'partlyChecked':
+      return t(
+        'gamelib:gamepage.installTab.verifyResult.partlyChecked',
+        'Only part of this game could be checked. Everything that could be checked is fine now.'
+      )
     case 'handedOffToSteam':
       return t(
         'gamelib:gamepage.installTab.verifyResult.steam',

@@ -54,6 +54,11 @@ describe('ActionOutcomeNotice', () => {
       'neutral'
     ],
     [
+      { outcome: 'partlyChecked' },
+      'Only part of this game could be checked. Everything that could be checked is fine now.',
+      'neutral'
+    ],
+    [
       { outcome: 'busy' },
       'Another task for this game or store is still running. Try Verify again when it has finished.',
       'neutral'

@@ -97,9 +97,11 @@ fn rejection_word(word: &str) -> String {
 /// How a verify op ended.
 enum Verdict {
     /// `repaired` is `None` when the verify cannot say: it skipped a depot and repaired nothing (95.3 WR-03).
+    /// `partial` says that it skipped a depot, whatever it repaired.
     Verified {
         report: String,
         repaired: Option<bool>,
+        partial: bool,
     },
     Cancelled,
     Failed(String),
@@ -116,6 +118,11 @@ fn read_outcome(reply: &Value) -> Option<(Verdict, Option<Prefetch>)> {
             repaired: match reply.get("repaired")? {
                 Value::Null => None,
                 value => Some(value.as_bool()?),
+            },
+            // Left out by a full check.
+            partial: match reply.get("partial") {
+                None => false,
+                Some(value) => value.as_bool()?,
             },
         },
         _ => return None,
@@ -149,19 +156,26 @@ async fn settle_verify(
     let (verdict, prefetch) = read_verify(reply);
     drm_tail(ctx, app_id, prefetch).await;
     match verdict {
-        Verdict::Verified { report, repaired } => {
+        Verdict::Verified {
+            report,
+            repaired,
+            partial,
+        } => {
             log::info!(
                 "SteamGame: the bridge verify of appId {app_id} finished ({})",
                 match repaired {
-                    Some(true) => "repaired",
-                    Some(false) => "clean",
-                    None => "partly checked",
+                    Some(true) if !partial => "repaired",
+                    Some(false) if !partial => "clean",
+                    _ => "partly checked",
                 }
             );
             let mut answer = json!({ "stdout": report, "stderr": "" });
             // Left out when unknown: the repair channel then says only that it finished.
             if let Some(repaired) = repaired {
                 answer["repaired"] = json!(repaired);
+            }
+            if partial {
+                answer["partial"] = json!(true);
             }
             Ok(answer)
         }
@@ -224,7 +238,8 @@ fn for_followers(verified: &Result<Value, String>) -> Value {
     }
 }
 
-/// Verifies one bridge game. `Ok` is the TypeScript's `ExecResult` (`{ stdout, stderr, repaired }`, or
+/// Verifies one bridge game. `Ok` is the TypeScript's `ExecResult` (`{ stdout, stderr, repaired }`, with
+/// `partial: true` when a depot was skipped, or
 /// `{ stdout, stderr, abort: true }` for a stop); `Err` is the text it threw, which the repair channel shows as
 /// the repair failure. The driver sends no frame: the caller sends `repairing` and `done`.
 ///
@@ -574,6 +589,42 @@ mod tests {
         assert_eq!(
             run_verify(&ctx, app).await,
             Ok(json!({ "stdout": "intact", "stderr": "" }))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_partly_checked_verify_passes_partial_on_beside_what_it_knows() {
+        for (app, repaired, expected) in [
+            (
+                "7410",
+                Value::Null,
+                json!({ "stdout": "intact", "stderr": "", "partial": true }),
+            ),
+            (
+                "7411",
+                json!(true),
+                json!({ "stdout": "intact", "stderr": "", "repaired": true, "partial": true }),
+            ),
+        ] {
+            let mut script = script(app);
+            script[3]["reply"]["repaired"] = repaired;
+            script[3]["reply"]["partial"] = json!(true);
+            let fake = Fake::new(script);
+            let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+            assert_eq!(run_verify(&ctx, app).await, Ok(expected), "{app}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_partial_that_is_no_boolean_makes_the_reply_unreadable() {
+        let app = "7412";
+        let mut script = script(app);
+        script[3]["reply"]["partial"] = json!("yes");
+        let fake = Fake::new(script);
+        let ctx = ctx(&fake, Catalog::default(), Shutdown::new());
+        assert_eq!(
+            run_verify(&ctx, app).await,
+            Err(VERIFY_BAD_REPLY.to_string())
         );
     }
 

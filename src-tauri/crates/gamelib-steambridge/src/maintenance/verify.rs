@@ -23,7 +23,8 @@
 //! The op answers one of three shapes, all carrying the follow-ups' `drmPrefetch` for the TS driver's tail (95.3-14):
 //! `{ outcome: "verified", repaired, report, drmPrefetch }`, `{ outcome: "cancelled", drmPrefetch }` and
 //! `{ outcome: "error", error, drmPrefetch }`. `repaired` is `null` when the job skipped a depot and repaired
-//! nothing: it cannot say the tree is clean (95.3 WR-03). A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
+//! nothing: it cannot say the tree is clean (95.3 WR-03). A verified answer of a job that skipped a depot also
+//! carries `partial: true`, whatever it repaired, and no `partial` key otherwise. A verify owes no finish (OD-C): `dispatch.repair` sends `repairing`
 //! before and `done` after, so the op sends no frame.
 //!
 //! Three differences from the TypeScript, the first two documented in `verify_flow/deltas.json`: a verify the user
@@ -400,12 +401,16 @@ fn run(
     // tree. A repair it did make is still true.
     let repaired =
         (outcome.repaired || outcome.skipped_depots.is_empty()).then_some(outcome.repaired);
-    json!({
+    let mut answer = json!({
         "outcome": "verified",
         "repaired": repaired,
         "report": lines.join("\n"),
         "drmPrefetch": prefetch,
-    })
+    });
+    if !outcome.skipped_depots.is_empty() {
+        answer["partial"] = json!(true);
+    }
+    answer
 }
 
 /// Puts the parked genuine bytes (`<dll>.gamelib-orig`) back over every in-place GameLib shim the placement's own
@@ -619,6 +624,7 @@ mod tests {
         let out = rig.run(app);
         assert_eq!(out["outcome"], "verified");
         assert_eq!(out["repaired"], false);
+        assert_eq!(out.get("partial"), None, "every depot was checked");
         assert_eq!(
             out["report"],
             "follow-ups: shimTouched=true redistRan=false drmPrefetched=true"
@@ -639,6 +645,7 @@ mod tests {
             json!({ "status": "done", "repaired": true, "skippedDepots": ["1003", "1004"] });
         let out = rig.run(app);
         assert_eq!(out["repaired"], true);
+        assert_eq!(out["partial"], true);
         assert_eq!(
             out["report"],
             "skipped depots: 1003, 1004\nfollow-ups: shimTouched=true redistRan=false drmPrefetched=true"
@@ -654,6 +661,7 @@ mod tests {
         let out = rig.run(app);
         assert_eq!(out["outcome"], "verified");
         assert_eq!(out["repaired"], Value::Null);
+        assert_eq!(out["partial"], true);
     }
 
     #[test]

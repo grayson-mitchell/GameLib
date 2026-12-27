@@ -397,6 +397,7 @@
             "verifyResult": {
                 "busy": "Another task for this game or store is still running. Try Verify again when it has finished.",
                 "offline": "You're offline. Verify needs an internet connection.",
+                "partlyChecked": "Only part of this game could be checked. Everything that could be checked is fine now.",
                 "repairedCount_one": "Repaired {{count}} damaged file",
                 "repairedCount_other": "Repaired {{count}} damaged files",
                 "steam": "Steam is checking the files. Its Downloads page shows the progress.",
@@ -755,12 +756,22 @@
                 "title": "Windows will ask for permission"
             }
         },
+        "install": {
+            "diskFull": "Installation failed: the disk is full. Free some space, then try again.",
+            "incomplete": "Installation failed: some files are missing or incomplete. Try again.",
+            "unconfirmed": "Installed, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check."
+        },
         "operationRunning": "Another operation is running for this game. Try again when it finishes.",
         "steamCancelDelete": {
             "keptShared": "Download removed. Its folder was kept because another Steam game uses it.",
             "refused": "Couldn't delete the downloaded files. Some or all of them may still be on disk."
         },
-        "unknownGame": "A game"
+        "unknownGame": "A game",
+        "update": {
+            "diskFull": "Update failed: the disk is full. Free some space, then try again.",
+            "incomplete": "Update failed: some files are missing or incomplete. Try again.",
+            "unconfirmed": "Updated, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check."
+        }
     },
     "pathSelectionBox": {
         "saved": "Saved",
@@ -769,7 +780,8 @@
     "queue": {
         "label": {
             "failed": "Failed",
-            "retry": "Retry"
+            "retry": "Retry",
+            "unconfirmed": "Not confirmed, use Verify to check"
         }
     },
     "readOnlyStores": {

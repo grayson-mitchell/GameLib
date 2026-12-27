@@ -65,6 +65,16 @@ pub const UNCONFIRMED: Text = Text {
     default: "The store's check ended without saying how it went. Verify again to be sure, or see the log.",
 };
 
+/// A Steam bridge verify that skipped a depot, whatever it repaired.
+pub const PARTLY_CHECKED: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.partlyChecked",
+    default:
+        "Only part of this game could be checked. Everything that could be checked is fine now.",
+};
+
+/// The log line of such a run.
+const PARTLY_CHECKED_LINE: &str = "Verify could check only part of the game";
+
 /// The log line of such a run.
 const UNCONFIRMED_LINE: &str = "Repair ended without saying how it went";
 
@@ -79,6 +89,8 @@ pub enum VerifyOutcome {
     Repaired,
     Finished,
     Unconfirmed,
+    /// A part of the game could not be checked.
+    PartlyChecked,
     Failed,
     Busy,
     HandedOffToSteam,
@@ -172,6 +184,7 @@ enum Ended {
     /// It ran to its end and does not say whether it repaired anything.
     Finished,
     Unconfirmed,
+    PartlyChecked,
     HandedToSteam,
     Stopped,
     /// Another task holds the game or the store. The text is logged.
@@ -362,11 +375,15 @@ fn ended(request: &RepairRequest, answer: &Value) -> Ended {
     let stdout = answer["stdout"].as_str().unwrap_or_default();
     let (store, said) = match request.runner {
         Runner::Steam => {
+            // A skipped depot wins: the run did not check the whole game.
+            if answer["partial"] == true {
+                return Ended::PartlyChecked;
+            }
             return match answer["repaired"].as_bool() {
                 Some(true) => Ended::Repaired(None),
                 Some(false) => Ended::Clean,
                 None => Ended::Finished,
-            }
+            };
         }
         // Sideload checks nothing.
         Runner::Sideload => return Ended::Unconfirmed,
@@ -523,6 +540,11 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
             ports.notify(&title, &UNCONFIRMED);
             app(RepairLevel::Warning, UNCONFIRMED_LINE);
             VerifyOutcome::Unconfirmed
+        }
+        Ended::PartlyChecked => {
+            ports.notify(&title, &PARTLY_CHECKED);
+            app(RepairLevel::Warning, PARTLY_CHECKED_LINE);
+            VerifyOutcome::PartlyChecked
         }
         Ended::Busy(error) => {
             failed(Some(error));
@@ -897,6 +919,49 @@ mod tests {
                 "{shown}"
             );
         }
+    }
+
+    #[test]
+    fn repair_steam_that_skipped_a_depot_is_partly_checked() {
+        for answer in [
+            json!({ "partial": true }),
+            json!({ "partial": true, "repaired": true }),
+            json!({ "partial": true, "repaired": false }),
+        ] {
+            let shown = answer.to_string();
+            let fake = Fake::answering(Ok(answer));
+            assert_eq!(
+                run(Runner::Steam, &fake),
+                of(VerifyOutcome::PartlyChecked),
+                "{shown}"
+            );
+            assert_eq!(*fake.notices.borrow(), [PARTLY_CHECKED], "{shown}");
+            assert_eq!(*fake.statuses.borrow(), [REPAIRING, DONE], "{shown}");
+            let warnings: Vec<String> = fake
+                .lines
+                .borrow()
+                .iter()
+                .filter(|line| line.level == RepairLevel::Warning)
+                .map(|line| line.message.clone())
+                .collect();
+            assert_eq!(
+                warnings,
+                ["Verify could check only part of the game"],
+                "{shown}"
+            );
+            assert!(
+                !fake
+                    .lines
+                    .borrow()
+                    .iter()
+                    .any(|line| line.message == "Finished repairing"),
+                "{shown}"
+            );
+        }
+        assert_eq!(
+            json!(of(VerifyOutcome::PartlyChecked)),
+            json!({ "outcome": "partlyChecked" })
+        );
     }
 
     #[test]
