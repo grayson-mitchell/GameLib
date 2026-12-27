@@ -143,6 +143,7 @@ import UninstallModal from 'frontend/components/UI/UninstallModal'
 import { RowFailure, SwitchRow } from '../SwitchRow'
 import OptInDlcRows from '../OptInDlcRows'
 import IntegrationRows from '../IntegrationRows'
+import RunsForMeToggle from '../../RunsForMeToggle'
 import { optimisticChecked } from '../../../actions/rowAction'
 import { MenuItem } from '@mui/material'
 import type { SteamOptInDlcInfo } from 'common/types/steam'
@@ -301,7 +302,11 @@ const mockApi = {
   syncGOGSaves: jest.fn(),
   addShortcut: jest.fn(),
   removeShortcut: jest.fn(),
-  shortcutsExists: jest.fn()
+  shortcutsExists: jest.fn(),
+  addToSteam: jest.fn(),
+  removeFromSteam: jest.fn(),
+  isAddedToSteam: jest.fn(),
+  setRunsForMe: jest.fn()
 }
 
 beforeEach(() => {
@@ -1633,6 +1638,171 @@ describe('Switch rows (D-24)', () => {
 
       expect(shortcutsRow().props.checked).toBe(false)
       expect(failureOf(shortcutsRow())?.message).toBe(SHORTCUTS_FAILED)
+    })
+  })
+
+  describe('Show in Steam row', () => {
+    const STEAM_FAILED =
+      "Couldn't update the Steam shortcut. Details are in the log."
+    const steamRow = () =>
+      integrationRow(makeGame('gog'), 'installTabShowInSteam')
+
+    it('moves at once and reads Adding… while pending', async () => {
+      const answer = deferred()
+      mockApi.addToSteam.mockReturnValue(answer.promise)
+
+      press(steamRow())
+      await settle()
+
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBe(true)
+      expect(steamRow().props.busyLabel).toBe(ADDING)
+
+      answer.resolve(true)
+      await settle()
+
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBeFalsy()
+      expect(failureOf(steamRow())).toBeUndefined()
+    })
+
+    it('snaps back with the failure when the add answers false', async () => {
+      mockApi.addToSteam.mockResolvedValue(false)
+
+      press(steamRow())
+      await settle()
+
+      expect(steamRow().props.checked).toBe(false)
+      expect(failureOf(steamRow())?.message).toBe(STEAM_FAILED)
+    })
+
+    it('re-reads Steam after a timeout instead of failing', async () => {
+      mockApi.addToSteam.mockRejectedValue(
+        'sidecar invoke timed out: addToSteam'
+      )
+      mockApi.isAddedToSteam.mockResolvedValue(true)
+
+      press(steamRow())
+      await settle()
+
+      expect(mockApi.isAddedToSteam).toHaveBeenCalledWith('1234', 'gog')
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBeFalsy()
+      expect(failureOf(steamRow())).toBeUndefined()
+      expect(mockApi.logError).not.toHaveBeenCalled()
+    })
+
+    it('a timeout whose re-read rejects is logged, and no failure shows', async () => {
+      mockApi.addToSteam.mockRejectedValue(
+        'sidecar invoke timed out: addToSteam'
+      )
+      mockApi.isAddedToSteam.mockRejectedValue(new Error('transport down'))
+
+      press(steamRow())
+      await settle()
+
+      expect(mockApi.logError).toHaveBeenCalledWith(
+        expect.stringContaining('isAddedToSteam failed for 1234')
+      )
+      expect(steamRow().props.checked).toBe(false)
+      expect(failureOf(steamRow())).toBeUndefined()
+    })
+  })
+
+  describe('Runs for me row', () => {
+    const TURNING_ON = 'Turning on…'
+    const TURNING_OFF = 'Turning off…'
+    const RUNS_FAILED = "Couldn't save Runs for me. Details are in the log."
+    const KEY = '1234_legendary'
+
+    const setSlice = (runsForMe: Record<string, string>) =>
+      useLibraryState.setState({
+        runsForMe
+      } as unknown as Parameters<typeof useLibraryState.setState>[0])
+
+    beforeEach(() => {
+      useUiState.setState({ platform: 'darwin' })
+      setSlice({})
+    })
+
+    function runsRow() {
+      harness.__beginRender()
+      return RunsForMeToggle({
+        gameInfo: makeGame('legendary', {}, { is_mac_native: false })
+      }) as ReactElement<Props>
+    }
+
+    it('moves at once, reads Turning on… while pending, then stays on', async () => {
+      const answer = deferred()
+      mockApi.setRunsForMe.mockReturnValue(answer.promise)
+
+      press(runsRow())
+      await settle()
+
+      expect(mockApi.setRunsForMe).toHaveBeenCalledWith({
+        appName: '1234',
+        runner: 'legendary',
+        on: true
+      })
+      expect(runsRow().props.checked).toBe(true)
+      expect(runsRow().props.busy).toBe(true)
+      expect(runsRow().props.busyLabel).toBe(TURNING_ON)
+
+      answer.resolve({ [KEY]: 'user-on' })
+      await settle()
+
+      expect(runsRow().props.checked).toBe(true)
+      expect(runsRow().props.busy).toBeFalsy()
+      expect(failureOf(runsRow())).toBeUndefined()
+    })
+
+    it('reads Turning off… and shows off while turning off', async () => {
+      setSlice({ [KEY]: 'user-on' })
+      const answer = deferred()
+      mockApi.setRunsForMe.mockReturnValue(answer.promise)
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busyLabel).toBe(TURNING_OFF)
+
+      // The backend pushes runsForMeChanged before it answers.
+      setSlice({ [KEY]: 'user-off' })
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBe(true)
+      expect(runsRow().props.busyLabel).toBe(TURNING_OFF)
+
+      answer.resolve({ [KEY]: 'user-off' })
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBeFalsy()
+    })
+
+    it('snaps back with the failure when the write is rejected', async () => {
+      mockApi.setRunsForMe.mockRejectedValue(new Error('disk full'))
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(failureOf(runsRow())?.message).toBe(RUNS_FAILED)
+    })
+
+    it('hands a timeout to the slice: no failure, not busy', async () => {
+      mockApi.setRunsForMe.mockRejectedValue(
+        'sidecar invoke timed out: setRunsForMe'
+      )
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBeFalsy()
+      expect(failureOf(runsRow())).toBeUndefined()
+      expect(mockApi.logError).not.toHaveBeenCalled()
     })
   })
 })
