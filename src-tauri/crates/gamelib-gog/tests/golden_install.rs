@@ -1146,6 +1146,132 @@ async fn an_install_with_no_language_asks_for_en_us() {
     assert_eq!(record[0]["language"], json!("en-US"));
 }
 
+/// `golden` with `transcript`'s output as its download reply, `line` added to stderr, and exit 0.
+fn with_stderr_line(golden: &Value, transcript: &str, line: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/transcripts")
+        .join(transcript)
+        .join("chunks.json");
+    let recorded: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut chunks = recorded.as_array().unwrap().clone();
+    chunks.push(json!({ "pipe": "stderr", "text": format!("{line}\n") }));
+    let mut edited = golden.clone();
+    edited["reply"][1] =
+        json!({ "source": "synthetic", "chunks": chunks, "exit": { "code": 0, "signal": null } });
+    edited
+}
+
+fn case_named(name: &str) -> Value {
+    golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1
+}
+
+fn installed_records(world: &World) -> Value {
+    let installed = store(&world.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed");
+    installed.map_or_else(|| json!([]), |value| value.to_value())
+}
+
+/// The gogdl subcommands `world` was asked to run, in order.
+fn subcommands(world: &World) -> Vec<String> {
+    let calls = world.runner.calls.lock().unwrap();
+    calls
+        .iter()
+        .filter_map(|call| call.command_parts.get(2).cloned())
+        .collect()
+}
+
+/// gogdl's own report of a run it gave up on, which it ends with exit 0.
+const GIVEN_UP: [&str; 2] = [
+    "[TASK_EXEC] CRITICAL: Task writer failed",
+    "[LINUX] ERROR: Could not fetch game data. Check your connection or auth.",
+];
+
+/// A download gogdl reports as failed is an error whatever its exit code: nothing is recorded as installed
+/// or updated, and the saved resume total stays as after any failed run.
+#[tokio::test(start_paused = true)]
+async fn a_reported_failure_with_exit_zero_installs_and_updates_nothing() {
+    use gamelib_gog::progress_sink::progress_for;
+    let failed = Ok(Status::error(Some(
+        "gogdl reported a failed download".to_string(),
+    )));
+    for line in GIVEN_UP {
+        let name = "install--darwin--capture-title";
+        let golden = with_stderr_line(&case_named(name), "install-capture-title", line);
+        let world = build_world(name, &golden).unwrap();
+        let before = installed_records(&world);
+        assert_eq!(drive(&world, name, &golden).await, failed, "{line}");
+        assert_eq!(installed_records(&world), before, "{line}");
+        assert_eq!(
+            subcommands(&world).last().map(String::as_str),
+            Some("download"),
+            "no install info is asked for: {line}"
+        );
+        assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
+
+        let name = "update--darwin--capture-title";
+        let golden = with_stderr_line(&case_named(name), "update-capture-title", line);
+        let world = build_world(name, &golden).unwrap();
+        let before = installed_records(&world);
+        // A failed update answers no text.
+        assert_eq!(
+            drive(&world, name, &golden).await,
+            Ok(Status::error(None)),
+            "{line}"
+        );
+        assert_eq!(installed_records(&world), before, "{line}");
+        assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
+    }
+}
+
+/// A runner whose `auth` answers at once and whose every other run the user ended, after it had reported a failure.
+struct AbortedAfterGivingUp;
+
+impl gamelib_gog::runner::GogRunner for AbortedAfterGivingUp {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        _host: &'a gamelib_launch::runner::call_runner::RunnerHost,
+        _sink: std::sync::Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        Box::pin(async move {
+            let auth = args.command_parts.get(2).map(String::as_str) == Some("auth");
+            gamelib_launch::runner::call_runner::ExecResult {
+                stdout: if auth {
+                    r#"{"access_token":"t","expires_in":3600,"token_type":"bearer","scope":"","session_id":"s","refresh_token":"r","user_id":"u","loginType":0}"#.to_string()
+                } else {
+                    String::new()
+                },
+                stderr: if auth {
+                    String::new()
+                } else {
+                    GIVEN_UP[0].to_string()
+                },
+                full_command: String::new(),
+                error: None,
+                abort: (!auth).then_some(true),
+            }
+        })
+    }
+}
+
+/// A run the user ended is an abort, whatever it printed on the way out.
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_run_that_reported_a_failure_is_still_an_abort() {
+    let name = "install--darwin--capture-title";
+    let golden = case_named(name);
+    let mut world = build_world(name, &golden).unwrap();
+    world.ctx = world
+        .ctx
+        .clone()
+        .with_runner(std::sync::Arc::new(AbortedAfterGivingUp));
+    assert_eq!(drive(&world, name, &golden).await, Ok(Status::abort()));
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // The lifecycle family (92-23): repair, import, move and uninstall
 // ---------------------------------------------------------------------------------------------------------
