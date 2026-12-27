@@ -2944,12 +2944,12 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-d5n | Fix todo: Windows test harness faults (path separators in jest census suites, win32 skips for POSIX-only tests, steampoll adoption rig reads a scripted ActiveUser) | 2026-12-27 | b3580ac196 | — | [261227-d5n-fix-todo-windows-test-harness-faults-in-](./quick/261227-d5n-fix-todo-windows-test-harness-faults-in-/) |
 | 261227-en4 | Programs started after a Linux self-update no longer get the old AppImage's paths (`child_env` drops older mounts of the same AppImage) | 2026-12-27 | 5a4d775f21 | Fixed in code; live check owed at the next real update | [261227-en4-relaunch-after-linux-self-update-keeps-t](./quick/261227-en4-relaunch-after-linux-self-update-keeps-t/) |
 | fast | Three Rust golden tests (depot, engine, sideload) no longer depend on the umask; tests only; todo closed | 2026-12-27 | 6743e3e3e2 | Pass under umask 002 and 022 | — |
-| fast | Linux desktop shortcuts GameLib writes are marked trusted (`gio set metadata::trusted`) | 2026-12-27 | 44b68d2d07 | Fixed in code; live check owed in a new build | — |
-| fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Fixed in code; live check owed in a new build | — |
+| fast | Linux desktop shortcuts GameLib writes are marked trusted (`gio set metadata::trusted`) | 2026-12-27 | 44b68d2d07 | Proven in a local AppImage; todo closed | — |
+| fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Proven in a local AppImage; todo closed | — |
 | fast | Linux notification bodies are escaped for a server that reads markup (`body-markup`) | 2026-12-27 | cc6348e1ba | Escaped text seen right on GNOME 42.9; a build and a second server still owed | — |
-| fast | On Linux the install dialog preselects a non-Steam game's Linux version, not Windows | 2026-12-27 | 8192d3bd35 | Tests pass; not seen in a build yet | — |
+| fast | On Linux the install dialog preselects a non-Steam game's Linux version, not Windows | 2026-12-27 | 8192d3bd35 | Seen in a local AppImage | — |
 | fast | MangoHud is tried before a launch; without a working `--dlsym` mode it runs plain, or the game starts without it | 2026-12-27 | b15f414cf0 | Probe answers Plain on Pop!_OS 22.04; live check owed in a new build | — |
-| fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Endless Sky starts this way from a terminal; live check owed in a new build | — |
+| fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Proven in a local AppImage; todo closed | — |
 
 ## Deferred Items
 

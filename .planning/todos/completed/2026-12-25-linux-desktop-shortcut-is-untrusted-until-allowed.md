@@ -30,4 +30,8 @@ without a path, and the shortcut still counts as written. The `ding` extension r
 
 Shortcuts made by an older GameLib stay untrusted until they are added again or allowed by hand.
 
-A real build still has to prove it: add a desktop shortcut for a game that has none, then double-click it without "Allow Launching".
+## Closed (2026-12-27)
+
+Proven in a local AppImage of `e373264be9` on Pop!_OS 22.04, GNOME 42.9, X11: the operator added a desktop shortcut for Endless Sky
+(GOG) and double-clicked it, and the game started without "Allow Launching". The file has `metadata::trusted: true`; the two
+shortcuts made by older versions still have none.

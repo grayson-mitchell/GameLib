@@ -1110,7 +1110,7 @@ steps:
 2. While it runs, run the line Claude gives to ask whether GameMode is active.
 
 expected: the MangoHud overlay shows over the game, and GameMode reports that it is active.
-result: skipped — not run: needs MangoHud and GameMode, which are not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
+result: pass — 2026-12-27, Pop!_OS 22.04. GameMode on the installed 0.16.1: `gamemoded -s<pid>` named Endless Sky's processes as registered. MangoHud failed there (every game stopped at once), was fixed in `e457b6aaa4`, and in a local AppImage of `e373264be9` the overlay showed over the Schedule I Free Sample (64-bit DirectX 11, Proton). OpenGL and 32-bit games start without the overlay with this distribution's MangoHud 0.6.5. Todo `2026-12-27-mangohud-on-stops-every-game-on-ubuntu-22-04.md`, closed.
 rule: if to hand
 todo: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4

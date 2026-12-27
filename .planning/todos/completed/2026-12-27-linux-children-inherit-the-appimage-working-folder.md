@@ -43,5 +43,8 @@ read-only inside the mount.
 `gamelib-proc/tests/child_env.rs` starts real children from a stand-in inside a fake mount and reads their working folder; it fails
 with the fix taken out. GameLib's own process, its reaper and WebKit's processes keep the AppImage folder on purpose.
 
-A real AppImage with this fix still has to prove it: with Steam closed, press Play on a Steam game. `/proc/<pid>/cwd` and `PWD` of
-Steam's launch script must not name a `.mount_GameLi` path.
+## Closed (2026-12-27)
+
+Proven in a local AppImage of `e373264be9`: with Steam closed, Play on ADOM started Steam (14:04:57). Its launch script had working folder and
+`PWD` `/home/graysonmitchell`, where the Steam that 0.16.1 had started still had `PWD=/tmp/.mount_GameLi.../usr`. No process but GameLib's own
+and WebKit's had a `.mount_GameLi` path in its working folder or environment.

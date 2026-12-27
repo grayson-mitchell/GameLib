@@ -41,7 +41,25 @@ because gamescope shows the overlay itself.
 Endless Sky started with `/usr/bin/env MANGOHUD=1` in a terminal kept running until it was stopped after 8 s. No overlay is expected
 there: it is an OpenGL game.
 
-## Still to see, in a build with this fix
+## Seen in a build (2026-12-27)
 
-1. Endless Sky starts with "Enable Mangohud" on, the Linux version and the Windows version.
-2. The overlay shows over a Vulkan game, for example a Proton game that draws through DXVK.
+Local AppImage of `e373264be9`, Pop!_OS 22.04: with "Enable Mangohud" and "Use GameMode" both on, the Linux version of Endless Sky
+started and ran until the operator closed it (13:07:09 to 13:08:10). Its launch log has the warning and the wrapper
+`/usr/bin/env MANGOHUD=1 /usr/games/gamemoderun`.
+
+In the same build Our Free World Demo (Epic, Windows, umu and Proton) started with "Enable Mangohud" on, and no overlay showed. That is
+as designed: it is a Godot game on OpenGL (its own log: `OpenGL API 3.3.0 ... Compatibility`). MangoHud's Vulkan layer did load inside the
+Proton container, for the game too (`wine-Our Free World Demo.conf` in the launch log), so `MANGOHUD=1` gets through.
+
+Alan Wake (GOG, umu and Proton, DXVK on Vulkan) also started and ran, with no overlay. It is a 32-bit game, and only the 64-bit
+MangoHud library is installed (`/usr/lib/x86_64-linux-gnu/mangohud`; the package sources offer no i386 one). `alanwake.exe` had
+`MANGOHUD=1` and `winevulkan`, but no MangoHud library in its memory map.
+
+## Closed (2026-12-27)
+
+The overlay showed (operator) over the Schedule I Free Sample, a 64-bit DirectX 11 game, added to GameLib by hand and started by it
+through Proton with "Enable Mangohud" on. Its launch log names it in MangoHud's config lines.
+
+So on this machine the overlay shows over 64-bit Vulkan games only. OpenGL and 32-bit games start without it: that is the
+distribution's MangoHud, not GameLib. The Windows version of Endless Sky, part of the first report, was not started again; Our Free World
+Demo took the same path (Windows, OpenGL, Proton).

@@ -1,6 +1,6 @@
 ---
 created: 2026-11-27T00:00:00.000Z
-title: 'Phase 99 on Linux: the MangoHud overlay and gamescope are still not proven'
+title: 'Phase 99 on Linux: gamescope is still not proven'
 area: launch
 severity: medium
 platform: linux
@@ -34,15 +34,15 @@ files:
   - The after-exit script ran when the game closed, in a second launch (12:28:22).
 - GameMode (half of item 74), in that same session: `gamemoded -s<pid>` named the start script and the game's AppImage as registered,
   and GameMode was inactive again after the game closed.
+- The MangoHud overlay (the other half of item 74), in a local AppImage of `e373264be9`: shown over a 64-bit DirectX 11 game under Proton.
+  See `completed/2026-12-27-mangohud-on-stops-every-game-on-ubuntu-22-04.md` for the games it cannot show over here.
 
 ## Still open
 
-1. The MangoHud overlay (the other half of item 74). MangoHud is installed now, but this machine's version stops OpenGL games: see
-   `2026-12-27-mangohud-on-stops-every-game-on-ubuntu-22-04.md`.
-2. gamescope (item 72). Not installed, and the machine's package sources do not offer it.
+gamescope (item 72). Not installed, and the machine's package sources do not offer it.
 
 Handoff items 2 and 3 are about Windows and belong to the Windows todo.
 
 ## Fix
 
-Run them on a Linux machine and record each result in `99-UAT.md` or here. Item 2 may stay open until a machine with gamescope is to hand.
+Run item 72 on a Linux machine that has gamescope and record the result in `99-UAT.md` or here.
