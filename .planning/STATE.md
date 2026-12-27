@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
-Plan: 20 of 21
+Plan: 21 of 21
 Status: Executing Phase 100
 Last activity: 2026-12-27 — Phase 100 execution started
 
