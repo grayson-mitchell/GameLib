@@ -9,7 +9,8 @@
 //! those three "verified", "repaired" and "finished" come only from a line of the helper's own output that says the check
 //! ran to its end. Each line is matched from its start, at the helper's own marker, so a game title on another line
 //! decides nothing. Anything not understood is [`VerifyOutcome::Unconfirmed`], never success. Steam's answer is
-//! GameLib's own and is read as it stands.
+//! GameLib's own and is read as it stands. The lines an install or update reads too are in
+//! [`gamelib_core::helper_output`]; those only Verify reads are here.
 //!
 //! Where this departs from the TypeScript, `golden/repair/deltas.json` names it: a store answer that carries an error is
 //! a failure, not a finished repair; a store answer with no evidence is not a finished repair either; and a notification
@@ -18,6 +19,7 @@
 //! The Steam arm: the bridge's own verify for a title installed in its bridge bottle, else Mac Steam's validate for a
 //! title with a native manifest, else a refusal. Both are asked only for a numeric app id.
 
+use gamelib_core::helper_output::{gogdl, legendary, nile};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -240,31 +242,26 @@ fn epic_damaged(tail: &str) -> Option<u64> {
 
 /// `legendary repair` (0.21.0). The first rule that holds decides.
 fn read_epic(stderr: &str) -> Said {
-    if has_line(
-        stderr,
-        "[cli] CRITICAL: Failed to acquire installed data lock",
-    ) {
+    if has_line(stderr, legendary::LOCK_HELD) {
         return Said::Busy("another task holds the store's lock");
     }
-    if has_line(
-        stderr,
-        "[cli] ERROR: The selected title has to be installed via a third-party store",
-    ) {
+    if has_line(stderr, legendary::THIRD_PARTY_STORE) {
         return Said::Failed("the game has to be installed through a third-party store");
     }
     if has_line_around(stderr, "[cli] ERROR: Game \"", "is not installed!") {
         return Said::Failed("the store does not hold it as installed");
     }
-    if has_line(
-        stderr,
-        "[cli] ERROR: To repair a game with a missing manifest",
-    ) {
+    if has_line(stderr, legendary::MANIFEST_MISSING) {
         return Said::Failed("its install manifest is missing");
     }
-    if has_line(stderr, "[cli] INFO: Installation failed after ") {
+    if has_line(stderr, legendary::INSTALL_FAILED) {
         return Said::Failed("downloading the damaged files failed");
     }
-    if has_line_around(stderr, "[DLManager] CRITICAL: Writing for ", " failed!") {
+    if has_line_around(
+        stderr,
+        legendary::WRITE_FAILED_HEAD,
+        legendary::WRITE_FAILED_TAIL,
+    ) {
         return Said::Failed("a file could not be written");
     }
     // Damage ranks above the clean line, wherever the two stand.
@@ -272,9 +269,7 @@ fn read_epic(stderr: &str) -> Said {
     if let Some(tail) = rest.find_map(|line| line.strip_prefix("[cli] ERROR: Verification failed"))
     {
         // Repaired only once the download of the damaged files says it ended.
-        return if rest
-            .any(|line| line.starts_with("[DLManager] INFO: All done! Download manager quitting"))
-        {
+        return if rest.any(|line| line.starts_with(legendary::DOWNLOADED)) {
             Said::Repaired(epic_damaged(tail))
         } else {
             Said::Unconfirmed
@@ -292,15 +287,15 @@ fn read_gog(stderr: &str, stdout: &str) -> Said {
         return Said::Failed("it is not installed, or there are no sign-in credentials");
     }
     // gogdl then checks an empty list and reports that all files look good.
-    if has_line(stderr, "[LINUX] ERROR: Could not fetch game data") {
+    if has_line(stderr, gogdl::NO_GAME_DATA) {
         return Said::Failed("the game data could not be fetched");
     }
-    if has_line(stderr, "[TASK_EXEC] CRITICAL: Task writer failed") {
+    if has_line(stderr, gogdl::WRITER_FAILED) {
         return Said::Failed("a file could not be written");
     }
     if has_line(stdout, "Total files 0")
-        || has_line(stderr, "[V1] INFO: Nothing to do")
-        || has_line(stderr, "[V2] INFO: Nothing to do")
+        || has_line(stderr, gogdl::V1_NOTHING_TO_DO)
+        || has_line(stderr, gogdl::V2_NOTHING_TO_DO)
     {
         return Said::Unconfirmed;
     }
@@ -330,26 +325,22 @@ fn read_gog(stderr: &str, stdout: &str) -> Said {
 
 /// `nile verify` (v1.2.0). It never says whether it repaired anything, and prints its end after its refusals too.
 fn read_amazon(stderr: &str, stdout: &str) -> Said {
-    if marked_line_holds(
-        stderr,
-        "ERROR [CLI]:",
-        "Couldn't find what you are looking for",
-    ) {
+    if marked_line_holds(stderr, nile::CLI_ERROR, nile::NOT_FOUND) {
         return Said::Failed("the store did not find the game");
     }
-    if marked_line_holds(stderr, "ERROR [DOWNLOAD]:", "Unable to load manifest") {
+    if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NO_MANIFEST) {
         return Said::Failed("its install manifest could not be loaded");
     }
-    if marked_line_holds(stderr, "ERROR [DOWNLOAD]:", "Not enough space available") {
+    if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NOT_ENOUGH_SPACE) {
         return Said::Failed("there is not enough free disk space");
     }
-    if has_line(stdout, "Checksum error for ") {
+    if has_line(stdout, nile::CHECKSUM_ERROR) {
         return Said::Failed("a replaced file is still damaged");
     }
     // nile puts a tab after its marker.
     if lines(stderr).any(|line| {
-        line.strip_prefix("INFO [CLI]:")
-            .is_some_and(|rest| rest.trim_start().starts_with("Download complete"))
+        line.strip_prefix(nile::CLI_INFO)
+            .is_some_and(|rest| rest.trim_start().starts_with(nile::DOWNLOAD_COMPLETE))
     }) {
         return Said::Finished;
     }

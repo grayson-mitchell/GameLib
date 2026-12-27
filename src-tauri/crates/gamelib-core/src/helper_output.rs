@@ -7,6 +7,8 @@
 //! A line counts only from its first character, at the helper's own marker, and only on its own pipe, so a game title or a
 //! file name in the middle of a line says nothing.
 
+use serde_json::{json, Value};
+
 use crate::process::Pipe;
 
 /// The last line of an uncaught Python error for a full disk, on any helper's stderr.
@@ -121,6 +123,33 @@ impl FailCause {
         [FailCause::DiskFull, FailCause::Incomplete]
             .into_iter()
             .find(|cause| cause.as_str() == word)
+    }
+}
+
+/// The key a store's answer carries a [`FileCheck`] under.
+pub const FILE_CHECK_FIELD: &str = "check";
+
+/// What a comparison of an Amazon game's files with its manifest found around a Verify, because nile never says whether it
+/// repaired anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileCheck {
+    /// The files that were damaged or missing before the Verify.
+    pub damaged: u64,
+    /// The files that still are after it.
+    pub left: u64,
+}
+
+impl FileCheck {
+    pub fn to_value(self) -> Value {
+        json!({ "damaged": self.damaged, "left": self.left })
+    }
+
+    /// The check `value` holds; `None` unless both counts are whole numbers from zero.
+    pub fn from_value(value: &Value) -> Option<FileCheck> {
+        Some(FileCheck {
+            damaged: value.get("damaged")?.as_u64()?,
+            left: value.get("left")?.as_u64()?,
+        })
     }
 }
 
@@ -263,6 +292,7 @@ fn read_nile(pipe: Pipe, line: &str, heard: &mut Heard) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     const NOTHING: Heard = Heard {
         failed: false,
@@ -495,6 +525,27 @@ mod tests {
         }
         for word in ["", "diskfull", "disk full", "other"] {
             assert_eq!(FailCause::parse(word), None, "{word}");
+        }
+    }
+
+    #[test]
+    fn a_file_check_round_trips_and_reads_nothing_half_there() {
+        let check = FileCheck {
+            damaged: 3,
+            left: 1,
+        };
+        assert_eq!(check.to_value(), json!({ "damaged": 3, "left": 1 }));
+        assert_eq!(FileCheck::from_value(&check.to_value()), Some(check));
+        for value in [
+            json!(null),
+            json!({}),
+            json!({ "damaged": 3 }),
+            json!({ "left": 1 }),
+            json!({ "damaged": -1, "left": 1 }),
+            json!({ "damaged": 3, "left": "1" }),
+            json!({ "damaged": 1.5, "left": 1 }),
+        ] {
+            assert_eq!(FileCheck::from_value(&value), None, "{value}");
         }
     }
 }
