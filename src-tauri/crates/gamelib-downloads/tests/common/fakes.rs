@@ -245,6 +245,7 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
         handed_off_to_steam: resolve["handedOffToSteam"] == json!(true),
         error,
         unreported: false,
+        unconfirmed: resolve["unconfirmed"] == json!(true),
     }
 }
 

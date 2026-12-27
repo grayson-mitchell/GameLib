@@ -18,6 +18,7 @@ use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 
+use super::proof::ManifestBefore;
 use super::update::linux_installer_version;
 use super::{
     disk_size, file_size_text, gog_platform, log_writer, run_settings, InstallArgs, InstallPorts,
@@ -127,6 +128,15 @@ async fn install_claimed(
         password,
     });
 
+    // gogdl prints no success line: the manifest it writes during the run is the proof.
+    let folder_before = match game_info_or_stub(ctx, app).get("folder_name") {
+        Some(Json::Str(name)) if !name.is_empty() => {
+            Some(join_path(windows_paths, &args.path, name))
+        }
+        _ => None,
+    };
+    let manifest = ManifestBefore::of(ctx, app, platform, folder_before.as_deref());
+
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Installing));
     // The lines are read as they stream: a result keeps only the end of a long run's output.
     let watched = WatchedSink::new(Helper::Gogdl, progress.clone());
@@ -162,6 +172,8 @@ async fn install_claimed(
         let cause = heard.disk_full.then_some(FailCause::DiskFull);
         return Ok(Status::error(Some(error)).with_cause(cause));
     }
+    // Read now, before anything of GameLib's own could write a manifest.
+    let confirmed = manifest.written_since() || heard.finished;
     clear_baseline(ctx, app);
 
     // Installation succeeded: save the new game info to the installed games store.
@@ -304,7 +316,10 @@ async fn install_claimed(
     } else if is_linux_native {
         run_post_install(ctx, ports, &install_path).await;
     }
-    Ok(Status::done())
+    Ok(Status {
+        unconfirmed: !confirmed,
+        ..Status::done()
+    })
 }
 
 /// `support/postinst.sh` of a native Linux install, when the install has one (the TS `existsSync` then `spawnAsync`). A

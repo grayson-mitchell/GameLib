@@ -7,7 +7,9 @@
 //!   makes the stub sleep after the replay until it is killed (the abort tests end it with `run_abort`). Optional
 //!   `"authFile"` (any JSON value) makes the stub write that value's text to the path after `--auth-config-path`, with a
 //!   plain write that creates no folder, before the replay, as the real gogdl writes `auth.json` before it prints: when
-//!   the write fails it prints one line on stderr and exits 1 with nothing on stdout, as the real gogdl does. The
+//!   the write fails it prints one line on stderr and exits 1 with nothing on stdout, as the real gogdl does. Optional
+//!   `"manifest"` (a file name) makes the stub write `{}` to that name in gogdl's manifests folder under
+//!   `GOGDL_CONFIG_PATH` after the replay, as the real gogdl writes a manifest when a download ends. The
 //!   other keys (`gogdlVersion`, `capturedOn`, `source`, `owedLive`, `argv`, `env`, `redaction`) describe the
 //!   capture and are not read here.
 //!
@@ -148,6 +150,18 @@ fn write_auth_file(auth_file: &Value) {
     }
 }
 
+/// Writes a case's `manifest` where gogdl keeps manifests (`$GOGDL_CONFIG_PATH/heroic_gogdl/manifests`).
+fn write_manifest(name: &str) {
+    let root = std::env::var_os("GOGDL_CONFIG_PATH")
+        .unwrap_or_else(|| fail("manifest is set but no GOGDL_CONFIG_PATH was given"));
+    let folder = PathBuf::from(root).join("heroic_gogdl").join("manifests");
+    if let Err(e) =
+        std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(folder.join(name), "{}"))
+    {
+        fail(&format!("cannot write the manifest: {e}"));
+    }
+}
+
 /// Sleeps until killed.
 fn hold() -> ! {
     loop {
@@ -201,6 +215,9 @@ fn main() {
         write_auth_file(auth_file);
     }
     replay(&chunks);
+    if let Some(name) = meta.get("manifest").and_then(Value::as_str) {
+        write_manifest(name);
+    }
     if meta.get("hold").and_then(Value::as_bool) == Some(true) {
         hold();
     }

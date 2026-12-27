@@ -27,6 +27,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::install::{failed_run, log};
+use super::proof::ManifestBefore;
 use super::setup_retry::settle_setup_mark;
 use super::{
     disk_size, file_size_text, log_writer, run_settings, send_game_status, InstallPorts, Status,
@@ -312,6 +313,8 @@ async fn update_claimed(
         password,
     });
 
+    // gogdl prints no success line: a manifest it rewrites during the run is the proof.
+    let manifest = ManifestBefore::of(ctx, app, &platform, Some(&install_path));
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Updating));
     // The lines are read as they stream: a result keeps only the end of a long run's output.
     let watched = WatchedSink::new(Helper::Gogdl, progress.clone());
@@ -352,6 +355,8 @@ async fn update_claimed(
         let cause = heard.disk_full.then_some(FailCause::DiskFull);
         return Ok(Status::error(None).with_cause(cause));
     }
+    // Read now, before anything of GameLib's own could write a manifest.
+    let confirmed = manifest.written_since() || heard.finished;
     // A run that finished is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
     clear_baseline(ctx, app);
 
@@ -487,7 +492,10 @@ async fn update_claimed(
         "pushGameToLibrary",
         vec![game_info_or_stub(ctx, app).to_value()],
     );
-    Ok(Status::done())
+    Ok(Status {
+        unconfirmed: !confirmed,
+        ..Status::done()
+    })
 }
 
 /// The update of the `gog-redist` entry: the required redistributables plus the requested dependencies, downloaded through

@@ -85,6 +85,21 @@ const DELTAS: &[(&str, &[&str])] = &[
     ),
     ("gog-install-refuses-an-app-in-flight", &[]),
     (
+        "gog-run-without-proof-is-unconfirmed",
+        &[
+            "install--darwin--capture-title",
+            "install--darwin--dlcs-build-workers",
+            "install--darwin--private-branch-password",
+            "install--darwin--resumed",
+            "install--darwin--windows-build",
+            "install--win32--setup-ok",
+            "update--darwin--capture-title",
+            "update--darwin--dlcs-emptied",
+            "update--darwin--installed-dlcs-kept",
+            "update--darwin--overwrites",
+        ],
+    ),
+    (
         "gog-update-keeps-the-installed-branch",
         &["update--darwin--installed-dlcs-kept"],
     ),
@@ -121,6 +136,10 @@ fn expected_case(name: &str, golden: &Value) -> Value {
     // `gog-update-abort-answers-abort`: the run the user ended answers `abort`, the TS answered `done`.
     if named("gog-update-abort-answers-abort") {
         case["result"]["returned"] = json!({ "status": "abort" });
+    }
+    // `gog-run-without-proof-is-unconfirmed`: these recordings hold no manifest write and no `Nothing to do` line.
+    if named("gog-run-without-proof-is-unconfirmed") {
+        case["result"]["returned"] = json!({ "status": "done", "unconfirmed": true });
     }
     // `gog-install-folder-name-error-says-why`: the answer carries the line the TS only logged.
     if named("gog-install-folder-name-error-says-why") {
@@ -1100,7 +1119,7 @@ async fn a_finished_or_failed_update_clears_the_resume_baseline() {
         .1;
     // Finished.
     let world = build_world(name, &golden).unwrap();
-    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    assert_eq!(drive(&world, name, &golden).await, Ok(unconfirmed()));
     assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
     assert_eq!(progress_for(&world.ctx).saved_total(world.app), None);
 
@@ -1128,7 +1147,7 @@ async fn an_install_with_no_language_asks_for_en_us() {
         .unwrap()
         .remove("installLanguage");
     let world = build_world(name, &golden).unwrap();
-    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    assert_eq!(drive(&world, name, &golden).await, Ok(unconfirmed()));
     let calls = world.runner.calls.lock().unwrap().clone();
     let download = calls
         .iter()
@@ -1144,6 +1163,64 @@ async fn an_install_with_no_language_asks_for_en_us() {
         .get("installed");
     let record = installed.unwrap().to_value();
     assert_eq!(record[0]["language"], json!("en-US"));
+}
+
+/// A done run nothing proves: the scripted runner writes no manifest, and the recorded output says nothing about success.
+fn unconfirmed() -> Status {
+    Status {
+        unconfirmed: true,
+        ..Status::done()
+    }
+}
+
+/// The scripted runner, with gogdl's manifest written as the `update` run is made.
+struct RewritesTheManifest {
+    scripted: std::sync::Arc<install_golden::ScriptRunner>,
+    manifest: PathBuf,
+}
+
+impl gamelib_gog::runner::GogRunner for RewritesTheManifest {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a gamelib_launch::runner::call_runner::RunnerHost,
+        sink: std::sync::Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        if args.command_parts.get(2).map(String::as_str) == Some("update") {
+            std::fs::write(&self.manifest, "the manifest of the new build").unwrap();
+        }
+        gamelib_gog::runner::GogRunner::run(&*self.scripted, args, host, sink)
+    }
+}
+
+/// gogdl prints no success line for an update: a manifest it rewrote, or its `Nothing to do`, is the proof.
+#[tokio::test(start_paused = true)]
+async fn an_update_is_confirmed_by_a_rewritten_manifest_or_nothing_to_do() {
+    let name = "update--darwin--capture-title";
+    let golden = case_named(name);
+    let nothing = with_stderr_line(&golden, "update-capture-title", "[V2] INFO: Nothing to do");
+    for (case, rewrites, expected) in [
+        (&golden, true, Status::done()),
+        (&golden, false, unconfirmed()),
+        (&nothing, false, Status::done()),
+    ] {
+        let mut world = build_world(name, case).unwrap();
+        let manifest = world.ctx.paths.manifests_dir.join(world.app);
+        std::fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        std::fs::write(&manifest, "the old manifest").unwrap();
+        if rewrites {
+            let runner = RewritesTheManifest {
+                scripted: world.runner.clone(),
+                manifest,
+            };
+            world.ctx = world.ctx.clone().with_runner(std::sync::Arc::new(runner));
+        }
+        assert_eq!(
+            drive(&world, name, case).await,
+            Ok(expected),
+            "rewrites: {rewrites}"
+        );
+    }
 }
 
 /// `golden` with `transcript`'s output as its download reply, `line` added to stderr, and exit 0.
@@ -2895,7 +2972,7 @@ async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
 
     let status = update(&world.ctx, &world.host(), world.app, None, &ports).await;
 
-    assert_eq!(status, Ok(Status::done()));
+    assert_eq!(status, Ok(unconfirmed()));
     let frames = world.recorder.frames.lock().unwrap().clone();
     let last: Vec<(&str, Option<&str>)> = frames
         .iter()

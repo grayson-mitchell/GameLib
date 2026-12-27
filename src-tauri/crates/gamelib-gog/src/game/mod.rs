@@ -19,6 +19,7 @@ pub mod install;
 pub mod keep_saves;
 pub mod move_install;
 pub mod own_folder;
+mod proof;
 pub mod repair;
 pub mod setup_retry;
 pub mod uninstall;
@@ -78,6 +79,8 @@ pub struct Status {
     pub error: Option<String>,
     /// Why a failed download failed, where GameLib knows.
     pub cause: Option<FailCause>,
+    /// A done run that nothing gogdl left behind or printed confirms.
+    pub unconfirmed: bool,
 }
 
 impl Status {
@@ -86,6 +89,7 @@ impl Status {
             status: "done",
             error: None,
             cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -94,6 +98,7 @@ impl Status {
             status: "abort",
             error: None,
             cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -102,6 +107,7 @@ impl Status {
             status: "error",
             error,
             cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -110,7 +116,8 @@ impl Status {
         self
     }
 
-    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one.
+    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one, `unconfirmed` only
+    /// when it is true.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".into(), Value::from(self.status));
@@ -119,6 +126,9 @@ impl Status {
         }
         if let Some(cause) = self.cause {
             out.insert("cause".into(), Value::from(cause.as_str()));
+        }
+        if self.unconfirmed {
+            out.insert("unconfirmed".into(), Value::from(true));
         }
         Value::Object(out)
     }

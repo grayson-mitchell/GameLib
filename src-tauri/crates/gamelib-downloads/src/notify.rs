@@ -131,10 +131,23 @@ pub fn process_notification(
         }
         DmStatus::Done => {
             if !element::is_steam_managed_externally(element) {
-                let (key, default) = pick(
-                    ("notify.install.finished", "Installation Finished"),
-                    ("notify.update.finished", "Update Finished"),
-                );
+                let (key, default) = if outcome.unconfirmed {
+                    pick(
+                        (
+                            "gamelib:notify.install.unconfirmed",
+                            "Installed, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check.",
+                        ),
+                        (
+                            "gamelib:notify.update.unconfirmed",
+                            "Updated, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check.",
+                        ),
+                    )
+                } else {
+                    pick(
+                        ("notify.install.finished", "Installation Finished"),
+                        ("notify.update.finished", "Update Finished"),
+                    )
+                };
                 notify(key, default);
             }
             if outcome.deferred_to_setup {
@@ -151,6 +164,11 @@ pub fn process_notification(
                 if !install {
                     notify("notify.update.handedToSteam", "Update handed to Steam");
                 }
+            } else if outcome.unconfirmed {
+                ctx.host.log(
+                    Level::Warning,
+                    &format!("{action} of {app} ended, but the store did not confirm it"),
+                );
             } else {
                 ctx.host
                     .log(Level::Info, &format!("Finished {action} of {app}"));

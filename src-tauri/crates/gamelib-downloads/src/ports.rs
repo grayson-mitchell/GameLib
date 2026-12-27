@@ -75,6 +75,8 @@ pub struct RunOutcome {
     /// then means nothing: nothing is said about the end, and history records no status for a new
     /// entry and `abort` for one it replaces.
     pub unreported: bool,
+    /// The run ended as done and the store could not confirm it. The notification says so and the history keeps the mark.
+    pub unconfirmed: bool,
 }
 
 impl RunOutcome {
@@ -86,6 +88,7 @@ impl RunOutcome {
             handed_off_to_steam: false,
             error: None,
             unreported: false,
+            unconfirmed: false,
         }
     }
 

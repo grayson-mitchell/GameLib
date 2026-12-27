@@ -383,7 +383,12 @@ fn outcome_of(answer: Result<Value, String>, cancelled: bool) -> RunOutcome {
     let mut cause = None;
     let message = match answer {
         Ok(value) => match value.get("status").and_then(Value::as_str) {
-            Some("done") => return RunOutcome::of(DmStatus::Done),
+            Some("done") => {
+                return RunOutcome {
+                    unconfirmed: value.get("unconfirmed") == Some(&Value::Bool(true)),
+                    ..RunOutcome::of(DmStatus::Done)
+                }
+            }
             Some("abort") => return RunOutcome::of(DmStatus::Abort),
             _ => {
                 let text = |key: &str| value.get(key).and_then(Value::as_str);
@@ -1043,6 +1048,14 @@ mod tests {
                 timed_out: false,
                 busy: false,
                 cause: None
+            }
+        );
+        // A done answer can say it could not be confirmed.
+        assert_eq!(
+            run_with(Ok(json!({ "status": "done", "unconfirmed": true }))),
+            RunOutcome {
+                unconfirmed: true,
+                ..RunOutcome::of(DmStatus::Done)
             }
         );
         // A failed answer can say why, in one of two known words.
