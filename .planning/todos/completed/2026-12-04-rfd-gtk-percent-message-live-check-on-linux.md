@@ -31,3 +31,15 @@ backend's Linux compile is proven only by CI's Linux leg.
 
 Nothing is expected. If the text is wrong, re-check which rfd the Linux build resolved (`grep -A3 '^name = "rfd"$'
 src-tauri/Cargo.lock`, and `cargoFeatures.test.ts`'s rfd guard) before suspecting rfd.
+
+## Closed (2026-12-27)
+
+Shown as written on Pop!_OS 22.04, GNOME 42.9, X11. There are two paths now, not one:
+
+- Boxes with two or three buttons no longer use rfd on Linux (quick 261225-lu0): they are GameLib's own `gtk::MessageDialog`. Its
+  display test, `the_linux_dialog_answers_the_clicked_button_and_none_when_closed`, now also reads the labels on screen:
+  `Title 100% %s` and `Message %d %n` came back exact, and each button and a dismissal answered correctly.
+- The OK-only box still goes through rfd. A small program with rfd 0.16.1 (the locked version) and the call the dialog plugin makes
+  showed `Saved 100% to /games/%s/%n/%d_folder`; its labels read back exact, and the operator confirmed the line by eye.
+
+Not done: a box reached by hand inside a running GameLib.
