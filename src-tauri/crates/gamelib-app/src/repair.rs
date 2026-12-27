@@ -1,13 +1,19 @@
 //! Verify (the `repair` channel, 98.3-08): what `dispatch.repair` and each router's `repair` did, over ports.
 //!
-//! An offline app does nothing. Otherwise the tile is told `repairing` with a zero progress (so it does not read the
-//! last operation's 100%), the store's own verify runs, and the tile is told `done` whatever happened. Only a verify
-//! that ran to its end and did not fail says so in a notification. Pinned to `tests/fixtures/golden/repair/`, recorded
-//! from the real TypeScript.
+//! An offline app does nothing and answers so. Otherwise the tile is told `repairing` with a zero progress (so it does
+//! not read the last operation's 100%), the store's own verify runs, and the tile is told `done` whatever happened. How
+//! it ended is answered as a [`RepairReport`] and, unless the run was stopped or handed to Steam, said in a
+//! notification. Pinned to `tests/fixtures/golden/repair/`, recorded from the real TypeScript.
+//!
+//! **A store answer is not evidence.** `legendary`, `gogdl` and `nile` exit 0 after several refusals and failures, so for
+//! those three "verified", "repaired" and "finished" come only from a line of the helper's own output that says the check
+//! ran to its end. Each line is matched from its start, at the helper's own marker, so a game title on another line
+//! decides nothing. Anything not understood is [`VerifyOutcome::Unconfirmed`], never success. Steam's answer is
+//! GameLib's own and is read as it stands.
 //!
 //! Where this departs from the TypeScript, `golden/repair/deltas.json` names it: a store answer that carries an error is
-//! a failure, not a finished repair, and a notification that could not be shown does not strand the tile (a port's
-//! [`RepairPorts::notify`] cannot fail).
+//! a failure, not a finished repair; a store answer with no evidence is not a finished repair either; and a notification
+//! that could not be shown does not strand the tile (a port's [`RepairPorts::notify`] cannot fail).
 //!
 //! The Steam arm: the bridge's own verify for a title installed in its bridge bottle, else Mac Steam's validate for a
 //! title with a native manifest, else a refusal. Both are asked only for a numeric app id.
@@ -33,13 +39,13 @@ pub const FAILED: Text = Text {
     default: "Error Repairing",
 };
 
-/// The bridge verify put damaged files right.
+/// The verify put damaged files right.
 pub const REPAIRED: Text = Text {
     key: "gamelib:steam.verify.repaired",
     default: "Repaired damaged files",
 };
 
-/// The bridge verify found nothing to repair.
+/// The verify found nothing to repair.
 pub const CLEAN: Text = Text {
     key: "gamelib:steam.verify.clean",
     default: "All files verified",
@@ -50,6 +56,42 @@ pub const FINISHED: Text = Text {
     key: "notify.finished.reparing",
     default: "Finished Repairing",
 };
+
+/// A store's verify that ended without saying how it went.
+pub const UNCONFIRMED: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.unconfirmed",
+    default: "The store's check ended without saying how it went. Verify again to be sure, or see the log.",
+};
+
+/// The log line of such a run.
+const UNCONFIRMED_LINE: &str = "Repair ended without saying how it went";
+
+/// The fixed word a store's port error ends in when another task holds the game.
+const ALREADY_RUNNING: &str = ":already-running";
+
+/// How one Verify ended: the words of the renderer's `VerifyResult`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum VerifyOutcome {
+    Clean,
+    Repaired,
+    Finished,
+    Unconfirmed,
+    Failed,
+    Busy,
+    HandedOffToSteam,
+    Stopped,
+    Offline,
+}
+
+/// What a Verify answers the renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RepairReport {
+    pub outcome: VerifyOutcome,
+    /// The damaged files put right, with [`VerifyOutcome::Repaired`] where the store counts them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<u64>,
+}
 
 /// One Verify press.
 #[derive(Debug, Clone)]
@@ -123,12 +165,28 @@ pub trait RepairPorts {
 
 /// How a store's verify ended.
 enum Ended {
-    /// It ran to its end. `Some` when it says whether it repaired anything.
-    Finished(Option<bool>),
+    Clean,
+    Repaired(Option<u64>),
+    /// It ran to its end and does not say whether it repaired anything.
+    Finished,
+    Unconfirmed,
     HandedToSteam,
     Stopped,
+    /// Another task holds the game or the store. The text is logged.
+    Busy(String),
     /// `Some` text is logged; `None` when the store's own line already said it.
     Failed(Option<String>),
+}
+
+/// What a store helper's own output says about its check.
+enum Said {
+    Clean,
+    Repaired(Option<u64>),
+    Finished,
+    Unconfirmed,
+    /// The reason, in GameLib's words: nothing of the helper's output is quoted.
+    Failed(&'static str),
+    Busy(&'static str),
 }
 
 fn line<P: RepairPorts>(ports: &P, level: RepairLevel, source: LineSource, message: String) {
@@ -139,16 +197,210 @@ fn line<P: RepairPorts>(ports: &P, level: RepairLevel, source: LineSource, messa
     });
 }
 
+/// The lines of one of a helper's streams. A carriage return ends a line too: the helpers redraw their progress with it.
+fn lines(text: &str) -> impl Iterator<Item = &str> {
+    text.split(['\n', '\r'])
+}
+
+/// Whether a line starts with `head`.
+fn has_line(text: &str, head: &str) -> bool {
+    lines(text).any(|line| line.starts_with(head))
+}
+
+/// Whether one line starts with `head` and ends with `tail`.
+fn has_line_around(text: &str, head: &str, tail: &str) -> bool {
+    lines(text).any(|line| line.starts_with(head) && line.trim_end().ends_with(tail))
+}
+
+/// Whether a line starts with `marker` and holds `words` after it.
+fn marked_line_holds(text: &str, marker: &str, words: &str) -> bool {
+    lines(text).any(|line| {
+        line.strip_prefix(marker)
+            .is_some_and(|rest| rest.contains(words))
+    })
+}
+
+/// The number `text` starts with, and what follows it.
+fn leading_number(text: &str) -> Option<(u64, &str)> {
+    let end = text
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(text.len());
+    Some((text[..end].parse().ok()?, &text[end..]))
+}
+
+/// The count of `, {n} file(s) corrupted, {m} file(s) are missing.`
+fn epic_damaged(tail: &str) -> Option<u64> {
+    let (corrupted, rest) = leading_number(tail.strip_prefix(", ")?)?;
+    let (missing, rest) = leading_number(rest.strip_prefix(" file(s) corrupted, ")?)?;
+    if !rest.starts_with(" file(s) are missing") {
+        return None;
+    }
+    corrupted.checked_add(missing)
+}
+
+/// `legendary repair` (0.21.0). The first rule that holds decides.
+fn read_epic(stderr: &str) -> Said {
+    if has_line(
+        stderr,
+        "[cli] CRITICAL: Failed to acquire installed data lock",
+    ) {
+        return Said::Busy("another task holds the store's lock");
+    }
+    if has_line(
+        stderr,
+        "[cli] ERROR: The selected title has to be installed via a third-party store",
+    ) {
+        return Said::Failed("the game has to be installed through a third-party store");
+    }
+    if has_line_around(stderr, "[cli] ERROR: Game \"", "is not installed!") {
+        return Said::Failed("the store does not hold it as installed");
+    }
+    if has_line(
+        stderr,
+        "[cli] ERROR: To repair a game with a missing manifest",
+    ) {
+        return Said::Failed("its install manifest is missing");
+    }
+    if has_line(stderr, "[cli] INFO: Installation failed after ") {
+        return Said::Failed("downloading the damaged files failed");
+    }
+    if has_line_around(stderr, "[DLManager] CRITICAL: Writing for ", " failed!") {
+        return Said::Failed("a file could not be written");
+    }
+    // Damage ranks above the clean line, wherever the two stand.
+    let mut rest = lines(stderr);
+    if let Some(tail) = rest.find_map(|line| line.strip_prefix("[cli] ERROR: Verification failed"))
+    {
+        // Repaired only once the download of the damaged files says it ended.
+        return if rest
+            .any(|line| line.starts_with("[DLManager] INFO: All done! Download manager quitting"))
+        {
+            Said::Repaired(epic_damaged(tail))
+        } else {
+            Said::Unconfirmed
+        };
+    }
+    if has_line(stderr, "[cli] INFO: Verification finished successfully.") {
+        return Said::Clean;
+    }
+    Said::Unconfirmed
+}
+
+/// `gogdl repair` (v1.3.0), or GameLib's own refusal to run it. The first rule that holds decides.
+fn read_gog(stderr: &str, stdout: &str) -> Said {
+    if has_line(stderr, "Unable to repair game, ") {
+        return Said::Failed("it is not installed, or there are no sign-in credentials");
+    }
+    // gogdl then checks an empty list and reports that all files look good.
+    if has_line(stderr, "[LINUX] ERROR: Could not fetch game data") {
+        return Said::Failed("the game data could not be fetched");
+    }
+    if has_line(stderr, "[TASK_EXEC] CRITICAL: Task writer failed") {
+        return Said::Failed("a file could not be written");
+    }
+    if has_line(stdout, "Total files 0")
+        || has_line(stderr, "[V1] INFO: Nothing to do")
+        || has_line(stderr, "[V2] INFO: Nothing to do")
+    {
+        return Said::Unconfirmed;
+    }
+    let after = |markers: &'static [&'static str], words: &'static str| {
+        lines(stderr).find_map(move |line| {
+            markers
+                .iter()
+                .find_map(|marker| line.strip_prefix(marker))
+                .and_then(|rest| rest.strip_prefix(words))
+        })
+    };
+    if after(&["[V1] ", "[V2] ", "[LINUX] "], "INFO: All files look good").is_some() {
+        return Said::Clean;
+    }
+    if let Some((files, rest)) = after(&["[V1] ", "[V2] "], "INFO: Found ").and_then(leading_number)
+    {
+        if rest.starts_with(" broken files") {
+            return Said::Repaired(Some(files));
+        }
+    }
+    // A Linux build repairs and gives no count.
+    if has_line(stderr, "[LINUX] INFO: Verifying files") {
+        return Said::Finished;
+    }
+    Said::Unconfirmed
+}
+
+/// `nile verify` (v1.2.0). It never says whether it repaired anything, and prints its end after its refusals too.
+fn read_amazon(stderr: &str, stdout: &str) -> Said {
+    if marked_line_holds(
+        stderr,
+        "ERROR [CLI]:",
+        "Couldn't find what you are looking for",
+    ) {
+        return Said::Failed("the store did not find the game");
+    }
+    if marked_line_holds(stderr, "ERROR [DOWNLOAD]:", "Unable to load manifest") {
+        return Said::Failed("its install manifest could not be loaded");
+    }
+    if marked_line_holds(stderr, "ERROR [DOWNLOAD]:", "Not enough space available") {
+        return Said::Failed("there is not enough free disk space");
+    }
+    if has_line(stdout, "Checksum error for ") {
+        return Said::Failed("a replaced file is still damaged");
+    }
+    // nile puts a tab after its marker.
+    if lines(stderr).any(|line| {
+        line.strip_prefix("INFO [CLI]:")
+            .is_some_and(|rest| rest.trim_start().starts_with("Download complete"))
+    }) {
+        return Said::Finished;
+    }
+    Said::Unconfirmed
+}
+
 /// A store's answer. A stop and a hand-off finished nothing; an answer with an error failed.
-fn ended(answer: &Value) -> Ended {
+fn ended(request: &RepairRequest, answer: &Value) -> Ended {
     if answer["handedOffToSteam"] == true {
-        Ended::HandedToSteam
-    } else if answer["abort"] == true {
-        Ended::Stopped
-    } else if error_of(answer).is_some() {
-        Ended::Failed(None)
+        return Ended::HandedToSteam;
+    }
+    if answer["abort"] == true {
+        return Ended::Stopped;
+    }
+    if error_of(answer).is_some() {
+        return Ended::Failed(None);
+    }
+    let stderr = answer["stderr"].as_str().unwrap_or_default();
+    let stdout = answer["stdout"].as_str().unwrap_or_default();
+    let (store, said) = match request.runner {
+        Runner::Steam => {
+            return match answer["repaired"].as_bool() {
+                Some(true) => Ended::Repaired(None),
+                Some(false) => Ended::Clean,
+                None => Ended::Finished,
+            }
+        }
+        // Sideload checks nothing.
+        Runner::Sideload => return Ended::Unconfirmed,
+        Runner::Legendary => ("Epic Games", read_epic(stderr)),
+        Runner::Gog => ("GOG", read_gog(stderr, stdout)),
+        Runner::Nile => ("Amazon Games", read_amazon(stderr, stdout)),
+    };
+    let app_name = &request.app_name;
+    let refusal = |reason: &str| format!("{store} did not verify {app_name}: {reason}");
+    match said {
+        Said::Clean => Ended::Clean,
+        Said::Repaired(files) => Ended::Repaired(files),
+        Said::Finished => Ended::Finished,
+        Said::Unconfirmed => Ended::Unconfirmed,
+        Said::Failed(reason) => Ended::Failed(Some(refusal(reason))),
+        Said::Busy(reason) => Ended::Busy(refusal(reason)),
+    }
+}
+
+/// A call that answered nothing.
+fn not_answered(runner: Runner, error: String) -> Ended {
+    if matches!(runner, Runner::Gog | Runner::Nile) && error.ends_with(ALREADY_RUNNING) {
+        Ended::Busy(error)
     } else {
-        Ended::Finished(answer["repaired"].as_bool())
+        Ended::Failed(Some(error))
     }
 }
 
@@ -205,7 +457,7 @@ fn verify<P: RepairPorts>(request: &RepairRequest, ports: &P) -> Result<Value, S
 }
 
 /// One Verify press, start to end.
-pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) {
+pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairReport {
     let app_name = &request.app_name;
     let runner = request.runner.as_str();
     if !ports.is_online() {
@@ -215,7 +467,10 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) {
             LineSource::App,
             format!("App offline, skipping repair for game '{app_name}'."),
         );
-        return;
+        return RepairReport {
+            outcome: VerifyOutcome::Offline,
+            files: None,
+        };
     }
 
     ports.send_status(&StatusUpdate {
@@ -236,33 +491,472 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) {
 
     let title = ports.title();
     let how = match verify(request, ports) {
-        Ok(answer) => ended(&answer),
-        Err(error) => Ended::Failed(Some(error)),
+        Ok(answer) => ended(request, &answer),
+        Err(error) => not_answered(request.runner, error),
     };
     let app = |level, message: &str| line(ports, level, LineSource::App, message.to_string());
-    match how {
-        Ended::HandedToSteam => app(RepairLevel::Info, "Verify handed to Steam"),
-        Ended::Stopped => app(RepairLevel::Info, "Verify stopped"),
-        Ended::Finished(repaired) => {
-            let body = match repaired {
-                Some(true) => REPAIRED,
-                Some(false) => CLEAN,
-                None => FINISHED,
-            };
-            ports.notify(&title, &body);
-            app(RepairLevel::Info, "Finished repairing");
+    let finished = |body: Text| {
+        ports.notify(&title, &body);
+        app(RepairLevel::Info, "Finished repairing");
+    };
+    let failed = |error: Option<String>| {
+        ports.notify(&title, &FAILED);
+        if let Some(error) = error {
+            app(RepairLevel::Error, &error);
+        }
+    };
+    let mut files = None;
+    let outcome = match how {
+        Ended::HandedToSteam => {
+            app(RepairLevel::Info, "Verify handed to Steam");
+            VerifyOutcome::HandedOffToSteam
+        }
+        Ended::Stopped => {
+            app(RepairLevel::Info, "Verify stopped");
+            VerifyOutcome::Stopped
+        }
+        Ended::Clean => {
+            finished(CLEAN);
+            VerifyOutcome::Clean
+        }
+        Ended::Repaired(count) => {
+            finished(REPAIRED);
+            files = count;
+            VerifyOutcome::Repaired
+        }
+        Ended::Finished => {
+            finished(FINISHED);
+            VerifyOutcome::Finished
+        }
+        Ended::Unconfirmed => {
+            ports.notify(&title, &UNCONFIRMED);
+            app(RepairLevel::Warning, UNCONFIRMED_LINE);
+            VerifyOutcome::Unconfirmed
+        }
+        Ended::Busy(error) => {
+            failed(Some(error));
+            VerifyOutcome::Busy
         }
         Ended::Failed(error) => {
-            ports.notify(&title, &FAILED);
-            if let Some(error) = error {
-                app(RepairLevel::Error, &error);
-            }
+            failed(error);
+            VerifyOutcome::Failed
         }
-    }
+    };
 
     ports.send_status(&StatusUpdate {
         app_name: app_name.clone(),
         runner,
         status: DONE,
     });
+    RepairReport { outcome, files }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    const APP: &str = "4207";
+
+    const EPIC_CLEAN: &str = include_str!(
+        "../../gamelib-legendary/tests/fixtures/transcripts/repair-capture-title/chunks.json"
+    );
+    const GOG_BROKEN: &str = include_str!(
+        "../../gamelib-gog/tests/fixtures/transcripts/repair-capture-title/chunks.json"
+    );
+
+    const ALL_DONE: &str = "[DLManager] INFO: All done! Download manager quitting...";
+    const DAMAGED: &str =
+        "[cli] ERROR: Verification failed, 2 file(s) corrupted, 1 file(s) are missing.";
+    const EPIC_OK: &str = "[cli] INFO: Verification finished successfully.";
+
+    /// Online, with the store's answer scripted. A Steam game is installed in its bridge bottle.
+    struct Fake {
+        online: bool,
+        answer: Result<Value, String>,
+        notices: RefCell<Vec<Text>>,
+        lines: RefCell<Vec<RepairLine>>,
+        statuses: RefCell<Vec<&'static str>>,
+    }
+
+    impl Fake {
+        fn answering(answer: Result<Value, String>) -> Self {
+            Self {
+                online: true,
+                answer,
+                notices: RefCell::default(),
+                lines: RefCell::default(),
+                statuses: RefCell::default(),
+            }
+        }
+    }
+
+    impl RepairPorts for Fake {
+        fn is_online(&self) -> bool {
+            self.online
+        }
+        fn send_status(&self, update: &StatusUpdate) {
+            self.statuses.borrow_mut().push(update.status);
+        }
+        fn send_progress(&self, _update: &ProgressUpdate) {}
+        fn title(&self) -> String {
+            "Fixture".to_string()
+        }
+        fn notify(&self, _title: &str, body: &Text) {
+            self.notices.borrow_mut().push(*body);
+        }
+        fn log(&self, line: &RepairLine) {
+            self.lines.borrow_mut().push(line.clone());
+        }
+        fn store_repair(&self) -> Result<Value, String> {
+            self.answer.clone()
+        }
+        fn bridge_install(&self) -> bool {
+            true
+        }
+        fn bridge_verify(&self) -> Result<Value, String> {
+            self.answer.clone()
+        }
+        fn acf_listed(&self) -> bool {
+            false
+        }
+        fn steam_validate(&self) -> Result<Value, String> {
+            self.answer.clone()
+        }
+    }
+
+    fn run(runner: Runner, fake: &Fake) -> RepairReport {
+        repair(
+            &RepairRequest {
+                app_name: APP.to_string(),
+                runner,
+            },
+            fake,
+        )
+    }
+
+    /// One run whose store helper printed `stderr` and `stdout` and exited 0.
+    fn printed(runner: Runner, stderr: &str, stdout: &str) -> (RepairReport, Fake) {
+        let fake = Fake::answering(Ok(json!({ "stderr": stderr, "stdout": stdout })));
+        let report = run(runner, &fake);
+        (report, fake)
+    }
+
+    fn of(outcome: VerifyOutcome) -> RepairReport {
+        RepairReport {
+            outcome,
+            files: None,
+        }
+    }
+
+    fn repaired(files: u64) -> RepairReport {
+        RepairReport {
+            outcome: VerifyOutcome::Repaired,
+            files: Some(files),
+        }
+    }
+
+    /// The text of one pipe of a recorded run.
+    fn pipe(transcript: &str, name: &str) -> String {
+        let chunks: Value = serde_json::from_str(transcript).unwrap();
+        chunks
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|chunk| chunk["pipe"] == name)
+            .map(|chunk| chunk["text"].as_str().unwrap())
+            .collect()
+    }
+
+    fn lines_of(lines: &[&str]) -> String {
+        lines.join("\n")
+    }
+
+    fn errors(fake: &Fake) -> Vec<String> {
+        fake.lines
+            .borrow()
+            .iter()
+            .filter(|line| line.level == RepairLevel::Error)
+            .map(|line| line.message.clone())
+            .collect()
+    }
+
+    #[test]
+    fn repair_epic_recorded_clean_run_is_clean() {
+        let (report, fake) = printed(
+            Runner::Legendary,
+            &pipe(EPIC_CLEAN, "stderr"),
+            &pipe(EPIC_CLEAN, "stdout"),
+        );
+        assert_eq!(report, of(VerifyOutcome::Clean));
+        assert_eq!(*fake.notices.borrow(), [CLEAN]);
+        assert_eq!(*fake.statuses.borrow(), [REPAIRING, DONE]);
+    }
+
+    #[test]
+    fn repair_epic_damaged_files_are_counted_only_once_the_download_ended() {
+        let stderr = lines_of(&[DAMAGED, "[cli] INFO: Preparing download", ALL_DONE]);
+        let (report, fake) = printed(Runner::Legendary, &stderr, "");
+        assert_eq!(report, repaired(3));
+        assert_eq!(*fake.notices.borrow(), [REPAIRED]);
+
+        let crlf = stderr.replace('\n', "\r\n");
+        assert_eq!(printed(Runner::Legendary, &crlf, "").0, repaired(3));
+
+        let cut = lines_of(&[DAMAGED, "[cli] INFO: Preparing download"]);
+        assert_eq!(
+            printed(Runner::Legendary, &cut, "").0,
+            of(VerifyOutcome::Unconfirmed)
+        );
+    }
+
+    #[test]
+    fn repair_epic_damage_ranks_above_a_clean_line() {
+        let both = lines_of(&[DAMAGED, ALL_DONE, EPIC_OK]);
+        assert_eq!(printed(Runner::Legendary, &both, "").0, repaired(3));
+        let no_end = lines_of(&[DAMAGED, EPIC_OK]);
+        assert_eq!(
+            printed(Runner::Legendary, &no_end, "").0,
+            of(VerifyOutcome::Unconfirmed)
+        );
+    }
+
+    #[test]
+    fn repair_epic_a_left_over_repair_file_confirms_nothing() {
+        for end in [
+            ALL_DONE,
+            "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...",
+        ] {
+            let stderr = lines_of(&["[cli] INFO: Using existing repair file", end]);
+            assert_eq!(
+                printed(Runner::Legendary, &stderr, "").0,
+                of(VerifyOutcome::Unconfirmed),
+                "{end}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_gog_reads_broken_clean_and_linux_runs() {
+        let (report, fake) = printed(
+            Runner::Gog,
+            &pipe(GOG_BROKEN, "stderr"),
+            &pipe(GOG_BROKEN, "stdout"),
+        );
+        assert_eq!(report, repaired(1));
+        assert_eq!(*fake.notices.borrow(), [REPAIRED]);
+
+        for clean in ["[V1] ", "[V2] ", "[LINUX] "] {
+            let stderr = format!("{clean}INFO: All files look good");
+            assert_eq!(
+                printed(Runner::Gog, &stderr, "").0,
+                of(VerifyOutcome::Clean),
+                "{clean}"
+            );
+        }
+
+        let linux = lines_of(&["[LINUX] INFO: Verifying files", "[LINUX] INFO: Downloading"]);
+        let (report, fake) = printed(Runner::Gog, &linux, "");
+        assert_eq!(report, of(VerifyOutcome::Finished));
+        assert_eq!(*fake.notices.borrow(), [FINISHED]);
+    }
+
+    #[test]
+    fn repair_amazon_finishes_unless_it_refused_first() {
+        let complete = "INFO [CLI]:\t Download complete";
+        let (report, fake) = printed(Runner::Nile, complete, "");
+        assert_eq!(report, of(VerifyOutcome::Finished));
+        assert_eq!(*fake.notices.borrow(), [FINISHED]);
+
+        let stderr = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
+        assert_eq!(
+            printed(Runner::Nile, &stderr, "").0,
+            of(VerifyOutcome::Failed)
+        );
+    }
+
+    #[test]
+    fn repair_every_refusal_and_failure_row_says_so_and_quotes_nothing() {
+        use Runner::{Gog, Legendary, Nile};
+        use VerifyOutcome::{Busy, Failed};
+        let amazon_ok = "INFO [CLI]:\t Download complete";
+        let rows: [(Runner, &str, &str, VerifyOutcome); 14] = [
+            (Legendary, "[cli] CRITICAL: Failed to acquire installed data lock, only one instance of Legendary may install/import/move applications at a time.", "", Busy),
+            (Legendary, "[cli] ERROR: The selected title has to be installed via a third-party store (Origin), please visit SECRET", "", Failed),
+            (Legendary, "[cli] ERROR: Game \"SECRET\" is not installed!", "", Failed),
+            (Legendary, "[cli] ERROR: To repair a game with a missing manifest you must run the command with \"--repair-and-update\". SECRET", "", Failed),
+            (Legendary, "[cli] INFO: Installation failed after 12.00 seconds.", "", Failed),
+            (Legendary, "[DLManager] CRITICAL: Writing for /SECRET/file.bin failed!", "", Failed),
+            (Gog, "Unable to repair game, no credentials", "", Failed),
+            (Gog, "Unable to repair game, it is not installed", "", Failed),
+            (Gog, "[LINUX] ERROR: Could not fetch game data SECRET\n[LINUX] INFO: All files look good", "", Failed),
+            (Gog, "[TASK_EXEC] CRITICAL: Task writer failed SECRET", "", Failed),
+            (Nile, "ERROR [CLI]:\t Couldn't find what you are looking for SECRET", "", Failed),
+            (Nile, "ERROR [DOWNLOAD]:\t Unable to load manifest SECRET", "", Failed),
+            (Nile, "ERROR [DOWNLOAD]:\t Not enough space available", "", Failed),
+            (Nile, "", "Checksum error for SECRET/file.bin", Failed),
+        ];
+        for (runner, stderr, stdout, outcome) in rows {
+            // Every helper goes on to print its ordinary end after some of these.
+            let tail = match runner {
+                Legendary => format!("{EPIC_OK}\n{ALL_DONE}"),
+                Gog => "[V2] INFO: All files look good".to_string(),
+                _ => amazon_ok.to_string(),
+            };
+            let (report, fake) = printed(runner, &format!("{stderr}\n{tail}"), stdout);
+            let row = format!("{stderr}{stdout}");
+            assert_eq!(report, of(outcome), "{row}");
+            assert_eq!(*fake.notices.borrow(), [FAILED], "{row}");
+            let errors = errors(&fake);
+            assert_eq!(errors.len(), 1, "{row}: {errors:?}");
+            assert!(!errors[0].contains("SECRET"), "{row}: {errors:?}");
+            assert!(
+                !fake
+                    .lines
+                    .borrow()
+                    .iter()
+                    .any(|line| line.message == "Finished repairing"),
+                "{row}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_nothing_to_check_is_unconfirmed() {
+        for (stderr, stdout) in [
+            ("[V2] INFO: All files look good", "Total files 0"),
+            (
+                "[V1] INFO: Nothing to do\n[V1] INFO: All files look good",
+                "",
+            ),
+            ("[V2] INFO: Nothing to do", ""),
+        ] {
+            assert_eq!(
+                printed(Runner::Gog, stderr, stdout).0,
+                of(VerifyOutcome::Unconfirmed),
+                "{stderr}{stdout}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_output_that_says_nothing_is_never_finished() {
+        for runner in [Runner::Legendary, Runner::Gog, Runner::Nile] {
+            for stderr in [
+                "",
+                "something else entirely",
+                "[cli] INFO: Verifying \"A game\" version \"1\"\n[cli] INFO: Verification fini",
+            ] {
+                let (report, fake) = printed(runner, stderr, "");
+                assert_eq!(
+                    report,
+                    of(VerifyOutcome::Unconfirmed),
+                    "{runner:?} {stderr}"
+                );
+                assert_eq!(*fake.notices.borrow(), [UNCONFIRMED], "{runner:?} {stderr}");
+                let lines = fake.lines.borrow();
+                assert!(
+                    lines.iter().any(|line| line.level == RepairLevel::Warning),
+                    "{runner:?}"
+                );
+                assert!(
+                    !lines
+                        .iter()
+                        .any(|line| line.message == "Finished repairing"),
+                    "{runner:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn repair_a_store_already_at_work_on_the_game_is_busy() {
+        for (runner, word) in [
+            (Runner::Gog, "gog_repair:already-running"),
+            (Runner::Nile, "nile_repair:already-running"),
+        ] {
+            let fake = Fake::answering(Err(word.to_string()));
+            assert_eq!(run(runner, &fake), of(VerifyOutcome::Busy), "{word}");
+            assert_eq!(*fake.notices.borrow(), [FAILED], "{word}");
+            assert_eq!(errors(&fake), [word], "{word}");
+        }
+    }
+
+    #[test]
+    fn repair_steam_keeps_its_own_answer() {
+        for (answer, report) in [
+            (Ok(json!({ "repaired": true })), of(VerifyOutcome::Repaired)),
+            (Ok(json!({ "repaired": false })), of(VerifyOutcome::Clean)),
+            (Ok(json!({ "stdout": "" })), of(VerifyOutcome::Finished)),
+            (
+                Ok(json!({ "handedOffToSteam": true })),
+                of(VerifyOutcome::HandedOffToSteam),
+            ),
+            (Ok(json!({ "abort": true })), of(VerifyOutcome::Stopped)),
+            (Ok(json!({ "error": "no" })), of(VerifyOutcome::Failed)),
+            (
+                Err("Another task is running for this game".to_string()),
+                of(VerifyOutcome::Failed),
+            ),
+        ] {
+            let shown = format!("{answer:?}");
+            assert_eq!(
+                run(Runner::Steam, &Fake::answering(answer)),
+                report,
+                "{shown}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_offline_says_offline_and_reaches_nothing() {
+        let mut fake = Fake::answering(Err("unused".to_string()));
+        fake.online = false;
+        assert_eq!(run(Runner::Gog, &fake), of(VerifyOutcome::Offline));
+        assert!(fake.notices.borrow().is_empty());
+        assert!(fake.statuses.borrow().is_empty());
+        let lines = fake.lines.borrow();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].level, RepairLevel::Warning);
+    }
+
+    #[test]
+    fn repair_a_title_that_holds_a_row_s_words_changes_nothing() {
+        for (runner, stderr) in [
+            (
+                Runner::Legendary,
+                "[cli] INFO: Verifying \"[cli] INFO: Verification finished successfully.\" version \"1\"",
+            ),
+            (
+                Runner::Legendary,
+                "[cli] INFO: Loading \"[cli] CRITICAL: Failed to acquire installed data lock\"",
+            ),
+            (
+                Runner::Gog,
+                "[V2] INFO: Verifying /games/INFO: All files look good/Unable to repair game, ",
+            ),
+            (
+                Runner::Nile,
+                "INFO [CLI]:\t Verifying \"Download complete\"",
+            ),
+        ] {
+            assert_eq!(
+                printed(runner, stderr, "").0,
+                of(VerifyOutcome::Unconfirmed),
+                "{stderr}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_report_crosses_as_the_renderer_s_verify_result() {
+        assert_eq!(
+            json!(repaired(3)),
+            json!({ "outcome": "repaired", "files": 3 })
+        );
+        assert_eq!(
+            json!(of(VerifyOutcome::HandedOffToSteam)),
+            json!({ "outcome": "handedOffToSteam" })
+        );
+    }
 }

@@ -8,7 +8,7 @@ import {
 } from 'frontend/components/UI'
 import { getInstallInfo, getPreferredInstallLanguage } from 'frontend/helpers'
 import DLCDownloadListing from 'frontend/screens/Library/components/InstallModal/DownloadDialog/DLCDownloadListing'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Tabs, Tab } from '@mui/material'
 import { useTranslation } from 'react-i18next'
 import BuildSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BuildSelector'
@@ -23,16 +23,20 @@ import BranchSelector from 'frontend/screens/Library/components/InstallModal/Dow
 interface GOGModifyInstallModal {
   gameInfo: GogGameInfo
   onClose: () => void
+  /** The form's first read of the install details answered nothing or failed. */
+  onLoadFailed: () => void
 }
 
 export default function GOGModifyInstallModal({
   gameInfo,
-  onClose
+  onClose,
+  onLoadFailed
 }: GOGModifyInstallModal) {
   const { t, i18n } = useTranslation('gamepage')
   const { t: tr } = useTranslation()
   const isLinux = gameInfo.install.platform === 'linux'
   const [gameInstallInfo, setGameInstallInfo] = useState<GogInstallInfo>()
+  const loadedRef = useRef(false)
 
   const [installLanguages, setInstallLanguages] = useState<string[]>([])
   const [installLanguage, setInstallLanguage] = useState<string>(
@@ -139,21 +143,34 @@ export default function GOGModifyInstallModal({
   }, [])
 
   useEffect(() => {
+    let superseded = false
     async function get() {
-      const installInfo = (await getInstallInfo(
-        gameInfo.app_name,
-        'gog',
-        gameInfo.install.platform || 'windows',
-        undefined,
-        branch || gameInfo.install.branch
-      )) as GogInstallInfo | null
+      let installInfo: GogInstallInfo | null = null
+      try {
+        installInfo = (await getInstallInfo(
+          gameInfo.app_name,
+          'gog',
+          gameInfo.install.platform || 'windows',
+          undefined,
+          branch || gameInfo.install.branch
+        )) as GogInstallInfo | null
+      } catch (error) {
+        console.error(error)
+        window.api.logError(String(error))
+      }
+      if (superseded) return
       if (!installInfo) {
-        // TODO: Handle error
+        // A loaded form stays: this read was only for another branch.
+        if (!loadedRef.current) onLoadFailed()
         return
       }
+      loadedRef.current = true
       setGameInstallInfo(installInfo)
     }
     get()
+    return () => {
+      superseded = true
+    }
   }, [branch, savedBranchPassword])
 
   useEffect(() => {

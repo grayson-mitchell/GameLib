@@ -25,7 +25,8 @@ interface Props {
  */
 const SizeRow = ({ gameInfo, gates }: Props) => {
   const { t } = useTranslation('gamelib')
-  const { is, runner, gameInstallInfo } = useContext(GameContext)
+  const { is, runner, gameInstallInfo, installInfoFailed, retryInstallInfo } =
+    useContext(GameContext)
   const [showModify, setShowModify] = useState(false)
 
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
@@ -64,6 +65,8 @@ const SizeRow = ({ gameInfo, gates }: Props) => {
         <ModifyInstallModal
           gameInfo={gameInfo}
           gameInstallInfo={gameInstallInfo}
+          installInfoFailed={installInfoFailed}
+          onRetryInstallInfo={retryInstallInfo}
           onClose={() => setShowModify(false)}
         />
       )}

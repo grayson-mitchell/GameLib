@@ -86,6 +86,12 @@ const SLOTS: SlotEntry[] = [
     tsx: `${UI}/HumbleRefreshFailedNotice/index.tsx`,
     scss: `${UI}/HumbleRefreshFailedNotice/index.scss`,
     rootBase: 'humbleRefreshFailedNotice'
+  },
+  {
+    name: 'ActionOutcomeNotice',
+    tsx: `${UI}/ActionOutcomeNotice/index.tsx`,
+    scss: `${UI}/ActionOutcomeNotice/index.scss`,
+    rootBase: 'actionOutcomeNotice'
   }
 ]
 

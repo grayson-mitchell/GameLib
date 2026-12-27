@@ -1,9 +1,9 @@
 import './index.css'
 
-import { WineVersionInfo } from 'common/types'
+import { WineInstallResult, WineVersionInfo } from 'common/types'
 import DownIcon from 'frontend/assets/down-icon.svg?react'
 import StopIcon from 'frontend/assets/stop-icon.svg?react'
-import React, { useMemo } from 'react'
+import React, { useMemo, useState } from 'react'
 import classNames from 'classnames'
 import {
   faRepeat,
@@ -14,6 +14,7 @@ import { SvgButton } from 'frontend/components/UI'
 import { useTranslation } from 'react-i18next'
 
 import { size } from 'frontend/helpers'
+import { pushWineInstallFailure } from 'frontend/state/ActionOutcomeNotice'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import useWineManagerState from '../../state'
 import { useShallow } from 'zustand/react/shallow'
@@ -33,6 +34,8 @@ const WineItem = ({
 }: WineVersionInfo) => {
   const { t } = useTranslation()
   const state = useWineManagerState(useShallow((state) => state[version]))
+  // The last install pressed on this row failed.
+  const [installFailed, setInstallFailed] = useState(false)
 
   const isDownloading = state?.status === 'downloading'
   const unZipping = state?.status === 'unzipping'
@@ -57,8 +60,13 @@ const WineItem = ({
   }
 
   async function install() {
-    // Progress and the outcome notification arrive by push from the backend;
-    // a rejection here only needs logging instead of going unhandled.
+    setInstallFailed(false)
+    const failed = (step?: WineInstallResult['step']) => {
+      pushWineInstallFailure(version, step)
+      setInstallFailed(true)
+    }
+    // Progress and the OS notification arrive by push from the backend. How the
+    // install ended is the answer; a failed one resolves too.
     return window.api
       .installWineVersion({
         version,
@@ -73,12 +81,18 @@ const WineItem = ({
         installDir,
         release_notes_link
       })
-      .catch((error) =>
+      .then((result) => {
+        if (result.outcome === 'error') failed(result.step)
+      })
+      .catch((error) => {
         window.api.logError(`Installing ${version} failed: ${error}`)
-      )
+        failed()
+      })
   }
 
   async function remove() {
+    // A removed version is not a failed install.
+    setInstallFailed(false)
     window.api.removeWineVersion({
       version,
       date,
@@ -100,6 +114,9 @@ const WineItem = ({
     }
     if (isInstalled) {
       return size(disksize)
+    }
+    if (installFailed && !isDownloading) {
+      return t('notify.install.error', 'Installation Failed')
     }
     return size(downsize)
   }

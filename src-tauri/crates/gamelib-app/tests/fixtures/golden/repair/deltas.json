@@ -7,6 +7,16 @@
       "nile--error-answer"
     ]
   },
+  "a-store-answer-without-evidence-is-not-finished": {
+    "reason": "The TypeScript said Finished Repairing for any store answer without an error, also for a check that never ran. The port reads the store's own output for evidence; these recorded answers hold none, so it says the check ended without saying how it went and logs a warning.",
+    "cases": [
+      "gog--success",
+      "legendary--success",
+      "nile--success",
+      "notify-throws--success",
+      "sideload--noop"
+    ]
+  },
   "a-notification-that-fails-does-not-strand-the-tile": {
     "reason": "The TypeScript's throwing notify rejected the call before the done status, leaving the tile on repairing. The port's notify cannot fail, so the run logs its end, sends done and resolves.",
     "cases": [

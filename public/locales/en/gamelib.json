@@ -327,6 +327,7 @@
             "engine": "Engine",
             "engineBottle": "bottle \"{{bottle}}\"",
             "failure": {
+                "installInfo": "Couldn't load the install details. Details are in the log.",
                 "move": "Move failed. Details are in the log.",
                 "removeAllCopies": "Couldn't remove every copy. Details are in the log.",
                 "setFolder": "Couldn't set the install folder. Details are in the log.",
@@ -388,6 +389,14 @@
             "update": "Update",
             "upToDate": "· up to date",
             "verify": "Verify",
+            "verifyResult": {
+                "busy": "Another task for this game or store is still running. Try Verify again when it has finished.",
+                "offline": "You're offline. Verify needs an internet connection.",
+                "repairedCount_one": "Repaired {{count}} damaged file",
+                "repairedCount_other": "Repaired {{count}} damaged files",
+                "steam": "Steam is checking the files. Its Downloads page shows the progress.",
+                "unconfirmed": "The store's check ended without saying how it went. Verify again to be sure, or see the log."
+            },
             "version": "Version",
             "versionUnknown": "Unknown",
             "whatsNew": "What's new",
@@ -1585,6 +1594,17 @@
     "wineExplanation": {
         "wine-crossover": "Wine-Crossover is based on the Crossover OpenSource Wine project and is recommended for DX11 or older games.",
         "wine-staging-macos": "Wine-Staging-macOS is based on the mainline Wine project and is recommended for DX11 or older games, especially when paired with the DXMT tool."
+    },
+    "wineManager": {
+        "installFailed": {
+            "checksum": "The downloaded file is damaged. Try again.",
+            "download": "The download failed. Try again, and check your internet connection if it keeps failing.",
+            "files": "GameLib couldn't read or write the files. Check the free disk space and the access to the install folder.",
+            "noLink": "This version has no usable download link. Refresh the list or choose another version.",
+            "other": "Details are in the log.",
+            "title": "Couldn't install {{version}}",
+            "unpack": "The downloaded file couldn't be unpacked. It may be damaged, or the disk may be full."
+        }
     },
     "winetricks": {
         "unavailable": "Winetricks component management is unavailable on this build",

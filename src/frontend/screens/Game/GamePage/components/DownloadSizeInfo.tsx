@@ -56,7 +56,8 @@ const SteamInstallSize = ({ appId }: { appId: string }) => {
 const DownloadSizeInfo = ({ gameInfo }: Props) => {
   const { t } = useTranslation('gamepage')
   const { t: tGamelib } = useTranslation('gamelib')
-  const { gameInstallInfo, runner } = useContext(GameContext)
+  const { gameInstallInfo, installInfoFailed, retryInstallInfo, runner } =
+    useContext(GameContext)
   const connectivity = useUiState((s) => s.connectivity)
 
   if (connectivity.status !== 'online') {
@@ -81,12 +82,17 @@ const DownloadSizeInfo = ({ gameInfo }: Props) => {
     return null
   }
 
+  const unknown = installInfoFailed
+    ? t('game.installSizeUnknown', 'Unknown')
+    : undefined
   const downloadSize =
-    gameInstallInfo?.manifest?.download_size &&
-    size(Number(gameInstallInfo?.manifest?.download_size))
+    unknown ??
+    (gameInstallInfo?.manifest?.download_size &&
+      size(Number(gameInstallInfo?.manifest?.download_size)))
   const installSize =
-    gameInstallInfo?.manifest?.disk_size &&
-    size(Number(gameInstallInfo?.manifest?.disk_size))
+    unknown ??
+    (gameInstallInfo?.manifest?.disk_size &&
+      size(Number(gameInstallInfo?.manifest?.disk_size)))
 
   return (
     <>
@@ -95,6 +101,21 @@ const DownloadSizeInfo = ({ gameInfo }: Props) => {
           'gamelib:gamepage.installTab.downloadSize',
           'Download size'
         )}
+        failure={
+          installInfoFailed
+            ? {
+                message: tGamelib(
+                  'gamelib:gamepage.installTab.failure.installInfo',
+                  "Couldn't load the install details. Details are in the log."
+                ),
+                retryLabel: tGamelib(
+                  'gamelib:gamepage.installTab.retry',
+                  'Retry'
+                ),
+                onRetry: () => retryInstallInfo?.()
+              }
+            : undefined
+        }
       >
         {downloadSize ??
           `${t('game.getting-download-size', 'Getting download size')}...`}

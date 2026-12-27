@@ -6,7 +6,8 @@ import {
   Runner,
   UpdateParams,
   LaunchOption,
-  ButtonOptions
+  ButtonOptions,
+  VerifyResult
 } from 'common/types'
 
 import { TFunction } from 'i18next'
@@ -171,7 +172,7 @@ function handleStopInstallation(
   })
 }
 
-const repair = async (appName: string, runner: Runner): Promise<void> =>
+const repair = async (appName: string, runner: Runner): Promise<VerifyResult> =>
   window.api.repair(appName, runner)
 
 type LaunchOptions = {

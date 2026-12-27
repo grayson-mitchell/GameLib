@@ -1557,7 +1557,7 @@
           "strict": true
         }
       ],
-      "returns": "void"
+      "returns": "WineInstallResult"
     },
     {
       "channel": "isAddedToSteam",
@@ -2220,7 +2220,7 @@
           ]
         }
       ],
-      "returns": "void"
+      "returns": "VerifyResult"
     },
     {
       "channel": "requestAppSettings",

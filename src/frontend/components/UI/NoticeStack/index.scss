@@ -114,7 +114,8 @@
   width: 16px;
   height: 16px;
   padding-top: 1px;
-  color: var(--accent);
+  // A notice whose tone is its outcome sets --notice-icon-color on its own root.
+  color: var(--notice-icon-color, var(--accent));
 }
 
 .noticeStackText {
