@@ -37,3 +37,12 @@ that exits 0 with a known failure line is a failure, and the message names a ful
 no known line means for an install: calling every such run failed would be worse than today if a helper changes its wording.
 
 Live check: install a game from each store to a small volume that fills up during the download.
+
+## Also from the 261227-hqh verification (2026-12-27)
+
+- Amazon Verify can still say "Finished Repairing" after a failed repair. nile 1.2.0 runs each file in a thread pool and never looks at
+  an exception a worker raised, so a lost connection, a write error or an unreadable file prints nothing, and "Download complete" still
+  follows. Reading its output is not enough for Amazon: compare the files with the manifest after the run, for Verify and for installs.
+- A Steam bridge Verify that skipped a depot and repaired nothing ends as "Finished Repairing" with the success colour
+  (`src-tauri/crates/gamelib-steambridge/src/maintenance/verify.rs`, `src-tauri/crates/gamelib-app/src/repair.rs`). Say that it was
+  only partly checked.

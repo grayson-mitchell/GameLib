@@ -2943,6 +2943,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-czv | No console window beside a game launch on Windows; a closed console window counts as a stop | 2026-12-27 | c45b88ac97 | Seven crates' tests pass on Windows; checked through the real gogdl; live Balrum launch passed | [261227-czv-gog-game-launch-on-windows-shows-a-conso](./quick/261227-czv-gog-game-launch-on-windows-shows-a-conso/) |
 | 261227-d5n | Fix todo: Windows test harness faults (path separators in jest census suites, win32 skips for POSIX-only tests, steampoll adoption rig reads a scripted ActiveUser) | 2026-12-27 | b3580ac196 | — | [261227-d5n-fix-todo-windows-test-harness-faults-in-](./quick/261227-d5n-fix-todo-windows-test-harness-faults-in-/) |
 | 261227-en4 | Programs started after a Linux self-update no longer get the old AppImage's paths (`child_env` drops older mounts of the same AppImage) | 2026-12-27 | 5a4d775f21 | Fixed in code; live check owed at the next real update | [261227-en4-relaunch-after-linux-self-update-keeps-t](./quick/261227-en4-relaunch-after-linux-self-update-keeps-t/) |
+| 261227-hqe | Downloads: a pause or removal starts the next one, a failed GOG run is not finished, notifications name Steam games | 2026-12-27 | d547a6d8d4 | — | .planning/quick/261227-hqe-downloads-fix-three-todos-in-planning-todos-pending-read-eac |
+| 261227-hqf | GOG: token life from its sign-in time, account name and id out of the logs, changed install path recorded behind a folder check | 2026-12-27 | 088fae9aa4 | — | .planning/quick/261227-hqf-gog-fix-three-todos-in-planning-todos-pending-read-each-in-f |
+| 261227-hqg | Steam launch: notices for an update, another account and a game that did not start; last played never in the future | 2026-12-27 | b8ee6834ef | — | .planning/quick/261227-hqg-steam-launch-fix-three-todos-in-planning-todos-pending-read |
+| 261227-hqh | Verify and Wine installs say how they ended; the game page survives a failed details read | 2026-12-27 | 7712c3ea11 | — | .planning/quick/261227-hqh-silent-failures-fix-three-todos-in-planning-todos-pending-re |
 
 ## Deferred Items
 

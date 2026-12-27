@@ -9,7 +9,7 @@
       "quick_id": "261227-hqe",
       "client_id": null,
       "description": "Downloads: fix three todos in .planning/todos/pending/ (read each in full first): 2026-12-25-pausing-or-removing-a-download-does-not-start-the-next.md (follow its Operator decision), 2026-12-25-resumed-gog-download-listed-finished-with-nothing-installed.md, 2026-12-22-notification-title-shows-an-app-id-instead-of-the-game.md. Find each cause before changing code; add regression tests.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-downloads/src/actor.rs",
@@ -37,18 +37,18 @@
       ],
       "directory": null,
       "worktree": null,
-      "dispatched_worktree": "/Users/graysonmitchell/Projects/GameLib/.claude/worktrees/agent-a9b8e3f9cca163f4b",
-      "dispatched_branch": "worktree-agent-a9b8e3f9cca163f4b",
-      "dispatched_base": "2105f7f5ce5174418d01e6c54bcbae5b0fa3f885",
+      "dispatched_worktree": null,
+      "dispatched_branch": null,
+      "dispatched_base": null,
       "wave": 0,
-      "commit": null,
+      "commit": "d547a6d8d4",
       "failure_reason": null
     },
     {
       "quick_id": "261227-hqf",
       "client_id": null,
       "description": "GOG: fix three todos in .planning/todos/pending/ (read each in full first): 2026-12-25-gog-token-kept-past-its-expiry-every-second-hour.md, 2026-12-25-gog-user-name-and-id-are-written-to-the-log.md, 2026-12-13-gog-change-install-path-has-no-rust-op.md (its TypeScript files are deleted; the gap is now in the Rust gamelib-gog crate and the shell's changeInstallPath route). Add regression tests.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-gog/src/auth/credentials.rs",
@@ -81,14 +81,14 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 1,
-      "commit": null,
+      "commit": "088fae9aa4",
       "failure_reason": null
     },
     {
       "quick_id": "261227-hqg",
       "client_id": null,
       "description": "Steam launch: fix three todos in .planning/todos/pending/ (read each in full first): 2026-12-25-steam-launch-times-out-while-steam-updates-the-game.md (follow its Operator decision), 2026-12-25-steam-launch-under-the-wrong-account-fails-silently.md, 2026-12-25-steam-last-played-shown-in-the-future.md. Never log or show a Steam account name. Add regression tests.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-steamfiles/src/readers.rs",
@@ -119,14 +119,14 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 1,
-      "commit": null,
+      "commit": "b8ee6834ef",
       "failure_reason": null
     },
     {
       "quick_id": "261227-hqh",
       "client_id": null,
       "description": "Silent failures: fix three todos in .planning/todos/pending/ (read each in full first): 2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md, 2026-12-25-verify-and-repair-ends-without-any-feedback.md, 2026-12-25-failed-wine-version-install-gives-no-message.md. Add regression tests.",
-      "status": "pending",
+      "status": "complete",
       "depends_on": [],
       "planned_files": [
         "src-tauri/crates/gamelib-app/src/repair.rs",
@@ -174,7 +174,7 @@
       "dispatched_branch": null,
       "dispatched_base": null,
       "wave": 2,
-      "commit": null,
+      "commit": "7712c3ea11",
       "failure_reason": null
     }
   ]

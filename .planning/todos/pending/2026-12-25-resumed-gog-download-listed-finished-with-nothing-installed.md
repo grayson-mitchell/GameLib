@@ -27,3 +27,8 @@ re-ran "Galaxy Common Redistributables" before it downloaded. The second run fin
 
 Read the per-game `install.log` of 11:35:53 for gogdl's exit, and check how a gogdl run that ends without installing is
 classified (it must not land in `finished` as done). The redistributable step should be skipped when it ran a few minutes ago.
+
+## Status after quick 261227-hqe (2026-12-27)
+
+The code defect is fixed: a gogdl run that reports a failed write is a failed download, also with exit code 0. Not proven: that this is
+what happened at 11:35:53 on 2026-12-25. Needed to close: the install log of game 1207658777 from the Windows machine.
