@@ -70,7 +70,9 @@ export function RowFailure({
 /**
  * Phase 100 (D-01). One Install-tab switch row: a noun label that never flips,
  * a right-aligned switch track and a one-line description. State is shown by
- * `aria-checked` and the track position alone.
+ * `aria-checked` and the track position alone. While busy, `checked` may be
+ * the requested position rather than the confirmed one (D-24); `aria-checked`
+ * follows it, and `aria-busy` marks it as pending.
  *
  * Pending lives inside the row: the track pulses and an aside reads
  * "Adding..." or "Removing..."; nothing is swapped for a spinner. While busy

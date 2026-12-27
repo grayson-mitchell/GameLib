@@ -105,8 +105,12 @@ column, info tabs move left): coherent, but reverses 008's "Play at the bottom o
   weight when on (the app's ToggleSwitch goes bold-accent, which shouts when several are on).
 - **Per-row pending:** the row's track pulses and a "Adding…/Removing…" aside replaces nothing else
   — no list jump (today's menu swaps the item for a spinner).
-- **Per-row failure:** inline red text under the row + **Retry** link; never a modal. The state
-  flips only on the backend's answer (same rule as `shortcutsToggle.ts`).
+- **Per-row failure:** inline red text under the row + **Retry** link; never a modal. The switch
+  moves to the requested position on click and pulses while pending. It settles on the backend's
+  answer and snaps back with the inline failure when the call rejects or the answer contradicts the
+  request. A timeout re-reads the backend's state instead of failing, a rule kept for any bound
+  added back (no invoke has one today) (D-24, operator UAT 2026-11-22; supersedes 011's
+  wait-then-flip).
 - Rows render only when they apply; an empty group does not render.
 - Rejected 011-A (existing ToggleSwitch checkbox-square: reads as "agree to terms"), 011-B (chip row:
   no visible explanations — "EOS overlay" means nothing to most users), 011-C (checkmarks in ⋮:

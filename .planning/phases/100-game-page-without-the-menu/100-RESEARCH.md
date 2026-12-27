@@ -178,6 +178,8 @@ src/frontend/screens/Game/
 `installActionGates({ is, runner, gameInfo, isThirdParty }) → Record<ActionId, { show: boolean; disabled: boolean; reason?: string }>` in one pure module, unit-tested without React (the Frontend jest project cannot render components). Mirror `MainButton`'s `disabledPlayButtons`/`disabledInstallButtons` conjuncts (verbatim in MainButton.tsx:41-66, shown below) and `GameSubMenu`'s own `show` gates (table below).
 
 ### Pattern 3: State flips only on the backend's answer (D-01 §4)
+**Amended by D-24 (gap closure, 2026-11-22):** the confirmed value and the failure rule below are unchanged. Each driver now also shows a pending target (`optimisticChecked`), set before the invoke and cleared in the existing `finally`, so the switch moves on click. A timeout re-probes the backend's state instead of failing; that rule is kept for any bound added back, since no invoke has one today. The original text follows for history.
+
 `shortcutsToggle.ts` is the model: result `=== true` sets state; a rejection leaves state unchanged and `setBusy(false)` runs in `finally`; the function never rethrows. For D-12 add an **optional** `setFailed?: (failed: boolean) => void` option (callback style, like `setBusy`/`setHasShortcuts`) — do NOT change the return type: `shortcutsToggle.test.ts:133` asserts `await expect(run(hasShortcuts)).resolves.toBeUndefined()`. Failure = rejection, or the resolved value contradicting the intent (add → `result !== true`; remove → `result === true`).
 
 ### Pattern 4: Busy label derived from `is.*`, not local state
