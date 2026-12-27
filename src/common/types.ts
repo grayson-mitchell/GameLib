@@ -226,9 +226,10 @@ export type ExecResult = {
 }
 
 /**
- * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic, GOG and
- * Amazon, `clean`, `repaired` and `finished` mean that the store helper's output says its check ran
- * to the end; output that says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
+ * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic and GOG,
+ * `clean`, `repaired` and `finished` mean that the store helper's output says its check ran to the
+ * end; for Amazon, `clean` and `repaired` come from GameLib's own check of the files. A run that
+ * says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
  * bridge Verify that skipped a depot: what it could check is fine now, the rest was not looked at.
  */
 export type VerifyResult = {

@@ -5,11 +5,13 @@
 //! it ended is answered as a [`RepairReport`] and, unless the run was stopped or handed to Steam, said in a
 //! notification. Pinned to `tests/fixtures/golden/repair/`, recorded from the real TypeScript.
 //!
-//! **A store answer is not evidence.** `legendary`, `gogdl` and `nile` exit 0 after several refusals and failures, so for
-//! those three "verified", "repaired" and "finished" come only from a line of the helper's own output that says the check
-//! ran to its end. Each line is matched from its start, at the helper's own marker, so a game title on another line
-//! decides nothing. Anything not understood is [`VerifyOutcome::Unconfirmed`], never success. Steam's answer is
-//! GameLib's own and is read as it stands. The lines an install or update reads too are in
+//! **A store answer is not evidence.** `legendary`, `gogdl` and `nile` exit 0 after several refusals and failures. For
+//! the first two "verified", "repaired" and "finished" come only from a line of the helper's own output that says the
+//! check ran to its end. Each line is matched from its start, at the helper's own marker, so a game title on another
+//! line decides nothing. `nile` prints its end after a run that lost files too, so an Amazon success comes only from
+//! GameLib's own comparison of the files with the manifest (the answer's `check`, [`FileCheck`]), and nile's lines only
+//! name the reason of a failure. Anything not understood is [`VerifyOutcome::Unconfirmed`], never success. Steam's
+//! answer is GameLib's own and is read as it stands. The lines an install or update reads too are in
 //! [`gamelib_core::helper_output`]; those only Verify reads are here.
 //!
 //! Where this departs from the TypeScript, `golden/repair/deltas.json` names it: a store answer that carries an error is
@@ -19,7 +21,7 @@
 //! The Steam arm: the bridge's own verify for a title installed in its bridge bottle, else Mac Steam's validate for a
 //! title with a native manifest, else a refusal. Both are asked only for a numeric app id.
 
-use gamelib_core::helper_output::{gogdl, legendary, nile};
+use gamelib_core::helper_output::{gogdl, legendary, nile, FileCheck, FILE_CHECK_FIELD};
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -336,28 +338,35 @@ fn read_gog(stderr: &str, stdout: &str) -> Said {
     Said::Unconfirmed
 }
 
-/// `nile verify` (v1.2.0). It never says whether it repaired anything, and prints its end after its refusals too.
-fn read_amazon(stderr: &str, stdout: &str) -> Said {
+/// The reason nile's own output gives for a failed run, `None` when it gives none.
+fn amazon_reason(stderr: &str, stdout: &str) -> Option<&'static str> {
     if marked_line_holds(stderr, nile::CLI_ERROR, nile::NOT_FOUND) {
-        return Said::Failed("the store did not find the game");
+        Some("the store did not find the game")
+    } else if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NO_MANIFEST) {
+        Some("its install manifest could not be loaded")
+    } else if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NOT_ENOUGH_SPACE) {
+        Some("there is not enough free disk space")
+    } else if has_line(stdout, nile::CHECKSUM_ERROR) {
+        Some("a replaced file is still damaged")
+    } else {
+        None
     }
-    if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NO_MANIFEST) {
-        return Said::Failed("its install manifest could not be loaded");
+}
+
+/// `nile verify` (v1.2.0). It never says whether it repaired anything, so GameLib's own count of the damaged files
+/// around the run decides. Without one, nothing nile prints proves a success: it says `Download complete` after a run
+/// that lost files too.
+fn read_amazon(stderr: &str, stdout: &str, check: Option<FileCheck>) -> Said {
+    let reason = amazon_reason(stderr, stdout);
+    match check {
+        Some(FileCheck {
+            left: 0,
+            damaged: 0,
+        }) => Said::Clean,
+        Some(FileCheck { left: 0, damaged }) => Said::Repaired(Some(damaged)),
+        Some(_) => Said::Failed(reason.unwrap_or("some files are still missing or damaged")),
+        None => reason.map_or(Said::Unconfirmed, Said::Failed),
     }
-    if marked_line_holds(stderr, nile::DOWNLOAD_ERROR, nile::NOT_ENOUGH_SPACE) {
-        return Said::Failed("there is not enough free disk space");
-    }
-    if has_line(stdout, nile::CHECKSUM_ERROR) {
-        return Said::Failed("a replaced file is still damaged");
-    }
-    // nile puts a tab after its marker.
-    if lines(stderr).any(|line| {
-        line.strip_prefix(nile::CLI_INFO)
-            .is_some_and(|rest| rest.trim_start().starts_with(nile::DOWNLOAD_COMPLETE))
-    }) {
-        return Said::Finished;
-    }
-    Said::Unconfirmed
 }
 
 /// A store's answer. A stop and a hand-off finished nothing; an answer with an error failed.
@@ -389,7 +398,10 @@ fn ended(request: &RepairRequest, answer: &Value) -> Ended {
         Runner::Sideload => return Ended::Unconfirmed,
         Runner::Legendary => ("Epic Games", read_epic(stderr)),
         Runner::Gog => ("GOG", read_gog(stderr, stdout)),
-        Runner::Nile => ("Amazon Games", read_amazon(stderr, stdout)),
+        Runner::Nile => {
+            let check = FileCheck::from_value(&answer[FILE_CHECK_FIELD]);
+            ("Amazon Games", read_amazon(stderr, stdout, check))
+        }
     };
     let app_name = &request.app_name;
     let refusal = |reason: &str| format!("{store} did not verify {app_name}: {reason}");
@@ -774,18 +786,92 @@ mod tests {
         assert_eq!(*fake.notices.borrow(), [FINISHED]);
     }
 
-    #[test]
-    fn repair_amazon_finishes_unless_it_refused_first() {
-        let complete = "INFO [CLI]:\t Download complete";
-        let (report, fake) = printed(Runner::Nile, complete, "");
-        assert_eq!(report, of(VerifyOutcome::Finished));
-        assert_eq!(*fake.notices.borrow(), [FINISHED]);
+    /// One Amazon run that answered `check` beside what nile printed.
+    fn checked(check: Value, stderr: &str, stdout: &str) -> (RepairReport, Fake) {
+        let answer = json!({ "stderr": stderr, "stdout": stdout, "check": check });
+        let fake = Fake::answering(Ok(answer));
+        let report = run(Runner::Nile, &fake);
+        (report, fake)
+    }
 
-        let stderr = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
-        assert_eq!(
-            printed(Runner::Nile, &stderr, "").0,
-            of(VerifyOutcome::Failed)
-        );
+    #[test]
+    fn repair_amazon_is_read_from_gamelib_s_own_file_check() {
+        let complete = "INFO [CLI]:\t Download complete";
+        let checksum = "Checksum error for SECRET/file.bin";
+
+        // Nothing damaged: nile was not even started.
+        let (report, fake) = checked(json!({ "damaged": 0, "left": 0 }), "", "");
+        assert_eq!(report, of(VerifyOutcome::Clean));
+        assert_eq!(*fake.notices.borrow(), [CLEAN]);
+
+        // nile fetches a damaged file again and may complain on the way.
+        for stdout in ["", checksum] {
+            let (report, fake) = checked(json!({ "damaged": 3, "left": 0 }), complete, stdout);
+            assert_eq!(report, repaired(3), "{stdout}");
+            assert_eq!(*fake.notices.borrow(), [REPAIRED], "{stdout}");
+        }
+
+        let space = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
+        for (stderr, reason) in [
+            (space.as_str(), "there is not enough free disk space"),
+            (complete, "some files are still missing or damaged"),
+        ] {
+            let (report, fake) = checked(json!({ "damaged": 3, "left": 1 }), stderr, "");
+            assert_eq!(report, of(VerifyOutcome::Failed), "{reason}");
+            assert_eq!(*fake.notices.borrow(), [FAILED], "{reason}");
+            assert_eq!(
+                errors(&fake),
+                [format!("Amazon Games did not verify {APP}: {reason}")]
+            );
+        }
+    }
+
+    #[test]
+    fn repair_amazon_without_a_readable_check_is_never_a_success() {
+        let complete = "INFO [CLI]:\t Download complete";
+        let space = lines_of(&["ERROR [DOWNLOAD]:\t Not enough space available", complete]);
+        for check in [
+            Value::Null,
+            json!({ "damaged": 0 }),
+            json!({ "damaged": "0", "left": "0" }),
+            json!({ "damaged": -1, "left": 0 }),
+            json!({ "damaged": 0, "left": 0.5 }),
+        ] {
+            let (report, fake) = checked(check.clone(), complete, "");
+            assert_eq!(report, of(VerifyOutcome::Unconfirmed), "{check}");
+            assert_eq!(*fake.notices.borrow(), [UNCONFIRMED], "{check}");
+            assert_eq!(
+                checked(check.clone(), &space, "").0,
+                of(VerifyOutcome::Failed),
+                "{check}"
+            );
+        }
+        // nile prints it after a run that lost files too.
+        let (report, fake) = printed(Runner::Nile, complete, "");
+        assert_eq!(report, of(VerifyOutcome::Unconfirmed));
+        assert_eq!(*fake.notices.borrow(), [UNCONFIRMED]);
+    }
+
+    #[test]
+    fn repair_amazon_an_error_or_a_stop_outranks_the_check() {
+        let check = json!({ "damaged": 0, "left": 0 });
+        for (answer, outcome) in [
+            (
+                json!({ "error": "no", "check": check }),
+                VerifyOutcome::Failed,
+            ),
+            (
+                json!({ "abort": true, "check": check }),
+                VerifyOutcome::Stopped,
+            ),
+        ] {
+            let shown = answer.to_string();
+            assert_eq!(
+                run(Runner::Nile, &Fake::answering(Ok(answer))),
+                of(outcome),
+                "{shown}"
+            );
+        }
     }
 
     #[test]
