@@ -22,6 +22,8 @@ describe('toggleShortcuts (261012-ca6)', () => {
   let addShortcut: jest.Mock
   let removeShortcut: jest.Mock
   let logError: jest.Mock
+  let logInfo: jest.Mock
+  let shortcutsExists: jest.Mock
   let setHasShortcuts: jest.Mock
   let setBusy: jest.Mock
   let consoleErrorSpy: jest.SpyInstance
@@ -30,6 +32,8 @@ describe('toggleShortcuts (261012-ca6)', () => {
     addShortcut = jest.fn()
     removeShortcut = jest.fn()
     logError = jest.fn()
+    logInfo = jest.fn()
+    shortcutsExists = jest.fn()
     setHasShortcuts = jest.fn()
     setBusy = jest.fn()
 
@@ -40,7 +44,9 @@ describe('toggleShortcuts (261012-ca6)', () => {
     ;(globalThis as unknown as { window: { api: unknown } }).window.api = {
       addShortcut,
       removeShortcut,
-      logError
+      shortcutsExists,
+      logError,
+      logInfo
     }
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -233,6 +239,127 @@ describe('toggleShortcuts (261012-ca6)', () => {
     })
   })
 
+  describe('optimistic target (D-24)', () => {
+    let setFailed: jest.Mock
+    let setPending: jest.Mock
+
+    beforeEach(() => {
+      setFailed = jest.fn()
+      setPending = jest.fn()
+    })
+
+    const runPending = (hasShortcuts: boolean) =>
+      toggleShortcuts({
+        hasShortcuts,
+        appName: 'MyGame',
+        runner: 'legendary',
+        setHasShortcuts,
+        setBusy,
+        setFailed,
+        setPending
+      })
+
+    it.each([
+      ['addShortcut', false, true],
+      ['removeShortcut', true, false]
+    ])(
+      '%s: the target is set after setBusy(true) and before the call',
+      async (channel, hasShortcuts, target) => {
+        const mock = channel === 'addShortcut' ? addShortcut : removeShortcut
+        mock.mockResolvedValue(target)
+
+        await runPending(hasShortcuts)
+
+        expect(setPending.mock.calls[0]).toEqual([target])
+        expect(setPending.mock.invocationCallOrder[0]).toBeGreaterThan(
+          at(setBusy.mock.invocationCallOrder, 0)
+        )
+        expect(setPending.mock.invocationCallOrder[0]).toBeLessThan(
+          at(mock.mock.invocationCallOrder, 0)
+        )
+      }
+    )
+
+    it('clears the target in the finally, before setBusy(false), which stays the last call', async () => {
+      addShortcut.mockResolvedValue(true)
+
+      await runPending(false)
+
+      expect(setPending).toHaveBeenLastCalledWith(null)
+      expect(setBusy).toHaveBeenLastCalledWith(false)
+      expect(setPending.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        setBusy.mock.invocationCallOrder.at(-1) as number
+      )
+    })
+
+    it('add answered true: state, then not failed, then the target cleared', async () => {
+      addShortcut.mockResolvedValue(true)
+
+      await runPending(false)
+
+      expect(setHasShortcuts).toHaveBeenCalledWith(true)
+      expect(setFailed).toHaveBeenLastCalledWith(false)
+      expect(setPending).toHaveBeenLastCalledWith(null)
+      expect(setHasShortcuts.mock.invocationCallOrder[0]).toBeLessThan(
+        setPending.mock.invocationCallOrder.at(-1) as number
+      )
+    })
+
+    it('add answered false: the confirmed value stays off, failed, target cleared (revert)', async () => {
+      addShortcut.mockResolvedValue(false)
+
+      await runPending(false)
+
+      expect(setHasShortcuts).toHaveBeenCalledWith(false)
+      expect(setFailed).toHaveBeenLastCalledWith(true)
+      expect(setPending).toHaveBeenLastCalledWith(null)
+    })
+
+    it('a generic rejection: state untouched, failed, target cleared', async () => {
+      addShortcut.mockRejectedValue(new Error('transport down'))
+
+      await expect(runPending(false)).resolves.toBeUndefined()
+
+      expect(setHasShortcuts).not.toHaveBeenCalled()
+      expect(setFailed).toHaveBeenLastCalledWith(true)
+      expect(setPending).toHaveBeenLastCalledWith(null)
+    })
+
+    it.each<[string, unknown]>([
+      ['string', 'sidecar invoke timed out: addShortcut'],
+      ['Error', new Error('sidecar invoke timed out: addShortcut')]
+    ])(
+      'a timeout (%s form) is not a failure: the state is re-read from disk',
+      async (_form, rejection) => {
+        addShortcut.mockRejectedValue(rejection)
+        shortcutsExists.mockResolvedValue(true)
+
+        await expect(runPending(false)).resolves.toBeUndefined()
+
+        expect(setFailed).not.toHaveBeenCalledWith(true)
+        expect(shortcutsExists).toHaveBeenCalledTimes(1)
+        expect(shortcutsExists).toHaveBeenCalledWith('MyGame', 'legendary')
+        expect(setHasShortcuts).toHaveBeenCalledWith(true)
+        expect(logInfo).toHaveBeenCalledTimes(1)
+        expect(logError).not.toHaveBeenCalled()
+        expect(setPending).toHaveBeenLastCalledWith(null)
+        expect(setBusy).toHaveBeenLastCalledWith(false)
+      }
+    )
+
+    it('a timeout whose re-read also rejects resolves, logs and shows no failure', async () => {
+      addShortcut.mockRejectedValue('sidecar invoke timed out: addShortcut')
+      shortcutsExists.mockRejectedValue(new Error('transport down'))
+
+      await expect(runPending(false)).resolves.toBeUndefined()
+
+      expect(logError).toHaveBeenCalledTimes(1)
+      expect(setFailed).not.toHaveBeenCalledWith(true)
+      expect(setHasShortcuts).not.toHaveBeenCalled()
+      expect(setPending).toHaveBeenLastCalledWith(null)
+    })
+  })
+
   it('source gate: IntegrationRows handleShortcuts delegates to toggleShortcuts and never sets the state itself', () => {
     const source = readFileSync(
       join(
@@ -254,6 +381,10 @@ describe('toggleShortcuts (261012-ca6)', () => {
     expect(body).not.toMatch(/setHasShortcuts\s*\(/)
     // The pending state rides inside the switch row (no spinner swap).
     expect(source).toMatch(/busy=\{shortcutsBusy\}/)
+    // D-24: the rendered position is the pending target while one exists.
+    expect(source).toContain(
+      'checked={optimisticChecked(hasShortcuts, shortcutsPending)}'
+    )
     expect(source).not.toMatch(/refreshCircle/)
   })
 })

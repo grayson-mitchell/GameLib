@@ -28,6 +28,18 @@ export type RowActionEvent =
    */
   | { type: 'release' }
 
+/**
+ * D-24: a switch shows the requested position while its call is pending and the
+ * backend's confirmed value otherwise. The confirmed value is only ever set from
+ * the backend's answer, so clearing `pending` is the revert.
+ */
+export function optimisticChecked(
+  confirmed: boolean,
+  pending: boolean | null
+): boolean {
+  return pending ?? confirmed
+}
+
 export function rowActionReducer(
   state: RowActionState,
   event: RowActionEvent
@@ -49,8 +61,10 @@ export function rowActionReducer(
 /**
  * True when `error` is the shell giving up on an invoke. Tauri rejects a failed
  * invoke with the Rust `Err(String)` itself, so the timeout arrives as the
- * plain string `sidecar invoke timed out: <channel>` (src-tauri/src/main.rs);
- * a wrapped Error carries the same text in its message. Both shapes count.
+ * plain string `sidecar invoke timed out: <channel>`; a wrapped Error carries
+ * the same text in its message. Both shapes count. The Rust router awaits its
+ * handler with no bound today (`relay_commands.rs`), so nothing produces that
+ * string; the check holds the CR-02 rule for any bound added back.
  *
  * CR-02: the backend can keep working after the shell stops waiting, so a
  * timeout is not proof the action failed.

@@ -6,6 +6,7 @@ import useSetting from 'frontend/hooks/useSetting'
 import GameContext from '../../../GameContext'
 import { toggleShortcuts } from '../../actions/shortcutsToggle'
 import { useCloudSavePaths } from '../../actions/cloudSync'
+import { optimisticChecked } from '../../actions/rowAction'
 import { useSteamShortcut } from '../../actions/useSteamShortcut'
 import RunsForMeToggle from '../RunsForMeToggle'
 import { SwitchRow } from './SwitchRow'
@@ -21,9 +22,10 @@ interface Props {
  * on macOS. A game that is not installed shows Show in Steam alone; the group
  * renders only when a row applies.
  *
- * The switch flips from the backend's answer alone (`toggleShortcuts`), its
- * pending state pulses inside the row, and a failure shows fixed text with a
- * Retry link (D-12, D-18). The raw error only reaches the log.
+ * A switch moves at once and pulses inside the row while its call is pending,
+ * then settles on the backend's answer (D-24). A failure or a contradicting
+ * answer snaps it back and shows fixed text with a Retry link (D-12, D-18). The
+ * raw error only reaches the log.
  *
  * Turning Auto-sync on moves the switch at once, then looks the saves folder up
  * if none is saved, and snaps back off when none is found (G-100-8), so launch
@@ -45,13 +47,19 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
   const [shortcutsFailed, setShortcutsFailed] = useState(false)
+  const [shortcutsPending, setShortcutsPending] = useState<boolean | null>(null)
   const [macDesktopShortcuts, setMacDesktopShortcuts] = useState(false)
 
   // Steam games are already in Steam; every other runner can be added as a
   // non-Steam shortcut, installed or not.
   const canShowInSteam = hasCapability(runner, 'canAddSteamShortcut')
-  const { addedToSteam, steamRefresh, steamFailed, handleAddToSteam } =
-    useSteamShortcut(appName, runner, canShowInSteam)
+  const {
+    addedToSteam,
+    steamChecked,
+    steamRefresh,
+    steamFailed,
+    handleAddToSteam
+  } = useSteamShortcut(appName, runner, canShowInSteam)
 
   useEffect(() => {
     if (!isInstalled) return
@@ -99,7 +107,8 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
       runner,
       setHasShortcuts,
       setBusy: setShortcutsBusy,
-      setFailed: setShortcutsFailed
+      setFailed: setShortcutsFailed,
+      setPending: setShortcutsPending
     })
 
   const toggleAutoSync = async () => {
@@ -149,6 +158,8 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     !is.linuxNative
   const autoSyncNeedsFolder = paths.missing
 
+  // From the confirmed value, not the shown one: the shown value is already the
+  // target while the call runs, so it would read "Adding…" while turning off.
   const busyLabel = hasShortcuts
     ? t('gamepage.installTab.switch.removing', 'Removing…')
     : t('gamepage.installTab.switch.adding', 'Adding…')
@@ -165,7 +176,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
         'gamepage.installTab.showInSteam.description',
         'Adds a non-Steam shortcut, so the game appears in Big Picture and on Steam Deck.'
       )}
-      checked={addedToSteam}
+      checked={steamChecked}
       busy={steamRefresh}
       busyLabel={steamBusyLabel}
       failure={
@@ -236,7 +247,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
             'gamepage.installTab.shortcuts.description',
             'Opens the game without opening GameLib first.'
           )}
-          checked={hasShortcuts}
+          checked={optimisticChecked(hasShortcuts, shortcutsPending)}
           busy={shortcutsBusy}
           busyLabel={busyLabel}
           failure={

@@ -15,3 +15,15 @@ Read from source, not reproduced live.
   ownership.
 - Cheap check: open a store page, go back to the Library, hide GameLib to the tray, then use the tray Show
   item. The fix, if confirmed, is `get_window(MAIN_WINDOW_LABEL)`, as `dialogs.rs` now does.
+
+## From plan 100-20 (2026-12-27): the invoke-timeout branches have no producer
+
+- `sidecar_invoke` (`src-tauri/src/relay_commands.rs`) awaits the native handler with no bound, and nothing in
+  `src-tauri/` produces the `sidecar invoke timed out: <channel>` string. The 60 s bound went with the Node
+  sidecar.
+- So `isInvokeTimeout` never returns true in the running app. Its users are the move row
+  (`useInstallLocationActions.ts`, CR-02) and, from 100-20, the shortcut, Show in Steam and Runs for me rows.
+  Unit and render tests are the only exercise of those branches.
+- A handler that never answers now leaves a switch pulsing at its requested position until the page remounts.
+- Decide: delete the branches, or bound `invoke` again. If a bound returns, also reword the `runRowAction`
+  hand-off log line, which speaks of "the game" and reads oddly for Runs for me.
