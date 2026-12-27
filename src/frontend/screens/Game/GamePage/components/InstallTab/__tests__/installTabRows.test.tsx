@@ -134,7 +134,8 @@ import { useActionOutcomeNotice } from 'frontend/state/ActionOutcomeNotice'
 import { useInstallLocationActions } from '../../../actions/useInstallLocationActions'
 import type { InstallLocationActions } from '../../../actions/useInstallLocationActions'
 import { installActionGates } from '../../../actions/installActionGates'
-import { FactAction } from '../FactRow'
+import { FactAction, FactRow } from '../FactRow'
+import CloudSavesSync from '../../CloudSavesSync'
 import VersionRow from '../VersionRow'
 import LocationRow from '../LocationRow'
 import DangerZone from '../DangerZone'
@@ -292,7 +293,9 @@ const mockApi = {
   getSteamDeleteRoute: jest.fn(),
   uninstall: jest.fn(),
   getSteamOptInDlc: jest.fn(),
-  updateGame: jest.fn()
+  updateGame: jest.fn(),
+  getDefaultSavePath: jest.fn(),
+  syncGOGSaves: jest.fn()
 }
 
 beforeEach(() => {
@@ -1204,5 +1207,118 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
     const row = rowsOf(await mount(makeGame('steam'), { updating: true }))[0]
     expect(row?.props.disabled).toBe(true)
     expect(String(row?.props.disabledReason)).toContain('Wait for')
+  })
+})
+
+describe('Cloud saves (G-100-8)', () => {
+  const NEEDS_FOLDER = 'Set a saves folder in ⚙ → Cloud Saves Sync first.'
+  const OPEN = 'Open saves folder'
+  const SYNC_NOW = 'Sync now ▾'
+  const FOUND = [{ name: 'saves', location: '/s' }]
+
+  // One object answers every useContext: GameContext and SettingsContext fields.
+  let settings: Record<string, unknown>
+  let setSetting: jest.Mock
+
+  beforeEach(() => {
+    settings = { gogSaves: [], savesPath: '', autoSyncSaves: false }
+    setSetting = jest.fn((key: string, value: unknown) => {
+      settings[key] = value
+    })
+  })
+
+  const cloudGame = () => makeGame('gog', {}, { cloud_save_enabled: true })
+
+  function provide(game: GameInfo) {
+    const is = makeIs()
+    harness.__setContext({
+      gameSettings: {},
+      is,
+      runner: game.runner,
+      getSetting: (key: string, fallback: unknown) => settings[key] ?? fallback,
+      setSetting
+    })
+    return is
+  }
+
+  function renderCloud() {
+    const game = cloudGame()
+    const is = provide(game)
+    harness.__beginRender()
+    return CloudSavesSync({
+      gameInfo: game,
+      gates: installActionGates({
+        is,
+        runner: game.runner,
+        isInstalled: true,
+        isThirdPartyManaged: false,
+        hasWinePrefix: false,
+        hasChangelog: false,
+        cloudSavesAvailable: true
+      })
+    }) as ReactElement<Props>
+  }
+
+  const factRowOf = (tree: ReactElement<Props>) =>
+    walk(tree).find((el) => el.type === FactRow) as ReactElement<Props>
+
+  const cloudAction = (label: string) =>
+    findAction(factRowOf(renderCloud()), label) as ReactElement<Props>
+
+  const click = async (action: ReactElement<Props>) =>
+    (action.props.onClick as (event?: unknown) => unknown)()
+
+  const expectBothNeedFolder = () => {
+    for (const label of [SYNC_NOW, OPEN]) {
+      const action = cloudAction(label)
+      expect(action.props.disabled).toBe(true)
+      expect(action.props.disabledReason).toBe(NEEDS_FOLDER)
+    }
+  }
+
+  it('leaves Sync now and Open saves folder enabled before any lookup', () => {
+    expect(cloudAction(SYNC_NOW).props.disabled).toBeFalsy()
+    expect(cloudAction(OPEN).props.disabled).toBeFalsy()
+    expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+  })
+
+  it('Open saves folder looks the folder up, saves it and opens it', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    await click(cloudAction(OPEN))
+
+    expect(mockApi.getDefaultSavePath).toHaveBeenCalledWith('1234', 'gog', [])
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/s')
+    expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+  })
+
+  it('disables both only once a lookup finds no folder', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+
+    await click(cloudAction(OPEN))
+
+    expectBothNeedFolder()
+    expect(mockApi.openFolder).not.toHaveBeenCalled()
+    expect(setSetting).not.toHaveBeenCalled()
+  })
+
+  it('treats a rejected lookup as no folder, logs it and lets nothing escape', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+    await expect(click(cloudAction(OPEN))).resolves.toBeUndefined()
+
+    expect(mockApi.logError).toHaveBeenCalledWith(
+      expect.stringContaining('getDefaultSavePath failed for 1234')
+    )
+    expectBothNeedFolder()
+  })
+
+  it('opens a saved folder with no lookup', async () => {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+
+    await click(cloudAction(OPEN))
+
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/k')
+    expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
   })
 })

@@ -9,6 +9,7 @@ import {
   cloudSavesValue,
   executeCloudSync,
   needsForceConfirm,
+  resolveCloudSavePaths,
   SYNC_TYPES
 } from '../cloudSync'
 
@@ -68,14 +69,16 @@ describe('cloudSavesPathMissing', () => {
       cloudSavesPathMissing({
         runner: 'legendary',
         savesPath: '',
-        gogSaves: []
+        gogSaves: [],
+        resolvedNone: true
       })
     ).toBe(true)
     expect(
       cloudSavesPathMissing({
         runner: 'legendary',
         savesPath: '/saves',
-        gogSaves: []
+        gogSaves: [],
+        resolvedNone: true
       })
     ).toBe(false)
   })
@@ -85,16 +88,136 @@ describe('cloudSavesPathMissing', () => {
       cloudSavesPathMissing({
         runner: 'gog',
         savesPath: '',
-        gogSaves: [gogLocation('')]
+        gogSaves: [gogLocation('')],
+        resolvedNone: true
       })
     ).toBe(true)
     expect(
       cloudSavesPathMissing({
         runner: 'gog',
         savesPath: '',
-        gogSaves: [gogLocation('/saves')]
+        gogSaves: [gogLocation('/saves')],
+        resolvedNone: true
       })
     ).toBe(false)
+  })
+
+  it('a folder nobody has worked out yet is not missing (G-100-8)', () => {
+    expect(
+      cloudSavesPathMissing({
+        runner: 'gog',
+        savesPath: '',
+        gogSaves: [],
+        resolvedNone: false
+      })
+    ).toBe(false)
+    expect(
+      cloudSavesPathMissing({
+        runner: 'legendary',
+        savesPath: '',
+        gogSaves: [],
+        resolvedNone: false
+      })
+    ).toBe(false)
+  })
+})
+
+describe('resolveCloudSavePaths', () => {
+  it('gog returns a saved location without a lookup', async () => {
+    const saved = [gogLocation('/mine')]
+
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'g1',
+        runner: 'gog',
+        savesPath: '',
+        gogSaves: saved
+      })
+    ).resolves.toEqual({ savesPath: '', gogSaves: saved, fresh: false })
+    expect(api.getDefaultSavePath).not.toHaveBeenCalled()
+  })
+
+  it('gog with nothing saved looks up the default', async () => {
+    const defaults = [gogLocation('/s')]
+    api.getDefaultSavePath.mockResolvedValue(defaults)
+
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'g1',
+        runner: 'gog',
+        savesPath: '',
+        gogSaves: []
+      })
+    ).resolves.toEqual({ savesPath: '', gogSaves: defaults, fresh: true })
+    expect(api.getDefaultSavePath).toHaveBeenCalledWith('g1', 'gog', [])
+  })
+
+  it.each([[[{ name: '', location: '' }]], [[]]])(
+    'gog answers null when the lookup finds no folder (%j)',
+    async (answer) => {
+      api.getDefaultSavePath.mockResolvedValue(answer)
+
+      await expect(
+        resolveCloudSavePaths({
+          appName: 'g1',
+          runner: 'gog',
+          savesPath: '',
+          gogSaves: []
+        })
+      ).resolves.toBeNull()
+    }
+  )
+
+  it('legendary with an empty savesPath looks up the default', async () => {
+    api.getDefaultSavePath.mockResolvedValue('/s')
+
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'e1',
+        runner: 'legendary',
+        savesPath: '',
+        gogSaves: []
+      })
+    ).resolves.toEqual({ savesPath: '/s', gogSaves: [], fresh: true })
+    expect(api.getDefaultSavePath).toHaveBeenCalledWith('e1', 'legendary', [])
+  })
+
+  it('legendary answers null when the lookup finds no folder', async () => {
+    api.getDefaultSavePath.mockResolvedValue('')
+
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'e1',
+        runner: 'legendary',
+        savesPath: '',
+        gogSaves: []
+      })
+    ).resolves.toBeNull()
+  })
+
+  it('another runner keeps its persisted values and looks nothing up', async () => {
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'n1',
+        runner: 'nile',
+        savesPath: '',
+        gogSaves: []
+      })
+    ).resolves.toEqual({ savesPath: '', gogSaves: [], fresh: false })
+    expect(api.getDefaultSavePath).not.toHaveBeenCalled()
+  })
+
+  it('lets a failed lookup reject, so the hook owns the catch', async () => {
+    api.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+    await expect(
+      resolveCloudSavePaths({
+        appName: 'g1',
+        runner: 'gog',
+        savesPath: '',
+        gogSaves: []
+      })
+    ).rejects.toThrow('offline')
   })
 })
 
