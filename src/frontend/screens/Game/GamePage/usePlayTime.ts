@@ -63,14 +63,19 @@ export function usePlayTime(
   const steamExtra = hasCapability(runner, 'playtimeFromStoreMetadata')
     ? asStoreGame(gameInfo, 'steam')?.extra
     : undefined
+  // One clock read per render, so the cap and the relative time agree.
+  const nowMs = Date.now()
   const facts = hasCapability(runner, 'playtimeFromStoreMetadata')
-    ? playTimeFacts({
-        steam: {
-          minutes: steamExtra?.steamPlaytimeMinutes,
-          lastPlayedSec: steamExtra?.steamLastPlayed
-        }
-      })
-    : playTimeFacts({ local: tsInfo })
+    ? playTimeFacts(
+        {
+          steam: {
+            minutes: steamExtra?.steamPlaytimeMinutes,
+            lastPlayedSec: steamExtra?.steamLastPlayed
+          }
+        },
+        nowMs
+      )
+    : playTimeFacts({ local: tsInfo }, nowMs)
 
   const parts: string[] = []
   if (facts.totalMinutes !== null) {
@@ -93,7 +98,7 @@ export function usePlayTime(
     )
   }
   if (facts.lastPlayedMs !== null) {
-    const { value, unit } = relativeTimeParts(facts.lastPlayedMs, Date.now())
+    const { value, unit } = relativeTimeParts(facts.lastPlayedMs, nowMs)
     const when = new Intl.RelativeTimeFormat(i18n.language, {
       numeric: 'auto'
     }).format(value, unit)

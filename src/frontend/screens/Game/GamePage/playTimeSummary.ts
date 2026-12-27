@@ -33,12 +33,18 @@ function positiveOrNull(value: number | undefined): number | null {
     : null
 }
 
-export function playTimeFacts(input: PlayTimeInput): PlayTimeFacts {
+export function playTimeFacts(
+  input: PlayTimeInput,
+  nowMs: number
+): PlayTimeFacts {
   if (input.steam) {
     const lastPlayedSec = positiveOrNull(input.steam.lastPlayedSec)
     return {
       totalMinutes: positiveOrNull(input.steam.minutes),
-      lastPlayedMs: lastPlayedSec === null ? null : lastPlayedSec * 1000,
+      // Steam on Windows was seen to write local time as if it were UTC, so
+      // east of UTC the value is ahead by the offset: never show the future.
+      lastPlayedMs:
+        lastPlayedSec === null ? null : Math.min(lastPlayedSec * 1000, nowMs),
       firstPlayedMs: null
     }
   }
