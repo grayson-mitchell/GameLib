@@ -3,6 +3,70 @@ phase: 100
 review: 100-REVIEW.md
 titles: json
 findings:
+  - id: CR-03
+    severity: critical
+    disposition: open
+    title: "Retry on a failed save sync ignores the sync gate, so a sync can run while the game is running or being moved"
+  - id: WR-12
+    severity: warning
+    disposition: open
+    title: "\"Open saves folder\" turns the sync failure's Retry into a button that does nothing"
+  - id: WR-13
+    severity: warning
+    disposition: open
+    title: "\"Open saves folder\" shows nothing while it looks the folder up, and each extra click opens the folder again"
+  - id: WR-14
+    severity: warning
+    disposition: open
+    title: "A lookup that errors is recorded as \"no saves folder\", which can lock Auto-sync on and make its Retry switch it off"
+  - id: WR-15
+    severity: warning
+    disposition: open
+    title: "Removing the Steam shortcut shows success even when the backend could not remove it"
+  - id: WR-16
+    severity: warning
+    disposition: open
+    title: "Switching tabs drops every row's pending state, so an action still running can be started again"
+  - id: WR-17
+    severity: warning
+    disposition: open
+    title: "Impossible-state guard — the three switches add invoke-timeout branches that cannot run"
+  - id: IN-14
+    severity: info
+    disposition: open
+    title: "The saves-folder lookup runs ungated from \"Open saves folder\" and the Auto-sync switch"
+  - id: IN-15
+    severity: info
+    disposition: open
+    title: "Auto-sync is saved as on before the folder lookup finishes"
+  - id: IN-16
+    severity: info
+    disposition: open
+    title: "A slow lookup can overwrite a saves folder the user chose while it ran"
+  - id: IN-17
+    severity: info
+    disposition: open
+    title: "Already-defended-elsewhere — `executeCloudSync` still looks up missing folders"
+  - id: WR-09
+    severity: warning
+    disposition: open
+    title: "Opt-in DLC switches ignore `installActionGates`, so they stay live during a move, verify, uninstall, folder change, sync, launch, and while the game is running"
+  - id: WR-10
+    severity: warning
+    disposition: open
+    title: "A failed or unavailable re-read replaces `info` with `null`, which removes the whole group together with the failure message it just set"
+  - id: WR-11
+    severity: warning
+    disposition: open
+    title: "Pending/failure handling is hand-rolled instead of `useRowAction` / `reportRowActionFailure`; an unguarded `logError` in a catch can leave every row stuck busy"
+  - id: IN-12
+    severity: info
+    disposition: open
+    title: "`desired` is computed from the `info` snapshot taken at mount, and the update treats it as the complete set to keep"
+  - id: IN-13
+    severity: info
+    disposition: open
+    title: "Test coverage for the new rows skips the cases that carry the findings above"
   - id: WR-06
     severity: warning
     disposition: open
@@ -87,40 +151,31 @@ findings:
     severity: info
     disposition: open
     title: "The footer play-time suffix appears for states that are not idle in practice"
-open: 16
-total: 21
-recorded: 2026-11-21T19:00:33.145Z
-  - id: WR-09
-    severity: warning
-    disposition: open
-    title: "Opt-in DLC switches ignore `installActionGates`, so they stay live during a move, verify, uninstall, folder change, sync, launch, and while the game is running"
-  - id: WR-10
-    severity: warning
-    disposition: open
-    title: "A failed or unavailable re-read replaces `info` with `null`, which removes the whole group together with the failure message it just set"
-  - id: WR-11
-    severity: warning
-    disposition: open
-    title: "Pending/failure handling is hand-rolled instead of `useRowAction` / `reportRowActionFailure`; an unguarded `logError` in a catch can leave every row stuck busy"
-  - id: IN-12
-    severity: info
-    disposition: open
-    title: "`desired` is computed from the `info` snapshot taken at mount, and the update treats it as the complete set to keep"
-  - id: IN-13
-    severity: info
-    disposition: open
-    title: "Test coverage for the new rows skips the cases that carry the findings above"
+open: 32
+total: 37
+recorded: 2026-12-27T11:10:52.353Z
 ---
 
 # Phase 100: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-09 | warning | open | - |
-| WR-10 | warning | open | - |
-| WR-11 | warning | open | - |
-| IN-12 | info | open | - |
-| IN-13 | info | open | - |
+| CR-03 | critical | open | - |
+| WR-12 | warning | open | - |
+| WR-13 | warning | open | - |
+| WR-14 | warning | open | - |
+| WR-15 | warning | open | - |
+| WR-16 | warning | open | - |
+| WR-17 | warning | open | - |
+| IN-14 | info | open | - |
+| IN-15 | info | open | - |
+| IN-16 | info | open | - |
+| IN-17 | info | open | - |
+| WR-09 | warning | open | - (not in the current review) |
+| WR-10 | warning | open | - (not in the current review) |
+| WR-11 | warning | open | - (not in the current review) |
+| IN-12 | info | open | - (not in the current review) |
+| IN-13 | info | open | - (not in the current review) |
 | WR-06 | warning | open | - (not in the current review) |
 | WR-07 | warning | open | - (not in the current review) |
 | WR-08 | warning | open | - (not in the current review) |
