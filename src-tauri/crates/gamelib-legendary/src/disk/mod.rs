@@ -1,5 +1,6 @@
-//! Readers over legendary's own on-disk state, the one file this crate writes (the third-party list,
-//! [`third_party`]) and the one it deletes (a cancelled install's resume file, [`resume`]). Each reader is a
+//! Readers over legendary's own on-disk state, and what this crate changes there: it writes the third-party list
+//! ([`third_party`]) and, under legendary's lock, `installed.json` ([`installed`]), and it deletes the resume and repair
+//! files a run left behind ([`resume`]). Each reader is a
 //! function over the paths of [`crate::ctx::LegendaryPaths`]; the library module ([`crate::library`]) puts what
 //! they read into the in-memory state.
 //!
