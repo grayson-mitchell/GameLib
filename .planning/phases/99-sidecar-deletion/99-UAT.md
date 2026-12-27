@@ -13,7 +13,7 @@ source:
     2026-12-19-library-empty-after-sign-in-reproduce-on-signed-build.md
   ]
 started: 2026-12-23T00:00:00Z
-updated: 2026-12-23T00:00:00Z
+updated: 2026-12-27T00:00:00Z
 ---
 
 ## How this gate runs
@@ -1397,6 +1397,61 @@ expected: the GameLib that is already open takes the link and starts the game, a
 result: pass — `xdg-open` with `gamelib://launch?appName=gZD9DKJMF9X2m4eA3zrrDC&runner=sideload` (the sideloaded entry "clock test", xclock) was taken by the open 0.16.1 (`(10:29:19) link (second instance): started, cold=false`), which launched it; the clock opened and there was one GameLib only. Log `l94-l95-gamelib.log`.
 rule: must pass
 source: 99-CONTEXT.md D-02
+
+## Sitting R: the review fixes (after 0.16.1)
+
+Added 2026-12-27 from 99-VERIFICATION.md. The review fixes (`5a7914d76a` to `b08e7d8e4a`) are on `main` and in no release. Items 96 and 97
+need no release: the test build calls itself 0.7.9, so it is offered the published 0.16.1. Items 98 and 99 need the next release.
+
+### 96. Review fixes, Mac: a test build from main updates itself, and refuses when it should
+
+steps:
+
+1. Claude builds the test app from `main` as version 0.7.9, the way 99-UPDATE-REHEARSAL.md describes, with its own empty home folder.
+2. Start it and press "Install".
+3. Start a fresh copy from a disk image.
+4. Start a fresh copy, begin a Wine version download, then press "Install".
+
+expected: step 2 shows a notice that the update is downloading and GameLib comes back as 0.16.1; step 3 offers no update and the log says `cannot update in place`; step 4 asks before the Wine download is cut off.
+result: pending
+rule: before the next release
+source: 99-VERIFICATION.md, 99-REVIEW-FIX.md WR-01 to WR-04
+
+### 97. Review fixes, Linux: a test AppImage from main updates itself
+
+steps:
+
+1. Build the test AppImage from `main` as version 0.7.9 on the Linux machine, Fedora if there is one.
+2. Start it with an empty home folder and press "Install".
+
+expected: 0.16.1 is offered, downloads over a normal secure connection and starts, and the AppImage that was started is the file that was replaced.
+result: pending
+rule: before the next release
+source: 99-VERIFICATION.md, 99-REVIEW-FIX.md CR-01 and WR-05
+
+### 98. Next release: the package checks leave their marks and the update feed accepts them
+
+steps:
+
+1. When the draft is built, look at its files. Claude does this with `gh`.
+2. Publish it and let `promote-updater-feed` run.
+
+expected: the draft holds three `checks-passed-<platform>.txt` files, its title does not say "DO NOT PUBLISH", and `promote-updater-feed` succeeds.
+result: pending
+rule: at the next release
+source: 99-VERIFICATION.md, 99-REVIEW-FIX.md WR-06
+
+### 99. Next release, Mac: starting GameLib with a link checks for no update
+
+steps:
+
+1. Install the new release on the Mac and close it.
+2. Open a `gamelib://` link.
+
+expected: GameLib starts and follows the link, shows no update box, and the log says the update check was skipped.
+result: pending
+rule: at the next release
+source: 99-VERIFICATION.md, 99-REVIEW-FIX.md CR-02, PRIVACY.md
 
 ## Already done
 
