@@ -57,8 +57,10 @@ pub enum Command {
     Remove { app_name: String },
     /// The user paused the current download.
     Pause,
-    /// The user resumed the queue.
+    /// The user resumed the current download.
     Resume,
+    /// The user resumed the download of `app_name` on `runner`.
+    ResumeEntry { app_name: String, runner: String },
     /// The user cancelled the download of `app_name` on `runner`, with or without deleting what it
     /// wrote. It names the download the user was asked about, which may be over by now.
     Cancel {
@@ -68,7 +70,7 @@ pub enum Command {
     },
     /// The once-per-boot resume of the persisted queue (D-03, D-04).
     Startup,
-    /// Connectivity changed: `false` auto-pauses a running queue, `true` resumes an auto-pause.
+    /// Connectivity changed: `false` holds a running queue, `true` lifts an offline hold.
     Online(bool),
     /// A runner reported progress for `app`; `payload` is the `progressUpdate` payload.
     Progress { app: String, payload: Json },

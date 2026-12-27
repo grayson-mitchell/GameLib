@@ -491,6 +491,7 @@ impl Host for FakeHost {
         let windows =
             element::platform(&element).is_some_and(|p| p.eq_ignore_ascii_case("windows"));
         let mut redist = None;
+        let mut failed = None;
         if let (true, Some(dependencies)) = (windows, manifest.get("dependencies")) {
             let channel = "gog_redist_queue_element";
             let mut info = json!({
@@ -505,11 +506,21 @@ impl Host for FakeHost {
             self.recorder.record(
                 json!({ "kind": "rust", "channel": channel, "args": [{ "gameInfo": info }] }),
             );
-            let mut built = self.answer(channel, Value::Null)["resolve"].clone();
-            built["params"]["dependencies"] = dependencies.clone();
-            redist = Some(Json::from(built));
+            let answer = self.answer(channel, Value::Null);
+            if let Some(reason) = answer["reject"]["message"].as_str() {
+                failed = Some(reason.to_owned());
+            } else {
+                let mut built = answer["resolve"].clone();
+                built["params"]["dependencies"] = dependencies.clone();
+                redist = Some(Json::from(built));
+            }
         }
-        Box::pin(async move { Ok(redist) })
+        Box::pin(async move {
+            match failed {
+                Some(reason) => Err(reason),
+                None => Ok(redist),
+            }
+        })
     }
 
     fn steam_head_installed(&self, element: Json) -> BoxFuture<bool> {
