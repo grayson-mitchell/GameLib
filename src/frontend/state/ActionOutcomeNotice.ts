@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { VerifyResult, WineInstallResult } from 'common/types'
 
 /** How an action the user started ended, when the app has to say so. */
-export type ActionOutcome =
+type ActionOutcome =
   | {
       kind: 'verify'
       title: string
