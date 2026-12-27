@@ -61,7 +61,9 @@ fn sign_in_file(rig: &Rig) {
 /// answer present and healthy, and a third call is served from the cache.
 #[tokio::test]
 async fn concurrent_credentials_calls_share_one_stub_gogdl_auth() {
-    let rig = Rig::new();
+    // The transcript's token began at its `loginTime`, 1797012057.725317: the clock stands just after it, so the token
+    // is alive whatever day the test runs.
+    let rig = timed_rig(Arc::new(FixedClock::new(1_797_012_058_000)));
     let case = transcript("auth-refresh");
     let args = [rig.host(&case)];
 
@@ -150,6 +152,34 @@ async fn the_cache_ends_one_minute_before_the_stated_lifetime() {
     clock.set(1_000_000 + 3_540_000);
     dispatch("gog_credentials", &args, &rig.ctx).await.unwrap();
     assert_eq!(rig.spawn_count(), 2, "at the margin the cache is stale");
+}
+
+/// The lifetime is the token's own (`loginTime` + `expires_in`), not the fetch's: a token `gogdl auth` answers with ten
+/// seconds left is one spawn for all the calls in those seconds, and is asked for again once it has ended.
+#[tokio::test]
+async fn a_token_fetched_in_its_last_seconds_is_not_kept_past_its_end() {
+    const LOGIN_MS: u64 = 1_000_000_000;
+    const END_MS: u64 = LOGIN_MS + 3_600_000;
+    let clock = Arc::new(FixedClock::new(END_MS - 10_000));
+    let rig = timed_rig(clock.clone());
+    let case = scripted_case(
+        rig.tmp.path(),
+        "nearly-ended",
+        "{\"access_token\": \"tok-PLANTED-5\", \"expires_in\": 3600, \"user_id\": \"1\", \"loginTime\": 1000000.0}\n",
+        "",
+        0,
+    );
+    let args = [rig.host(&case)];
+
+    for _ in 0..3 {
+        dispatch("gog_credentials", &args, &rig.ctx).await.unwrap();
+        clock.advance(3_000);
+    }
+    assert_eq!(rig.spawn_count(), 1, "the last ten seconds are one run");
+
+    clock.set(END_MS - 10_000 + 300_000);
+    dispatch("gog_credentials", &args, &rig.ctx).await.unwrap();
+    assert_eq!(rig.spawn_count(), 2, "the token had ended");
 }
 
 /// An `expires_in` that is not a number is never fresh: every call spawns (and the answer is still present).
