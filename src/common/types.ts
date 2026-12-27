@@ -246,6 +246,13 @@ export type VerifyResult = {
   files?: number
 }
 
+/** How one Wine or Proton install ended, as `installWineVersion` answers it (quick 261227-hqh). */
+export type WineInstallResult = {
+  outcome: 'success' | 'abort' | 'error'
+  /** The step that failed: only with `error`. */
+  step?: 'download' | 'noLink' | 'checksum' | 'unpack' | 'files' | 'other'
+}
+
 export interface ExtraInfo {
   about?: About
   reqs: Reqs[]

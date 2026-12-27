@@ -58,6 +58,11 @@ jest.mock('react', () => {
       return (slots[idx] as { fn: unknown }).fn
     },
     useContext: () => contextValue,
+    useRef: (initial: unknown) => {
+      const idx = cursor++
+      if (idx >= slots.length) slots[idx] = { current: initial }
+      return slots[idx]
+    },
     useEffect: (fn: () => unknown, deps?: unknown[]) => {
       const idx = cursor++
       const first = idx >= slots.length
@@ -83,6 +88,13 @@ jest.mock('react', () => {
     },
     __beginRender: () => {
       cursor = 0
+    },
+    // Runs every effect's cleanup, as leaving the page does.
+    __unmount: () => {
+      slots.forEach((slot) => {
+        const cleanup = (slot as EffectSlot | undefined)?.cleanup
+        if (typeof cleanup === 'function') cleanup()
+      })
     },
     __resetMount: () => {
       slots = []
@@ -118,6 +130,7 @@ import type { GameContextType } from 'frontend/types'
 import { resetAllStores } from 'frontend/state/storeKit'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
+import { useActionOutcomeNotice } from 'frontend/state/ActionOutcomeNotice'
 import { useInstallLocationActions } from '../../../actions/useInstallLocationActions'
 import type { InstallLocationActions } from '../../../actions/useInstallLocationActions'
 import { installActionGates } from '../../../actions/installActionGates'
@@ -134,6 +147,7 @@ const harness = React as unknown as {
   __flushEffects: () => void
   __beginRender: () => void
   __resetMount: () => void
+  __unmount: () => void
   __setContext: (value: unknown) => void
 }
 
@@ -284,7 +298,8 @@ const mockApi = {
 beforeEach(() => {
   harness.__resetMount()
   Object.values(mockApi).forEach((fn) => fn.mockReset())
-  mockApi.repair.mockResolvedValue(undefined)
+  mockApi.repair.mockResolvedValue({ outcome: 'clean' })
+  useActionOutcomeNotice.setState({ notices: [], nextId: 1 })
   mockApi.requestAppSettings.mockResolvedValue({ defaultInstallPath: '/games' })
   mockApi.openDialog.mockResolvedValue('/new/place')
   mockApi.moveInstall.mockResolvedValue(undefined)
@@ -367,6 +382,125 @@ describe('VersionRow', () => {
 
     expect(mockApi.repair).toHaveBeenCalledTimes(1)
     expect(mockApi.repair).toHaveBeenCalledWith('1234', 'steam')
+  })
+
+  describe('how a Verify ended (quick 261227-hqh)', () => {
+    const notices = () => useActionOutcomeNotice.getState().notices
+
+    function press(game: GameInfo = makeGame('legendary')) {
+      const row = renderVersion(game) as ReactElement<Props>
+      harness.__flushEffects()
+      const verify = findAction(row, 'Verify') as ReactElement<Props>
+      const done = (verify.props.onClick as () => Promise<void>)()
+      return { done, rerender: () => renderVersion(game) }
+    }
+
+    it.each([
+      'clean',
+      'repaired',
+      'finished',
+      'unconfirmed',
+      'busy',
+      'handedOffToSteam',
+      'offline'
+    ])('pushes one notice for %s and leaves the row idle', async (outcome) => {
+      mockApi.repair.mockResolvedValue({ outcome })
+      const { done, rerender } = press()
+      await done
+
+      expect(notices()).toEqual([
+        { id: 1, kind: 'verify', title: 'Test Game', outcome }
+      ])
+      const row = rerender() as ReactElement<Props>
+      expect(row.props.failure).toBeUndefined()
+      expect(findAction(row, 'Verify')?.props.busy).toBe(false)
+    })
+
+    it('passes the count on and names the game by its overridden title', async () => {
+      mockApi.repair.mockResolvedValue({ outcome: 'repaired', files: 2 })
+      await press(
+        makeGame('legendary', {}, { overrides: { title: 'My Title' } })
+      ).done
+
+      expect(notices()).toEqual([
+        expect.objectContaining({ title: 'My Title', files: 2 })
+      ])
+    })
+
+    it('pushes nothing for a Verify the user stopped', async () => {
+      mockApi.repair.mockResolvedValue({ outcome: 'stopped' })
+      const { done, rerender } = press()
+      await done
+
+      expect(notices()).toEqual([])
+      expect((rerender() as ReactElement<Props>).props.failure).toBeUndefined()
+    })
+
+    it.each([
+      ['a failed answer', () => Promise.resolve({ outcome: 'failed' })],
+      ['a rejection', () => Promise.reject(new Error('repair blew up'))]
+    ])(
+      'shows %s inline with Retry while the row is on screen, and pushes nothing',
+      async (_name, answer) => {
+        mockApi.repair.mockImplementation(answer)
+        const { done, rerender } = press()
+        await done
+
+        const row = rerender() as ReactElement<Props>
+        expect(row.props.failure).toEqual(
+          expect.objectContaining({
+            message: 'Verify failed. Details are in the log.',
+            retryLabel: 'Retry'
+          })
+        )
+        expect(notices()).toEqual([])
+      }
+    )
+
+    it.each([
+      ['a failed answer', { outcome: 'failed' }, undefined],
+      ['a rejection', undefined, new Error('repair blew up')]
+    ])(
+      'pushes one notice for %s once the row is gone',
+      async (_name, result, error) => {
+        let end: () => void = () => undefined
+        mockApi.repair.mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              end = () => (error ? reject(error) : resolve(result))
+            })
+        )
+        const { done } = press()
+        harness.__unmount()
+        end()
+        await done
+
+        expect(notices()).toEqual([
+          { id: 1, kind: 'verify', title: 'Test Game', outcome: 'failed' }
+        ])
+      }
+    )
+
+    it('pushes a notice for a failure once the page shows another game', async () => {
+      let end: () => void = () => undefined
+      mockApi.repair.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            end = () => resolve({ outcome: 'failed' })
+          })
+      )
+      const { done } = press()
+      renderVersion(
+        makeGame('legendary', {}, { app_name: '5678', title: 'Other' })
+      )
+      harness.__flushEffects()
+      end()
+      await done
+
+      expect(notices()).toEqual([
+        expect.objectContaining({ title: 'Test Game', outcome: 'failed' })
+      ])
+    })
   })
 
   describe('a failed Verify', () => {
