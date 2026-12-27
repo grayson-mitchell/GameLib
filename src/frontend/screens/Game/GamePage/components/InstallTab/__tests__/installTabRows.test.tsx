@@ -143,6 +143,7 @@ import UninstallModal from 'frontend/components/UI/UninstallModal'
 import { RowFailure, SwitchRow } from '../SwitchRow'
 import OptInDlcRows from '../OptInDlcRows'
 import IntegrationRows from '../IntegrationRows'
+import { optimisticChecked } from '../../../actions/rowAction'
 import { MenuItem } from '@mui/material'
 import type { SteamOptInDlcInfo } from 'common/types/steam'
 
@@ -297,7 +298,10 @@ const mockApi = {
   getSteamOptInDlc: jest.fn(),
   updateGame: jest.fn(),
   getDefaultSavePath: jest.fn(),
-  syncGOGSaves: jest.fn()
+  syncGOGSaves: jest.fn(),
+  addShortcut: jest.fn(),
+  removeShortcut: jest.fn(),
+  shortcutsExists: jest.fn()
 }
 
 beforeEach(() => {
@@ -1544,6 +1548,91 @@ describe('Cloud saves (G-100-8)', () => {
       expect(autoSyncRow().props.disabled).toBe(true)
       expect(autoSyncRow().props.disabledReason).toBe(NEEDS_FOLDER)
       expect(rowFailure()).toBeUndefined()
+    })
+  })
+})
+
+describe('Switch rows (D-24)', () => {
+  const ADDING = 'Adding…'
+  const SHORTCUTS_FAILED =
+    "Couldn't update the shortcuts. Details are in the log."
+
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  /** A promise the test answers when it chooses. */
+  function deferred() {
+    let resolve: (value: unknown) => void = () => undefined
+    const promise = new Promise((done) => (resolve = done))
+    return { promise, resolve }
+  }
+
+  type Failure = { message: string }
+
+  // One object answers every useContext: GameContext and SettingsContext fields.
+  function integrationRow(game: GameInfo, id: string) {
+    harness.__setContext({
+      gameSettings: {},
+      is: makeIs(),
+      runner: game.runner,
+      getSetting: (_key: string, fallback: unknown) => fallback,
+      setSetting: jest.fn()
+    })
+    harness.__beginRender()
+    const tree = IntegrationRows({
+      gameInfo: game,
+      platform: 'linux'
+    }) as ReactElement<Props>
+    return walk(tree).find(
+      (el) => el.type === SwitchRow && el.props.id === id
+    ) as ReactElement<Props>
+  }
+
+  const press = (row: ReactElement<Props>) =>
+    (row.props.onToggle as () => unknown)()
+
+  const failureOf = (row: ReactElement<Props>) =>
+    row.props.failure as Failure | undefined
+
+  it.each<[boolean, boolean | null, boolean]>([
+    [false, null, false],
+    [true, null, true],
+    [false, true, true],
+    [true, false, false]
+  ])('optimisticChecked(%s, %s) is %s', (confirmed, pending, expected) => {
+    expect(optimisticChecked(confirmed, pending)).toBe(expected)
+  })
+
+  describe('shortcuts row', () => {
+    const shortcutsRow = () =>
+      integrationRow(makeGame('legendary'), 'installTabShortcuts')
+
+    it('moves at once, reads Adding… while pending, then stays on', async () => {
+      const answer = deferred()
+      mockApi.addShortcut.mockReturnValue(answer.promise)
+
+      press(shortcutsRow())
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(true)
+      expect(shortcutsRow().props.busy).toBe(true)
+      expect(shortcutsRow().props.busyLabel).toBe(ADDING)
+
+      answer.resolve(true)
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(true)
+      expect(shortcutsRow().props.busy).toBeFalsy()
+      expect(failureOf(shortcutsRow())).toBeUndefined()
+    })
+
+    it('snaps back with the failure when the answer contradicts the request', async () => {
+      mockApi.addShortcut.mockResolvedValue(false)
+
+      press(shortcutsRow())
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(false)
+      expect(failureOf(shortcutsRow())?.message).toBe(SHORTCUTS_FAILED)
     })
   })
 })
