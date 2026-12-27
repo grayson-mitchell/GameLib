@@ -40,7 +40,7 @@ pub(crate) fn show_notification(
                     builder.body(notification_backend::freedesktop_body(&body, &capabilities));
             }
             if let Err(e) = builder.show() {
-                shell_log(&format!("notification: could not be shown: {e}"));
+                shell_log_detail("notification: could not be shown", &e);
             }
         });
     }
