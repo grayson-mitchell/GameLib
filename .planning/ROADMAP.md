@@ -3410,7 +3410,7 @@ Plans:
 **Goal:** The game page has no ⋮ menu: every action sits next to what it changes. The left card is the game (store link, Edit details, Favourite heart by the title, category chips, Hide); the Install tab is the hub for your copy (Location → Open/Move, Size → Modify, Version → Verify/Check for updates, integration switch rows, red Uninstall last behind a confirmation); the ⚙ dialog owns how the game runs; the footer holds only tier-one actions. Requirements and the left-card play-time block are removed as duplicates; pending and error states live inside each row. Design source: sketch 012 (folds in 010, 011) — `.claude/skills/sketch-findings-gamelib/references/game-page.md`.
 **Requirements**: TBD
 **Depends on:** Nothing (frontend-only; independent of the v0.11 port phases)
-**Plans:** 17/21 plans executed
+**Plans:** 19/21 plans executed
 
 Plans:
 **Wave 1**
@@ -3459,8 +3459,8 @@ Plans:
 - [x] 100-19-PLAN.md — macOS shortcut label names the Desktop, Desktop prompt reason, honest failed-delete log (G-100-11)
 
 **Wave 15** *(UAT gap closure, blocked on Wave 14 completion)*
-- [ ] 100-16-PLAN.md — Category popover on the modal surface, measured in every theme; nord light joins the UAT walk (G-100-12)
-- [ ] 100-18-PLAN.md — Cloud saves work out the saves folder on demand, with an inline failure and Retry (G-100-8)
+- [x] 100-16-PLAN.md — Category popover on the modal surface, measured in every theme; nord light joins the UAT walk (G-100-12)
+- [x] 100-18-PLAN.md — Cloud saves work out the saves folder on demand, with an inline failure and Retry (G-100-8)
 
 **Wave 16** *(UAT gap closure, blocked on Wave 15 completion)*
 - [ ] 100-20-PLAN.md — Switch rows move at once and snap back on failure (G-100-11b, D-24)
