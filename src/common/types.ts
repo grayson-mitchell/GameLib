@@ -226,9 +226,11 @@ export type ExecResult = {
 }
 
 /**
- * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic, GOG and
- * Amazon, `clean`, `repaired` and `finished` mean that the store helper's output says its check ran
- * to the end; output that says nothing of the sort is `unconfirmed`.
+ * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic and GOG,
+ * `clean`, `repaired` and `finished` mean that the store helper's output says its check ran to the
+ * end; for Amazon, `clean` and `repaired` come from GameLib's own check of the files. A run that
+ * says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
+ * bridge Verify that skipped a depot: what it could check is fine now, the rest was not looked at.
  */
 export type VerifyResult = {
   outcome:
@@ -236,6 +238,7 @@ export type VerifyResult = {
     | 'repaired'
     | 'finished'
     | 'unconfirmed'
+    | 'partlyChecked'
     | 'failed'
     | 'busy'
     | 'handedOffToSteam'
@@ -790,6 +793,8 @@ export interface DMQueueElement {
   userPaused?: boolean
   /** Set by the queue on a GOG game that needs none of the redistributables it has queued. */
   needsNoRedist?: boolean
+  /** Set by the queue on a finished entry whose store never said that every file arrived. */
+  unconfirmed?: boolean
 }
 
 type ProtonVerb =

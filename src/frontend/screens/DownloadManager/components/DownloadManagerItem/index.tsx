@@ -119,6 +119,8 @@ const DownloadManagerItem = ({
     current,
     handleClearItem !== undefined
   )
+  // Finished, but the store never said that every file arrived.
+  const unconfirmed = status === 'done' && element.unconfirmed === true
 
   const stopInstallation = async () => {
     if (!gameInfo) {
@@ -265,7 +267,7 @@ const DownloadManagerItem = ({
 
   const getStatusColor = () => {
     if (element.status === 'done') {
-      return 'var(--success)'
+      return unconfirmed ? 'var(--status-warning)' : 'var(--success)'
     }
 
     if (canceled || isSteamError) {
@@ -318,6 +320,9 @@ const DownloadManagerItem = ({
               : canceled
                 ? ` (${t('queue.label.canceled', 'Canceled')})`
                 : ''}
+            {unconfirmed
+              ? ` (${tGamelib('queue.label.unconfirmed', 'Not confirmed, use Verify to check')})`
+              : ''}
           </span>
         </span>
       </span>
