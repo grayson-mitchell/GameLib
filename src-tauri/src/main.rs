@@ -1953,6 +1953,9 @@ fn main() {
     // gamelib-proc's own diagnostics (job creation, group-signal failures, reaper wiring) go
     // through the shell's log sink, so they land in stderr and gamelib.log.
     gamelib_proc::diag::set_diag_sink(shell_log);
+    // Before any thread: in an AppImage the updater's certificate variables are set here, so its plugin does not set them
+    // later from a running thread (99 review WR-05).
+    gamelib_core::child_env::preset_certificate_env();
     // Explicit ring rustls provider before any reqwest/steam-vent client can pick one by crate
     // install order (spike 082, CF-07).
     gamelib_steamcm::install_crypto_provider();

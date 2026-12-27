@@ -1551,6 +1551,23 @@ mod tests {
     }
 
     #[test]
+    fn main_presets_the_certificate_variables_before_it_starts_anything() {
+        let main = main_rs();
+        let body = fn_body(&main, "fn main() {");
+        let preset = body
+            .find("gamelib_core::child_env::preset_certificate_env();")
+            .expect("main presets them");
+        for starts_threads in [
+            "install_crypto_provider()",
+            "acquire_single_instance(",
+            "tauri::Builder::default()",
+        ] {
+            let at = body.find(starts_threads).expect(starts_threads);
+            assert!(preset < at, "{starts_threads}");
+        }
+    }
+
+    #[test]
     fn the_updater_plugin_is_registered_in_rust_only() {
         assert!(main_rs().contains(".plugin(tauri_plugin_updater::Builder::new().build())"));
         let capability: Value = serde_json::from_str(include_str!("../capabilities/default.json"))
