@@ -1785,6 +1785,8 @@ mod tests {
         poller_reads: AtomicU64,
         /// Steam's RunningAppID as a fresh read answers it (0: none).
         running: AtomicU64,
+        /// The poll crate cannot answer the next notice seq.
+        seq_fails: AtomicBool,
         /// Every process listing fails.
         scans_fail: bool,
         /// The `defaultSteamPath` setting, when a test sets one.
@@ -1837,6 +1839,9 @@ mod tests {
                     } else {
                         Ok(self.acf.clone())
                     }
+                }
+                NEXT_NOTICE_SEQ if self.seq_fails.load(Ordering::SeqCst) => {
+                    Err("fake:seq".to_string())
                 }
                 NEXT_NOTICE_SEQ => Ok(json!(41)),
                 _ => Ok(Value::Null),
@@ -2619,5 +2624,341 @@ mod tests {
         let empty = tempfile::tempdir().expect("a Steam root with no loginusers.vdf");
         let (statuses, notices) = run_with_own_id(empty.path(), Some(OWN_ID));
         assert_one_notice(&statuses, &notices, "launch-not-started");
+    }
+
+    /// The hosts as [`Hosts::assemble`] wires them for the production boot. Every test above builds its own
+    /// [`WatchHost`], so only these see the own-account source and the notice seq the app runs with.
+    mod production_wiring {
+        use super::*;
+
+        use std::time::Duration;
+
+        use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+        use gamelib_knownfix::ctx::KnownFixCtx;
+        use gamelib_steamcm::session::RestoreTrigger;
+        use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileReply};
+        use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
+        use gamelib_steamsvc::client_setup::{ClientPlatform, SteamPathSetting};
+        use gamelib_steamsvc::ports::{
+            BridgeBackfill, CmPort, ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange,
+            SignInSink, SpawnPort, TokenNotice, UnavailableTokenSource,
+        };
+        use gamelib_steamsvc::refresh::RefreshHost;
+        use gamelib_steamsvc::services::{
+            install_for_test, reset_for_test, ClientConfig, Services, ServicesConfig,
+        };
+        use gamelib_store::host::StoreHost;
+        use gamelib_store::json::Json;
+
+        use crate::adoption::AcfParse;
+        use crate::ctx::{HostParts, Hosts};
+        use crate::direct::{
+            push_notice, DirectGames, DirectHost, DirectRun, KnownFixDrm, LaunchPics, OnDirectExit,
+            SteamBottle,
+        };
+        use crate::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+        use crate::launch_miss::NOTICE_OTHER_ACCOUNT;
+        use crate::route::{AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts};
+
+        /// The host ports a miss notice never reaches.
+        struct Unreached;
+
+        impl LaunchPics for Unreached {
+            fn launch_product_info(&self, _app_id: u32) -> Result<Option<Value>, String> {
+                unreachable!("launch_product_info")
+            }
+        }
+        impl DirectGames for Unreached {
+            fn start(
+                &self,
+                _ctx: &LaunchCtx,
+                _run: DirectRun,
+                _on_exit: OnDirectExit,
+            ) -> Result<GameStarted, String> {
+                unreachable!("start")
+            }
+        }
+        impl SteamBottle for Unreached {
+            fn stored_name(&self) -> Option<String> {
+                unreachable!("stored_name")
+            }
+        }
+        impl KnownFixDrm for Unreached {
+            fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+                unreachable!("drm")
+            }
+        }
+        impl SteamBottleFacts for Unreached {
+            fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+                unreachable!("is_ready")
+            }
+            fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+                unreachable!("crossover_installed")
+            }
+            fn wine_bin_hints(&self) -> Vec<String> {
+                unreachable!("wine_bin_hints")
+            }
+            fn wine_version(&self) -> Option<Value> {
+                unreachable!("wine_version")
+            }
+        }
+        impl BottleMonitors for Unreached {
+            fn phase(&self, _app_id: &str) -> Option<String> {
+                unreachable!("phase")
+            }
+        }
+        impl AuthLease for Unreached {
+            fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+                unreachable!("acquire")
+            }
+        }
+        impl MetadataWrite for Unreached {
+            fn set_if_unchanged(
+                &self,
+                _app_id: &str,
+                _expected: Option<&Value>,
+                _entry: Value,
+                _now_ms: u64,
+            ) -> Result<bool, String> {
+                unreachable!("set_if_unchanged")
+            }
+        }
+        impl KnownFixMacArch for Unreached {
+            fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+                unreachable!("mac_arch")
+            }
+        }
+        impl AcfParse for Unreached {
+            fn parse(&self, _content: &[u8]) -> Result<(Option<u32>, String), String> {
+                unreachable!("parse")
+            }
+        }
+
+        fn assembled(fake: &Arc<Fake>) -> Hosts {
+            let stubs = Arc::new(Unreached);
+            Hosts::assemble(HostParts {
+                enricher: Enricher::new(stubs.clone(), stubs.clone()),
+                stop: host(fake).stop,
+                direct: DirectHost {
+                    pics: stubs.clone(),
+                    known_fix: stubs.clone(),
+                    steam_bottle: stubs.clone(),
+                    games: stubs.clone(),
+                    notice_seq: Arc::new(NoticeSeq::new()),
+                    follow: None,
+                    bridge: None,
+                },
+                route: RouteHost {
+                    known_fix_drm: stubs.clone(),
+                    steam_bottle: stubs.clone(),
+                    bottle: stubs.clone(),
+                    monitors: stubs.clone(),
+                    lease: stubs.clone(),
+                    shim64_path: PathBuf::new(),
+                },
+                acf: stubs,
+                system_root: None,
+                watch_options: WatchOptions::default(),
+            })
+        }
+
+        /// A stored sign-in of [`OWN_ID`].
+        struct SignedIn;
+
+        impl ConfigPort for SignedIn {
+            fn get(&self, key: &str) -> Option<Json> {
+                (key == "userData").then(|| Json::from(json!({ "steamId": OWN_ID.to_string() })))
+            }
+            fn set(&self, _key: &str, _value: Json) -> Result<(), String> {
+                unreachable!("set")
+            }
+            fn delete(&self, _key: &str) -> Result<(), String> {
+                unreachable!("delete")
+            }
+        }
+
+        /// The services ports that reading the stored sign-in never reaches.
+        struct Offline;
+
+        macro_rules! no_cm {
+            ($($name:ident($($arg:ty),*);)*) => {
+                $(fn $name(&self, $(_: $arg),*) -> PortFuture<'_, Result<Value, String>> {
+                    unreachable!(stringify!($name))
+                })*
+            };
+        }
+
+        impl CmPort for Offline {
+            no_cm! {
+                configure(String);
+                session_acquire(String, String, u32);
+                session_acquire_open(String);
+                session_release(u32);
+                session_ensure_connected();
+                session_logout();
+                session_status();
+                licenses(u32);
+                personas(u32, Vec<u64>);
+                redeem_key(u32, String);
+                anon_close(String);
+                signin_qr_start();
+                signin_credentials_start(String, String);
+                signin_guard_submit(String, String);
+                signin_status(String);
+                signin_cancel(String);
+                wrap_restore_if_owed(RestoreTrigger);
+                refresh(Value);
+                shutdown_all(Duration);
+            }
+        }
+        impl SignInSink for Offline {
+            fn changed(&self, _change: SignInChange) {
+                unreachable!("changed")
+            }
+            fn token_notice(&self, _notice: TokenNotice) {
+                unreachable!("token_notice")
+            }
+        }
+        impl gamelib_steamsvc::ports::Emitter for Offline {
+            fn emit(&self, _channel: &str, _args: Vec<Value>) {
+                unreachable!("emit")
+            }
+        }
+        impl OwnerPort for Offline {
+            fn apply_refresh(&self, _input: RefreshInput) -> Result<RefreshReply, String> {
+                unreachable!("apply_refresh")
+            }
+            fn reconcile(&self, _input: ReconcileInput) -> PortFuture<'_, ReconcileReply> {
+                unreachable!("reconcile")
+            }
+            fn synced_at(&self) -> Option<u64> {
+                unreachable!("synced_at")
+            }
+            fn game_ids(&self) -> Vec<String> {
+                unreachable!("game_ids")
+            }
+            fn games(&self) -> Vec<Json> {
+                unreachable!("games")
+            }
+            fn metadata_store(&self, _app_id: &str) -> Option<Json> {
+                unreachable!("metadata_store")
+            }
+            fn verify_flipped_native(&self, _app_ids: Vec<String>) -> PortFuture<'_, ()> {
+                unreachable!("verify_flipped_native")
+            }
+        }
+        impl BridgeBackfill for Offline {
+            fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+                unreachable!("backfill")
+            }
+        }
+        impl SpawnPort for Offline {
+            fn open_url(&self, _url: &str) -> Result<(), String> {
+                unreachable!("open_url")
+            }
+            fn spawn_helper<'a>(
+                &'a self,
+                _program: &'a str,
+                _argv: &'a [String],
+            ) -> PortFuture<'a, Result<HelperExit, String>> {
+                unreachable!("spawn_helper")
+            }
+            fn download<'a>(
+                &'a self,
+                _url: &'a str,
+                _dest: &'a Path,
+                _progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+            ) -> PortFuture<'a, Result<(), String>> {
+                unreachable!("download")
+            }
+        }
+
+        /// The Steam services over [`SignedIn`], every path under `dir`.
+        fn signed_in_services(dir: &Path) -> Arc<Services> {
+            let clock = Arc::new(gamelib_core::clock::SystemClock);
+            let engine = EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                clock.clone(),
+                Platform::Mac,
+                EnginePaths {
+                    app_folder: dir.join("app"),
+                    user_data: dir.join("app"),
+                    tools_path: dir.join("app").join("tools"),
+                    user_home: dir.to_path_buf(),
+                    temp: dir.join("tmp"),
+                },
+                Shutdown::new(),
+            );
+            let known_fix = KnownFixCtx::new(Arc::new(engine), None, "https://relay.test", "0");
+            let metadata = StoreHost::new()
+                .open_cache(&dir.join("store_cache"), "steam_metadata")
+                .expect("metadata store");
+            let default_steam_path: SteamPathSetting = Arc::new(|| None);
+            let offline = Arc::new(Offline);
+            Arc::new(Services::new(ServicesConfig {
+                cm: offline.clone(),
+                config: Arc::new(SignedIn),
+                token_source: Arc::new(UnavailableTokenSource),
+                clock,
+                sink: offline.clone(),
+                emitter: offline.clone(),
+                owner: offline.clone(),
+                backfill: offline.clone(),
+                spawn: offline,
+                app_folder: dir.join("app").to_string_lossy().into_owned(),
+                metadata,
+                shutdown: Shutdown::new(),
+                host: RefreshHost {
+                    is_mac: false,
+                    apple_silicon: false,
+                    mac_path_enabled: false,
+                    helper_path: None,
+                    known_fix: Arc::new(known_fix),
+                },
+                client: ClientConfig {
+                    platform: ClientPlatform::Linux,
+                    home: dir.to_path_buf(),
+                    support_dir: dir.join("steam_store"),
+                    default_steam_path,
+                },
+            }))
+        }
+
+        fn notice_field(fake: &Fake, field: &str) -> Vec<Value> {
+            locked(&fake.notices)
+                .iter()
+                .map(|(_, payload)| payload[field].clone())
+                .collect()
+        }
+
+        /// The only test of this binary that installs the process's Steam services.
+        #[test]
+        fn the_assembled_watch_compares_the_client_with_the_stored_sign_in() {
+            let root = root_signed_in_to_another_account();
+            let dir = tempfile::tempdir().expect("a temp app folder");
+            install_for_test(signed_in_services(dir.path()));
+            let fake = Arc::new(Fake {
+                steam_root: Some(root.path().to_path_buf()),
+                ..Fake::default()
+            });
+            assembled(&fake)
+                .watch
+                .misses
+                .missed(&ctx(&fake, "darwin"), "900300");
+            reset_for_test();
+            assert_eq!(notice_field(&fake, "kind"), [NOTICE_OTHER_ACCOUNT]);
+        }
+
+        #[test]
+        fn the_assembled_watch_and_direct_launch_share_one_notice_seq() {
+            let fake = Arc::new(Fake::default());
+            let hosts = assembled(&fake);
+            let ctx = ctx(&fake, "darwin");
+            push_notice(&ctx, &hosts.direct, "900300", "a-direct-launch-kind");
+            // The poll crate cannot answer: the seq now follows the highest one this boot handed out.
+            fake.seq_fails.store(true, Ordering::SeqCst);
+            hosts.watch.misses.missed(&ctx, "900300");
+            assert_eq!(notice_field(&fake, "seq"), [json!(41), json!(41.5)]);
+        }
     }
 }
