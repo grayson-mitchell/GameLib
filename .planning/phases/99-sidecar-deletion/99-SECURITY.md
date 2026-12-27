@@ -1,8 +1,8 @@
 ---
 phase: "99"
 slug: sidecar-deletion
-status: blocked
-threats_open: 2
+status: verified
+threats_open: 0
 asvs_level: 1
 created: "2026-12-27"
 ---
@@ -11,8 +11,8 @@ created: "2026-12-27"
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
 
-Register authored at plan time (27 plans). Audited by gsd-security-auditor on 2026-12-27; `block_on: high`. 62 of 65 closed, two open threats
-block, one open threat is below the block threshold.
+Register authored at plan time (27 plans). Audited by gsd-security-auditor on 2026-12-27; `block_on: high`. 64 of 65 closed; the one
+open threat is below the block threshold.
 
 ## Trust Boundaries
 
@@ -75,7 +75,7 @@ block, one open threat is below the block threshold.
 | T-99-45 | Tampering | a tag on an untested commit | high | mitigate | gh: published d89a33d213 and c4d3c20f92 release builds started after Rust tests passed; both on main. Note 3. | closed |
 | T-99-46 | Tampering | a manifest with a wrong link, key or version | high | mitigate | 99-RELEASE.md:35-37 release-check.cjs passes a good case, fails wrong version and missing key. | closed |
 | T-99-47 | Elevation of Privilege | publishing by accident | medium | mitigate | 99-RELEASE.md:71 release still a draft, feed still 0.8.0. | closed |
-| T-99-48 | Information Disclosure | account data in results or in the copied data folder | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux copies still to be deleted by the operator | open |
+| T-99-48 | Information Disclosure | account data in results or in the copied data folder | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux folders deleted by the operator, reported 2026-12-27 (the operator's word, not inspected from here) | closed |
 | T-99-49 | Tampering | loss of the operator's settings or credentials by the new build | high | mitigate | 99-UAT.md:60 copy made before first start; 0.15.6 installer is the way back. | closed |
 | T-99-50 | Spoofing | a wrong or altered installer is tested | medium | mitigate | Mac dmgs (99-RELEASE.md:131) and published AppImage (UAT #91) compared; none recorded for Windows setup file. | open (non-blocking) |
 | T-99-51 | Tampering | feed content other than the release's manifest | high | mitigate | 99-RELEASE.md:200 feed bytes equal release manifest, anonymously; likewise 0.16.1; plugin verifies signature. | closed |
@@ -83,7 +83,7 @@ block, one open threat is below the block threshold.
 | T-99-53 | Repudiation | a failed live check that disappears | medium | mitigate | 99-RELEASE.md:142 every non-pass item has a row; all named todos exist. | closed |
 | T-99-54 | Tampering | the package between GitHub and the app | critical | mitigate | updater.rs:712 verifies before install; UAT #15 updated app passes codesign, notarized, stapled. | closed |
 | T-99-55 | Denial of Service | an update that leaves no working app | high | mitigate | 99-UPDATE-REHEARSAL.md:6 pass; interrupted download UAT #14, #54, #92; previous feed file kept. | closed |
-| T-99-56 | Information Disclosure | copies of the data folder after the test | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux copies still to be deleted by the operator | open |
+| T-99-56 | Information Disclosure | copies of the data folder after the test | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux folders deleted by the operator, reported 2026-12-27 (the operator's word, not inspected from here) | closed |
 | T-99-57 | Repudiation | a criterion called met without proof | medium | mitigate | 99-RELEASE.md:254 every row has proof and verdict; run 52013020459 green on three systems. | closed |
 | T-99-58 | Information Disclosure | account names in evidence lines | low | mitigate | Success table cites item numbers and log words; pattern scan found no account data. | closed |
 | T-99-59 | Tampering | a crate left out of the test command | medium | mitigate | .github/workflows/rust-test.yml:146; rustTestWorkflow.test.ts:17 with planted mutations. Note 5. | closed |
@@ -96,8 +96,6 @@ block, one open threat is below the block threshold.
 
 ## Open Threats
 
-- **T-99-48, T-99-56 (high, blocking):** the copies of the data folder made for the live gate. The operator decided on 2026-12-27 to delete them.
-  Mac: done. Windows `C:\Users\grays\GameLib-gate-99` and Linux `~/GameLib-gate-99`: the operator deletes them; both threats close on that word.
 - **T-99-50 (medium):** no digest comparison is recorded for the Windows setup file used in the sittings.
 
 ## Outside the Register
@@ -119,3 +117,4 @@ block, one open threat is below the block threshold.
 |------------|---------------|--------|------|--------|
 | 2026-12-27 | 65 | 61 | 4 | gsd-security-auditor, orchestrator |
 | 2026-12-27, after the review fixes | 65 | 62 | 3 | orchestrator |
+| 2026-12-27, after the Windows and Linux deletions | 65 | 64 | 1 | orchestrator |
