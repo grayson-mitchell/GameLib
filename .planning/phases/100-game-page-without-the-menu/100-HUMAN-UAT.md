@@ -1,10 +1,10 @@
 ---
 status: diagnosed
 phase: 100-game-page-without-the-menu
-source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23]
+source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23 D-24]
 authored_by: 100-10
 started: 2026-11-22
-updated: 2026-12-27T09:51:03.332Z
+updated: 2026-12-27T10:45:01.618Z
 ---
 
 This is the live contract for Phase 100: the game page with the ⋮ menu deleted, every action now sitting next to the
@@ -34,6 +34,15 @@ theme); it covers GameLib Light too, the other light theme.
    nord light is nord-light, GameLib Light is gamelib-light). Items 1 to 3 and 21 are run once per theme they name; the
    other items can run in any one theme.
 4. The network stays on. Nothing here needs it off.
+5. On macOS the shortcut switch (item 11) manages a Desktop link only while Settings → "Add desktop shortcuts
+   automatically" is on. With it on, macOS may ask once for Desktop folder access the first time GameLib adds or removes
+   that link; that is expected, not a failure. In a packaged build the prompt gives GameLib's reason. Under
+   `pnpm tauri:dev`, macOS attributes the prompt to the terminal or IDE and shows no GameLib text, and if that host
+   already has Desktop access no prompt appears. With the setting off, any Desktop prompt from the switch is a failure,
+   with one exception: if you keep your own real app at `~/Desktop/<title>.app`, GameLib reads it to check it is not its
+   own, and a prompt can appear for that read. The read happens when the Install tab loads, not only when the switch is
+   used. The label follows the setting, so with the setting off a Desktop link GameLib made earlier is still removed
+   under the label "Applications shortcut". Neither of these two is a failure of item 11.
 
 ## Games to have ready
 
@@ -99,7 +108,7 @@ expected: A not-installed game shows Download size, Install size and Platforms f
 result: pass — checked on a not-installed Steam game (Install size + Platforms, no Download size and no Locate link by design for Steam, only Show in Steam); the Epic/GOG half (Download size, Locate link) not exercised
 
 ### 11. Switch rows
-expected: Shortcuts, Show in Steam and (macOS, non-native game) Runs for me flip only after the backend answers, pulse in-row with "Adding…" or "Removing…" while pending, the shortcut label matches the OS, and a failure (if one can be provoked) shows red text with Retry (D-01, D-12)
+expected: Shortcuts, Show in Steam and (macOS, non-native game) Runs for me move to the new position the moment they are clicked and pulse in-row with "Adding…" or "Removing…" (Runs for me: "Turning on…" or "Turning off…") while the backend works, then stay there when it answers; a failure (if one can be provoked) snaps the switch back with red text and Retry; the shortcut label matches the OS, and on macOS reads "Applications & Desktop shortcut" when Desktop shortcuts are on; with Desktop shortcuts off, turning the macOS shortcut on and off never asks for Desktop folder access, and with them on macOS may ask once (Launch recipe step 5 gives the one exception, and why a Desktop link made earlier is still removed with the setting off) (D-24, D-12, D-01)
 result: issue
 reported: "1. pass 2. was on, flipped off, got a macOS message about needing access to desktop, said yes, then got OS toast saying application shortcut removed. 3. clicked on switch and it throbed but did not move, then after 2-3 secs moved and toast appeared. you seem to think that is the best UX option?"
 severity: minor
