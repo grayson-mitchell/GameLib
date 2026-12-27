@@ -1779,6 +1779,10 @@ mod tests {
         held: Mutex<Option<ClaimTicket>>,
         /// The appId the RunningAppID poller reports, when a test says so.
         poller: Mutex<Option<String>>,
+        /// The RunningAppID poller answers 0 on its first read and 900300 from the second on, so a test
+        /// times nothing.
+        reports_from_second_read: bool,
+        poller_reads: AtomicU64,
         /// Steam's RunningAppID as a fresh read answers it (0: none).
         running: AtomicU64,
         /// Every process listing fails.
@@ -1816,6 +1820,12 @@ mod tests {
         fn op(&self, op: &str, args: Value) -> Result<Value, String> {
             match op {
                 RUNNING_HOLD => Ok(json!(7)),
+                LAST_APP_ID if self.reports_from_second_read => {
+                    Ok(match self.poller_reads.fetch_add(1, Ordering::SeqCst) {
+                        0 => json!(0),
+                        _ => json!("900300"),
+                    })
+                }
                 LAST_APP_ID => Ok(locked(&self.poller)
                     .clone()
                     .map_or_else(|| json!(0), Value::String)),
@@ -2081,6 +2091,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_secs(60),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2116,6 +2127,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_secs(60),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2233,6 +2245,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_millis(20),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2268,32 +2281,41 @@ mod tests {
     }
 
     const SHORT: Duration = Duration::from_millis(300);
+    /// A bound that a stalled machine does not reach, for what a test must not race.
+    const LONG: Duration = Duration::from_secs(10);
 
-    /// Runs one watch of 900300 with a short start window to its end over `host`, calling `meanwhile`
-    /// once `launching` has been decided.
+    /// The options of a watch run to its end. `launching` must be decided however late the watch thread
+    /// runs: past `decide_wait` it is not sent.
+    fn whole_watch(start_window: Duration) -> WatchOptions {
+        WatchOptions {
+            poll: Duration::from_millis(20),
+            start_window,
+            decide_wait: LONG,
+            ..WatchOptions::default()
+        }
+    }
+
+    /// Runs one watch of 900300 to its end over `host`, calling `meanwhile` once `launching` has been
+    /// decided. A `meanwhile` that must act before the start window ends passes [`LONG`].
     fn watch_to_end(
         fake: &Arc<Fake>,
         host: &WatchHost,
         platform: &'static str,
-        meanwhile: impl FnOnce(&Fake),
+        start_window: Duration,
+        meanwhile: impl FnOnce(),
     ) {
         let ctx = ctx(fake, platform);
-        let opts = WatchOptions {
-            poll: Duration::from_millis(20),
-            start_window: SHORT,
-            ..WatchOptions::default()
-        };
-        let started = start_watch(&ctx, host, "900300", opts);
+        let started = start_watch(&ctx, host, "900300", whole_watch(start_window));
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
-        meanwhile(fake);
+        meanwhile();
         wait_until("the watch to settle", || started.settled());
     }
 
     /// The frames and notices of one watch run to its end with the production miss notice.
     fn run_short(fake: Fake, platform: &'static str) -> (Vec<String>, Vec<(usize, Value)>) {
         let fake = Arc::new(fake);
-        watch_to_end(&fake, &host(&fake), platform, |_| {});
+        watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
         let out = (
             locked(&fake.statuses).clone(),
             locked(&fake.notices).clone(),
@@ -2333,7 +2355,7 @@ mod tests {
                 acf: manifest_fields(1026),
                 ..Fake::default()
             });
-            watch_to_end(&fake, &host(&fake), platform, |_| {});
+            watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
             assert_one_notice(
                 &locked(&fake.statuses),
                 &locked(&fake.notices),
@@ -2398,7 +2420,8 @@ mod tests {
         for platform in ["darwin", "win32"] {
             let fake = Arc::new(Fake::default());
             let host = host(&fake);
-            watch_to_end(&fake, &host, platform, |_| {
+            // The cancel ends the watch at once, so the long window costs nothing.
+            watch_to_end(&fake, &host, platform, LONG, || {
                 assert!(cancel_watch(&host.stop.watches, "900300").cancelled);
             });
             assert_eq!(*locked(&fake.statuses), ["launching"]);
@@ -2412,10 +2435,11 @@ mod tests {
             ("darwin", vec!["launching", "playing"]),
             ("win32", vec!["launching"]),
         ] {
-            let fake = Arc::new(Fake::default());
-            watch_to_end(&fake, &host(&fake), platform, |f| {
-                *locked(&f.poller) = Some("900300".to_string());
+            let fake = Arc::new(Fake {
+                reports_from_second_read: true,
+                ..Fake::default()
             });
+            watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
             assert_eq!(*locked(&fake.statuses), frames, "{platform}");
             assert!(locked(&fake.notices).is_empty(), "{platform}");
         }
@@ -2466,10 +2490,8 @@ mod tests {
             // Enough looks cannot pass to reach `maxEmptyWhileReported`: the window ends first.
             let ctx = ctx(&fake, "win32");
             let opts = WatchOptions {
-                poll: Duration::from_millis(20),
-                start_window: SHORT,
                 max_empty_while_reported: u32::MAX,
-                ..WatchOptions::default()
+                ..whole_watch(SHORT)
             };
             let started = start_watch(&ctx, &host, "900300", opts);
             wait_until("the watch to settle", || started.settled());
@@ -2549,7 +2571,7 @@ mod tests {
             )),
             ..host(&fake)
         };
-        watch_to_end(&fake, &host, "darwin", |_| {});
+        watch_to_end(&fake, &host, "darwin", SHORT, || {});
         let out = (
             locked(&fake.statuses).clone(),
             locked(&fake.notices).clone(),
