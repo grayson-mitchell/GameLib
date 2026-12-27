@@ -774,7 +774,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "msync": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
@@ -818,8 +817,7 @@
             "sync": "Hodeiko gordetzeen sinkronizazioa",
             "wineExt": "Ardoaren luzapenak",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "Ireki Konfigurazio fitxategia",
         "reset-heroic": "Berrezarri GameLib",
@@ -852,7 +850,6 @@
             }
         },
         "launchOptions": "Jaurtiketa-aukerak...",
-        "legacy_warning": "",
         "systemInformation": {
             "cpu": "",
             "gpuWithNumber": "",

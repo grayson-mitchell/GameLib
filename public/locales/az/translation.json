@@ -773,7 +773,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "msync": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
@@ -817,8 +816,7 @@
             "sync": "Saxla-Sinxronizasiya",
             "wineExt": "Şərab uzantıları",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "Konfiqurasiya faylını açın",
         "reset-heroic": "Qəhrəmanı sıfırlayın",
@@ -851,7 +849,6 @@
             }
         },
         "launchOptions": "Başlama Seçimləri...",
-        "legacy_warning": "",
         "systemInformation": {
             "cpu": "",
             "gpuWithNumber": "",

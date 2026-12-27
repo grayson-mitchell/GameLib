@@ -584,7 +584,6 @@
         "start-in-tray": "Pradėti minimizuotai",
         "showMetalOverlay": "Rodyti perdangos statistiką",
         "gamemode": "Naudoti žaidimo veikseną („Feral“ žaidimo veiksena turi būti įdiegta)",
-        "disableUMU": "Išjungti/Išgalinti „UMU“",
         "allow_non_ge_proton": {
             "confirmation": {
                 "title": "Ar Jūs esate tikra/-s?"
@@ -655,8 +654,7 @@
             "systemInformation": "Sistemos informacija",
             "sync": "Sinchronizavimas debesijos išsaugojimų",
             "advanced": "Pažangūs",
-            "general": "Bendri",
-            "legacy": "Pasenusio standarto"
+            "general": "Bendri"
         },
         "systemInformation": {
             "cpuDescription": "{{numOfCores}}x {{modelName}}",
@@ -723,7 +721,6 @@
             }
         },
         "launchOptions": "Paleidimo parinktys",
-        "legacy_warning": "Įspėjimas: Nustatymai šiame skirtuke yra daugiausiai nebegaliojantys ir gali visiškai neveikti.",
         "custom_css": {
             "title": "Pasirinktinis „CSS“ stilius"
         },

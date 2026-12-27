@@ -771,7 +771,6 @@
             },
             "label": "Povolit instalaci her s rozbitým nebo zakázaným anticheatem"
         },
-        "disableUMU": "Zakázat umu",
         "custom_css": {
             "warning": "Upozornění: toto se vztahuje na celý frontend. To znamená, že nesprávný styl může způsobit, že GameLib nebude použitelný. V případě potřeby lze nastavení změnit ručně v souboru `~/.config/heroic/config.json`. NEKOPÍRUJTE styly ze zdrojů, kterým nedůvěřujete."
         },
@@ -851,8 +850,7 @@
             "sync": "Synchronizace uložených souborů",
             "wineExt": "Wine rozšíření",
             "systemInformation": "Systémové informace",
-            "gamescope": "Gamescope",
-            "legacy": "Zastaralé"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Otevřít soubor konfigurace",
         "reset-heroic": "Resetovat GameLib",
@@ -920,7 +918,6 @@
             "title": "Vlastní styl CSS"
         },
         "launchOptions": "Možnosti spuštění",
-        "legacy_warning": "Upozornění: Nastavení na této kartě jsou většinou zastaralá a nemusí vůbec fungovat.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API Klíč",

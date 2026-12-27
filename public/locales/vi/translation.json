@@ -738,7 +738,6 @@
             "warning": "Cảnh báo: điều này áp dụng cho toàn bộ giao diện người dùng. Điều đó có nghĩa là kiểu dáng sai có thể khiến GameLib không thể sử dụng được. Nếu cần, bạn có thể thay đổi cài đặt theo cách thủ công trong `~/.config/heroic/config.json`. KHÔNG sao chép kiểu từ các nguồn mà bạn không tin tưởng."
         },
         "disablePlaytimeSync": "Vô hiệu hóa đồng bộ hóa thời gian chơi",
-        "disableUMU": "Tắt umu",
         "download-proton-steam": "Tải GE-Proton về thư mục Steam",
         "dxfpslimit": "Giới Hạn FPS Của Trò Chơi DirectX",
         "experimental_features": {
@@ -818,8 +817,7 @@
             "sync": "Đồng Bộ Hóa Lưu Trữ Đám Mây",
             "wineExt": "Wine Extensions",
             "gamescope": "Gamescope",
-            "systemInformation": "Thông Tin Hệ Thống",
-            "legacy": ""
+            "systemInformation": "Thông Tin Hệ Thống"
         },
         "open-config-file": "Mở Tệp Cấu Hình",
         "reset-heroic": "Đặt Lại GameLib",
@@ -887,7 +885,6 @@
             "warning": "Trò chơi này không cho phép chế độ ngoại tuyến một cách rõ ràng, hãy tự chịu rủi ro khi bật chế độ này. Trò chơi có thể không hoạt động."
         },
         "launchOptions": "Tùy chọn khởi chạy",
-        "legacy_warning": "",
         "steamgriddb": {
             "apikey": {
                 "title": "",

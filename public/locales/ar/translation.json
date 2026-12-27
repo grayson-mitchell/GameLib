@@ -788,7 +788,6 @@
         "verboseLogs": {
             "description": ""
         },
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -831,8 +830,7 @@
             "sync": "مزامنة ملفَّات التخزين من السحابة",
             "wineExt": "إضافات واين",
             "systemInformation": "معلومات النظام",
-            "gamescope": "Gamescope",
-            "legacy": ""
+            "gamescope": "Gamescope"
         },
         "open-config-file": "افتح ملف التكوين",
         "reset-heroic": "إعادة تعيين هِرُوِك",
@@ -897,7 +895,6 @@
             "warning": "هذه اللعبة لا تسمح بشكل صريح بوضع عدم الاتصال بالإنترنت، قم بتشغيل هذا على مسؤوليتك الخاصة. قد لا تعمل اللعبة."
         },
         "launchOptions": "خيارات التشغيل...",
-        "legacy_warning": "",
         "custom_css": {
             "title": ""
         },

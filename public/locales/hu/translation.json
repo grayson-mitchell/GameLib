@@ -764,7 +764,6 @@
         },
         "before-launch-script-path": "Válassz egy a játék indítása előtt futtatandó parancsfájlt",
         "after-launch-script-path": "Válaszd ki a játék kilépése után futtatandó parancsfájlt",
-        "disableUMU": "Az umu letiltása",
         "verboseLogs": {
             "description": "Bőbeszédű naplók engedélyezése"
         },
@@ -844,8 +843,7 @@
             "sync": "Felhőmentések szinkronizálása",
             "wineExt": "Wine Extensions",
             "systemInformation": "Rendszer-információk",
-            "gamescope": "Gamescope",
-            "legacy": "Örökölt"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Beállítófájl megnyitása",
         "reset-heroic": "A GameLib visszaállítása",
@@ -913,7 +911,6 @@
             "title": "Egyéni CSS stílus"
         },
         "launchOptions": "Indítási kapcsolók…",
-        "legacy_warning": "Figyelmeztetés: Ezen a lapon található beállítások nagyrészt elavultak, és előfordulhat, hogy egyáltalán nem működnek.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API-kulcs",

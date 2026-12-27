@@ -728,7 +728,6 @@
                 "title": "Πειραματική λειτουργία"
             }
         },
-        "disableUMU": "Απενεργοποίηση umu",
         "disablePlaytimeSync": "Απενεργοποίηση συγχρονισμού χρόνου παιχνιδιού",
         "allow_installation_broken_anticheat": {
             "confirmation": {
@@ -822,8 +821,7 @@
             "sync": "Συγχρονισμός αρχείων αποθήκευσης στο cloud",
             "wineExt": "Wine Extensions",
             "gamescope": "Gamescope",
-            "systemInformation": "Πληροφορίες Συστήματος",
-            "legacy": "Legacy"
+            "systemInformation": "Πληροφορίες Συστήματος"
         },
         "open-config-file": "Άνοιγμα αρχείου παραμετροποίησης",
         "reset-heroic": "Επαναφορά GameLib",
@@ -891,7 +889,6 @@
         "offline": {
             "warning": "Αυτό το παιχνίδι δεν επιτρέπει ρητά τη λειτουργία εκτός σύνδεσης, ενεργοποιήστε την με δική σας ευθύνη. Το παιχνίδι ενδέχεται να μην λειτουργεί."
         },
-        "legacy_warning": "Προειδοποίηση: Οι ρυθμίσεις σε αυτή την καρτέλα είναι παραχωρημένες και μπορεί να μην δουλέψουν.",
         "steamgriddb": {
             "apikey": {
                 "title": "",

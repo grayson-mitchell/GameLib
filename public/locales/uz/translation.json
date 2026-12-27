@@ -816,7 +816,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "msync": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
@@ -859,8 +858,7 @@
             "other": "Boshqa",
             "sync": "Cloud Saves Sync",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "Konfiguratsiya faylini oching",
         "reset-heroic": "Qahramonlikni tiklash",
@@ -892,7 +890,6 @@
                 "help": ""
             }
         },
-        "legacy_warning": "",
         "systemInformation": {
             "cpu": "",
             "gpuWithNumber": "",

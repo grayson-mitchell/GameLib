@@ -767,7 +767,6 @@
         "verboseLogs": {
             "description": "Ativar registos de eventos em modo verboso"
         },
-        "disableUMU": "Desativar umu",
         "custom_css": {
             "warning": "Aviso: isto aplica-se à interface do utilizador toda. Isto significa que um estilo incorreto pode tornar o GameLib inutilizável. Caso seja necessário, a definição pode ser alterada manualmente em `~/.config/heroic/config.json`. NÃO copie estilos a partir de fontes que não tenha confiança."
         },
@@ -842,8 +841,7 @@
             "sync": "Sincronização de Jogos Guardados (Saves) na Nuvem",
             "wineExt": "Wine Extensions",
             "systemInformation": "Informações do Sistema",
-            "gamescope": "Gamescope",
-            "legacy": "Antigo"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Abrir Ficheiro de Configuração",
         "reset-heroic": "Restaurar o GameLib",
@@ -911,7 +909,6 @@
             "title": "Estilo de CSS Personalizado"
         },
         "launchOptions": "Opções de execução",
-        "legacy_warning": "Aviso: A maior parte das definições neste separador estão obsoletas e podem não funcionar de todo.",
         "steamgriddb": {
             "apikey": {
                 "title": "Chave API da SteamGridDB",

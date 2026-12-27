@@ -758,7 +758,6 @@
         "verboseLogs": {
             "description": "Aktivera detaljerade loggar"
         },
-        "disableUMU": "Inaktivera umu",
         "custom_css": {
             "warning": "Varning: detta gäller hela frontenden. Detta betyder att fel stil kan göra att GameLib blir oanvändbar. Om det behövs kan inställningen ändras manuellt i `~/.config/heroic/config.json`. Kopiera INTE stiler from källor du inte litar på."
         },
@@ -826,8 +825,7 @@
             "sync": "Synkronisera molnsparfiler",
             "wineExt": "Wine Extensions",
             "systemInformation": "Systeminformation",
-            "gamescope": "Gamescope",
-            "legacy": "Föråldrat"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Öppna konfigurationsfil",
         "reset-heroic": "Återställ GameLib",
@@ -895,7 +893,6 @@
             "title": "Anpassad CSS Stil"
         },
         "launchOptions": "Uppstartsalternativ",
-        "legacy_warning": "Varning: Inställningarna på den här fliken är mestadels föråldrade och kanske inte fungerar alls.",
         "steamgriddb": {
             "apikey": {
                 "title": "",

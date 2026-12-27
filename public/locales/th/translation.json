@@ -585,7 +585,6 @@
         "default-steam-path": "",
         "maxworkers": "",
         "steamruntime": "",
-        "disableUMU": "",
         "defaultWinePrefix": "",
         "discordRPC": "",
         "gamemode": "",
@@ -638,10 +637,8 @@
             "games_settings_defaults": "",
             "systemInformation": "",
             "sync": "",
-            "legacy": "",
             "other": ""
         },
-        "legacy_warning": "",
         "eacRuntime": {
             "name": "",
             "installing": "",
