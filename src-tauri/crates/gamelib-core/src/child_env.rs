@@ -36,6 +36,10 @@
 //! that stays there (a Steam client's launch script) is left in a folder that is gone once GameLib closes. A
 //! command with no working folder of its own starts in the user's home folder instead.
 //!
+//! GameLib adds two variables of its own here: the certificate paths the updater needs
+//! ([`preset_certificate_env`]), set at the top of `main` in an AppImage run and kept from children. A relaunch inherits
+//! them with their marker, so the new process keeps them from its children too.
+//!
 //! The module is std only and compiled on every OS; [`ChildEnv::current`] is inactive anywhere but
 //! Linux, and on Linux outside an AppImage (`APPDIR` unset, empty, relative, `/`, or the running
 //! executable not under it, as when GameLib is started from another AppImage's terminal).
@@ -66,6 +70,60 @@ const PLAIN_VALUES: &[&str] = &[
     "ARGV0",
     "OWD",
 ];
+
+/// Names the certificate variables GameLib set itself, comma-separated, so that no child is given them.
+const SET_CERT_ENV: &str = "GAMELIB_SET_CERT_ENV";
+
+/// The certificate variables and, for each, where the distributions keep what it names.
+const CERT_ENV: [(&str, &[&str]); 2] = [
+    (
+        "SSL_CERT_FILE",
+        &[
+            "/etc/ssl/certs/ca-certificates.crt",
+            "/etc/pki/tls/certs/ca-bundle.crt",
+            "/etc/ssl/ca-bundle.pem",
+            "/etc/ssl/cert.pem",
+        ],
+    ),
+    ("SSL_CERT_DIR", &["/etc/ssl/certs", "/etc/pki/tls/certs"]),
+];
+
+/// What [`preset_certificate_env`] sets: each certificate variable that is not `set` and has a path that `exists`, then
+/// the marker naming them. Empty when there is nothing to set, so an inherited marker is left as it is.
+fn certificate_env(
+    set: impl Fn(&str) -> bool,
+    exists: impl Fn(&Path) -> bool,
+) -> Vec<(&'static str, String)> {
+    let mut found: Vec<(&'static str, String)> = CERT_ENV
+        .iter()
+        .filter(|(name, _)| !set(name))
+        .filter_map(|(name, paths)| {
+            let path = paths.iter().find(|path| exists(Path::new(path)))?;
+            Some((*name, path.to_string()))
+        })
+        .collect();
+    if !found.is_empty() {
+        let names: Vec<&str> = found.iter().map(|(name, _)| *name).collect();
+        found.push((SET_CERT_ENV, names.join(",")));
+    }
+    found
+}
+
+/// Sets the certificate variables of an AppImage run before the updater can. Its plugin sets whichever of them is unset at
+/// its check, when many threads run, which `set_var` is not safe for, and to the Debian paths whether or not they exist.
+/// What GameLib sets here is kept from every child. Call it first in `main`, before any thread. It does nothing outside an
+/// AppImage, where GameLib never asks the update feed on Linux.
+pub fn preset_certificate_env() {
+    if !ChildEnv::current().is_active() {
+        return;
+    }
+    for (name, value) in certificate_env(
+        |name| std::env::var_os(name).is_some(),
+        |path| path.exists(),
+    ) {
+        std::env::set_var(name, value);
+    }
+}
 
 /// The cleaning of one process environment: which AppImage is active, the process's own variables and
 /// the changes that make them clean (key to the new value, or to `None` for a removal).
@@ -164,6 +222,20 @@ impl ChildEnv {
                 }
             }
         }
+        self.remove_own_certificate_env();
+    }
+
+    /// A child is given no certificate variable that GameLib set itself ([`preset_certificate_env`]).
+    fn remove_own_certificate_env(&mut self) {
+        let Some((marker, names)) = self.own.iter().find(|(k, _)| k == SET_CERT_ENV) else {
+            return;
+        };
+        for name in names.to_string_lossy().split(',') {
+            if CERT_ENV.iter().any(|(known, _)| *known == name) {
+                self.changes.insert(name.into(), None);
+            }
+        }
+        self.changes.insert(marker.clone(), None);
     }
 
     /// The process's variables with the changes applied (removals dropped, cleaned values in place).
@@ -414,6 +486,62 @@ mod tests {
 
     fn a(rest: &str) -> String {
         format!("{APPDIR}{rest}")
+    }
+
+    #[test]
+    fn certificate_variables_gamelib_set_are_kept_from_children() {
+        let env = env_of(&[
+            (
+                "SSL_CERT_FILE",
+                "/etc/ssl/certs/ca-certificates.crt".to_string(),
+            ),
+            ("SSL_CERT_DIR", "/home/u/certs".to_string()),
+            ("GAMELIB_SET_CERT_ENV", "SSL_CERT_FILE".to_string()),
+        ]);
+        assert_eq!(get(&env, "SSL_CERT_FILE"), None);
+        assert_eq!(get(&env, "SSL_CERT_DIR").as_deref(), Some("/home/u/certs"));
+        assert_eq!(get(&env, "GAMELIB_SET_CERT_ENV"), None);
+        let mut inherited = Command::new("x");
+        env.apply(&mut inherited, EnvBase::Inherited);
+        assert!(inherited
+            .get_envs()
+            .any(|pair| pair == (OsStr::new("SSL_CERT_FILE"), None)));
+        // The marker names certificate variables and nothing else.
+        let forged = env_of(&[
+            ("HOME", "/home/u".to_string()),
+            ("GAMELIB_SET_CERT_ENV", "HOME".to_string()),
+        ]);
+        assert_eq!(get(&forged, "HOME").as_deref(), Some("/home/u"));
+    }
+
+    #[test]
+    fn only_unset_certificate_variables_are_set_and_only_to_paths_that_exist() {
+        // The Fedora layout: no Debian bundle.
+        let there = |path: &Path| {
+            ["/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/certs"]
+                .iter()
+                .any(|known| path == Path::new(known))
+        };
+        let pairs = |list: &[(&'static str, &str)]| -> Vec<(&'static str, String)> {
+            list.iter().map(|(k, v)| (*k, v.to_string())).collect()
+        };
+        assert_eq!(
+            certificate_env(|_| false, there),
+            pairs(&[
+                ("SSL_CERT_FILE", "/etc/pki/tls/certs/ca-bundle.crt"),
+                ("SSL_CERT_DIR", "/etc/ssl/certs"),
+                ("GAMELIB_SET_CERT_ENV", "SSL_CERT_FILE,SSL_CERT_DIR"),
+            ])
+        );
+        assert_eq!(
+            certificate_env(|name| name == "SSL_CERT_FILE", there),
+            pairs(&[
+                ("SSL_CERT_DIR", "/etc/ssl/certs"),
+                ("GAMELIB_SET_CERT_ENV", "SSL_CERT_DIR"),
+            ])
+        );
+        assert_eq!(certificate_env(|_| true, there), pairs(&[]));
+        assert_eq!(certificate_env(|_| false, |_| false), pairs(&[]));
     }
 
     #[test]

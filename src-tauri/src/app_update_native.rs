@@ -4,7 +4,10 @@
 //!
 //! One start: [`start`] (in `run_setup`) reads the facts and holds the check, making no request. The first `frontendReady`
 //! releases it ([`on_frontend_ready`]), [`UPDATE_CHECK_DELAY`] later it waits for the network, asks the feed once, and offers
-//! a newer version in one box. The delay is past the download queue's own startup wait, so the box never stands in front of
+//! a newer version in one box. After a yes, a system notification says that the download has begun. A start by a `gamelib://` link makes no request: an argument is read with the facts, and the
+//! link macOS delivers as an event later is read at check time ([`crate::links_native::start_link`]).
+//!
+//! The delay is past the download queue's own startup wait, so the box never stands in front of
 //! an unloaded window and a stored download is running again when the person answers. One `updater:` line says what
 //! happened; the feed's release notes are neither shown nor logged, and the plugin's error text goes to stderr only.
 //!
@@ -19,26 +22,33 @@
 //! `run_once_when_online`'s, bounded by [`ONLINE_WAIT_BOUND`], under `app-update-check`, which its thread keeps for the check
 //! itself: one request, at most [`CHECK_TIMEOUT`], dropped by the token. A found offer goes to a thread named `app-update`
 //! that holds NO registrant while a box is open, so a person who has not answered never holds an exit open. It holds
-//! `app-update` only while the package downloads, at most [`DOWNLOAD_TIMEOUT`], dropped by the token; the bytes live in
-//! memory, so an exit leaves the installed version as it was. No process or timer outlives these.
+//! `app-update` while the package downloads, ended after [`DOWNLOAD_IDLE`] with nothing arriving or after
+//! [`DOWNLOAD_CEILING`] in all, and dropped by the token; the bytes live in
+//! memory, so an exit then leaves the installed version as it was. It holds `app-update` again while the install replaces
+//! the app on macOS and Linux, so an exit waits for that within its one budget; on Windows it holds nothing there, as the
+//! exit work runs inside the install. Neither covers a kill, or an exit that skips the shell's exit work. No process or
+//! timer outlives these.
 
 use super::*;
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use gamelib_app::app_update::{
-    offer_from, run_offer, skip_reason, AppUpdatePorts, FailurePrompt, GateFacts, Offer,
-    UpdateAnswer, UpdatePrompt, WorkEnded,
+    offer_from, run_offer, skip_reason, AppUpdatePorts, DownloadNotice, FailurePrompt, GateFacts,
+    Offer, SkipReason, UpdateAnswer, UpdatePrompt, WorkEnded,
 };
 use gamelib_app::Platform;
+use gamelib_core::child_env::ChildEnv;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::global_settings_merged;
 use gamelib_engine::jsutil::js_truthy;
 use serde_json::json;
 use tauri_plugin_updater::{Update, UpdaterExt};
+use tokio::sync::Notify;
 
 use crate::app_lifecycle::RelaunchLatch;
 use crate::boot_native::ONLINE_WAIT_BOUND;
@@ -53,8 +63,11 @@ pub(crate) const UPDATE_CHECK_DELAY: Duration = Duration::from_secs(15);
 /// The most the one request to the feed may take.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The most the package download may take. The plugin sets no limit of its own.
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
+/// The longest wait between two parts of the package. A slow download that keeps moving is not cut off.
+const DOWNLOAD_IDLE: Duration = Duration::from_secs(120);
+
+/// The most the whole download may take, however it moves. The plugin sets no limit of its own.
+const DOWNLOAD_CEILING: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// The registrant of the wait after `frontendReady`.
 const DELAY_REGISTRANT: &str = "app-update-delay";
@@ -68,14 +81,17 @@ const OFFER_NAME: &str = "app-update";
 /// What a download answers once exit has begun.
 const EXITING: &str = "the app is exiting";
 
+/// What a download answers when it stops moving.
+const STALLED: &str = "no data arrived";
+
 /// A downloaded package, or why there is none.
 pub(crate) type PackageDownload<'a> = Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + 'a>>;
 
 /// The package of one offer. Production is [`FeedPackage`]; a test hands a fake, as the plugin's `Update` cannot be built
 /// outside the plugin.
 pub(crate) trait UpdatePackage: Send + Sync {
-    /// Fetches the package and checks its signature.
-    fn download(&self) -> PackageDownload<'_>;
+    /// Fetches the package and checks its signature, and notifies `moved` for every part that arrives.
+    fn download(&self, moved: Arc<Notify>) -> PackageDownload<'_>;
     /// Installs the fetched bytes. On Windows a successful install does not return.
     fn install(&self, bytes: Vec<u8>) -> Result<(), String>;
 }
@@ -85,16 +101,16 @@ struct FeedPackage(Update);
 
 impl FeedPackage {
     fn new(mut update: Update) -> FeedPackage {
-        update.timeout = Some(DOWNLOAD_TIMEOUT);
+        update.timeout = Some(DOWNLOAD_CEILING);
         FeedPackage(update)
     }
 }
 
 impl UpdatePackage for FeedPackage {
-    fn download(&self) -> PackageDownload<'_> {
+    fn download(&self, moved: Arc<Notify>) -> PackageDownload<'_> {
         Box::pin(async move {
             self.0
-                .download(|_, _| {}, || {})
+                .download(move |_, _| moved.notify_one(), || {})
                 .await
                 .map_err(|error| error.to_string())
         })
@@ -102,6 +118,24 @@ impl UpdatePackage for FeedPackage {
 
     fn install(&self, bytes: Vec<u8>) -> Result<(), String> {
         self.0.install(bytes).map_err(|error| error.to_string())
+    }
+}
+
+/// Runs `download` to its end, unless no part of the package arrives for `idle`.
+async fn unless_stalled(
+    download: impl Future<Output = Result<Vec<u8>, String>>,
+    moved: &Notify,
+    idle: Duration,
+) -> Result<Vec<u8>, String> {
+    tokio::pin!(download);
+    loop {
+        tokio::select! {
+            biased;
+            done = &mut download => return done,
+            // A part arrived: the wait starts again.
+            _ = moved.notified() => {}
+            _ = tokio::time::sleep(idle) => return Err(STALLED.to_string()),
+        }
     }
 }
 
@@ -122,6 +156,9 @@ pub(crate) struct ShellUpdatePorts {
     shutdown: Shutdown,
     package: Box<dyn UpdatePackage>,
     bytes: Mutex<Option<Vec<u8>>>,
+    /// Whether the replacement holds a registrant, so that an exit waits for it. Never on Windows: the plugin's hook runs
+    /// the exit work on this thread inside the install, and its drain would wait for this thread's own registrant.
+    install_holds_registrant: bool,
     /// The claimed quit flight and what ending the work did, while the update may still install.
     teardown: Mutex<Option<(UpdateTeardown, WorkEnded)>>,
 }
@@ -166,14 +203,36 @@ impl AppUpdatePorts for ShellUpdatePorts {
         }
     }
 
+    fn announce_download(&self, notice: &DownloadNotice) {
+        if self.exiting() {
+            return;
+        }
+        let catalog = (self.catalog)();
+        if let Err(error) = crate::app_shell_native::run_notify(
+            &self.host,
+            render_text(&catalog, &notice.title),
+            render_text(&catalog, &notice.message),
+        ) {
+            shell_log_detail(
+                "WARN: updater: the download notice could not be shown",
+                &error,
+            );
+        }
+    }
+
     fn download(&self) -> Result<(), String> {
         let token = self.shutdown.token();
         let registrant = self.shutdown.register(OFFER_NAME);
+        let moved = Arc::new(Notify::new());
         let bytes = tauri::async_runtime::block_on(async {
             tokio::select! {
                 biased;
                 _ = token.cancelled() => Err(EXITING.to_string()),
-                bytes = self.package.download() => bytes,
+                bytes = unless_stalled(
+                    self.package.download(Arc::clone(&moved)),
+                    &moved,
+                    DOWNLOAD_IDLE,
+                ) => bytes,
             }
         });
         drop(registrant);
@@ -202,10 +261,22 @@ impl AppUpdatePorts for ShellUpdatePorts {
         let bytes = locked(&self.bytes)
             .take()
             .ok_or("there is no downloaded package")?;
+        // Registered before the exit is read, so an exit that begins after the read waits for the replacement: the plugin
+        // swaps the app's own files (99 review WR-02). Released on return, before the restart asks for an exit of its own.
+        let _replacing = self
+            .install_holds_registrant
+            .then(|| self.shutdown.register(OFFER_NAME));
+        if self.exiting() {
+            return Err(EXITING.to_string());
+        }
         self.package.install(bytes)
     }
 
     fn restart(&self) {
+        // An exit somebody asked for is not turned into a restart.
+        if self.exiting() {
+            return;
+        }
         // As `relaunchApp`: an app exit asked for while the restart is under way is dropped.
         self.latch.begin();
         // Called off the main thread, the relaunch asks the event loop to exit and never returns. This thread holds no
@@ -314,13 +385,95 @@ fn check_on_startup() -> Option<bool> {
     )
 }
 
-/// Whether this install can replace itself. macOS replaces the `.app` and Windows runs the installer; on Linux the plugin
-/// can only replace an AppImage, which `APPIMAGE` names, so a package or a plain build is left to its own package manager.
-fn updatable_in_place(platform: Platform, appimage: Option<&Path>) -> bool {
+/// The volume holding a path, as far as replacing an app on it goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Volume {
+    device: u64,
+    read_only: bool,
+}
+
+/// The volume holding `path`, or `None` when it cannot be read.
+#[cfg(unix)]
+fn volume_of(path: &Path) -> Option<Volume> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::MetadataExt;
+
+    let device = std::fs::metadata(path).ok()?.dev();
+    let name = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    // SAFETY: `statvfs` is a plain C struct that all zeroes fills validly, `name` is NUL-terminated and outlives the
+    // call, and the struct is read only when the call succeeded.
+    let flags = unsafe {
+        let mut volume: libc::statvfs = std::mem::zeroed();
+        (libc::statvfs(name.as_ptr(), &mut volume) == 0).then_some(volume.f_flag)?
+    };
+    Some(Volume {
+        device,
+        read_only: flags & libc::ST_RDONLY != 0,
+    })
+}
+
+/// Windows has no `.app` to replace.
+#[cfg(not(unix))]
+fn volume_of(_path: &Path) -> Option<Volume> {
+    None
+}
+
+/// Whether the plugin can replace the bundle `exe` runs from, asked before anything is offered: by the install the running
+/// work has been ended. The plugin moves the old bundle into `temp_dir` and the new one out of it with a rename, which works
+/// only within one volume that can be written, so a disk image, another disk and a translocated copy cannot be replaced.
+/// For a program in no bundle it would take the program's own folder for the app (99 review WR-04).
+fn mac_replaceable(
+    exe: Option<&Path>,
+    temp_dir: &Path,
+    volume: impl Fn(&Path) -> Option<Volume>,
+) -> bool {
+    let Some(exe) = exe else {
+        return false;
+    };
+    let Some(contents) = exe
+        .parent()
+        .filter(|folder| folder.ends_with("Contents/MacOS"))
+        .and_then(Path::parent)
+    else {
+        return false;
+    };
+    let Some(bundle) = contents
+        .parent()
+        .filter(|bundle| bundle.extension().is_some_and(|ext| ext == "app"))
+    else {
+        return false;
+    };
+    // macOS runs a quarantined app that was never moved from a read-only copy under this folder.
+    if bundle
+        .components()
+        .any(|part| part.as_os_str() == "AppTranslocation")
+    {
+        return false;
+    }
+    let holder = bundle.parent().and_then(&volume);
+    matches!(
+        (holder, volume(temp_dir)),
+        (Some(app), Some(temp)) if !app.read_only && app.device == temp.device
+    )
+}
+
+/// Whether this install can replace itself. macOS replaces the `.app`, where [`mac_replaceable`] says it can, and Windows
+/// runs the installer; on Linux the plugin can only replace an AppImage, the one [`running_appimage`] answers, so a
+/// package or a plain build is left to its own package manager.
+fn updatable_in_place(platform: Platform, appimage: Option<&Path>, mac_replaceable: bool) -> bool {
     match platform {
-        Platform::Mac | Platform::Windows => true,
+        Platform::Mac => mac_replaceable,
+        Platform::Windows => true,
         Platform::Linux => appimage.is_some_and(Path::is_file),
     }
+}
+
+/// The AppImage this process is really running from: what `APPIMAGE` names, and only when `env` says this process runs from
+/// an AppImage (`APPDIR` set and the executable under it). Every child of any AppImage inherits `APPIMAGE`, and the plugin
+/// writes the new GameLib over whatever it names, so a GameLib build started from another AppImage's terminal must not
+/// read it as its own (99 review CR-01).
+fn running_appimage(env: &ChildEnv, appimage: Option<PathBuf>) -> Option<PathBuf> {
+    appimage.filter(|_| env.is_active())
 }
 
 /// The facts of one start over what it was started with. `arguments` are the program's, without its own name.
@@ -331,6 +484,7 @@ fn gate_facts(
     check_on_startup: Option<bool>,
     platform: Platform,
     appimage: Option<&Path>,
+    mac_replaceable: bool,
 ) -> GateFacts {
     GateFacts {
         dev_build,
@@ -339,7 +493,7 @@ fn gate_facts(
             .iter()
             .any(|argument| argument.starts_with("gamelib://")),
         check_on_startup,
-        updatable_in_place: updatable_in_place(platform, appimage),
+        updatable_in_place: updatable_in_place(platform, appimage, mac_replaceable),
     }
 }
 
@@ -352,7 +506,10 @@ fn process_gate_facts(no_gui: bool) -> GateFacts {
     } else {
         Platform::Linux
     };
-    let appimage = std::env::var_os("APPIMAGE").map(PathBuf::from);
+    let appimage = running_appimage(
+        &ChildEnv::current(),
+        std::env::var_os("APPIMAGE").map(PathBuf::from),
+    );
     gate_facts(
         tauri::is_dev(),
         no_gui,
@@ -360,6 +517,11 @@ fn process_gate_facts(no_gui: bool) -> GateFacts {
         check_on_startup(),
         platform,
         appimage.as_deref(),
+        mac_replaceable(
+            std::env::current_exe().ok().as_deref(),
+            &std::env::temp_dir(),
+            volume_of,
+        ),
     )
 }
 
@@ -395,9 +557,26 @@ async fn ask_feed(app: &AppHandle) -> Result<Option<Update>, String> {
     updater.check().await.map_err(|error| error.to_string())
 }
 
-/// The check, on the thread `run_once_when_online` gave it, which holds its registrant until this returns. A found offer is
-/// handed to a thread of its own.
+/// Runs `ask` unless a link started GameLib. It is read here, at check time, and not with the facts [`start`] reads: macOS
+/// hands the starting link over after setup, and the check comes long after the window is ready, when the mark is final.
+fn unless_started_by_a_link(started: &AtomicBool, ask: impl FnOnce()) {
+    if started.load(Ordering::SeqCst) {
+        shell_log(&format!(
+            "updater: skipped ({})",
+            SkipReason::StartedByLink.word()
+        ));
+        return;
+    }
+    ask();
+}
+
+/// The check, on the thread `run_once_when_online` gave it, which holds its registrant until this returns.
 fn check(app: AppHandle) {
+    unless_started_by_a_link(crate::links_native::start_link(), move || check_feed(app));
+}
+
+/// One request to the feed; a found offer is handed to a thread of its own.
+fn check_feed(app: AppHandle) {
     let token = gamelib_core::shutdown::global().token();
     let answered = tauri::async_runtime::block_on(async {
         tokio::select! {
@@ -440,6 +619,7 @@ fn offer_on_thread(app: AppHandle, offer: Offer, update: Update) {
         shutdown: gamelib_core::shutdown::global().clone(),
         package: Box::new(FeedPackage::new(update)),
         bytes: Mutex::new(None),
+        install_holds_registrant: !cfg!(windows),
         teardown: Mutex::new(None),
     };
     // The thread ends by itself, or with the process.
@@ -457,11 +637,11 @@ fn offer_on_thread(app: AppHandle, offer: Offer, update: Update) {
 mod tests {
     use super::*;
     use crate::downloads_dispatch::STARTUP_DELAY;
-    use gamelib_app::app_update::{SkipReason, UpdateOutcome, UpdateStep};
+    use gamelib_app::app_update::{UpdateOutcome, UpdateStep};
     use gamelib_i18n::Catalog;
     use serde_json::Value;
     use std::collections::VecDeque;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::AtomicUsize;
 
     type Log = Arc<Mutex<Vec<String>>>;
 
@@ -474,6 +654,8 @@ mod tests {
         log: Log,
         answers: Mutex<VecDeque<Value>>,
         dialogs: Mutex<Vec<Value>>,
+        /// Kept apart from the log: a notification is delivered on a thread of its own.
+        notices: Mutex<Vec<Vec<Value>>>,
         relaunch: Result<(), String>,
     }
 
@@ -499,6 +681,10 @@ mod tests {
                 AppOp::Relaunch => {
                     record(&self.log, "relaunch");
                     self.relaunch.clone().map(|()| Value::Null)
+                }
+                AppOp::Notify => {
+                    self.notices.lock().unwrap().push(args);
+                    Ok(Value::Null)
                 }
                 AppOp::ExitApp => {
                     record(&self.log, "exit");
@@ -549,10 +735,13 @@ mod tests {
         /// `None` never finishes.
         download: Option<Result<Vec<u8>, String>>,
         install: Result<(), String>,
+        shutdown: Shutdown,
+        /// What an exit would wait for while the install ran.
+        held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>>,
     }
 
     impl UpdatePackage for FakePackage {
-        fn download(&self) -> PackageDownload<'_> {
+        fn download(&self, _moved: Arc<Notify>) -> PackageDownload<'_> {
             record(&self.log, "download");
             match self.download.clone() {
                 Some(answer) => Box::pin(std::future::ready(answer)),
@@ -561,6 +750,10 @@ mod tests {
         }
         fn install(&self, bytes: Vec<u8>) -> Result<(), String> {
             record(&self.log, format!("install {bytes:?}"));
+            self.held_at_install
+                .lock()
+                .unwrap()
+                .push(self.shutdown.held());
             self.install.clone()
         }
     }
@@ -591,6 +784,7 @@ mod tests {
         ports: ShellUpdatePorts,
         log: Log,
         host: Arc<FakeHost>,
+        held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>>,
     }
 
     impl Rig {
@@ -600,8 +794,11 @@ mod tests {
                 log: Arc::clone(&log),
                 answers: Mutex::new(script.answers.into()),
                 dialogs: Mutex::new(Vec::new()),
+                notices: Mutex::new(Vec::new()),
                 relaunch: script.relaunch,
             });
+            let shutdown = Shutdown::new();
+            let held_at_install: Arc<Mutex<Vec<Vec<&'static str>>>> = Default::default();
             let ports = ShellUpdatePorts {
                 host: Arc::clone(&host) as Arc<dyn NativeHost>,
                 reads: Arc::new(FakeReads {
@@ -612,16 +809,24 @@ mod tests {
                 flight: Arc::new(QuitFlight::new()),
                 // Its own latch: the process's one is read by `app_exit`'s tests.
                 latch: Box::leak(Box::new(RelaunchLatch::new())),
-                shutdown: Shutdown::new(),
+                shutdown: shutdown.clone(),
                 package: Box::new(FakePackage {
                     log: Arc::clone(&log),
                     download: script.download,
                     install: script.install,
+                    shutdown,
+                    held_at_install: Arc::clone(&held_at_install),
                 }),
                 bytes: Mutex::new(None),
+                install_holds_registrant: true,
                 teardown: Mutex::new(None),
             };
-            Rig { ports, log, host }
+            Rig {
+                ports,
+                log,
+                host,
+                held_at_install,
+            }
         }
 
         fn run(&self) -> UpdateOutcome {
@@ -816,6 +1021,98 @@ mod tests {
         assert!(rig.calls().is_empty());
     }
 
+    #[test]
+    fn an_exit_waits_for_the_replacement_and_not_for_the_restart() {
+        let rig = Rig::new(Script::accepting());
+        assert_eq!(rig.run(), UpdateOutcome::Restarting);
+        assert_eq!(*rig.held_at_install.lock().unwrap(), [vec![OFFER_NAME]]);
+        assert!(rig.ports.shutdown.held().is_empty());
+    }
+
+    #[test]
+    fn the_windows_install_holds_nothing_its_own_exit_work_would_wait_for() {
+        let mut rig = Rig::new(Script::accepting());
+        rig.ports.install_holds_registrant = false;
+        assert_eq!(rig.run(), UpdateOutcome::Restarting);
+        assert_eq!(
+            *rig.held_at_install.lock().unwrap(),
+            [Vec::<&'static str>::new()]
+        );
+        assert!(this_module().contains("install_holds_registrant: !cfg!(windows),"));
+    }
+
+    #[test]
+    fn an_exit_that_has_begun_stops_the_install_and_the_restart() {
+        let rig = Rig::new(Script::accepting());
+        *rig.ports.bytes.lock().unwrap() = Some(vec![7]);
+        rig.ports.shutdown.token().cancel();
+        assert_eq!(rig.ports.install(), Err(EXITING.to_string()));
+        rig.ports.restart();
+        assert!(rig.calls().is_empty(), "{:?}", rig.calls());
+        assert!(!rig.ports.latch.is_set());
+        assert!(rig.ports.shutdown.held().is_empty());
+    }
+
+    #[test]
+    fn an_accepted_update_says_that_it_is_downloading() {
+        let rig = Rig::new(Script::accepting());
+        rig.run();
+        let waited = std::time::Instant::now();
+        while rig.host.notices.lock().unwrap().is_empty() && waited.elapsed().as_secs() < 5 {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(
+            *rig.host.notices.lock().unwrap(),
+            [vec![
+                json!("Downloading update"),
+                json!("GameLib 0.16.1 is downloading. GameLib closes and starts again when the download is done."),
+            ]]
+        );
+    }
+
+    #[test]
+    fn a_slow_download_that_keeps_moving_is_not_cut_off() {
+        run_paused(async {
+            let moved = Notify::new();
+            let download = async {
+                // Forty minutes in all, a part every 100 seconds.
+                for _ in 0..24 {
+                    tokio::time::sleep(Duration::from_secs(100)).await;
+                    moved.notify_one();
+                }
+                Ok(vec![7])
+            };
+            assert_eq!(
+                unless_stalled(download, &moved, DOWNLOAD_IDLE).await,
+                Ok(vec![7])
+            );
+        });
+    }
+
+    #[test]
+    fn the_feed_package_reports_each_part_and_has_a_ceiling() {
+        let module = this_module();
+        assert!(module.contains(".download(move |_, _| moved.notify_one(), || {})"));
+        assert!(module.contains("update.timeout = Some(DOWNLOAD_CEILING);"));
+    }
+
+    #[test]
+    fn a_download_that_stops_moving_is_ended() {
+        run_paused(async {
+            let moved = Notify::new();
+            let download = async {
+                moved.notify_one();
+                std::future::pending::<Result<Vec<u8>, String>>().await
+            };
+            let started = tokio::time::Instant::now();
+            assert_eq!(
+                unless_stalled(download, &moved, DOWNLOAD_IDLE).await,
+                Err(STALLED.to_string())
+            );
+            assert_eq!(started.elapsed().as_secs(), DOWNLOAD_IDLE.as_secs());
+        });
+    }
+
     /// Lets the spawned tasks run up to their next wait without moving the paused clock.
     async fn settle() {
         for _ in 0..16 {
@@ -907,7 +1204,7 @@ mod tests {
     ) -> Option<SkipReason> {
         let arguments: Vec<String> = arguments.iter().map(|a| a.to_string()).collect();
         skip_reason(&gate_facts(
-            false, false, &arguments, setting, platform, appimage,
+            false, false, &arguments, setting, platform, appimage, true,
         ))
     }
 
@@ -944,10 +1241,167 @@ mod tests {
         }
     }
 
+    const BUNDLE_EXE: &str = "/Applications/GameLib.app/Contents/MacOS/gamelib-shell";
+
+    /// Whether the bundle of `exe` can be replaced when every path but the temporary folder is on `bundle`.
+    fn replaceable(exe: &str, bundle: Option<Volume>) -> bool {
+        let temp_dir = Path::new("/private/var/folders/x/T");
+        mac_replaceable(Some(Path::new(exe)), temp_dir, |path| {
+            if path == temp_dir {
+                Some(Volume {
+                    device: 1,
+                    read_only: false,
+                })
+            } else {
+                bundle
+            }
+        })
+    }
+
+    const SAME_VOLUME: Option<Volume> = Some(Volume {
+        device: 1,
+        read_only: false,
+    });
+
     #[test]
-    fn a_start_by_a_link_is_skipped_on_all_three_systems() {
+    fn a_bundle_on_a_writable_volume_with_the_temporary_folder_can_be_replaced() {
+        assert!(replaceable(BUNDLE_EXE, SAME_VOLUME));
+        assert!(replaceable(
+            "/Users/u/Applications/My GameLib.app/Contents/MacOS/gamelib-shell",
+            SAME_VOLUME
+        ));
+    }
+
+    #[test]
+    fn a_read_only_translocated_or_other_volume_location_is_not_offered_an_update() {
+        // The mounted disk image: read-only, and a volume of its own.
+        let image = Some(Volume {
+            device: 2,
+            read_only: true,
+        });
+        assert!(!replaceable(
+            "/Volumes/GameLib/GameLib.app/Contents/MacOS/gamelib-shell",
+            image
+        ));
+        assert!(!replaceable(
+            BUNDLE_EXE,
+            Some(Volume {
+                device: 1,
+                read_only: true
+            })
+        ));
+        // A writable external disk: the plugin's rename cannot cross volumes.
+        assert!(!replaceable(
+            BUNDLE_EXE,
+            Some(Volume {
+                device: 2,
+                read_only: false
+            })
+        ));
+        assert!(!replaceable(
+            "/private/var/folders/x/T/AppTranslocation/0A-1B/d/GameLib.app/Contents/MacOS/gamelib-shell",
+            SAME_VOLUME
+        ));
+        assert!(!replaceable(BUNDLE_EXE, None));
+        assert_eq!(
+            skip_reason(&gate_facts(
+                false,
+                false,
+                &[],
+                Some(true),
+                Platform::Mac,
+                None,
+                false
+            )),
+            Some(SkipReason::NotUpdatableInPlace)
+        );
+    }
+
+    /// The plugin takes the folder of a program that is in no bundle for the app, and would replace that folder.
+    #[test]
+    fn a_program_outside_a_bundle_is_not_offered_an_update() {
+        for exe in [
+            "/Users/u/GameLib/src-tauri/target/release/gamelib-shell",
+            "/Applications/GameLib.app/Contents/gamelib-shell",
+            "/Applications/GameLib/Contents/MacOS/gamelib-shell",
+            "gamelib-shell",
+        ] {
+            assert!(!replaceable(exe, SAME_VOLUME), "{exe}");
+        }
+        assert!(!mac_replaceable(None, Path::new("/tmp"), |_| SAME_VOLUME));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_volume_of_a_folder_is_read_from_the_system() {
+        let temp = volume_of(&std::env::temp_dir()).expect("the temporary folder's volume");
+        assert!(!temp.read_only);
+        assert_eq!(volume_of(Path::new("/no/such/folder")), None);
+        // macOS mounts its system volume read-only.
+        #[cfg(target_os = "macos")]
+        assert!(
+            volume_of(Path::new("/"))
+                .expect("the system volume")
+                .read_only
+        );
+    }
+
+    /// The environment a process whose executable is `exe` reads, with `APPDIR` naming `appdir`.
+    fn env_of(appdir: Option<&str>, exe: &str) -> ChildEnv {
+        ChildEnv::from_parts(
+            appdir.map(|dir| ("APPDIR".into(), dir.into())),
+            Some(Path::new(exe)),
+        )
+    }
+
+    #[test]
+    fn an_inherited_appimage_is_not_replaced() {
+        // A file that exists stands for another application's AppImage, inherited through its terminal.
+        let other = an_existing_file();
+        for appdir in [None, Some("/tmp/.mount_EditorAbCdEf")] {
+            let env = env_of(appdir, "/home/u/GameLib/target/release/gamelib-shell");
+            let appimage = running_appimage(&env, Some(other.clone()));
+            assert_eq!(
+                skipped(&[], Some(true), Platform::Linux, appimage.as_deref()),
+                Some(SkipReason::NotUpdatableInPlace),
+                "{appdir:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_published_appimage_still_updates_also_after_it_relaunched_itself() {
+        let own = an_existing_file();
+        // The second env is the one after a self-update: the old mount's entries are still in the list variables.
+        let first = env_of(
+            Some("/tmp/.mount_GameLiAbCdEf"),
+            "/tmp/.mount_GameLiAbCdEf/usr/bin/gamelib-shell",
+        );
+        let relaunched = ChildEnv::from_parts(
+            [
+                ("APPDIR".into(), "/tmp/.mount_GameLiGhIjKl".into()),
+                (
+                    "PATH".into(),
+                    "/tmp/.mount_GameLiGhIjKl/usr/bin:/tmp/.mount_GameLiAbCdEf/usr/bin:/usr/bin"
+                        .into(),
+                ),
+            ],
+            Some(Path::new("/tmp/.mount_GameLiGhIjKl/usr/bin/gamelib-shell")),
+        );
+        for env in [first, relaunched] {
+            let appimage = running_appimage(&env, Some(own.clone()));
+            assert_eq!(
+                skipped(&[], Some(true), Platform::Linux, appimage.as_deref()),
+                None
+            );
+        }
+    }
+
+    /// Windows and Linux give the starting link to the new process as an argument. macOS does not: see the next test.
+    #[test]
+    fn a_start_by_a_link_argument_is_skipped_on_windows_and_linux() {
         let file = an_existing_file();
-        for platform in EVERY_PLATFORM {
+        for platform in [Platform::Windows, Platform::Linux] {
             assert_eq!(
                 skipped(
                     &["--some-flag", "gamelib://launch?appName=1"],
@@ -959,6 +1413,47 @@ mod tests {
                 "{platform:?}"
             );
         }
+    }
+
+    /// How often the feed is asked after `links`, each a (source, window ready) pair, have been received.
+    fn asked_after(links: &[(&str, bool)]) -> usize {
+        let started = AtomicBool::new(false);
+        for (source, ready) in links {
+            crate::links_native::note_start_link(&started, source, *ready);
+        }
+        let mut asked = 0;
+        unless_started_by_a_link(&started, || asked += 1);
+        asked
+    }
+
+    #[test]
+    fn a_start_by_a_link_the_os_delivers_as_an_event_is_not_checked() {
+        // The macOS cold start: no argument says so, so the facts at setup let it through.
+        assert_eq!(skipped(&[], Some(true), Platform::Mac, None), None);
+        // The event then arrives before the window is ready.
+        assert_eq!(asked_after(&[("OS deep link", false)]), 0);
+        assert_eq!(asked_after(&[("cold start", false)]), 0);
+        // A later link does not undo it.
+        assert_eq!(
+            asked_after(&[("OS deep link", false), ("OS deep link", true)]),
+            0
+        );
+    }
+
+    #[test]
+    fn a_link_to_a_running_gamelib_is_not_a_start_by_a_link() {
+        assert_eq!(asked_after(&[]), 1);
+        assert_eq!(asked_after(&[("OS deep link", true)]), 1);
+        for source in ["second instance", "windows pipe"] {
+            assert_eq!(asked_after(&[(source, false)]), 1, "{source}");
+        }
+    }
+
+    #[test]
+    fn every_received_link_is_noted_before_it_is_handled() {
+        let links = code(include_str!("links_native.rs"));
+        let body = fn_body(&links, "pub(crate) fn dispatch(");
+        assert!(body.contains("note_start_link(start_link(), source, ready.is_ready());"));
     }
 
     #[test]
@@ -977,9 +1472,9 @@ mod tests {
 
     #[test]
     fn a_development_build_and_no_gui_reach_the_facts() {
-        let facts = gate_facts(true, false, &[], Some(true), Platform::Mac, None);
+        let facts = gate_facts(true, false, &[], Some(true), Platform::Mac, None, true);
         assert_eq!(skip_reason(&facts), Some(SkipReason::DevBuild));
-        let facts = gate_facts(false, true, &[], Some(true), Platform::Mac, None);
+        let facts = gate_facts(false, true, &[], Some(true), Platform::Mac, None, true);
         assert_eq!(skip_reason(&facts), Some(SkipReason::NoGui));
     }
 
@@ -1053,6 +1548,23 @@ mod tests {
                 .contains(".on_before_exit(move || crate::exit_work_before_installer(&hook))"),
             "the updater builder takes the hook"
         );
+    }
+
+    #[test]
+    fn main_presets_the_certificate_variables_before_it_starts_anything() {
+        let main = main_rs();
+        let body = fn_body(&main, "fn main() {");
+        let preset = body
+            .find("gamelib_core::child_env::preset_certificate_env();")
+            .expect("main presets them");
+        for starts_threads in [
+            "install_crypto_provider()",
+            "acquire_single_instance(",
+            "tauri::Builder::default()",
+        ] {
+            let at = body.find(starts_threads).expect(starts_threads);
+            assert!(preset < at, "{starts_threads}");
+        }
     }
 
     #[test]

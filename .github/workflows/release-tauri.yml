@@ -11,8 +11,8 @@
 # OBSERVED: dry run 51495888576 (2026-12-24) ran the package inspection on all
 # three legs, each clean, and the macOS signature step: signature valid,
 # `source=Notarized Developer ID`, ticket validated.
-# NOT YET OBSERVED: no update has been installed between two published
-# versions, or on Windows or Linux at all (plan 99-22).
+# OBSERVED: on 2026-12-27 an installed 0.16.0 updated itself to 0.16.1, both
+# published, on macOS, Windows and Linux (AppImage).
 #
 # D-03/D-04: signing plumbing is wired to GitHub Actions secrets. On run
 # 50223530964 the macOS leg had the Apple set enrolled and signed (the v0.15.6
@@ -659,6 +659,29 @@ jobs:
 
           pnpm sign:macos-resources -- --dir build/bin/arm64/darwin --keychain "$KEYCHAIN"
 
+      # 99 review WR-06: tauri-action uploads into the draft in the same step that
+      # builds, so every check below runs AFTER the upload and cannot keep a
+      # rejected asset off the draft. What keeps one from the updater feed is a
+      # positive mark: a leg leaves `checks-passed-<platform>.txt` on the draft
+      # only after all its checks passed (the last step but one), and
+      # promote-updater-feed.yml refuses a release without all three. A re-run
+      # uploads new assets, so an earlier run's mark is withdrawn here first.
+      # Pinned by meta/__tests__/releaseChecksMarker.test.ts.
+      - name: Withdraw this leg's passed-checks mark from an existing draft
+        if: env.GAMELIB_DRY_RUN != 'true'
+        shell: bash
+        env:
+          MARKER: checks-passed-${{ matrix.platform }}.txt
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          # The release list, not `release view`: no release yet is an empty answer
+          # there, while a failed request still fails the step.
+          ids="$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$tag\") | .assets[] | select(.name == \"$MARKER\") | .id")"
+          for id in $ids; do
+            gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$id"
+          done
+
       # Quick task 260924-rbx: tagName/releaseName are empty on a dry run, so
       # tauri-action builds and bundles all three legs WITHOUT creating a git
       # tag or touching a release. releaseId is unconditionally '' -- it is
@@ -857,3 +880,30 @@ jobs:
           set -euo pipefail
           (cd src-tauri && cargo build --bin gamelib-shell)
           node meta/releaseNeedles.cjs --release src-tauri/target/release/gamelib-shell --control src-tauri/target/debug/gamelib-shell
+
+      # WR-06, the mark itself. Keep every check ABOVE this step: its implicit
+      # success() is what withholds the mark after any failure. It stays off a
+      # dry run, which has no release.
+      - name: Record on the draft that this leg passed every check
+        if: env.GAMELIB_DRY_RUN != 'true'
+        shell: bash
+        env:
+          MARKER: checks-passed-${{ matrix.platform }}.txt
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" > "$MARKER"
+          gh release upload "$tag" "$MARKER" --clobber
+
+      # WR-06: a failed leg may already have uploaded its assets, and the draft
+      # still looks publishable, so it is renamed. A later passing re-run does not
+      # rename it back: check for the three marks, then fix the title by hand.
+      - name: Mark the draft release when this leg failed
+        if: failure() && env.GAMELIB_DRY_RUN != 'true'
+        shell: bash
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          set -euo pipefail
+          tag="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          gh release edit "$tag" --title "DO NOT PUBLISH: GameLib $tag, $PLATFORM did not pass"

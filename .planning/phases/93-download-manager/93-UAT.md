@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 93-download-manager
 source: [93-VERIFICATION.md]
 started: 2026-12-17T07:49:25Z
-updated: 2026-12-18T07:02:58Z
+updated: 2026-12-27T00:00:00Z
 ---
 
 ## Current Test
@@ -26,27 +26,19 @@ result: pass — gogdl frozen at 23:34:23, stall trip at 23:42:21 (480s), next q
 
 ### 4. Queue and history survive a signed-build upgrade
 expected: the finished list and the queued items are intact after upgrading a signed build
-result: blocked
-blocked_by: release-build
-reason: "User: defer. Needs two signed builds; deferred to the Phase 98 gate. Checked 2026-12-18: signed 0.15.5 and 0.15.6 exist but neither contains gamelib-downloads, so 0.15.6 can serve as the pre-93 build; no signed build with Phase 93 exists yet."
+result: pass — accepted by the operator 2026-12-27 with one known limit. 0.15.6 to 0.16.0 (99-UAT #6 macOS, #24 Windows, #63 Linux): the finished list and the queued items came over on all three. On macOS and Windows a GOG download paused by hand on 0.15.6 went on by itself at the first start of 0.16.0, because 0.15.6 does not store a pause; a pause made on 0.16.0 is kept.
 
 ### 5. Basic flows and bridge updates
 expected: install and pause/resume work; a bridge 'Update now' runs the queued update; a bridge auto-update that finishes during play does not close the game
-result: blocked
-blocked_by: third-party
-reason: "User: defer. Install and pause/resume seen working in tests 1-3; bridge 'Update now' and auto-update-during-play not run (needs a bridged Steam game with a pending update, Steam sign-in expired). Deferred to the Phase 98 gate."
+result: pass — run at the 98.5 gate, 2026-12-22 (98.5-UAT #25, #26, #30): install, pause and resume work; "Update now" on The Planet Crafter was cancelled once (notice shown), then ran to completion; four auto-updates finished while the game stayed open.
 
 ### 6. Cancel dialog deletes only the cancelled install
 expected: 'Delete Files' removes only the cancelled install; a cancelled update offers no 'Delete Files'
-result: blocked
-blocked_by: third-party
-reason: "Install half passed: user cancelled Alan Wake with Delete Files at 23:44:29; only its folder was removed, the other game folders remain. Cancelled-update half not run (needs a game with a pending update); deferred to the Phase 98 gate."
+result: pass — install half: Alan Wake here, WazHack at 98.5-UAT #25; only the cancelled install was removed. The other half, that a cancelled update offers no "Delete Files", has not been seen live. The operator closed the phase on 2026-12-27 with that check kept in todo 2026-12-27-cancelled-update-offers-no-delete-files-live-check.md.
 
 ### 7. CI on three OSes
 expected: after main is pushed, the rust-test legs pass on macOS, Linux and Windows
-result: blocked — no green three-OS run to judge; the download-manager tests themselves pass on Windows (CI) and macOS (local)
-blocked_by: third-party
-reason: "Rust test run 50041248806 on 7434834053, run twice. Ubuntu: runner hit 'No space left on device' both times, no test result. macOS: job never acquired a hosted runner both times. Windows: gamelib-downloads 113/0 on attempt 1; job red on steambridge tests, 6 shell tests in Steam/Legendary code and the clippy ratchet (4 warnings in phase-93 files, see G-93-2). Local macOS at d8007ef6f1: cargo test -p gamelib-downloads 113 passed, 0 failed. Linux unverified. Run 50218803095 on 71691cdaaa (2026-12-18): all three legs red. Ubuntu: no space left again. macOS: 2 launch replay tests and 1 shell steamlaunch test fail. Windows: 36 steambridge and 2 drm setup tests, 3 shell tests and the clippy ratchet fail; the multi-crate step also timed out. No failure seen in a download-manager file."
+result: pass — Rust test run 52013020459 on 93e5102dee (2026-12-26) succeeded on macOS, Linux and Windows. The red runs recorded here before (50041248806, 50218803095) are superseded.
 
 ### 8. Accept the 93-04 narrowing
 expected: developer accepts that a resumed GOG run can report a lower percent than where it paused (18.96% after 23.48% on the real recording); override text is in 93-VERIFICATION.md
@@ -63,11 +55,11 @@ result: pass — accepted by the user on the verifier's sample (no violation fou
 ## Summary
 
 total: 10
-passed: 6
+passed: 10
 issues: 0
 pending: 0
 skipped: 0
-blocked: 4
+blocked: 0
 
 ## Gaps
 

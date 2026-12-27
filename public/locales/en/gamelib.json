@@ -73,7 +73,8 @@
             "download": "A download is in progress. It will pick up where it left off next time.",
             "gameRunning": "A game is running. Quitting GameLib closes it.",
             "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
-            "gamesRunning": "Several games are running. Quitting GameLib closes them."
+            "gamesRunning": "Several games are running. Quitting GameLib closes them.",
+            "work": "A task such as a Wine download or a game move is still running. Quitting GameLib stops it."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",
@@ -87,6 +88,10 @@
             }
         },
         "update": {
+            "downloading": {
+                "message": "GameLib {{version}} is downloading. GameLib closes and starts again when the download is done.",
+                "title": "Downloading update"
+            },
             "failed": {
                 "download": "GameLib couldn't download the update. Check your internet connection. GameLib will offer the update again the next time it starts.",
                 "install": "GameLib couldn't install the update, so you still have the previous version. If this keeps happening, download the new version from the GameLib releases page.",

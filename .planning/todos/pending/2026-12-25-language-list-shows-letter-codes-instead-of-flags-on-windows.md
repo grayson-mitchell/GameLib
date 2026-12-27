@@ -8,6 +8,10 @@ ready: code
 files: []
 ---
 
+## Operator decision (2026-12-27)
+
+Hide the flags on Windows; show only the language names. macOS and Linux keep them.
+
 ## Problem
 
 99-20 Sitting W, seen on 0.16.0. On the login screen the language choices show a two-letter code beside each name where the

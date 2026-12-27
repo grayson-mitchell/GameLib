@@ -4,10 +4,20 @@ title: 'Library empty after sign-in: reproduce on the next signed build with the
 area: library
 severity: major
 platform: macos
-ready: live-gate
+ready: code
 files:
   - .planning/debug/library-empty-after-sign-in.md
 ---
+
+## Operator decision (2026-12-27)
+
+Stop watching for it: not reproduced on the dev build or the signed 0.16.0 draft. What is left is to remove the 92.2-26 trace and its tests (step 4), then close this.
+
+## Result in Phase 99 (2026-12-25)
+
+Run on a signed 0.16.0 draft on macOS (99-UAT #18, pass, one run): GOG signed out and in, the library was read back with 10
+entries without a restart; Amazon the same with 3. **Not reproduced.** The cause is still unknown and the 92.2-26 trace is still
+in the source. Needs: a decision to keep watching for it, or to drop it and remove the trace (step 4 below).
 
 ## Problem
 

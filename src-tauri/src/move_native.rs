@@ -43,7 +43,7 @@ use crate::sideload_dispatch::{non_empty_text, short_text};
 use crate::uninstall_native::{CensusProvider, InstalledStores};
 
 /// The registrant one move holds from before its thread starts until the body returns.
-const REGISTRANT: &str = "app-move";
+pub(crate) const REGISTRANT: &str = "app-move";
 
 /// What a move answers when the engine context is not installed yet.
 const NOT_READY: &str = "moveInstall:not-ready";

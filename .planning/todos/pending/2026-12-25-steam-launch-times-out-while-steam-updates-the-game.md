@@ -9,6 +9,10 @@ files:
   - src-tauri/crates/gamelib-steamlaunch/src/watch.rs
 ---
 
+## Operator decision (2026-12-27)
+
+For now, end the launch with a notice that Steam is updating the game and to press Play when it finishes. No progress display yet.
+
 ## Problem
 
 Seen 2026-12-25 on Windows (dev build of `main`). Play on All Will Fall (appId 2706020) at 18:58:35: Steam started a 1 GB update of the

@@ -53,7 +53,7 @@ use crate::settings_native::settings_barrier;
 use crate::shortcuts_native::{shortcut_inputs, CrateOp, ReadFuture, ShortcutOp, ShortcutReads};
 
 /// The registrant one uninstall holds from before its thread starts until the body returns.
-const REGISTRANT: &str = "app-uninstall";
+pub(crate) const REGISTRANT: &str = "app-uninstall";
 
 /// What an uninstall answers when the engine context is not installed yet.
 const NOT_READY: &str = "uninstall:not-ready";

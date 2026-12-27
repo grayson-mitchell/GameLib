@@ -365,6 +365,11 @@ pub(crate) fn register_install(id: &str) -> (CancellationToken, InstallGuard) {
     )
 }
 
+/// Whether a Wine or Proton install is running, or a game's Winetricks queue is applying. Neither is in the download queue.
+pub(crate) fn long_task_running() -> bool {
+    !installs().running.is_empty() || wine_ctx().is_some_and(|wine| wine.winetricks_queue.busy())
+}
+
 /// Unregisters its install when the install ends, however it ends.
 pub(crate) struct InstallGuard {
     id: String,

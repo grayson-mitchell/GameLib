@@ -4,11 +4,15 @@ title: Game version choice is hidden behind Size > Modify, with no sign of a cho
 area: ui
 severity: minor
 platform: any
-ready: human
+ready: code
 files:
   - src/frontend/screens/Game/GamePage/components/InstallTab/SizeRow.tsx
   - src/frontend/screens/Game/ModifyInstallModal/GOG/index.tsx
 ---
+
+## Operator decision (2026-12-27)
+
+Put the version choice and the pinned state on the Install tab's Version row.
 
 ## Problem
 

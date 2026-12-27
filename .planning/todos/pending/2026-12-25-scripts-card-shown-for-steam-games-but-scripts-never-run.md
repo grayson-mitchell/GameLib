@@ -4,11 +4,15 @@ title: The Scripts card is offered for a Steam game, but the after-exit script n
 area: steam
 severity: medium
 platform: any
-ready: human
+ready: code
 files:
   - src-tauri/crates/gamelib-steamlaunch/src/watch.rs
   - src/frontend/screens/Settings/components/AfterLaunchScriptPath.tsx
 ---
+
+## Operator decision (2026-12-27)
+
+Show the Scripts card, and run the scripts, when GameLib launches the Steam game itself (Launch without Steam, bridge). Hide the card when Steam is handed the launch. Decide by who launches, not by the OS. Saved paths are kept while the card is hidden. Goes with `2026-12-27-launch-without-steam-is-macos-only.md`.
 
 ## Problem
 
