@@ -44,10 +44,12 @@ const DELTAS: &[&str] = &[
     "nile-fuel-json5-key-order-is-sorted",
     "nile-install-refuses-an-app-in-flight",
     "nile-install-shortcuts-run-after-the-op",
+    "nile-install-without-a-record-is-failed",
     "nile-progress-and-setup-bus-events-are-observer-calls",
     "nile-run-without-a-file-check-is-unconfirmed",
     "nile-stop-is-the-abort-not-the-tracked-kill",
     "nile-store-writes-that-change-nothing-are-not-events",
+    "nile-update-names-the-folder",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -118,7 +120,6 @@ fn spawns_of(name: &str, recorder: Arc<Recorder>) -> Arc<Spawns> {
 /// The cases whose run the TS answered done and Rust cannot check.
 const UNCHECKED_INSTALLS: &[&str] = &[
     "install-end-diagnostics",
-    "install-end-not-installed",
     "install-end-unknown-game",
     "install-error-line",
     "install-max-workers",
@@ -131,7 +132,11 @@ const UNCHECKED_INSTALLS: &[&str] = &[
     "install-setup-ok",
 ];
 
-/// The same, of the updates.
+/// delta `nile-install-without-a-record-is-failed`: the case whose run left no `installed.json`.
+const NOT_RECORDED: &str = "install-end-not-installed";
+const NOT_RECORDED_TEXT: &str = "nile left no record of the game in its folder";
+
+/// The updates whose run the TS answered done and Rust cannot check.
 const UNCHECKED_UPDATES: &[&str] = &["update", "update-progress"];
 
 /// delta `nile-run-without-a-file-check-is-unconfirmed`: the warning's first word for a case it holds for, else `None`. On
@@ -148,10 +153,27 @@ fn unchecked(name: &str) -> Option<&'static str> {
         .then_some("Installed")
 }
 
+/// The folder of the game in the seeded `installed.json`.
+fn seeded_folder(case: &Value) -> Value {
+    case["input"]["seed"]["warm"]["config"]["installed.json"][0]["path"].clone()
+}
+
+/// delta `nile-update-names-the-folder`: an update's recorded words with `--path <folder>`.
+///
 /// delta `nile-run-without-a-file-check-is-unconfirmed`: the recorded done answer (the second one of `install-resumed`) also
 /// says it is unconfirmed.
 fn expected_case(name: &str, case: &Value) -> Value {
     let mut case = case.clone();
+    if case["entry"] == "NileGame.update" {
+        let folder = seeded_folder(&case);
+        let words = case["runnerCalls"][0]["commandParts"]
+            .as_array_mut()
+            .expect("commandParts");
+        words.splice(1..1, [json!("--path"), folder]);
+    }
+    if base_name(name) == NOT_RECORDED {
+        case["result"]["returned"] = json!({ "status": "error", "error": NOT_RECORDED_TEXT });
+    }
     if unchecked(name).is_none() {
         return case;
     }
@@ -173,6 +195,12 @@ fn expected_case(name: &str, case: &Value) -> Value {
 /// written, and its first act is `getGameInfo()`; on a library with no entry for the game that logged the three lines of
 /// `getGameInfo` + the empty-object error. Rust adds no shortcut (92.3 runs it after the op answers), so those three are absent.
 fn expected_log(name: &str, case: &Value) -> Vec<Value> {
+    // delta `nile-install-without-a-record-is-failed`: the one line of a failed install.
+    if base_name(name) == NOT_RECORDED {
+        return vec![json!(format!(
+            "ERROR Nile: Failed to install {APP} {NOT_RECORDED_TEXT}"
+        ))];
+    }
     let mut lines = case["log"].as_array().cloned().unwrap_or_default();
     if base_name(name) == "install-end-unknown-game" {
         let empty = lines.iter().position(|l| {
@@ -271,7 +299,15 @@ async fn drive(
             let second = status(install(ctx, &host, &args(), ports).await)?;
             Ok(json!({ "first": first, "second": second }))
         }
-        "NileGame.update" => status(update(ctx, &host, APP, None).await),
+        "NileGame.update" => {
+            // An update of a game whose folder is gone runs nothing.
+            let folder = seeded_folder(case);
+            let folder = folder
+                .as_str()
+                .ok_or_else(|| format!("{name}: no folder is seeded"))?;
+            std::fs::create_dir_all(world.roots.expand(folder)).map_err(|e| e.to_string())?;
+            status(update(ctx, &host, APP, None).await)
+        }
         "NileGame.repair" => {
             let mut answer = repair(ctx, &host, APP).await?;
             if let Some(map) = answer.as_object_mut() {

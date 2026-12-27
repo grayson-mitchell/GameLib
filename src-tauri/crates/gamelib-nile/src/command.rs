@@ -70,8 +70,9 @@ pub enum NileCommand {
     Verify { path: String, app: String },
     /// `uninstall <app>`.
     Uninstall { app: String },
-    /// `update [--max-workers <n>] <app>`.
+    /// `update --path <path> [--max-workers <n>] <app>`.
     Update {
+        path: String,
         max_workers: Option<u32>,
         app: String,
     },
@@ -157,8 +158,15 @@ impl NileCommand {
                 argv
             }
             NileCommand::Uninstall { app } => vec!["uninstall".to_string(), app.clone()],
-            NileCommand::Update { max_workers, app } => {
-                let mut argv = words(&["update"]);
+            // The TS named no folder. nile looks the installed one up by another id than it records it under, finds none and
+            // updates its default folder.
+            NileCommand::Update {
+                path,
+                max_workers,
+                app,
+            } => {
+                let mut argv = words(&["update", "--path"]);
+                argv.push(path.clone());
                 argv.extend(workers(*max_workers));
                 argv.push(app.clone());
                 argv

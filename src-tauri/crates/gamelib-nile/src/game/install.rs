@@ -77,6 +77,9 @@ pub const SETUP_NOT_FINISHED: &str =
 const NILE_FAILED: &str = "nile reported a failed download";
 /// The error of a run after which a file is missing or not what the manifest says.
 const FILES_DAMAGED: &str = "some files are missing or incomplete";
+/// The error of a run after which `installed.json` has no record of the game in the folder it was to be in, or cannot be read.
+/// nile writes that file last and exits 0 also when a full disk cut it off.
+const NOT_RECORDED: &str = "nile left no record of the game in its folder";
 
 /// The result a run that could not even start answers: its fixed text is the error.
 pub(super) fn failed_run(text: &str) -> ExecResult {
@@ -186,6 +189,12 @@ enum Verdict {
     Stopped,
 }
 
+/// Whether next to no space is left on the disk of `folder`.
+fn no_space(ctx: &NileCtx, folder: &Path) -> bool {
+    ctx.free_bytes(folder)
+        .is_some_and(|free| free < NO_SPACE_LEFT)
+}
+
 /// The cause of a failed run: a full disk when nile says so, or when files are damaged and next to no space is left in the
 /// game's folder; else, with damaged files, that they are incomplete.
 fn cause_of(ctx: &NileCtx, heard: Heard, damaged: u64, folder: Option<&Path>) -> Option<FailCause> {
@@ -195,17 +204,15 @@ fn cause_of(ctx: &NileCtx, heard: Heard, damaged: u64, folder: Option<&Path>) ->
     if damaged == 0 {
         return None;
     }
-    let full = folder
-        .and_then(|folder| ctx.free_bytes(folder))
-        .is_some_and(|free| free < NO_SPACE_LEFT);
-    Some(if full {
+    Some(if folder.is_some_and(|folder| no_space(ctx, folder)) {
         FailCause::DiskFull
     } else {
         FailCause::Incomplete
     })
 }
 
-/// Judges a run from how it ended, what nile printed and the files in the folder of the record.
+/// Judges a run from how it ended, what nile printed and the files in the folder of the record (`None`: the run left no
+/// record of the game where it was to be, which is a failure whatever its exit status says).
 async fn verdict(
     ctx: &NileCtx,
     app_name: &str,
@@ -220,9 +227,21 @@ async fn verdict(
             cause: cause_of(ctx, heard, 0, folder),
         };
     }
+    let Some(folder) = folder else {
+        let error = if heard.failed {
+            NILE_FAILED
+        } else {
+            NOT_RECORDED
+        };
+        let full = heard.disk_full || no_space(ctx, &ctx.paths.nile_config);
+        return Verdict::Failed {
+            error: error.to_string(),
+            cause: full.then_some(FailCause::DiskFull),
+        };
+    };
     // The damaged files among those looked at, and whether they mean a failure.
-    let damaged = match (folder, look(ctx, app_name, scope)) {
-        (Some(folder), Some(look)) => {
+    let damaged = match look(ctx, app_name, scope) {
+        Some(look) => {
             let token = ctx.shutdown().token();
             let damaged = files::check_sizes(
                 folder.to_path_buf(),
@@ -236,7 +255,7 @@ async fn verdict(
             }
             damaged.map(|damaged| (damaged, look.damage_is_failure))
         }
-        _ => None,
+        None => None,
     };
     let lost = match damaged {
         Some((damaged, true)) => damaged,
@@ -255,7 +274,7 @@ async fn verdict(
     };
     Verdict::Failed {
         error: error.to_string(),
-        cause: cause_of(ctx, heard, lost, folder),
+        cause: cause_of(ctx, heard, lost, Some(folder)),
     }
 }
 
@@ -403,8 +422,15 @@ async fn update_claimed(
     app: &str,
     max_workers: Option<u32>,
 ) -> Status {
+    // The files an update did not change are in no way checked, so a folder that is gone must not be filled with the others.
+    let Some(folder) = game_folder(ctx, app).filter(|folder| folder.is_dir()) else {
+        let error = format!("Could not find install path for {app}");
+        log(ctx, Level::Error, &error);
+        return Status::error(error);
+    };
     let settings = run_settings(ctx, max_workers);
     let command = NileCommand::Update {
+        path: folder.to_string_lossy().into_owned(),
         max_workers: settings.max_workers,
         app: app.to_string(),
     };
@@ -428,7 +454,7 @@ async fn update_claimed(
         return Status::abort();
     }
     let heard = watched.heard();
-    let folder = game_folder(ctx, app);
+    let folder = game_folder(ctx, app).filter(|now| *now == folder);
     let scope = Scope::Update(before.manifest());
     let doubt = match verdict(ctx, app, &res, heard, folder.as_deref(), scope).await {
         Verdict::Confirmed => None,

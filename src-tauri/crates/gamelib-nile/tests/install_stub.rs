@@ -535,6 +535,7 @@ const GAME: [(&str, &str); 2] = [("Game.exe", "the program"), ("data/a.pak", "th
 const LOST: [(&str, &str); 1] = [("Game.exe", "the program")];
 const OTHER_APP: &str = "amzn1.adg.product.other";
 const DAMAGED_TEXT: &str = "some files are missing or incomplete";
+const NOT_RECORDED: &str = "nile left no record of the game in its folder";
 
 fn listed(path: &str, text: &str) -> ManifestFile {
     let sha256: [u8; 32] = Sha256::digest(text.as_bytes()).into();
@@ -641,6 +642,18 @@ impl Stub {
         let path = self.tmp.path().join("script.json");
         std::fs::write(&path, script.to_string()).unwrap();
         self.host(&path, false)
+    }
+
+    /// Has the script that was just written also leave `text` in the file `path`.
+    fn script_also_writes(&self, path: &std::path::Path, text: &str) {
+        let script = self.tmp.path().join("script.json");
+        let mut json: Value =
+            serde_json::from_str(&std::fs::read_to_string(&script).unwrap()).unwrap();
+        json["files"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({ "path": path.to_string_lossy(), "text": text }));
+        std::fs::write(&script, json.to_string()).unwrap();
     }
 
     /// `installed.json` with the other game and this one at `version`.
@@ -855,17 +868,15 @@ async fn a_run_that_cannot_be_checked_is_not_confirmed_and_says_so_once() {
         let files = [listed("../outside", "x")];
         encode(&files, false)
     };
-    for (what, manifest, record) in [
-        ("no manifest", None, true),
-        ("a broken manifest", Some(b"broken".to_vec()), true),
-        ("a manifest naming a path outside", Some(outside), true),
-        ("no record", Some(manifest_bytes(&GAME)), false),
+    for (what, manifest) in [
+        ("no manifest", None),
+        ("a broken manifest", Some(b"broken".to_vec())),
+        ("a manifest naming a path outside", Some(outside)),
     ] {
         let stub = Stub::new(false);
         stub.seed_other();
         let run = Run {
             manifest,
-            record,
             ..stub.whole()
         };
         assert_eq!(stub.install(&run).await, unconfirmed(), "{what}");
@@ -876,6 +887,41 @@ async fn a_run_that_cannot_be_checked_is_not_confirmed_and_says_so_once() {
             1,
             "{what}: {lines:?}"
         );
+    }
+}
+
+/// Without a record nothing is installed, whatever nile's exit status says. A full disk truncates `installed.json` as nile
+/// writes it, and nile still exits 0: the other games get their records back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_install_that_left_no_readable_record_is_a_failed_install() {
+    for (what, broken, free, cause) in [
+        ("no record", None, u64::MAX, None),
+        ("a truncated file", Some(""), 0, Some("diskFull")),
+        ("a cut file", Some("[{"), u64::MAX, None),
+    ] {
+        let mut stub = Stub::new(false);
+        let free: FreeSpace = if free == 0 {
+            |_| Some(0)
+        } else {
+            |_| Some(u64::MAX)
+        };
+        stub.world.ctx = stub.world.ctx.clone().with_free_space(free);
+        stub.seed_other();
+        let run = Run {
+            record: false,
+            ..stub.whole()
+        };
+        let host = stub.play(&run);
+        if let Some(text) = broken {
+            stub.script_also_writes(&stub.ctx().paths.installed_json, text);
+        }
+        let answer = dispatch("nile_install", &stub.args(&host), stub.ctx())
+            .await
+            .expect("the install answers");
+        assert_eq!(answer["status"], "error", "{what}: {answer}");
+        assert_eq!(answer["error"], NOT_RECORDED, "{what}");
+        assert_eq!(answer.get("cause").and_then(Value::as_str), cause, "{what}");
+        assert_forgotten(&stub);
     }
 }
 
@@ -1174,6 +1220,83 @@ async fn a_failed_update_leaves_the_old_record_and_manifest_and_every_file() {
         assert!(stub.whole_on_disk("data.pak", "the new data"), "{what}");
         assert_eq!(stub.done_updates(), 0, "{what}");
         assert!(stub.says_installed(), "{what}");
+    }
+}
+
+/// nile looks the installed folder up by the wrong id, so without `--path` it updates its default folder.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_names_the_folder_of_the_game() {
+    let stub = installed_old();
+    stub.update(&stub.update_run()).await;
+    let record = std::fs::read_to_string(stub.tmp.path().join("record.json")).unwrap();
+    let record: Value = serde_json::from_str(&record).unwrap();
+    assert_eq!(
+        record["argv"],
+        json!(["update", "--path", stub.folder().to_string_lossy(), APP])
+    );
+}
+
+/// An update that left its files and its record elsewhere, or no readable record, did not update this game.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_recorded_in_another_folder_or_nowhere_is_a_failed_update() {
+    for what in ["another folder", "no record", "a truncated file"] {
+        let stub = installed_old();
+        let elsewhere = stub.world.roots.home.join("elsewhere");
+        let host = stub.play(&Run {
+            record: false,
+            ..stub.update_run()
+        });
+        let mut moved = stub.recorded("2.0.0");
+        moved[1]["path"] = json!(elsewhere.to_string_lossy());
+        let text = match what {
+            "another folder" => moved.to_string(),
+            "no record" => json!([other_record()]).to_string(),
+            _ => String::new(),
+        };
+        stub.script_also_writes(&stub.ctx().paths.installed_json, &text);
+        for (path, text) in BROUGHT {
+            stub.script_also_writes(&elsewhere.join(path), text);
+        }
+        let answer = dispatch("nile_update", &[json!(APP), host], stub.ctx())
+            .await
+            .expect("the update answers");
+        assert_eq!(
+            answer,
+            json!({ "status": "error", "error": NOT_RECORDED }),
+            "{what}"
+        );
+        assert_eq!(stub.done_updates(), 0, "{what}");
+        assert_eq!(stub.raw(), Some(manifest_bytes(&OLD)), "{what}");
+        let records = stub.records();
+        let records = records.as_array().unwrap();
+        assert_eq!(records.len(), 2, "{what}");
+        for record in stub.recorded("1.0.0").as_array().unwrap() {
+            assert!(records.contains(record), "{what}: {records:?}");
+        }
+        assert!(stub.says_installed(), "{what}");
+    }
+}
+
+/// Into a folder that is gone an update would bring only the changed files, and all of them would be there.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_of_a_game_whose_folder_is_gone_runs_nothing() {
+    for what in ["the folder is gone", "no record"] {
+        let stub = installed_old();
+        if what == "no record" {
+            stub.seed_other();
+        } else {
+            std::fs::remove_dir_all(stub.folder()).unwrap();
+        }
+        let records = stub.records();
+        let answer = stub.update(&stub.update_run()).await;
+        assert_eq!(
+            answer,
+            json!({ "status": "error", "error": format!("Could not find install path for {APP}") }),
+            "{what}"
+        );
+        assert!(stub.spawned().is_empty(), "{what}: nile was run");
+        assert_eq!(stub.records(), records, "{what}");
+        assert_eq!(stub.raw(), Some(manifest_bytes(&OLD)), "{what}");
     }
 }
 

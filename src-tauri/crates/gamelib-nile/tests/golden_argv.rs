@@ -10,7 +10,24 @@
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use gamelib_nile::command::{NileCommand, Secret};
 use gamelib_nile::testing::{assert_floor, golden_cases, golden_dir, manifest_of};
-use serde_json::Value;
+use serde_json::{json, Value};
+
+/// The folder the replayed updates name.
+const UPDATE_FOLDER: &str = "/games/Oracle";
+
+/// The recording with the one word pair the TS left out: `update` names the game's folder (`--path`), because nile otherwise
+/// updates its default folder (quick 261228-8i2). Every other recorded word is compared as it is.
+fn with_update_folder(case: &Value) -> Value {
+    let mut case = case.clone();
+    if case["entry"] == "NileGame.update" {
+        let words = case["runnerCalls"][0]["commandParts"]
+            .as_array_mut()
+            .expect("commandParts");
+        assert_eq!(words[0], "update");
+        words.splice(1..1, [json!("--path"), json!(UPDATE_FOLDER)]);
+    }
+    case
+}
 
 fn text(value: &Value, key: &str, name: &str) -> String {
     value[key]
@@ -51,6 +68,7 @@ fn command_of(name: &str, case: &Value, recorded: &[String]) -> NileCommand {
         },
         "NileGame.uninstall" => NileCommand::Uninstall { app: app() },
         "NileGame.update" => NileCommand::Update {
+            path: UPDATE_FOLDER.to_string(),
             max_workers: workers(input),
             app: app(),
         },
@@ -136,7 +154,7 @@ fn every_golden_runner_argv_is_built_by_the_typed_command() {
     assert_eq!(cases.len(), count, "MANIFEST count is not the case count");
     let mut compared = 0;
     for (name, case) in &cases {
-        replay(name, case).unwrap_or_else(|e| panic!("{e}"));
+        replay(name, &with_update_folder(case)).unwrap_or_else(|e| panic!("{e}"));
         compared += 1;
     }
     assert_floor("runner argv", compared, floor);

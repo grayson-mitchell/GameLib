@@ -252,6 +252,23 @@ fn text(value: &Value, key: &str, name: &str) -> Result<String, String> {
         .ok_or_else(|| format!("{name}: input.{key} is missing or not text"))
 }
 
+/// The folder the replayed updates name.
+const UPDATE_FOLDER: &str = "/games/Oracle";
+
+/// The recording with the one word pair the TS left out: `update` names the game's folder (`--path`), because nile otherwise
+/// updates its default folder (quick 261228-8i2). Every other recorded word is compared as it is.
+fn with_update_folder(case: &Value) -> Value {
+    let mut case = case.clone();
+    if case["entry"] == "NileGame.update" {
+        let words = case["runnerCalls"][0]["commandParts"]
+            .as_array_mut()
+            .expect("commandParts");
+        assert_eq!(words[0], "update");
+        words.splice(1..1, [json!("--path"), json!(UPDATE_FOLDER)]);
+    }
+    case
+}
+
 /// The command a case's `entry` and `input` name. `recorded` is the recorded argv, read only for `verify`'s path (the
 /// one value an input does not carry: it is read from the seeded install state).
 fn command_of(name: &str, case: &Value, recorded: &[String]) -> Result<NileCommand, String> {
@@ -281,6 +298,7 @@ fn command_of(name: &str, case: &Value, recorded: &[String]) -> Result<NileComma
         },
         "NileGame.uninstall" => NileCommand::Uninstall { app: app()? },
         "NileGame.update" => NileCommand::Update {
+            path: UPDATE_FOLDER.to_string(),
             max_workers: workers,
             app: app()?,
         },
@@ -516,6 +534,7 @@ fn replay_ctx(name: &str, case: &Value) -> Result<Replay, String> {
 
 /// Replays one case. `Ok` is a compared case.
 async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
+    let case = &with_update_folder(case);
     let calls = case["runnerCalls"]
         .as_array()
         .filter(|c| !c.is_empty())
