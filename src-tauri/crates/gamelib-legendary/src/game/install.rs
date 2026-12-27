@@ -6,6 +6,16 @@
 //! `--max-shared-memory 5000` and the same log message prefix. The result is `abort` for an aborted run, `error` (logged unless the text names a
 //! signal) for a failed one, and `done` otherwise; a `done` install logs `Finished installing <app>` first.
 //!
+//! legendary's exit code decides nothing on its own (quick 261228-8i2): it records the game in `installed.json` and exits 0
+//! also when its file writer gave up. So every run is watched as it prints. A run that failed, by its result or by a line
+//! legendary prints for a failure, answers `error` (with the cause `diskFull` when a line says so) after
+//! [`InstalledBefore::put_back`] has taken legendary's record back; the downloaded files stay. A run that ended well by
+//! its exit and printed neither a failure nor a success line is kept and answered `done` with `unconfirmed`. The record
+//! is put back before the `MemoryError:` retry as well, and no retry is started when that cannot be done.
+//!
+//! Cancel, pause and quit leave the record as legendary left it: an abort is read before the verdict and puts nothing
+//! back, and a quit drops the op, also in the short time between the child's end and the put-back.
+//!
 //! What the TS did after a `done`: the desktop shortcuts stay in the TS caller (`golden/flows/deltas.json`,
 //! `install-post-steps-run-in-ts`, they act on the TS-owned shortcut service). On a Mac host, a native Mac install
 //! then refreshes the installed list and checks the one title's arch here, under the op's await
@@ -32,16 +42,20 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use gamelib_core::helper_output::{FailCause, Helper};
 use gamelib_core::process::Pipe;
 use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 
 use super::{
     game_view, log_writer, manifest_download_size, run_settings, GameView, RunSettings, Status,
+    REPORTED_FAILURE,
 };
 use crate::command::LegendaryCommand;
 use crate::ctx::{LegendaryCtx, Platform};
+use crate::disk::installed::InstalledBefore;
 use crate::disk::third_party;
 use crate::library;
 use crate::parse::progress::Action;
@@ -200,6 +214,9 @@ async fn install_claimed(
     ));
     let sink: Arc<dyn OutputSink> = progress.clone();
     let watch = Arc::new(MemoryErrorWatch::new(sink.clone()));
+    let before = InstalledBefore::read(ctx);
+    // Every run has its own watch: a line of the first run says nothing about the second.
+    let mut watched = WatchedSink::new(Helper::Legendary, watch.clone());
 
     let mut command = install_command(args, &settings);
     let res = run_legendary(
@@ -214,7 +231,7 @@ async fn install_claimed(
             ..Default::default()
         },
         host,
-        watch.clone(),
+        watched.clone(),
     )
     .await;
     progress.finish();
@@ -223,6 +240,12 @@ async fn install_claimed(
     // Try to run the install again with a higher memory limit, once. The run's own stderr is what it printed (the
     // result's is the exit text for a failing exit); an abort is the user's, never retried.
     if res.abort != Some(true) && (watch.seen() || res.stderr.contains(MEMORY_ERROR)) {
+        // The second run starts from the record as it was; when that cannot be had, the first run's failure is the
+        // answer.
+        if !before.put_back(ctx, app_name).await {
+            return Ok(failed(ctx, app_name, res.error, watched.heard().disk_full));
+        }
+        watched = WatchedSink::new(Helper::Legendary, sink);
         command = command.number("--max-shared-memory", 5000.0);
         let again = run_legendary(
             ctx,
@@ -242,7 +265,7 @@ async fn install_claimed(
                 ..Default::default()
             },
             host,
-            sink,
+            watched.clone(),
         )
         .await;
         progress.finish();
@@ -252,23 +275,43 @@ async fn install_claimed(
     if res.abort == Some(true) {
         return Ok(Status::abort());
     }
-    if let Some(error) = res.error {
-        if !error.contains("signal") {
-            ctx.log(
-                Level::Error,
-                &format!("Failed to install {app_name}: {error}"),
-            );
-        }
-        return Ok(Status::error(Some(error)));
+    let heard = watched.heard();
+    if res.error.is_some() || heard.failed {
+        before.put_back(ctx, app_name).await;
+        return Ok(failed(ctx, app_name, res.error, heard.disk_full));
     }
-    // The line the live gate's evidence scan looks for (`legendary-install-logs-its-end`, D-40): only a done install.
-    ctx.log(Level::Info, &format!("Finished installing {app_name}"));
+    if heard.finished {
+        // The line the live gate's evidence scan looks for (`legendary-install-logs-its-end`, D-40): only an install
+        // legendary confirmed.
+        ctx.log(Level::Info, &format!("Finished installing {app_name}"));
+    } else {
+        ctx.log(
+            Level::Warning,
+            &format!("Installed {app_name}, but legendary did not confirm it"),
+        );
+    }
     // D-48 batch B (91.2-24): the Mac post-steps the TS router ran. Only a native Mac build on a Mac host.
     if ctx.platform == Platform::Mac && args.platform_to_install == "Mac" {
         library::refresh_installed(ctx);
         library::check_installed_mac_arch(ctx, app_name).await;
     }
-    Ok(Status::done())
+    Ok(Status {
+        unconfirmed: !heard.finished,
+        ..Status::done()
+    })
+}
+
+/// The answer of a failed install: the run's own error text, or [`REPORTED_FAILURE`] for a run that had none, logged
+/// unless it names a signal.
+fn failed(ctx: &LegendaryCtx, app_name: &str, error: Option<String>, disk_full: bool) -> Status {
+    let error = error.unwrap_or_else(|| REPORTED_FAILURE.to_string());
+    if !error.contains("signal") {
+        ctx.log(
+            Level::Error,
+            &format!("Failed to install {app_name}: {error}"),
+        );
+    }
+    Status::error(Some(error)).with_cause(disk_full.then_some(FailCause::DiskFull))
 }
 
 /// The `LegendaryCommand` of an install: the parameters in the order the TS object held them.

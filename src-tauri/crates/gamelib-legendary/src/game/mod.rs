@@ -19,6 +19,7 @@ pub mod sync_saves;
 pub mod uninstall;
 pub mod update;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_launch::runner::call_runner::ExecResult;
 use gamelib_launch::runner::stream::LogHandOff;
 use gamelib_log::frame::FrameTarget;
@@ -29,11 +30,18 @@ use crate::ctx::LegendaryCtx;
 use crate::disk::{is_truthy, opt_member, Thrown};
 use crate::library;
 
+/// The error of an install or update that legendary reported as failed and still ended with exit 0.
+pub(crate) const REPORTED_FAILURE: &str = "legendary reported a failed download";
+
 /// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub status: &'static str,
     pub error: Option<String>,
+    /// Why a failed download failed, where GameLib knows.
+    pub cause: Option<FailCause>,
+    /// A done run that nothing legendary printed confirms.
+    pub unconfirmed: bool,
 }
 
 impl Status {
@@ -41,6 +49,8 @@ impl Status {
         Status {
             status: "done",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -48,6 +58,8 @@ impl Status {
         Status {
             status: "abort",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -55,15 +67,29 @@ impl Status {
         Status {
             status: "error",
             error,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
-    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn with_cause(mut self, cause: Option<FailCause>) -> Status {
+        self.cause = cause;
+        self
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one,
+    /// `unconfirmed` only when it is true.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".into(), Value::from(self.status));
         if let Some(error) = &self.error {
             out.insert("error".into(), Value::from(error.clone()));
+        }
+        if let Some(cause) = self.cause {
+            out.insert("cause".into(), Value::from(cause.as_str()));
+        }
+        if self.unconfirmed {
+            out.insert("unconfirmed".into(), Value::from(true));
         }
         Value::Object(out)
     }

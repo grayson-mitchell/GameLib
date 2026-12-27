@@ -6,7 +6,9 @@
 //! - `meta.json`: at least `exit` `{ "code": number | null, "signal": string | null }`. Optional `"hold": true`
 //!   makes the stub sleep after the replay until it is killed (the abort tests end it with `run_abort`). The
 //!   other keys (`legendaryVersion`, `capturedOn`, `source`, `owedLive`, `argv`, `env`, `redaction`) describe the
-//!   capture and are not read here.
+//!   capture and are not read here. Optional `"installed"`: a JSON object the stub writes, as the whole of
+//!   `installed.json` in `LEGENDARY_CONFIG_PATH`, after the replay and before it holds or exits, as legendary records
+//!   the game at the end of a run.
 //!
 //! Environment (test-harness variables; never one of the eight home or config variables):
 //! - `GAMELIB_LEGENDARY_STUB_CASE`: the case directory to replay. Required.
@@ -104,6 +106,18 @@ fn replay(chunks: &Value) {
     }
 }
 
+/// Writes `installed.json` where `LEGENDARY_CONFIG_PATH` says legendary keeps it.
+fn write_installed(installed: &Value) {
+    let Some(config) = std::env::var_os("LEGENDARY_CONFIG_PATH") else {
+        fail("the case records an install and LEGENDARY_CONFIG_PATH is not set")
+    };
+    std::fs::write(
+        Path::new(&config).join("installed.json"),
+        installed.to_string(),
+    )
+    .unwrap_or_else(|e| fail(&format!("cannot write installed.json: {e}")));
+}
+
 /// Sleeps until killed.
 fn hold() -> ! {
     loop {
@@ -141,6 +155,9 @@ fn main() {
     let chunks = read_json(&case.join("chunks.json"));
     let meta = read_json(&case.join("meta.json"));
     replay(&chunks);
+    if let Some(installed) = meta.get("installed") {
+        write_installed(installed);
+    }
     if meta.get("hold").and_then(Value::as_bool) == Some(true) {
         hold();
     }
