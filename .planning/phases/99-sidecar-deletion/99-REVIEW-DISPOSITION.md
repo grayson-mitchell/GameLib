@@ -5,35 +5,35 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "Linux updater accepts an inherited APPIMAGE and can overwrite another application"
   - id: CR-02
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "macOS start by a gamelib:// link is not detected, so the update check runs anyway"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "An accepted update cuts off Wine/Proton downloads and game moves without asking"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The install step holds no shutdown registrant"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "No feedback during the download, then an unannounced restart"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "macOS treats a read-only app location as updatable"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "The first update check on Linux changes the process-wide certificate environment"
   - id: WR-06
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "Release assets are uploaded before they are inspected or verified"
   - id: IN-01
     severity: info
@@ -55,23 +55,23 @@ findings:
     severity: info
     disposition: open
     title: "Comments still describe a running sidecar"
-open: 13
+open: 5
 total: 13
-recorded: 2026-12-26T23:30:18.881Z
+recorded: 2026-12-27T00:06:46.419Z
 ---
 
 # Phase 99: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| CR-02 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
+| CR-01 | critical | fixed | 99-REVIEW-FIX.md |
+| CR-02 | critical | fixed | 99-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 99-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 99-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 99-REVIEW-FIX.md |
+| WR-04 | warning | fixed | 99-REVIEW-FIX.md |
+| WR-05 | warning | fixed | 99-REVIEW-FIX.md |
+| WR-06 | warning | skipped | 99-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
