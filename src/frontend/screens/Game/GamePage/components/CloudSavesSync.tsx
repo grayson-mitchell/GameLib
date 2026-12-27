@@ -9,10 +9,10 @@ import { syncSaves } from 'frontend/helpers'
 import useUiState from 'frontend/state/uiState'
 import GameContext from '../../GameContext'
 import {
-  cloudSavesPathMissing,
   cloudSavesValue,
   executeCloudSync,
-  needsForceConfirm
+  needsForceConfirm,
+  useCloudSavePaths
 } from '../actions/cloudSync'
 import type {
   InstallActionGate,
@@ -45,8 +45,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const syncRow = useRowAction('syncSaves', gameInfo.app_name)
 
   const [autoSyncSaves] = useSetting('autoSyncSaves', false)
-  const [savesPath] = useSetting('savesPath', '')
-  const [gogSaves] = useSetting('gogSaves', [])
+  const paths = useCloudSavePaths(gameInfo.app_name, gameInfo.runner)
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
   const [lastSyncType, setLastSyncType] = useState<SyncDirection | null>(null)
@@ -87,11 +86,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     manual: t('gamelib:gamepage.installTab.cloudSaves.manual', 'Manual')
   }[value]
 
-  const pathMissing = cloudSavesPathMissing({
-    runner,
-    savesPath,
-    gogSaves
-  })
+  const pathMissing = paths.missing
 
   const reasonFor = (gate: InstallActionGate) =>
     gate.reason ? gateReasonText(gate.reason, t) : undefined
@@ -105,8 +100,8 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
         appName: gameInfo.app_name,
         runner,
         syncType,
-        savesPath,
-        gogSaves,
+        savesPath: paths.savesPath,
+        gogSaves: paths.gogSaves,
         syncSaves
       })
     )
@@ -143,13 +138,15 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     return runSync(syncType)
   }
 
-  const handleOpenFolder = () => {
+  const handleOpenFolder = async () => {
+    const found = await paths.ensure()
+    if (!found) return
     if (isStore(runner, 'gog')) {
-      gogSaves.forEach((save) => {
+      found.gogSaves.forEach((save) => {
         window.api.openFolder(save.location)
       })
     } else {
-      window.api.openFolder(savesPath)
+      window.api.openFolder(found.savesPath)
     }
   }
 

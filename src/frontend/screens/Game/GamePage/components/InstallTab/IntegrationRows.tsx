@@ -5,7 +5,7 @@ import type { GameInfo } from 'common/types'
 import useSetting from 'frontend/hooks/useSetting'
 import GameContext from '../../../GameContext'
 import { toggleShortcuts } from '../../actions/shortcutsToggle'
-import { cloudSavesPathMissing } from '../../actions/cloudSync'
+import { useCloudSavePaths } from '../../actions/cloudSync'
 import { useSteamShortcut } from '../../actions/useSteamShortcut'
 import RunsForMeToggle from '../RunsForMeToggle'
 import { SwitchRow } from './SwitchRow'
@@ -32,8 +32,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { is } = useContext(GameContext)
 
   const [autoSyncSaves, setAutoSyncSaves] = useSetting('autoSyncSaves', false)
-  const [savesPath] = useSetting('savesPath', '')
-  const [gogSaves] = useSetting('gogSaves', [])
+  const paths = useCloudSavePaths(appName, runner)
 
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
@@ -122,11 +121,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     hasCapability(runner, 'supportsCloudSaves') &&
     Boolean(gameInfo.cloud_save_enabled) &&
     !is.linuxNative
-  const autoSyncNeedsFolder = cloudSavesPathMissing({
-    runner,
-    savesPath,
-    gogSaves
-  })
+  const autoSyncNeedsFolder = paths.missing
 
   const busyLabel = hasShortcuts
     ? t('gamepage.installTab.switch.removing', 'Removing…')
