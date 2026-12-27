@@ -6,25 +6,8 @@ import 'frontend/testUtils/jsdomNoticeEnv'
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import { useActionOutcomeNotice } from 'frontend/state/ActionOutcomeNotice'
 import type { WineInstallResult, WineVersionInfo } from 'common/types'
-
-jest.mock('frontend/helpers', () => ({
-  size: (bytes: number) => `${bytes} B`
-}))
-
-jest.mock('frontend/components/UI', () => ({
-  SvgButton: (props: {
-    title: string
-    onClick: () => void
-    children: ReactNode
-  }) => (
-    <button title={props.title} onClick={props.onClick}>
-      {props.children}
-    </button>
-  )
-}))
 
 const mockApi = {
   installWineVersion: jest.fn(),
@@ -36,10 +19,10 @@ const mockApi = {
   openWebviewPage: jest.fn()
 }
 
-// The Wine Manager's store subscribes to the backend when it is imported.
-Object.assign(window, { api: mockApi })
 const WineItem =
   jest.requireActual<typeof import('../index')>('../index').default
+// Importing the helpers attaches the real API, so the fake goes in afterwards.
+Object.assign(window, { api: mockApi })
 
 // Real i18next with no catalogs: t() returns the default text, so the copy is the shipped English.
 void i18next.use(initReactI18next).init({

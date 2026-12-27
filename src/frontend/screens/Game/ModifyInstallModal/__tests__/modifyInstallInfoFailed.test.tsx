@@ -10,57 +10,22 @@ import 'frontend/testUtils/jsdomNoticeEnv'
 import i18next from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import type { ReactNode } from 'react'
 import type { GameInfo } from 'common/types'
 import type { GogInstallInfo } from 'common/types/gog'
-import ModifyInstallModal from '../index'
 
 const mockGetInstallInfo = jest.fn()
 
-jest.mock('frontend/helpers', () => ({
-  getInstallInfo: (...args: unknown[]) =>
-    mockGetInstallInfo(...args) as unknown,
-  getPreferredInstallLanguage: () => undefined
-}))
-
-jest.mock('frontend/components/UI', () => ({
-  InfoBox: () => null,
-  ToggleSwitch: () => null,
-  UpdateComponent: () => <div data-testid="spinner" />,
-  TabPanel: ({ children }: { children: ReactNode }) => <div>{children}</div>
-}))
-
-jest.mock('frontend/components/UI/Dialog', () => ({
-  Dialog: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  DialogContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  DialogHeader: ({ children }: { children: ReactNode }) => <div>{children}</div>
-}))
-
-// Stands in for the branch list: pressing it picks another branch.
-jest.mock(
-  'frontend/screens/Library/components/InstallModal/DownloadDialog/BranchSelector',
-  () => ({
-    __esModule: true,
-    default: ({ setBranch }: { setBranch: (branch: string) => void }) => (
-      <button onClick={() => setBranch('beta')}>other branch</button>
-    )
-  })
-)
-jest.mock(
-  'frontend/screens/Library/components/InstallModal/DownloadDialog/BuildSelector',
-  () => ({ __esModule: true, default: () => null })
-)
-jest.mock(
-  'frontend/screens/Library/components/InstallModal/DownloadDialog/GameLanguageSelector',
-  () => ({ __esModule: true, default: () => null })
-)
-jest.mock(
-  'frontend/screens/Library/components/InstallModal/DownloadDialog/DLCDownloadListing',
-  () => ({ __esModule: true, default: () => null })
-)
-jest.mock('../Legendary', () => ({ __esModule: true, default: () => null }))
+const ModifyInstallModal =
+  jest.requireActual<typeof import('../index')>('../index').default
+// Importing the helpers attaches the real API, so the fake goes in afterwards.
+Object.assign(window, {
+  api: {
+    getInstallInfo: mockGetInstallInfo,
+    gamepadAction: () => Promise.resolve(undefined),
+    getPrivateBranchPassword: () => Promise.resolve(''),
+    logError: () => undefined
+  }
+})
 
 void i18next.use(initReactI18next).init({
   lng: 'en',
@@ -101,6 +66,8 @@ function show(
   )
 }
 
+const spinner = () => document.querySelector('.UpdateComponent')
+
 const settle = async () => act(async () => {})
 
 const press = async (name: string) =>
@@ -111,12 +78,6 @@ const press = async (name: string) =>
 beforeEach(() => {
   mockGetInstallInfo.mockReset()
   onRetry.mockReset()
-  Object.assign(window, {
-    api: {
-      getPrivateBranchPassword: () => Promise.resolve(''),
-      logError: () => undefined
-    }
-  })
   jest.spyOn(console, 'error').mockImplementation(() => undefined)
 })
 afterEach(() => {
@@ -129,7 +90,7 @@ describe('Modify dialog with the install details unread', () => {
     show(null, true)
 
     expect(screen.getByRole('alert').textContent).toContain(FAILURE)
-    expect(screen.queryByTestId('spinner')).toBeNull()
+    expect(spinner()).toBeNull()
     await press('Retry')
     expect(onRetry).toHaveBeenCalledTimes(1)
   })
@@ -137,7 +98,7 @@ describe('Modify dialog with the install details unread', () => {
   it('spins while the read is still running', () => {
     show(null)
 
-    expect(screen.getByTestId('spinner')).toBeTruthy()
+    expect(spinner()).toBeTruthy()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -152,7 +113,7 @@ describe('Modify dialog with the install details unread', () => {
       await settle()
 
       expect(screen.getByRole('alert').textContent).toContain(FAILURE)
-      expect(screen.queryByTestId('spinner')).toBeNull()
+      expect(spinner()).toBeNull()
 
       mockGetInstallInfo.mockReset()
       mockGetInstallInfo.mockResolvedValue(info)
@@ -171,7 +132,10 @@ describe('Modify dialog with the install details unread', () => {
     await settle()
 
     mockGetInstallInfo.mockResolvedValue(null)
-    await press('other branch')
+    await act(async () => {
+      fireEvent.mouseDown(document.getElementById('modify-branches')!)
+    })
+    await press('beta')
     await settle()
 
     expect(mockGetInstallInfo).toHaveBeenCalledTimes(2)
