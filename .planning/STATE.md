@@ -6,10 +6,10 @@ current_phase: 99
 current_phase_name: Sidecar deletion
 status: executing
 stopped_at: 99-22 complete, the live update passes on macOS, Windows and Linux; 99-23 (evidence table and todos) next; the gate folders still wait for the operator's word
-last_updated: "2026-12-26T20:53:38.427Z"
+last_updated: "2026-12-27T02:43:46.272Z"
 last_activity: 2026-12-27
 last_activity_desc: 99-22 complete, live update passes on all three systems
-state_head: b3580ac1965351d1ea6d64910cc7ca82e41fd243
+state_head: 27b6efdb8b1f43d9afb39e66e403cdd684bbaee9
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 99 (Sidecar deletion) — EXECUTING
 Plan: 1 of 27
 Status: Executing Phase 99
-Last activity: 2026-12-27 - Completed 99-22 (0.16.1, live update on three systems) and quick task 261227-en4: stale AppImage paths after a Linux self-update
+Last activity: 2026-12-27 - Completed 99-22 (0.16.1, live update on three systems) and quick task 261227-en4: stale AppImage paths after a Linux self-update; quick task 261227-k0y: removed the Linux Legacy settings tab and Disable umu
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2951,6 +2951,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | MangoHud is tried before a launch; without a working `--dlsym` mode it runs plain, or the game starts without it | 2026-12-27 | b15f414cf0 | Probe answers Plain on Pop!_OS 22.04; live check owed in a new build | — |
 | fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Proven in a local AppImage; todo closed | — |
 | fast | The Linux dialog test reads the text on screen, percent signs included; the rfd OK box was checked by eye | 2026-12-27 | 8b4848629c | Todo closed | — |
+| 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
 
 ## Deferred Items
 
