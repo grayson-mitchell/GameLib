@@ -1,18 +1,27 @@
 //! An installed Amazon game's files against nile's manifest (quick 261228-8i2), and the free space of the disk they are on.
 //!
-//! Only paths of [`crate::manifest::read`] are asked about, and each one's `<path>.patch` sibling. Everything here only
-//! reads. The reading runs on a blocking thread that looks at the shutdown token between files, so a quit is not waited for:
-//! the op is dropped, its registrant with it, and the thread stops at its next file.
+//! An install or update looks at sizes ([`check_sizes`]), a Verify reads every file ([`damaged_by_contents`]).
+//!
+//! Only paths of [`crate::manifest::read`] are asked about, and in the size check each one's `<path>.patch` sibling.
+//! Everything here only reads. The reading runs on a blocking thread that looks at its token between files and between the
+//! blocks of a file, so a quit is not waited for: the op is dropped, its registrant with it, and the thread stops at its next
+//! file or block.
 
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use crate::manifest::{join, ManifestFile};
 
 /// Less free space than this is a full disk: nile says nothing when its own disk fills in the middle of a run.
 pub const NO_SPACE_LEFT: u64 = 64 * 1024 * 1024;
+
+/// The block a file is read in.
+const BLOCK: usize = 1024 * 1024;
 
 /// How many of `files` are damaged in `folder`: missing, no regular file, of another size, or with nile's leftover beside
 /// them. nile writes each file as `<path>.patch` first and moves it into place, so a `.patch` left behind marks a download
@@ -55,6 +64,65 @@ fn damaged_by_size(
         }
     }
     Some(damaged)
+}
+
+/// The files of `files` whose contents are not what the manifest says: missing, no regular file, of another size (and then
+/// not read), unreadable or of another sha256. A `.patch` beside a file says nothing here, the contents do. The caller hands
+/// in files that all have a sha256.
+///
+/// `None` when the token was cancelled, or the thread failed: nothing is known then.
+pub async fn damaged_by_contents(
+    folder: PathBuf,
+    files: Vec<ManifestFile>,
+    token: CancellationToken,
+) -> Option<Vec<ManifestFile>> {
+    tokio::task::spawn_blocking(move || {
+        let mut block = vec![0; BLOCK];
+        let mut damaged = Vec::new();
+        for file in files {
+            if token.is_cancelled() {
+                return None;
+            }
+            if !holds(&join(&folder, &file.path), &file, &mut block, &token)? {
+                damaged.push(file);
+            }
+        }
+        Some(damaged)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/// Whether `path` is a regular file of the listed size and sha256; `None` when the token was cancelled.
+fn holds(
+    path: &Path,
+    file: &ManifestFile,
+    block: &mut [u8],
+    token: &CancellationToken,
+) -> Option<bool> {
+    let sized =
+        std::fs::metadata(path).is_ok_and(|found| found.is_file() && found.len() == file.size);
+    if !sized {
+        return Some(false);
+    }
+    let Ok(mut open) = File::open(path) else {
+        return Some(false);
+    };
+    let mut hash = Sha256::new();
+    loop {
+        if token.is_cancelled() {
+            return None;
+        }
+        match open.read(block) {
+            Ok(0) => break,
+            Ok(read) => hash.update(&block[..read]),
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return Some(false),
+        }
+    }
+    let found: [u8; 32] = hash.finalize().into();
+    Some(file.sha256 == Some(found))
 }
 
 /// The files of `new` an update had to bring: those whose path `old` does not list, or whose hash or size differs. All of
@@ -215,6 +283,51 @@ mod tests {
         let manifest = vec![listed("gone", 1)];
         assert_eq!(
             check_sizes(dir.path().to_path_buf(), manifest.clone(), manifest, token).await,
+            None
+        );
+    }
+
+    #[tokio::test]
+    async fn contents_are_compared_and_a_patch_file_says_nothing() {
+        let hashed = |path: &str, text: &str| ManifestFile {
+            sha256: Some(Sha256::digest(text).into()),
+            ..listed(path, text.len() as u64)
+        };
+        // Longer than one block.
+        let long = "x".repeat(BLOCK + 7);
+        let dir = folder(&[
+            ("whole", "1234"),
+            ("long", &long),
+            ("changed", "1235"),
+            ("short", "12"),
+            ("empty", ""),
+            ("patched", "1234"),
+            ("patched.patch", "12"),
+            ("folder/inside", "x"),
+        ]);
+        let files = vec![
+            hashed("whole", "1234"),
+            hashed("long", &long),
+            hashed("changed", "1234"),
+            hashed("short", "1234"),
+            hashed("empty", ""),
+            hashed("patched", "1234"),
+            hashed("folder", "x"),
+            hashed("gone", ""),
+        ];
+        let damaged = damaged_by_contents(
+            dir.path().to_path_buf(),
+            files.clone(),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        let names: Vec<&str> = damaged.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(names, ["changed", "short", "folder", "gone"]);
+        let token = CancellationToken::new();
+        token.cancel();
+        assert_eq!(
+            damaged_by_contents(dir.path().to_path_buf(), files, token).await,
             None
         );
     }

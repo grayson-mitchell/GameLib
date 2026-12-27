@@ -573,6 +573,8 @@ struct Run {
     /// Whether nile writes its record of the game, and the version it records.
     record: bool,
     version: &'static str,
+    /// The size in that record, where it differs from the one seeded (`nile verify` writes the newest version's).
+    size: Option<u64>,
     hold: bool,
 }
 
@@ -586,6 +588,7 @@ impl Stub {
             files: GAME.to_vec(),
             record: true,
             version: "1.0.0",
+            size: None,
             hold: false,
         }
     }
@@ -631,6 +634,9 @@ impl Stub {
         }
         if run.record {
             script["installed"] = self.recorded(run.version);
+            if let Some(size) = run.size {
+                script["installed"][1]["size"] = json!(size);
+            }
         }
         let path = self.tmp.path().join("script.json");
         std::fs::write(&path, script.to_string()).unwrap();
@@ -1328,4 +1334,249 @@ fn the_new_manifest_goes_before_the_old_record_and_the_old_manifest_comes_last()
             "{what}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Verify: the contents of every file, against the installed version's manifest (quick 261228-8i2)
+// ---------------------------------------------------------------------------------------------------------
+
+/// The manifest of a newer version, which `nile verify` stores in place of the installed one.
+const NEWER: [(&str, &str); 1] = [("newer.pak", "a newer version")];
+
+/// An installed [`GAME`], as the library knows it.
+fn installed_game() -> Stub {
+    let stub = Stub::new(false);
+    stub.seed_left(&manifest_bytes(&GAME), &GAME);
+    library::reload(stub.ctx());
+    stub
+}
+
+impl Stub {
+    /// The run of `nile verify` that brings `files`, and stores the newest manifest and size as nile does.
+    fn verify_run(&self, files: &[(&'static str, &'static str)]) -> Run {
+        Run {
+            pieces: vec![(
+                Pipe::Stderr,
+                "INFO [CLI]:\t Download complete\n".to_string(),
+            )],
+            manifest: Some(manifest_bytes(&NEWER)),
+            files: files.to_vec(),
+            size: Some(15),
+            ..self.whole()
+        }
+    }
+
+    async fn verify(&self, run: &Run) -> Value {
+        let host = self.play(run);
+        dispatch("nile_repair", &[json!(APP), host], self.ctx())
+            .await
+            .expect("the verify answers")
+    }
+
+    /// The bytes of the record file and of the manifest.
+    fn kept(&self) -> (Vec<u8>, Option<Vec<u8>>) {
+        (
+            std::fs::read(&self.ctx().paths.installed_json).unwrap(),
+            self.raw(),
+        )
+    }
+}
+
+fn aborted() -> Value {
+    json!({ "stdout": "", "stderr": "", "abort": true })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_of_a_whole_game_reads_it_and_runs_nothing() {
+    let stub = installed_game();
+    let before = stub.kept();
+    let writes = stub.writes();
+    assert_eq!(
+        stub.verify(&stub.verify_run(&[])).await,
+        json!({ "stdout": "", "stderr": "", "check": { "damaged": 0, "left": 0 } })
+    );
+    assert!(stub.spawned().is_empty(), "nile was not started");
+    assert_eq!(stub.kept(), before);
+    assert_eq!(stub.writes(), writes);
+    assert!(stub
+        .lines()
+        .contains(&format!("INFO Nile: All files of {APP} match")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_says_how_many_files_were_damaged_and_how_many_still_are() {
+    for (repaired, left) in [(GAME.to_vec(), 0), (LOST.to_vec(), 1)] {
+        let stub = installed_game();
+        // The right size and one other byte, and a missing file.
+        std::fs::write(stub.file("Game.exe"), "the progrem").unwrap();
+        std::fs::remove_file(stub.file("data/a.pak")).unwrap();
+        let before = stub.kept();
+        let answer = stub.verify(&stub.verify_run(&repaired)).await;
+        assert_eq!(answer["check"], json!({ "damaged": 2, "left": left }));
+        for field in ["stdout", "stderr", "fullCommand"] {
+            assert!(answer[field].is_string(), "{field}: {answer}");
+        }
+        assert_eq!(stub.spawned().len(), 1);
+        assert_eq!(stub.kept(), before, "the installed version's are back");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_run_that_failed_puts_the_manifest_and_record_back_and_counts_nothing() {
+    let stub = installed_game();
+    std::fs::remove_file(stub.file("data/a.pak")).unwrap();
+    let before = stub.kept();
+    let run = Run {
+        code: 1,
+        ..stub.verify_run(&[])
+    };
+    let answer = stub.verify(&run).await;
+    assert_eq!(answer["error"], "Process exited with code 1");
+    assert!(answer.get("check").is_none(), "{answer}");
+    assert_eq!(stub.kept(), before);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_run_that_was_stopped_puts_them_back_too() {
+    let stub = installed_game();
+    std::fs::remove_file(stub.file("data/a.pak")).unwrap();
+    let before = stub.kept();
+    let run = Run {
+        hold: true,
+        ..stub.verify_run(&[])
+    };
+    let args = [json!(APP), stub.play(&run)];
+    let newer = run.manifest.clone();
+    let driver = async {
+        wait_for(
+            "the run to store its manifest",
+            Duration::from_secs(30),
+            || stub.raw() == newer,
+        )
+        .await;
+        wait_for("its record", Duration::from_secs(30), || {
+            stub.kept().0 != before.0
+        })
+        .await;
+        assert!(stop(stub.ctx(), APP));
+    };
+    let (answer, ()) = tokio::join!(dispatch("nile_repair", &args, stub.ctx()), driver);
+    assert_eq!(answer, Ok(aborted()));
+    assert_eq!(stub.kept(), before);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_verify_with_nothing_to_compare_with_runs_nile_and_counts_nothing() {
+    let shake = encode(
+        &[
+            listed("Game.exe", "the program"),
+            ManifestFile {
+                hash: vec![1; 16],
+                sha256: None,
+                ..listed("data/a.pak", "the data")
+            },
+        ],
+        true,
+    );
+    for (what, manifest) in [
+        ("no manifest", None),
+        ("a broken manifest", Some(b"broken".to_vec())),
+        ("a hash that is not sha256", Some(shake)),
+    ] {
+        let stub = installed_game();
+        let raw = stub.ctx().paths.manifest(APP).unwrap();
+        match &manifest {
+            Some(bytes) => std::fs::write(&raw, bytes).unwrap(),
+            None => std::fs::remove_file(&raw).unwrap(),
+        }
+        let run = Run {
+            manifest: manifest.is_some().then(|| manifest_bytes(&NEWER)),
+            ..stub.verify_run(&[])
+        };
+        let answer = stub.verify(&run).await;
+        assert!(answer.get("check").is_none(), "{what}: {answer}");
+        assert!(answer.get("error").is_none(), "{what}: {answer}");
+        assert_eq!(stub.spawned().len(), 1, "{what}");
+        assert_eq!(stub.raw(), manifest, "{what}");
+    }
+}
+
+/// A game of one file so large that reading it takes much longer than these tests allow for ending it. The file is sparse.
+fn big_game() -> Stub {
+    const BIG: u64 = 1 << 30;
+    let stub = Stub::new(false);
+    let manifest = encode(
+        &[ManifestFile {
+            size: BIG,
+            ..listed("big.pak", "")
+        }],
+        false,
+    );
+    stub.seed_left(&manifest, &[]);
+    std::fs::create_dir_all(stub.folder()).unwrap();
+    std::fs::File::create(stub.file("big.pak"))
+        .and_then(|file| file.set_len(BIG))
+        .unwrap();
+    library::reload(stub.ctx());
+    stub
+}
+
+/// How soon a reading must be over once it is told to stop.
+const AT_ONCE: Duration = Duration::from_secs(2);
+/// How long a Verify is given to get into the reading.
+const INTO_THE_READING: Duration = Duration::from_millis(300);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stop_ends_a_verify_that_is_reading() {
+    let stub = big_game();
+    assert!(!stop(stub.ctx(), APP), "nothing is on");
+    let before = stub.kept();
+    let writes = stub.writes();
+    let args = [json!(APP), stub.play(&stub.verify_run(&[]))];
+    let driver = async {
+        tokio::time::sleep(INTO_THE_READING).await;
+        assert!(stop(stub.ctx(), APP), "a Verify is on");
+        Instant::now()
+    };
+    let (answer, stopped) = tokio::join!(dispatch("nile_repair", &args, stub.ctx()), driver);
+    assert!(stopped.elapsed() < AT_ONCE, "{:?}", stopped.elapsed());
+    assert_eq!(answer, Ok(aborted()));
+    assert!(stub.spawned().is_empty(), "nile was not started");
+    assert_eq!(stub.kept(), before);
+    assert_eq!(stub.writes(), writes);
+    assert!(!stop(stub.ctx(), APP), "nothing is on any more");
+
+    stub.seed_left(&manifest_bytes(&GAME), &GAME);
+    let answer = stub.verify(&stub.verify_run(&[])).await;
+    assert_eq!(answer["check"], json!({ "damaged": 0, "left": 0 }));
+}
+
+/// A quit drops the op, and with it the registrant, at once. The thread that reads is a blocking task of the runtime, so
+/// dropping the runtime waits for it: a thread that read on would make that take as long as the whole file.
+#[test]
+fn a_shutdown_ends_a_verify_that_is_reading() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let stub = big_game();
+    let args = [json!(APP), stub.play(&stub.verify_run(&[]))];
+    let shutdown = stub.world.shutdown.clone();
+    runtime.block_on(async {
+        let driver = async {
+            tokio::time::sleep(INTO_THE_READING).await;
+            assert!(shutdown.held().contains(&"nile"), "the op is on");
+            shutdown.token().cancel();
+            Instant::now()
+        };
+        let (answer, cancelled) = tokio::join!(dispatch("nile_repair", &args, stub.ctx()), driver);
+        assert_eq!(answer, Err("nile_repair:shutdown".to_string()));
+        assert!(cancelled.elapsed() < AT_ONCE);
+        assert!(!shutdown.held().contains(&"nile"), "no registrant is left");
+    });
+    let started = Instant::now();
+    drop(runtime);
+    assert!(started.elapsed() < AT_ONCE, "{:?}", started.elapsed());
+    assert!(stub.spawned().is_empty(), "nile was not started");
 }

@@ -3,8 +3,9 @@
 //! and no profile path of its own: the shell or the CLI hands the roots in, and building a context spawns nothing and
 //! waits on nothing (D-17).
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
@@ -12,6 +13,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::sinks::EngineUi;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::prepare::installed_games::FailedSetups;
+use tokio_util::sync::CancellationToken;
 
 use crate::auth::AuthState;
 use crate::game::{files, plain_app_name};
@@ -77,6 +79,28 @@ impl NilePaths {
     }
 }
 
+/// The Verifies in flight, by app name, each with the token its reading of the files looks at. No run is registered while
+/// GameLib reads, so this is what a Stop reaches then.
+type Verifies = Arc<Mutex<HashMap<String, CancellationToken>>>;
+
+fn lock(verifies: &Verifies) -> MutexGuard<'_, HashMap<String, CancellationToken>> {
+    verifies.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// One Verify a Stop or a shutdown can end, until this is dropped. The app's abort claim keeps a second one out.
+pub struct VerifyWatch {
+    verifies: Verifies,
+    app_name: String,
+    /// A child of the shutdown token.
+    pub token: CancellationToken,
+}
+
+impl Drop for VerifyWatch {
+    fn drop(&mut self) {
+        lock(&self.verifies).remove(&self.app_name);
+    }
+}
+
 /// The shell (or the CLI) builds one `NileCtx` and every op takes `&NileCtx`. A clone shares the launch context, the
 /// port slots and the state cells: the sign-in, the library (one library per boot, like the TS runtime
 /// state) and the setups that failed this session.
@@ -100,6 +124,7 @@ pub struct NileCtx {
     failed_setups: Arc<FailedSetups>,
     /// How the free space of a game's disk is read: [`files::free_bytes`] unless a test answers instead.
     free_space: fn(&Path) -> Option<u64>,
+    verifies: Verifies,
 }
 
 impl NileCtx {
@@ -116,6 +141,7 @@ impl NileCtx {
             library: Arc::default(),
             failed_setups: Arc::default(),
             free_space: files::free_bytes,
+            verifies: Arc::default(),
         }
     }
 
@@ -139,6 +165,28 @@ impl NileCtx {
     pub fn with_free_space(mut self, free_space: fn(&Path) -> Option<u64>) -> NileCtx {
         self.free_space = free_space;
         self
+    }
+
+    /// Lists a Verify of the app as one that [`NileCtx::stop_verify`] ends.
+    pub fn watch_verify(&self, app_name: &str) -> VerifyWatch {
+        let token = self.shutdown().token().child_token();
+        lock(&self.verifies).insert(app_name.to_string(), token.clone());
+        VerifyWatch {
+            verifies: self.verifies.clone(),
+            app_name: app_name.to_string(),
+            token,
+        }
+    }
+
+    /// Cancels the token of the app's Verify. `false` when none is listed, or it was cancelled already.
+    pub fn stop_verify(&self, app_name: &str) -> bool {
+        match lock(&self.verifies).get(app_name) {
+            Some(token) if !token.is_cancelled() => {
+                token.cancel();
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The shell's login window seam.

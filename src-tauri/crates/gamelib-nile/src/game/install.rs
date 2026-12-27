@@ -23,16 +23,24 @@
 //!   changes nothing (nile says `Game is up to date`, also after a quit that came between nile's record and GameLib's check)
 //!   has every size checked, and a file that differs is `unconfirmed`, never a failure. A failed update gets the old record
 //!   and manifest back, so it is offered again.
-//! - **repair** is `nile verify` over the install path, unobserved (no progress), answering the run's `ExecResult`.
-//! - **stop** ends the run registered under the app name.
+//! - **repair** (Verify) compares the contents of every file with the installed version's manifest. When all match, nile is
+//!   not started. Otherwise it is `nile verify` over the install path, unobserved (no progress), and then the damaged files
+//!   are read again: nile never says whether it repaired anything, so the answer carries both counts
+//!   ([`gamelib_core::helper_output::FileCheck`]) beside the run's `ExecResult`. `nile verify` stores the newest version's
+//!   manifest over the installed one, so that is read before the run and put back after it ([`super::before`]). Without a
+//!   manifest that can be compared with, nile runs alone and the answer has no counts.
+//! - **stop** ends the run registered under the app name, and a Verify that is reading files.
 //!
 //! **Cancel, pause and quit** end a run as before. An abort is read first and writes nothing. A quit drops the op, and the
-//! check of the files, on its blocking thread, stops at the next file.
+//! check of the files, on its blocking thread, stops at its next file or block. This is the shutdown contract: the op holds
+//! its one `nile` registrant only while it works, so a quit that drops the op releases it at once, and the thread that is
+//! still reading writes nothing and holds no registrant, so the exit never waits for it. A Stop of a Verify cancels the one
+//! token the reading looks at, a child of the shutdown token ([`crate::ctx::NileCtx::watch_verify`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use gamelib_core::helper_output::{FailCause, Heard, Helper};
+use gamelib_core::helper_output::{FailCause, FileCheck, Heard, Helper, FILE_CHECK_FIELD};
 use gamelib_launch::runner::call_runner::{claim_abort_id, ExecResult, RunnerHost};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_launch::runner::watched::WatchedSink;
@@ -453,6 +461,11 @@ pub async fn repair(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<Value
     claim.scope(repair_claimed(ctx, host, app)).await
 }
 
+/// What a Verify that was stopped answers.
+fn stopped_verify() -> Value {
+    json!({ "stderr": "", "stdout": "", "abort": true })
+}
+
 async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<Value, String> {
     let game = game_info_or_stub(ctx, app);
     let install_path = match game.get("install").and_then(|i| i.get("install_path")) {
@@ -468,6 +481,34 @@ async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<V
         Level::Debug,
         &format!("{app} is installed at {install_path}"),
     );
+    // For the whole of the op, so that a Stop ends the reading as it ends the run.
+    let watch = ctx.watch_verify(app);
+    let folder = PathBuf::from(&install_path);
+    // Read before the run, which replaces the stored manifest.
+    let before = RunBefore::read(ctx, app);
+    let listed = before
+        .manifest()
+        .and_then(manifest::read)
+        .filter(|files| files.iter().all(|file| file.sha256.is_some()));
+    let damaged = match listed {
+        Some(listed) => {
+            files::damaged_by_contents(folder.clone(), listed, watch.token.clone()).await
+        }
+        None => None,
+    };
+    if watch.token.is_cancelled() {
+        return Ok(stopped_verify());
+    }
+    if damaged.as_ref().is_some_and(Vec::is_empty) {
+        log(ctx, Level::Info, &format!("All files of {app} match"));
+        let check = FileCheck {
+            damaged: 0,
+            left: 0,
+        };
+        let mut answer = json!({ "stderr": "", "stdout": "" });
+        answer[FILE_CHECK_FIELD] = check.to_value();
+        return Ok(answer);
+    }
     let settings = run_settings(ctx, None);
     let command = NileCommand::Verify {
         path: install_path,
@@ -485,6 +526,8 @@ async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<V
     )
     .await
     .unwrap_or_else(|e| failed_run(e.text()));
+    // Whatever the run answered: an aborted one wrote at the end of its run or not at all.
+    before.put_back_after_verify(ctx);
     if let Some(error) = &res.error {
         log(
             ctx,
@@ -492,11 +535,29 @@ async fn repair_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Result<V
             &format!("Failed to repair {app}: {error}"),
         );
     }
-    serde_json::to_value(&res).map_err(|_| "nile_repair:failed".to_string())
+    let mut answer = serde_json::to_value(&res).map_err(|_| "nile_repair:failed".to_string())?;
+    if let Some(damaged) = damaged.filter(|_| res.error.is_none() && res.abort != Some(true)) {
+        let count = damaged.len() as u64;
+        let left = files::damaged_by_contents(folder, damaged, watch.token.clone()).await;
+        if let Some(left) = left {
+            let check = FileCheck {
+                damaged: count,
+                left: left.len() as u64,
+            };
+            answer[FILE_CHECK_FIELD] = check.to_value();
+        }
+    }
+    if watch.token.is_cancelled() {
+        return Ok(stopped_verify());
+    }
+    Ok(answer)
 }
 
-/// Ends the install, update or repair running under the app name. `true` when a run was registered to end; the run answers
-/// `{ abort: true }` and the op answers `abort`. A game that is running is not this op's: ending it is the launch op's.
+/// Ends the install, update or repair running under the app name: the run, and a Verify's reading of the files. `true` when
+/// either was there to end; a run answers `{ abort: true }` and the op answers `abort`. A game that is running is not this
+/// op's: ending it is the launch op's.
 pub fn stop(ctx: &NileCtx, app: &str) -> bool {
-    ctx.runner().abort_run(&ctx.launch, app)
+    let reading = ctx.stop_verify(app);
+    let running = ctx.runner().abort_run(&ctx.launch, app);
+    reading || running
 }

@@ -11,6 +11,8 @@
 //! - **A failed update** gets both back ([`RunBefore::put_back`]): the new manifest is removed, the old record is written and
 //!   the old manifest comes last. A stop in between leaves an old record without a manifest, and nile then takes every file
 //!   again. The other order could leave the old files with the new manifest, which reads as up to date.
+//! - **A Verify** gets both back too ([`RunBefore::put_back_after_verify`]), the manifest first: `nile verify` brings the files
+//!   of the installed version and then stores the newest version's manifest and size.
 //!
 //! Each order is one that a kill may cut anywhere. No game file is touched: the one file ever removed is nile's `.raw` of the
 //! app, at [`crate::ctx::NilePaths::manifest`].
@@ -85,6 +87,14 @@ impl RunBefore {
             RunBefore::restore_record,
             RunBefore::restore_manifest,
         ];
+        self.run_steps(ctx, &steps);
+    }
+
+    /// The end of every Verify: the installed version's manifest and then the record as they were. Where there was no
+    /// manifest, none is removed.
+    pub fn put_back_after_verify(&self, ctx: &NileCtx) {
+        let steps: [fn(&RunBefore, &NileCtx) -> Step; 2] =
+            [RunBefore::restore_manifest, RunBefore::restore_record];
         self.run_steps(ctx, &steps);
     }
 
