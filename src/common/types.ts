@@ -226,6 +226,26 @@ export type ExecResult = {
   failed?: boolean
 }
 
+/**
+ * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic, GOG and
+ * Amazon, `clean`, `repaired` and `finished` mean that the store helper's output says its check ran
+ * to the end; output that says nothing of the sort is `unconfirmed`.
+ */
+export type VerifyResult = {
+  outcome:
+    | 'clean'
+    | 'repaired'
+    | 'finished'
+    | 'unconfirmed'
+    | 'failed'
+    | 'busy'
+    | 'handedOffToSteam'
+    | 'stopped'
+    | 'offline'
+  /** The damaged files put right: only with `repaired`, where the store counts them. */
+  files?: number
+}
+
 export interface ExtraInfo {
   about?: About
   reqs: Reqs[]

@@ -1040,7 +1040,7 @@
           "enum": ["legendary", "gog", "sideload", "nile", "steam"]
         }
       ],
-      "returns": "void",
+      "returns": "VerifyResult",
       "valid": [
         ["1207658930", "gog"],
         ["abc", "legendary"],

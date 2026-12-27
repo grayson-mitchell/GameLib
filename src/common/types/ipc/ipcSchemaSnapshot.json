@@ -2220,7 +2220,7 @@
           ]
         }
       ],
-      "returns": "void"
+      "returns": "VerifyResult"
     },
     {
       "channel": "requestAppSettings",

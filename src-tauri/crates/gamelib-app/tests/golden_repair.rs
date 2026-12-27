@@ -34,6 +34,8 @@ const RUNNER_FLOORS: [(&str, usize); 5] = [
 
 const ERROR_ANSWER: &str = "a-store-answer-with-an-error-is-a-failure";
 const FAILED_NOTICE: &str = "a-notification-that-fails-does-not-strand-the-tile";
+const NO_EVIDENCE: &str = "a-store-answer-without-evidence-is-not-finished";
+const UNCONFIRMED_KEY: &str = "gamelib:gamepage.installTab.verifyResult.unconfirmed";
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/repair")
@@ -93,6 +95,16 @@ fn notify_throws(golden: &Value) -> bool {
     golden["input"]["notifyThrows"] == true
 }
 
+/// A store (not Steam) whose recording says finished without having answered an error: the answer holds no evidence
+/// that the check ran to its end.
+fn without_evidence(golden: &Value) -> bool {
+    golden["input"]["runner"] != "steam"
+        && answered_error(golden).is_none()
+        && recorded(golden)
+            .iter()
+            .any(|effect| effect["notify"]["body"] == "notify.finished.reparing")
+}
+
 fn log_effect(level: &str, message: &str) -> Value {
     json!({ "log": { "level": level, "message": message } })
 }
@@ -123,7 +135,50 @@ fn expected(golden: &Value) -> Vec<Value> {
         done["payload"]["status"] = json!("done");
         effects.push(done);
     }
+    if without_evidence(golden) {
+        for effect in &mut effects {
+            if effect.get("notify").is_some() {
+                effect["notify"]["body"] = json!(UNCONFIRMED_KEY);
+            }
+            if effect["log"]["message"] == "Finished repairing" {
+                *effect = log_effect("warning", "Repair ended without saying how it went");
+            }
+        }
+    }
     effects
+}
+
+/// The report the renderer is answered, read off what the port is expected to do.
+fn expected_report(golden: &Value) -> Value {
+    if golden["input"]["online"] == false {
+        return json!({ "outcome": "offline" });
+    }
+    // A store that refused because another task holds the game: notified and logged as a failure, answered as busy.
+    let busy = golden["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["reject"]
+            .as_str()
+            .is_some_and(|error| error.ends_with(":already-running"))
+    });
+    if busy {
+        return json!({ "outcome": "busy" });
+    }
+    let outcome = expected(golden)
+        .iter()
+        .find_map(|effect| {
+            let body = effect["notify"]["body"].as_str();
+            match (body, effect["log"]["message"].as_str()) {
+                (Some("gamelib:steam.verify.clean"), _) => Some("clean"),
+                (Some("gamelib:steam.verify.repaired"), _) => Some("repaired"),
+                (Some("notify.finished.reparing"), _) => Some("finished"),
+                (Some("notify.error.reparing"), _) => Some("failed"),
+                (Some(UNCONFIRMED_KEY), _) => Some("unconfirmed"),
+                (_, Some("Verify handed to Steam")) => Some("handedOffToSteam"),
+                (_, Some("Verify stopped")) => Some("stopped"),
+                _ => None,
+            }
+        })
+        .expect("an online case says how it ended");
+    json!({ "outcome": outcome })
 }
 
 /// Answers the case's recorded facts, and each call with the reply recorded for it.
@@ -246,7 +301,8 @@ fn every_repair_golden_replays() {
             app_name: text(&input["appName"]),
             runner: Runner::parse(input["runner"].as_str().unwrap()).unwrap(),
         };
-        repair(&request, &ports);
+        let report = repair(&request, &ports);
+        assert_eq!(json!(report), expected_report(golden), "{name}");
         let left = ports.remaining.borrow();
         assert!(left.is_empty(), "{name}: not done: {left:?}");
         // The port always resolves; only a departure's case settled any other way.
@@ -265,7 +321,7 @@ fn each_departure_names_exactly_the_cases_its_condition_picks() {
     let deltas = deltas.as_object().unwrap();
     assert_eq!(
         deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from([ERROR_ANSWER, FAILED_NOTICE])
+        BTreeSet::from([ERROR_ANSWER, FAILED_NOTICE, NO_EVIDENCE])
     );
     let goldens = goldens();
     for (delta, body) in deltas {
@@ -275,6 +331,7 @@ fn each_departure_names_exactly_the_cases_its_condition_picks() {
             .iter()
             .filter(|(_, golden)| match delta.as_str() {
                 ERROR_ANSWER => answered_error(golden).is_some(),
+                NO_EVIDENCE => without_evidence(golden),
                 _ => notify_throws(golden),
             })
             .map(|(name, _)| name.clone())
