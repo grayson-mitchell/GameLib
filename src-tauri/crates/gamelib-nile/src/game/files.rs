@@ -4,7 +4,7 @@
 //! reads. The reading runs on a blocking thread that looks at the shutdown token between files, so a quit is not waited for:
 //! the op is dropped, its registrant with it, and the thread stops at its next file.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use tokio_util::sync::CancellationToken;
@@ -55,6 +55,22 @@ fn damaged_by_size(
         }
     }
     Some(damaged)
+}
+
+/// The files of `new` an update had to bring: those whose path `old` does not list, or whose hash or size differs. All of
+/// them when there is no old manifest. nile compares the two the same way.
+pub fn changed(old: Option<&[ManifestFile]>, new: &[ManifestFile]) -> Vec<ManifestFile> {
+    let Some(old) = old else {
+        return new.to_vec();
+    };
+    let old: HashMap<&str, &ManifestFile> = old.iter().map(|f| (f.path.as_str(), f)).collect();
+    new.iter()
+        .filter(|file| {
+            old.get(file.path.as_str())
+                .is_none_or(|was| was.hash != file.hash || was.size != file.size)
+        })
+        .cloned()
+        .collect()
 }
 
 /// The bytes a new file may still take on the disk of `folder`; `None` where the system does not say.
@@ -201,6 +217,35 @@ mod tests {
             check_sizes(dir.path().to_path_buf(), manifest.clone(), manifest, token).await,
             None
         );
+    }
+
+    #[test]
+    fn an_update_changed_the_new_files_and_those_of_another_hash_or_size() {
+        let file = |path: &str, size: u64, hash: u8| ManifestFile {
+            hash: vec![hash],
+            ..listed(path, size)
+        };
+        let old = [
+            file("same", 1, 1),
+            file("other hash", 1, 1),
+            file("other size", 1, 1),
+            file("removed", 1, 1),
+        ];
+        let new = [
+            file("same", 1, 1),
+            file("other hash", 1, 2),
+            file("other size", 2, 1),
+            file("added", 1, 1),
+        ];
+        let names = |files: Vec<ManifestFile>| -> Vec<String> {
+            files.into_iter().map(|f| f.path).collect()
+        };
+        assert_eq!(
+            names(changed(Some(&old), &new)),
+            ["other hash", "other size", "added"]
+        );
+        assert_eq!(names(changed(None, &new)), names(new.to_vec()));
+        assert_eq!(names(changed(Some(&new), &new)), Vec::<String>::new());
     }
 
     #[test]

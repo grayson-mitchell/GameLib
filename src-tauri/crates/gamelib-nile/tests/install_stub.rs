@@ -21,6 +21,7 @@ use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::dispatch;
+use gamelib_nile::game::before::RunBefore;
 use gamelib_nile::game::install::{install, stop};
 use gamelib_nile::game::InstallArgs;
 use gamelib_nile::library;
@@ -569,8 +570,9 @@ struct Run {
     manifest: Option<Vec<u8>>,
     /// The files that arrive, in the game's folder.
     files: Vec<(&'static str, &'static str)>,
-    /// Whether nile writes its record of the game.
+    /// Whether nile writes its record of the game, and the version it records.
     record: bool,
+    version: &'static str,
     hold: bool,
 }
 
@@ -583,6 +585,7 @@ impl Stub {
             manifest: Some(manifest_bytes(&GAME)),
             files: GAME.to_vec(),
             record: true,
+            version: "1.0.0",
             hold: false,
         }
     }
@@ -627,13 +630,18 @@ impl Stub {
             script["manifest"] = json!({ "app": APP, "bytes": bytes });
         }
         if run.record {
-            let mut records = vec![other_record()];
-            records.extend(self.nile_record().as_array().cloned().unwrap_or_default());
-            script["installed"] = Value::Array(records);
+            script["installed"] = self.recorded(run.version);
         }
         let path = self.tmp.path().join("script.json");
         std::fs::write(&path, script.to_string()).unwrap();
         self.host(&path, false)
+    }
+
+    /// `installed.json` with the other game and this one at `version`.
+    fn recorded(&self, version: &str) -> Value {
+        let mut mine = self.nile_record()[0].clone();
+        mine["version"] = json!(version);
+        json!([other_record(), mine])
     }
 
     /// The state before an install: only the other game is recorded.
@@ -658,11 +666,9 @@ impl Stub {
         let raw = self.ctx().paths.manifest(APP).unwrap();
         std::fs::create_dir_all(raw.parent().unwrap()).unwrap();
         std::fs::write(raw, manifest).unwrap();
-        let mut records = vec![other_record()];
-        records.extend(self.nile_record().as_array().cloned().unwrap());
         std::fs::write(
             &self.ctx().paths.installed_json,
-            Value::Array(records).to_string(),
+            self.recorded("1.0.0").to_string(),
         )
         .unwrap();
         for (path, text) in files {
@@ -1054,5 +1060,272 @@ async fn on_windows_the_files_are_checked_before_the_setup() {
                 assert!(!stub.says_installed());
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// An update: judged by the files it changed (quick 261228-8i2)
+// ---------------------------------------------------------------------------------------------------------
+
+const OLD: [(&str, &str); 2] = [("settings.ini", "volume=1"), ("data.pak", "old data")];
+const NEW: [(&str, &str); 3] = [
+    ("settings.ini", "volume=1"),
+    ("data.pak", "the new data"),
+    ("new.pak", "a new file"),
+];
+/// What the update from [`OLD`] to [`NEW`] downloads.
+const BROUGHT: [(&str, &str); 2] = [("data.pak", "the new data"), ("new.pak", "a new file")];
+
+fn updated_but(why: &str) -> String {
+    format!("WARNING Nile: Updated {APP}, but {why}")
+}
+
+const NOT_CHECKED: &str = "its files could not be checked";
+const SIZES_DIFFER: &str = "not every file has its expected size";
+
+impl Stub {
+    /// The run of an update from [`OLD`] to [`NEW`] that ends well.
+    fn update_run(&self) -> Run {
+        Run {
+            manifest: Some(manifest_bytes(&NEW)),
+            files: BROUGHT.to_vec(),
+            version: "2.0.0",
+            ..self.whole()
+        }
+    }
+
+    async fn update(&self, run: &Run) -> Value {
+        let host = self.play(run);
+        dispatch("nile_update", &[json!(APP), host], self.ctx())
+            .await
+            .expect("the update answers")
+    }
+
+    /// The `done` status updates sent to the renderer.
+    fn done_updates(&self) -> usize {
+        self.world
+            .recorder
+            .frontend_on("gameStatusUpdate")
+            .iter()
+            .filter(|update| update["status"] == "done")
+            .count()
+    }
+
+    fn warnings(&self, line: &str) -> usize {
+        self.lines().iter().filter(|l| *l == line).count()
+    }
+
+    fn whole_on_disk(&self, path: &str, text: &str) -> bool {
+        std::fs::read_to_string(self.file(path)).is_ok_and(|found| found == text)
+    }
+}
+
+/// An installed [`OLD`] game.
+fn installed_old() -> Stub {
+    let stub = Stub::new(false);
+    stub.seed_left(&manifest_bytes(&OLD), &OLD);
+    library::reload(stub.ctx());
+    assert!(stub.says_installed(), "the seeded game is installed");
+    stub
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_is_not_failed_by_a_file_it_did_not_change() {
+    let stub = installed_old();
+    std::fs::write(stub.file("settings.ini"), "volume=11, and a mod").unwrap();
+    assert_eq!(
+        stub.update(&stub.update_run()).await,
+        json!({ "status": "done" })
+    );
+    assert_eq!(stub.records(), stub.recorded("2.0.0"));
+    assert_eq!(stub.done_updates(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_failed_update_leaves_the_old_record_and_manifest_and_every_file() {
+    for (what, run_of) in [
+        (
+            "a lost file",
+            (|stub: &Stub| Run {
+                files: vec![BROUGHT[0]],
+                ..stub.update_run()
+            }) as fn(&Stub) -> Run,
+        ),
+        ("a nonzero exit", |stub| Run {
+            code: 1,
+            ..stub.update_run()
+        }),
+    ] {
+        let stub = installed_old();
+        let answer = stub.update(&run_of(&stub)).await;
+        assert_eq!(answer["status"], "error", "{what}");
+        if what == "a lost file" {
+            assert_eq!(answer, failed("incomplete"));
+        }
+        assert_eq!(stub.records(), stub.recorded("1.0.0"), "{what}");
+        assert_eq!(stub.raw(), Some(manifest_bytes(&OLD)), "{what}");
+        assert!(stub.whole_on_disk("settings.ini", "volume=1"), "{what}");
+        assert!(stub.whole_on_disk("data.pak", "the new data"), "{what}");
+        assert_eq!(stub.done_updates(), 0, "{what}");
+        assert!(stub.says_installed(), "{what}");
+    }
+}
+
+/// With no manifest from before (a put-back that a stop cut short leaves this), every file of the new one is checked.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_no_old_manifest_every_file_is_checked() {
+    let stub = installed_old();
+    std::fs::remove_file(stub.ctx().paths.manifest(APP).unwrap()).unwrap();
+    std::fs::remove_file(stub.file("settings.ini")).unwrap();
+    assert_eq!(stub.update(&stub.update_run()).await, failed("incomplete"));
+    assert_eq!(stub.records(), stub.recorded("1.0.0"));
+    assert_eq!(stub.raw(), None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_an_unreadable_old_manifest_nobody_can_say_what_changed() {
+    let stub = installed_old();
+    std::fs::write(stub.ctx().paths.manifest(APP).unwrap(), "broken").unwrap();
+    assert_eq!(stub.update(&stub.update_run()).await, unconfirmed());
+    assert_eq!(stub.records(), stub.recorded("2.0.0"));
+    assert_eq!(stub.warnings(&updated_but(NOT_CHECKED)), 1);
+    assert_eq!(stub.done_updates(), 1);
+}
+
+/// nile finds nothing to download, so nothing the update changed can be named: the sizes of all files are checked, and a
+/// file that differs is no failure, since an edited one and a lost one look the same.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_that_changes_nothing_checks_every_size_and_never_fails() {
+    for (what, seeded_version, damage, want) in [
+        ("a current game", "2.0.0", None, json!({ "status": "done" })),
+        (
+            "a quit after nile's record, a file missing",
+            "2.0.0",
+            Some(("new.pak", None)),
+            unconfirmed(),
+        ),
+        (
+            "an edited settings file",
+            "2.0.0",
+            Some(("settings.ini", Some("volume=11"))),
+            unconfirmed(),
+        ),
+        (
+            "a kill inside nile's own ending",
+            "1.0.0",
+            Some(("new.pak", None)),
+            unconfirmed(),
+        ),
+    ] {
+        let stub = Stub::new(false);
+        stub.seed_left(&manifest_bytes(&NEW), &NEW);
+        std::fs::write(
+            &stub.ctx().paths.installed_json,
+            stub.recorded(seeded_version).to_string(),
+        )
+        .unwrap();
+        match damage {
+            Some((path, Some(text))) => std::fs::write(stub.file(path), text).unwrap(),
+            Some((path, None)) => std::fs::remove_file(stub.file(path)).unwrap(),
+            None => {}
+        }
+        let run = Run {
+            pieces: up_to_date(),
+            files: Vec::new(),
+            ..stub.update_run()
+        };
+        assert_eq!(stub.update(&run).await, want, "{what}");
+        assert_eq!(stub.records(), stub.recorded("2.0.0"), "{what}");
+        assert_eq!(stub.raw(), run.manifest, "{what}");
+        assert_eq!(
+            stub.warnings(&updated_but(SIZES_DIFFER)),
+            usize::from(damage.is_some()),
+            "{what}"
+        );
+        assert_eq!(stub.done_updates(), 1, "{what}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stopped_update_leaves_what_the_run_left() {
+    let stub = installed_old();
+    let run = Run {
+        files: vec![BROUGHT[0]],
+        hold: true,
+        ..stub.update_run()
+    };
+    let args = [json!(APP), stub.play(&run)];
+    let driver = async {
+        wait_for(
+            "the run to record the game",
+            Duration::from_secs(30),
+            || {
+                std::fs::read_to_string(&stub.ctx().paths.installed_json)
+                    .is_ok_and(|text| text.contains("2.0.0"))
+            },
+        )
+        .await;
+        assert!(stop(stub.ctx(), APP));
+    };
+    let (answer, ()) = tokio::join!(dispatch("nile_update", &args, stub.ctx()), driver);
+    assert_eq!(answer, Ok(json!({ "status": "abort" })));
+    assert_eq!(stub.records(), stub.recorded("2.0.0"));
+    assert_eq!(stub.raw(), run.manifest);
+}
+
+/// The order a failed update is put back in, seen by making one step fail at a time: the new manifest goes first, then the
+/// old record is written, and the old manifest comes last. A stop in between leaves an old record without a manifest, and
+/// nile then takes every file again; the other order could leave old files with the new manifest, which reads as up to date.
+#[cfg(unix)]
+#[test]
+fn the_new_manifest_goes_before_the_old_record_and_the_old_manifest_comes_last() {
+    use std::os::unix::fs::PermissionsExt;
+    let close = |path: &std::path::Path, mode: u32| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let old = manifest_bytes(&OLD);
+    let new = manifest_bytes(&NEW);
+    for (what, closed, raw_after, version_after) in [
+        ("every step", None, Some(old.clone()), "1.0.0"),
+        ("the record cannot be written", Some(false), None, "2.0.0"),
+        (
+            "the manifest cannot be removed",
+            Some(true),
+            Some(new.clone()),
+            "2.0.0",
+        ),
+    ] {
+        let stub = installed_old();
+        let before = RunBefore::read(stub.ctx(), APP);
+        let raw = stub.ctx().paths.manifest(APP).unwrap();
+        std::fs::write(&raw, &new).unwrap();
+        std::fs::write(
+            &stub.ctx().paths.installed_json,
+            stub.recorded("2.0.0").to_string(),
+        )
+        .unwrap();
+        // The record is replaced through a new file beside it, the manifest lives in a folder of its own.
+        let folder = closed.map(|manifests| {
+            if manifests {
+                raw.parent().unwrap().to_path_buf()
+            } else {
+                stub.ctx().paths.nile_config.clone()
+            }
+        });
+        if let Some(folder) = &folder {
+            close(folder, 0o500);
+        }
+        before.put_back(stub.ctx());
+        if let Some(folder) = &folder {
+            close(folder, 0o700);
+        }
+        assert_eq!(stub.raw(), raw_after, "{what}");
+        assert_eq!(stub.records(), stub.recorded(version_after), "{what}");
+        let gave_up = format!("ERROR Nile: Could not correct the installed record of {APP}");
+        assert_eq!(
+            stub.warnings(&gave_up),
+            usize::from(closed.is_some()),
+            "{what}"
+        );
     }
 }

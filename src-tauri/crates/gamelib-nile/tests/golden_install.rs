@@ -131,11 +131,17 @@ const UNCHECKED_INSTALLS: &[&str] = &[
     "install-setup-ok",
 ];
 
+/// The same, of the updates.
+const UNCHECKED_UPDATES: &[&str] = &["update", "update-progress"];
+
 /// delta `nile-run-without-a-file-check-is-unconfirmed`: the warning's first word for a case it holds for, else `None`. On
 /// Windows the setup of `install-setup-fails` withdraws the install, and that answer stands.
 fn unchecked(name: &str) -> Option<&'static str> {
     if name == "install-setup-fails--win32" {
         return None;
+    }
+    if UNCHECKED_UPDATES.contains(&base_name(name)) {
+        return Some("Updated");
     }
     UNCHECKED_INSTALLS
         .contains(&base_name(name))

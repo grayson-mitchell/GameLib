@@ -18,7 +18,11 @@
 //! - **install** writes nothing itself while nile runs: nile writes `installed.json`. A failed one is forgotten
 //!   ([`super::before`]), its files kept. Any other is followed by the Windows setup (`setup.rs`), the install state (so a
 //!   withdrawn install is never recorded as installed) and the install-end line.
-//! - **update** is the same run with `update`, then the `done` status update.
+//! - **update** is the same run with `update`, then the `done` status update. Only the files that differ between the old and
+//!   the new manifest are checked, so a settings file or a mod the update does not touch never fails it. An update that
+//!   changes nothing (nile says `Game is up to date`, also after a quit that came between nile's record and GameLib's check)
+//!   has every size checked, and a file that differs is `unconfirmed`, never a failure. A failed update gets the old record
+//!   and manifest back, so it is offered again.
 //! - **repair** is `nile verify` over the install path, unobserved (no progress), answering the run's `ExecResult`.
 //! - **stop** ends the run registered under the app name.
 //!
@@ -118,12 +122,54 @@ fn stored_manifest(ctx: &NileCtx, app_name: &str) -> Option<Vec<ManifestFile>> {
     manifest::read(&bytes)
 }
 
+/// Which files of the manifest a run had to bring.
+enum Scope<'a> {
+    /// An install: every file.
+    Install,
+    /// An update: those that differ from the manifest nile had stored before it (`None`: it had none).
+    Update(Option<&'a [u8]>),
+}
+
+/// The files to look at after a run.
+struct Look {
+    files: Vec<ManifestFile>,
+    /// The whole new manifest.
+    manifest: Vec<ManifestFile>,
+    /// Whether a damaged file among `files` means the run failed. Not so where an update changed nothing that can be named:
+    /// a file the update lost and one that the user or the game edited then look the same.
+    damage_is_failure: bool,
+}
+
+/// The files a run is judged by; `None` when a manifest it needs is missing or cannot be read.
+fn look(ctx: &NileCtx, app_name: &str, scope: Scope<'_>) -> Option<Look> {
+    let manifest = stored_manifest(ctx, app_name)?;
+    let old = match scope {
+        Scope::Install | Scope::Update(None) => None,
+        Scope::Update(Some(bytes)) => Some(manifest::read(bytes)?),
+    };
+    let changed = files::changed(old.as_deref(), &manifest);
+    Some(Look {
+        damage_is_failure: !changed.is_empty(),
+        files: if changed.is_empty() {
+            manifest.clone()
+        } else {
+            changed
+        },
+        manifest,
+    })
+}
+
+/// Why nothing confirms a run, as the warning says it.
+const NOT_CHECKED: &str = "its files could not be checked";
+/// The same for an update that changed nothing that can be named and left a file that differs.
+const SIZES_DIFFER: &str = "not every file has its expected size";
+
 /// What GameLib makes of a run that was not aborted.
 enum Verdict {
     /// The files are whole and nile said it ended.
     Confirmed,
-    /// Nothing says it failed, and nothing says it worked.
-    Unconfirmed,
+    /// Nothing says it failed, and nothing says it worked: the warning's reason.
+    Unconfirmed(&'static str),
     Failed {
         error: String,
         cause: Option<FailCause>,
@@ -158,6 +204,7 @@ async fn verdict(
     res: &ExecResult,
     heard: Heard,
     folder: Option<&Path>,
+    scope: Scope<'_>,
 ) -> Verdict {
     if let Some(error) = &res.error {
         return Verdict::Failed {
@@ -165,36 +212,42 @@ async fn verdict(
             cause: cause_of(ctx, heard, 0, folder),
         };
     }
-    let manifest = stored_manifest(ctx, app_name);
-    let damaged = match (folder, manifest) {
-        (Some(folder), Some(manifest)) => {
+    // The damaged files among those looked at, and whether they mean a failure.
+    let damaged = match (folder, look(ctx, app_name, scope)) {
+        (Some(folder), Some(look)) => {
             let token = ctx.shutdown().token();
             let damaged = files::check_sizes(
                 folder.to_path_buf(),
-                manifest.clone(),
-                manifest,
+                look.files,
+                look.manifest,
                 token.clone(),
             )
             .await;
             if damaged.is_none() && token.is_cancelled() {
                 return Verdict::Stopped;
             }
-            damaged
+            damaged.map(|damaged| (damaged, look.damage_is_failure))
         }
         _ => None,
     };
+    let lost = match damaged {
+        Some((damaged, true)) => damaged,
+        _ => 0,
+    };
     let error = if heard.failed {
         NILE_FAILED
-    } else if damaged.is_some_and(|damaged| damaged > 0) {
+    } else if lost > 0 {
         FILES_DAMAGED
-    } else if damaged == Some(0) && heard.finished {
-        return Verdict::Confirmed;
     } else {
-        return Verdict::Unconfirmed;
+        return match damaged {
+            Some((0, _)) if heard.finished => Verdict::Confirmed,
+            Some((1.., false)) => Verdict::Unconfirmed(SIZES_DIFFER),
+            _ => Verdict::Unconfirmed(NOT_CHECKED),
+        };
     };
     Verdict::Failed {
         error: error.to_string(),
-        cause: cause_of(ctx, heard, damaged.unwrap_or(0), folder),
+        cause: cause_of(ctx, heard, lost, folder),
     }
 }
 
@@ -203,6 +256,22 @@ fn game_folder(ctx: &NileCtx, app_name: &str) -> Option<PathBuf> {
     metadata_path(ctx, app_name)
         .filter(|path| !path.is_empty())
         .map(PathBuf::from)
+}
+
+/// The done answer of a run, with its one warning when nothing confirms it. `done` is the warning's first word.
+fn done_with(ctx: &NileCtx, done: &str, app_name: &str, doubt: Option<&str>) -> Status {
+    let Some(why) = doubt else {
+        return Status::done();
+    };
+    log(
+        ctx,
+        Level::Warning,
+        &format!("{done} {app_name}, but {why}"),
+    );
+    Status {
+        unconfirmed: true,
+        ..Status::done()
+    }
 }
 
 /// `NileGame.install`. `Err` is only an install or update of the app that is already in flight (a fixed text).
@@ -252,9 +321,10 @@ async fn install_claimed(
     }
     // Before the setup, which may rewrite files of the game.
     let folder = game_folder(ctx, app);
-    let unconfirmed = match verdict(ctx, app, &res, watched.heard(), folder.as_deref()).await {
-        Verdict::Confirmed => false,
-        Verdict::Unconfirmed => true,
+    let heard = watched.heard();
+    let doubt = match verdict(ctx, app, &res, heard, folder.as_deref(), Scope::Install).await {
+        Verdict::Confirmed => None,
+        Verdict::Unconfirmed(why) => Some(why),
         Verdict::Stopped => return Status::abort(),
         Verdict::Failed { error, cause } => {
             if !error.contains("signal") {
@@ -302,17 +372,7 @@ async fn install_claimed(
         Level::Info,
         &format!("install end for {app}: library says installed={installed}"),
     );
-    if unconfirmed {
-        log(
-            ctx,
-            Level::Warning,
-            &format!("Installed {app}, but its files could not be checked"),
-        );
-    }
-    Status {
-        unconfirmed,
-        ..Status::done()
-    }
+    done_with(ctx, "Installed", app, doubt)
 }
 
 /// `NileGame.update`. `Err` is only an install, update or repair of the app that is already in flight.
@@ -340,7 +400,9 @@ async fn update_claimed(
         max_workers: settings.max_workers,
         app: app.to_string(),
     };
+    let before = RunBefore::read(ctx, app);
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Updating));
+    let watched = WatchedSink::new(Helper::Nile, progress);
     let res = run_nile(
         ctx,
         &command,
@@ -349,7 +411,7 @@ async fn update_claimed(
             ..RunOptions::default()
         },
         host,
-        progress,
+        watched.clone(),
     )
     .await
     .unwrap_or_else(|e| failed_run(e.text()));
@@ -357,21 +419,30 @@ async fn update_claimed(
     if res.abort == Some(true) {
         return Status::abort();
     }
-    if let Some(error) = res.error {
-        if !error.contains("signal") {
-            log(
-                ctx,
-                Level::Error,
-                &format!("Failed to update {app} {error}"),
-            );
+    let heard = watched.heard();
+    let folder = game_folder(ctx, app);
+    let scope = Scope::Update(before.manifest());
+    let doubt = match verdict(ctx, app, &res, heard, folder.as_deref(), scope).await {
+        Verdict::Confirmed => None,
+        Verdict::Unconfirmed(why) => Some(why),
+        Verdict::Stopped => return Status::abort(),
+        Verdict::Failed { error, cause } => {
+            if !error.contains("signal") {
+                log(
+                    ctx,
+                    Level::Error,
+                    &format!("Failed to update {app} {error}"),
+                );
+            }
+            before.put_back(ctx);
+            return Status::error(error).with_cause(cause);
         }
-        return Status::error(error);
-    }
+    };
     ctx.emitter().emit(
         "gameStatusUpdate",
         vec![json!({ "appName": app, "runner": "nile", "status": "done" })],
     );
-    Status::done()
+    done_with(ctx, "Updated", app, doubt)
 }
 
 /// `NileGame.repair`: `nile verify --path <install path> <app>`. Always an answer, except for an app in flight: a game with no
