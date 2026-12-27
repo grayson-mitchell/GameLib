@@ -36,4 +36,7 @@ recorded in `99-UAT.md`:
 - item 87, an Amazon install, play and uninstall: needs a small Amazon game;
 - item 82, the Epic overlay in a game: needs an installed Epic game that ships the EOS SDK.
 
-This todo now keeps only those four.
+## Run on 2026-12-27
+
+Items 64 and 87 passed with Caravan SandWitch (Amazon), and item 82, the Epic overlay, with Trash Goblin; see `99-UAT.md`. This todo now
+keeps only item 90, a start from a Snap, which needs a GameLib Snap package.
