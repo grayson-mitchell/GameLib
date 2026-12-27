@@ -4,7 +4,7 @@ phase: 100-game-page-without-the-menu
 source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23]
 authored_by: 100-10
 started: 2026-11-22
-updated: 2026-12-27T09:17:36.000Z
+updated: 2026-12-27T09:51:03.332Z
 ---
 
 This is the live contract for Phase 100: the game page with the ⋮ menu deleted, every action now sitting next to the
@@ -13,23 +13,26 @@ real installed games behave across stores (D-16) can only be checked in the runn
 and is run by the operator through /gsd-verify-work, never marked pass by its author. Every item names the decision it
 checks in parentheses at the end of its `expected:` line, so a failed item maps straight back to a D-ID.
 
-Items 1 to 3 are the D-15 theme walk (midnight, dracula, gruvbox). Items 4 to 11 and 14 are the D-16 store walk (Steam,
-Epic or GOG, sideloaded, not installed). Items 12, 13 and 15 to 18 cover the left card, categories, the Logs tab and the
-settings additions. Human-judgment checks recorded in the 100-01 to 100-09 SUMMARYs (Enter in the category popover, title
+Items 1 to 3 and 21 are the D-15 theme walk (midnight, dracula, gruvbox, nord light). Items 4 to 11 and 14 are the
+D-16 store walk (Steam, Epic or GOG, sideloaded, not installed). Items 12, 13 and 15 to 18 cover the left card, categories, the Logs tab and
+the settings additions. Human-judgment checks recorded in the 100-01 to 100-09 SUMMARYs (Enter in the category popover, title
 row alignment, footer play time lines, pencil reveal, busy pulses, inline Retry failures, fact-row layout, Sync now
 anchoring, Wine versus native row sets, Locate link placement, the library card's Logs entry) are folded into the items
 below.
 
-Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VERIFICATION.md (CR-01 and CR-02).
+Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VERIFICATION.md (CR-01 and CR-02). Item 21
+was added by gap-closure plan 100-16 for G-100-12 (the gap was reported in nord light, and the original walk had no light
+theme); it covers GameLib Light too, the other light theme.
 
 ## Launch recipe
 
 1. Launch only with `pnpm tauri:dev`, never `tauri:dev:run` (it skips the dev-vault flag, so Keychain prompts every
    launch).
-2. Gap-closure plan 100-11 changed the Rust shell (`src-tauri/src/main.rs`), so start `pnpm tauri:dev` fresh after
-   pulling it (the shell rebuilds on start). The sidecar needs no rebuild.
-3. Switch themes in the app's theme settings (midnight is midnightMirage, dracula, gruvbox is gruvbox_dark). Items 1 to 3
-   are run once per theme; the other items can run in any one theme.
+2. Gap-closure plans 100-11 (`src-tauri/src/main.rs`) and 100-17 (`src-tauri/src/dialogs.rs`) changed the Rust shell, so
+   quit any running `pnpm tauri:dev` and start it fresh after pulling (the shell rebuilds on start).
+3. Switch themes in the app's theme settings (midnight is midnightMirage, dracula, gruvbox is gruvbox_dark,
+   nord light is nord-light, GameLib Light is gamelib-light). Items 1 to 3 and 21 are run once per theme they name; the
+   other items can run in any one theme.
 4. The network stays on. Nothing here needs it off.
 
 ## Games to have ready
@@ -144,12 +147,16 @@ result: issue
 reported: "fail: clicking on move, get the confirmation dialog, but then no file explorer opens."
 severity: major
 
+### 21. Nord light theme: the + Category popover and the left card
+expected: In nord light, and again in GameLib Light, the + Category popover shows a light surface with dark labels, a readable "New category…" input outline and a readable hint, the duplicate-name message is readable, and the left card heart, outlined chips, Hide, Edit details and the store link stay readable (D-15)
+result: pending
+
 ## Summary
 
-total: 20
+total: 21
 passed: 11
 issues: 6
-pending: 0
+pending: 1
 skipped: 3
 blocked: 0
 
