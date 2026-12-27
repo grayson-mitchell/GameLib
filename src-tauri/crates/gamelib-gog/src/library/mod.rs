@@ -303,16 +303,19 @@ pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, changed: &mut bo
     write_installed(ctx, installed);
 }
 
-/// `installedGamesStore.set('installed', ..)`. A store that refuses the write is one fixed warning, never the entries.
-pub(crate) fn write_installed(ctx: &GogCtx, installed: Vec<Json>) {
+/// `installedGamesStore.set('installed', ..)`, answering whether `installed.json` holds the list. A store that refuses the
+/// write is one fixed warning, never the entries, and no `StoreSet` event.
+pub(crate) fn write_installed(ctx: &GogCtx, installed: Vec<Json>) -> bool {
     let written = store(ctx, GogStore::Installed)
         .ok()
         .is_some_and(|store| store.set("installed", Json::Arr(installed)).is_ok());
-    if !written {
+    if written {
+        ctx.library()
+            .emit(LibraryEvent::StoreSet("installedGamesStore", "installed"));
+    } else {
         write_failed(ctx, "the installed games");
     }
-    ctx.library()
-        .emit(LibraryEvent::StoreSet("installedGamesStore", "installed"));
+    written
 }
 
 /// `gog_refresh`'s one optional argument.

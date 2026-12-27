@@ -64,11 +64,11 @@ use gamelib_store::json::Json as StoreJson;
 use serde_json::json;
 
 use crate::inprocess_args::{
-    GogAchievementsArgs, GogChangePinnedStatusArgs, GogCheckOfflineInstallerArgs,
-    GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs, GogImportArgs, GogInstallInfoArgs,
-    GogLaunchOptionsArgs, GogListUpdateableArgs, GogMoveInstallArgs, GogPlaytimeGetArgs,
-    GogPresenceSettingChangedArgs, GogProductApiArgs, GogRefreshArgs, GogRefreshInstalledArgs,
-    GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
+    GogAchievementsArgs, GogChangeInstallPathArgs, GogChangePinnedStatusArgs,
+    GogCheckOfflineInstallerArgs, GogClearCacheArgs, GogExecutableArgs, GogExtraInfoArgs,
+    GogImportArgs, GogInstallInfoArgs, GogLaunchOptionsArgs, GogListUpdateableArgs,
+    GogMoveInstallArgs, GogPlaytimeGetArgs, GogPresenceSettingChangedArgs, GogProductApiArgs,
+    GogRefreshArgs, GogRefreshInstalledArgs, GogRepairArgs, GogSyncSavesArgs, GogUninstallArgs,
 };
 
 /// The one context, set once by [`install`].
@@ -744,6 +744,7 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
         "gog_launch_options" => GogLaunchOptionsArgs::from_args(args).map(|_| ()),
         "gog_refresh" => GogRefreshArgs::from_args(args).map(|_| ()),
         "gog_refresh_installed" => GogRefreshInstalledArgs::from_args(args).map(|_| ()),
+        "gog_change_install_path" => GogChangeInstallPathArgs::from_args(args).map(|_| ()),
         "gog_change_pinned_status" => GogChangePinnedStatusArgs::from_args(args).map(|_| ()),
         "gog_executable" => GogExecutableArgs::from_args(args).map(|_| ()),
         "gog_product_api" => GogProductApiArgs::from_args(args).map(|_| ()),
@@ -771,7 +772,11 @@ fn generated_decode(op: &str, args: &[Value]) -> Result<(), String> {
 fn max_args(op: &str) -> usize {
     match op {
         "gog_install_info" | "gog_uninstall" | "gog_move_install" => 3,
-        "gog_change_pinned_status" | "gog_product_api" | "gog_import" | "gog_achievements" => 2,
+        "gog_change_install_path"
+        | "gog_change_pinned_status"
+        | "gog_product_api"
+        | "gog_import"
+        | "gog_achievements" => 2,
         "gog_extra_info"
         | "gog_launch_options"
         | "gog_refresh"
@@ -1101,6 +1106,25 @@ pub(crate) mod tests {
         }
     }
 
+    /// A well-formed path change passes the shell's decode and reaches the crate with what was sent and no runner host.
+    #[test]
+    fn gog_dispatch_a_changed_install_path_reaches_the_crate() {
+        let home = FakeHome::new("gog-shell-change-path-");
+        let ctx = bare_ctx(&home);
+        let args = [
+            json!("1"),
+            json!(home.root().join("moved").to_string_lossy()),
+        ];
+        let call = prepare_call(&ctx, "gog_change_install_path", &args, || {
+            panic!("gog_change_install_path takes no runner host")
+        });
+        assert_eq!(call, args.to_vec());
+        assert_eq!(
+            rpc_gog_op_over(Some(&ctx), "gog_change_install_path", &args, host),
+            Err("gog_change_install_path:not-in-library".to_string())
+        );
+    }
+
     /// Writes the stored global settings (`config.json` under the app folder) with `disableLogs` as given.
     fn store_disable_logs(home: &FakeHome, value: bool) {
         std::fs::write(
@@ -1228,6 +1252,17 @@ pub(crate) mod tests {
                         json!({ "knownInstalls": null }),
                         json!(secret),
                     ],
+                ],
+            ));
+            cases.push((
+                "gog_change_install_path",
+                vec![
+                    vec![],
+                    vec![json!("1")],
+                    vec![json!(secret)],
+                    vec![json!("1"), json!(1)],
+                    vec![json!(1), json!(secret)],
+                    vec![json!("1"), json!("/p"), json!(secret)],
                 ],
             ));
             cases.push((

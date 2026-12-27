@@ -7,7 +7,8 @@
 //!
 //! Repair, import and move run beside them: a repair over the real stub process (the branch password appears in its argv only
 //! after `--password`, and an abort id ends a held run), an import over a scripted runner (another product's folder is refused
-//! before any write; a re-import keeps what the previous record held), and the record of a new install path.
+//! before any write; a re-import keeps what the previous record held), and the record of a new install path, both the function
+//! a move uses and `gog_change_install_path`, which records only a folder that is shown to be the game's own.
 #![cfg(feature = "harness")]
 
 #[allow(dead_code)]
@@ -37,7 +38,7 @@ use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{
-    join_path, run_abort, ExecResult, RunnerCallArgs, RunnerHost,
+    claim_abort_id, join_path, run_abort, ExecResult, RunnerCallArgs, RunnerHost,
 };
 use gamelib_launch::runner::stream::{LaunchLogSink, OutputSink};
 use gamelib_log::{Level, Prefix, TargetBatch};
@@ -846,4 +847,383 @@ fn recording_a_path_for_an_unknown_or_uninstalled_game_fails_and_writes_nothing(
         Err(RecordFailure::NotInstalled)
     );
     assert_eq!(world.installed_count(), 0);
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// `gog_change_install_path`: the path of a game the user moved by hand (quick 261227-hqf)
+// ---------------------------------------------------------------------------------------------------------
+
+const CHANGE: &str = "gog_change_install_path";
+/// The library's folder name of a game seeded as a Windows build.
+const WIN_FOLDER: &str = "Capture Title";
+
+/// The install path a snapshot holds for the one installed game.
+fn snapshot_path(snapshot: &Value) -> Value {
+    assert_eq!(snapshot["installed"][0]["appName"], APP, "{snapshot}");
+    snapshot["installed"][0]["info"]["install_path"].clone()
+}
+
+fn rejected(code: &str) -> Result<Value, String> {
+    Err(format!("{CHANGE}:{code}"))
+}
+
+impl World {
+    /// A real folder under the profile, with one file in it.
+    fn folder(&self, relative: &str) -> PathBuf {
+        let path = self.home.root().join(relative);
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("game.dat"), "data").unwrap();
+        path
+    }
+
+    /// Writes this game's GOG file into `folder`.
+    fn mark(&self, folder: &Path, app: &str) {
+        self.write(&folder.join(format!("goggame-{app}.info")), "{}");
+    }
+
+    /// The game installed as a `platform` build recorded at `installed_at`, its library entry naming `folder_name`.
+    fn seed_game(&self, platform: &str, folder_name: &str, installed_at: &Path) {
+        let mut record = self.installed_record();
+        record["platform"] = json!(platform);
+        record["install_path"] = json!(installed_at.to_string_lossy());
+        store(&self.ctx, GogStore::Installed)
+            .unwrap()
+            .set("installed", Json::from(json!([record])))
+            .unwrap();
+        cache(&self.ctx, GogCache::Library)
+            .unwrap()
+            .set(
+                "games",
+                Json::from(json!([{
+                    "runner": "gog",
+                    "app_name": APP,
+                    "title": TITLE,
+                    "art_cover": "",
+                    "art_square": "",
+                    "folder_name": folder_name,
+                    "install": {},
+                    "is_installed": false,
+                    "canRunOffline": false
+                }])),
+            )
+            .unwrap();
+        refresh_installed(&self.ctx);
+    }
+
+    async fn change(&self, path: &Path) -> Result<Value, String> {
+        dispatch(
+            CHANGE,
+            &[json!(APP), json!(path.to_string_lossy())],
+            &self.ctx,
+        )
+        .await
+    }
+
+    /// The bytes of `installed.json`: what a refusal must leave as it was.
+    fn installed_bytes(&self) -> Vec<u8> {
+        std::fs::read(&self.ctx.paths.installed_json).unwrap()
+    }
+
+    /// The path `installed.json` holds, read from disk: what a restart reads.
+    fn path_on_disk(&self) -> String {
+        let file: Value = serde_json::from_slice(&self.installed_bytes()).unwrap();
+        file["installed"][0]["install_path"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    }
+
+    async fn snapshot(&self) -> Value {
+        dispatch("gog_library_snapshot", &[], &self.ctx)
+            .await
+            .unwrap()
+    }
+
+    fn log_lines(&self) -> Vec<String> {
+        self.lines.0.lock().unwrap().clone()
+    }
+
+    /// No line holds a path of this profile.
+    fn assert_no_path_is_logged(&self) {
+        let root = self.home.root().to_string_lossy().into_owned();
+        for line in self.log_lines() {
+            assert!(!line.contains(&root), "{line}");
+        }
+    }
+
+    /// The change is refused because `path` is not the game's own folder, and nothing is written.
+    async fn assert_not_the_game_folder(&self, path: &Path) {
+        let before = self.installed_bytes();
+        assert_eq!(
+            self.change(path).await,
+            rejected("not-the-game-folder"),
+            "{}",
+            path.display()
+        );
+        assert_eq!(self.installed_bytes(), before, "{}", path.display());
+    }
+}
+
+/// The path of a Mac game, chosen as the folder that holds it, is completed with the game's folder name and recorded in
+/// `installed.json` and in the snapshot; the game is no longer missing its folder.
+#[tokio::test]
+async fn a_changed_path_is_recorded_and_the_game_leaves_the_missing_folders() {
+    let world = world();
+    world.seed_record(None);
+    let before = world.snapshot().await;
+    assert_eq!(before["missingInstallFolders"], json!([APP]));
+    world.folder(&format!("moved/{FOLDER}"));
+    let parent = world.home.root().join("moved");
+
+    assert_eq!(world.change(&parent).await, Ok(Value::Null));
+
+    let want = join_path(false, &parent.to_string_lossy(), FOLDER);
+    assert_eq!(world.path_on_disk(), want);
+    let after = world.snapshot().await;
+    assert_eq!(snapshot_path(&after), want.as_str());
+    assert!(after["rev"].as_u64() > before["rev"].as_u64(), "{after}");
+    assert_eq!(after["missingInstallFolders"], json!([]));
+    world.assert_no_path_is_logged();
+}
+
+/// A path that already ends with the folder name is recorded as it is.
+#[tokio::test]
+async fn a_path_that_ends_with_the_folder_name_is_recorded_as_it_is() {
+    let world = world();
+    world.seed_record(None);
+    let game = world.folder(&format!("moved/{FOLDER}"));
+
+    assert_eq!(world.change(&game).await, Ok(Value::Null));
+
+    assert_eq!(world.path_on_disk(), game.to_string_lossy());
+}
+
+#[tokio::test]
+async fn a_game_not_in_the_library_or_not_installed_is_rejected_and_nothing_is_written() {
+    let world = world();
+    let game = world.folder(&format!("moved/{FOLDER}"));
+
+    assert_eq!(world.change(&game).await, rejected("not-in-library"));
+    world.seed_library(None);
+    assert_eq!(world.change(&game).await, rejected("not-installed"));
+
+    assert_eq!(world.installed_count(), 0);
+    assert!(!world.ctx.paths.installed_json.exists());
+    world.assert_no_path_is_logged();
+}
+
+/// `installed.json` refuses the write (it is a folder now): the op rejects, and the store, the snapshot and its `rev` keep
+/// the old path.
+#[tokio::test]
+async fn a_write_installed_json_refuses_is_rejected_and_the_old_path_stays() {
+    let world = world();
+    world.seed_record(None);
+    let before = world.snapshot().await;
+    world.folder(&format!("moved/{FOLDER}"));
+    let blocked = &world.ctx.paths.installed_json;
+    std::fs::remove_file(blocked).unwrap();
+    std::fs::create_dir(blocked).unwrap();
+    std::fs::write(blocked.join("in-the-way"), "x").unwrap();
+
+    let answer = world.change(&world.home.root().join("moved")).await;
+
+    assert_eq!(answer, rejected("write-failed"));
+    let old = world.install_path().to_string_lossy().into_owned();
+    let stored = store(&world.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed")
+        .unwrap()
+        .to_value();
+    assert_eq!(stored[0]["install_path"], old.as_str());
+    let after = world.snapshot().await;
+    assert_eq!(snapshot_path(&after), old.as_str());
+    assert_eq!(after["rev"], before["rev"]);
+    let warnings = world
+        .log_lines()
+        .iter()
+        .filter(|line| line.contains("could not be saved"))
+        .count();
+    assert_eq!(warnings, 1, "{:?}", world.log_lines());
+    world.assert_no_path_is_logged();
+}
+
+#[tokio::test]
+async fn bad_arguments_to_a_path_change_are_the_fixed_text_and_write_nothing() {
+    let world = world();
+    world.seed_record(None);
+    let before = world.installed_bytes();
+    let good = world.folder(&format!("moved/{FOLDER}"));
+    let good = good.to_string_lossy().into_owned();
+    let dotted = format!("{good}/../{FOLDER}");
+    let nul = format!("{good}\0");
+    let cases: Vec<Vec<Value>> = vec![
+        vec![json!(APP), json!(format!("moved/{FOLDER}"))],
+        vec![json!(APP), json!(dotted)],
+        vec![json!(APP), json!(nul)],
+        vec![json!(APP), json!("")],
+        vec![json!("../x"), json!(good)],
+        vec![json!(APP)],
+        vec![],
+        vec![json!(APP), json!(good), json!("more")],
+        vec![json!(APP), json!(7)],
+        vec![json!(7), json!(good)],
+        vec![json!({ "appName": APP, "newPath": good })],
+    ];
+    for args in cases {
+        assert_eq!(
+            dispatch(CHANGE, &args, &world.ctx).await,
+            rejected("bad-args"),
+            "{args:?}"
+        );
+    }
+    assert_eq!(world.installed_bytes(), before);
+}
+
+/// A game that is being installed, moved or updated keeps its path: the app's abort claim is taken.
+#[tokio::test]
+async fn a_path_change_of_an_app_in_flight_is_refused() {
+    let world = world();
+    world.seed_record(None);
+    let before = world.installed_bytes();
+    let game = world.folder(&format!("moved/{FOLDER}"));
+    let claim = claim_abort_id(&world.ctx.launch, APP).unwrap();
+
+    assert_eq!(world.change(&game).await, rejected("already-running"));
+    assert_eq!(world.installed_bytes(), before);
+
+    drop(claim);
+    assert_eq!(world.change(&game).await, Ok(Value::Null));
+}
+
+/// The library entry has no folder name until the install info was read: a folder with the game's marker is still recorded,
+/// and one without it is not.
+#[tokio::test]
+async fn a_library_entry_with_no_folder_name_is_recorded_on_the_marker_alone() {
+    let world = world();
+    let old = world.home.root().join("old/Renamed By Hand");
+    world.seed_game("windows", "", &old);
+    let game = world.folder("new/Renamed By Hand");
+
+    world.assert_not_the_game_folder(&game).await;
+    world.mark(&game, APP);
+    assert_eq!(world.change(&game).await, Ok(Value::Null));
+    assert_eq!(world.path_on_disk(), game.to_string_lossy());
+}
+
+/// A Mac game with no folder name is completed with the last part of the recorded path, and needs the marker.
+#[tokio::test]
+async fn a_mac_path_with_no_folder_name_is_completed_from_the_recorded_path() {
+    let world = world();
+    world.seed_game("osx", "", &world.home.root().join("old").join(FOLDER));
+    let game = world.folder(&format!("new/{FOLDER}"));
+    let parent = world.home.root().join("new");
+
+    world.assert_not_the_game_folder(&parent).await;
+    world.mark(&game.join("Contents").join("Resources"), APP);
+    assert_eq!(world.change(&parent).await, Ok(Value::Null));
+    assert_eq!(
+        world.path_on_disk(),
+        join_path(false, &parent.to_string_lossy(), FOLDER)
+    );
+}
+
+/// A Mac path is completed, so a folder that does not hold the game is refused.
+#[tokio::test]
+async fn a_mac_folder_that_does_not_hold_the_game_is_refused() {
+    let world = world();
+    world.seed_record(None);
+    let elsewhere = world.folder("Downloads");
+
+    world.assert_not_the_game_folder(&elsewhere).await;
+}
+
+/// The folder above the game's is never recorded, whatever it is called: `gog_uninstall` would delete everything in it.
+#[tokio::test]
+async fn the_folder_above_the_game_is_refused_and_installed_json_is_as_it_was() {
+    let world = world();
+    world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
+
+    // A shared folder that holds the game and another file.
+    let shared = world.folder("Games");
+    world.folder(&format!("Games/{WIN_FOLDER}"));
+    world.assert_not_the_game_folder(&shared).await;
+
+    // A parent that bears the game's folder name, over a game with no marker and over one with it.
+    let outer = world.folder(&format!("Store/{WIN_FOLDER}"));
+    let inner = world.folder(&format!("Store/{WIN_FOLDER}/{WIN_FOLDER}"));
+    world.assert_not_the_game_folder(&outer).await;
+    world.mark(&inner, APP);
+    world.assert_not_the_game_folder(&outer).await;
+
+    // A Linux build keeps its files in `game`; a Windows game folder the user renamed to that does not make the folder above
+    // it the game's.
+    let holder = world.folder("Disk");
+    let renamed = world.folder("Disk/game");
+    world.mark(&renamed, APP);
+    world.assert_not_the_game_folder(&holder).await;
+
+    assert!(
+        world.log_lines().contains(
+            &"Gog WARNING: The chosen folder is not this game's own folder; the install path was not changed"
+                .to_string()
+        ),
+        "{:?}",
+        world.log_lines()
+    );
+    world.assert_no_path_is_logged();
+}
+
+#[tokio::test]
+async fn a_path_that_is_no_folder_of_the_game_is_refused() {
+    let world = world();
+    world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
+
+    let file = world.home.root().join(WIN_FOLDER);
+    world.write(&file, "a file with the game's folder name");
+    world.assert_not_the_game_folder(&file).await;
+    world
+        .assert_not_the_game_folder(&world.home.root().join("gone").join(WIN_FOLDER))
+        .await;
+    // A drive root is not absolute once its separator is trimmed, so only the unix root reaches the folder check.
+    #[cfg(unix)]
+    world.assert_not_the_game_folder(Path::new("/")).await;
+
+    // The right name, but the folder holds another GOG game.
+    let other = world.folder(&format!("other/{WIN_FOLDER}"));
+    world.mark(&other, "9999999999");
+    world.assert_not_the_game_folder(&other).await;
+}
+
+/// GOG's folder name is enough without a marker, and a marker is enough under any name.
+#[tokio::test]
+async fn a_moved_folder_and_a_renamed_one_with_the_marker_are_recorded() {
+    let world = world();
+    world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
+
+    let moved = world.folder(&format!("disk/{WIN_FOLDER}"));
+    assert_eq!(world.change(&moved).await, Ok(Value::Null));
+    assert_eq!(world.path_on_disk(), moved.to_string_lossy());
+
+    let renamed = world.folder("disk/My copy");
+    world.mark(&renamed, APP);
+    assert_eq!(world.change(&renamed).await, Ok(Value::Null));
+    assert_eq!(world.path_on_disk(), renamed.to_string_lossy());
+    world.assert_no_path_is_logged();
+}
+
+/// The folder name is compared as the target platform compares paths: any case on Windows and macOS, the exact case on Linux.
+#[tokio::test]
+async fn the_folder_name_folds_case_except_on_linux() {
+    let world = world();
+    world.seed_game("windows", WIN_FOLDER, &world.home.root().join("old/x"));
+    let lowered = world.folder("disk/capture title");
+
+    let mut linux = world.ctx.clone();
+    linux.platform = Platform::Linux;
+    let args = [json!(APP), json!(lowered.to_string_lossy())];
+    assert_eq!(
+        dispatch(CHANGE, &args, &linux).await,
+        rejected("not-the-game-folder")
+    );
+    assert_eq!(world.change(&lowered).await, Ok(Value::Null));
 }
