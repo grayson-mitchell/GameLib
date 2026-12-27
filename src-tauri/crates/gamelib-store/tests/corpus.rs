@@ -12,6 +12,8 @@
 //!
 //! `corpus-expected/` is the TS oracle output plus one hand edit: the retired `discordRPC` setting
 //! (quick 261206-ta1) is deleted from the three `backups/config.*` files, as the v1 -> v2 strip does.
+//! A second (quick 261227-k0y): the `"disableUMU": false,` line of the retired Disable umu setting is
+//! deleted from the eight files that held it, as the v1 -> v2 strip now does. `corpus/` is as recorded.
 
 mod common;
 

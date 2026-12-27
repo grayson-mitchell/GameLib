@@ -640,8 +640,6 @@ pub(crate) enum SettingsSetArgsKey {
     BeforeLaunchScriptPath,
     #[serde(rename = "afterLaunchScriptPath")]
     AfterLaunchScriptPath,
-    #[serde(rename = "disableUMU")]
-    DisableUMU,
     #[serde(rename = "verboseLogs")]
     VerboseLogs,
     #[serde(rename = "advertiseAvxForRosetta")]

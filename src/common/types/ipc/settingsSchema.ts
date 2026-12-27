@@ -122,7 +122,6 @@ const gameSettingsShape = {
     .optional(),
   beforeLaunchScriptPath: str(),
   afterLaunchScriptPath: str(),
-  disableUMU: z.boolean(),
   verboseLogs: z.boolean(),
   advertiseAvxForRosetta: z.boolean(),
   enableQuickSavesMenu: z.boolean()
