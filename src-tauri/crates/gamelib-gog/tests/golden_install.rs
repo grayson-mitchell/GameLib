@@ -2517,12 +2517,21 @@ async fn the_lifecycle_mover_makes_folders_only_inside_its_profile() {
 // A move whose record fails (`gog-move-undoes-when-the-record-fails`)
 // ---------------------------------------------------------------------------------------------------------
 
-/// A mover that makes the game leave `installed.json` as the forward move ends: a force-uninstall racing the move, so the new path
-/// has no record to be written to.
+/// What happens to `installed.json` as the forward move ends, so the new path cannot be written to it.
+#[derive(Clone, Copy)]
+enum Race {
+    /// A force-uninstall racing the move: the game has no record any more.
+    ForceUninstall,
+    /// The file is a folder now: the record is there in memory and every write is refused.
+    BlockTheStore,
+}
+
+/// A mover that runs `race` as the forward move ends.
 struct RaceMover<'a> {
     inner: &'a LifecycleMover,
     ctx: gamelib_gog::ctx::GogCtx,
     app: &'static str,
+    race: Race,
     dropped: std::sync::atomic::AtomicBool,
 }
 
@@ -2545,9 +2554,22 @@ impl MoveSpawner for RaceMover<'_> {
         Box::pin(async move {
             let outcome = self.inner.spawn(command, args, on_data).await;
             if !self.dropped.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                gamelib_gog::game::uninstall::force_uninstall(&self.ctx, self.app)
-                    .await
-                    .unwrap();
+                match self.race {
+                    Race::ForceUninstall => {
+                        gamelib_gog::game::uninstall::force_uninstall(&self.ctx, self.app)
+                            .await
+                            .unwrap();
+                    }
+                    Race::BlockTheStore => {
+                        // Opened first, so the store still answers from memory.
+                        let installed = store(&self.ctx, GogStore::Installed).unwrap();
+                        assert!(installed.get("installed").is_some());
+                        let blocked = &self.ctx.paths.installed_json;
+                        std::fs::remove_file(blocked).unwrap();
+                        std::fs::create_dir(blocked).unwrap();
+                        std::fs::write(blocked.join("in-the-way"), "x").unwrap();
+                    }
+                }
             }
             outcome
         })
@@ -2581,6 +2603,20 @@ impl MoveSpawner for RaceMover<'_> {
 /// answered done.
 #[tokio::test(start_paused = true)]
 async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
+    a_move_whose_record_fails(
+        Race::ForceUninstall,
+        "the game is not in the installed list",
+    )
+    .await;
+}
+
+/// And when `installed.json` refuses the write of the new path (quick 261227-hqf): the TS could not tell.
+#[tokio::test(start_paused = true)]
+async fn a_refused_write_of_the_new_path_moves_the_files_back_and_answers_an_error() {
+    a_move_whose_record_fails(Race::BlockTheStore, "installed.json could not be written").await;
+}
+
+async fn a_move_whose_record_fails(race: Race, why: &str) {
     use gamelib_core::process::Pipe;
     let name = "move--darwin--gnu-rsync";
     let case = golden_cases_in(&golden_dir("install"))
@@ -2612,6 +2648,7 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
         inner: &lifecycle,
         ctx: world.ctx.clone(),
         app: world.app,
+        race,
         dropped: std::sync::atomic::AtomicBool::new(false),
     };
     let removal = removal_of(&world);
@@ -2634,11 +2671,13 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
 
     assert_eq!(
         answer,
-        Status::error(Some(
-            "Could not record the new install path (the game is not in the installed list); the files are back in the old folder"
-                .to_string()
-        ))
+        Status::error(Some(format!(
+            "Could not record the new install path ({why}); the files are back in the old folder"
+        )))
     );
+    for (_, _, text) in world.recorder.lines.lock().unwrap().iter() {
+        assert!(!text.contains(&old) && !text.contains(&new), "{text}");
+    }
     let flags = [
         "--archive",
         "--compress",

@@ -650,10 +650,27 @@ fn replay_change_install_path(id: &str, golden: &Value, delta: bool) {
         .iter()
         .map(|(op, args)| (op.to_string(), Value::Array(args.clone())))
         .collect();
-    assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+    // Quick 261227-hqf gave GOG its op, which the recording of `gog-not-routed` does not have: it recorded no call.
+    let new_gog_op = delta && runner == "gog";
+    if new_gog_op {
+        assert!(recorded_calls(golden).is_empty(), "{id}: the recording");
+        assert_eq!(
+            expected_calls,
+            [("gog_change_install_path".to_string(), json!([app, path]))],
+            "{id}: the calls"
+        );
+    } else {
+        assert_eq!(recorded_calls(golden), expected_calls, "{id}: the calls");
+    }
 
     let moved = call.is_some();
-    let answer = call.map(|(op, _)| scripted_op(golden, op));
+    let answer = call.map(|(op, _)| {
+        if new_gog_op {
+            Ok(Value::Null)
+        } else {
+            scripted_op(golden, op)
+        }
+    });
     let shaped = shape_change_install_path(runner, answer);
     assert_eq!(shaped.reply, recorded_reply(golden), "{id}: the reply");
 
@@ -685,7 +702,20 @@ fn replay_change_install_path(id: &str, golden: &Value, delta: bool) {
     };
     let ours_new: Vec<_> = ours.iter().filter(|line| is_new(line)).collect();
     let ours_rest: Vec<_> = ours.iter().filter(|line| !is_new(line)).cloned().collect();
-    if moved {
+    if new_gog_op {
+        // The recording's other line is the warning that GOG had no op; Rust now writes the one `Finished` line.
+        assert_eq!(
+            recorded_rest,
+            [(
+                "warning".to_string(),
+                "Gog".to_string(),
+                "changeGameInstallPath is not routed to Rust for GOG".to_string()
+            )],
+            "{id}: the recording's warning"
+        );
+        assert_eq!(ours_new.len(), 1, "{id}: the new Finished line");
+        assert!(ours_rest.is_empty(), "{id}: no other line");
+    } else if moved {
         assert_eq!(ours_new.len(), 1, "{id}: the new Finished line");
         assert!(
             !ours_new[0].2.contains(app) && !ours_new[0].2.contains(path),
