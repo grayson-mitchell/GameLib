@@ -2950,6 +2950,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | On Linux the install dialog preselects a non-Steam game's Linux version, not Windows | 2026-12-27 | 8192d3bd35 | Seen in a local AppImage | — |
 | fast | MangoHud is tried before a launch; without a working `--dlsym` mode it runs plain, or the game starts without it | 2026-12-27 | b15f414cf0 | Probe answers Plain on Pop!_OS 22.04; live check owed in a new build | — |
 | fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Proven in a local AppImage; todo closed | — |
+| fast | The Linux dialog test reads the text on screen, percent signs included; the rfd OK box was checked by eye | 2026-12-27 | 8b4848629c | Todo closed | — |
 
 ## Deferred Items
 
