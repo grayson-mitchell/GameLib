@@ -6,7 +6,7 @@ files:
   - src-tauri/src/notification_show.rs (the Linux/Windows tauri-plugin-notification arm; on Linux it reaches notify-rust)
 severity: minor
 platform: linux
-ready: blocked
+ready: live-gate
 ---
 
 ## Problem
@@ -38,3 +38,17 @@ live on GNOME and one other server.
 update notifications and the Steam poll notifications (`steampoll_dispatch.rs` `render_notify_text`) now send raw
 text too, so every notification body reaches a Linux server raw. The Problem's "stay escaped until" sentence no longer
 holds; the Solution is unchanged.
+
+## Fixed in code (2026-12-27)
+
+`show_notification`'s Linux path asks the server for its capabilities (`notify_rust::get_capabilities()`) and, when `body-markup` is
+among them, escapes `&`, `<` and `>` in the body (`notification_backend::freedesktop_body`, unit-tested on every OS). Any other
+server, or one that cannot be asked, gets the text as it is. The title is left alone: it is not markup in the spec. The check and the
+send run off the caller's thread. `notify-rust` is now a direct Linux dependency, at the version the plugin already locks.
+
+The ignored test `a_real_server_shows_markup_characters_as_typed` sends such a body to the desktop's own server. GNOME Shell 42.9
+advertises `body-markup` and accepted it.
+
+Seen on GNOME Shell 42.9 (operator, 2026-12-27): a body escaped this way, sent over D-Bus, showed `<b>` and `</b>` as typed.
+
+Still to see: a notification from a GameLib build with this fix, and one other server (KDE, say).

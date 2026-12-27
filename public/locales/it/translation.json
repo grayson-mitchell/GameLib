@@ -765,7 +765,6 @@
         "disablePlaytimeSync": "Disabilita la sincronizzazione del tempo di gioco",
         "after-launch-script-path": "Seleziona uno script da eseguire all'uscita del gioco",
         "msync": "Abilita Msync",
-        "disableUMU": "Disabilita umu",
         "verboseLogs": {
             "description": "Attiva log dettagliati"
         },
@@ -843,8 +842,7 @@
             "sync": "Sincronizzazione salvataggi in cloud",
             "wineExt": "Estensioni di Wine",
             "systemInformation": "Informazioni di Sistema",
-            "gamescope": "Gamescope",
-            "legacy": "Legacy"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "Apri File di Configurazione",
         "reset-heroic": "Reset GameLib",
@@ -912,7 +910,6 @@
             "title": "Stile CSS personalizzato"
         },
         "launchOptions": "Opzioni di avvio",
-        "legacy_warning": "Avviso: la maggior parte delle impostazioni in questa scheda sono obsolete e potrebbero non funzionare.",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB chiave API",

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-22T00:00:00Z
-title: Phase 99 Linux checks not run - Snap start, Amazon, Epic overlay
+title: Phase 99 Linux checks carried from the 98 family
 area: verification
 severity: medium
 platform: linux
@@ -22,5 +22,8 @@ published 0.16.0 AppImage with a GOG download (99-UAT #93, pass, 2026-12-27), so
 ## What is open
 
 - #90, a start from a Snap shows the Snap warning once (`98.4-UAT.md` #18): needs a GameLib Snap package.
-- #87, an Amazon install, play and uninstall: needs a small Amazon game.
-- #82, the Epic overlay in a game (`blocked`): needs an installed Epic game that ships the EOS SDK.
+
+## Run on 2026-12-27
+
+Items 64 and 87 passed with Caravan SandWitch (Amazon), and item 82, the Epic overlay, with Trash Goblin; see `99-UAT.md`. This todo now
+keeps only item 90, a start from a Snap, which needs a GameLib Snap package.

@@ -531,6 +531,16 @@ mod tests {
             let (tx, rx) = mpsc_channel::<Option<u8>>();
             let dialog = show(tx);
             assert!(dialog.is_visible(), "the box is on screen");
+            let shown: Vec<String> = dialog
+                .message_area()
+                .downcast::<gtk::Container>()
+                .expect("the message area holds the labels")
+                .children()
+                .into_iter()
+                .filter_map(|child| child.downcast::<gtk::Label>().ok())
+                .map(|label| label.text().to_string())
+                .collect();
+            assert_eq!(shown, ["Title 100% %s", "Message %d %n"]);
             dialog.response(response);
             assert_eq!(
                 rx.recv_timeout(std::time::Duration::from_secs(2))

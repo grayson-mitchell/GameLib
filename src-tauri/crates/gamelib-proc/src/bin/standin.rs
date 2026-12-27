@@ -36,7 +36,7 @@
 //!   (WR-03).
 //! - `lines`: prints its own pid as one line on stdout, then idles (the streaming-runner test).
 //! - `child-env <via> <capture-file>` (unix; `tests/child_env.rs`): prints its own `PYTHONHOME`
-//!   as `SELF_PYTHONHOME=<value or unset>`, starts `/usr/bin/env` through `<via>` (`helper-tokio`,
+//!   as `SELF_PYTHONHOME=<value or unset>`, starts a shell that prints its working folder and `/usr/bin/env` through `<via>` (`helper-tokio`,
 //!   `spec-inherited`, `spec-replace` over `child_env::vars()` plus one game setting `GDK_BACKEND=x11`,
 //!   `game-tracked`, `game-cleared`) and writes what that program printed to the capture file.
 //! - `--gamelib-reaper` (as argv[1]): reaper mode. `main` hands over to the reaper before doing
@@ -558,6 +558,13 @@ fn parent(args: &[String]) {
     std::process::exit(0);
 }
 
+/// What a `child-env` child runs (`sh` arguments): prints its working folder, then its environment.
+#[cfg(unix)]
+const SHOW: [&str; 2] = [
+    "-c",
+    r#"printf 'CHILD_CWD=%s\n' "$(pwd -P)"; exec /usr/bin/env"#,
+];
+
 /// `child-env <via> <capture-file>`: see the module doc.
 #[cfg(unix)]
 fn child_env(args: &[String]) {
@@ -574,7 +581,8 @@ fn child_env(args: &[String]) {
         .expect("build runtime");
     match via {
         "helper-tokio" => {
-            let mut cmd = tokio::process::Command::new("/usr/bin/env");
+            let mut cmd = tokio::process::Command::new("/bin/sh");
+            cmd.args(SHOW);
             cmd.stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null());
@@ -586,7 +594,8 @@ fn child_env(args: &[String]) {
             std::fs::write(&capture, out.stdout).expect("write capture");
         }
         "spec-inherited" | "spec-replace" => {
-            let mut spec = ProcSpec::new("standin-env", "/usr/bin/env");
+            let mut spec = ProcSpec::new("standin-env", "/bin/sh");
+            spec.argv = SHOW.map(str::to_string).to_vec();
             if via == "spec-replace" {
                 spec.replace_env = true;
                 spec.env = gamelib_core::child_env::vars();
@@ -596,7 +605,8 @@ fn child_env(args: &[String]) {
             std::fs::write(&capture, out.stdout).expect("write capture");
         }
         "game-tracked" | "game-cleared" => {
-            let mut cmd = Command::new("/usr/bin/env");
+            let mut cmd = Command::new("/bin/sh");
+            cmd.args(SHOW);
             let base = if via == "game-cleared" {
                 cmd.env_clear().envs(gamelib_core::child_env::vars());
                 cmd.env("GDK_BACKEND", "x11");

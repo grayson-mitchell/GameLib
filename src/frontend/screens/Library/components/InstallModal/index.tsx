@@ -55,7 +55,7 @@ import {
   selectSteamPlatformOptions,
   readonlyPlatformValue
 } from './steamPlatformRow'
-import { resolveMacNativeOffered } from './defaultPlatform'
+import { resolveDefaultPlatform } from './defaultPlatform'
 import type { SteamDialogLibraryOption } from './SteamDialog/installTarget'
 import {
   useSteamBottleEligibility,
@@ -341,21 +341,21 @@ function InstallModal({ appName, runner, gameInfo = null }: Props) {
   //
   // Measured: the Epic title Phoenix Point (`Iris`) is `is_mac_native: true`
   // with a real Mac manifest, yet the modal launched `--platform Windows`.
-  // `resolveMacNativeOffered` picks the right signal PER RUNNER; the identity
-  // that the initializer and the effect below can never disagree is preserved
-  // because both read that one resolved value.
-  const macNativeOffered = resolveMacNativeOffered({
+  // `resolveDefaultPlatform` picks the right signal PER RUNNER (and, on a Linux
+  // host, a non-Steam game's own Linux build); the identity that the
+  // initializer and the effect below can never disagree is preserved because
+  // both read that one resolved value.
+  const defaultPlatform = resolveDefaultPlatform({
+    isMac,
+    isLinux,
     runner,
     macDepotOffered,
-    isMacNative
+    isMacNative,
+    isLinuxNative
   })
 
-  const getDefaultplatform = (macOffered: boolean): InstallPlatform =>
-    isMac && macOffered ? 'Mac' : 'Windows'
-
-  const [platformToInstall, setPlatformToInstall] = useState<InstallPlatform>(
-    getDefaultplatform(macNativeOffered)
-  )
+  const [platformToInstall, setPlatformToInstall] =
+    useState<InstallPlatform>(defaultPlatform)
 
   // 34.15 D-14: set `true` in the single place the user changes the value
   // (`platformSelection()`'s `onChange` handler below) -- guards the
@@ -367,9 +367,8 @@ function InstallModal({ appName, runner, gameInfo = null }: Props) {
     if (!depotSignalResolved || userChosePlatformRef.current) {
       return
     }
-    setPlatformToInstall(getDefaultplatform(macNativeOffered))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [depotSignalResolved, macNativeOffered, isMac])
+    setPlatformToInstall(defaultPlatform)
+  }, [depotSignalResolved, defaultPlatform])
 
   const hasWine = platformToInstall === 'Windows' && !isWin
   // Phase 61 D-17: non-Steam Windows installs on macOS pick an engine, not a Wine build.

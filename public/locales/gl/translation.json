@@ -757,7 +757,6 @@
             "warning": "Advertencia: isto aplícase a todo o frontend. Isto significa que un estilo incorrecto podería facer GameLib inusable. En caso de ser necesario, a configuración pódese cambiar manualmente en `~/.config/heroic/config.json`. NON copies estilos de fontes non confiables."
         },
         "disablePlaytimeSync": "Desactivar a sincronización do tempo de xogo",
-        "disableUMU": "Desactivar umu",
         "download-proton-steam": "Descargar GE-Proton no cartafol de Steam",
         "dxfpslimit": "Limitar FPS en xogos de DirectX",
         "experimental_features": {
@@ -838,8 +837,7 @@
             "sync": "Sincronización dos xogos gardados na nube",
             "wineExt": "Wine Extensions",
             "gamescope": "Gamescope",
-            "systemInformation": "Información do sistema",
-            "legacy": "Obsoleto"
+            "systemInformation": "Información do sistema"
         },
         "open-config-file": "Abrir arquivo de configuración",
         "reset-heroic": "Restabelecer GameLib",
@@ -907,7 +905,6 @@
             "warning": "Este xogo non permite explicitamente o modo offline, activa esta opción baixo a túa propia responsabilidade. É posible que o xogo non funcione."
         },
         "launchOptions": "Opcións de arranque",
-        "legacy_warning": "Advertencia: A maior parte dos axustes nesta lapela están obsoletos e é posible que non funcionen.",
         "steamgriddb": {
             "apikey": {
                 "title": "",

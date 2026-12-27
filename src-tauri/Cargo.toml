@@ -426,6 +426,9 @@ gtk = "0.18.2"
 # `gamelib_proc::spawn_first_detached` so the AppImage's environment does not reach the browser or
 # Steam. The same version is locked already through `tauri-plugin-opener`, so no crate enters the build.
 open = "5.4.0"
+# What the notification server can do (`notification_show.rs`: a server that reads markup gets an escaped
+# body). The version `tauri-plugin-notification` already locks, with the same features, so no new crate.
+notify-rust = "4.18"
 # Quick: the Linux half of `steam_window_raise` (`src/steam_window.rs`): an X11 `_NET_ACTIVE_WINDOW`
 # request for Steam's sign-in window. Already in the tree through `arboard`, so no new crate.
 x11rb = "0.13"

@@ -22,6 +22,11 @@
 //! The `hook-` cases are the launch funnel's write-back of the Wine it chose (98.1-08), replayed on
 //! `write_wine_versions`: the global write is the TS's, the game's is a named set-keys delta.
 //!
+//! The recordings were made while the `disableUMU` setting existed (quick 261227-k0y). It is removed from each
+//! case's `after.config` and `after.storeConfig` and from what the replay reads back of `config.json` and the
+//! mirror (an existing mirror keeps the stale key, so both sides need it). `before` and the game documents are
+//! as recorded.
+//!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar, and a
 //! replay that read no case fails. POSIX only, as the TS oracle's replays are.
 #![cfg(unix)]
@@ -32,7 +37,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use common::{check_floor, fixtures, read_json, Profile};
+use common::{check_floor, drop_retired, fixtures, read_json, Profile};
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::SettingsFacts;
@@ -72,9 +77,14 @@ fn cases() -> BTreeMap<String, Value> {
         if name == "MANIFEST.json" || name == "deltas.json" || !name.ends_with(".json") {
             continue;
         }
-        let case = read_json(&path);
+        let mut case = read_json(&path);
         let id = case["case"].as_str().unwrap().to_string();
         assert_eq!(name, format!("{id}.json"), "file name is not the case id");
+        for document in ["config", "storeConfig"] {
+            if let Some(recorded) = case.get_mut("after").and_then(|a| a.get_mut(document)) {
+                drop_retired(recorded);
+            }
+        }
         out.insert(id, case);
     }
     out
@@ -200,11 +210,17 @@ impl Replay {
     }
 
     fn config(&self) -> Value {
-        self.read(&self.profile.app_folder.join("config.json"))
+        let mut config = self.read(&self.profile.app_folder.join("config.json"));
+        drop_retired(&mut config);
+        config
     }
 
     fn mirror(&self) -> Value {
-        self.read(&self.profile.user_data.join("store").join("config.json"))["settings"].clone()
+        let mut mirror = self.read(&self.profile.user_data.join("store").join("config.json"))
+            ["settings"]
+            .clone();
+        drop_retired(&mut mirror);
+        mirror
     }
 
     fn game(&self, app: &str) -> Value {

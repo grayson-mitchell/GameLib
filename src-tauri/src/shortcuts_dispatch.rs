@@ -14,8 +14,8 @@
 //!
 //! D-21: the only child processes an op may start are `reg.exe` (the Windows Desktop folder, now only the
 //! fallback: the Desktop is read natively through `RegGetValueW`, UTF-16, installed in the context as
-//! `Win32ShellFolders`) and `powershell.exe` (the Windows `.lnk` writer), through `SpecProcRunner` as a
-//! helper, hidden and bounded. The crate reads no environment variable; this file
+//! `Win32ShellFolders`), `powershell.exe` (the Windows `.lnk` writer) and `gio` (marks the Linux Desktop
+//! entry as trusted), through `SpecProcRunner` as a helper, hidden and bounded. The crate reads no environment variable; this file
 //! supplies the home, the app data folder, the Linux Desktop folder and the Windows expansion
 //! environment.
 //!

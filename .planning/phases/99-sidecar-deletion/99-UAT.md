@@ -986,7 +986,7 @@ steps:
 3. Start GameLib again and touch nothing for one minute. Afterwards remove the download, or let it finish.
 
 expected: within about half a minute, with no click at all, the download is running again from where it left off.
-result: skipped — not run: needs a large Amazon, Epic or GOG download; Epic and GOG cannot sign in on this machine and no Amazon game was to hand. A todo keeps it.
+result: pass — 2026-12-27, Pop!_OS 22.04, local AppImage of `e373264be9`, Caravan SandWitch (Amazon, 3.04 GB). Closed with Yes at 4.4% (`stays in the download queue`, exit finished in 406 ms); at the next start the install began again 11 s after the shell came up. The progress began at 0%: finished files were kept, half-finished ones seemed to start over (todo `2026-12-27-amazon-download-starts-half-finished-files-over-after-a-restart.md`). The download then ran to its end.
 rule: triage
 todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 99-CONTEXT.md D-02 (the install item of this sitting can only be done if this works)
@@ -1110,7 +1110,7 @@ steps:
 2. While it runs, run the line Claude gives to ask whether GameMode is active.
 
 expected: the MangoHud overlay shows over the game, and GameMode reports that it is active.
-result: skipped — not run: needs MangoHud and GameMode, which are not installed here; kept by todo `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md`.
+result: pass — 2026-12-27, Pop!_OS 22.04. GameMode on the installed 0.16.1: `gamemoded -s<pid>` named Endless Sky's processes as registered. MangoHud failed there (every game stopped at once), was fixed in `e457b6aaa4`, and in a local AppImage of `e373264be9` the overlay showed over the Schedule I Free Sample (64-bit DirectX 11, Proton). OpenGL and 32-bit games start without the overlay with this distribution's MangoHud 0.6.5. Todo `2026-12-27-mangohud-on-stops-every-game-on-ubuntu-22-04.md`, closed.
 rule: if to hand
 todo: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md
 source: 2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-linux.md; 88-VALIDATION.md handoff 4
@@ -1207,7 +1207,7 @@ steps:
 2. Play the game and press Shift+F3, then turn the overlay off again and start the game once more.
 
 expected: the Epic overlay opens inside the game while it is on, and not after it is turned off.
-result: blocked — on the second 0.16.0 draft (`ea01647234`, 2026-12-25): the EOS Overlay installed (247 MB, 1.3.8) and the switch turned it on for Our Free World Demo (launch log `EOS Overlay: Enabled`, legendary `Overlay enabled: Yes`, `OverlayPath` set in the prefix), but Shift+F3 did nothing. The demo ships no EOS SDK file, so it has nothing the overlay could attach to. Turning the switch off ran `eos-overlay disable`. The overlay window itself stays unproven: no installed game that uses it is to hand.
+result: pass — 2026-12-27, Pop!_OS 22.04, local AppImage of `e373264be9`, Trash Goblin (Epic, ships the EOS SDK). With the switch on (launch log `EOS Overlay: Enabled`) Shift+F3 opened the overlay in the game; after it was turned off (`eos-overlay disable`, then `EOS Overlay: Not enabled`) Shift+F3 did nothing. Earlier: on the second 0.16.0 draft (`ea01647234`, 2026-12-25): the EOS Overlay installed (247 MB, 1.3.8) and the switch turned it on for Our Free World Demo (launch log `EOS Overlay: Enabled`, legendary `Overlay enabled: Yes`, `OverlayPath` set in the prefix), but Shift+F3 did nothing. The demo ships no EOS SDK file, so it has nothing the overlay could attach to. Turning the switch off ran `eos-overlay disable`. The overlay window itself stays unproven: no installed game that uses it is to hand.
 rule: triage
 todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 91-CONTEXT.md D-05 and D-06
@@ -1273,7 +1273,7 @@ steps:
 log: paste only command names, exit codes and redacted lines; no token, account id or e-mail address.
 
 expected: progress shows sensible numbers, the game starts, and uninstall removes it with no error in the Amazon log.
-result: skipped — not run: needs a small Amazon game, and the user has none to hand.
+result: pass — 2026-12-27, same build and game. Progress showed sensible numbers to the end, the game reached its menu under Proton (14:40:45 to 14:41:52, 1 minute recorded), and uninstall removed the record, the files, the desktop shortcut and the prefix with no error in the log. One 312 KB cache file the game had written itself stayed in its folder.
 rule: triage
 todo: 2026-12-21-phase-99-linux-checks-carried-from-the-98-family.md
 source: 92-CONTEXT.md D-15

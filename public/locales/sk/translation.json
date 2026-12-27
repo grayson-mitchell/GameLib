@@ -783,7 +783,6 @@
             "description": ""
         },
         "advertiseAvxForRosetta": "",
-        "disableUMU": "",
         "custom_css": {
             "warning": ""
         },
@@ -825,8 +824,7 @@
             "sync": "Cloud Saves Sync",
             "wineExt": "Wine Extensions",
             "gamescope": "Gamescope",
-            "systemInformation": "Informácie o Systéme",
-            "legacy": ""
+            "systemInformation": "Informácie o Systéme"
         },
         "open-config-file": "Open Config File",
         "reset-heroic": "Reset GameLib",
@@ -891,7 +889,6 @@
             "searchMsg": "Hľadá sa spustiteľný súbor pre gamescope."
         },
         "launchOptions": "Možnosti spustenia...",
-        "legacy_warning": "",
         "custom_css": {
             "title": ""
         },

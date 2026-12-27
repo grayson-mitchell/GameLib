@@ -178,7 +178,6 @@ export interface AppSettings extends GameSettings {
   startInConsoleMode: boolean
   startInTray: boolean
   allowInstallationBrokenAnticheat: boolean
-  disableUMU: boolean
   verboseLogs: boolean
   showValveProton: boolean
   steamGridDbApiKey: string
@@ -396,7 +395,6 @@ export interface GameSettings {
   gogSaves?: GOGCloudSavesLocation[]
   beforeLaunchScriptPath: string
   afterLaunchScriptPath: string
-  disableUMU: boolean
   verboseLogs: boolean
   advertiseAvxForRosetta: boolean
   enableQuickSavesMenu: boolean

@@ -853,7 +853,6 @@ impl Setup {
             "verboseLogs": false,
             "preferSystemLibs": false,
             "advertiseAvxForRosetta": false,
-            "disableUMU": self.kind != "proton-umu",
             "wineVersion": wine_version,
         })
     }

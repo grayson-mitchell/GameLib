@@ -131,7 +131,6 @@ pub fn filter_game_settings_for_log(
                     "enableHDR",
                     "enableWoW64",
                     "showMangohud",
-                    "disableUMU",
                     "enableFsync",
                 ],
             );
@@ -213,7 +212,6 @@ pub fn filter_game_settings_for_log(
                 "battlEyeRuntime",
                 "eacRuntime",
                 "nvidiaPrime",
-                "disableUMU",
                 "advertiseAvxForRosetta",
             ],
         ),

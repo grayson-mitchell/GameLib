@@ -529,10 +529,6 @@
           "inner": { "kind": "string", "max": 4096 }
         }
       },
-      "disableUMU": {
-        "optional": true,
-        "node": { "kind": "optional", "inner": { "kind": "boolean" } }
-      },
       "verboseLogs": {
         "optional": true,
         "node": { "kind": "optional", "inner": { "kind": "boolean" } }
@@ -1371,10 +1367,6 @@
           "kind": "optional",
           "inner": { "kind": "string", "max": 4096 }
         }
-      },
-      "disableUMU": {
-        "optional": true,
-        "node": { "kind": "optional", "inner": { "kind": "boolean" } }
       },
       "verboseLogs": {
         "optional": true,

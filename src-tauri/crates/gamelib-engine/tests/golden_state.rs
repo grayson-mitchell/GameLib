@@ -371,7 +371,12 @@ async fn replay(case: &Value) -> Outcome {
     let log = Arc::new(RecordingLog::new());
     let mut ctx = build_ctx(&profile, clock.clone(), emitter.clone(), log.clone());
     if let Some(text) = store_seed(case) {
-        profile.seed(&json!([{ "path": format!("<USERDATA>/store_cache/{NOTICES_STORE}.json"), "text": text }]));
+        // The recorded mode, whatever this machine's umask is.
+        profile.seed(&json!([{
+            "path": format!("<USERDATA>/store_cache/{NOTICES_STORE}.json"),
+            "text": text,
+            "mode": "0644",
+        }]));
     }
     let mut clock_ms = START;
     let mut steps = Vec::new();

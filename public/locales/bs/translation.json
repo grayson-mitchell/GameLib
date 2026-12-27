@@ -775,7 +775,6 @@
             "description": ""
         },
         "before-launch-script-path": "",
-        "disableUMU": "",
         "advertiseAvxForRosetta": "",
         "custom_css": {
             "warning": ""
@@ -818,8 +817,7 @@
             "sync": "Sinhronizacija Čuvanja u Oblaku",
             "wineExt": "Wine Extensions",
             "gamescope": "",
-            "systemInformation": "",
-            "legacy": ""
+            "systemInformation": ""
         },
         "open-config-file": "Otvorite konfig. fajl",
         "reset-heroic": "Resetujte GameLib",
@@ -875,7 +873,6 @@
             "nileVersion": ""
         },
         "launchOptions": "Opcije za pokretanje...",
-        "legacy_warning": "",
         "experimental_features": {
             "title": ""
         },

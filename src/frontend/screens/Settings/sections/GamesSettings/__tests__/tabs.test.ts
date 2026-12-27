@@ -55,7 +55,6 @@ describe('settingsTabOrder (261121-dzl)', () => {
     showWinetricksTab: true,
     showCloudSavesTab: true,
     showGamescopeTab: true,
-    showLegacyTab: true,
     showLogsTab: false
   }
   it('runFirst puts Run in front of Wine and Winetricks', () => {
@@ -64,8 +63,7 @@ describe('settingsTabOrder (261121-dzl)', () => {
         ...all,
         runFirst: true,
         showCloudSavesTab: false,
-        showGamescopeTab: false,
-        showLegacyTab: false
+        showGamescopeTab: false
       })
     ).toEqual(['run', 'wine', 'winetricks', 'advanced'])
   })
@@ -75,20 +73,18 @@ describe('settingsTabOrder (261121-dzl)', () => {
         ...all,
         runFirst: false,
         showCloudSavesTab: false,
-        showGamescopeTab: false,
-        showLegacyTab: false
+        showGamescopeTab: false
       })
     ).toEqual(['wine', 'winetricks', 'run', 'advanced'])
   })
-  it('saves, gamescope and legacy follow advanced in that order', () => {
+  it('saves and gamescope follow advanced in that order', () => {
     expect(settingsTabOrder({ ...all, runFirst: true })).toEqual([
       'run',
       'wine',
       'winetricks',
       'advanced',
       'saves',
-      'gamescope',
-      'legacy'
+      'gamescope'
     ])
   })
   it('hidden tabs are omitted; run and advanced are always present', () => {
@@ -99,7 +95,6 @@ describe('settingsTabOrder (261121-dzl)', () => {
         showWinetricksTab: false,
         showCloudSavesTab: false,
         showGamescopeTab: false,
-        showLegacyTab: false,
         showLogsTab: false
       })
     ).toEqual(['run', 'advanced'])
@@ -114,8 +109,7 @@ describe('settingsTabOrder (261121-dzl)', () => {
       'advanced',
       'logs',
       'saves',
-      'gamescope',
-      'legacy'
+      'gamescope'
     ])
     expect(
       settingsTabOrder({ ...all, runFirst: true, showLogsTab: false })
@@ -174,6 +168,22 @@ describe('initialSettingsTab (261121-dzl)', () => {
   it('a hidden or unknown value gives the starting tab', () => {
     expect(initialSettingsTab('winetricks', opts)).toBe('wine')
     expect(initialSettingsTab('bogus', opts)).toBe('wine')
+  })
+  it('261227-k0y: a remembered legacy tab opens the starting tab', () => {
+    for (const platform of ['Windows', 'linux']) {
+      const startingTab = getStartingTab('linux', game(platform))
+      const tabs = settingsTabOrder({
+        runFirst: false,
+        showWineTab: platform === 'Windows',
+        showWinetricksTab: false,
+        showCloudSavesTab: false,
+        showGamescopeTab: true,
+        showLogsTab: true
+      })
+      expect(initialSettingsTab('legacy', { visible: tabs, startingTab })).toBe(
+        platform === 'Windows' ? 'wine' : 'run'
+      )
+    }
   })
   it('a visible value is returned as is', () => {
     expect(initialSettingsTab('advanced', opts)).toBe('advanced')

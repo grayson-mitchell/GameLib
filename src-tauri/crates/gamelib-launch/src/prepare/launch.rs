@@ -28,6 +28,7 @@ use serde_json::{json, Value};
 use super::deps::PrepareDeps;
 use super::settings_log::{filter_game_settings_for_log, js_truthy};
 use crate::builders::gamescope::{build_gamescope_command, GamescopeSettings};
+use crate::builders::mangohud::MangoHudMode;
 use crate::builders::wrappers::{check_wrapper_options, WrapperVariable};
 use crate::ctx::LaunchCtx;
 
@@ -409,6 +410,23 @@ pub async fn prepare_launch(
         }
     }
 
+    // Only a game that is really wrapped in MangoHud: inside gamescope its own option shows the overlay, and
+    // `setup_wrappers` leaves this command out.
+    if game_scope_command.is_empty() {
+        if let Some(bin) = mango_hud_command.first().cloned() {
+            let mode = deps.mangohud_mode(bin.clone()).await;
+            if mode == MangoHudMode::VulkanOnly {
+                log.push(entry(
+                    "warning",
+                    vec![json!(
+                        "The installed MangoHud stops OpenGL games on this system, so only its Vulkan overlay is turned on. An OpenGL game starts without the overlay. A newer MangoHud may fix this."
+                    )],
+                ));
+            }
+            mango_hud_command = mode.command(bin);
+        }
+    }
+
     if umu_supported(settings)
         && ctx.engine.is_online()
         && !deps.runtime_is_installed("umu").await
@@ -428,15 +446,14 @@ pub async fn prepare_launch(
     })
 }
 
-/// `isUmuSupported(deps, settings, false)` on Linux: a Proton game that has not disabled umu (only a literal
-/// `true` does). The umu runtime's own presence is not asked (`checkUmuInstalled` is false).
+/// `isUmuSupported(deps, settings, false)` on Linux: a Proton game. The umu runtime's own presence is not asked
+/// (`checkUmuInstalled` is false).
 fn umu_supported(settings: &Value) -> bool {
-    let proton = settings
+    settings
         .get("wineVersion")
         .and_then(|wine| wine.get("type"))
         .and_then(Value::as_str)
-        == Some("proton");
-    proton && settings.get("disableUMU") != Some(&Value::Bool(true))
+        == Some("proton")
 }
 
 #[cfg(test)]
@@ -599,11 +616,24 @@ mod tests {
 
     /// `prepare_on` with the anti-cheat info the lookup answers.
     fn prepare_with(platform: Platform, settings: Value, anticheat: Value) -> PrepareLaunchReply {
+        prepare_mango(platform, settings, anticheat, MangoHudMode::Dlsym)
+    }
+
+    /// `prepare_with` over a MangoHud that works the way `mangohud` says.
+    fn prepare_mango(
+        platform: Platform,
+        settings: Value,
+        anticheat: Value,
+        mangohud: MangoHudMode,
+    ) -> PrepareLaunchReply {
         let home = FakeHome::new("prepare-launch-");
         let ctx = ctx_on(&home, platform);
         let host = WineHost::default();
         let mut deps = ScriptedPrepareDeps::new(&ctx, &host);
         deps.anticheat = anticheat;
+        deps.mangohud = mangohud;
+        deps.executables
+            .insert("mangohud".into(), Some("/usr/bin/mangohud".into()));
         deps.executables
             .insert("gamescope".into(), Some("/usr/bin/gamescope".into()));
         let args: PrepareLaunchArgs = serde_json::from_value(json!({
@@ -672,6 +702,36 @@ mod tests {
             status,
             json!({"level": "info", "parts": ["Anticheat Status: Broken"]})
         );
+    }
+
+    #[test]
+    fn a_mangohud_that_does_not_work_never_stops_the_game() {
+        let run = |mode, settings| prepare_mango(Platform::Linux, settings, Value::Null, mode);
+        let warnings =
+            |reply: &PrepareLaunchReply| reply.log.iter().filter(|e| e.level == "warning").count();
+        for (mode, command, warned) in [
+            (MangoHudMode::Dlsym, vec!["/usr/bin/mangohud", "--dlsym"], 0),
+            (
+                MangoHudMode::VulkanOnly,
+                vec!["/usr/bin/env", "MANGOHUD=1"],
+                1,
+            ),
+        ] {
+            let reply = run(mode, json!({"showMangohud": true}));
+            assert!(reply.success);
+            let command: Vec<String> = command.into_iter().map(String::from).collect();
+            assert_eq!(reply.mango_hud_command, Some(command), "{mode:?}");
+            assert_eq!(warnings(&reply), warned, "{mode:?}");
+        }
+        // Switched off, or shown by gamescope itself: MangoHud's state is no matter of this launch.
+        let off = run(MangoHudMode::VulkanOnly, json!({"showMangohud": false}));
+        assert_eq!(
+            (off.mango_hud_command.as_deref(), warnings(&off)),
+            (Some(&[][..]), 0)
+        );
+        let mut settings = gamescope_settings("");
+        settings["showMangohud"] = json!(true);
+        assert_eq!(warnings(&run(MangoHudMode::VulkanOnly, settings)), 0);
     }
 
     fn gamescope_settings(options: &str) -> Value {

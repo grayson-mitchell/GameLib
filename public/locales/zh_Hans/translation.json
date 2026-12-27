@@ -765,7 +765,6 @@
             },
             "label": "允许安装反作弊损坏或被拒绝的游戏"
         },
-        "disableUMU": "禁用 umu",
         "custom_css": {
             "warning": "警告：这应用到整个前端，意味着错误样式可以造成 GameLib 不稳定。如果有需要，可以手动在 `~/.config/heroic/config.json`文件中更改设置。不要从你不信任的来源复制样式。"
         },
@@ -845,8 +844,7 @@
             "sync": "存档-同步",
             "wineExt": "Wine 扩展",
             "systemInformation": "系统信息",
-            "gamescope": "Gamescope",
-            "legacy": "老古董"
+            "gamescope": "Gamescope"
         },
         "open-config-file": "打开配置文件",
         "reset-heroic": "重置 GameLib",
@@ -914,7 +912,6 @@
             "title": "自定义 CSS 样式"
         },
         "launchOptions": "启动选项",
-        "legacy_warning": "警告：此选项卡上的设置大多已废弃，可能完全无法使用。",
         "steamgriddb": {
             "apikey": {
                 "title": "SteamGridDB API 密钥",

@@ -43,6 +43,24 @@ pub fn backend_label(backend: NotificationBackend) -> &'static str {
     }
 }
 
+/// The body to hand a freedesktop notification server that advertised `capabilities`. Every body reaches
+/// here as plain text, but a server with `body-markup` parses it: a raw `&` or `<` in a game title could
+/// break the text or turn into bold, a link or an image. For such a server the three markup characters are
+/// escaped; for any other the escapes would be shown, so the text stays as it is. The title is not markup
+/// in the spec and never comes here.
+// Linux only; still unit-tested on every OS, so unused (not dead) elsewhere.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub fn freedesktop_body(body: &str, capabilities: &[String]) -> String {
+    if capabilities.iter().any(|c| c == "body-markup") {
+        // `&` first, so the escapes below are not escaped again.
+        body.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    } else {
+        body.to_string()
+    }
+}
+
 /// The `notification_show` wire value for a request `UNUserNotificationCenter` accepted, e.g.
 /// `user-notifications;auth=provisional;alert=disabled;style=none`. The prefix is
 /// `backend_label(UserNotifications)`; the fields come from the `UNNotificationSettings` read on
@@ -134,6 +152,26 @@ mod tests {
     use super::*;
 
     const ID: Option<&str> = Some("com.gamelib.shell");
+
+    #[test]
+    fn a_body_is_escaped_only_for_a_server_that_reads_markup() {
+        let caps = |list: &[&str]| list.iter().map(|c| c.to_string()).collect::<Vec<_>>();
+        let markup = caps(&["actions", "body", "body-markup"]);
+        let body = "A & B <b>x</b> &amp;";
+        assert_eq!(
+            freedesktop_body(body, &markup),
+            "A &amp; B &lt;b&gt;x&lt;/b&gt; &amp;amp;"
+        );
+        assert_eq!(
+            freedesktop_body("Plain é 🎮 \"q\"\n", &markup),
+            "Plain é 🎮 \"q\"\n"
+        );
+        assert_eq!(
+            freedesktop_body(body, &caps(&["body", "body-hyperlinks"])),
+            body
+        );
+        assert_eq!(freedesktop_body(body, &[]), body);
+    }
 
     #[test]
     fn dev_always_uses_plugin() {

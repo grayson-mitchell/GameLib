@@ -1864,7 +1864,6 @@
         "WINEPREFIX": "<HOME>/Games/prefix",
         "WINEDLLOVERRIDES": "winemenubuilder.exe=d",
         "DXVK_HUD": "fps",
-        "DXVK_FRAME_RATE": "144",
         "WINE_FULLSCREEN_FSR": "0",
         "ORIG_LD_LIBRARY_PATH": "",
         "LD_LIBRARY_PATH": "<TOOLS>/wine/Wine-9/lib64:<TOOLS>/wine/Wine-9/lib"

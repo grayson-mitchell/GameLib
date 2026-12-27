@@ -55,7 +55,7 @@ const LAUNCH_FLOOR: usize = 56;
 /// The tracer case: the native mac launch.
 const TRACER: &str = "launch--darwin--native";
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 10] = [
+const DELTAS: [&str; 11] = [
     "gog-redmod-logs-to-the-game-log-under-gog",
     "gog-comet-stopped-on-every-launch-outcome",
     "gog-comet-redacts-tokens-across-chunks",
@@ -66,6 +66,7 @@ const DELTAS: [&str; 10] = [
     "gog-launch-setup-runs-on-the-launch-engine",
     "gog-launch-failure-says-the-game-did-not-start",
     "gog-launch-setup-failure-launches-or-retries-once",
+    "gog-launch-disable-umu-ignored",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -84,6 +85,27 @@ fn apply_deltas(id: &str, expected: &mut Value) {
     delta_comet_stopped(id, expected);
     delta_redmod_log(id, expected);
     delta_did_not_start(id, expected);
+    delta_disable_umu_ignored(id, expected);
+}
+
+/// `gog-launch-disable-umu-ignored` (quick 261227-k0y): the Disable umu setting is retired and a saved `true` is not read,
+/// so this case launches as its sibling without the setting does. The recorded input keeps it.
+fn delta_disable_umu_ignored(id: &str, expected: &mut Value) {
+    if id != "launch--linux--proton-umu-disabled" {
+        return;
+    }
+    let (_, sibling) = case_named("launch--linux--proton-umu");
+    expected["runnerCalls"] = sibling["runnerCalls"].clone();
+    expected["timeline"] = sibling["timeline"].clone();
+    let calls = sibling["rust"].as_array().expect("the sibling's calls");
+    let at = calls
+        .iter()
+        .position(|call| call[0] == "info_umu_get")
+        .expect("the sibling asks for the umu id");
+    expected["rust"]
+        .as_array_mut()
+        .expect("the case's calls")
+        .insert(at, calls[at].clone());
 }
 
 /// G-92.2-2: a launch that failed before the game ran, or right as it started, says so in one dialog. The TS only
@@ -1201,7 +1223,7 @@ async fn an_edited_case_fails_each_comparison() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 11] = [
+    const DELTA_CASES: [&str; 12] = [
         "cyberpunk--darwin--redmod-deploy",
         "cyberpunk--win32--redmod-deploy",
         "cyberpunk--darwin--redmod-none-selected-loads-all",
@@ -1213,6 +1235,7 @@ fn every_delta_changes_the_case_it_names_and_only_that_one() {
         "launch--darwin--comet-runner-throws",
         "launch--darwin--runner-error",
         "launch--darwin--comet-killed-after-runner-error",
+        "launch--linux--proton-umu-disabled",
     ];
     for (id, golden) in cases() {
         let mut expected = golden.clone();

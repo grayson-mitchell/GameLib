@@ -45,7 +45,7 @@ use crate::exists::{shortcuts_proven_at, windows_desktop_for};
 use crate::game::{ShortcutGame, ShortcutSettings};
 use crate::icons::{get_icon, IconInput};
 use crate::launch_url::launch_url;
-use crate::linux::{write_desktop_file, DESKTOP_COPY_MODE};
+use crate::linux::{mark_trusted, write_desktop_file, DESKTOP_COPY_MODE};
 use crate::mac::{link_desktop, write_mac_app, DesktopRefused, MacAppRefused};
 use crate::notice;
 use crate::paths::shortcut_files;
@@ -286,12 +286,25 @@ async fn add_linux(
         icon.as_deref(),
         mode,
     ) {
-        Ok(()) => attempts.wrote(file),
-        Err(refusal) => attempts.write_refused(ctx, file, refusal),
+        Ok(()) => {
+            attempts.wrote(file);
+            true
+        }
+        Err(refusal) => {
+            attempts.write_refused(ctx, file, refusal);
+            false
+        }
     };
     if let (true, Some(desktop)) = (settings.add_desktop_shortcuts || from_menu, &files.desktop) {
         // 777 = -rwxrwxrwx
-        write(desktop, Some(DESKTOP_COPY_MODE), attempts);
+        let written = write(desktop, Some(DESKTOP_COPY_MODE), attempts);
+        if let (true, Some(proc)) = (written, ctx.proc.as_deref()) {
+            if let Err(reason) = mark_trusted(proc, desktop).await {
+                ctx.note(&format!(
+                    "shortcuts add: the desktop shortcut was not marked as trusted: {reason}"
+                ));
+            }
+        }
     }
     if settings.add_start_menu_shortcuts || from_menu {
         write(&files.menu, None, attempts);
