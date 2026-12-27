@@ -29,7 +29,7 @@ use gamelib_store::json::{to_settings_bytes, Json, Obj};
 use indexmap::IndexMap;
 use tokio::time::Instant;
 
-use super::{read_json, third_party, Failure};
+use super::{read_json, resume, third_party, Failure};
 use crate::ctx::{LegendaryCtx, LegendaryPaths};
 use crate::library;
 
@@ -118,6 +118,13 @@ impl InstalledBefore {
         }
     }
 
+    /// Whether the record of `app` asks for its files to be checked before they are updated.
+    pub fn needs_verification(&self, app: &str) -> bool {
+        self.entry(app)
+            .and_then(|entry| entry.get("needs_verification"))
+            == Some(&Json::Bool(true))
+    }
+
     /// After a failed run: makes the record of `app` say what it said before, in one atomic write. A game that had a
     /// record gets it back with `needs_verification` set, so that the next update repairs what the failed one left; a
     /// game that had none is forgotten. No other game's record changes, no game file is touched and nothing is started.
@@ -127,6 +134,9 @@ impl InstalledBefore {
         match self.write_back(&ctx.paths, app, LOCK_BOUND).await {
             Ok(None) => true,
             Ok(Some(lock)) => {
+                // A run legendary recorded can leave its list of checked files behind, and the list can name a file
+                // whose write failed: without it the next update hashes the files again.
+                resume::remove_repair_file_or_warn(ctx, app);
                 drop(lock);
                 library::refresh_installed(ctx);
                 true

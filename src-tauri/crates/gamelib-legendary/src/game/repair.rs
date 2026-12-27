@@ -7,6 +7,10 @@
 //!
 //! The run does not check for connectivity (the TS comment), and it reads no game info: a repair of an app the
 //! library does not hold runs legendary all the same.
+//!
+//! A Verify reads the disk (quick 261228-8i2): a repair that stopped early leaves legendary's list of checked files
+//! behind, and with it there legendary hashes nothing. It is removed right before the run, under legendary's lock; with
+//! the lock held elsewhere it stays, as another run may be using it, and legendary then refuses this one itself.
 
 use std::sync::Arc;
 
@@ -17,10 +21,29 @@ use gamelib_log::Level;
 use super::{log_writer, run_settings};
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::disk::installed::{lock_installed, LockError};
+use crate::disk::resume::{remove_repair_file_or_warn, repair_file};
 use crate::runner::{run_legendary, RunOptions};
 
 /// The fixed text of a repair the TS would have thrown out of (a `maxWorkers` that is not a positive integer).
 const FAILED: &str = "legendary_repair:failed";
+
+/// Removes the list of checked files an earlier run left, so that legendary hashes the files on disk. No lock is taken
+/// when there is none. Over a list that could not be removed legendary never says that the verification finished, so
+/// that run can only be answered as not confirmed.
+fn remove_leftover_list(ctx: &LegendaryCtx, app_name: &str) {
+    if !repair_file(&ctx.paths, app_name).is_some_and(|list| list.exists()) {
+        return;
+    }
+    match lock_installed(&ctx.paths.installed_json) {
+        Ok(_lock) => remove_repair_file_or_warn(ctx, app_name),
+        Err(LockError::Busy) => {}
+        Err(LockError::Failed) => ctx.log(
+            Level::Warning,
+            &format!("Could not remove legendary's repair file for {app_name} (lock)"),
+        ),
+    }
+}
 
 /// `LegendaryGame.repair`. `Err` is where the TS rejected: a `maxWorkers` setting that is not a positive integer, or
 /// a run that could not start (a fixed text).
@@ -41,6 +64,8 @@ pub async fn repair(
     }
 
     let sink: Arc<dyn OutputSink> = Arc::new(NullSink);
+    // Verify only: an update keeps the list, as a stopped `--repair-and-update` carries on from it.
+    remove_leftover_list(ctx, app_name);
     let res = run_legendary(
         ctx,
         &command,

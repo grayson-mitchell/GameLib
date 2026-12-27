@@ -1,14 +1,21 @@
-//! Legendary records the files of an interrupted download in `<config_dir>/tmp/<appName>.resume`. A cancel that
-//! deletes the install folder must delete it too, or a later install of the title starts from a resume file whose
-//! files are gone (todo 2026-12-11-legendary-cancel-with-delete-leaves-the-resume-file, quick 261220-gsq).
+//! Legendary's leftovers of a run, in `<config_dir>/tmp`, which GameLib removes where they would mislead the next one.
+//!
+//! - `<appName>.resume` records the files of an interrupted download. A cancel that deletes the install folder must
+//!   delete it too, or a later install of the title starts from a resume file whose files are gone (todo
+//!   2026-12-11-legendary-cancel-with-delete-leaves-the-resume-file, quick 261220-gsq).
+//! - `<appName>.repair` lists the files a repair (`repair`, and `update --repair-and-update`) found or made right. With
+//!   it there legendary hashes nothing, so a Verify removes it first, and so does a failed run that legendary recorded
+//!   (quick 261228-8i2).
 
 use std::path::PathBuf;
 
-use crate::ctx::LegendaryPaths;
+use gamelib_log::Level;
 
-/// The resume file of `app_name`, legendary's own `get_tmp_path()` + `<app>.resume` layout. `None` when the app
-/// name is empty or would leave `tmp` (T-91-27).
-pub fn resume_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
+use crate::ctx::{LegendaryCtx, LegendaryPaths};
+
+/// legendary's own `get_tmp_path()` + `<app>.<kind>` layout. `None` when the app name is empty or would leave `tmp`
+/// (T-91-27).
+fn tmp_file(paths: &LegendaryPaths, app_name: &str, kind: &str) -> Option<PathBuf> {
     if app_name.is_empty() || !super::is_safe_app_name(app_name) {
         return None;
     }
@@ -16,20 +23,51 @@ pub fn resume_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
         paths
             .config_dir
             .join("tmp")
-            .join(format!("{app_name}.resume")),
+            .join(format!("{app_name}.{kind}")),
     )
 }
 
-/// Deletes the resume file of `app_name`: `Ok(false)` when there is none. An error is a fixed category, never the
-/// OS message or a path, and the caller logs it.
-pub fn remove_resume_file(paths: &LegendaryPaths, app_name: &str) -> Result<bool, String> {
-    let Some(file) = resume_file(paths, app_name) else {
+/// The resume file of `app_name`.
+pub fn resume_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
+    tmp_file(paths, app_name, "resume")
+}
+
+/// The list of checked files a repair of `app_name` keeps.
+pub fn repair_file(paths: &LegendaryPaths, app_name: &str) -> Option<PathBuf> {
+    tmp_file(paths, app_name, "repair")
+}
+
+/// Deletes one leftover: `Ok(false)` when there is none. An error is a fixed category, never the OS message or a path,
+/// and the caller logs it.
+fn remove(file: Option<PathBuf>) -> Result<bool, String> {
+    let Some(file) = file else {
         return Err("unsafe-app-name".to_owned());
     };
     match std::fs::remove_file(file) {
         Ok(()) => Ok(true),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error.kind().to_string()),
+    }
+}
+
+/// Deletes the resume file of `app_name`: `Ok(false)` when there is none. See [`remove`] for the error.
+pub fn remove_resume_file(paths: &LegendaryPaths, app_name: &str) -> Result<bool, String> {
+    remove(resume_file(paths, app_name))
+}
+
+/// Deletes the repair file of `app_name`: `Ok(false)` when there is none. See [`remove`] for the error. The caller holds
+/// legendary's lock, as another legendary run may be using the list.
+pub fn remove_repair_file(paths: &LegendaryPaths, app_name: &str) -> Result<bool, String> {
+    remove(repair_file(paths, app_name))
+}
+
+/// [`remove_repair_file`] for a flow that goes on either way: a failure is one warning.
+pub(crate) fn remove_repair_file_or_warn(ctx: &LegendaryCtx, app_name: &str) {
+    if let Err(category) = remove_repair_file(&ctx.paths, app_name) {
+        ctx.log(
+            Level::Warning,
+            &format!("Could not remove legendary's repair file for {app_name} ({category})"),
+        );
     }
 }
 
@@ -103,5 +141,28 @@ mod tests {
         assert!(!category.is_empty());
         assert!(!category.contains(&*root.path().to_string_lossy()));
         assert!(directory.is_dir());
+    }
+
+    #[test]
+    fn removing_the_repair_file_takes_the_apps_own_and_no_other() {
+        let root = tempfile::tempdir().unwrap();
+        let paths = paths(root.path());
+        let tmp = paths.config_dir.join("tmp");
+        std::fs::create_dir_all(&tmp).unwrap();
+        for name in ["app.repair", "app.resume", "other.repair"] {
+            std::fs::write(tmp.join(name), b"x").unwrap();
+        }
+        assert_eq!(remove_repair_file(&paths, "app"), Ok(true));
+        assert!(!tmp.join("app.repair").exists());
+        assert!(tmp.join("app.resume").exists());
+        assert!(tmp.join("other.repair").exists());
+        assert_eq!(remove_repair_file(&paths, "app"), Ok(false));
+        for name in ["", "../x", "a/b", "a\\b", "a\0b"] {
+            assert_eq!(
+                remove_repair_file(&paths, name),
+                Err("unsafe-app-name".to_owned()),
+                "{name:?}"
+            );
+        }
     }
 }

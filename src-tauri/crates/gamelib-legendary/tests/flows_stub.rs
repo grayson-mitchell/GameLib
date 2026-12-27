@@ -539,6 +539,15 @@ const FAILED_LINES: &[(&str, &str)] = &[(
     "[cli] INFO: Installation failed after 12.30 seconds.\n",
 )];
 const NO_PROOF_LINES: &[(&str, &str)] = &[("stderr", "[cli] INFO: Preparing download...\n")];
+const DONE_LINES: &[(&str, &str)] = &[(
+    "stderr",
+    "[DLManager] INFO: All done! Download manager quitting\n",
+)];
+/// A download manager that died on a full disk: its traceback head, and Python's last line.
+const MANAGER_DIED_LINES: &[(&str, &str)] = &[
+    ("stderr", "Process DLManager:\n"),
+    ("stderr", "OSError: [Errno 28] No space left on device\n"),
+];
 
 /// A case the stub replays: these lines, this exit code, this `installed.json` written at its end, and then a hold
 /// until it is killed when `hold` is set.
@@ -906,7 +915,7 @@ async fn an_aborted_install_leaves_the_record_as_the_run_left_it() {
     let install = dispatch("legendary_install", &args, &rig.ctx);
     let canceller = async {
         wait_for("the record", Duration::from_secs(30), || {
-            rig.ctx.paths.installed_json.exists()
+            records(&rig, &left)
         })
         .await;
         assert!(run_abort(&rig.ctx.launch, APP));
@@ -976,4 +985,355 @@ async fn a_put_back_gives_up_on_a_lock_that_stays_held() {
             "Error Could not put back the installed record of {APP}: another task is changing the installed games"
         )]
     );
+}
+
+/// `installed.json` with `APP` at `version`, loaded into the library.
+fn installed_at(rig: &Rig, version: &str) {
+    write_installed(rig, &installed_with(rig, Some(version)));
+    library::init(&rig.ctx);
+}
+
+/// What a failed run leaves of the record of before: the whole old entry, marked for repair.
+fn marked(rig: &Rig, version: &str) -> Value {
+    let mut installed = installed_with(rig, Some(version));
+    installed[APP]["needs_verification"] = json!(true);
+    installed
+}
+
+async fn run_update(rig: &Rig, case: &Path) -> Value {
+    let args = [json!({ "appName": APP }), rig.host(case)];
+    within("the update", dispatch("legendary_update", &args, &rig.ctx))
+        .await
+        .expect("the update answered an error text")
+}
+
+/// Whether `installed.json` holds the whole of `want`: the stub is not in the middle of writing it any more.
+fn records(rig: &Rig, want: &Value) -> bool {
+    std::fs::read_to_string(&rig.ctx.paths.installed_json)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .is_some_and(|installed| installed == *want)
+}
+
+/// Runs `op` over a held case, waits until the stub has started and written what it writes, looks with `while_held`,
+/// and cancels.
+async fn while_held(rig: &Rig, op: &str, case: &Path, while_held: impl FnOnce()) {
+    let args = [json!({ "appName": APP }), rig.host(case)];
+    let run = dispatch(op, &args, &rig.ctx);
+    let driver = async {
+        let meta: Value =
+            serde_json::from_str(&std::fs::read_to_string(case.join("meta.json")).unwrap())
+                .unwrap();
+        wait_for("the stub to hold", Duration::from_secs(30), || {
+            std::fs::read_to_string(rig.record())
+                .is_ok_and(|text| serde_json::from_str::<Value>(&text).is_ok())
+                && meta.get("installed").is_none_or(|want| records(rig, want))
+        })
+        .await;
+        while_held();
+        let started = Instant::now();
+        while !run_abort(&rig.ctx.launch, APP) {
+            assert!(
+                started.elapsed() < Duration::from_secs(30),
+                "no run to cancel"
+            );
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let (answer, ()) = within("the held run", async { tokio::join!(run, driver) }).await;
+    let answer = answer.expect("the held run answered an error text");
+    match op {
+        "legendary_update" => assert_eq!(answer, json!({ "status": "abort" })),
+        _ => assert_eq!(answer["abort"], true),
+    }
+}
+
+/// legendary recorded the new version and exited 0 after its download manager died: the game keeps its old record,
+/// marked, and the next update repairs and updates in one run.
+#[tokio::test]
+async fn a_failed_update_keeps_the_old_version_and_the_next_one_repairs_it() {
+    let (rig, emitter, _ui) = Rig::wired(Shutdown::new());
+    prepared(&rig);
+    installed_at(&rig, "1.0");
+    let failed = case(
+        rig.tmp.path(),
+        "died",
+        MANAGER_DIED_LINES,
+        0,
+        Some(&installed_with(&rig, Some("2.0"))),
+        false,
+    );
+
+    let answer = run_update(&rig, &failed).await;
+
+    assert_eq!(answer, json!({ "status": "error", "cause": "diskFull" }));
+    assert_eq!(installed_now(&rig), marked(&rig, "1.0"));
+    let info = library::game_info(&rig.ctx, APP, false)
+        .expect("the metadata is readable")
+        .expect("the title is in the library")
+        .to_value();
+    assert_eq!(info["install"]["version"], "1.0");
+    assert_eq!(info["is_installed"], true);
+    let told: Vec<Value> = emitter
+        .pushed()
+        .into_iter()
+        .filter(|(channel, _)| channel == "gameStatusUpdate")
+        .map(|(_, args)| args[0]["status"].clone())
+        .collect();
+    assert_eq!(told, [json!("updating"), json!("done")]);
+
+    let repaired = installed_with(&rig, Some("2.0"));
+    let done = case(
+        rig.tmp.path(),
+        "done",
+        DONE_LINES,
+        0,
+        Some(&repaired),
+        false,
+    );
+    let answer = run_update(&rig, &done).await;
+
+    assert_eq!(answer, json!({ "status": "done" }));
+    assert_eq!(
+        rig.recorded()["argv"],
+        json!(["update", APP, "-y", "--skip-sdl", "--repair-and-update"])
+    );
+    assert_eq!(installed_now(&rig), repaired);
+}
+
+#[tokio::test]
+async fn an_update_nothing_confirms_is_kept_and_marked() {
+    let (rig, lines) = logged();
+    installed_at(&rig, "1.0");
+    let silent = case(
+        rig.tmp.path(),
+        "no-proof",
+        NO_PROOF_LINES,
+        0,
+        Some(&installed_with(&rig, Some("2.0"))),
+        false,
+    );
+
+    let answer = run_update(&rig, &silent).await;
+
+    assert_eq!(answer, json!({ "status": "done", "unconfirmed": true }));
+    assert_eq!(
+        rig.recorded()["argv"],
+        json!(["update", APP, "-y", "--skip-sdl"]),
+        "a game with no mark is updated as before"
+    );
+    assert_eq!(installed_now(&rig), installed_with(&rig, Some("2.0")));
+    assert!(lines.having("Finished updating").is_empty());
+    assert_eq!(
+        lines.having("did not confirm"),
+        [format!(
+            "Warning Updated {APP}, but legendary did not confirm it"
+        )]
+    );
+}
+
+#[tokio::test]
+async fn an_update_with_nothing_to_download_is_done() {
+    let (rig, lines) = logged();
+    installed_at(&rig, "1.0");
+    let nothing = case(
+        rig.tmp.path(),
+        "nothing",
+        &[(
+            "stderr",
+            "[cli] INFO: Download size is 0, the game is either already up to date or has not changed. Exiting...\n",
+        )],
+        0,
+        None,
+        false,
+    );
+
+    let answer = run_update(&rig, &nothing).await;
+
+    assert_eq!(answer, json!({ "status": "done" }));
+    assert_eq!(lines.having("Finished updating").len(), 1);
+}
+
+#[tokio::test]
+async fn an_update_that_could_not_take_the_lock_failed_and_writes_nothing() {
+    let (rig, lines) = logged();
+    installed_at(&rig, "1.0");
+    let path = &rig.ctx.paths.installed_json;
+    let modified = || std::fs::metadata(path).unwrap().modified().unwrap();
+    let (bytes, time) = (std::fs::read(path).unwrap(), modified());
+    let busy = case(
+        rig.tmp.path(),
+        "busy",
+        &[(
+            "stderr",
+            "[cli] CRITICAL: Failed to acquire installed data lock, only one instance of Legendary may install/import/move applications at a time.\n",
+        )],
+        0,
+        None,
+        false,
+    );
+
+    let answer = run_update(&rig, &busy).await;
+
+    assert_eq!(answer, json!({ "status": "error" }));
+    assert_eq!(std::fs::read(path).unwrap(), bytes);
+    assert_eq!(modified(), time);
+    assert_eq!(
+        lines.having("Failed to update"),
+        [format!("Error Failed to update {APP}: {REPORTED}")]
+    );
+}
+
+#[tokio::test]
+async fn an_aborted_update_leaves_the_record_as_the_run_left_it() {
+    let (rig, _lines) = logged();
+    installed_at(&rig, "1.0");
+    let left = installed_with(&rig, Some("2.0"));
+    let held = case(
+        rig.tmp.path(),
+        "held-died",
+        MANAGER_DIED_LINES,
+        0,
+        Some(&left),
+        true,
+    );
+
+    while_held(&rig, "legendary_update", &held, || {}).await;
+
+    assert_eq!(installed_now(&rig), left);
+}
+
+/// legendary's folder of leftovers, holding `APP`'s list of checked files (naming a file that is not there), its resume
+/// file and another game's list.
+fn leftovers(rig: &Rig) -> (PathBuf, PathBuf, PathBuf) {
+    let tmp = rig.ctx.paths.config_dir.join("tmp");
+    std::fs::create_dir_all(&tmp).unwrap();
+    let files = (
+        tmp.join(format!("{APP}.repair")),
+        tmp.join(format!("{APP}.resume")),
+        tmp.join(format!("{OTHER_GAME}.repair")),
+    );
+    for file in [&files.0, &files.1, &files.2] {
+        std::fs::write(file, "0123abcd:Game/missing.pak\n").unwrap();
+    }
+    files
+}
+
+fn verify_argv() -> Value {
+    json!(["repair", APP, "-y", "--skip-sdl"])
+}
+
+#[tokio::test]
+async fn a_verify_removes_the_leftover_list_before_legendary_starts() {
+    let (rig, _lines) = logged();
+    let (list, resume, other) = leftovers(&rig);
+    let held = case(rig.tmp.path(), "held-verify", NO_PROOF_LINES, 0, None, true);
+
+    while_held(&rig, "legendary_repair", &held, || {
+        assert_eq!(rig.recorded()["argv"], verify_argv());
+        assert!(!list.exists(), "legendary would not hash the files");
+        assert!(resume.exists());
+        assert!(other.exists());
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_verify_with_no_leftover_takes_no_lock() {
+    let (rig, _lines) = logged();
+    let args = [
+        json!({ "appName": APP }),
+        rig.host(&quiet_case(rig.tmp.path())),
+    ];
+
+    let answer = within("the verify", dispatch("legendary_repair", &args, &rig.ctx)).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(rig.recorded()["argv"], verify_argv());
+    assert!(!rig
+        .ctx
+        .paths
+        .config_dir
+        .join("installed.json.lock")
+        .exists());
+}
+
+/// Another legendary holds the lock and may be using the list, so it stays; legendary then refuses this run itself.
+#[tokio::test]
+async fn a_verify_leaves_the_list_of_a_run_that_holds_the_lock() {
+    let (rig, _lines) = logged();
+    let (list, _resume, _other) = leftovers(&rig);
+    let _lock = hold_lock(&rig);
+    let args = [
+        json!({ "appName": APP }),
+        rig.host(&quiet_case(rig.tmp.path())),
+    ];
+
+    let answer = within("the verify", dispatch("legendary_repair", &args, &rig.ctx)).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
+    assert!(list.exists());
+    assert_eq!(rig.spawn_count(), 1);
+    assert_eq!(rig.recorded()["argv"], verify_argv());
+}
+
+#[tokio::test]
+async fn a_verify_whose_leftover_cannot_be_removed_warns_and_runs() {
+    let (rig, lines) = logged();
+    let list = rig
+        .ctx
+        .paths
+        .config_dir
+        .join("tmp")
+        .join(format!("{APP}.repair"));
+    std::fs::create_dir_all(&list).unwrap();
+    let args = [
+        json!({ "appName": APP }),
+        rig.host(&quiet_case(rig.tmp.path())),
+    ];
+
+    let answer = within("the verify", dispatch("legendary_repair", &args, &rig.ctx)).await;
+
+    assert!(answer.is_ok(), "{answer:?}");
+    assert_eq!(rig.spawn_count(), 1);
+    let warned = lines.having("repair file");
+    assert_eq!(warned.len(), 1, "{warned:?}");
+    let head = format!("Warning Could not remove legendary's repair file for {APP} (");
+    assert!(warned[0].starts_with(&head), "{warned:?}");
+    assert!(!warned[0].contains(&*rig.home.root().to_string_lossy()));
+}
+
+/// The list carries a stopped repair-and-update on, so an update keeps it; a failed run that legendary recorded takes
+/// it away, as the list can name a file whose write failed.
+#[tokio::test]
+async fn an_update_keeps_the_list_until_a_run_it_recorded_fails() {
+    let (rig, _lines) = logged();
+    write_installed(&rig, &marked(&rig, "1.0"));
+    library::init(&rig.ctx);
+    let (list, resume, other) = leftovers(&rig);
+    let repair_and_update = json!(["update", APP, "-y", "--skip-sdl", "--repair-and-update"]);
+    let held = case(rig.tmp.path(), "held-update", NO_PROOF_LINES, 0, None, true);
+
+    while_held(&rig, "legendary_update", &held, || {
+        assert_eq!(rig.recorded()["argv"], repair_and_update);
+        assert!(list.exists(), "the stopped repair could not carry on");
+    })
+    .await;
+    assert!(list.exists(), "a cancel took the list");
+
+    let failed = case(
+        rig.tmp.path(),
+        "died",
+        MANAGER_DIED_LINES,
+        0,
+        Some(&installed_with(&rig, Some("2.0"))),
+        false,
+    );
+    let answer = run_update(&rig, &failed).await;
+
+    assert_eq!(answer["status"], "error");
+    assert!(!list.exists());
+    assert!(resume.exists());
+    assert!(other.exists());
+    assert_eq!(installed_now(&rig), marked(&rig, "1.0"));
 }
