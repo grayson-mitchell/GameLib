@@ -11,8 +11,8 @@ created: "2026-12-27"
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
 
-Register authored at plan time (27 plans). Audited by gsd-security-auditor on 2026-12-27; `block_on: high`. 61 of 65 closed, two open threats
-block, two open threats are below the block threshold.
+Register authored at plan time (27 plans). Audited by gsd-security-auditor on 2026-12-27; `block_on: high`. 62 of 65 closed, two open threats
+block, one open threat is below the block threshold.
 
 ## Trust Boundaries
 
@@ -46,7 +46,7 @@ block, two open threats are below the block threshold.
 | T-99-16 | Tampering | downloaded package | critical | mitigate | tauri.conf.json:71 pubkey; plugin 2.10.1 updater.rs:712 verifies in download(); app_update_native.rs:1077 pins no override. | closed |
 | T-99-17 | Elevation of Privilege | renderer reaching the updater | high | mitigate | app_update_native.rs:1059 no updater permission; only capability file is default.json; no renderer channel found. | closed |
 | T-99-18 | Spoofing | feed text in the question | medium | mitigate | Only offer_from's version is shown; release notes never read; error detail goes to stderr only. | closed |
-| T-99-19 | Denial of Service | a slow feed or download holding start or exit | medium | mitigate | app_update_native.rs:54 30 s and 15 min bounds; token cancels; no registrant while a box is open. | closed |
+| T-99-19 | Denial of Service | a slow feed or download holding start or exit | medium | mitigate | 30 s check bound; download ends after 120 s without data or 6 h in all (`702e6998b5`); token cancels; no registrant while a box is open | closed |
 | T-99-20 | Elevation of Privilege | `capabilitiesDefault`, `tauriShellSource` | high | mitigate | 99-08-SUMMARY 12/12 and 307/307 cases; plant failed both guards; tauriShellSource.test.ts:4378. | closed |
 | T-99-21 | Tampering | a gate that scans nothing after the depth change | medium | mitigate | 99-08-SUMMARY case table, 825 to 824 with one named removal; no floor lowered. | closed |
 | T-99-22 | Information Disclosure | eight redaction gates | high | mitigate | 99-09-SUMMARY 204/204 cases; invented id and username failed the GOG gate. | closed |
@@ -68,14 +68,14 @@ block, two open threats are below the block threshold.
 | T-99-38 | Spoofing | nested code with a broken or missing signature | high | mitigate | release-tauri.yml:833-835 codesign, spctl, stapler; verdicts in 99-RELEASE.md. Note 4. | closed |
 | T-99-39 | Information Disclosure | the baked ITAD key in a printed match | medium | mitigate | meta/noNodeInPackage.cjs:136 prints needle, count, path; test asserts planted neighbour bytes never print. | closed |
 | T-99-40 | Tampering | a rule lost or weakened while the conventions are edited | medium | mitigate | 3e9c754bde changes the conventions region and one bullet; Rust row unchanged; nodeRetired conventions test. | closed |
-| T-99-41 | Repudiation | public privacy and signing statements that are not true | medium | mitigate | `readmeDisclosure` 2/2, but `PRIVACY.md` says a start from a link does not check for updates; on macOS it does (99-REVIEW.md CR-02) | open (non-blocking) |
+| T-99-41 | Repudiation | public privacy and signing statements that are not true | medium | mitigate | `readmeDisclosure` 2/2; the link-start statement in `PRIVACY.md` is true since `f4c17ecdcd` | closed |
 | T-99-42 | Information Disclosure | signing secrets in the dry-run log | high | mitigate | New steps map no secret and set no -x (job env still holds pre-existing secrets); record holds counts. | closed |
 | T-99-43 | Tampering | a release candidate that is not the commit that was tested | high | mitigate | 99-CI-LOG.md:479 names 4bde43d01e; gh shows its five workflows successful. | closed |
 | T-99-44 | Repudiation | a red hidden by a skip or a retry | medium | mitigate | 99-CI-LOG.md:481 Round 6 red has cause and fix commit; runnerless re-runs recorded. | closed |
 | T-99-45 | Tampering | a tag on an untested commit | high | mitigate | gh: published d89a33d213 and c4d3c20f92 release builds started after Rust tests passed; both on main. Note 3. | closed |
 | T-99-46 | Tampering | a manifest with a wrong link, key or version | high | mitigate | 99-RELEASE.md:35-37 release-check.cjs passes a good case, fails wrong version and missing key. | closed |
 | T-99-47 | Elevation of Privilege | publishing by accident | medium | mitigate | 99-RELEASE.md:71 release still a draft, feed still 0.8.0. | closed |
-| T-99-48 | Information Disclosure | account data in results or in the copied data folder | high | mitigate | Records clean, Mac folder mode 0700 outside repo; copies not deleted (99-23-SUMMARY.md:167). | open |
+| T-99-48 | Information Disclosure | account data in results or in the copied data folder | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux copies still to be deleted by the operator | open |
 | T-99-49 | Tampering | loss of the operator's settings or credentials by the new build | high | mitigate | 99-UAT.md:60 copy made before first start; 0.15.6 installer is the way back. | closed |
 | T-99-50 | Spoofing | a wrong or altered installer is tested | medium | mitigate | Mac dmgs (99-RELEASE.md:131) and published AppImage (UAT #91) compared; none recorded for Windows setup file. | open (non-blocking) |
 | T-99-51 | Tampering | feed content other than the release's manifest | high | mitigate | 99-RELEASE.md:200 feed bytes equal release manifest, anonymously; likewise 0.16.1; plugin verifies signature. | closed |
@@ -83,7 +83,7 @@ block, two open threats are below the block threshold.
 | T-99-53 | Repudiation | a failed live check that disappears | medium | mitigate | 99-RELEASE.md:142 every non-pass item has a row; all named todos exist. | closed |
 | T-99-54 | Tampering | the package between GitHub and the app | critical | mitigate | updater.rs:712 verifies before install; UAT #15 updated app passes codesign, notarized, stapled. | closed |
 | T-99-55 | Denial of Service | an update that leaves no working app | high | mitigate | 99-UPDATE-REHEARSAL.md:6 pass; interrupted download UAT #14, #54, #92; previous feed file kept. | closed |
-| T-99-56 | Information Disclosure | copies of the data folder after the test | high | mitigate | 99-22-SUMMARY.md:59 folders still exist; `~/GameLib-gate-99` is present on this Mac. | open |
+| T-99-56 | Information Disclosure | copies of the data folder after the test | high | mitigate | Mac copies deleted 2026-12-27 on the operator's word, only two `feed-before-*.json` files kept; Windows and Linux copies still to be deleted by the operator | open |
 | T-99-57 | Repudiation | a criterion called met without proof | medium | mitigate | 99-RELEASE.md:254 every row has proof and verdict; run 52013020459 green on three systems. | closed |
 | T-99-58 | Information Disclosure | account names in evidence lines | low | mitigate | Success table cites item numbers and log words; pattern scan found no account data. | closed |
 | T-99-59 | Tampering | a crate left out of the test command | medium | mitigate | .github/workflows/rust-test.yml:146; rustTestWorkflow.test.ts:17 with planted mutations. Note 5. | closed |
@@ -96,16 +96,16 @@ block, two open threats are below the block threshold.
 
 ## Open Threats
 
-- **T-99-48, T-99-56 (high, blocking):** the copies of the data folder made for the live gate are not deleted. `~/GameLib-gate-99` exists on the Mac;
-  the Windows and Linux folders are open by 99-22-SUMMARY.md. They close when the operator deletes the copies or accepts the risk here. Before
-  deleting: on Linux move the AppImage in use out of the folder and point the `gamelib://` handler to it; on the Mac keep the two
-  `feed-before-*.json` files if they are still wanted.
+- **T-99-48, T-99-56 (high, blocking):** the copies of the data folder made for the live gate. The operator decided on 2026-12-27 to delete them.
+  Mac: done. Windows `C:\Users\grays\GameLib-gate-99` and Linux `~/GameLib-gate-99`: the operator deletes them; both threats close on that word.
 - **T-99-50 (medium):** no digest comparison is recorded for the Windows setup file used in the sittings.
-- **T-99-41 (medium):** the auditor closed it; reopened here because of 99-REVIEW.md CR-02.
 
 ## Outside the Register
 
-- `src-tauri/deny.toml` ignores six `zip` advisories with the reason that nothing invokes the updater. That is not true since 99-06.
+- `src-tauri/deny.toml` ignored six `zip` advisories for a reason that was false since 99-06. Each was judged again: all six stay ignored, with
+  true reasons (`56e433dee9`). The Windows update package is a plain setup program, and its signature is checked before anything is unpacked.
+- 99-REVIEW.md WR-06: packages still reach the draft before they are inspected. A release without all three passed-checks marks cannot reach the
+  updater feed (`5a7914d76a`); not yet run in a real release.
 
 ## Accepted Risks Log
 
@@ -118,3 +118,4 @@ block, two open threats are below the block threshold.
 | Audit Date | Threats Total | Closed | Open | Run By |
 |------------|---------------|--------|------|--------|
 | 2026-12-27 | 65 | 61 | 4 | gsd-security-auditor, orchestrator |
+| 2026-12-27, after the review fixes | 65 | 62 | 3 | orchestrator |
