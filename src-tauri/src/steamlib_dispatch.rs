@@ -222,7 +222,7 @@ pub(crate) fn steamlib_exit_flush(bound: Duration) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use gamelib_steamlib::persist::PersistClass;
     use gamelib_store::atomic::{write_atomic, Durability};
@@ -235,7 +235,7 @@ mod tests {
     /// The facade is process-wide: tests that install an owner take turns.
     static FACADE: Mutex<()> = Mutex::new(());
 
-    fn facade_turn() -> std::sync::MutexGuard<'static, ()> {
+    pub(crate) fn facade_turn() -> std::sync::MutexGuard<'static, ()> {
         let turn = FACADE.lock().unwrap_or_else(|e| e.into_inner());
         facade::reset_for_test();
         turn

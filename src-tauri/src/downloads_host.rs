@@ -1768,12 +1768,19 @@ mod tests {
             "/games/gog/g1",
             "/games/sideload/s1",
         );
+        // Through the production stores, which read the process's library owner.
         let title = |app: &str| {
-            steam_library_info(Some(&stores.steam), app).map(|info| info["title"].clone())
+            InstalledStores
+                .game_info("steam", app)
+                .map(|info| info["title"].clone())
         };
+        let _turn = crate::steamlib_dispatch::tests::facade_turn();
+        assert_eq!(title("440"), None);
+
+        gamelib_steamlib::dispatch::facade::install_for_test(stores.steam.clone());
         assert_eq!(title("440"), Some(json!("Steam One")));
         assert_eq!(title("1"), None);
-        assert_eq!(steam_library_info(None, "440"), None);
+        gamelib_steamlib::dispatch::facade::reset_for_test();
     }
 
     #[test]

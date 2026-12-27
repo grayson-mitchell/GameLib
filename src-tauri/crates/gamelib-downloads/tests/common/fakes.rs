@@ -26,7 +26,8 @@ use gamelib_downloads::ports::{
 use gamelib_downloads::store::{DownloadStore, StoreWrite, ROW_KEY};
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::host::{Store, StoreHost};
+use gamelib_store::atomic::write_atomic;
+use gamelib_store::host::{Store, StoreHost, Writer};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
 use serde_json::{json, Map, Value};
@@ -292,6 +293,7 @@ pub struct FakeHost {
     home: tempfile::TempDir,
     hold: Mutex<Option<Hold>>,
     head_check: Mutex<Option<oneshot::Receiver<()>>>,
+    size_lookup: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 /// One armed [`FakeHost::hold_at_log`].
@@ -338,6 +340,13 @@ impl FakeHost {
     pub fn hold_head_check(&self) -> oneshot::Sender<()> {
         let (release, held) = oneshot::channel();
         *self.head_check.lock().unwrap() = Some(held);
+        release
+    }
+
+    /// Makes the next size lookup answer only once the returned sender is used or dropped.
+    pub fn hold_size_lookup(&self) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        *self.size_lookup.lock().unwrap() = Some(held);
         release
     }
 
@@ -482,7 +491,13 @@ impl Host for FakeHost {
                 _ => "?? MB".to_owned(),
             }
         };
-        Box::pin(async move { Ok(text) })
+        let held = self.size_lookup.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            Ok(text)
+        })
     }
 
     fn gog_redist_element(&self, element: Json) -> BoxFuture<Result<Option<Json>, String>> {
@@ -679,6 +694,8 @@ pub struct Fakes {
     pub runner: Arc<FakeRunner>,
     pub host: Arc<FakeHost>,
     pub ctx: DownloadsCtx,
+    /// While set, every write of the store fails and leaves its file as it was.
+    pub store_fails: Arc<AtomicBool>,
     /// The case's fixture files that are still on disk, relative to the fake home.
     watched: BTreeSet<String>,
 }
@@ -721,6 +738,7 @@ impl Fakes {
             home,
             hold: Mutex::default(),
             head_check: Mutex::default(),
+            size_lookup: Mutex::default(),
         });
         let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
         let ctx = DownloadsCtx {
@@ -743,6 +761,7 @@ impl Fakes {
             runner,
             host,
             ctx,
+            store_fails: Arc::default(),
             watched,
         }
     }
@@ -956,7 +975,16 @@ fn store_path(dir: &tempfile::TempDir) -> PathBuf {
 
 fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> (DownloadsHandle, Arc<Store>) {
     let row = row_for_key(ROW_KEY).unwrap();
-    let opened = StoreHost::new().open_row(row, store_path(dir)).unwrap();
+    let fails = Arc::clone(&fakes.store_fails);
+    let writer: Writer = Arc::new(move |path, bytes, durability| {
+        if fails.load(Ordering::SeqCst) {
+            return Err(std::io::Error::other("scripted write failure"));
+        }
+        write_atomic(path, bytes, durability)
+    });
+    let opened = StoreHost::with_writer(writer)
+        .open_row(row, store_path(dir))
+        .unwrap();
     let recorder = fakes.recorder.clone();
     let store = DownloadStore::new(Arc::clone(&opened)).observed(move |write| {
         let (op, key, value) = match write {
