@@ -130,6 +130,11 @@ export function useInstallLocationActions(gameInfo: GameInfo) {
     startMove,
     startSetFolder,
     moveFailed: moveRow.phase === 'failed',
+    // The Move row action covers the folder picker as well as the move invoke.
+    // No status is set until the move starts, so a picker that never appeared
+    // used to leave the row looking idle (G-100-20). `settingFolder` below
+    // follows the same pattern for Wrong folder?.
+    moveBusy: moveRow.phase === 'busy',
     setFolderFailed: folderRow.phase === 'failed',
     // changeInstallPath has no status flag (research Pattern 4): the row's own
     // busy phase stands in for one.

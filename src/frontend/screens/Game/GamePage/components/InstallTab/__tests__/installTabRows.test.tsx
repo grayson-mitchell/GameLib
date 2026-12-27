@@ -732,15 +732,15 @@ describe('Location row (CR-02)', () => {
   describe('G-100-20: Move reads busy while its folder picker is open', () => {
     // Move…, then Yes in the confirmation, as the two buttons do.
     function pressMoveAndConfirm(game: GameInfo) {
+      type Confirm = { buttons: Array<{ onClick: () => Promise<void> }> }
       const showDialogModal = jest.fn()
       useUiState.setState({ showDialogModal })
       const tree = renderLocation(game).tree as ReactElement<Props>
       const move = findAction(tree, 'Move…') as ReactElement<Props>
       ;(move.props.onClick as () => void)()
-      const dialog = showDialogModal.mock.calls[0]?.[0] as {
-        buttons: Array<{ onClick: () => Promise<void> }>
-      }
-      return { showDialogModal, done: dialog.buttons[0]!.onClick() }
+      const calls = showDialogModal.mock.calls as unknown as [Confirm][]
+      const confirm = calls[0]![0]
+      return { showDialogModal, done: confirm.buttons[0]!.onClick() }
     }
 
     const moveAction = (game: GameInfo) =>
