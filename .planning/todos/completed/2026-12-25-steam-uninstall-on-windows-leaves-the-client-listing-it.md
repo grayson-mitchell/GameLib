@@ -7,6 +7,8 @@ platform: any
 ready: code
 files:
   - src-tauri/crates/gamelib-steaminstall/src/delete.rs
+resolved: 2026-12-29
+resolution: "Quick 261228-ue7. Live checks: 2026-12-29-live-checks-of-the-steam-uninstall-fixes.md"
 ---
 
 ## Operator decision (2026-12-27)
