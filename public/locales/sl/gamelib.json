@@ -49,8 +49,7 @@
         }
     },
     "button": {
-        "close": "Zapri",
-        "paste": "Prilepi"
+        "close": "Zapri"
     },
     "consoleMode": {
         "installNext": "Naslednji",

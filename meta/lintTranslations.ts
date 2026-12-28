@@ -15,11 +15,11 @@
  * and keys compared.
  *
  * D-15 (Phase 34.8-09): the general-purpose `pnpm lint-translations`
- * invocation above still checks all four namespaces, unchanged. A
+ * invocation above still checks all three namespaces, unchanged. A
  * SEPARATE, `gamelib`-only invocation exists (`pnpm lint-translations:gamelib`)
  * for anything that wires this script's checks into an actionable CI-facing
  * gate. Running these checks across all 49 locales for the three upstream
- * namespaces (`translation`/`gamepage`/`login`) surfaces a wall of
+ * namespaces (`translation`/`gamepage`) surfaces a wall of
  * pre-existing failures on Weblate-sourced data this fork does not own and
  * cannot fix -- a gate with unactionable noise stops being read. Scope is
  * read from `LINT_TRANSLATIONS_NAMESPACES` (comma-separated), not a CLI
@@ -37,7 +37,7 @@
  * reusing the D-05/D-06 split `meta/i18nCatalogChurnGuard.ts` already
  * establishes for `public/locales/`: `gamelib` is fork-owned (this fork
  * authors it, so an absent one is a real defect -- a hard, counted, named
- * failure with a non-zero exit code); `gamepage`/`login`/`translation` are
+ * failure with a non-zero exit code); `gamepage`/`translation` are
  * upstream Weblate-sourced data this fork neither owns nor can fix (an
  * absent one is simply not yet translated for that locale -- reported on
  * one clean line, no stack trace, no exit-code contribution). This is what
@@ -77,7 +77,7 @@ import {
 } from 'graceful-fs'
 import { join, resolve } from 'path'
 
-const ALL_NAMESPACES = ['gamelib', 'gamepage', 'login', 'translation'] as const
+const ALL_NAMESPACES = ['gamelib', 'gamepage', 'translation'] as const
 type Namespace = (typeof ALL_NAMESPACES)[number]
 
 // there are many extra keys in translation files without a matching
@@ -88,7 +88,7 @@ const printExtraTransations = false
 
 // D-05/D-06 split-brain (see meta/i18nCatalogChurnGuard.ts's own header):
 // `gamelib` is the only fork-owned namespace under public/locales/ --
-// `gamepage`/`login`/`translation` are upstream Weblate-sourced data this
+// `gamepage`/`translation` are upstream Weblate-sourced data this
 // fork neither owns nor can fix. This is a REUSED decision, not a new one:
 // it is what lets an absent fork-owned catalog fail the gate while an
 // absent upstream catalog stays a report.

@@ -49,8 +49,7 @@
         }
     },
     "button": {
-        "close": "Uždaryti",
-        "paste": "Įklijuoti"
+        "close": "Uždaryti"
     },
     "consoleMode": {
         "installNext": "Sekantis",

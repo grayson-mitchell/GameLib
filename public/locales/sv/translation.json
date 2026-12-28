@@ -430,7 +430,6 @@
         "website": "Laddar webbsida"
     },
     "login": {
-        "alternative_method": "Alternativ inloggningsmetod",
         "epic": "Epic Games-inloggning",
         "gog": "GOG-inloggning",
         "message": "Logga in på önskad plattform. Du kan vara inloggad på fler än en plattform samtidigt.",

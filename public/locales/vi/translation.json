@@ -429,7 +429,6 @@
         "website": "Đang Tải Trang Web"
     },
     "login": {
-        "alternative_method": "Phương Thức Đăng Nhập Thay Thế",
         "epic": "Đăng Nhập Epic Games",
         "gog": "Đăng Nhập GOG",
         "message": "Đăng nhập với nền tảng của bạn. Bạn có thể đăng nhập vào nhiều nền tảng cùng một lúc.",

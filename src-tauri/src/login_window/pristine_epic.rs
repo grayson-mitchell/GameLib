@@ -10,8 +10,7 @@ use super::*;
 // surface instead of the CONFIRMED root cause (`window.isTauri`, `__TAURI_INTERNALS__`,
 // `window.ipc`, 8 `__TAURI_PLUGIN_*`/`__TAURI_IIFE__` keys, notification-plugin `Notification`
 // override -- proven non-configurable AND non-writable via 3-arm fingerprint elimination,
-// debug file Evidence 2026-08-02). SIDLogin stays untouched as the working, live-verified
-// primary path -- this is Epic's ALTERNATIVE tile only.
+// debug file Evidence 2026-08-02). This window is Epic's one sign-in path.
 //
 // MECHANISM: `tauri::WebviewWindowBuilder` (used by every other arm below, including THIS SAME
 // arm for non-Epic runners) ALWAYS injects Tauri's core.js -- there is no public builder flag to

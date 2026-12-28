@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "關閉",
-        "paste": "貼上"
+        "close": "關閉"
     },
     "consoleMode": {
         "installNext": "下一個",

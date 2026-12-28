@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Itxi",
-        "paste": "Itsatsi"
+        "close": "Itxi"
     },
     "consoleMode": {
         "installNext": "Hurrengoa",

@@ -51,6 +51,8 @@ regex = { version = "1", default-features = false, features = ["std", "perf"] }
 prost = "0.14"
 xz2 = { version = "0.1", features = ["static"] }
 sha2 = "0.10"
+# nile names an account's token file by the md5 of the user id. Locked already (gamelib-info).
+md-5 = "0.10"
 
 # The free space of a game's disk, one call per system.
 [target.'cfg(unix)'.dependencies]

@@ -589,8 +589,7 @@
         }
     },
     "button": {
-        "close": "Schließen",
-        "paste": "Einfügen"
+        "close": "Schließen"
     },
     "edit-game": {
         "sgdb": {

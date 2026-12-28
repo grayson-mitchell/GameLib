@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Затваряне",
-        "paste": "Поставяне"
+        "close": "Затваряне"
     },
     "consoleMode": {
         "installNext": "Следващо",

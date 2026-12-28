@@ -49,8 +49,7 @@
         }
     },
     "button": {
-        "close": "Закрыть",
-        "paste": "Вставить"
+        "close": "Закрыть"
     },
     "consoleMode": {
         "installNext": "Следующий",

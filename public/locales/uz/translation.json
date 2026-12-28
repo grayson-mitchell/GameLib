@@ -478,7 +478,6 @@
         "website": "Veb-sayt yuklanmoqda"
     },
     "login": {
-        "alternative_method": "Muqobil kirish usuli",
         "epic": "Epic Games tizimiga kirish",
         "gog": "GOG tizimiga kirish",
         "message": "Platformangiz bilan tizimga kiring. Siz bir vaqtning o'zida bir nechta platformaga kirishingiz mumkin.",

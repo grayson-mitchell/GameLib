@@ -2051,6 +2051,7 @@ dependencies = [
  "indexmap 2.14.0",
  "json5",
  "libc",
+ "md-5",
  "prost",
  "regex",
  "serde",

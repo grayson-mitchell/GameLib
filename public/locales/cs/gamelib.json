@@ -49,8 +49,7 @@
         }
     },
     "button": {
-        "close": "Zavřít",
-        "paste": "Vložit"
+        "close": "Zavřít"
     },
     "consoleMode": {
         "installNext": "Další",

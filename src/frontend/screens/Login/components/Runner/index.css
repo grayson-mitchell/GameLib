@@ -35,10 +35,6 @@
   text-align: center;
 }
 
-.alternative > svg {
-  fill: var(--background-lighter) !important;
-}
-
 .runnerWrapper:not(.disabled) .runnerLogin:hover {
   color: var(--accent);
 }
@@ -48,7 +44,7 @@
    `--border-color` -- that token resolves to an invisible grey (1.08:1) in 10
    of 13 themes despite its own comment calling itself universal. Inset
    (negative offset) so it paints inside the 60px fixed-height row without
-   reflow, same reasoning as the deprecated wrapper outline below. A disabled
+   reflow. A disabled
    tile is tabIndex -1 and never receives focus, so no `.disabled` arm. */
 .runnerWrapper .runnerLogin:focus-visible {
   outline: 2px solid var(--accent);
@@ -84,6 +80,15 @@
   fill: var(--body-background);
 }
 
+/* Quick task 261229-c3e: an expired tile holds Reconnect and Logout in one row.
+   Applied only then, so the other tiles do not move. */
+.runnerButtons.withExpiredLogout {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .userData {
   color: var(--text-secondary);
   /* Sizes the connected-state indicator (quick task 260815-kt0). The container is
@@ -106,27 +111,8 @@
   font-style: italic;
 }
 
-/* Quick task 260805-d62: purely visual deletion-pending marker for the interactive
-   legendary/SID login ahead of ROADMAP Phase 34.7. `outline` (not `border`) is used
-   on the wrapper because `.runnerWrapper` is a fixed-height flex row -- a border
-   would shift layout by its own width, while an inset outline paints without
-   reflow. The hover rule must out-specify the existing (0,4,0) hover rule below,
-   which would otherwise repaint this tile accent-coloured on hover. */
-.runnerLogin.deprecated {
-  color: var(--danger);
-}
-
-.runnerWrapper:not(.disabled) .runnerLogin.deprecated:hover {
-  color: var(--danger-hover, var(--danger));
-}
-
-.runnerWrapper.deprecated {
-  outline: 1px solid var(--danger);
-  outline-offset: -1px;
-}
-
 /* Quick task 261003-u48 (D-6): minimal CSS blast radius. `.runnerLogin` is a
-   block div shared by all six primary tiles AND the alternative tile --
+   block div shared by every tile --
    turning IT into a flex container would relayout every one of them. The
    flex layout needed to seat the spinner lives only on this modifier class,
    applied only to the one tile that is actually busy. */

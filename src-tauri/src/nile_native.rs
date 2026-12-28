@@ -639,6 +639,14 @@ mod tests {
             json!({ "name": "Player One", "user_id": "amzn-1" }).to_string(),
         )
         .unwrap();
+        // The token file of a signed-in account: `<md5("amzn-1")>.enc`.
+        std::fs::write(
+            ctx.paths
+                .nile_config
+                .join("b8d45d7b098ab72c365099d2b2b25b0f.enc"),
+            "never read",
+        )
+        .unwrap();
     }
 
     #[test]

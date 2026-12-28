@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "மூடு",
-        "paste": "ஒட்டு"
+        "close": "மூடு"
     },
     "consoleMode": {
         "installNext": "அடுத்தது",

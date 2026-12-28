@@ -50,8 +50,7 @@
         }
     },
     "button": {
-        "close": "Dún",
-        "paste": "Greamaigh"
+        "close": "Dún"
     },
     "consoleMode": {
         "installNext": "Ar Aghaidh",

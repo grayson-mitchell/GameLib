@@ -19,6 +19,11 @@
 //! that crashed inside nile's `is_token_expired` on bad data ([`token_is_undecryptable`]), whatever the wording: a token
 //! scrambled on 2026-12-23 said `PKCS#7 padding is incorrect.` where the capture says `Padding is incorrect.`. It sits above `classify_nile_output`, which stays byte for byte the TS classifier `golden/classify` pins.
 //!
+//! **Delta `nile-probe-missing-token-is-expired`.** An account file with no token file cannot work, and what nile says
+//! then depends on the run: some exit before they need a token, others crash on the empty values. So after the run the
+//! probe looks for the file (`user::token_file_missing`) and answers `expired` when it is not there, whatever the output
+//! said.
+//!
 //! **Delta `nile-probe-answers-only`.** The TS pass applied its own answer; 92.2-16 also sent a `verdict` frame. 92.3 keeps
 //! only the answer: a probe a sign-in or sign-out overtook is stale, and the caller fences on the epoch it is handed.
 
@@ -29,7 +34,7 @@ use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_signin::SignInProbeOutcome;
 
-use super::epoch;
+use super::{epoch, user};
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
 use crate::parse::classify::{classify_nile_output, ClassifierInput, OutputCapture};
@@ -129,6 +134,12 @@ pub async fn probe_session(ctx: &NileCtx, host: &RunnerHost) -> ProbeAnswer {
                 aborted: res.abort == Some(true),
             })
         }
+    };
+    // delta nile-probe-missing-token-is-expired
+    let outcome = if user::token_file_missing(ctx) {
+        SignInProbeOutcome::Expired
+    } else {
+        outcome
     };
     ProbeAnswer {
         outcome,

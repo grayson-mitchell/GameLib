@@ -79,6 +79,7 @@ const DELTAS: &[&str] = &[
     "nile-list-updates-errors-are-fixed-words",
     "nile-refresh-is-single-flight",
     "nile-sync-error-line-is-not-a-proven-session",
+    "nile-sync-missing-token-is-expired",
     "nile-sync-undecryptable-token-is-expired",
     "nile-unresolvable-nile-makes-no-recorded-call",
     "nile-verdict-log-line-is-the-ts-owners",
@@ -663,6 +664,13 @@ fn replay_ctx(name: &str, case: &Value) -> Result<Replay, String> {
             config_root,
             "current_user.json",
             &Value::String(STANDARD_USER.to_string()),
+            &roots,
+        );
+        // Signed in with a token: `<md5(user_id)>.enc` beside the account file.
+        write_seed_file(
+            config_root,
+            "5a2d80ca57ea2ebdfb8b521cbba19dd5.enc",
+            &Value::String("never read".to_string()),
             &roots,
         );
     }

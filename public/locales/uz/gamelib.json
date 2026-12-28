@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Yopish",
-        "paste": "Joylashtirish"
+        "close": "Yopish"
     },
     "consoleMode": {
         "installNext": "Keyingi",

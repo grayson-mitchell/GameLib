@@ -433,7 +433,6 @@
         "website": "Webサイトを読み込み中"
     },
     "login": {
-        "alternative_method": "別のログイン方法",
         "epic": "Epic Gamesログイン",
         "gog": "GOGログイン",
         "message": "お使いのプラットフォームにログインします。同時に複数のプラットフォームにログインすることができます。",

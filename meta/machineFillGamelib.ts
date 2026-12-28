@@ -9,8 +9,8 @@
  * value. This is what lets a human correction survive every future re-run.
  * `{{interpolation}}` placeholders and `_one`/`_other` plural siblings must
  * survive a fill unchanged. English (`en/gamelib.json`) is the only source
- * of truth -- the three upstream Heroic catalogs (`translation.json`,
- * `gamepage.json`, `login.json`) are read-only translation memory (D-11);
+ * of truth -- the two upstream Heroic catalogs (`translation.json` and
+ * `gamepage.json`) are read-only translation memory (D-11);
  * this script must never write to them (D-05's `assertNoUpstreamChurn` is
  * the mechanical backstop, but this script must not attempt it in the
  * first place).
@@ -1064,7 +1064,7 @@ function resolveLocales(): string[] {
 
 // ---------------------------------------------------------------------------
 // CLI: per-locale fill + D-10 provenance write. Upstream catalogs
-// (translation.json / gamepage.json / login.json) are opened READ-ONLY here
+// (translation.json / gamepage.json) are opened READ-ONLY here
 // -- grep this file for any `writeFileSync(...)` naming those filenames to
 // confirm none exists.
 // ---------------------------------------------------------------------------
@@ -1096,13 +1096,10 @@ function buildMemoryFor(locale: string) {
   const localeGamepage = readJsonFile(
     join(LOCALES_DIR, locale, 'gamepage.json')
   )
-  const enLogin = readJsonFile(join(LOCALES_DIR, 'en', 'login.json'))
-  const localeLogin = readJsonFile(join(LOCALES_DIR, locale, 'login.json'))
 
   return (source: string) => [
     ...buildTranslationMemory(enTranslation, localeTranslation, source),
-    ...buildTranslationMemory(enGamepage, localeGamepage, source),
-    ...buildTranslationMemory(enLogin, localeLogin, source)
+    ...buildTranslationMemory(enGamepage, localeGamepage, source)
   ]
 }
 
@@ -1148,8 +1145,8 @@ async function fillOneLocale(
   }
 
   // Note: this writes ONLY public/locales/<locale>/gamelib.json and its
-  // gamelib.mt.json sidecar -- never translation.json/gamepage.json/
-  // login.json, which are read-only translation memory (D-11).
+  // gamelib.mt.json sidecar -- never translation.json/gamepage.json,
+  // which are read-only translation memory (D-11).
   writeFileSync(targetPath, JSON.stringify(result.merged, null, 4) + '\n')
   writeFileSync(manifestPath, JSON.stringify(result.manifest, null, 2) + '\n')
 }

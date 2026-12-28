@@ -57,7 +57,6 @@ export interface AccountSlices {
   epic: {
     library: GameInfo[]
     username?: string
-    login: (sid: string) => Promise<string>
     logout: () => Promise<void>
   }
   gog: {

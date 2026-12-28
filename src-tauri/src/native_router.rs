@@ -817,10 +817,9 @@ fn run_send_job(ctx: &Arc<NativeCtx>, job: NativeSendJob) -> Result<(), String> 
         ("openAppManagementSettings", SendPayload::OpenAppManagementSettings) => {
             app_shell_native::run_open_app_management_settings(&ctx.host)
         }
-        (
-            "openLoginPage" | "openKofiPage" | "openWinePrefixFAQ" | "openSidInfoPage",
-            SendPayload::OpenFixedPage(page),
-        ) => app_shell_native::run_open_fixed_page(&ctx.host, page),
+        ("openKofiPage" | "openWinePrefixFAQ", SendPayload::OpenFixedPage(page)) => {
+            app_shell_native::run_open_fixed_page(&ctx.host, page)
+        }
         ("notify", SendPayload::Notify { title, body }) => {
             app_shell_native::run_notify(&ctx.host, title, body)
         }
@@ -1034,13 +1033,6 @@ impl NativeRouter {
         );
         // Phase 98 (98-05): the fixed-page link sends of the `app-shell` slice. The sidecar no longer registers them (one owner).
         send.insert(
-            "openLoginPage",
-            SendRoute {
-                slice: APP_SHELL_SLICE,
-                validate: app_shell_native::parse_open_login_page,
-            },
-        );
-        send.insert(
             "openKofiPage",
             SendRoute {
                 slice: APP_SHELL_SLICE,
@@ -1052,13 +1044,6 @@ impl NativeRouter {
             SendRoute {
                 slice: APP_SHELL_SLICE,
                 validate: app_shell_native::parse_open_wine_prefix_faq,
-            },
-        );
-        send.insert(
-            "openSidInfoPage",
-            SendRoute {
-                slice: APP_SHELL_SLICE,
-                validate: app_shell_native::parse_open_sid_info_page,
             },
         );
         // `openWebviewPage` takes one URL and applies the SAME validator and opener as `openExternalUrl` (T-98-10): one URL policy.
@@ -2842,9 +2827,7 @@ mod tests {
         "openDialog",
         "openAppManagementSettings",
         "openKofiPage",
-        "openLoginPage",
         "openWinePrefixFAQ",
-        "openSidInfoPage",
         "openWebviewPage",
         "notify",
         "lock",
@@ -3090,12 +3073,10 @@ mod tests {
     fn each_fixed_page_send_reaches_the_host_with_its_url_through_the_router() {
         let (router, opened) = recording_router();
         for (channel, url) in [
-            ("openLoginPage", "https://legendary.gl/epiclogin"),
             ("openKofiPage", "https://ko-fi.com/gamelib"),
-            ("openWinePrefixFAQ", "https://wiki.winehq.org/FAQ#Wineprefixes"),
             (
-                "openSidInfoPage",
-                "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login",
+                "openWinePrefixFAQ",
+                "https://wiki.winehq.org/FAQ#Wineprefixes",
             ),
         ] {
             assert_eq!(router.route_send(channel, &[]), Some(Ok(())), "{channel}");

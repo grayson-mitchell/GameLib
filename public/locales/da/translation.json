@@ -915,7 +915,6 @@
     "GOG": "GOG",
     "login": {
         "externalLogin": "Eksternt login",
-        "alternative_method": "Alternativ login-metode",
         "epic": "Epic Games login",
         "gog": "GOG login",
         "message": "Log ind med din platform. Du kan logge ind på mere end én platform på samme tid.",
