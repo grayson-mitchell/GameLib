@@ -48,6 +48,8 @@
 //! cancelled run has ended, the entry in the queue is the new request's: that run's settle records
 //! the history and moves the queue on, and neither removes the entry nor says it is done. An entry a
 //! cancel could not remove does not start while that run unwinds, unless it is asked for again.
+//! The history entry of a cancelled download is written at the end of its run, or by the cancel
+//! itself when no run is left to write it. A download that never started has none.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -666,6 +668,7 @@ impl Actor {
         if self.is_current(&entry) {
             self.current = None;
         }
+        self.record_cancelled(entry.clone());
         self.advance_after_removal(index, &entry).await;
     }
 
@@ -751,6 +754,38 @@ impl Actor {
             &format!("{app} added to download manager finished."),
         );
         self.publish();
+    }
+
+    /// Records `entry`, which a cancel has taken out of the queue, when no run will: it had started,
+    /// and its run was paused and has settled, was superseded, or was of an earlier session. The
+    /// GOG redistributables are not recorded.
+    fn record_cancelled(&mut self, mut entry: Json) {
+        if is_redist(&entry)
+            || element::start_time(&entry).is_none()
+            || self.a_run_will_record(&entry)
+        {
+            return;
+        }
+        element::set_end_time(&mut entry, self.ctx.clock.now_ms());
+        self.add_to_finished(entry, Some(DmStatus::Abort), false);
+        self.emit();
+    }
+
+    /// Whether the end of a run in flight will write the history of `entry`. A run that is merely
+    /// paused records nothing when it ends, and neither does a superseded one.
+    fn a_run_will_record(&self, entry: &Json) -> bool {
+        let app = element::app_name(entry).unwrap_or_default();
+        self.runs.iter().any(|run| {
+            element::same_entry(&run.element, entry)
+                && run.stop != Some(Stop::Paused)
+                && !self.is_superseded(app, run.generation)
+        })
+    }
+
+    /// Whether a later start of `app` has superseded its run of `generation`.
+    fn is_superseded(&self, app: &str, generation: u64) -> bool {
+        let latest = self.latest.get(app);
+        latest.is_some_and(|latest| generation < *latest)
     }
 
     /// The end of a loop: the queue is idle unless it was paused. Nothing is emitted for it.
@@ -1050,9 +1085,8 @@ impl Actor {
             );
             return;
         }
-        match self.latest.get(&app) {
-            Some(latest) if generation < *latest => return self.superseded(&app).await,
-            _ => {}
+        if self.is_superseded(&app, generation) {
+            return self.superseded(&app).await;
         }
         if !self.in_flight(&app) {
             self.latest.remove(&app);
@@ -1330,7 +1364,15 @@ impl Actor {
         let started = current.is_some() || element::start_time(&queued).is_some();
         let target = current.clone().unwrap_or(queued);
         for dlc in element::install_dlcs(&target) {
-            self.remove_from_queue(dlc, Some(runner), true);
+            let mut queued = self.queue.iter();
+            let entry = queued
+                .find(|e| element::app_name(e) == Some(dlc) && element::runner(e) == Some(runner))
+                .cloned();
+            if self.remove_from_queue(dlc, Some(runner), true) {
+                if let Some(entry) = entry {
+                    self.record_cancelled(entry);
+                }
+            }
         }
         let running = self
             .runs
@@ -1347,6 +1389,7 @@ impl Actor {
         }
         // Read only now: the DLC entries that left above may have been ahead of it.
         let index = self.queue.iter().position(&named);
+        let entry = index.map(|index| self.queue[index].clone());
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
         let removed = self.remove_from_queue(app, Some(runner), true);
         if current.is_some() {
@@ -1356,7 +1399,8 @@ impl Actor {
             self.delete_cancelled(target.clone());
         }
         // An entry that could not be removed is still queued, and nobody asked for it to run.
-        if let (true, Some(index)) = (removed, index) {
+        if let (true, Some(index), Some(entry)) = (removed, index, entry) {
+            self.record_cancelled(entry);
             self.advance_after_removal(index, &target).await;
         }
     }
