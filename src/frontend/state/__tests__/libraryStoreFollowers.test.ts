@@ -246,6 +246,28 @@ describe('a runner-scoped refresh whose store push lands after the RPC response 
     expect(g1?.is_installed).toBe(true)
   })
 
+  // Todo 2026-11-29-steam-refresh-removes-an-entry-but-leaves-its-metadata, its renderer half.
+  it('a Steam game that leaves the snapshot leaves the library, and the other Steam games stay', () => {
+    disposeFollowers = registerLibraryStoreFollowers()
+    pushCacheWrite('steam_library', 'games', [
+      game('10', 'steam'),
+      game('20', 'steam'),
+      game('30', 'steam')
+    ])
+    expect(names(useLibraryState.getState().steamLibrary)).toEqual([
+      '10',
+      '20',
+      '30'
+    ])
+
+    pushCacheWrite('steam_library', 'games', [
+      game('10', 'steam'),
+      game('30', 'steam')
+    ])
+
+    expect(names(useLibraryState.getState().steamLibrary)).toEqual(['10', '30'])
+  })
+
   it('the returned disposer stops the library following the store', () => {
     const dispose = registerLibraryStoreFollowers()
     dispose()

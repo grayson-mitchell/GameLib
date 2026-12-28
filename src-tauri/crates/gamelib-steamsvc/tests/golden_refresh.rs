@@ -586,6 +586,7 @@ impl OwnerPort for ScriptedOwner {
             rev: reply["rev"].as_u64().unwrap_or(0),
             upserts,
             removed: strings(&reply["removed"]),
+            removed_in_use: strings(&reply["removedInUse"]),
             needs_reconcile: strings(&reply["needsReconcile"]),
         })
     }
@@ -1382,7 +1383,17 @@ struct Fixture {
 
 /// `keyring_reads` is how many token reads the test expects (the tracer's recording holds one).
 fn fixture(entries: Vec<Value>, shutdown: Shutdown, keyring_reads: usize) -> Fixture {
-    let tracer = case_named(TRACER);
+    fixture_of(TRACER, entries, shutdown, keyring_reads)
+}
+
+/// [`fixture`] over the profile, the library and the host of the case `name`.
+fn fixture_of(
+    name: &str,
+    entries: Vec<Value>,
+    shutdown: Shutdown,
+    keyring_reads: usize,
+) -> Fixture {
+    let tracer = case_named(name);
     let step = &tracer.steps()[0];
     let profile = Profile::new();
     profile.write_seed(&tracer);
@@ -1444,12 +1455,15 @@ fn fixture(entries: Vec<Value>, shutdown: Shutdown, keyring_reads: usize) -> Fix
         store,
         Arc::new(Fixed(BASE_MS)),
         shutdown,
-        RefreshHost {
-            is_mac: false,
-            apple_silicon: false,
-            mac_path_enabled: false,
-            helper_path: None,
-            known_fix: profile.known_fix_ctx(),
+        {
+            let is_mac = name != TRACER && tracer.platform() == "darwin";
+            RefreshHost {
+                is_mac,
+                apple_silicon: false,
+                mac_path_enabled: is_mac && !MAC_PATH_OFF.contains(&name),
+                helper_path: is_mac.then(|| profile.path("<HOME>/bin/steam-bridge-helper")),
+                known_fix: profile.known_fix_ctx(),
+            }
         },
     );
     let call = call_of(step.input(), &profile);
@@ -1782,4 +1796,257 @@ fn the_call_rejects_an_unknown_field_and_the_answer_is_exec_only() {
         serde_json::to_value(outcome).expect("serialises"),
         json!({ "exec": { "stdout": "", "stderr": "deferred" } })
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The metadata of apps a Refresh removes (quick 261229-c3h)
+// ---------------------------------------------------------------------------------------------
+
+/// The app the runs below remove. It has a metadata entry and no recording names it.
+const REMOVED: &str = "55";
+
+/// A successful Mac Steam Refresh, and one that fell back to the CM session.
+const MAC_OK: &str = "refresh--mac-steam-source-ok";
+const MAC_FELL_BACK: &str = "refresh--mac-steam-fallback-helper-failed";
+
+/// One Refresh of a recorded case, with what the two ports answer about [`REMOVED`].
+struct Removal {
+    case: &'static str,
+    /// The result's `goneAppIds`; `None` leaves the member out.
+    named: Option<Value>,
+    removed: Value,
+    in_use: Value,
+    in_flight: &'static [&'static str],
+}
+
+impl Removal {
+    /// The owner removed the app and Steam's answer proves it gone.
+    fn of(case: &'static str) -> Removal {
+        Removal {
+            case,
+            named: Some(json!([REMOVED])),
+            removed: json!([REMOVED]),
+            in_use: json!([]),
+            in_flight: &[],
+        }
+    }
+}
+
+fn removed_entry() -> Value {
+    json!({ "art_cover": "", "art_square": "", "extra": { "reqs": [] } })
+}
+
+/// The case's recorded calls, with [`REMOVED`] in the metadata the CM is sent and in what the ports answer.
+/// `edit` changes the calls further.
+async fn remove_with(removal: &Removal, edit: impl FnOnce(&mut Vec<Value>)) -> Fixture {
+    let case = case_named(removal.case);
+    let mut entries = script_of(&case);
+    for e in entries.iter_mut() {
+        if e["channel"] == "steamcm_refresh" {
+            e["args"][0]["metadata"][REMOVED] = removed_entry();
+            if e["reply"]["ok"] == true {
+                if let Some(named) = &removal.named {
+                    e["reply"]["result"]["goneAppIds"] = named.clone();
+                }
+            }
+        }
+        if e["channel"] == "steamlib_apply_refresh" && e.get("reject").is_none() {
+            e["reply"]["removed"] = removal.removed.clone();
+            e["reply"]["removedInUse"] = removal.in_use.clone();
+        }
+    }
+    edit(&mut entries);
+    let grant = entries[0]["channel"] != "steamcm_session_acquire_open";
+    let mut f = fixture_of(
+        removal.case,
+        entries,
+        Shutdown::new(),
+        case.keyring_calls().len(),
+    );
+    f.deps
+        .metadata
+        .set(REMOVED, Json::from(removed_entry()))
+        .expect("seed the entry");
+    f.deps
+        .metadata
+        .set(
+            &format!("__timestamp.{REMOVED}"),
+            Json::Str("t".to_string()),
+        )
+        .expect("seed its timestamp");
+    f.call.in_flight = removal.in_flight.iter().map(ToString::to_string).collect();
+    if grant {
+        f.trigger.note_refresh_trigger(None, Some(origin_of(&case)));
+    }
+    refresh(&f.deps, f.call.clone()).await;
+    f
+}
+
+fn has_entry(f: &Fixture) -> bool {
+    f.deps.metadata.get(REMOVED).is_some()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removed_app_steam_no_longer_holds_loses_its_metadata_after_the_apply_and_before_the_reconcile(
+) {
+    let after = case_named("refresh--needs-reconcile-after-refresh");
+    let after_calls = after.rust_calls();
+    let needs = after_calls
+        .iter()
+        .find(|e| e["channel"] == "steamlib_apply_refresh")
+        .expect("an apply is recorded")["reply"]["needsReconcile"]
+        .clone();
+    let reconcile = after_calls
+        .iter()
+        .find(|e| e["channel"] == "steamlib_reconcile")
+        .expect("an after-refresh reconcile is recorded")
+        .clone();
+
+    // The CM session off a Mac, and Mac Steam.
+    for case in [TRACER, MAC_OK] {
+        let removal = Removal::of(case);
+        // The recorded reconcile with this case's own Steam root (a Mac's differs).
+        let steam_root = case_named(case).steps()[0].input()["nativeSteamRoot"].clone();
+        assert!(
+            steam_root.is_string(),
+            "{case}: the step names its Steam root"
+        );
+        let mut reconcile = reconcile.clone();
+        reconcile["args"][0]["roots"]["steamRoot"] = steam_root;
+        let f = remove_with(&removal, |entries| {
+            let at = entries
+                .iter()
+                .position(|e| e["channel"] == "steamlib_apply_refresh")
+                .expect("an apply is recorded");
+            entries[at]["reply"]["needsReconcile"] = needs.clone();
+            entries.insert(at + 1, reconcile.clone());
+        })
+        .await;
+        f.owner.finish().expect("exactly the scripted owner calls");
+        f.cm.finish().expect("exactly the scripted CM calls");
+
+        assert!(!has_entry(&f), "{case}");
+        assert_eq!(
+            f.deps.metadata.get(&format!("__timestamp.{REMOVED}")),
+            None,
+            "{case}"
+        );
+        let seen = locked(&f.owner.seen).clone();
+        let held: Vec<(&str, bool)> = seen
+            .iter()
+            .map(|(channel, metadata)| (channel.as_str(), metadata.get(REMOVED).is_some()))
+            .collect();
+        assert_eq!(
+            held,
+            [
+                ("steamlib_apply_refresh", true),
+                ("steamlib_reconcile", false)
+            ],
+            "{case}: library, then metadata, then reconcile"
+        );
+    }
+}
+
+/// Runs `removal` and asserts the entry is still there.
+async fn keeps(why: &str, removal: Removal) {
+    let f = remove_with(&removal, |_| {}).await;
+    f.cm.finish()
+        .unwrap_or_else(|p| panic!("{why}: the CM calls: {p:?}"));
+    assert!(has_entry(&f), "{why}");
+}
+
+/// The Mac Steam hole: `demosFailed` is false and `ownedCount` positive, and Steam still lists the app.
+#[tokio::test(start_paused = true)]
+async fn a_removed_app_the_refresh_does_not_name_keeps_its_metadata() {
+    for case in [MAC_OK, TRACER] {
+        let result = &last_refresh_call(&case_named(case).rust_calls())
+            .expect("a refresh is recorded")["reply"]["result"]
+            .clone();
+        assert_eq!(result["demosFailed"], false, "{case}");
+        assert!(result["ownedCount"].as_u64().unwrap_or(0) > 0, "{case}");
+        for (why, named) in [
+            ("an empty list", Some(json!([]))),
+            ("no member", None),
+            ("another app", Some(json!(["77"]))),
+            ("a string", Some(json!(REMOVED))),
+            ("an object", Some(json!({ REMOVED: true }))),
+        ] {
+            keeps(
+                &format!("{case}: {why}"),
+                Removal {
+                    named,
+                    ..Removal::of(case)
+                },
+            )
+            .await;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_named_app_the_owner_did_not_remove_or_one_in_use_keeps_its_metadata() {
+    keeps(
+        "not removed",
+        Removal {
+            removed: json!([]),
+            ..Removal::of(TRACER)
+        },
+    )
+    .await;
+    keeps(
+        "installing",
+        Removal {
+            in_flight: &[REMOVED],
+            ..Removal::of(TRACER)
+        },
+    )
+    .await;
+    keeps(
+        "in use",
+        Removal {
+            in_use: json!([REMOVED]),
+            ..Removal::of(TRACER)
+        },
+    )
+    .await;
+}
+
+/// Plan addition 1: on a Mac with the Mac Steam path on, a CM answer may lack family-shared apps that Mac
+/// Steam lists, so it proves nothing. With the path off the CM session is the only source, as off a Mac.
+#[tokio::test(start_paused = true)]
+async fn a_cm_answer_on_a_mac_that_uses_mac_steam_drops_no_metadata() {
+    keeps("fell back", Removal::of(MAC_FELL_BACK)).await;
+    keeps(
+        "never attempted, no grant",
+        Removal::of("refresh--mac-steam-no-grant-never-attempted"),
+    )
+    .await;
+
+    let f = remove_with(&Removal::of("refresh--mac-steam-path-off"), |_| {}).await;
+    f.cm.finish().expect("exactly the scripted CM calls");
+    assert!(!has_entry(&f), "the path is off");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_apply_and_a_failed_owned_read_drop_no_metadata() {
+    let f = remove_with(&Removal::of(TRACER), |entries| {
+        for e in entries.iter_mut() {
+            if e["channel"] == "steamlib_apply_refresh" {
+                e["reject"] = json!("steamlib:refused");
+            }
+        }
+    })
+    .await;
+    assert!(has_entry(&f), "a refused apply");
+
+    let f = remove_with(&Removal::of(TRACER), |entries| {
+        for e in entries.iter_mut() {
+            if e["channel"] == "steamcm_refresh" {
+                e["reply"] = json!({ "ok": false, "kind": "ownedFailed" });
+            }
+        }
+        entries.retain(|e| e["channel"] != "steamlib_apply_refresh");
+    })
+    .await;
+    assert!(has_entry(&f), "a failed owned read");
 }
