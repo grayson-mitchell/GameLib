@@ -4,6 +4,8 @@
 //! message bodies (T-79-11). The refresh token is only ever read through
 //! `RefreshTokenSecret::expose`.
 
+use std::future::Future;
+use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -12,8 +14,8 @@ use futures_util::StreamExt;
 use steam_vent::auth::{RefreshToken, RefreshTokenError};
 use steam_vent::connection::UnAuthenticatedConnection;
 use steam_vent::{
-    Connection, ConnectionError, ConnectionTrait, LoginError, NetworkError, ReadonlyConnection,
-    ServerList,
+    Connection, ConnectionError, ConnectionTrait, DiscoverOptions, LoginError, NetworkError,
+    ReadonlyConnection, ServerDiscoveryError, ServerList,
 };
 use steam_vent_proto::steammessages_clientserver::CMsgClientLicenseList;
 use steam_vent_proto::steammessages_clientserver_2::{
@@ -36,12 +38,18 @@ use steam_vent_proto::steammessages_player_steamclient::{
 };
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 
 use crate::backend::*;
+use crate::connect::{
+    distinct_hosts_first, first_ok, starting_at, tls_cause, Failed, CONNECT_BUDGET, MAX_TRIES,
+};
 use crate::error::{CmError, ERESULT_EXPIRED, ERESULT_LOGON_SESSION_REPLACED};
 
 const LICENSE_LIST_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_APP: u32 = 480;
+/// The server list's host, the name its certificate must carry. A retry changes the address only.
+const LIST_HOST: &str = "api.steampowered.com";
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SteamVentBackend;
@@ -138,14 +146,102 @@ fn map_err(e: ConnectionError) -> CmError {
     }
 }
 
-async fn discover_and_connect() -> Result<UnAuthenticatedConnection, CmError> {
-    // A fresh pick each time (a stale server is the usual reason to reconnect).
-    let servers = ServerList::discover()
+/// The two network steps of a connect, one try each, so `connect_unauth` can ask again. A trait
+/// only so the tests can script the tries; `SteamDial` is the real one.
+trait Dial: Sync {
+    /// Fetch the server list. `attempt` counts from 0.
+    fn directory(&self, attempt: usize) -> impl Future<Output = Result<ServerList, Failed>> + Send;
+
+    /// Open the socket to the list's next server.
+    fn open(
+        &self,
+        servers: &ServerList,
+    ) -> impl Future<Output = Result<UnAuthenticatedConnection, Failed>> + Send;
+}
+
+struct SteamDial;
+
+impl Dial for SteamDial {
+    async fn directory(&self, attempt: usize) -> Result<ServerList, Failed> {
+        let mut addrs = Vec::new();
+        // The first request is the plain one. A retry starts at another of the host's addresses;
+        // if the lookup finds none it is the plain one again.
+        if attempt > 0 {
+            if let Ok(found) = tokio::net::lookup_host((LIST_HOST, 443)).await {
+                addrs = starting_at(found.collect(), attempt);
+            }
+        }
+        list_request(list_client(&addrs)).await
+    }
+
+    async fn open(&self, servers: &ServerList) -> Result<UnAuthenticatedConnection, Failed> {
+        UnAuthenticatedConnection::connect(servers)
+            .await
+            .map_err(|e| {
+                let cause = tls_cause(&e).unwrap_or("network");
+                Failed {
+                    error: map_err(e),
+                    cause,
+                }
+            })
+    }
+}
+
+/// The server-list client. Given addresses, they stand in for the lookup of `LIST_HOST`.
+fn list_client(addrs: &[SocketAddr]) -> reqwest::ClientBuilder {
+    let builder = reqwest::Client::builder();
+    if addrs.is_empty() {
+        builder
+    } else {
+        builder.resolve_to_addrs(LIST_HOST, addrs)
+    }
+}
+
+fn list_failed(cause: &'static str) -> Failed {
+    Failed {
+        error: CmError::Discovery,
+        cause,
+    }
+}
+
+async fn list_request(client: reqwest::ClientBuilder) -> Result<ServerList, Failed> {
+    let client = client.build().map_err(|_| list_failed("network"))?;
+    ServerList::discover_with(DiscoverOptions::default().with_web_client(client))
         .await
-        .map_err(|_| CmError::Discovery)?;
-    UnAuthenticatedConnection::connect(&servers)
+        .map_err(|e| match e {
+            // This variant has no `source()`: walk from the request error inside it.
+            ServerDiscoveryError::Network(inner) => {
+                list_failed(tls_cause(&inner).unwrap_or(if inner.is_timeout() {
+                    "timeout"
+                } else {
+                    "network"
+                }))
+            }
+            _ => list_failed("bad-list"),
+        })
+}
+
+/// A connection with no logon yet. Each step asks again at the next address or server, both within
+/// one `CONNECT_BUDGET`.
+async fn connect_unauth<D: Dial>(dial: &D) -> Result<UnAuthenticatedConnection, CmError> {
+    let deadline = Instant::now() + CONNECT_BUDGET;
+    // A fresh list each time (a stale server is the usual reason to reconnect).
+    let found = first_ok("server-list", MAX_TRIES, deadline, |n| dial.directory(n)).await?;
+    let ws = distinct_hosts_first(found.ws_servers());
+    let tries = MAX_TRIES.min(ws.len());
+    // `open` picks round-robin, so calling it again on this one list steps to the next entry.
+    let ordered = ServerList::new(found.tcp_servers(), ws).map_err(|_| CmError::Discovery)?;
+    let servers = &ordered;
+    first_ok("server", tries, deadline, |_| dial.open(servers)).await
+}
+
+async fn anon_over<D: Dial>(dial: &D) -> Result<VentConn, CmError> {
+    let conn = connect_unauth(dial)
+        .await?
+        .anonymous()
         .await
-        .map_err(map_err)
+        .map_err(map_err)?;
+    Ok(VentConn::new(conn, Vec::new(), PersonaCache::default()))
 }
 
 fn license_entries(list: &CMsgClientLicenseList) -> Vec<LicenseEntry> {
@@ -176,7 +272,7 @@ impl CmBackend for SteamVentBackend {
             _ => CmError::Protocol("AccessToken".into()),
         })?;
         let steam_id = u64::from(refresh.subject);
-        let unauth = discover_and_connect().await?;
+        let unauth = connect_unauth(&SteamDial).await?;
         // Subscribe BEFORE logon: the licence list and a LoggedOff can arrive the instant logon
         // completes (CF-04).
         let mut licenses = Box::pin(unauth.on::<CMsgClientLicenseList>());
@@ -231,12 +327,7 @@ impl CmBackend for SteamVentBackend {
 
     async fn connect_anon(&self) -> Result<VentConn, CmError> {
         guard_env()?;
-        let conn = discover_and_connect()
-            .await?
-            .anonymous()
-            .await
-            .map_err(map_err)?;
-        Ok(VentConn::new(conn, Vec::new(), PersonaCache::default()))
+        anon_over(&SteamDial).await
     }
 }
 
@@ -493,6 +584,10 @@ fn _assert_send_sync() {
     fn is<T: Send + Sync>() {}
     is::<VentConn>();
 }
+
+#[cfg(test)]
+#[path = "vent_connect_tests.rs"]
+mod connect_tests;
 
 #[cfg(test)]
 mod tests {

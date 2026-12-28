@@ -28,6 +28,8 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+# The in-memory Steam server of `vent_connect_tests.rs` builds its sink with `sink::unfold`.
+futures-util = { version = "0.3", features = ["sink"] }
 tokio = { version = "1", features = ["test-util", "macros", "rt-multi-thread"] }
 
 [lints.clippy]

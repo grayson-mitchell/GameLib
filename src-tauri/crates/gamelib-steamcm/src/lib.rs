@@ -10,6 +10,7 @@
 pub mod anon;
 pub mod asyncapi;
 pub mod backend;
+mod connect;
 pub mod error;
 pub mod facade;
 #[cfg(test)]
