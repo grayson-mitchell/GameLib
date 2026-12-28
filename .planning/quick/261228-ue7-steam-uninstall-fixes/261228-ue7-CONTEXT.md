@@ -54,3 +54,25 @@ Out of scope: `2026-12-20-quit-during-a-move-or-uninstall-does-not-ask.md` (batc
 - The folder removal is `remove_copy` in `gamelib-steampoll/src/acf_copies.rs`; it is shared by native, bottle and bridge copies.
 - History entries are written only by `add_to_finished` at the end of a run (`gamelib-downloads/src/actor.rs`); `cancel` writes none.
 </specifics>
+
+<research_outcome>
+## Decided after the research (orchestrator, 2026-12-28)
+
+- **Nothing is deleted unconfirmed.** On Windows and Linux GameLib deletes a Steam game itself only when the call says that the user
+  accepted GameLib's own box (a new argument, absent = not confirmed). Without it the uninstall goes to Steam, also with Steam closed
+  and for an install Steam never adopted. macOS ignores the argument.
+- **One rule for both readers.** The route query and the uninstall call the same function. An unknown answer about Steam counts as running.
+  A Steam at its login screen counts as running.
+- **An install that the running Steam never adopted** is still deleted by GameLib, after its box, and with the running-game check.
+- **The running-game check stays.** Before handing over on Windows and Linux, GameLib refuses a game it can see running, with the notice
+  it shows today. When that check itself fails, it hands over: Steam decides, and GameLib deletes nothing.
+- **The library card's menu** skips GameLib's box under the same rule as the game page.
+- **The notice after two minutes without activity** keeps its wording.
+- **"Remove all copies"** is out of scope: a todo of its own.
+- **Running check (todo 3):** the recorded cases are covered by today's code; prove it with a test. Close the gap with two games running,
+  where the scan answers only the lowest app id.
+- **History (todo 4):** not a Steam matter. Every store loses the entry when no run is in flight at the cancel. The redistributables
+  leave no entry when cancelled.
+- **The folder retry** repeats the whole of `remove_copy` with its guards, is skipped at exit, and logs to `gamelib.log`: a count and at
+  most 20 names relative to the install folder. The ordinary bottle and bridge removals stay as they are.
+</research_outcome>
