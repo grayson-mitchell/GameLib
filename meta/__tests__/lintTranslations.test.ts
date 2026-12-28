@@ -125,11 +125,11 @@ describe('lintTranslations (REQ-41-02)', () => {
 
   // R3 -- an out-of-scope namespace is never opened, so its absence is
   // invisible to the run entirely.
-  it('REQ-41-02: an out-of-scope namespace (login) is never read, even when absent', () => {
+  it('REQ-41-02: an out-of-scope namespace (gamepage) is never read, even when absent', () => {
     withFixtureLocales((localesPath) => {
       writeCatalog(localesPath, 'en', 'gamelib', { greeting: 'hi' })
       writeCatalog(localesPath, 'xx', 'gamelib', { greeting: 'hi' })
-      // `xx/login.json` is absent, but scope below is ['gamelib'] only.
+      // `xx/gamepage.json` is absent, but scope below is ['gamelib'] only.
       ensureLocaleDir(localesPath, 'xx')
 
       const result = lintTranslations({ localesPath, namespaces: ['gamelib'] })
@@ -139,7 +139,7 @@ describe('lintTranslations (REQ-41-02)', () => {
       // presence-baseline-drift-skip finding (R20a proves this diagnostic
       // directly). Strengthened, not weakened: partition the findings,
       // assert the skip diagnostic is present, and keep the ORIGINAL
-      // out-of-scope-namespace claim ("login" never appears anywhere)
+      // out-of-scope-namespace claim ("gamepage" never appears anywhere)
       // applied to the non-skip findings, so it stays a statement about
       // catalog reads rather than being satisfied by the skip message's own
       // vocabulary.
@@ -154,7 +154,7 @@ describe('lintTranslations (REQ-41-02)', () => {
         ...result.findings.filter((f) => !skips.includes(f)),
         ...result.hardFailures
       ].join('\n')
-      expect(nonSkipText).not.toEqual(expect.stringContaining('login'))
+      expect(nonSkipText).not.toEqual(expect.stringContaining('gamepage'))
     })
   })
 

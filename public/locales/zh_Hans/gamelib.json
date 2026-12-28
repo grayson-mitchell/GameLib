@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "关闭",
-        "paste": "粘贴"
+        "close": "关闭"
     },
     "consoleMode": {
         "installNext": "下一步",

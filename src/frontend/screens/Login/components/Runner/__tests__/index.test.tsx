@@ -1,19 +1,14 @@
 /**
- * Unit tests for Runner's `primaryLoginAction` prop (F-34.5-G6-01, 2026-08-03).
+ * Unit tests for `Runner`, the sign-in tile.
  *
- * No jsdom / react-test-renderer / jest-environment-jsdom is installed in this project (see
- * src/frontend/jest.config.js docstring) -- following this project's established pattern
- * (HumbleClaimWizard/index.test.tsx, StoreSearchRow.test.tsx), 'react'/'react-i18next'/
+ * No jsdom is used here (see src/frontend/jest.config.js docstring): 'react'/'react-i18next'/
  * 'react-router-dom' are mocked at the module level so `Runner` can be invoked directly as a
  * plain function and its returned React-element object graph (and click handlers) inspected
  * without a DOM.
  *
- * Scope: this file proves that `primaryLoginAction`, when provided, makes the primary tile
- * invoke that action instead of `navigate(loginUrl)` (Epic under Tauri routes it to SIDLogin),
- * WITHOUT suppressing the secondary "Alternative Login Method" tile -- so the embedded WebKit
- * login stays reachable as the alternative for continued 403 experimentation. It also proves
- * every runner that OMITS the prop (the other 5 runners) is completely unaffected: the primary
- * tile navigates to `loginUrl` exactly as before.
+ * Scope: `primaryLoginAction`, when provided, makes the tile invoke that action instead of
+ * `navigate(loginUrl)`; a runner that omits it navigates to `loginUrl`. Plus the connected
+ * label, the busy spinner and the button semantics.
  */
 import 'frontend/testUtils/tauriWindow'
 import type { ReactElement, ReactNode } from 'react'
@@ -113,13 +108,6 @@ function findByClassNamePart(
   }) as ReactElement<PropsWithChildren & Record<string, unknown>> | undefined
 }
 
-function findAltTile(tree: ReactNode) {
-  return collectElements(tree).find((el) => {
-    const className = el.props?.className
-    return typeof className === 'string' && className.includes('alternative')
-  })
-}
-
 function makeProps(overrides: Record<string, unknown> = {}) {
   return {
     class: 'epic',
@@ -162,24 +150,16 @@ describe('Runner: default behavior (primaryLoginAction omitted -- the other 5 ru
     expect(mockNavigate).toHaveBeenCalledWith('/loginweb/legendary')
   })
 
-  it('renders the secondary "alternative" tile when alternativeLoginAction is set', () => {
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(makeProps({ alternativeLoginAction }))
-
-    expect(findAltTile(tree)).toBeDefined()
-  })
-
-  it('a runner with no alternativeLoginAction and no primaryLoginAction behaves exactly as before (GOG/Amazon/Steam/Humble shape)', () => {
+  it('a runner with no primaryLoginAction behaves exactly as before', () => {
     const tree = mount(makeProps({ class: 'gog', buttonText: 'GOG Login' }))
     const primary = findByClassNamePart(tree, 'runnerLogin')!
     ;(primary.props as unknown as { onClick: () => void }).onClick()
 
     expect(mockNavigate).toHaveBeenCalledWith('/loginweb/legendary')
-    expect(findAltTile(tree)).toBeUndefined()
   })
 })
 
-describe('Runner: primaryLoginAction set (Epic under Tauri, F-34.5-G6-01)', () => {
+describe('Runner: primaryLoginAction set', () => {
   afterEach(() => {
     mockNavigate.mockClear()
   })
@@ -194,38 +174,6 @@ describe('Runner: primaryLoginAction set (Epic under Tauri, F-34.5-G6-01)', () =
     expect(mockNavigate).not.toHaveBeenCalled()
   })
 
-  it('STILL renders the "Alternative Login Method" tile -- the embedded login stays reachable', () => {
-    const primaryLoginAction = jest.fn()
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ primaryLoginAction, alternativeLoginAction })
-    )
-
-    expect(findAltTile(tree)).toBeDefined()
-  })
-
-  it('the alternative tile invokes alternativeLoginAction on click (the embedded navigation)', () => {
-    const primaryLoginAction = jest.fn()
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ primaryLoginAction, alternativeLoginAction })
-    )
-    const altTile = findByClassNamePart(tree, 'alternative')!
-    // The clickable alternative button is the descendant carrying the onClick handler.
-    const clickable = collectElements(tree).find((el) => {
-      const className = el.props?.className
-      return (
-        typeof className === 'string' &&
-        className.split(' ').includes('alternative') &&
-        typeof (el.props as Record<string, unknown>).onClick === 'function'
-      )
-    })!
-    ;(clickable.props as unknown as { onClick: () => void }).onClick()
-
-    expect(alternativeLoginAction).toHaveBeenCalledTimes(1)
-    expect(altTile).toBeDefined()
-  })
-
   it('disabled still short-circuits before primaryLoginAction is ever considered', () => {
     const primaryLoginAction = jest.fn()
     const tree = mount(makeProps({ primaryLoginAction, disabled: true }))
@@ -237,137 +185,17 @@ describe('Runner: primaryLoginAction set (Epic under Tauri, F-34.5-G6-01)', () =
   })
 })
 
-function hasDeprecatedClass(el: ReactElement<PropsWithChildren>) {
-  const className = el.props?.className
-  return (
-    typeof className === 'string' && className.split(' ').includes('deprecated')
-  )
-}
-
-function anyDeprecated(tree: ReactNode) {
-  return collectElements(tree).some(hasDeprecatedClass)
-}
-
 function findClickablePrimary(tree: ReactNode) {
   return collectElements(tree).find((el) => {
     const className = el.props?.className
     return (
       typeof className === 'string' &&
       className.split(' ').includes('runnerLogin') &&
-      !className.split(' ').includes('alternative') &&
       !className.split(' ').includes('logged') &&
       typeof (el.props as Record<string, unknown>).onClick === 'function'
     )
   })
 }
-
-function findClickableAlternative(tree: ReactNode) {
-  return collectElements(tree).find((el) => {
-    const className = el.props?.className
-    return (
-      typeof className === 'string' &&
-      className.split(' ').includes('alternative') &&
-      typeof (el.props as Record<string, unknown>).onClick === 'function'
-    )
-  })
-}
-
-describe('Runner: deprecatedTile marker (quick task 260805-d62)', () => {
-  afterEach(() => {
-    mockNavigate.mockClear()
-  })
-
-  it("deprecatedTile: 'alternative' marks only the alternative tile's clickable div", () => {
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ alternativeLoginAction, deprecatedTile: 'alternative' })
-    )
-
-    const primary = findClickablePrimary(tree)!
-    const alternative = findClickableAlternative(tree)!
-
-    expect(hasDeprecatedClass(primary)).toBe(false)
-    expect(hasDeprecatedClass(alternative)).toBe(true)
-  })
-
-  it("deprecatedTile: 'primary' marks only the primary tile's clickable div", () => {
-    const primaryLoginAction = jest.fn()
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({
-        primaryLoginAction,
-        alternativeLoginAction,
-        deprecatedTile: 'primary'
-      })
-    )
-
-    const primary = findClickablePrimary(tree)!
-    const alternative = findClickableAlternative(tree)!
-
-    expect(hasDeprecatedClass(primary)).toBe(true)
-    expect(hasDeprecatedClass(alternative)).toBe(false)
-  })
-
-  it('deprecatedTile omitted (the GOG/Amazon/Steam/Humble shape) renders zero deprecated classes', () => {
-    const tree = mount(makeProps({ class: 'gog', buttonText: 'GOG Login' }))
-
-    expect(anyDeprecated(tree)).toBe(false)
-  })
-
-  it('deprecatedTile: primary + isLoggedIn: true renders no deprecated class -- the logout tile is not a login entry point', () => {
-    const tree = mount(
-      makeProps({ deprecatedTile: 'primary', isLoggedIn: true })
-    )
-
-    expect(anyDeprecated(tree)).toBe(false)
-  })
-
-  it('clicking a marked primary tile invokes exactly the same action as an unmarked one', () => {
-    const primaryLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ primaryLoginAction, deprecatedTile: 'primary' })
-    )
-    const primary = findClickablePrimary(tree)!
-    ;(primary.props as unknown as { onClick: () => void }).onClick()
-
-    expect(primaryLoginAction).toHaveBeenCalledTimes(1)
-    expect(mockNavigate).not.toHaveBeenCalled()
-  })
-
-  it('clicking a marked primary tile with no primaryLoginAction still navigates to loginUrl, unchanged', () => {
-    const tree = mount(makeProps({ deprecatedTile: 'primary' }))
-    const primary = findClickablePrimary(tree)!
-    ;(primary.props as unknown as { onClick: () => void }).onClick()
-
-    expect(mockNavigate).toHaveBeenCalledWith('/loginweb/legendary')
-  })
-
-  it('clicking a marked alternative tile invokes exactly the same action as an unmarked one', () => {
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ alternativeLoginAction, deprecatedTile: 'alternative' })
-    )
-    const alternative = findClickableAlternative(tree)!
-    ;(alternative.props as unknown as { onClick: () => void }).onClick()
-
-    expect(alternativeLoginAction).toHaveBeenCalledTimes(1)
-  })
-
-  it('the marked tile carries a non-empty title attribute; the unmarked tile carries none', () => {
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(
-      makeProps({ alternativeLoginAction, deprecatedTile: 'alternative' })
-    )
-
-    const primary = findClickablePrimary(tree)!
-    const alternative = findClickableAlternative(tree)!
-
-    expect((primary.props as unknown as { title?: string }).title).toBeFalsy()
-    expect(
-      (alternative.props as unknown as { title?: string }).title
-    ).toBeTruthy()
-  })
-})
 
 function collectTextContent(node: ReactNode, out: string[] = []): string[] {
   if (node === null || node === undefined || typeof node === 'boolean') {
@@ -545,7 +373,7 @@ describe('Runner: busy prop (quick task 261003-u48, D-3/D-4)', () => {
 
 /**
  * Quick task 261008-fjj (closes todo 2026-10-03-runner-tile-busy-spinner-has-
- * no-assistive-technology-exposure): the three clickable tiles are still
+ * no-assistive-technology-exposure): the clickable tiles are still
  * `<div>`s but now carry button semantics. These assertions inspect the
  * element props `Runner(props)` returns and drive the `onKeyDown` handler with
  * a hand-built event; they cannot see focus, the tab order, or what any
@@ -586,14 +414,12 @@ describe('Runner: tiles carry button semantics (quick task 261008-fjj)', () => {
     mockNavigate.mockClear()
   })
 
-  it('every clickable tile -- primary, alternative, logout -- has role "button" and an onKeyDown handler', () => {
-    const alternativeLoginAction = jest.fn()
-    const loggedOut = mount(makeProps({ alternativeLoginAction }))
+  it('every clickable tile -- sign-in and logout -- has role "button" and an onKeyDown handler', () => {
+    const loggedOut = mount(makeProps())
     const loggedIn = mount(makeProps({ isLoggedIn: true }))
 
     for (const tile of [
       findClickablePrimary(loggedOut)!,
-      findClickableAlternative(loggedOut)!,
       findLogoutTile(loggedIn)!
     ]) {
       expect(tileProps(tile).role).toBe('button')
@@ -601,14 +427,12 @@ describe('Runner: tiles carry button semantics (quick task 261008-fjj)', () => {
     }
   })
 
-  it('enabled: tabIndex 0 and no aria-disabled on all three tiles', () => {
-    const alternativeLoginAction = jest.fn()
-    const loggedOut = mount(makeProps({ alternativeLoginAction }))
+  it('enabled: tabIndex 0 and no aria-disabled on both tiles', () => {
+    const loggedOut = mount(makeProps())
     const loggedIn = mount(makeProps({ isLoggedIn: true }))
 
     for (const tile of [
       findClickablePrimary(loggedOut)!,
-      findClickableAlternative(loggedOut)!,
       findLogoutTile(loggedIn)!
     ]) {
       expect(tileProps(tile).tabIndex).toBe(0)
@@ -616,16 +440,12 @@ describe('Runner: tiles carry button semantics (quick task 261008-fjj)', () => {
     }
   })
 
-  it('disabled: true -- tabIndex -1 and aria-disabled "true" on all three tiles, so a tile that cannot act is not a tab stop either (F-36-02 re-derivation: this is the pre-Safari-15.5 layer that replaces "the tiles were never focusable")', () => {
-    const alternativeLoginAction = jest.fn()
-    const loggedOut = mount(
-      makeProps({ alternativeLoginAction, disabled: true })
-    )
+  it('disabled: true -- tabIndex -1 and aria-disabled "true" on both tiles, so a tile that cannot act is not a tab stop either (F-36-02 re-derivation: this is the pre-Safari-15.5 layer that replaces "the tiles were never focusable")', () => {
+    const loggedOut = mount(makeProps({ disabled: true }))
     const loggedIn = mount(makeProps({ isLoggedIn: true, disabled: true }))
 
     for (const tile of [
       findClickablePrimary(loggedOut)!,
-      findClickableAlternative(loggedOut)!,
       findLogoutTile(loggedIn)!
     ]) {
       expect(tileProps(tile).tabIndex).toBe(-1)
@@ -671,14 +491,6 @@ describe('Runner: tiles carry button semantics (quick task 261008-fjj)', () => {
 
     expect(primaryLoginAction).not.toHaveBeenCalled()
     expect(mockNavigate).not.toHaveBeenCalled()
-  })
-
-  it('Enter on the alternative tile invokes alternativeLoginAction exactly once', () => {
-    const alternativeLoginAction = jest.fn()
-    const tree = mount(makeProps({ alternativeLoginAction }))
-    tileProps(findClickableAlternative(tree)!).onKeyDown!(keyEvent('Enter'))
-
-    expect(alternativeLoginAction).toHaveBeenCalledTimes(1)
   })
 
   it('Enter on the logout tile invokes logoutAction exactly once', () => {

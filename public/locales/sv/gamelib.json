@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Stäng",
-        "paste": "Klistra in"
+        "close": "Stäng"
     },
     "consoleMode": {
         "installNext": "Nästa",

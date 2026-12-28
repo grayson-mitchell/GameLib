@@ -101,7 +101,6 @@ export interface AuthState {
 
   handleSuccessfulLogin: (runner: Runner) => void
   completeOAuthLogin: (payload: OAuthLoginCompletionPayload) => void
-  epicLogin: (sid: string) => Promise<string>
   epicLogout: () => Promise<void>
   gogLogin: (token: string) => Promise<string>
   gogLogout: () => Promise<void>
@@ -359,23 +358,9 @@ const useAuthStateRaw = create<AuthState>()(
       },
 
       // `useTauriOAuthLogin.ts` calls the RAW auth channels itself, so this is
-      // exactly the post-login half of epicLogin/gogLogin/amazonLogin, routed
-      // through the existing handleSuccessfulLogin (never a second refresh path).
+      // exactly the post-login half of a sign-in, routed through the existing
+      // handleSuccessfulLogin (never a second refresh path).
       completeOAuthLogin: completeOAuthLogin,
-
-      epicLogin: async (sid) => {
-        console.log('logging epic')
-        const response = await window.api.login(sid)
-
-        if (response.status === 'done') {
-          useLibraryState.getState().resetRunnerLibrary('legendary')
-          set({ epicUsername: response.data?.displayName })
-
-          get().handleSuccessfulLogin('legendary')
-        }
-
-        return response.status
-      },
 
       epicLogout: async () => {
         useLibraryState.getState().setRefreshing(true)

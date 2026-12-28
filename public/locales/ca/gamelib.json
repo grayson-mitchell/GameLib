@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "Tanca",
-        "paste": "Enganxa"
+        "close": "Tanca"
     },
     "consoleMode": {
         "installNext": "Següent",

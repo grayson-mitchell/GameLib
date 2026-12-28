@@ -955,11 +955,9 @@ export interface NativeSync {
   // Phase 98 (98-05): the Ko-fi page link, a send of the Rust `app-shell` slice. It takes no argument (no URL comes from the renderer) and
   // opens one fixed page.
   openKofiPage: () => void
-  // Phase 98 (98-05): the other fixed-page links, sends of the Rust `app-shell` slice; each takes no argument and opens one fixed page
-  // (the Epic sign-in page, the Wine prefix FAQ, the alternative-login how-to).
-  openLoginPage: () => void
+  // Phase 98 (98-05): the other fixed-page link, a send of the Rust `app-shell` slice; it takes no argument and opens one fixed page
+  // (the Wine prefix FAQ).
   openWinePrefixFAQ: () => void
-  openSidInfoPage: () => void
   // Phase 98 (98-05): opens a release-notes style link; the Rust `openExternalUrl` validator is its only URL policy (scheme allow-list,
   // 8192 UTF-16 cap), so it opens what `openExternalUrl` opens and drops what it drops.
   openWebviewPage: (url: string) => void

@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "לסגור",
-        "paste": "הדבק"
+        "close": "לסגור"
     },
     "consoleMode": {
         "installNext": "הבא",

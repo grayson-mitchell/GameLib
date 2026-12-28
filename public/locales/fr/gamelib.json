@@ -598,8 +598,7 @@
         }
     },
     "button": {
-        "close": "Fermer",
-        "paste": "Coller"
+        "close": "Fermer"
     },
     "edit-game": {
         "sgdb": {

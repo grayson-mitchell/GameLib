@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "بستن",
-        "paste": "جای‌گذاری"
+        "close": "بستن"
     },
     "consoleMode": {
         "installNext": "بعدی",

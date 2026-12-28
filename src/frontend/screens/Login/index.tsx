@@ -17,7 +17,6 @@ import {
   WarningMessage
 } from '../../components/UI'
 import { FlagPosition } from '../../components/UI/LanguageSelector'
-import SIDLogin from './components/SIDLogin'
 import SteamLogin from './components/SteamLogin'
 import HumbleLogin from './components/HumbleLogin'
 import OAuthLogin, { type OAuthOverlayRunner } from './components/OAuthLogin'
@@ -95,7 +94,6 @@ export default React.memo(function NewLogin() {
   // re-render (or the URL rewrite below) can never open the overlay twice.
   const openParamConsumedRef = useRef(false)
   const [loading, setLoading] = useState(true)
-  const [showSidLogin, setShowSidLogin] = useState(false)
   // Login overlay lifecycle (Task 2, 36-01; generalised beyond Steam-only by
   // quick task 260821-iri Task 3). `mountedOverlay` controls whether an
   // overlay (SteamLogin or HumbleLogin) is in the tree at all; `openOverlay`
@@ -347,13 +345,6 @@ export default React.memo(function NewLogin() {
         loginFlowOpen: overlayRendersChrome
       })}
     >
-      {showSidLogin && (
-        <SIDLogin
-          backdropClick={() => {
-            setShowSidLogin(false)
-          }}
-        />
-      )}
       <div
         className="loginBackground"
         style={
@@ -438,19 +429,8 @@ export default React.memo(function NewLogin() {
               icon={() => <EpicLogo />}
               isLoggedIn={epicTile.isLoggedIn}
               logoutAction={epic.logout}
-              // Quick task 260822-r3g (2026-08-22) REVERTS the F-34.5-G6-01 Epic tile pivot
-              // and puts ROADMAP Phase 34.7 ON HOLD. The pivot existed because Epic's embedded
-              // WebKit login hit Talon's anti-bot 403 under Tauri, which made SIDLogin the
-              // primary tile there. The pristine (zero-injection) WKWebView login window
-              // defeated that 403 and the embedded login now completes a fresh logged-out
-              // sign-in on macOS, so the embedded login is the PRIMARY tile again -- meaning
-              // `login.epic` ("Epic Games Login") names it, and SIDLogin is once more the
-              // "Alternative Login Method" tile. No shell branch is left: Epic is wired
-              // identically under Electron and Tauri, exactly as before the pivot. The
-              // `deprecatedTile` marker went with it -- with 34.7 on hold, no sign-in path on
-              // this screen is scheduled for deletion. (`Runner` still SUPPORTS both props;
-              // only this call site stopped passing them.)
-              alternativeLoginAction={() => setShowSidLogin(true)}
+              // The login window is Epic's one sign-in path: the pristine
+              // (zero-injection) window is what gets past Talon's anti-bot 403.
               primaryLoginAction={() => openLoginOverlay('legendary')}
               disabled={oldMac || loginInFlight}
               busy={openOverlay === 'legendary'}

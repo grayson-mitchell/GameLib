@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "Fechar",
-        "paste": "Colar"
+        "close": "Fechar"
     },
     "consoleMode": {
         "installNext": "Próximo",

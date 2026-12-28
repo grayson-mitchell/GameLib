@@ -428,7 +428,6 @@
         "website": "載入網站"
     },
     "login": {
-        "alternative_method": "其它登入方式",
         "epic": "Epic Games 登入",
         "gog": "GOG 登入",
         "message": "登入您的平台。您可以同時登入多個平台。",

@@ -445,7 +445,6 @@
         "website": "Načítání webu"
     },
     "login": {
-        "alternative_method": "Alternativní způsob přihlášení",
         "epic": "Přihlášení s účtem Epic Games",
         "gog": "Přihlášení s účtem GOG",
         "message": "Přihlaste se pomocí své platformy. Můžete se přihlásit k více platformám najednou.",

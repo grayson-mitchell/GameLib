@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Lukk",
-        "paste": "Lim inn"
+        "close": "Lukk"
     },
     "consoleMode": {
         "installNext": "Neste",

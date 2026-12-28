@@ -437,7 +437,6 @@
         "website": "Web Sitesi Yükleniyor"
     },
     "login": {
-        "alternative_method": "Alternatif Giriş Yöntemi",
         "epic": "Epic Games Giriş",
         "gog": "GOG Giriş",
         "message": "Platformunuz ile giriş yapın. Aynı anda birden fazla platforma giriş yapabilirsiniz.",

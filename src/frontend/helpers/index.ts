@@ -36,10 +36,6 @@ const writeConfig = window.api.writeConfig
 const notify = (args: { title: string; body: string }) =>
   window.api.notify(args)
 
-const loginPage = window.api.openLoginPage
-
-const sidInfoPage = window.api.openSidInfoPage
-
 const handleQuit = window.api.quit
 
 export const size = fileSize.partial({ base: 2 }) as (arg: unknown) => string
@@ -174,11 +170,9 @@ export {
   handleQuit,
   install,
   launch,
-  loginPage,
   notify,
   repair,
   sendKill,
-  sidInfoPage,
   syncSaves,
   updateGame,
   writeConfig,

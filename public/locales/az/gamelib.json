@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Bağla",
-        "paste": "Yapışdır"
+        "close": "Bağla"
     },
     "consoleMode": {
         "installNext": "Növbəti",

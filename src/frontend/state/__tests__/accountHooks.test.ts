@@ -18,19 +18,18 @@ const fn = () => Promise.resolve('')
 const lib = [{ app_name: 'a' }] as GameInfo[]
 
 describe('account composite builders', () => {
-  it('composeEpicAccount maps library, username (null passes through) and actions', () => {
-    const login = fn
+  it('composeEpicAccount maps library, username (null passes through) and logout', () => {
     const logout = () => Promise.resolve()
     expect(
       composeEpicAccount(
         { epicLibrary: lib },
-        { epicUsername: 'u', epicLogin: login, epicLogout: logout }
+        { epicUsername: 'u', epicLogout: logout }
       )
-    ).toEqual({ library: lib, username: 'u', login, logout })
+    ).toEqual({ library: lib, username: 'u', logout })
     expect(
       composeEpicAccount(
         { epicLibrary: lib },
-        { epicUsername: null, epicLogin: login, epicLogout: logout }
+        { epicUsername: null, epicLogout: logout }
       ).username
     ).toBeNull()
   })

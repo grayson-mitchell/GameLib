@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Kλείσιμο",
-        "paste": "Επικόλληση"
+        "close": "Kλείσιμο"
     },
     "consoleMode": {
         "installNext": "Επόμενο",

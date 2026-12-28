@@ -18,8 +18,8 @@ import { isStore } from 'common/storeCapabilities'
  *
  * Once Phase 34.5 ported these channels for real, a resolved `{ status: 'done' }` response
  * stopped being merely "the hook's job is done" — it is the ONE place a Tauri OAuth login can
- * trigger the post-login completion work the `epicLogin`/`gogLogin`/
- * `amazonLogin` actions in `authState` perform for Electron's `<webview>` path (`setState` of the
+ * trigger the post-login completion work the `gogLogin`/`amazonLogin`
+ * actions in `authState` perform for Electron's `<webview>` path (`setState` of the
  * signed-in username plus `handleSuccessfulLogin(runner)` -> `refreshLibrary`). This hook still
  * calls the raw `window.api.*` channel itself (so it keeps owning the `UNPORTED_CHANNEL_MARKER`
  * catch — the wrappers have no try/catch of their own, verified read-only as T-34.4.1-46) and,
@@ -90,7 +90,7 @@ function isOAuthRunner(value: unknown): value is OAuthRunner {
 // response is reduced to before it is handed to the completion callback. Deliberately loose
 // (username/user_id, never the raw per-runner response object) so `authState` never has to
 // import this hook's runner-specific response-shape knowledge -- it only needs to know what to
-// DO with a signed-in username, exactly like its own epicLogin/gogLogin/amazonLogin
+// DO with a signed-in username, exactly like its own gogLogin/amazonLogin
 // actions already do.
 export type OAuthLoginCompletionPayload = {
   runner: OAuthRunner
@@ -99,7 +99,7 @@ export type OAuthLoginCompletionPayload = {
 }
 
 // Dependencies `createOAuthLoginCompletion` needs to reproduce the post-login half of
-// `authState`'s epicLogin/gogLogin/amazonLogin actions -- setting the runner's
+// `authState`'s gogLogin/amazonLogin actions -- setting the runner's
 // username into state, then routing through the EXISTING `handleSuccessfulLogin` (which itself
 // calls `refreshLibrary`), never a second, parallel refresh path (per this plan's domain
 // context). `setState` is intentionally loosely typed: it is bound to the `authState` store's `set`

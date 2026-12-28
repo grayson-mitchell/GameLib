@@ -430,7 +430,6 @@
         "website": "Ladataan verkkosivustoa"
     },
     "login": {
-        "alternative_method": "Vaihtoehtoinen kirjautumistapa",
         "epic": "Epic Games:in kirjautuminen",
         "gog": "GOG:n kirjautuminen",
         "message": "Sisäänkirjaudu valitsemallasi alustalla. Voit kirjautua enempäänkin kuin yhteen alustaan samaan aikaan.",

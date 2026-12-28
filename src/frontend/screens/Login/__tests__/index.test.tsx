@@ -31,7 +31,7 @@
  * The first test is the regression gate and fails against the pre-fix
  * stylesheet.
  */
-import { readFileSync } from 'fs'
+import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
 import { stripSourceComments } from 'common/testUtils/stripSourceComments'
 
@@ -182,28 +182,11 @@ describe('a failing route surfaces an error instead of an empty document', () =>
 })
 
 /**
- * Quick task 260822-r3g (2026-08-22) — REVERTS the F-34.5-G6-01 Epic tile pivot and
- * SUPERSEDES the 260805-d62 / 260808-f80 deletion-pending marker gates that used to live
- * here.
- *
- * History in one paragraph, because these gates only make sense against it: the pivot made
- * SIDLogin Epic's PRIMARY tile under Tauri (so "Epic Games Login" named the system-browser
- * device-auth path) and demoted the embedded WebKit login to "Alternative Login Method",
- * because the embedded login hit Talon's anti-bot 403. d62 then outlined one tile red as
- * deletion-pending for ROADMAP Phase 34.7 -- and pointed at the wrong action, corrected by
- * f80. The 403 was subsequently defeated by the pristine (zero-injection) WKWebView login
- * window and the embedded login now completes a fresh logged-out sign-in on macOS, so the
- * operator reverted the roles: the embedded login is the primary "Epic Games Login" tile in
- * both shells again, SIDLogin is the alternative, Phase 34.7 is ON HOLD, and no tile is
- * marked for deletion.
- *
- * These gates therefore assert the RESTORED shape plus the ABSENCE of every expression the
- * pivot introduced, so a silent re-pivot fails loudly. Same source-gate convention as above
- * -- this jest project has no jsdom, so they prove the wiring EXPRESSION, never a rendered
- * pixel; which tile a user actually sees first is a live-verification question (that is
- * exactly how f80's inversion was caught).
+ * The Epic tile offers ONE way to sign in: the embedded login window. The pasted-code form
+ * that used to sit beside it as an "Alternative Login Method" tile is removed (quick task
+ * 261229-c3e). Source gates, as above: they prove the wiring expression, never a rendered pixel.
  */
-describe('Epic login tiles: embedded login is PRIMARY, SIDLogin is the alternative (quick task 260822-r3g)', () => {
+describe('the Epic tile offers one way to sign in: the login window', () => {
   // The Epic Runner's own props, sliced off at the next `<Runner` so no other
   // store's tile can satisfy -- or violate -- an assertion below.
   const epicRunnerBlock = () => {
@@ -215,66 +198,31 @@ describe('Epic login tiles: embedded login is PRIMARY, SIDLogin is the alternati
     return source.slice(start, end)
   }
 
-  it("SOURCE GATE — the Epic PRIMARY tile is labelled login.epic, keeps loginUrl={epicLoginPath} for LoginWarning/Humble>Keys, and its primaryLoginAction opens the shared OAuth overlay for 'legendary' -- NOT a SIDLogin diversion (quick task 261003-s04 moved the primary action from a loginweb route onto the overlay; D-8 narrows this gate rather than deleting it, since the embedded-login-is-primary invariant 260822-r3g restored still holds)", () => {
+  it("SOURCE GATE — the Epic tile is labelled login.epic, keeps loginUrl={epicLoginPath} for LoginWarning/Humble>Keys, and its primaryLoginAction opens the shared OAuth overlay for 'legendary'", () => {
     const block = epicRunnerBlock()
-    // Phase 49 R7: the label is now chosen by the shared selector's tile
+    // Phase 49 R7: the label is chosen by the shared selector's tile
     // (expired -> the Epic Reconnect copy), so the plain label is the
     // non-expired branch of a ternary rather than the whole prop.
     expect(block).toMatch(/: t\('login\.epic', 'Epic Games Login'\)/)
     expect(block).toMatch(/gamelib:login\.epicReconnect/)
     expect(block).toMatch(/loginUrl=\{epicLoginPath\}/)
-    // Breaks if: the primary action is removed, or rewired to anything other
-    // than opening the overlay for 'legendary' -- in particular, it must NOT
-    // divert to SIDLogin (setShowSidLogin), which is precisely what the
-    // reverted pivot did.
     expect(block).toMatch(
       /primaryLoginAction=\{\(\) => openLoginOverlay\('legendary'\)\}/
     )
-    expect(block).not.toMatch(/primaryLoginAction=\{\(\) => setShowSidLogin/)
   })
 
-  it('SOURCE GATE — SIDLogin is the ALTERNATIVE tile, unconditionally, in both shells', () => {
-    const block = epicRunnerBlock()
-    expect(block).toMatch(
-      /alternativeLoginAction=\{\(\) => setShowSidLogin\(true\)\}/
-    )
+  it('SOURCE GATE — no alternative action on the Epic tile, and no code form is mounted or left on disk', () => {
+    expect(epicRunnerBlock()).not.toMatch(/alternative/i)
+    expect(read(LOGIN_TSX)).not.toMatch(/sid.?login/i)
+    expect(
+      readdirSync(
+        join(REPO_ROOT, 'src/frontend/screens/Login/components')
+      ).filter((name) => /^sid/i.test(name))
+    ).toEqual([])
   })
 
-  it('SOURCE GATE — the Epic tile carries NO shell branch: Login/index.tsx neither imports nor calls a Tauri-context check, so both shells get identical tile roles', () => {
-    const source = read(LOGIN_TSX)
-    // Phase 35 plan 17: generalized from a literal-named-predicate search (the same
-    // predicate this repo-wide-deleted) to an import-site check — this is what lets the
-    // gate keep catching ANY future shell-detection reference reintroduced here, not
-    // just one spelled the same way the deleted predicate was.
-    expect(source).not.toMatch(/tauriTransport/)
-  })
-
-  it('SOURCE GATE — neither superseded deprecatedTile ternary can return, and no runner on this screen is marked deletion-pending while Phase 34.7 is on hold', () => {
-    const source = read(LOGIN_TSX)
-    // Structural, not name-specific (Phase 35 plan 17): matches a `deprecatedTile`
-    // ternary keyed off ANY condition, not only one literally named after the deleted
-    // predicate — a regression reintroducing this shape under a different condition name
-    // must still fail.
-    expect(source).not.toMatch(
-      /deprecatedTile=\{[^}]*\?\s*'alternative'\s*:\s*'primary'\}/
-    )
-    expect(source).not.toMatch(
-      /deprecatedTile=\{[^}]*\?\s*'primary'\s*:\s*'alternative'\}/
-    )
-    const matches = source.match(/deprecatedTile/g) ?? []
-    expect(matches.length).toBe(0)
-  })
-
-  it('login.deprecated_hint exists in the en translation bundle and matches the Runner t() default exactly (the marker prop is unused but retained -- 34.7 is on hold, not cancelled)', () => {
-    const translations = JSON.parse(
-      readFileSync(
-        join(REPO_ROOT, 'public/locales/en/translation.json'),
-        'utf8'
-      )
-    )
-    expect(translations.login.deprecated_hint).toBe(
-      'Deprecated — this sign-in method is scheduled for removal'
-    )
+  it('SOURCE GATE — the Epic tile carries NO shell branch: Login/index.tsx neither imports nor calls a Tauri-context check', () => {
+    expect(read(LOGIN_TSX)).not.toMatch(/tauriTransport/)
   })
 })
 

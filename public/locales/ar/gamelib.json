@@ -51,8 +51,7 @@
         }
     },
     "button": {
-        "close": "أغلق",
-        "paste": "الصق"
+        "close": "أغلق"
     },
     "consoleMode": {
         "installNext": "التالي",

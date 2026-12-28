@@ -1578,23 +1578,7 @@
       "valid": [[]],
       "invalid": [["x"], [null], ["x", "y"]]
     },
-    "openLoginPage": {
-      "kind": "send",
-      "slice": "app-shell",
-      "args": [],
-      "returns": "void",
-      "valid": [[]],
-      "invalid": [["x"], [null], ["x", "y"]]
-    },
     "openWinePrefixFAQ": {
-      "kind": "send",
-      "slice": "app-shell",
-      "args": [],
-      "returns": "void",
-      "valid": [[]],
-      "invalid": [["x"], [null], ["x", "y"]]
-    },
-    "openSidInfoPage": {
       "kind": "send",
       "slice": "app-shell",
       "args": [],

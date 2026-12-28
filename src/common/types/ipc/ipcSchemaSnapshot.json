@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 230,
+  "channelCount": 228,
   "channels": [
     {
       "channel": "abort",
@@ -1925,20 +1925,6 @@
     },
     {
       "channel": "openKofiPage",
-      "kind": "send",
-      "owner": "native",
-      "args": [],
-      "returns": "void"
-    },
-    {
-      "channel": "openLoginPage",
-      "kind": "send",
-      "owner": "native",
-      "args": [],
-      "returns": "void"
-    },
-    {
-      "channel": "openSidInfoPage",
       "kind": "send",
       "owner": "native",
       "args": [],

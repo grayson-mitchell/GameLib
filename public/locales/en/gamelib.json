@@ -108,8 +108,7 @@
         }
     },
     "button": {
-        "close": "Close",
-        "paste": "Paste"
+        "close": "Close"
     },
     "consoleMode": {
         "installNext": "Next",

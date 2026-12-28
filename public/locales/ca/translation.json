@@ -440,7 +440,6 @@
         "website": "S'està carregant el lloc web"
     },
     "login": {
-        "alternative_method": "(Mètode d'inici de sessió alternatiu)",
         "epic": "Inici de sessió a l'Epic Games",
         "gog": "Inici de sessió al GOG",
         "message": "Inicia la sessió. Pots iniciar sessió a més d'una plataforma alhora.",

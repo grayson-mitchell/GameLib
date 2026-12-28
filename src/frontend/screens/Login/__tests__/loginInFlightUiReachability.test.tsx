@@ -12,8 +12,7 @@
  *     any more (the last one to do so was removed). Quick task 261003-s04 moved
  *     GOG, Epic (legendary) and Amazon (nile) onto the `OAuthLogin` overlay, so
  *     all three reach it the same `primaryLoginAction` way Steam/Humble do.
- *   - Steam, Humble, GOG, Epic (legendary) and Amazon (nile) (and
- *     Epic-under-Tauri via SIDLogin, out of scope here per F-36-01) use
+ *   - Steam, Humble, GOG, Epic (legendary) and Amazon (nile) use
  *     `primaryLoginAction`, which returns BEFORE the navigate call -- no
  *     navigation, no unmount. Their tiles' disable comes from the shared
  *     `oldMac || loginInFlight` expression now fed to ALL FIVE tiles
@@ -25,11 +24,6 @@
  * deleted) to pin that new shape; F-36-02's residual is re-stated in the
  * assertion's own comment and in 34.4.2-PLATFORM-SCOPE.md's Fifteenth
  * update.
- *
- * F-36-01 (accept, DEFERRED): Epic-under-Tauri's SIDLogin path also uses
- * `primaryLoginAction` but is NOT wired into `loginInFlight` -- every
- * universal assertion below is scoped to what the Steam/Humble flows
- * actually changed, not to Epic.
  *
  * SOURCE GATES, NOT RENDER TESTS. This jest project
  * (`src/frontend/jest.config.js`) is `testEnvironment: 'node'` -- there is
@@ -83,7 +77,7 @@ describe('F-34.4.2-17 / D-G1, 36-01: what makes a second login tile unreachable 
   it('SOURCE GATE (PRESENCE, strong) -- Runner.handleLogin() guards on props.disabled FIRST, then the primaryLoginAction branch returns BEFORE the no-primaryLoginAction navigate(props.loginUrl) fallback', () => {
     const source = read(RUNNER_TSX)
     const start = source.indexOf('function handleLogin()')
-    const end = source.indexOf('function handleAltLogin()')
+    const end = source.indexOf('return (', start)
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     const body = source.slice(start, end)

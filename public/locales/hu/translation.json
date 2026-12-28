@@ -439,7 +439,6 @@
         "website": "Weboldal betöltése"
     },
     "login": {
-        "alternative_method": "Alternatív bejelentkezési mód",
         "epic": "Epic Games bejelentkezés",
         "gog": "GOG bejelentkezés",
         "message": "Jelentkezz be a platformjaidra. Egyszerre több helyre is bejelentkezhetsz.",

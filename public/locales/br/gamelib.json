@@ -50,8 +50,7 @@
         }
     },
     "button": {
-        "close": "Serriñ",
-        "paste": "Pegañ"
+        "close": "Serriñ"
     },
     "consoleMode": {
         "installNext": "Da heul",

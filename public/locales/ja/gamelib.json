@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "閉じる",
-        "paste": "貼り付け"
+        "close": "閉じる"
     },
     "consoleMode": {
         "installNext": "進む",
