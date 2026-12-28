@@ -3,6 +3,7 @@
 // Pure and hook-free, so it is tested directly.
 
 import { DMQueueElement, DMStatus, InstallParams } from 'common/types'
+import { hasCapability, isStore } from 'common/storeCapabilities'
 
 interface DMItemStatusInfo {
   finished: boolean
@@ -23,9 +24,33 @@ export function classifyDMItemStatus(
   }
 }
 
+interface RetryFacts {
+  /** The same game of the same store is queued or downloading. */
+  inQueue: boolean
+  /** The library says the game is installed. */
+  installed: boolean
+}
+
 /** Whether a row offers to queue its download again. */
-export function offersRetry(element: DMQueueElement): boolean {
-  return element.status === 'error'
+export function offersRetry(
+  element: DMQueueElement,
+  { inQueue, installed }: RetryFacts
+): boolean {
+  if (element.status !== 'error') return false
+  // The queue holds one entry per game, so a retry would replace that one.
+  if (inQueue) return false
+  const { runner, gameInfo } = element.params
+  // The queue can not install a sideloaded game.
+  if (isStore(runner, 'sideload')) return false
+  // `install` and `updateGame` refuse params whose game info names another
+  // store. It can be `{}` at run time.
+  if (gameInfo?.runner !== runner) return false
+  // A Steam game can read installed while partly downloaded, and its queue
+  // asks Steam first.
+  if (hasCapability(runner, 'installManagedExternally')) return true
+  // An install over an installed copy could make a second one, and an update
+  // needs a copy.
+  return installed === (element.type === 'update')
 }
 
 /** What a Retry sends: the params the queue ran, with every choice in them. */

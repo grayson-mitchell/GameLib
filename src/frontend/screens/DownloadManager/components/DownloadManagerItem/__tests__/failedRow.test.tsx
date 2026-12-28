@@ -261,6 +261,38 @@ describe('the other rows of the finished list', () => {
     expect(line).not.toContain('/games')
   })
 
+  it.each(['gog', 'legendary', 'nile'] as const)(
+    'offers no Retry of a failed %s install of a game that is installed by now',
+    async (runner) => {
+      const row = await finishedRow(
+        element(runner, 'error'),
+        game(runner, 'g1', { is_installed: true })
+      )
+
+      expect(row.text()).toBe('Game One | Windows (Failed)')
+      expect(row.titles()).toEqual([REMOVE])
+
+      await row.press(REMOVE)
+
+      expect(row.clear.mock.calls).toEqual([['g1', runner]])
+      expect(install).not.toHaveBeenCalled()
+      expect(removeFromDMQueue).not.toHaveBeenCalled()
+    }
+  )
+
+  it('shows a row whose stored game info is empty, with Remove only', async () => {
+    const info = game('gog', 'gog-redist', { is_installed: true })
+    const queued = element(
+      'gog',
+      'error',
+      { appName: 'gog-redist', gameInfo: {} as GameInfo },
+      'update'
+    )
+    const row = await finishedRow(queued, info)
+
+    expect(row.titles()).toEqual([REMOVE])
+  })
+
   it('only clears a row that has no status', async () => {
     const row = await finishedRow(element('gog', undefined))
 

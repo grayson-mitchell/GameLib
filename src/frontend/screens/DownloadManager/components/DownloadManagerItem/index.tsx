@@ -34,6 +34,8 @@ type Props = {
   current: boolean
   state?: DownloadManagerState
   handleClearItem?: (appName: string, runner: Runner) => void
+  /** The same game of the same store is queued or downloading. */
+  inQueue?: boolean
 }
 
 const options: Intl.DateTimeFormatOptions = {
@@ -55,7 +57,8 @@ const DownloadManagerItem = ({
   element,
   current,
   state,
-  handleClearItem
+  handleClearItem,
+  inQueue = false
 }: Props) => {
   const amazon = useAmazonAccount()
   const epic = useEpicAccount()
@@ -93,6 +96,9 @@ const DownloadManagerItem = ({
     size,
     platformToInstall
   } = params
+  const currentApp = library.find(
+    (val) => val.app_name === appName && val.runner === runner
+  )
 
   const [gameInfo, setGameInfo] = useState(DmGameInfo)
 
@@ -106,17 +112,18 @@ const DownloadManagerItem = ({
     getNewInfo()
   }, [element])
 
-  const {
-    art_cover,
-    art_square,
-    install: { is_dlc }
-  } = gameInfo || {}
+  // A history entry can hold `{}` as its game info.
+  const { art_cover, art_square, install } = gameInfo || {}
+  const is_dlc = install?.is_dlc
 
   const [progress] = hasProgress(appName, runner)
   const { status } = element
   // A failure and a cancel are told apart, for every store.
   const { finished, failed, canceled } = classifyDMItemStatus(status, current)
-  const retry = offersRetry(element)
+  const retry = offersRetry(element, {
+    inQueue,
+    installed: currentApp?.is_installed === true
+  })
   // Only the rows of the finished list can be cleared.
   const { paused, offersResume, confirmRemove } = classifyWaitingRow(
     element,
@@ -284,10 +291,6 @@ const DownloadManagerItem = ({
 
     return current ? 'var(--text-default)' : 'var(--accent)'
   }
-
-  const currentApp = library.find(
-    (val) => val.app_name === appName && val.runner === runner
-  )
 
   if (!currentApp) {
     return null
