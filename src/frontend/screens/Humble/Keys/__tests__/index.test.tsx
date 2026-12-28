@@ -1731,6 +1731,17 @@ describe('HumbleKeys (unified list, Phase 43 plan 07)', () => {
       )
     })
 
+    it.each(['network', 'denied'])(
+      'the banner of a %s failure with no successful refresh names no age',
+      (syncError) => {
+        contextValue.humble.syncError = syncError
+        const banner = findByClassName(mount(), 'humbleSyncBanner')
+        expect(textContent(banner)).toBe(
+          "Couldn't refresh — no refresh has succeeded yet"
+        )
+      }
+    )
+
     it('partial keeps its own sentence', () => {
       contextValue.humble.syncError = 'partial'
       expect(textContent(findByClassName(mount(), 'humbleSyncBanner'))).toBe(

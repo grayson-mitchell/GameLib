@@ -7,6 +7,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons'
 
 import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
+import useAuthState from 'frontend/state/authState'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
@@ -22,6 +23,10 @@ import './index.scss'
 export default function HumbleRefreshFailedNotice() {
   const { t } = useTranslation('gamelib')
   const { visible, seq, dismiss } = useHumbleRefreshFailedNotice()
+  // Before any refresh has succeeded there is no older data to speak of.
+  const neverRefreshed = useAuthState(
+    (state) => (state.humble.syncedAt ?? null) === null
+  )
   const [phase, setPhase] = useState<NoticePhase | null>(null)
   const showCount = useRef(0)
 
@@ -68,10 +73,15 @@ export default function HumbleRefreshFailedNotice() {
             )}
           </div>
           <div className="noticeStackBody humbleRefreshFailedNoticeBody">
-            {t(
-              'humbleKeys.refreshFailedBody',
-              'Showing the data from your last successful refresh. Try again in a moment.'
-            )}
+            {neverRefreshed
+              ? t(
+                  'humbleKeys.refreshFailedBodyNoData',
+                  'No refresh has succeeded yet. Try again in a moment.'
+                )
+              : t(
+                  'humbleKeys.refreshFailedBody',
+                  'Showing the data from your last successful refresh. Try again in a moment.'
+                )}
           </div>
         </div>
         <button
