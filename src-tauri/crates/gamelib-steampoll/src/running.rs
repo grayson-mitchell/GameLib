@@ -110,6 +110,10 @@ pub async fn read_running_app_id(
 /// executable path under every Steam library (quick 261118-uma). Windows and Linux answers are
 /// returned unchanged and `lister` is never called off Darwin. A strict error from the registry
 /// step (no profile home) surfaces before any scan.
+///
+/// `wanted` is the app the caller asks about: it is the answer when it is among the games running,
+/// whatever else runs. So on macOS a registry value of another app is also followed by the scan,
+/// and stands when the scan does not find `wanted`.
 pub async fn read_running_app_id_or_process_scan(
     platform: Platform,
     profile_home: &Path,
@@ -117,12 +121,18 @@ pub async fn read_running_app_id_or_process_scan(
     runner: &dyn ProcessRunner,
     strict: bool,
     lister: &ExeLister,
+    wanted: Option<u32>,
 ) -> Result<u32, String> {
     let id = read_running_app_id(platform, profile_home, steam_root, runner, strict).await?;
-    if id != 0 || platform != Platform::Darwin {
+    if platform != Platform::Darwin || (id != 0 && wanted.map_or(true, |w| w == id)) {
         return Ok(id);
     }
-    scan_running_app_id(profile_home, steam_root, strict, lister)
+    let scanned = scan_running_app_id(profile_home, steam_root, strict, lister, wanted)?;
+    Ok(if id == 0 || wanted == Some(scanned) {
+        scanned
+    } else {
+        id
+    })
 }
 
 /// A probe the poll calls each tick; never fails (0 means nothing running).

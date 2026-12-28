@@ -8,6 +8,7 @@
 //! a Windows host spells it with `\`, and the running check answers `false` on win32 anyway (90.2-38, CI).
 #![cfg(unix)]
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,11 +17,14 @@ use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
-use gamelib_steaminstall::delete::is_process_running_from_folder;
+use gamelib_steaminstall::delete::{
+    decide_native_delete, is_process_running_from_folder, NativeDeleteDecision,
+};
 use gamelib_steaminstall::ports::{
     Acquired, ExplainedOutput, Frontend, HelperFailure, HelperOutput, HelperRun, InstallCm,
     InstallCtx, InstallPaths, JobRunner, LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
+use gamelib_steampoll::running_scan::scan_running_app_id;
 use serde_json::{json, Value};
 
 /// A bare port set: every port but the helper refuses, the helper answers what the test scripted.
@@ -29,6 +33,13 @@ struct World {
     reply: Mutex<HelperOutput>,
     /// Why the scripted run has no code, when the test says (an explaining port).
     failure: Mutex<Option<HelperFailure>>,
+    /// The executable paths of the running processes. The running read scans them for real over
+    /// the library under the temp home.
+    processes: Mutex<Vec<PathBuf>>,
+    /// Scripted running-read replies, used up before any scan.
+    replies: Mutex<VecDeque<Result<Value, String>>>,
+    /// The arguments of every running read.
+    reads: Mutex<Vec<Value>>,
 }
 
 impl World {
@@ -37,6 +48,9 @@ impl World {
             home: tempfile::tempdir().expect("a temp home"),
             reply: Mutex::new(reply),
             failure: Mutex::new(None),
+            processes: Mutex::new(Vec::new()),
+            replies: Mutex::new(VecDeque::new()),
+            reads: Mutex::new(Vec::new()),
         })
     }
 
@@ -147,8 +161,24 @@ impl LibOwner for World {
 }
 
 impl PollOps for World {
-    fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
-        Ok(Value::Null)
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op != "steampoll_read_running_app_id" {
+            return Ok(Value::Null);
+        }
+        self.reads.lock().unwrap().push(args.clone());
+        if let Some(reply) = self.replies.lock().unwrap().pop_front() {
+            return reply;
+        }
+        let processes = self.processes.lock().unwrap().clone();
+        let steam = self.root().join("Steam");
+        scan_running_app_id(
+            &self.root(),
+            Some(&steam.to_string_lossy()),
+            args["strict"] == json!(true),
+            &move || Ok(processes.clone()),
+            args["appId"].as_str().and_then(|id| id.parse().ok()),
+        )
+        .map(|id| json!(id))
     }
 }
 
@@ -332,4 +362,145 @@ fn running_check_on_a_port_that_does_not_explain_keeps_the_90_1_message() {
         is_process_running_from_folder(&ctx, &world.folder()),
         Err("ps timed out after 2000 ms".to_string())
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The decision with a game that shows only a relative command line
+// (todo 2026-12-03-steam-uninstall-running-check-misses-a-game-only-steam-error-16-catches)
+// ---------------------------------------------------------------------------------------------
+
+const WAZHACK: (&str, &str) = ("264160", "WazHack");
+const BASTION: (&str, &str) = ("107100", "Bastion");
+
+/// A world where each of `games` is installed under the temp home and has a process running from
+/// its folder, while `ps` shows only the relative command line the game was started with.
+fn playing(games: &[(&str, &str)]) -> Arc<World> {
+    let world = World::answering(ok_reply("./WazHack\n".to_string()));
+    let steamapps = world.root().join("Steam/steamapps");
+    std::fs::create_dir_all(&steamapps).unwrap();
+    for (app_id, folder) in games {
+        std::fs::write(
+            steamapps.join(format!("appmanifest_{app_id}.acf")),
+            format!(
+                "\"AppState\"\n{{\n\t\"appid\"\t\t\"{app_id}\"\n\t\"installdir\"\t\t\"{folder}\"\n\t\"StateFlags\"\t\t\"4\"\n}}\n"
+            ),
+        )
+        .unwrap();
+        world
+            .processes
+            .lock()
+            .unwrap()
+            .push(steamapps.join("common").join(folder).join(folder));
+    }
+    world
+}
+
+fn decide(world: &Arc<World>, ctx: &InstallCtx, game: (&str, &str)) -> NativeDeleteDecision {
+    let folder = world
+        .root()
+        .join("Steam/steamapps/common")
+        .join(game.1)
+        .to_string_lossy()
+        .into_owned();
+    decide_native_delete(ctx, game.0, Some(&folder))
+}
+
+/// The case of the todo. It passes without a change here: `41f68fc03c` added the scan by
+/// executable path, which finds a process whatever its command line says.
+#[test]
+fn a_running_game_with_a_relative_command_line_is_refused() {
+    let world = playing(&[WAZHACK]);
+    assert_eq!(
+        decide(&world, &world.ctx(), WAZHACK),
+        NativeDeleteDecision::RefusedRunning
+    );
+}
+
+/// The gap that was left: the scan answers one app id, the lowest, so the game being uninstalled
+/// was missed while another one ran.
+#[test]
+fn a_running_game_is_refused_while_a_game_with_a_lower_app_id_also_runs() {
+    let world = playing(&[BASTION, WAZHACK]);
+    assert_eq!(
+        decide(&world, &world.ctx(), WAZHACK),
+        NativeDeleteDecision::RefusedRunning
+    );
+}
+
+fn reads(world: &Arc<World>) -> Vec<Value> {
+    world.reads.lock().unwrap().clone()
+}
+
+const THIRD: (&str, &str) = ("4000", "Third Game");
+
+#[test]
+fn two_other_games_running_do_not_refuse_a_third_and_the_read_is_made_twice() {
+    let world = playing(&[BASTION, WAZHACK]);
+    assert_eq!(
+        decide(&world, &world.ctx(), THIRD),
+        NativeDeleteDecision::Fallback {
+            why: "helper-missing".to_string()
+        }
+    );
+    assert_eq!(
+        reads(&world),
+        [
+            json!({ "strict": true }),
+            json!({ "strict": true, "appId": THIRD.0 })
+        ]
+    );
+}
+
+#[test]
+fn a_first_answer_of_zero_or_the_target_is_not_asked_again() {
+    let idle = playing(&[]);
+    assert_eq!(
+        decide(&idle, &idle.ctx(), WAZHACK),
+        NativeDeleteDecision::Fallback {
+            why: "helper-missing".to_string()
+        }
+    );
+    assert_eq!(reads(&idle), [json!({ "strict": true })]);
+
+    let running = playing(&[WAZHACK]);
+    assert_eq!(
+        decide(&running, &running.ctx(), WAZHACK),
+        NativeDeleteDecision::RefusedRunning
+    );
+    assert_eq!(reads(&running), [json!({ "strict": true })]);
+}
+
+#[test]
+fn a_second_read_that_fails_refuses_the_delete() {
+    let world = playing(&[]);
+    world
+        .replies
+        .lock()
+        .unwrap()
+        .extend([Ok(json!(107100)), Err("boom".to_string())]);
+    assert_eq!(
+        decide(&world, &world.ctx(), WAZHACK),
+        NativeDeleteDecision::Refused {
+            reason: "running-check-failed".to_string()
+        }
+    );
+    assert_eq!(reads(&world).len(), 2);
+}
+
+#[test]
+fn only_macos_asks_a_second_time() {
+    for platform in ["win32", "linux"] {
+        let world = playing(&[]);
+        world.replies.lock().unwrap().push_back(Ok(json!(107100)));
+        let mut ctx = world.ctx();
+        ctx.platform = platform;
+        assert_eq!(
+            decide(&world, &ctx, WAZHACK),
+            NativeDeleteDecision::Fallback {
+                why: "unsupported-platform".to_string()
+            },
+            "{platform}"
+        );
+        assert_eq!(reads(&world), [json!({ "strict": true })], "{platform}");
+    }
 }
