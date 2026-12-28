@@ -11,7 +11,8 @@
 //! read and the write (T-89-18). When the app has no metadata entry the TS's fabricated base goes in first.
 //!
 //! The i386 recovery prompt and its reinstall (D-04) are the shell's: it takes the `steamMacArchVerdict` frame
-//! in process (98.3-11). What stays TS: the separate Mac arch store the prompt's guard reads (D-28): nothing here writes it.
+//! in process (98.3-11). A `32` frame and its known-fix report go out only for a game the library holds as
+//! installed. What stays TS: the separate Mac arch store the prompt's guard reads (D-28): nothing here writes it.
 
 use gamelib_store::json::{Json, Obj};
 use serde_json::json;
@@ -20,7 +21,7 @@ use crate::groups::{AcfSource, MAC_ARCH_KEY};
 use crate::owner::{Effect, HostPlatform, KnownFixOp, KnownFixReport, OpReply, Owner};
 use crate::persist::PersistClass;
 
-/// The one-way frame that tells the TS a verdict landed: `[{appId, verdict}]`.
+/// The one-way frame that tells the shell a verdict landed: `[{appId, verdict}]`.
 pub const MAC_ARCH_VERDICT_FRAME: &str = "steamMacArchVerdict";
 
 /// The Mach-O verdict the probe reaches, on the wire as `"32"` or `"64"`.
@@ -94,9 +95,14 @@ impl Owner {
     }
 
     /// `applyMacArchVerdict`: the metadata write, then the entry write and its push, then the known-fix
-    /// report (remove on a contradicted curated `'32'`, add on `'32'`), then the one-way frame the TS
-    /// listener starts the i386 prompt from. An entry the library does not hold is not fabricated: the
-    /// push is skipped and logged once per app, and the report and the frame still go out.
+    /// report (remove on a contradicted curated `'32'`, add on `'32'`), then the one-way frame the i386
+    /// prompt starts from. An entry the library does not hold is not fabricated: the push is skipped and
+    /// logged once per app.
+    ///
+    /// The `'32'` report and the `'32'` frame need a game that is there: they go out only when the entry
+    /// `edit_existing` answers, taken under the owner's lock, holds `is_installed` exactly true. With no
+    /// entry, or one that is not installed, the verdict is stored and nothing offers to reinstall the game
+    /// (quick 261229-c3h). The `remove` report and the `'64'` frame do not wait for that.
     ///
     /// A verdict for an arch already settled (verified, or a Mach-O `'32'`) is refused: nothing is written,
     /// pushed, reported or framed, one line is logged, and the reply is the entry as held. The check gate
@@ -158,21 +164,17 @@ impl Owner {
                 detector: "macho",
             }));
         }
-        if verdict == MacArch::Bit32 {
-            self.inner.host.log(&format!(
+        let frame_args = || vec![json!({"appId": app_id, "verdict": verdict.as_str()})];
+        // The '64' frame goes with the push; the '32' one waits for the entry, below.
+        match verdict {
+            MacArch::Bit32 => self.inner.host.log(&format!(
                 "app {app_id}: Mach-O ground truth says the Mac build is 32-bit"
-            ));
-            after_push.push(Effect::KnownFix(KnownFixReport {
-                app_id: app_id.to_string(),
-                key: "macArch",
-                op: KnownFixOp::Add,
-                detector: "macho",
-            }));
+            )),
+            MacArch::Bit64 => after_push.push(Effect::Frame {
+                channel: MAC_ARCH_VERDICT_FRAME,
+                args: frame_args(),
+            }),
         }
-        after_push.push(Effect::Frame {
-            channel: MAC_ARCH_VERDICT_FRAME,
-            args: vec![json!({"appId": app_id, "verdict": verdict.as_str()})],
-        });
 
         let reply = self.edit_existing(app_id, PersistClass::Coalesced, after_push, |entry| {
             entry.insert_js(MAC_ARCH_KEY, Json::Str(verdict.as_str().to_string()));
@@ -185,6 +187,22 @@ impl Owner {
                     "app {app_id}: the Mach-O verdict has no library entry to update; the push was skipped"
                 ),
             );
+        }
+        if let (MacArch::Bit32, Some(entry)) = (verdict, &reply.entry) {
+            if entry.get("is_installed") == Some(&Json::Bool(true)) {
+                // The one effect queue is in order, so these follow the push above.
+                self.report_known_fix(KnownFixReport {
+                    app_id: app_id.to_string(),
+                    key: "macArch",
+                    op: KnownFixOp::Add,
+                    detector: "macho",
+                });
+                self.send_frame(MAC_ARCH_VERDICT_FRAME, frame_args());
+            } else {
+                self.inner.host.log(&format!(
+                    "app {app_id}: the game is not installed, so its 32-bit build is neither offered nor reported"
+                ));
+            }
         }
         reply
     }

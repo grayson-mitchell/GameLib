@@ -105,6 +105,27 @@ fn enrich_summary_json(s: &EnrichStageSummary) -> Value {
     })
 }
 
+/// The previous games the account no longer holds, sorted by appId: the result's `goneAppIds`.
+///
+/// A game that is only missing from `games` is not proof of that: both sources leave a held app out when
+/// Steam sends no details for it, or calls it something that is not listed. So the proof is `held`, every
+/// appId Steam says the account holds (the subscribed set on Mac Steam; the owned rows and the licence
+/// package grants on the CM path), and nothing is gone unless that set is known and not empty. A previous
+/// game whose `app_name` is not a numeric appId is never listed.
+fn gone_app_ids(previous_games: &[Value], held: Option<&BTreeSet<u32>>) -> Vec<String> {
+    let Some(held) = held.filter(|held| !held.is_empty()) else {
+        return Vec::new();
+    };
+    let gone: BTreeMap<u32, &str> = previous_games
+        .iter()
+        .filter_map(|game| game.get("app_name")?.as_str())
+        .filter(|id| id.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|id| Some((id.parse::<u32>().ok()?, id)))
+        .filter(|(number, _)| !held.contains(number))
+        .collect();
+    gone.into_values().map(str::to_string).collect()
+}
+
 /// The owned-games failure is `ownedFailed` (the TS side falls back to the cached library); a
 /// lease or shutdown problem keeps its own kind.
 fn owned_failure(f: &OpFailure) -> Value {
@@ -161,84 +182,94 @@ where
     B::Conn: Send + Sync + 'static,
 {
     let stages_end = deadline - STAGE_MARGIN;
-    let (apps, owned_count, demo_count, demos_failed, demos_failure, held, playtime, source_tag) =
-        match &args.source {
-            RefreshSource::Cm { lease_id, steam_id } => {
-                let (Some(session), Ok(lease), Ok(steam_id)) =
-                    (session, u32::try_from(*lease_id), steam_id.parse::<u64>())
-                else {
-                    return json!({"ok": false, "kind": "leaseUnknown"});
-                };
-                // Step 1: owned games plus licensed demos on the held lease. The demos stage is
-                // fail-soft inside; only the owned call can fail this.
-                let licences = match session.licenses(lease).await {
-                    Ok(l) => l,
-                    Err(e) => return owned_failure(&e),
-                };
-                let collected = match session
-                    .run_op(lease, true, COLLECT_TIMEOUT, |c| {
-                        let licences = licences.clone();
-                        Box::pin(async move {
-                            collect_owned_and_demos(c.as_ref(), steam_id, &licences).await
-                        })
+    let (
+        apps,
+        owned_count,
+        demo_count,
+        demos_failed,
+        demos_failure,
+        held,
+        playtime,
+        source_tag,
+        gone,
+    ) = match &args.source {
+        RefreshSource::Cm { lease_id, steam_id } => {
+            let (Some(session), Ok(lease), Ok(steam_id)) =
+                (session, u32::try_from(*lease_id), steam_id.parse::<u64>())
+            else {
+                return json!({"ok": false, "kind": "leaseUnknown"});
+            };
+            // Step 1: owned games plus licensed demos on the held lease. The demos stage is
+            // fail-soft inside; only the owned call can fail this.
+            let licences = match session.licenses(lease).await {
+                Ok(l) => l,
+                Err(e) => return owned_failure(&e),
+            };
+            let collected = match session
+                .run_op(lease, true, COLLECT_TIMEOUT, |c| {
+                    let licences = licences.clone();
+                    Box::pin(async move {
+                        collect_owned_and_demos(c.as_ref(), steam_id, &licences).await
                     })
-                    .await
-                {
-                    Ok(c) => c,
-                    Err(e) => return owned_failure(&e),
-                };
-                // Demos are concatenated after the owned rows.
-                let mut apps = OwnedApp::from_owned(&collected.owned);
-                let owned_count = apps.len();
-                apps.extend(collected.demos.iter().map(OwnedApp::from));
-                (
-                    apps,
-                    owned_count,
-                    collected.demos.len(),
-                    json!(collected.demos_failed),
-                    json!(collected.demos_failure),
-                    Some((session, lease)),
-                    PlaytimeMode::Fresh,
-                    "cm",
-                )
-            }
-            RefreshSource::MacSteam {
-                helper_path,
-                steam_id,
-            } => {
-                // Every guard failure is a typed fallback before any capture, assembly or
-                // enrichment work (T-79-108); the TS side then runs the CM path.
-                let Ok(steam_id) = steam_id.parse::<u64>() else {
-                    return mac_fallback(FallbackReason::Parse);
-                };
-                let mac = match mac_owned_apps(anon, Path::new(helper_path), steam_id).await {
-                    Ok(m) => m,
-                    Err(r) => return mac_fallback(r),
-                };
-                let mut apps = OwnedApp::from_owned(&mac.owned);
-                let owned_count = apps.len();
-                apps.extend(mac.demos.iter().map(OwnedApp::from));
-                // Per-app playtime from Mac Steam's own localconfig.vdf (DV-79-13): a file read,
-                // no logon (D-14). The real file is tens of MiB, so it is parsed off the async
-                // runtime; any failure is an empty map (pure carry-forward).
-                let root = gamelib_steamfiles::discover::discover_default().path;
-                let local = tokio::task::spawn_blocking(move || {
-                    mac_local_playtime(Path::new(&root), steam_id)
                 })
                 .await
-                .unwrap_or_default();
-                (
-                    apps,
-                    owned_count,
-                    mac.demos.len(),
-                    json!(false),
-                    Value::Null,
-                    None,
-                    PlaytimeMode::CarryForward(local),
-                    "macSteam",
-                )
-            }
-        };
+            {
+                Ok(c) => c,
+                Err(e) => return owned_failure(&e),
+            };
+            // Demos are concatenated after the owned rows.
+            let mut apps = OwnedApp::from_owned(&collected.owned);
+            let owned_count = apps.len();
+            apps.extend(collected.demos.iter().map(OwnedApp::from));
+            (
+                apps,
+                owned_count,
+                collected.demos.len(),
+                json!(collected.demos_failed),
+                json!(collected.demos_failure),
+                Some((session, lease)),
+                PlaytimeMode::Fresh,
+                "cm",
+                gone_app_ids(&args.previous_games, collected.held.as_ref()),
+            )
+        }
+        RefreshSource::MacSteam {
+            helper_path,
+            steam_id,
+        } => {
+            // Every guard failure is a typed fallback before any capture, assembly or
+            // enrichment work (T-79-108); the TS side then runs the CM path.
+            let Ok(steam_id) = steam_id.parse::<u64>() else {
+                return mac_fallback(FallbackReason::Parse);
+            };
+            let mac = match mac_owned_apps(anon, Path::new(helper_path), steam_id).await {
+                Ok(m) => m,
+                Err(r) => return mac_fallback(r),
+            };
+            let mut apps = OwnedApp::from_owned(&mac.owned);
+            let owned_count = apps.len();
+            apps.extend(mac.demos.iter().map(OwnedApp::from));
+            // Per-app playtime from Mac Steam's own localconfig.vdf (DV-79-13): a file read,
+            // no logon (D-14). The real file is tens of MiB, so it is parsed off the async
+            // runtime; any failure is an empty map (pure carry-forward).
+            let root = gamelib_steamfiles::discover::discover_default().path;
+            let local =
+                tokio::task::spawn_blocking(move || mac_local_playtime(Path::new(&root), steam_id))
+                    .await
+                    .unwrap_or_default();
+            (
+                apps,
+                owned_count,
+                mac.demos.len(),
+                json!(false),
+                Value::Null,
+                None,
+                PlaytimeMode::CarryForward(local),
+                "macSteam",
+                gone_app_ids(&args.previous_games, Some(&mac.subscribed)),
+            )
+        }
+    };
     let ids: Vec<u32> = apps.iter().map(|a| a.appid).collect();
 
     // Step 2: capture. Fail-soft by contract (34.15 D-01..D-05): a failure leaves the entries
@@ -312,6 +343,7 @@ where
         "demoCount": demo_count,
         "demosFailed": demos_failed,
         "demosFailure": demos_failure,
+        "goneAppIds": gone,
         "capture": {
             "platforms": capture_summary_json(&cap.platforms),
             "metacritic": capture_summary_json(&cap.metacritic),
@@ -406,9 +438,10 @@ fn mac_local_playtime(steam_root: &Path, steam_id: u64) -> BTreeMap<u32, LocalPl
 
 #[cfg(test)]
 mod tests {
+    use super::owned_demos::tests::pkg_raw;
     use super::store_http::mock::{spawn, Reply};
     use super::*;
-    use crate::backend::{OwnedGameRaw, PicsAppRaw, PicsRaw, RefreshTokenSecret};
+    use crate::backend::{LicenseEntry, OwnedGameRaw, PicsAppRaw, PicsRaw, RefreshTokenSecret};
     use crate::fake::FakeBackend;
     use crate::session::NoWrap;
     use std::sync::Arc;
@@ -464,6 +497,87 @@ mod tests {
             sess,
             lease,
         }
+    }
+
+    /// [`rig`] with `package_ids` as the account's licences.
+    async fn rig_with_licences(package_ids: &[u32]) -> Rig {
+        let b = Arc::new(FakeBackend::new());
+        b.script(|s| {
+            s.default_licenses = package_ids
+                .iter()
+                .map(|&package_id| LicenseEntry {
+                    package_id,
+                    ..Default::default()
+                })
+                .collect();
+        });
+        let anon = AnonHandle::spawn(b.clone());
+        let sess = SessionHandle::spawn(b.clone(), Arc::new(NoWrap));
+        let lease = sess
+            .acquire(RefreshTokenSecret::new("t".into()), "test".into(), 0)
+            .await
+            .unwrap()
+            .0;
+        Rig {
+            b,
+            anon,
+            sess,
+            lease,
+        }
+    }
+
+    fn previous(ids: &[&str]) -> Value {
+        ids.iter()
+            .map(|id| json!({ "app_name": id }))
+            .collect::<Vec<_>>()
+            .into()
+    }
+
+    /// One CM Refresh of an account that owns 10 and holds the licences in `package_ids`, over a library
+    /// that held `before`. `answers` are the PICS answers in order.
+    async fn cm_refresh(package_ids: &[u32], answers: Vec<PicsRaw>, before: &[&str]) -> Value {
+        let r = rig_with_licences(package_ids).await;
+        r.b.script(|s| {
+            s.owned.queue.push_back(Ok(vec![owned(10)]));
+            s.pics.queue.extend(answers.into_iter().map(Ok));
+        });
+        let m = spawn(store_ok(&[])).await;
+        let c = reqwest::Client::new();
+        let mut args = args(r.lease as u64);
+        args.previous_games = previous(before).as_array().unwrap().clone();
+        let v = refresh_library(Some(r.sess.clone()), &r.anon, &c, &m.base, args).await;
+        assert_eq!(v["ok"], true, "{v}");
+        v
+    }
+
+    /// Quick 261229-c3h: gone is what is in neither the owned rows nor a package. 30 is granted and the app
+    /// lookup sends nothing for it, so it is not listed and not gone either.
+    #[tokio::test]
+    async fn a_cm_refresh_names_the_previous_games_the_account_no_longer_holds() {
+        let v = cm_refresh(&[1], vec![pkg_raw(1, &[30])], &["10", "30", "99"]).await;
+        let res = &v["result"];
+        assert_eq!(res["games"].as_array().unwrap().len(), 1);
+        assert_eq!(res["goneAppIds"], json!(["99"]));
+    }
+
+    #[tokio::test]
+    async fn a_cm_refresh_with_a_package_without_contents_names_nothing_gone() {
+        let v = cm_refresh(&[1, 2], vec![pkg_raw(1, &[30])], &["10", "99"]).await;
+        assert_eq!(v["result"]["demosFailed"], false);
+        assert_eq!(v["result"]["goneAppIds"], json!([]));
+    }
+
+    #[test]
+    fn gone_is_only_a_numeric_previous_game_outside_a_known_set() {
+        let before = previous(&["440", "20", "not-an-app", "", "+7", "10"]);
+        let before = before.as_array().unwrap();
+        assert_eq!(
+            gone_app_ids(before, Some(&BTreeSet::from([10]))),
+            ["20", "440"],
+            "sorted by number"
+        );
+        assert!(gone_app_ids(before, Some(&BTreeSet::new())).is_empty());
+        assert!(gone_app_ids(before, None).is_empty());
     }
 
     fn store_ok(ids: &'static [&'static str]) -> impl Fn(&str) -> Reply + Send + Sync {
@@ -760,6 +874,62 @@ mod tests {
         assert_eq!(games[0]["extra"]["steamLastPlayed"], 7);
         assert_eq!(games[1]["extra"]["steamPlaytimeMinutes"], 0);
         assert_eq!(r.b.script(|s| s.authed.len()), 0);
+    }
+
+    /// Quick 261229-c3h: the Mac lookup answers 10 as a game, 30 as a tool and nothing for 20. All three are
+    /// subscribed, so none is gone; 40 is not subscribed.
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn a_mac_refresh_names_only_the_previous_games_outside_the_subscribed_set() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let helper = dir.path().join("steam-bridge-helper");
+        std::fs::write(
+            &helper,
+            "#!/bin/sh\necho '{\"ok\":true,\"count\":3,\"appIds\":[10,20,30]}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let typed = |id: u32, ty: &str| PicsAppRaw {
+            app_id: id,
+            change_number: 1,
+            missing_token: false,
+            buffer: format!(
+                "\"appinfo\" {{ \"common\" {{ \"type\" \"{ty}\" \"name\" \"n{id}\" }} }}"
+            )
+            .into_bytes(),
+        };
+        let r = rig().await;
+        r.b.script(|s| {
+            s.pics.queue.push_back(Ok(PicsRaw {
+                apps: vec![typed(10, "Game"), typed(30, "Tool")],
+                ..Default::default()
+            }));
+        });
+        let m = spawn(store_ok(&[])).await;
+        let c = reqwest::Client::new();
+        let v = refresh_library::<FakeBackend>(
+            None,
+            &r.anon,
+            &c,
+            &m.base,
+            mac_args(
+                helper.to_str().unwrap(),
+                previous(&["10", "20", "30", "40"]),
+            ),
+        )
+        .await;
+        assert_eq!(v["ok"], true, "{v}");
+        let res = &v["result"];
+        assert_eq!(res["source"], "macSteam");
+        let games: Vec<&str> = res["games"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["app_name"].as_str().unwrap())
+            .collect();
+        assert_eq!(games, ["10"]);
+        assert_eq!(res["goneAppIds"], json!(["40"]));
     }
 
     #[test]

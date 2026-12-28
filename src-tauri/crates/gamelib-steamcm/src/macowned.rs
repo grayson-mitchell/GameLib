@@ -75,6 +75,9 @@ pub struct MacOwned {
     pub demos: Vec<DemoEntry>,
     /// How many apps Steam reported before the type filter.
     pub subscribed_count: usize,
+    /// Every appId the helper reported: all that the account holds, also the ids that became no game
+    /// (no PICS `common`, or a type that is not listed). Not on the wire.
+    pub subscribed: BTreeSet<u32>,
 }
 
 impl MacOwned {
@@ -276,6 +279,7 @@ pub(crate) async fn mac_owned_apps_bounded<B: CmBackend>(
             owned,
             demos,
             subscribed_count: ids.len(),
+            subscribed: ids.into_iter().collect(),
         })
     }
     .await;
@@ -517,6 +521,27 @@ mod tests {
         );
         // anonymous only
         assert_eq!(b.script(|s| s.authed.len()), 0);
+    }
+
+    /// Quick 261229-c3h: the set the helper reported is what the account holds, whatever the lookup then
+    /// answered about each id.
+    #[cfg(unix)] // the stub helper is a #!/bin/sh script
+    #[tokio::test]
+    async fn the_subscribed_set_is_every_id_the_helper_reported() {
+        let dir = tempfile::tempdir().unwrap();
+        let helper = stub(
+            dir.path(),
+            "echo '{\"ok\":true,\"count\":3,\"appIds\":[30,10,20]}'",
+        );
+        let (b, h) = setup();
+        // The lookup answers 10 only.
+        b.script(|s| s.pics.queue.push_back(Ok(app_raw(&[(10, "Game")]))));
+        let r = mac_owned_apps_bounded(&h, &helper, 76561198000000001, Duration::from_secs(10))
+            .await
+            .unwrap();
+        assert_eq!(r.owned["app_count"], 1);
+        assert_eq!(r.subscribed, BTreeSet::from([10, 20, 30]));
+        assert!(r.to_json().get("subscribed").is_none(), "not on the wire");
     }
 
     #[cfg(unix)] // the stub helper is a #!/bin/sh script

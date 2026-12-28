@@ -16,11 +16,12 @@
 //!
 //! D-17: building the inputs reads the owner and the stores and writes nothing. The only writes in this
 //! module are [`apply_metadata_updates`], which goes through [`Store::set_if_unchanged`], so a concurrent write
-//! that landed during the (up to 150 s) Refresh keeps its entry (T-79-127, T-90-28).
+//! that landed during the (up to 150 s) Refresh keeps its entry (T-79-127, T-90-28), and
+//! [`forget_removed_metadata`], which deletes under the same compare ([`Store::remove_if_unchanged`]).
 //!
 //! Logging: counts only. No app id, name or path is ever written to a log line (T-28-04, T-90-30).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
@@ -469,6 +470,18 @@ fn join_with(parts: &[&str], sep: char) -> String {
 // The metadata snapshot
 // ---------------------------------------------------------------------------------------------
 
+/// Whether `entry` holds something the user decided, which no later fetch would bring back:
+/// `forcedWindowsViaBottle` (they took the Windows version), `bridge.userRoute` (their own bridge or bottle
+/// override), `bridge.noticeAcknowledgedFor` and `bridge.limitedNoticeShown` (notices they answered or saw).
+fn holds_user_choice(entry: &Json) -> bool {
+    let set = |value: Option<&Json>| !matches!(value, None | Some(Json::Null | Json::Bool(false)));
+    let bridge = entry.get("bridge");
+    set(entry.get("forcedWindowsViaBottle"))
+        || ["userRoute", "noticeAcknowledgedFor", "limitedNoticeShown"]
+            .iter()
+            .any(|key| set(bridge.and_then(|bridge| bridge.get(key))))
+}
+
 /// A deep copy of every `steam_metadata` entry, without the version envelope and the `__timestamp`
 /// bookkeeping (`CacheStore.entries()` and the `structuredClone` loop of `buildRustRefreshInputs`). Taken
 /// before the Refresh call: it is what the apply compares against afterwards.
@@ -486,6 +499,11 @@ pub fn snapshot_metadata(store: &Store) -> Json {
 // ---------------------------------------------------------------------------------------------
 // The stale-skip apply
 // ---------------------------------------------------------------------------------------------
+
+/// Whether `key` is a numeric appId: only such a key is a `steam_metadata` entry, never a dot path.
+fn is_app_id(key: &str) -> bool {
+    !key.is_empty() && key.bytes().all(|b| b.is_ascii_digit())
+}
 
 /// What [`apply_metadata_updates`] did, as counts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -516,7 +534,7 @@ pub fn apply_metadata_updates(
     let mut result = MetadataApply::default();
     if let Json::Obj(updates) = updates {
         for (app_id, update) in updates.iter() {
-            if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
+            if !is_app_id(app_id) {
                 result.refused += 1;
                 continue;
             }
@@ -544,6 +562,44 @@ pub fn apply_metadata_updates(
         result.stale
     );
     result
+}
+
+/// Drops the `steam_metadata` entry, and its `__timestamp.<appId>`, of each app in `removed`: the apps a
+/// Refresh took out of the library that Steam's answer proves the account no longer holds. The number
+/// dropped.
+///
+/// An entry is kept when its appId is in `keep` (installed, or being installed), when it was not in `sent`,
+/// or when it holds a choice of the user's ([`holds_user_choice`]): the whole entry then stays, art and all.
+/// Each delete is against the value in `sent` under the store's one lock, so a verdict, an enrichment or a
+/// route choice written while the Refresh ran wins. A store that refuses is counted and is not an error.
+pub fn forget_removed_metadata(
+    store: &Store,
+    sent: &Json,
+    removed: &[String],
+    keep: &HashSet<String>,
+) -> usize {
+    let (mut dropped, mut refused) = (0, 0);
+    for app_id in removed {
+        if !is_app_id(app_id) || keep.contains(app_id) {
+            continue;
+        }
+        let Some(was) = sent.get(app_id).filter(|was| !holds_user_choice(was)) else {
+            continue;
+        };
+        match store.remove_if_unchanged(app_id, was, Origin::Rust) {
+            Ok(CasOutcome::Applied(_)) => {
+                dropped += 1;
+                if store.remove(&format!("__timestamp.{app_id}")).is_err() {
+                    refused += 1;
+                }
+            }
+            // Changed since it was sent, or already gone: the later writer wins.
+            Ok(CasOutcome::Stale | CasOutcome::Absent) => {}
+            Err(_) => refused += 1,
+        }
+    }
+    log::info!("Steam Refresh metadata: dropped={dropped} refused={refused}");
+    dropped
 }
 
 #[cfg(test)]

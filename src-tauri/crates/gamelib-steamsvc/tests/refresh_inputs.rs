@@ -9,7 +9,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -20,8 +20,8 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steamsvc::refresh_inputs::{
-    apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata,
-    BridgeBottle, InputHost, InputsError, RefreshRoots,
+    apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs,
+    forget_removed_metadata, snapshot_metadata, BridgeBottle, InputHost, InputsError, RefreshRoots,
 };
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::{to_store_bytes, Json, Obj};
@@ -872,4 +872,137 @@ fn the_snapshot_leaves_out_the_envelope_and_the_timestamps() {
     );
     let sent = snapshot_metadata(&store);
     assert_eq!(sent.to_value(), json!({ "10": entry(1) }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// The drop (quick 261229-c3h)
+// ---------------------------------------------------------------------------------------------
+
+fn ids(list: &[&str]) -> Vec<String> {
+    list.iter().map(ToString::to_string).collect()
+}
+
+fn kept(list: &[&str]) -> HashSet<String> {
+    list.iter().map(ToString::to_string).collect()
+}
+
+#[test]
+fn an_unchanged_entry_goes_with_its_timestamp_and_every_other_stays() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-drop-");
+    let store = fresh_store(
+        &profile,
+        json!({
+            "10": entry(1), "20": entry(2), "__internal__": envelope(),
+            "__timestamp": { "10": "t", "20": "t" }
+        }),
+    );
+    let sent = snapshot_metadata(&store);
+    let other = store.get("20");
+
+    let dropped = forget_removed_metadata(&store, &sent, &ids(&["10"]), &kept(&[]));
+
+    assert_eq!(dropped, 1);
+    assert_eq!(store.get("10"), None);
+    assert_eq!(store.get("__timestamp.10"), None);
+    assert_eq!(store.get("20"), other);
+    assert_eq!(
+        metadata_file(&profile),
+        Some(json!({
+            "20": entry(2), "__internal__": envelope(), "__timestamp": { "20": "t" }
+        }))
+    );
+}
+
+#[test]
+fn an_entry_changed_since_it_was_sent_stays_and_so_does_one_that_was_not_sent() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-drop-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope(), "__timestamp": { "10": "t" } }),
+    );
+    let sent = snapshot_metadata(&store);
+    // A verdict lands and another app gets an entry while the Refresh runs.
+    store
+        .set("10", Json::from(entry(9)))
+        .expect("a later write");
+    ts_write(&store, "20", &entry(2));
+
+    let dropped = forget_removed_metadata(&store, &sent, &ids(&["10", "20"]), &kept(&[]));
+
+    assert_eq!(dropped, 0);
+    assert_eq!(store.get("10"), Some(Json::from(entry(9))));
+    assert_eq!(store.get("20"), Some(Json::from(entry(2))));
+    assert_eq!(
+        store.get("__timestamp.10"),
+        Some(Json::Str("t".to_string()))
+    );
+}
+
+#[test]
+fn an_entry_that_holds_a_choice_of_the_users_stays_whole() {
+    for (member, value) in [
+        ("forcedWindowsViaBottle", json!(true)),
+        ("bridge", json!({ "userRoute": "bottle" })),
+        ("bridge", json!({ "userRoute": "bridge" })),
+        ("bridge", json!({ "noticeAcknowledgedFor": "native" })),
+        ("bridge", json!({ "limitedNoticeShown": true })),
+    ] {
+        let profile = Profile::new("gamelib-steamsvc-metadata-drop-");
+        let mut chosen = entry(1);
+        chosen[member] = value.clone();
+        let store = fresh_store(
+            &profile,
+            json!({ "10": chosen.clone(), "__internal__": envelope() }),
+        );
+        let sent = snapshot_metadata(&store);
+
+        let dropped = forget_removed_metadata(&store, &sent, &ids(&["10"]), &kept(&[]));
+
+        assert_eq!(dropped, 0, "{member} {value}");
+        assert_eq!(
+            store.get("10"),
+            Some(Json::from(chosen)),
+            "{member} {value}"
+        );
+    }
+}
+
+#[test]
+fn a_flag_that_is_off_and_a_bridge_verdict_alone_are_no_choice() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-drop-");
+    let mut off = entry(1);
+    off["forcedWindowsViaBottle"] = json!(false);
+    let mut scanned = entry(2);
+    scanned["bridge"] = json!({ "steamApi": "x64" });
+    let store = fresh_store(
+        &profile,
+        json!({ "10": off, "20": scanned, "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+
+    let dropped = forget_removed_metadata(&store, &sent, &ids(&["10", "20"]), &kept(&[]));
+
+    assert_eq!(dropped, 2);
+    assert_eq!(store.get("10"), None);
+    assert_eq!(store.get("20"), None);
+}
+
+#[test]
+fn a_kept_app_stays_and_a_key_that_is_not_an_app_id_is_ignored() {
+    let profile = Profile::new("gamelib-steamsvc-metadata-drop-");
+    let store = fresh_store(
+        &profile,
+        json!({ "10": entry(1), "__internal__": envelope() }),
+    );
+    let sent = snapshot_metadata(&store);
+    let before = fs::read(profile.home.join("store_cache").join("steam_metadata.json")).ok();
+
+    let removed = ids(&["10", "10.metacritic_score", "__internal__", "x", ""]);
+    let dropped = forget_removed_metadata(&store, &sent, &removed, &kept(&["10"]));
+
+    assert_eq!(dropped, 0);
+    assert_eq!(
+        fs::read(profile.home.join("store_cache").join("steam_metadata.json")).ok(),
+        before
+    );
 }

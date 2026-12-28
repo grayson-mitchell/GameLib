@@ -25,6 +25,10 @@
 //! A correction is an ordinary install-group op, so a pass that finds nothing to change moves no `rev`,
 //! pushes nothing and writes nothing.
 //!
+//! A pass lists its entries, then reads the disk, then writes. An entry whose install state something else wrote
+//! in between (a poll, a Move, a Refresh) is left as it is: that writer knows more than the reading, and a later
+//! pass decides.
+//!
 //! # The bound (D-21, Rust shutdown contract rule 4)
 //!
 //! A reconcile holds a `global()` registrant while it runs and no longer, watches the shutdown token, and
@@ -141,6 +145,10 @@ pub struct ReconcileReply {
     pub complete: bool,
     /// A manifest read failed, so no entry was touched (WR-01).
     pub skipped: bool,
+    /// The titles this pass looked at whose manifest carries Steam's uninstalling flag, in library order, each as its
+    /// decimal key and never as the stored `app_name`, so it is safe to log. A report only: it changes no verdict and
+    /// no write. Whether Steam writes that bit to disk is not proven, so an empty list says nothing about a removal.
+    pub uninstalling: Vec<String>,
 }
 
 /// One fully installed manifest, as the installed maps hold it.
@@ -162,6 +170,8 @@ pub struct SourceRead {
     /// The decimal appIds whose manifest has StateFlags without bit 4: the test `scan_downloading_app_ids`
     /// applies, so a record with no StateFlags is in neither set.
     pub incomplete: HashSet<String>,
+    /// The decimal appIds whose manifest has the uninstalling flag, whether or not it has bit 4.
+    pub uninstalling: HashSet<String>,
 }
 
 /// What a reconcile reads from disk. The default reads through `gamelib-steamfiles` and
@@ -177,6 +187,7 @@ pub trait ReconcileFs: Send + Sync + 'static {
         self.installed(roots, source).map(|installed| SourceRead {
             installed,
             incomplete: HashSet::new(),
+            uninstalling: HashSet::new(),
         })
     }
     /// The appIds with a manifest that is not fully installed, across the native libraries
@@ -240,6 +251,9 @@ impl ReconcileFs for SteampollFs {
             let Some(flags) = rec.record.state_flags else {
                 continue;
             };
+            if flags & STATE_UNINSTALLING != 0 {
+                read.uninstalling.insert(id.to_string());
+            }
             if flags & STATE_FLAG_FULLY_INSTALLED == 0 {
                 read.incomplete.insert(id.to_string());
                 continue;
@@ -317,6 +331,8 @@ struct Maps {
     /// The appIds with a native manifest that is not fully installed: the evidence the boot surface sets the
     /// resume marker from. Empty unless the native root was read.
     native_incomplete: HashSet<String>,
+    /// The appIds flagged as uninstalling in any root that was read.
+    uninstalling: HashSet<String>,
 }
 
 impl Maps {
@@ -466,6 +482,7 @@ impl Owner {
             flipped_native: Vec::new(),
             complete: true,
             skipped: false,
+            uninstalling: Vec::new(),
         };
 
         if input.mode == ReconcileMode::Boot {
@@ -515,10 +532,13 @@ impl Owner {
         };
 
         let allow: HashSet<&str> = input.bridge_allowlist.iter().map(String::as_str).collect();
-        for (app_id, _) in targets {
+        for (app_id, listed) in targets {
             let bridge_authoritative =
                 self.is_bridge_authoritative(&app_id, allow.contains(app_id.as_str()));
             let key = parse_int_prefix(&app_id).map(|n| n.to_string());
+            if let Some(flagged) = key.as_ref().filter(|k| maps.uninstalling.contains(*k)) {
+                reply.uninstalling.push(flagged.clone());
+            }
             let verdict = decide(key.as_deref(), bridge_authoritative, &maps);
             let host = self.host_platform();
             let mut flipped_to_installed = false;
@@ -526,6 +546,13 @@ impl Owner {
             let mut changed = false;
             let after =
                 self.edit_existing_when(&app_id, PersistClass::Coalesced, Vec::new(), |entry| {
+                    // Written since this pass listed it: the reading may be older than that write.
+                    if ["is_installed", "install"]
+                        .into_iter()
+                        .any(|member| entry.get(member) != listed.get(member))
+                    {
+                        return false;
+                    }
                     match &verdict {
                         Verdict::Undecided => false,
                         Verdict::NotInstalled => {
@@ -599,6 +626,7 @@ impl Owner {
                 .is_none()
                 .then(InstalledMap::new),
             native_incomplete: HashSet::new(),
+            uninstalling: HashSet::new(),
         };
         for source in [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge] {
             if maps.of(source).is_some() {
@@ -606,14 +634,17 @@ impl Owner {
             }
             let (fs, roots) = (Arc::clone(fs), roots.clone());
             match run_bounded(deadline, token, move || fs.read_source(&roots, source)).await {
-                Some(Ok(read)) => match source {
-                    AcfSource::Native => {
-                        maps.native = Some(read.installed);
-                        maps.native_incomplete = read.incomplete;
+                Some(Ok(read)) => {
+                    maps.uninstalling.extend(read.uninstalling);
+                    match source {
+                        AcfSource::Native => {
+                            maps.native = Some(read.installed);
+                            maps.native_incomplete = read.incomplete;
+                        }
+                        AcfSource::Bottle => maps.bottle = Some(read.installed),
+                        AcfSource::Bridge => maps.bridge = Some(read.installed),
                     }
-                    AcfSource::Bottle => maps.bottle = Some(read.installed),
-                    AcfSource::Bridge => maps.bridge = Some(read.installed),
-                },
+                }
                 Some(Err(_)) => {
                     self.inner.host.log(&format!(
                         "install-state scan of the {} root failed; skipping this reconcile",
@@ -1011,6 +1042,7 @@ mod tests {
             bottle: build(bottle, "bottle"),
             bridge: build(bridge, "bridge"),
             native_incomplete: HashSet::new(),
+            uninstalling: HashSet::new(),
         }
     }
 
