@@ -50,11 +50,16 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
     savedBranchPassword
   )
 
+  // A Linux build has no choice: an update always takes GOG's current installer.
+  const isLinux = gameInfo.install.platform === 'linux'
   const builds = useMemo(
-    () => buildsOfBranch(gameInstallInfo?.manifest.builds || [], branch),
-    [gameInstallInfo, branch]
+    () =>
+      isLinux
+        ? []
+        : buildsOfBranch(gameInstallInfo?.manifest.builds || [], branch),
+    [gameInstallInfo, branch, isLinux]
   )
-  const branches = gameInstallInfo?.game.branches || []
+  const branches = (!isLinux && gameInstallInfo?.game.branches) || []
 
   useEffect(() => {
     async function get() {

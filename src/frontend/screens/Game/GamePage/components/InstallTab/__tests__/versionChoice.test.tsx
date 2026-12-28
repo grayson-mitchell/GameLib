@@ -234,6 +234,20 @@ describe('where the version choice is', () => {
     expect(changeButton()).toBeNull()
   })
 
+  it('lets a pinned Linux build be unpinned, and offers it no version', async () => {
+    await openVersions({
+      gameInfo: installed({ platform: 'linux', pinnedVersion: true })
+    })
+
+    expect(document.getElementById('buildsSelectorField')).toBeNull()
+    expect(keepSwitch()!.checked).toBe(true)
+    await flipKeep()
+    await press('Apply')
+
+    expect(mockPin).toHaveBeenCalledWith(APP, 'gog', false)
+    expect(mockUpdateGame).not.toHaveBeenCalled()
+  })
+
   it('greys the button while the game is being moved', async () => {
     await show({
       gameInfo: installed(),

@@ -18,7 +18,7 @@ export function buildsOfBranch(
 }
 
 export interface GogVersionChoice {
-  /** A version can be chosen. Not for a Linux build. */
+  /** The dialog has something to offer. For a Linux build only the unpinning. */
   canChange: boolean
   /** The game is kept at its installed version. */
   pinned: boolean
@@ -44,7 +44,7 @@ export function gogVersionChoice(
   const newest = buildsOfBranch(builds || [], branch)[0]?.build_id
 
   return {
-    canChange: platform !== 'linux',
+    canChange: platform !== 'linux' || pinned,
     pinned,
     // An unread list means not older.
     older: pinned && !!buildId && !!newest && newest !== buildId
