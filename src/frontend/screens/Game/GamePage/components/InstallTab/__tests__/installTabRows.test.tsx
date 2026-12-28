@@ -58,6 +58,11 @@ jest.mock('react', () => {
       return (slots[idx] as { fn: unknown }).fn
     },
     useContext: () => contextValue,
+    useRef: (initial: unknown) => {
+      const idx = cursor++
+      if (idx >= slots.length) slots[idx] = { current: initial }
+      return slots[idx]
+    },
     useEffect: (fn: () => unknown, deps?: unknown[]) => {
       const idx = cursor++
       const first = idx >= slots.length
@@ -83,6 +88,13 @@ jest.mock('react', () => {
     },
     __beginRender: () => {
       cursor = 0
+    },
+    // Runs every effect's cleanup, as leaving the page does.
+    __unmount: () => {
+      slots.forEach((slot) => {
+        const cleanup = (slot as EffectSlot | undefined)?.cleanup
+        if (typeof cleanup === 'function') cleanup()
+      })
     },
     __resetMount: () => {
       slots = []
@@ -118,22 +130,29 @@ import type { GameContextType } from 'frontend/types'
 import { resetAllStores } from 'frontend/state/storeKit'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
+import { useActionOutcomeNotice } from 'frontend/state/ActionOutcomeNotice'
 import { useInstallLocationActions } from '../../../actions/useInstallLocationActions'
 import type { InstallLocationActions } from '../../../actions/useInstallLocationActions'
 import { installActionGates } from '../../../actions/installActionGates'
-import { FactAction } from '../FactRow'
+import { FactAction, FactRow } from '../FactRow'
+import CloudSavesSync from '../../CloudSavesSync'
 import VersionRow from '../VersionRow'
 import LocationRow from '../LocationRow'
 import DangerZone from '../DangerZone'
 import UninstallModal from 'frontend/components/UI/UninstallModal'
 import { RowFailure, SwitchRow } from '../SwitchRow'
 import OptInDlcRows from '../OptInDlcRows'
+import IntegrationRows from '../IntegrationRows'
+import RunsForMeToggle from '../../RunsForMeToggle'
+import { optimisticChecked } from '../../../actions/rowAction'
+import { MenuItem } from '@mui/material'
 import type { SteamOptInDlcInfo } from 'common/types/steam'
 
 const harness = React as unknown as {
   __flushEffects: () => void
   __beginRender: () => void
   __resetMount: () => void
+  __unmount: () => void
   __setContext: (value: unknown) => void
 }
 
@@ -278,13 +297,23 @@ const mockApi = {
   getSteamDeleteRoute: jest.fn(),
   uninstall: jest.fn(),
   getSteamOptInDlc: jest.fn(),
-  updateGame: jest.fn()
+  updateGame: jest.fn(),
+  getDefaultSavePath: jest.fn(),
+  syncGOGSaves: jest.fn(),
+  addShortcut: jest.fn(),
+  removeShortcut: jest.fn(),
+  shortcutsExists: jest.fn(),
+  addToSteam: jest.fn(),
+  removeFromSteam: jest.fn(),
+  isAddedToSteam: jest.fn(),
+  setRunsForMe: jest.fn()
 }
 
 beforeEach(() => {
   harness.__resetMount()
   Object.values(mockApi).forEach((fn) => fn.mockReset())
-  mockApi.repair.mockResolvedValue(undefined)
+  mockApi.repair.mockResolvedValue({ outcome: 'clean' })
+  useActionOutcomeNotice.setState({ notices: [], nextId: 1 })
   mockApi.requestAppSettings.mockResolvedValue({ defaultInstallPath: '/games' })
   mockApi.openDialog.mockResolvedValue('/new/place')
   mockApi.moveInstall.mockResolvedValue(undefined)
@@ -367,6 +396,125 @@ describe('VersionRow', () => {
 
     expect(mockApi.repair).toHaveBeenCalledTimes(1)
     expect(mockApi.repair).toHaveBeenCalledWith('1234', 'steam')
+  })
+
+  describe('how a Verify ended (quick 261227-hqh)', () => {
+    const notices = () => useActionOutcomeNotice.getState().notices
+
+    function press(game: GameInfo = makeGame('legendary')) {
+      const row = renderVersion(game) as ReactElement<Props>
+      harness.__flushEffects()
+      const verify = findAction(row, 'Verify') as ReactElement<Props>
+      const done = (verify.props.onClick as () => Promise<void>)()
+      return { done, rerender: () => renderVersion(game) }
+    }
+
+    it.each([
+      'clean',
+      'repaired',
+      'finished',
+      'unconfirmed',
+      'busy',
+      'handedOffToSteam',
+      'offline'
+    ])('pushes one notice for %s and leaves the row idle', async (outcome) => {
+      mockApi.repair.mockResolvedValue({ outcome })
+      const { done, rerender } = press()
+      await done
+
+      expect(notices()).toEqual([
+        { id: 1, kind: 'verify', title: 'Test Game', outcome }
+      ])
+      const row = rerender() as ReactElement<Props>
+      expect(row.props.failure).toBeUndefined()
+      expect(findAction(row, 'Verify')?.props.busy).toBe(false)
+    })
+
+    it('passes the count on and names the game by its overridden title', async () => {
+      mockApi.repair.mockResolvedValue({ outcome: 'repaired', files: 2 })
+      await press(
+        makeGame('legendary', {}, { overrides: { title: 'My Title' } })
+      ).done
+
+      expect(notices()).toEqual([
+        expect.objectContaining({ title: 'My Title', files: 2 })
+      ])
+    })
+
+    it('pushes nothing for a Verify the user stopped', async () => {
+      mockApi.repair.mockResolvedValue({ outcome: 'stopped' })
+      const { done, rerender } = press()
+      await done
+
+      expect(notices()).toEqual([])
+      expect((rerender() as ReactElement<Props>).props.failure).toBeUndefined()
+    })
+
+    it.each([
+      ['a failed answer', () => Promise.resolve({ outcome: 'failed' })],
+      ['a rejection', () => Promise.reject(new Error('repair blew up'))]
+    ])(
+      'shows %s inline with Retry while the row is on screen, and pushes nothing',
+      async (_name, answer) => {
+        mockApi.repair.mockImplementation(answer)
+        const { done, rerender } = press()
+        await done
+
+        const row = rerender() as ReactElement<Props>
+        expect(row.props.failure).toEqual(
+          expect.objectContaining({
+            message: 'Verify failed. Details are in the log.',
+            retryLabel: 'Retry'
+          })
+        )
+        expect(notices()).toEqual([])
+      }
+    )
+
+    it.each([
+      ['a failed answer', { outcome: 'failed' }, undefined],
+      ['a rejection', undefined, new Error('repair blew up')]
+    ])(
+      'pushes one notice for %s once the row is gone',
+      async (_name, result, error) => {
+        let end: () => void = () => undefined
+        mockApi.repair.mockImplementation(
+          () =>
+            new Promise((resolve, reject) => {
+              end = () => (error ? reject(error) : resolve(result))
+            })
+        )
+        const { done } = press()
+        harness.__unmount()
+        end()
+        await done
+
+        expect(notices()).toEqual([
+          { id: 1, kind: 'verify', title: 'Test Game', outcome: 'failed' }
+        ])
+      }
+    )
+
+    it('pushes a notice for a failure once the page shows another game', async () => {
+      let end: () => void = () => undefined
+      mockApi.repair.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            end = () => resolve({ outcome: 'failed' })
+          })
+      )
+      const { done } = press()
+      renderVersion(
+        makeGame('legendary', {}, { app_name: '5678', title: 'Other' })
+      )
+      harness.__flushEffects()
+      end()
+      await done
+
+      expect(notices()).toEqual([
+        expect.objectContaining({ title: 'Test Game', outcome: 'failed' })
+      ])
+    })
   })
 
   describe('a failed Verify', () => {
@@ -593,6 +741,55 @@ describe('Location row (CR-02)', () => {
     )
 
     expect(renderLocation(game).tree).toBeNull()
+  })
+
+  describe('G-100-20: Move reads busy while its folder picker is open', () => {
+    // Move…, then Yes in the confirmation, as the two buttons do.
+    function pressMoveAndConfirm(game: GameInfo) {
+      type Confirm = { buttons: Array<{ onClick: () => Promise<void> }> }
+      const showDialogModal = jest.fn()
+      useUiState.setState({ showDialogModal })
+      const tree = renderLocation(game).tree as ReactElement<Props>
+      const move = findAction(tree, 'Move…') as ReactElement<Props>
+      ;(move.props.onClick as () => void)()
+      const calls = showDialogModal.mock.calls as unknown as [Confirm][]
+      const confirm = calls[0]![0]
+      return { showDialogModal, done: confirm.buttons[0]!.onClick() }
+    }
+
+    const moveAction = (game: GameInfo) =>
+      findAction(
+        renderLocation(game).tree as ReactElement<Props>,
+        'Move…'
+      ) as ReactElement<Props>
+
+    it('reads Moving… and ignores clicks while the picker is pending', async () => {
+      const game = makeGame('legendary')
+      mockApi.openDialog.mockReturnValue(new Promise(() => undefined))
+      const { showDialogModal } = pressMoveAndConfirm(game)
+      await new Promise((resolve) => setImmediate(resolve))
+      expect(mockApi.openDialog).toHaveBeenCalledTimes(1)
+
+      const move = moveAction(game)
+      expect(move.props.busy).toBe(true)
+      const button = FactAction(
+        move.props as unknown as Parameters<typeof FactAction>[0]
+      ) as ReactElement<Props>
+      expect(textOf(button)).toBe('Moving…')
+      ;(button.props.onClick as (event: unknown) => void)({})
+      expect(showDialogModal).toHaveBeenCalledTimes(1)
+    })
+
+    it('is idle again, with no failure, once the picker is cancelled', async () => {
+      const game = makeGame('legendary')
+      mockApi.openDialog.mockResolvedValue(null)
+      await pressMoveAndConfirm(game).done
+
+      const { tree } = renderLocation(game)
+      expect(moveAction(game).props.busy).toBe(false)
+      expect(failureOf(tree)).toBeUndefined()
+      expect(mockApi.moveInstall).not.toHaveBeenCalled()
+    })
   })
 })
 
@@ -1021,5 +1218,591 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
     const row = rowsOf(await mount(makeGame('steam'), { updating: true }))[0]
     expect(row?.props.disabled).toBe(true)
     expect(String(row?.props.disabledReason)).toContain('Wait for')
+  })
+})
+
+describe('Cloud saves (G-100-8)', () => {
+  const NEEDS_FOLDER = 'Set a saves folder in ⚙ → Cloud Saves Sync first.'
+  const OPEN = 'Open saves folder'
+  const SYNC_NOW = 'Sync now ▾'
+  const FOUND = [{ name: 'saves', location: '/s' }]
+
+  // One object answers every useContext: GameContext and SettingsContext fields.
+  let settings: Record<string, unknown>
+  let setSetting: jest.Mock
+
+  beforeEach(() => {
+    settings = { gogSaves: [], savesPath: '', autoSyncSaves: false }
+    setSetting = jest.fn((key: string, value: unknown) => {
+      settings[key] = value
+    })
+  })
+
+  const cloudGame = () => makeGame('gog', {}, { cloud_save_enabled: true })
+
+  function provide(game: GameInfo, isOverrides: RenderOptions['is'] = {}) {
+    const is = makeIs(isOverrides)
+    harness.__setContext({
+      gameSettings: {},
+      is,
+      runner: game.runner,
+      getSetting: (key: string, fallback: unknown) => settings[key] ?? fallback,
+      setSetting
+    })
+    return is
+  }
+
+  function renderCloud(isOverrides: RenderOptions['is'] = {}) {
+    const game = cloudGame()
+    const is = provide(game, isOverrides)
+    harness.__beginRender()
+    return CloudSavesSync({
+      gameInfo: game,
+      gates: installActionGates({
+        is,
+        runner: game.runner,
+        isInstalled: true,
+        isThirdPartyManaged: false,
+        hasWinePrefix: false,
+        hasChangelog: false,
+        cloudSavesAvailable: true
+      })
+    }) as ReactElement<Props>
+  }
+
+  const factRowOf = (tree: ReactElement<Props>) =>
+    walk(tree).find((el) => el.type === FactRow) as ReactElement<Props>
+
+  const cloudAction = (label: string) =>
+    findAction(factRowOf(renderCloud()), label) as ReactElement<Props>
+
+  const click = async (action: ReactElement<Props>) =>
+    (action.props.onClick as (event?: unknown) => unknown)()
+
+  const expectBothNeedFolder = () => {
+    for (const label of [SYNC_NOW, OPEN]) {
+      const action = cloudAction(label)
+      expect(action.props.disabled).toBe(true)
+      expect(action.props.disabledReason).toBe(NEEDS_FOLDER)
+    }
+  }
+
+  it('leaves Sync now and Open saves folder enabled before any lookup', () => {
+    expect(cloudAction(SYNC_NOW).props.disabled).toBeFalsy()
+    expect(cloudAction(OPEN).props.disabled).toBeFalsy()
+    expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+  })
+
+  it('Open saves folder looks the folder up, saves it and opens it', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    await click(cloudAction(OPEN))
+
+    expect(mockApi.getDefaultSavePath).toHaveBeenCalledWith('1234', 'gog', [])
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/s')
+    expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+  })
+
+  it('disables both only once a lookup finds no folder', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+
+    await click(cloudAction(OPEN))
+
+    expectBothNeedFolder()
+    expect(mockApi.openFolder).not.toHaveBeenCalled()
+    expect(setSetting).not.toHaveBeenCalled()
+  })
+
+  it('treats a rejected lookup as no folder, logs it and lets nothing escape', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+    await expect(click(cloudAction(OPEN))).resolves.toBeUndefined()
+
+    expect(mockApi.logError).toHaveBeenCalledWith(
+      expect.stringContaining('getDefaultSavePath failed for 1234')
+    )
+    expectBothNeedFolder()
+  })
+
+  it('opens a saved folder with no lookup', async () => {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+
+    await click(cloudAction(OPEN))
+
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/k')
+    expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+  })
+
+  const NOT_FOUND =
+    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+  const DOWNLOAD = 'setting.manualsync.download'
+  const FORCE_UPLOAD = 'setting.manualsync.forceupload'
+
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  async function choose(command: string) {
+    const item = walk(renderCloud()).find(
+      (el) => el.type === MenuItem && textOf(el) === command
+    ) as ReactElement<Props>
+    await click(item)
+  }
+
+  type Failure = RetryGate & { message: string; onRetry: () => void }
+  const cloudFailure = (isOverrides: RenderOptions['is'] = {}) =>
+    factRowOf(renderCloud(isOverrides)).props.failure as Failure | undefined
+
+  it('Download looks the folder up, saves it and syncs it', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    await choose(DOWNLOAD)
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledWith(
+      FOUND,
+      '1234',
+      '--skip-upload'
+    )
+    expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('never syncs an empty folder list, and says no folder was found', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+
+    await choose(DOWNLOAD)
+
+    expect(mockApi.syncGOGSaves).not.toHaveBeenCalled()
+    expect(cloudFailure()?.message).toBe(NOT_FOUND)
+    expect(cloudAction(SYNC_NOW).props.disabled).toBe(true)
+  })
+
+  it('Retry repeats the command that found no folder', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await choose(DOWNLOAD)
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(1)
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledWith(
+      FOUND,
+      '1234',
+      '--skip-upload'
+    )
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('Retry repeats Open saves folder after Open found no folder', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await click(cloudAction(OPEN))
+    expect(cloudFailure()?.message).toBe(NOT_FOUND)
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/s')
+    expect(mockApi.syncGOGSaves).not.toHaveBeenCalled()
+  })
+
+  it('hides Retry while the retried lookup runs', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await choose(DOWNLOAD)
+    let answer: (value: unknown) => void = () => undefined
+    mockApi.getDefaultSavePath.mockReturnValue(
+      new Promise((resolve) => (answer = resolve))
+    )
+
+    cloudFailure()?.onRetry()
+
+    expect(cloudFailure()).toBeUndefined()
+    answer(FOUND)
+    await settle()
+  })
+
+  it('makes a sync Retry inert while a move runs (D-11)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await choose(DOWNLOAD)
+
+    expect(cloudFailure({ moving: true })?.retryDisabled).toBe(true)
+    expect(cloudFailure()?.retryDisabled).toBe(false)
+  })
+
+  it('asks before a forced upload, and only then looks up and syncs (T-100-14)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    await choose(FORCE_UPLOAD)
+
+    const showDialogModal = useUiState.getState()
+      .showDialogModal as unknown as jest.Mock
+    expect(showDialogModal).toHaveBeenCalledTimes(1)
+    expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    expect(mockApi.syncGOGSaves).not.toHaveBeenCalled()
+
+    const [dialog] = showDialogModal.mock.calls[0] as [
+      { buttons: Array<{ onClick: () => unknown }> }
+    ]
+    await dialog.buttons[0]!.onClick()
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledWith(
+      FOUND,
+      '1234',
+      '--force-upload'
+    )
+  })
+
+  it('runs one lookup at a time for a game, however often it is asked', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    mockApi.getDefaultSavePath.mockReturnValue(
+      new Promise((resolve) => (answer = resolve))
+    )
+
+    const first = click(cloudAction(OPEN))
+    const second = click(cloudAction(OPEN))
+    answer(FOUND)
+    await Promise.all([first, second])
+
+    expect(mockApi.getDefaultSavePath).toHaveBeenCalledTimes(1)
+  })
+
+  describe('Auto-sync saves switch', () => {
+    const FINDING = 'Finding saves folder…'
+
+    function autoSyncRow() {
+      const game = cloudGame()
+      provide(game)
+      harness.__beginRender()
+      const tree = IntegrationRows({
+        gameInfo: game,
+        platform: 'linux'
+      }) as ReactElement<Props>
+      return walk(tree).find(
+        (el) => el.type === SwitchRow && el.props.id === 'installTabAutoSync'
+      ) as ReactElement<Props>
+    }
+
+    const toggle = () => (autoSyncRow().props.onToggle as () => unknown)()
+
+    const rowFailure = () => autoSyncRow().props.failure as Failure | undefined
+
+    it('is enabled before any lookup', () => {
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(rowFailure()).toBeUndefined()
+      expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    it('moves at once, reads busy while looking, then stays on', async () => {
+      let answer: (value: unknown) => void = () => undefined
+      mockApi.getDefaultSavePath.mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+
+      void toggle()
+
+      expect(setSetting).toHaveBeenCalledWith('autoSyncSaves', true)
+      expect(autoSyncRow().props.checked).toBe(true)
+      expect(autoSyncRow().props.busy).toBe(true)
+      expect(autoSyncRow().props.busyLabel).toBe(FINDING)
+
+      answer(FOUND)
+      await settle()
+
+      expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+      expect(autoSyncRow().props.checked).toBe(true)
+      expect(autoSyncRow().props.busy).toBeFalsy()
+      expect(rowFailure()).toBeUndefined()
+    })
+
+    it('snaps back off when no folder is found, and Retry turns it on', async () => {
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([
+        ['autoSyncSaves', true],
+        ['autoSyncSaves', false]
+      ])
+      const row = autoSyncRow()
+      expect(row.props.checked).toBe(false)
+      expect(row.props.disabled).toBe(true)
+      expect(row.props.disabledReason).toBe(NEEDS_FOLDER)
+      expect(rowFailure()?.message).toBe(NOT_FOUND)
+
+      mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+      rowFailure()?.onRetry()
+      await settle()
+
+      expect(autoSyncRow().props.checked).toBe(true)
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(rowFailure()).toBeUndefined()
+    })
+
+    it('turns off with no lookup', async () => {
+      settings.autoSyncSaves = true
+
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
+      expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    it('disables after a Cloud saves lookup found nothing, without a failure of its own', async () => {
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+      await click(cloudAction(OPEN))
+      harness.__resetMount()
+
+      expect(autoSyncRow().props.disabled).toBe(true)
+      expect(autoSyncRow().props.disabledReason).toBe(NEEDS_FOLDER)
+      expect(rowFailure()).toBeUndefined()
+    })
+  })
+})
+
+describe('Switch rows (D-24)', () => {
+  const ADDING = 'Adding…'
+  const SHORTCUTS_FAILED =
+    "Couldn't update the shortcuts. Details are in the log."
+
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+  /** A promise the test answers when it chooses. */
+  function deferred() {
+    let resolve: (value: unknown) => void = () => undefined
+    const promise = new Promise((done) => (resolve = done))
+    return { promise, resolve }
+  }
+
+  type Failure = { message: string }
+
+  // One object answers every useContext: GameContext and SettingsContext fields.
+  function integrationRow(game: GameInfo, id: string) {
+    harness.__setContext({
+      gameSettings: {},
+      is: makeIs(),
+      runner: game.runner,
+      getSetting: (_key: string, fallback: unknown) => fallback,
+      setSetting: jest.fn()
+    })
+    harness.__beginRender()
+    const tree = IntegrationRows({
+      gameInfo: game,
+      platform: 'linux'
+    }) as ReactElement<Props>
+    return walk(tree).find(
+      (el) => el.type === SwitchRow && el.props.id === id
+    ) as ReactElement<Props>
+  }
+
+  const press = (row: ReactElement<Props>) =>
+    (row.props.onToggle as () => unknown)()
+
+  const failureOf = (row: ReactElement<Props>) =>
+    row.props.failure as Failure | undefined
+
+  it.each<[boolean, boolean | null, boolean]>([
+    [false, null, false],
+    [true, null, true],
+    [false, true, true],
+    [true, false, false]
+  ])('optimisticChecked(%s, %s) is %s', (confirmed, pending, expected) => {
+    expect(optimisticChecked(confirmed, pending)).toBe(expected)
+  })
+
+  describe('shortcuts row', () => {
+    const shortcutsRow = () =>
+      integrationRow(makeGame('legendary'), 'installTabShortcuts')
+
+    it('moves at once, reads Adding… while pending, then stays on', async () => {
+      const answer = deferred()
+      mockApi.addShortcut.mockReturnValue(answer.promise)
+
+      press(shortcutsRow())
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(true)
+      expect(shortcutsRow().props.busy).toBe(true)
+      expect(shortcutsRow().props.busyLabel).toBe(ADDING)
+
+      answer.resolve(true)
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(true)
+      expect(shortcutsRow().props.busy).toBeFalsy()
+      expect(failureOf(shortcutsRow())).toBeUndefined()
+    })
+
+    it('snaps back with the failure when the answer contradicts the request', async () => {
+      mockApi.addShortcut.mockResolvedValue(false)
+
+      press(shortcutsRow())
+      await settle()
+
+      expect(shortcutsRow().props.checked).toBe(false)
+      expect(failureOf(shortcutsRow())?.message).toBe(SHORTCUTS_FAILED)
+    })
+  })
+
+  describe('Show in Steam row', () => {
+    const STEAM_FAILED =
+      "Couldn't update the Steam shortcut. Details are in the log."
+    const steamRow = () =>
+      integrationRow(makeGame('gog'), 'installTabShowInSteam')
+
+    it('moves at once and reads Adding… while pending', async () => {
+      const answer = deferred()
+      mockApi.addToSteam.mockReturnValue(answer.promise)
+
+      press(steamRow())
+      await settle()
+
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBe(true)
+      expect(steamRow().props.busyLabel).toBe(ADDING)
+
+      answer.resolve(true)
+      await settle()
+
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBeFalsy()
+      expect(failureOf(steamRow())).toBeUndefined()
+    })
+
+    it('snaps back with the failure when the add answers false', async () => {
+      mockApi.addToSteam.mockResolvedValue(false)
+
+      press(steamRow())
+      await settle()
+
+      expect(steamRow().props.checked).toBe(false)
+      expect(failureOf(steamRow())?.message).toBe(STEAM_FAILED)
+    })
+
+    it('re-reads Steam after a timeout instead of failing', async () => {
+      mockApi.addToSteam.mockRejectedValue(
+        'sidecar invoke timed out: addToSteam'
+      )
+      mockApi.isAddedToSteam.mockResolvedValue(true)
+
+      press(steamRow())
+      await settle()
+
+      expect(mockApi.isAddedToSteam).toHaveBeenCalledWith('1234', 'gog')
+      expect(steamRow().props.checked).toBe(true)
+      expect(steamRow().props.busy).toBeFalsy()
+      expect(failureOf(steamRow())).toBeUndefined()
+      expect(mockApi.logError).not.toHaveBeenCalled()
+    })
+
+    it('a timeout whose re-read rejects is logged, and no failure shows', async () => {
+      mockApi.addToSteam.mockRejectedValue(
+        'sidecar invoke timed out: addToSteam'
+      )
+      mockApi.isAddedToSteam.mockRejectedValue(new Error('transport down'))
+
+      press(steamRow())
+      await settle()
+
+      expect(mockApi.logError).toHaveBeenCalledWith(
+        expect.stringContaining('isAddedToSteam failed for 1234')
+      )
+      expect(steamRow().props.checked).toBe(false)
+      expect(failureOf(steamRow())).toBeUndefined()
+    })
+  })
+
+  describe('Runs for me row', () => {
+    const TURNING_ON = 'Turning on…'
+    const TURNING_OFF = 'Turning off…'
+    const RUNS_FAILED = "Couldn't save Runs for me. Details are in the log."
+    const KEY = '1234_legendary'
+
+    const setSlice = (runsForMe: Record<string, string>) =>
+      useLibraryState.setState({
+        runsForMe
+      } as unknown as Parameters<typeof useLibraryState.setState>[0])
+
+    beforeEach(() => {
+      useUiState.setState({ platform: 'darwin' })
+      setSlice({})
+    })
+
+    function runsRow() {
+      harness.__beginRender()
+      return RunsForMeToggle({
+        gameInfo: makeGame('legendary', {}, { is_mac_native: false })
+      }) as ReactElement<Props>
+    }
+
+    it('moves at once, reads Turning on… while pending, then stays on', async () => {
+      const answer = deferred()
+      mockApi.setRunsForMe.mockReturnValue(answer.promise)
+
+      press(runsRow())
+      await settle()
+
+      expect(mockApi.setRunsForMe).toHaveBeenCalledWith({
+        appName: '1234',
+        runner: 'legendary',
+        on: true
+      })
+      expect(runsRow().props.checked).toBe(true)
+      expect(runsRow().props.busy).toBe(true)
+      expect(runsRow().props.busyLabel).toBe(TURNING_ON)
+
+      answer.resolve({ [KEY]: 'user-on' })
+      await settle()
+
+      expect(runsRow().props.checked).toBe(true)
+      expect(runsRow().props.busy).toBeFalsy()
+      expect(failureOf(runsRow())).toBeUndefined()
+    })
+
+    it('reads Turning off… and shows off while turning off', async () => {
+      setSlice({ [KEY]: 'user-on' })
+      const answer = deferred()
+      mockApi.setRunsForMe.mockReturnValue(answer.promise)
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busyLabel).toBe(TURNING_OFF)
+
+      // The backend pushes runsForMeChanged before it answers.
+      setSlice({ [KEY]: 'user-off' })
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBe(true)
+      expect(runsRow().props.busyLabel).toBe(TURNING_OFF)
+
+      answer.resolve({ [KEY]: 'user-off' })
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBeFalsy()
+    })
+
+    it('snaps back with the failure when the write is rejected', async () => {
+      mockApi.setRunsForMe.mockRejectedValue(new Error('disk full'))
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(failureOf(runsRow())?.message).toBe(RUNS_FAILED)
+    })
+
+    it('hands a timeout to the slice: no failure, not busy', async () => {
+      mockApi.setRunsForMe.mockRejectedValue(
+        'sidecar invoke timed out: setRunsForMe'
+      )
+
+      press(runsRow())
+      await settle()
+
+      expect(runsRow().props.checked).toBe(false)
+      expect(runsRow().props.busy).toBeFalsy()
+      expect(failureOf(runsRow())).toBeUndefined()
+      expect(mockApi.logError).not.toHaveBeenCalled()
+    })
   })
 })

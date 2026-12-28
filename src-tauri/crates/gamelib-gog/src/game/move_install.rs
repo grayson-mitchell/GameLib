@@ -15,10 +15,15 @@
 //! delete is refused (the move still answers done, as the TS ignored `rm`'s result). No log line names a folder
 //! (`gog-move-logs-name-no-path`).
 //!
-//! When the new path cannot be recorded (the game left the library or the installed list while the files moved) the files are
-//! moved back through the same mover and the op answers an error (`gog-move-undoes-when-the-record-fails`): a move never leaves
-//! the files where the record does not point. The TS logged the failure and answered done with the files in the new folder.
+//! When the new path cannot be recorded (the game left the library or the installed list while the files moved, or
+//! `installed.json` refused the write) the files are moved back through the same mover and the op answers an error
+//! (`gog-move-undoes-when-the-record-fails`): a move never leaves the files where the record does not point. The TS logged the
+//! failure and answered done with the files in the new folder.
+//!
+//! [`record_install_path`] is also what `gog_change_install_path` records with, for a game the user moved by hand. That op
+//! asks first whether the folder is the game's own ([`super::own_folder`]); a move does not, it records the folder it filled.
 
+use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -28,12 +33,15 @@ use gamelib_launch::move_install::{
 };
 use gamelib_launch::runner::call_runner::{claim_abort_id, join_path};
 use gamelib_log::{Level, Prefix};
+use gamelib_safety::safe_path::fold_key;
 use gamelib_store::json::Json;
 use serde_json::Value;
 
 use super::install::log;
 use super::setup_retry::settle_setup_mark;
-use super::uninstall::{installed_list, is_app, joined_known, protected_roots, RemovalInputs};
+use super::uninstall::{
+    folds_case, installed_list, is_app, joined_known, protected_roots, RemovalInputs,
+};
 use super::{InstallPorts, Status};
 use crate::ctx::{GogCtx, Platform};
 use crate::library::overlay::{game_info, refresh_installed};
@@ -62,10 +70,12 @@ impl MoveSink for CtxMoveSink {
 /// Why the new install path could not be recorded (`changeGameInstallPath` logged and returned).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordFailure {
-    /// The library holds no entry (or no folder name) for the game.
+    /// The library holds no entry for the game.
     NoGameData,
     /// The game has no record in `installed.json`.
     NotInstalled,
+    /// `installed.json` refused the write.
+    NotWritten,
 }
 
 impl RecordFailure {
@@ -74,27 +84,35 @@ impl RecordFailure {
         match self {
             RecordFailure::NoGameData => "the game is not in the library",
             RecordFailure::NotInstalled => "the game is not in the installed list",
+            RecordFailure::NotWritten => "installed.json could not be written",
         }
     }
 }
 
-/// `GOGLibrary.changeGameInstallPath(appName, newInstallPath)`: the installed record and the library entry point at the new
-/// folder. On a Mac install the game's own folder name is appended unless the path already ends with it (D-35-19-16): the
-/// caller that hands the raw parent the user picked (a directory picker cannot select a `.app`) and the mover, which has
-/// already completed the path, both get a path that ends with the folder name.
-pub fn record_install_path(
+/// A new install path set against the game it is for.
+pub(crate) struct Placement {
+    /// The library's folder name of the game, when it has one (it is filled when the install info is read).
+    pub(crate) folder_name: Option<String>,
+    /// Whether the installed build is the Linux one.
+    pub(crate) linux_build: bool,
+    /// The path as it is recorded.
+    pub(crate) path: String,
+    /// `installed.json`'s list, and the place of the game's record in it.
+    installed: Vec<Json>,
+    at: usize,
+}
+
+/// Looks the game up and completes `new_install_path`. On a Mac install the game's folder name is appended unless the path
+/// already ends with it, in any case on a platform that folds case (D-35-19-16): the caller that hands the raw parent the user picked (a directory picker cannot select
+/// a `.app`) and the mover, which has already completed the path, both get a path that ends with the folder name. The name is
+/// the library's, else the last part of the recorded path; with neither, the path stays as given. Completing a completed path
+/// changes nothing. Writes nothing.
+pub(crate) fn place_install_path(
     ctx: &GogCtx,
     app: &str,
     new_install_path: &str,
-) -> Result<(), RecordFailure> {
-    let cached = game_info(ctx, app);
-    let folder = cached
-        .as_ref()
-        .and_then(|game| game.get("folder_name"))
-        .and_then(Json::as_str)
-        .filter(|name| !name.is_empty())
-        .map(str::to_string);
-    let (Some(cached), Some(folder)) = (cached, folder) else {
+) -> Result<Placement, RecordFailure> {
+    let Some(cached) = game_info(ctx, app) else {
         log(
             ctx,
             Level::Error,
@@ -102,8 +120,13 @@ pub fn record_install_path(
         );
         return Err(RecordFailure::NoGameData);
     };
-    let mut list = installed_list(ctx);
-    let Some(at) = list.iter().position(|record| is_app(record, app)) else {
+    let folder_name = cached
+        .get("folder_name")
+        .and_then(Json::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_string);
+    let installed = installed_list(ctx);
+    let Some(at) = installed.iter().position(|record| is_app(record, app)) else {
         log(
             ctx,
             Level::Error,
@@ -116,19 +139,56 @@ pub fn record_install_path(
         .and_then(|install| install.get("platform"))
         .and_then(Json::as_str)
         == Some("osx")
-        || list[at].get("platform").and_then(Json::as_str) == Some("osx");
-    let ends_with_folder = Path::new(new_install_path)
-        .file_name()
-        .is_some_and(|name| name.to_string_lossy() == folder);
-    let path = if platform_is_mac && !ends_with_folder {
-        join_path(false, new_install_path, &folder)
-    } else {
-        new_install_path.to_string()
+        || installed[at].get("platform").and_then(Json::as_str) == Some("osx");
+    let linux_build = installed[at].get("platform").and_then(Json::as_str) == Some("linux");
+    let name = folder_name.clone().or_else(|| {
+        let recorded = installed[at].get("install_path").and_then(Json::as_str)?;
+        Path::new(recorded)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+    });
+    // As the platform compares names: a folder that differs from the name in case only is that folder.
+    let folded = |name: &OsStr| fold_key(Path::new(name), folds_case(ctx));
+    let path = match name {
+        Some(name)
+            if platform_is_mac
+                && !Path::new(new_install_path)
+                    .file_name()
+                    .is_some_and(|last| folded(last) == folded(name.as_ref())) =>
+        {
+            join_path(false, new_install_path, &name)
+        }
+        _ => new_install_path.to_string(),
     };
-    if let Json::Obj(record) = &mut list[at] {
+    Ok(Placement {
+        folder_name,
+        linux_build,
+        path,
+        installed,
+        at,
+    })
+}
+
+/// `GOGLibrary.changeGameInstallPath(appName, newInstallPath)`: the installed record and the library entry point at the new
+/// folder, completed as [`place_install_path`] completes it. It does not look at the disk. A write `installed.json` refuses is
+/// a failure, and the library keeps the old path.
+pub fn record_install_path(
+    ctx: &GogCtx,
+    app: &str,
+    new_install_path: &str,
+) -> Result<(), RecordFailure> {
+    let Placement {
+        path,
+        mut installed,
+        at,
+        ..
+    } = place_install_path(ctx, app, new_install_path)?;
+    if let Json::Obj(record) = &mut installed[at] {
         record.insert_js("install_path", Json::Str(path));
     }
-    write_installed(ctx, list);
+    if !write_installed(ctx, installed) {
+        return Err(RecordFailure::NotWritten);
+    }
     refresh_installed(ctx);
     Ok(())
 }

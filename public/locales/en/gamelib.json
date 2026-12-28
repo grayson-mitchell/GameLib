@@ -294,6 +294,7 @@
         "installTab": {
             "autoSync": {
                 "description": "Downloads your saves before you play and uploads them when you quit.",
+                "finding": "Finding saves folder…",
                 "label": "Auto-sync saves",
                 "needsFolder": "Set a saves folder in ⚙ → Cloud Saves Sync first."
             },
@@ -314,6 +315,7 @@
                 "label": "Cloud saves",
                 "manual": "Manual",
                 "needsFolder": "Set a saves folder in ⚙ → Cloud Saves Sync first.",
+                "noFolder": "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync.",
                 "openFolder": "Open saves folder",
                 "syncing": "Syncing…",
                 "syncNow": "Sync now ▾"
@@ -327,6 +329,7 @@
             "engine": "Engine",
             "engineBottle": "bottle \"{{bottle}}\"",
             "failure": {
+                "installInfo": "Couldn't load the install details. Details are in the log.",
                 "move": "Move failed. Details are in the log.",
                 "removeAllCopies": "Couldn't remove every copy. Details are in the log.",
                 "setFolder": "Couldn't set the install folder. Details are in the log.",
@@ -371,6 +374,7 @@
                 "description": "Opens the game without opening GameLib first.",
                 "failed": "Couldn't update the shortcuts. Details are in the log.",
                 "linuxLabel": "Desktop & app menu shortcuts",
+                "macDesktopLabel": "Applications & Desktop shortcut",
                 "macLabel": "Applications shortcut",
                 "windowsLabel": "Desktop & Start menu shortcuts"
             },
@@ -382,12 +386,23 @@
             "size": "Size",
             "switch": {
                 "adding": "Adding…",
-                "removing": "Removing…"
+                "removing": "Removing…",
+                "turningOff": "Turning off…",
+                "turningOn": "Turning on…"
             },
             "thirdParty": "Third-party manager",
             "update": "Update",
             "upToDate": "· up to date",
             "verify": "Verify",
+            "verifyResult": {
+                "busy": "Another task for this game or store is still running. Try Verify again when it has finished.",
+                "offline": "You're offline. Verify needs an internet connection.",
+                "partlyChecked": "Only part of this game could be checked. Everything that could be checked is fine now.",
+                "repairedCount_one": "Repaired {{count}} damaged file",
+                "repairedCount_other": "Repaired {{count}} damaged files",
+                "steam": "Steam is checking the files. Its Downloads page shows the progress.",
+                "unconfirmed": "The store's check ended without saying how it went. Verify again to be sure, or see the log."
+            },
             "version": "Version",
             "versionUnknown": "Unknown",
             "whatsNew": "What's new",
@@ -741,10 +756,21 @@
                 "title": "Windows will ask for permission"
             }
         },
+        "install": {
+            "diskFull": "Installation failed: the disk is full. Free some space, then try again.",
+            "incomplete": "Installation failed: some files are missing or incomplete. Try again.",
+            "unconfirmed": "Installed, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check."
+        },
         "operationRunning": "Another operation is running for this game. Try again when it finishes.",
         "steamCancelDelete": {
             "keptShared": "Download removed. Its folder was kept because another Steam game uses it.",
             "refused": "Couldn't delete the downloaded files. Some or all of them may still be on disk."
+        },
+        "unknownGame": "A game",
+        "update": {
+            "diskFull": "Update failed: the disk is full. Free some space, then try again.",
+            "incomplete": "Update failed: some files are missing or incomplete. Try again.",
+            "unconfirmed": "Updated, but GameLib couldn't confirm that every file arrived. Use Verify on the game's page to check."
         }
     },
     "pathSelectionBox": {
@@ -754,7 +780,8 @@
     "queue": {
         "label": {
             "failed": "Failed",
-            "retry": "Retry"
+            "retry": "Retry",
+            "unconfirmed": "Not confirmed, use Verify to check"
         }
     },
     "readOnlyStores": {
@@ -1306,6 +1333,11 @@
             "signInRequiredNotice": "GameLib isn't signed in to Steam, so it can't download this game. Sign in to Steam again, then install.",
             "withOptionsLabel": "Install with options…"
         },
+        "launch": {
+            "notStarted": "{{game}} doesn't seem to have started. Check Steam for a message, then press Play again.",
+            "otherAccount": "{{game}} doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again.",
+            "updating": "Steam is updating {{game}}. Press Play when the update finishes."
+        },
         "optInDlc": {
             "finished": "Optional content updated",
             "steamManaged": "Steam manages this copy's optional content. Turn it on or off in Steam."
@@ -1579,6 +1611,17 @@
     "wineExplanation": {
         "wine-crossover": "Wine-Crossover is based on the Crossover OpenSource Wine project and is recommended for DX11 or older games.",
         "wine-staging-macos": "Wine-Staging-macOS is based on the mainline Wine project and is recommended for DX11 or older games, especially when paired with the DXMT tool."
+    },
+    "wineManager": {
+        "installFailed": {
+            "checksum": "The downloaded file is damaged. Try again.",
+            "download": "The download failed. Try again, and check your internet connection if it keeps failing.",
+            "files": "GameLib couldn't read or write the files. Check the free disk space and the access to the install folder.",
+            "noLink": "This version has no usable download link. Refresh the list or choose another version.",
+            "other": "Details are in the log.",
+            "title": "Couldn't install {{version}}",
+            "unpack": "The downloaded file couldn't be unpacked. It may be damaged, or the disk may be full."
+        }
     },
     "winetricks": {
         "unavailable": "Winetricks component management is unavailable on this build",

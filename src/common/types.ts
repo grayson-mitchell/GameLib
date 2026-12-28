@@ -225,6 +225,36 @@ export type ExecResult = {
   failed?: boolean
 }
 
+/**
+ * How one Verify ended, as the `repair` channel answers it (quick 261227-hqh). For Epic and GOG,
+ * `clean`, `repaired` and `finished` mean that the store helper's output says its check ran to the
+ * end; for Amazon, `clean` and `repaired` come from GameLib's own check of the files. A run that
+ * says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
+ * bridge Verify that skipped a depot: what it could check is fine now, the rest was not looked at.
+ */
+export type VerifyResult = {
+  outcome:
+    | 'clean'
+    | 'repaired'
+    | 'finished'
+    | 'unconfirmed'
+    | 'partlyChecked'
+    | 'failed'
+    | 'busy'
+    | 'handedOffToSteam'
+    | 'stopped'
+    | 'offline'
+  /** The damaged files put right: only with `repaired`, where the store counts them. */
+  files?: number
+}
+
+/** How one Wine or Proton install ended, as `installWineVersion` answers it (quick 261227-hqh). */
+export type WineInstallResult = {
+  outcome: 'success' | 'abort' | 'error'
+  /** The step that failed: only with `error`. */
+  step?: 'download' | 'noLink' | 'checksum' | 'unpack' | 'files' | 'other'
+}
+
 export interface ExtraInfo {
   about?: About
   reqs: Reqs[]
@@ -756,8 +786,15 @@ export interface DMQueueElement {
   startTime: number
   endTime: number
   status?: DMStatus
-  /** Set on the queue head when the user pressed pause, so the download stays paused after a relaunch. */
+  /**
+   * Set when the user pressed pause on this download, so it stays paused after a relaunch, and by the
+   * queue on a Steam download from an earlier session that it moved past. Any entry can carry it.
+   */
   userPaused?: boolean
+  /** Set by the queue on a GOG game that needs none of the redistributables it has queued. */
+  needsNoRedist?: boolean
+  /** Set by the queue on a finished entry whose store never said that every file arrived. */
+  unconfirmed?: boolean
 }
 
 type ProtonVerb =

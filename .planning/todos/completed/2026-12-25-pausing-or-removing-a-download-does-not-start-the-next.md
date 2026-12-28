@@ -6,6 +6,7 @@ severity: medium
 platform: any
 ready: code
 files: []
+resolved: '2026-12-27, quick 261227-hqe: fixed and verified in code; live checks are in 2026-12-27-live-checks-of-batch-261227-hqd.md'
 ---
 
 ## Operator decision (2026-12-27)

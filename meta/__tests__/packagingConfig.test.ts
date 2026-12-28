@@ -466,3 +466,22 @@ describe('vite.config.ts registers the runner-symlink preservation plugin (F-34.
     expect(stripped).toContain('preserveRunnerSymlinksPlugin()')
   })
 })
+
+// Tauri merges an `Info.plist` that sits next to tauri.conf.json into the bundle's own, so this file may
+// only ADD keys. Without the usage description macOS's one-time Desktop prompt gives no reason.
+describe("the macOS bundle's Info.plist explains the Desktop prompt (G-100-11)", () => {
+  const INFO_PLIST_PATH = join(__dirname, '..', '..', 'src-tauri', 'Info.plist')
+
+  test('carries a non-empty NSDesktopFolderUsageDescription', () => {
+    const plist = readFileSync(INFO_PLIST_PATH, 'utf-8')
+    expect(plist).toMatch(
+      /<key>NSDesktopFolderUsageDescription<\/key>\s*<string>[^<]*\S[^<]*<\/string>/
+    )
+  })
+
+  test('sets none of the keys Tauri owns', () => {
+    const plist = readFileSync(INFO_PLIST_PATH, 'utf-8')
+    expect(plist).not.toContain('CFBundleIdentifier')
+    expect(plist).not.toContain('CFBundleExecutable')
+  })
+})

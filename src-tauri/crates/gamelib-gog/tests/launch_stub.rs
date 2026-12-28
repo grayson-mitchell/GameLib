@@ -39,7 +39,7 @@ use gamelib_launch::runner::call_runner::{
 use gamelib_launch::runner::stream::{LaunchLogSink, LogHandOff, OutputSink};
 use gamelib_launch::runner::RunnerName;
 use gamelib_log::frame::FrameTarget;
-use gamelib_log::{Level, Prefix, TargetBatch};
+use gamelib_log::{Entry, Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_store::json::Json;
 use gamelib_testutil::FakeHome;
@@ -49,16 +49,23 @@ use serde_json::{json, Value};
 const APP: &str = "1000000001";
 const TITLE: &str = "Oracle Quest";
 
-/// Keeps every line the launch logs to `gamelib.log`.
+/// Keeps every line the launch logs to `gamelib.log`, and apart from them what it sends to a runner's own log.
 #[derive(Default)]
-struct Lines(Mutex<Vec<String>>);
+struct Lines(Mutex<Vec<String>>, Mutex<String>);
 
 impl LaunchLogSink for Lines {
     fn stamp(&self) -> (u64, i32) {
         (0, 0)
     }
 
-    fn submit(&self, _batches: Vec<TargetBatch>) {}
+    fn submit(&self, batches: Vec<TargetBatch>) {
+        let mut written = self.1.lock().unwrap();
+        for entry in batches.into_iter().flat_map(|batch| batch.entries) {
+            if let Entry::Raw(text) = entry {
+                written.push_str(&text);
+            }
+        }
+    }
 
     fn general(&self, prefix: Prefix, level: Level, msg: &str) {
         self.0
@@ -725,6 +732,96 @@ async fn comet_pid_is_gone_when_the_game_exits() {
     assert_ne!(comet[0], game[0], "comet and the game are two processes");
     wait_gone(comet[0], "comet").await;
     wait_gone(game[0], "the game").await;
+}
+
+/// The account comet is told about (`--user-id`, `--username`) is in none of its lines in `gamelib.log`, and neither are
+/// its tokens: the flags stay readable, their values do not.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn comets_start_and_abort_lines_name_no_account_and_no_token() {
+    let world = world_with(GameCase::CleanExit, true);
+    world.seed_native_game();
+    let reply = answers_within(
+        &world,
+        "the launch",
+        world.hooks().launch(RunnerName::Gog, APP, hook_args(APP)),
+    )
+    .await
+    .unwrap_or_else(|e| panic!("the hook failed ({}): {}", e.0, world.logged()));
+    assert!(reply.launched, "{}", world.logged());
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    wait_gone(comet[0], "comet").await;
+
+    let logged = world.logged();
+    for opening in ["Running command", "Abort command"] {
+        assert!(
+            logged.lines().any(|line| line.contains(opening)
+                && line.contains("--user-id")
+                && line.contains("--username")),
+            "no {opening} line for comet: {logged}"
+        );
+    }
+    for planted in [
+        "gamelib-stub-user",
+        "gamelib-stub-name",
+        "gamelib-stub-access",
+        "gamelib-stub-refresh",
+    ] {
+        assert!(!logged.contains(planted), "{planted} is logged: {logged}");
+    }
+}
+
+/// What comet prints goes to its own log with the user id replaced, as `start` hands it to the sink: comet names the
+/// user in the URL of a request that failed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_user_id_in_what_comet_prints_is_redacted_in_its_log() {
+    let world = world_with(GameCase::Held, true);
+    world.seed_native_game();
+    // The held comet of the world, made to print first.
+    std::fs::write(
+        world.home.root().join("comet-held").join("chunks.json"),
+        json!([{
+            "pipe": "stderr",
+            "text": "error for url (https://gameplay.gog.com/users/gamelib-stub-user/sessions)\n",
+            "delayMs": 0
+        }])
+        .to_string(),
+    )
+    .unwrap();
+    let hooks = Arc::new(world.hooks());
+    let launch = tokio::spawn({
+        let hooks = hooks.clone();
+        async move { hooks.launch(RunnerName::Gog, APP, hook_args(APP)).await }
+    });
+    let game = wait_for_pids(&world.game_spawns, 1).await;
+    let comet = wait_for_pids(&world.comet_spawns, 1).await;
+    let _cleanup = (KillOnDrop(game[0]), KillOnDrop(comet[0]));
+    let written = || world.lines.1.lock().unwrap().clone();
+    let waited = std::time::Instant::now();
+    while !written().contains("/sessions)") {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(10),
+            "comet's line never reached its log: {}",
+            world.logged()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    while !abort_run(&world.ctx.launch, APP).await {
+        assert!(
+            waited.elapsed() < std::time::Duration::from_secs(20),
+            "the game's run is never registered: {}",
+            world.logged()
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    answers_within(&world, "the aborted launch", launch)
+        .await
+        .unwrap()
+        .unwrap();
+    wait_gone(comet[0], "comet").await;
+
+    let written = written();
+    assert!(written.contains("/users/<redacted>/sessions)"), "{written}");
+    assert!(!written.contains("gamelib-stub-user"), "{written}");
 }
 
 /// D-17: and when the game errors.

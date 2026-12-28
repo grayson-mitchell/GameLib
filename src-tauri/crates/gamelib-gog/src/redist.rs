@@ -67,6 +67,8 @@ pub struct RedistDepot {
     pub dependency_id: Option<String>,
     pub readable_name: Option<String>,
     pub executable: Option<RedistExecutable>,
+    /// `executable.path` on its own, which says where the depot is installed whether or not it has arguments.
+    pub installer_path: Option<String>,
 }
 
 /// The redist manifest as the setup and the update check read it.
@@ -113,6 +115,9 @@ fn depot_of(value: &JsValue) -> RedistDepot {
         dependency_id: string_of(property(value, "dependencyId")),
         readable_name: string_of(property(value, "readableName")),
         executable,
+        installer_path: string_of(
+            property(value, "executable").and_then(|exe| property(exe, "path")),
+        ),
     }
 }
 
@@ -151,6 +156,28 @@ pub fn read_redist_manifest(path: &std::path::Path) -> RedistManifestRead {
         build_id: property(&parsed, "build_id").cloned(),
         depots: depots.iter().map(depot_of).collect(),
     })
+}
+
+/// Whether what is installed in the redist folder covers `ISI` and every one of `dependencies`, by the rule of the
+/// boot check: only a depot whose installer path starts with `__redist` goes into that folder and must be listed in
+/// `HGLInstalled`; the others are installed into the game's own folder. What cannot be told is not covered, so the
+/// redistributables are queued. A newer build id is the boot check's to find.
+pub fn covers(manifest: &RedistManifest, dependencies: &[String]) -> bool {
+    let Some(installed) = &manifest.hgl_installed else {
+        return false;
+    };
+    std::iter::once("ISI")
+        .chain(dependencies.iter().map(String::as_str))
+        .all(|dependency| {
+            let depot = manifest
+                .depots
+                .iter()
+                .find(|depot| depot.dependency_id.as_deref() == Some(dependency));
+            let Some(path) = depot.and_then(|depot| depot.installer_path.as_deref()) else {
+                return false;
+            };
+            !path.starts_with("__redist") || installed.iter().any(|have| have == dependency)
+        })
 }
 
 /// A game manifest's `version`, `=== 1`.
@@ -370,4 +397,56 @@ pub fn queue_element(ctx: &GogCtx, game_info: &Value) -> Value {
 /// `pushRedistUpdateToQueue`'s test: whether the redist update is already queued.
 pub fn is_queued(queued_app_names: &[String]) -> bool {
     queued_app_names.iter().any(|name| name == GOG_REDIST)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn depot(dependency: &str, path: Option<&str>) -> RedistDepot {
+        RedistDepot {
+            dependency_id: Some(dependency.to_string()),
+            readable_name: None,
+            executable: None,
+            installer_path: path.map(str::to_string),
+        }
+    }
+
+    fn manifest(installed: Option<&[&str]>) -> RedistManifest {
+        RedistManifest {
+            hgl_installed: installed.map(|list| list.iter().map(|s| s.to_string()).collect()),
+            build_id: None,
+            depots: vec![
+                depot("ISI", Some("__redist/ISI/setup.exe")),
+                depot("MSVC", Some("__redist/MSVC/setup.exe")),
+                depot("DX", Some("__redist/DX/setup.exe")),
+                depot("LOCAL", Some("commonredist/setup.exe")),
+                depot("BARE", None),
+            ],
+        }
+    }
+
+    fn listed(dependencies: &[&str]) -> Vec<String> {
+        dependencies.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn covers_needs_isi_and_every_dependency_that_goes_into_the_folder() {
+        let have = manifest(Some(&["ISI", "MSVC"]));
+        assert!(covers(&have, &[]));
+        assert!(covers(&have, &listed(&["MSVC"])));
+        assert!(!covers(&have, &listed(&["MSVC", "DX"])));
+        // Installed into the game's own folder, so the shared one needs nothing.
+        assert!(covers(&have, &listed(&["LOCAL", "MSVC"])));
+        assert!(!covers(&manifest(Some(&["MSVC"])), &[]));
+        assert!(covers(&manifest(Some(&["ISI"])), &[]));
+    }
+
+    #[test]
+    fn covers_counts_what_it_cannot_tell_as_missing() {
+        let have = manifest(Some(&["ISI", "UNKNOWN", "BARE"]));
+        assert!(!covers(&have, &listed(&["UNKNOWN"])));
+        assert!(!covers(&have, &listed(&["BARE"])));
+        assert!(!covers(&manifest(None), &[]));
+    }
 }

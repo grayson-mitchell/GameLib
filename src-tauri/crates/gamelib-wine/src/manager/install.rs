@@ -16,7 +16,8 @@
 //! release `version` and the archive name are plain path components. Everything else is copied, the
 //! checksum asset fetched even for an install that is then skipped as already installed included.
 //!
-//! No error or log line names a URL or a path (T-87-21): a failure is a category word.
+//! No error or log line names a URL or a path (T-87-21): a failure is a category word. The answer of a
+//! failed install carries the [`FailedStep`] that word belongs to, for the message the app shows.
 
 use std::fs;
 use std::io::Read;
@@ -52,12 +53,59 @@ pub struct InstallSettings {
     pub default_steam_path: String,
 }
 
+/// The step a failed install stopped at, coarse enough that one piece of advice fits each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FailedStep {
+    /// The network or the server: the archive or its checksum list did not arrive.
+    Download,
+    /// The release names no usable archive.
+    NoLink,
+    /// The archive is not the one the checksum list describes.
+    Checksum,
+    /// The archive did not extract.
+    Unpack,
+    /// A file or folder could not be read or written, a full disk included.
+    Files,
+    /// The release list or its store, or anything else.
+    Other,
+}
+
+impl FailedStep {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            FailedStep::Download => "download",
+            FailedStep::NoLink => "noLink",
+            FailedStep::Checksum => "checksum",
+            FailedStep::Unpack => "unpack",
+            FailedStep::Files => "files",
+            FailedStep::Other => "other",
+        }
+    }
+
+    /// The step a failure's category word belongs to.
+    fn of(why: &str) -> FailedStep {
+        match why {
+            "checksum-fetch" | "download" => FailedStep::Download,
+            "no-download-link" => FailedStep::NoLink,
+            "checksum" => FailedStep::Checksum,
+            "extract" => FailedStep::Unpack,
+            "write-archive"
+            | "read-archive"
+            | "install-dir"
+            | "install-dir-not-a-directory"
+            | "backup"
+            | "make-folder" => FailedStep::Files,
+            _ => FailedStep::Other,
+        }
+    }
+}
+
 /// How an install ended (`'success' | 'abort' | 'error'` in the TS).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Success,
     Abort,
-    Error,
+    Error(FailedStep),
 }
 
 impl Outcome {
@@ -65,7 +113,7 @@ impl Outcome {
         match self {
             Outcome::Success => "success",
             Outcome::Abort => "abort",
-            Outcome::Error => "error",
+            Outcome::Error(_) => "error",
         }
     }
 }
@@ -378,6 +426,11 @@ async fn install_version(
             unlink(&tar_file);
             return Err(Fail::Aborted);
         }
+        // The file could not be written (a full disk): not the connection's fault.
+        Err(FetchError::Io) => {
+            unlink(&tar_file);
+            return Err(Fail::Failed("write-archive"));
+        }
         Err(_) => {
             unlink(&tar_file);
             return Err(Fail::Failed("download"));
@@ -496,7 +549,7 @@ async fn install_wine_version(
     for folder in folders {
         if !folder.exists() && fs::create_dir_all(&folder).is_err() {
             log_error(ctx, "Could not make the wine install folders");
-            return Outcome::Error;
+            return Outcome::Error(FailedStep::Files);
         }
     }
 
@@ -524,10 +577,10 @@ async fn install_wine_version(
                 return Outcome::Abort;
             }
             let Fail::Failed(why) = fail else {
-                return Outcome::Error;
+                return Outcome::Abort;
             };
             log_error(ctx, &format!("Installation of {version} failed: {why}"));
-            return Outcome::Error;
+            return Outcome::Error(FailedStep::of(why));
         }
     };
     drop(watch);
@@ -537,7 +590,7 @@ async fn install_wine_version(
         Ok(store) => store,
         Err(error) => {
             log_error(ctx, &format!("wine install: store {:?}", error.kind()));
-            return Outcome::Error;
+            return Outcome::Error(FailedStep::Other);
         }
     };
     let Some(mut releases) = store::read(&store) else {
@@ -547,7 +600,7 @@ async fn install_wine_version(
                 "Couldn't find a tools entry in wine-downloader-info. Tool {version} couldn't be installed!"
             ),
         );
-        return Outcome::Error;
+        return Outcome::Error(FailedStep::Other);
     };
     let Some(index) = releases
         .iter()
@@ -557,12 +610,12 @@ async fn install_wine_version(
             ctx,
             &format!("Can't find {version} in wine-downloader-info!"),
         );
-        return Outcome::Error;
+        return Outcome::Error(FailedStep::Other);
     };
     releases[index] = updated_entry(&releases[index], release, &installed);
     if let Err(error) = store::write(&store, releases) {
         log_error(ctx, &format!("wine install: store {:?}", error.kind()));
-        return Outcome::Error;
+        return Outcome::Error(FailedStep::Other);
     }
     log_info(
         ctx,
@@ -607,7 +660,7 @@ pub async fn install(
     let outcome = install_wine_version(ctx, release, version, settings, cancel).await;
 
     let (key, default) = match outcome {
-        Outcome::Error => ("notify.install.error", "Installation Failed"),
+        Outcome::Error(_) => ("notify.install.error", "Installation Failed"),
         Outcome::Abort => ("notify.install.canceled", "Installation Canceled"),
         Outcome::Success => ("notify.install.finished", "Installation Finished"),
     };
@@ -671,6 +724,32 @@ mod tests {
     }
 
     #[test]
+    fn every_category_word_names_its_step() {
+        use FailedStep::{Checksum, Download, Files, NoLink, Other, Unpack};
+        for (word, step) in [
+            ("checksum-fetch", Download),
+            ("download", Download),
+            ("no-download-link", NoLink),
+            ("checksum", Checksum),
+            ("extract", Unpack),
+            ("write-archive", Files),
+            ("read-archive", Files),
+            ("install-dir", Files),
+            ("install-dir-not-a-directory", Files),
+            ("backup", Files),
+            ("make-folder", Files),
+            ("a word from later", Other),
+        ] {
+            assert_eq!(FailedStep::of(word), step, "{word}");
+        }
+        assert_eq!(
+            [Download, NoLink, Checksum, Unpack, Files, Other].map(FailedStep::as_str),
+            ["download", "noLink", "checksum", "unpack", "files", "other"]
+        );
+        assert_eq!(Outcome::Error(Unpack).as_str(), "error");
+    }
+
+    #[test]
     fn the_backup_sits_beside_the_install() {
         assert_eq!(
             backup_of(Path::new("/t/proton/GE-Proton9-27")),
@@ -682,8 +761,129 @@ mod tests {
     mod with_a_context {
         use super::*;
         use crate::manager::testkit::{kit, seed, stored, Kit, WaitsForCancel};
+        use gamelib_engine::fetch::{
+            DownloadOutcome, Fetch, FetchFuture, FetchRequest, FetchResponse,
+        };
         use gamelib_engine::testing::UiEvent;
         use std::sync::Arc;
+
+        /// `get` answers this body or error, and `download` writes these bytes or answers the error.
+        struct Serves {
+            get: Result<&'static str, FetchError>,
+            download: Result<&'static [u8], FetchError>,
+        }
+
+        impl Fetch for Serves {
+            fn get(
+                &self,
+                _req: FetchRequest,
+            ) -> FetchFuture<'_, Result<FetchResponse, FetchError>> {
+                let answer = self.get.map(|body| FetchResponse {
+                    status: 200,
+                    headers: Vec::new(),
+                    body: body.as_bytes().to_vec(),
+                });
+                Box::pin(async move { answer })
+            }
+
+            fn download<'a>(
+                &'a self,
+                _req: FetchRequest,
+                dest: &'a Path,
+                _progress: &'a (dyn Fn(Progress) + Send + Sync),
+                _cancel: CancellationToken,
+            ) -> FetchFuture<'a, Result<DownloadOutcome, FetchError>> {
+                Box::pin(async move {
+                    let bytes = self.download?;
+                    fs::write(dest, bytes).map_err(|_| FetchError::Io)?;
+                    Ok(DownloadOutcome {
+                        bytes: bytes.len() as u64,
+                        sha256: String::new(),
+                    })
+                })
+            }
+        }
+
+        /// The outcome of a fresh install over `fetch`, with the kit it ran in.
+        async fn installed_over(fetch: Serves, checksum: &str) -> (Outcome, Kit) {
+            let kit = kit(Arc::new(fetch));
+            let mut release = release("GE-Proton9-27", false, "");
+            release["checksum"] = json!(checksum);
+            seed(&kit, std::slice::from_ref(&release));
+            let outcome = install(
+                &kit.ctx,
+                &release,
+                &InstallSettings::default(),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            (outcome, kit)
+        }
+
+        fn logged(kit: &Kit, words: &str) -> bool {
+            kit.log.lines().iter().any(|(_, line)| line.contains(words))
+        }
+
+        const NOT_AN_ARCHIVE: &[u8] = b"this is not a tar archive";
+        const SUMS: &str = "https://downloads.invalid/GE-Proton9-27.sha512sum";
+
+        #[tokio::test]
+        async fn a_download_that_is_no_archive_fails_at_unpack_and_stays_not_installed() {
+            let fetch = Serves {
+                get: Err(FetchError::Network),
+                download: Ok(NOT_AN_ARCHIVE),
+            };
+            let (outcome, kit) = installed_over(fetch, "").await;
+            assert_eq!(outcome, Outcome::Error(FailedStep::Unpack));
+            assert_eq!(stored(&kit)[0]["isInstalled"], json!(false));
+            assert!(logged(&kit, "failed: extract"));
+        }
+
+        #[tokio::test]
+        async fn a_file_that_cannot_be_written_is_the_files_step_never_the_download() {
+            let fetch = Serves {
+                get: Err(FetchError::Network),
+                download: Err(FetchError::Io),
+            };
+            let (outcome, kit) = installed_over(fetch, "").await;
+            assert_eq!(outcome, Outcome::Error(FailedStep::Files));
+            assert!(logged(&kit, "failed: write-archive"));
+        }
+
+        #[tokio::test]
+        async fn a_network_status_or_header_failure_is_the_download_step() {
+            for error in [
+                FetchError::Network,
+                FetchError::Status(404),
+                FetchError::FailedToGetHeaders,
+            ] {
+                let fetch = Serves {
+                    get: Err(FetchError::Network),
+                    download: Err(error),
+                };
+                let (outcome, _) = installed_over(fetch, "").await;
+                assert_eq!(outcome, Outcome::Error(FailedStep::Download), "{error}");
+
+                // The checksum list is fetched first.
+                let fetch = Serves {
+                    get: Err(error),
+                    download: Ok(NOT_AN_ARCHIVE),
+                };
+                let (outcome, _) = installed_over(fetch, SUMS).await;
+                assert_eq!(outcome, Outcome::Error(FailedStep::Download), "{error}");
+            }
+        }
+
+        #[tokio::test]
+        async fn a_checksum_that_does_not_match_is_the_checksum_step() {
+            let fetch = Serves {
+                get: Ok("0000  GE-Proton9-27.tar.xz"),
+                download: Ok(NOT_AN_ARCHIVE),
+            };
+            let (outcome, _) = installed_over(fetch, SUMS).await;
+            assert_eq!(outcome, Outcome::Error(FailedStep::Checksum));
+        }
 
         fn release(version: &str, update: bool, install_dir: &str) -> Value {
             json!({
@@ -832,7 +1032,7 @@ mod tests {
                 &CancellationToken::new(),
             )
             .await;
-            assert_eq!(outcome, Ok(Outcome::Error));
+            assert_eq!(outcome, Ok(Outcome::Error(FailedStep::NoLink)));
             let notified = kit.ui.events().len();
             assert_eq!(notified, 2);
         }

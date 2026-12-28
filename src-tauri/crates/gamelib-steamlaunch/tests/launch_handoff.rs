@@ -33,6 +33,7 @@ use gamelib_steamlaunch::direct::{
     OnDirectExit, SteamBottle, Verdict, Warning,
 };
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::play::{self, BridgeOutcome, PlayHost, PlayTerminals};
 use gamelib_steamlaunch::ports::{
     AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
@@ -700,6 +701,10 @@ fn ctx(world: &Arc<World>) -> LaunchCtx {
     }
 }
 
+impl LaunchMisses for World {
+    fn missed(&self, _ctx: &LaunchCtx, _app_id: &str) {}
+}
+
 fn watch_host(world: &Arc<World>) -> WatchHost {
     WatchHost {
         stop: StopHost {
@@ -709,6 +714,7 @@ fn watch_host(world: &Arc<World>) -> WatchHost {
             watches: Arc::new(WatchRegistry::new()),
         },
         claims: Arc::new(PollRunningClaims),
+        misses: world.clone(),
     }
 }
 

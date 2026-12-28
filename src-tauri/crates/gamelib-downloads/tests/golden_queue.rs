@@ -152,11 +152,12 @@ async fn pause_mid_run_keeps_head() {
     assert_eq!(scenario.info()["state"], "paused");
 
     scenario.settle("a", "abort").await;
+    // `a` stays queued, behind the download that runs now.
     let info = scenario.info();
-    assert_eq!(apps(&info, "elements"), ["a", "b"]);
+    assert_eq!(apps(&info, "elements"), ["b", "a"]);
     assert_eq!(info["finished"], json!([]));
-    assert_eq!(info["state"], "paused");
-    assert!(scenario.fakes.runner.pending().is_empty());
+    assert_eq!(info["state"], "running");
+    assert_eq!(scenario.fakes.runner.pending(), ["install:gog:b"]);
 }
 
 #[tokio::test(start_paused = true)]

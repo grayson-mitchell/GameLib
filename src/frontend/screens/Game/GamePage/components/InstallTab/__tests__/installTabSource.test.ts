@@ -149,6 +149,14 @@ describe('Install tab source gates', () => {
     expect(code).toContain('id="installTabAutoSync"')
   })
 
+  it('the macOS shortcut label names the Desktop when Desktop shortcuts are on (G-100-11)', () => {
+    const code = read(TAB_DIR, 'IntegrationRows.tsx')
+    expect(code).toContain("'gamepage.installTab.shortcuts.macDesktopLabel'")
+    expect(code).toContain("'gamepage.installTab.shortcuts.macLabel'")
+    expect(code).toContain('requestAppSettings()')
+    expect(code).toContain('addDesktopShortcuts')
+  })
+
   it('InstallTab renders CloudSavesSync inside installFacts after VersionRow', () => {
     const code = read(TAB_DIR, 'index.tsx')
     const version = code.indexOf('<VersionRow')

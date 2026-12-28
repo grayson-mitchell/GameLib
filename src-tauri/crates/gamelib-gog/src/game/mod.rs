@@ -6,6 +6,7 @@
 //! changes: `lib.rs` already lists [`SLICE`], and `tests/scaffold.rs` checks the lists against the arms.
 //!
 //! 92-21 fills `install` and `update` (`GOGGame.install`, `GOGGame.update`); 92-23 adds repair, import, move and uninstall
+//! (quick 261227-hqf adds `gog_change_install_path`, the record of a path the user moved the game to by hand)
 //! and reuses what this module holds: [`Status`], [`InstallPorts`], [`log_writer`], [`send_game_status`], [`disk_size`] and
 //! the argument decoders. Every flow answers a [`Status`] (the TS `{ status, error? }`) or an `Err(text)` where the TS
 //! rejected: the text is the op's fixed failure (`<op>:failed`), never an OS message, a path or an input.
@@ -17,19 +18,24 @@ pub mod import;
 pub mod install;
 pub mod keep_saves;
 pub mod move_install;
+pub mod own_folder;
+mod proof;
 pub mod repair;
 pub mod setup_retry;
 pub mod uninstall;
 pub mod update;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_launch::move_install::LaunchMover;
-use gamelib_launch::runner::call_runner::RunnerHost;
+use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::{LogHandOff, NullSink};
 use gamelib_log::frame::FrameTarget;
+use gamelib_log::Level;
+use gamelib_safety::safe_path::lexical_check;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -39,11 +45,13 @@ use crate::library::reads::is_plain_app_name;
 use crate::runner::SeamFuture;
 use crate::setup::{GamelibSetupSteps, SetupSteps};
 use crate::{decode, OpSlice, RouteFuture};
+use move_install::RecordFailure;
 use uninstall::RemovalInputs;
 
 pub const SLICE: OpSlice = OpSlice {
     module: "game",
     ops: &[
+        "gog_change_install_path",
         "gog_force_uninstall",
         "gog_import",
         "gog_install",
@@ -69,6 +77,10 @@ pub const SLICE: OpSlice = OpSlice {
 pub struct Status {
     pub status: &'static str,
     pub error: Option<String>,
+    /// Why a failed download failed, where GameLib knows.
+    pub cause: Option<FailCause>,
+    /// A done run that nothing gogdl left behind or printed confirms.
+    pub unconfirmed: bool,
 }
 
 impl Status {
@@ -76,6 +88,8 @@ impl Status {
         Status {
             status: "done",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -83,6 +97,8 @@ impl Status {
         Status {
             status: "abort",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -90,15 +106,29 @@ impl Status {
         Status {
             status: "error",
             error,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
-    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn with_cause(mut self, cause: Option<FailCause>) -> Status {
+        self.cause = cause;
+        self
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one, `unconfirmed` only
+    /// when it is true.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".into(), Value::from(self.status));
         if let Some(error) = &self.error {
             out.insert("error".into(), Value::from(error.clone()));
+        }
+        if let Some(cause) = self.cause {
+            out.insert("cause".into(), Value::from(cause.as_str()));
+        }
+        if self.unconfirmed {
+            out.insert("unconfirmed".into(), Value::from(true));
         }
         Value::Object(out)
     }
@@ -387,6 +417,82 @@ pub fn decode_move(
     Ok((app, new_path, removal, host))
 }
 
+// ---------------------------------------------------------------------------------------------------------
+// A changed install path
+// ---------------------------------------------------------------------------------------------------------
+
+/// The fixed texts of `gog_change_install_path`'s rejections. None holds the path.
+const CHANGE_PATH_BAD_ARGS: &str = "gog_change_install_path:bad-args";
+const CHANGE_PATH_ALREADY_RUNNING: &str = "gog_change_install_path:already-running";
+const CHANGE_PATH_NOT_THE_GAME_FOLDER: &str = "gog_change_install_path:not-the-game-folder";
+const CHANGE_PATH_FAILED: &str = "gog_change_install_path:failed";
+
+/// `[appName, newPath]`, strictly: a plain app name, and a path that is absolute with no dot segment and no NUL.
+fn decode_change_install_path(op: &str, args: &[Value]) -> Result<(String, String), String> {
+    let (app, new_path) = decode::<(String, String)>(op, args)?;
+    if !is_plain_app_name(&app) || lexical_check(&new_path).is_err() {
+        return Err(CHANGE_PATH_BAD_ARGS.to_string());
+    }
+    Ok((app, new_path))
+}
+
+/// The rejection of a path that could not be recorded.
+fn not_recorded(failure: RecordFailure) -> String {
+    match failure {
+        RecordFailure::NoGameData => "gog_change_install_path:not-in-library",
+        RecordFailure::NotInstalled => "gog_change_install_path:not-installed",
+        RecordFailure::NotWritten => "gog_change_install_path:write-failed",
+    }
+    .to_string()
+}
+
+/// `GOGLibrary.changeGameInstallPath` for a game the user moved by hand: records `new_path` (the folder, or on a Mac the
+/// folder that holds it) once it is shown to be the game's own folder ([`own_folder`]). The app's abort claim is held, so
+/// no path is recorded under a running install, update, repair, import, move or uninstall.
+async fn change_install_path(ctx: &GogCtx, app: &str, new_path: &str) -> Result<(), String> {
+    let claim =
+        claim_abort_id(&ctx.launch, app).ok_or_else(|| CHANGE_PATH_ALREADY_RUNNING.to_string())?;
+    claim
+        .scope(change_install_path_claimed(ctx, app, new_path))
+        .await
+}
+
+/// The body of `change_install_path` that runs holding the app's abort claim.
+async fn change_install_path_claimed(
+    ctx: &GogCtx,
+    app: &str,
+    new_path: &str,
+) -> Result<(), String> {
+    let placement = move_install::place_install_path(ctx, app, new_path).map_err(not_recorded)?;
+    let own = {
+        let path = PathBuf::from(&placement.path);
+        let app = app.to_string();
+        let folder_name = placement.folder_name;
+        let insensitive = uninstall::folds_case(ctx);
+        let linux_build = placement.linux_build;
+        tokio::task::spawn_blocking(move || {
+            own_folder::is_own_folder(
+                &path,
+                &app,
+                folder_name.as_deref(),
+                insensitive,
+                linux_build,
+            )
+        })
+        .await
+        .map_err(|_| CHANGE_PATH_FAILED.to_string())?
+    };
+    if !own {
+        install::log(
+            ctx,
+            Level::Warning,
+            "The chosen folder is not this game's own folder; the install path was not changed",
+        );
+        return Err(CHANGE_PATH_NOT_THE_GAME_FOLDER.to_string());
+    }
+    move_install::record_install_path(ctx, app, &placement.path).map_err(not_recorded)
+}
+
 /// Answers this slice's ops. A name no arm routes answers the fixed `<op>:unrouted`.
 pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture<'a> {
     Box::pin(async move {
@@ -425,6 +531,14 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     &ports,
                 )
                 .await
+            }
+            // `GOGLibrary.changeGameInstallPath`. Arguments `[appName, newPath]`, no runner host. Answers null; a path that is
+            // not recorded is a rejection.
+            "gog_change_install_path" => {
+                let (app, new_path) = decode_change_install_path(op, args)?;
+                change_install_path(ctx, &app, &new_path)
+                    .await
+                    .map(|()| Value::Null)
             }
             // `GOGGame.forceUninstall`. Arguments `[appName]`: the entry leaves `installed.json`, no file is deleted.
             "gog_force_uninstall" => {

@@ -34,7 +34,7 @@ use gamelib_app::kill::{
 };
 use gamelib_app::repair::{
     repair as repair_body, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts,
-    RepairRequest, Text,
+    RepairReport, RepairRequest, Text,
 };
 use gamelib_app::uninstall::{Runner, StatusUpdate};
 use gamelib_core::emitter::FrontendEmitter;
@@ -185,8 +185,11 @@ impl RepairPorts for ProdPorts<'_> {
 }
 
 /// One repair over `env`: the settings barrier, then the whole body on a plain thread holding a registrant until it
-/// returns. `Err` is a repair that was not started or did not finish.
-pub(crate) async fn repair_with(env: RepairEnv, request: RepairRequest) -> Result<(), String> {
+/// returns. `Ok` says how the verify ended; `Err` is a repair that was not started or did not finish.
+pub(crate) async fn repair_with(
+    env: RepairEnv,
+    request: RepairRequest,
+) -> Result<RepairReport, String> {
     if let Some(native) = &env.native {
         settings_barrier(native).await?;
     }
@@ -202,7 +205,7 @@ pub(crate) async fn repair_with(env: RepairEnv, request: RepairRequest) -> Resul
                 env: &env,
                 request: &request,
             },
-        );
+        )
     })
     .await
 }
@@ -237,16 +240,16 @@ async fn repair_channel<F>(
     run: impl FnOnce(RepairRequest) -> F,
 ) -> Result<Value, String>
 where
-    F: std::future::Future<Output = Result<(), String>>,
+    F: std::future::Future<Output = Result<RepairReport, String>>,
 {
     let request = repair_channel_request(args)
         .map_err(|(path, code)| invalid_args("repair", &[path], &[code]))?;
-    run(request).await?;
-    Ok(Value::Null)
+    let report = run(request).await?;
+    Ok(json!(report))
 }
 
-/// `repair`: the renderer's Verify (98.3-08). It resolves once the whole body has run; a failed verify notifies and
-/// resolves.
+/// `repair`: the renderer's Verify (98.3-08). It resolves once the whole body has run, with its [`RepairReport`]: a
+/// failed verify notifies and resolves too, so the renderer reads how it ended from the answer, never from a rejection.
 pub(crate) fn repair(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         repair_channel(&args, |request| async move {
@@ -811,6 +814,7 @@ impl KillShell for ProdKill {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gamelib_app::repair::UNCONFIRMED;
     use gamelib_testutil::FakeHome;
     use std::fs;
     use std::sync::Mutex;
@@ -1024,7 +1028,7 @@ mod tests {
         rig.run(APP, Runner::Sideload);
         assert_eq!(
             rig.calls(),
-            [("notify", json!(["Fixture", "Finished Repairing"]))]
+            [("notify", json!(["Fixture", UNCONFIRMED.default]))]
         );
     }
 
@@ -1037,6 +1041,26 @@ mod tests {
         rig.run(APP, Runner::Gog);
         assert!(rig.calls().is_empty());
         assert!(rig.statuses().is_empty());
+    }
+
+    #[test]
+    fn game_control_native_the_channel_answers_how_the_verify_ended() {
+        let rig = rig(Recording::default());
+        rig.seed_bridge_install();
+        let answered = tauri::async_runtime::block_on(repair_channel(
+            &[json!(APP), json!("steam")],
+            |request| repair_with(rig.env(), request),
+        ));
+        assert_eq!(answered, Ok(json!({ "outcome": "repaired" })));
+
+        let refused = tauri::async_runtime::block_on(repair_channel(
+            &[json!(APP), json!("epic")],
+            |request| repair_with(rig.env(), request),
+        ));
+        assert_eq!(
+            refused,
+            Err(invalid_args("repair", &["1"], &["invalid_value"]))
+        );
     }
 
     #[test]

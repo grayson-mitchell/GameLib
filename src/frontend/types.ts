@@ -307,6 +307,10 @@ export interface GameContextType {
   gameExtraInfo: ExtraInfo | null
   gameSettings: GameSettings | null
   gameInstallInfo: InstallInfo | null
+  /** The read of the install details answered nothing or failed. */
+  installInfoFailed?: boolean
+  /** Asks for the install details once more. */
+  retryInstallInfo?: () => void
   is: {
     installing: boolean
     importing: boolean

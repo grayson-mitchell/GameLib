@@ -739,8 +739,8 @@ pub fn finish_availability(check: &Availability, exists: impl FnOnce(&str) -> bo
     }
 }
 
-/// The op (and its arguments, host aside) that records a game's new install path; `None` for a runner that does not take it (GOG has no
-/// op that records a changed path, a sideloaded title keeps its own, and Steam owns its install folder).
+/// The op (and its arguments, host aside) that records a game's new install path; `None` for a runner that does not take it (a
+/// sideloaded title keeps its own, and Steam owns its install folder).
 pub fn change_install_path_op(
     runner: &str,
     app_name: &str,
@@ -750,6 +750,10 @@ pub fn change_install_path_op(
         "legendary" => Some((
             "legendary_change_install_path",
             vec![json!({ "appName": app_name, "newPath": path })],
+        )),
+        "gog" => Some((
+            "gog_change_install_path",
+            vec![json!(app_name), json!(path)],
         )),
         "nile" => Some((
             "nile_change_install_path",
@@ -792,11 +796,6 @@ pub fn shape_change_install_path(
         None => PathShaped {
             reply: Ok(Value::Null),
             logs: vec![match runner {
-                "gog" => line(
-                    LogLevel::Warning,
-                    "Gog",
-                    "changeGameInstallPath is not routed to Rust for GOG".to_string(),
-                ),
                 "steam" => line(
                     LogLevel::Warning,
                     "Steam",
@@ -1371,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn the_install_path_moves_through_epic_and_amazon_only() {
+    fn the_install_path_is_recorded_through_epic_gog_and_amazon_only() {
         assert_eq!(
             change_install_path_op("legendary", "a", "/new"),
             Some((
@@ -1383,7 +1382,11 @@ mod tests {
             change_install_path_op("nile", "n", "/new"),
             Some(("nile_change_install_path", vec![json!("n"), json!("/new")]))
         );
-        for runner in ["gog", "sideload", "steam"] {
+        assert_eq!(
+            change_install_path_op("gog", "1", "/new"),
+            Some(("gog_change_install_path", vec![json!("1"), json!("/new")]))
+        );
+        for runner in ["sideload", "steam"] {
             assert_eq!(
                 change_install_path_op(runner, "a", "/new"),
                 None,
@@ -1406,7 +1409,7 @@ mod tests {
 
     #[test]
     fn a_runner_that_changes_nothing_says_so_and_writes_no_finished_line() {
-        for runner in ["gog", "sideload", "steam"] {
+        for runner in ["sideload", "steam"] {
             let shaped = shape_change_install_path(runner, None);
             assert_eq!(shaped.reply, Ok(Value::Null), "{runner}");
             assert_eq!(shaped.logs.len(), 1, "{runner}");

@@ -20,7 +20,8 @@ interface Props {
  * Phase 100 (D-01, D-10, D-11, D-12, D-18): the Location fact. The path is
  * ellipsised with the full path in the tooltip; Open, Move… and "Wrong
  * folder?" sit next to the path they change. Move reads "Moving…" from the
- * game's status while GameStatus stays the only progress readout.
+ * game's status, or from its own row while the folder picker or the invoke is
+ * pending (G-100-20). GameStatus stays the only progress readout.
  */
 const LocationRow = ({ gameInfo, gates, actions }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -78,7 +79,7 @@ const LocationRow = ({ gameInfo, gates, actions }: Props) => {
           {gates.move.show && (
             <FactAction
               label={t('gamelib:gamepage.installTab.move', 'Move…')}
-              busy={is.moving}
+              busy={is.moving || actions.moveBusy}
               busyLabel={t(
                 'gamelib:gamepage.installTab.busy.moving',
                 'Moving…'

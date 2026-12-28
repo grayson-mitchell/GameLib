@@ -38,6 +38,8 @@ import type {
   UpdateParams,
   UserInfo,
   UploadedLogData,
+  VerifyResult,
+  WineInstallResult,
   WikiInfo,
   WineInstallation,
   WineVersionInfo,
@@ -311,8 +313,8 @@ export interface NativeAsync {
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
   // Phase 98.3 (98.3-08): verifies a game's files, answered by the Rust `app-shell` slice. It resolves once the whole
-  // verify has run; a failed one sends its own notification and resolves too.
-  repair: (appName: string, runner: Runner) => Promise<void>
+  // verify has run and answers how it ended; a failed one sends its own notification and resolves too.
+  repair: (appName: string, runner: Runner) => Promise<VerifyResult>
   // Phase 98.2 (98.2-22): checks every store for updates, answered by the Rust `app-shell` slice; it queues the
   // unattended updates when `autoUpdateGames` is on and resolves with the app names that have one.
   checkGameUpdates: () => Promise<string[]>
@@ -433,9 +435,10 @@ export interface NativeAsync {
   // slice (`gamelib-wine`'s install and `wine_manager_remove`). Both take one `WineVersionInfo` as the
   // renderer holds it; the Rust decode is strict (an unknown key rejects with the invalid-args marker).
   // An install is cancelled by `abort(version)`. Remove acts on the version only: the directory removed
-  // is the one the store holds, never the `installDir` the renderer sent (T-34.5-16). Both answer
-  // `undefined`; progress, notifications and `wineVersionsUpdated` are pushed as before.
-  installWineVersion: (release: WineVersionInfo) => Promise<void>
+  // is the one the store holds, never the `installDir` the renderer sent (T-34.5-16). Install answers how
+  // it ended, a failed one included; remove answers `undefined`. Progress, notifications and
+  // `wineVersionsUpdated` are pushed as before.
+  installWineVersion: (release: WineVersionInfo) => Promise<WineInstallResult>
   removeWineVersion: (release: WineVersionInfo) => Promise<void>
   // Phase 87 (87-24, D-14): whether the wine the renderer holds can run, answered by the Rust `wine`
   // slice (`gamelib-wine`'s `wine_valid`): the binaries its type needs exist (a `wine` also needs its
@@ -1047,7 +1050,7 @@ export interface NativeSync {
   // queue actor in the order they were sent. None awaits anything or rejects.
   removeFromDMQueue: (appName: string) => void
   pauseCurrentDownload: () => void
-  resumeCurrentDownload: () => void
+  resumeCurrentDownload: (appName?: string, runner?: Runner) => void
   cancelDownload: (
     removeDownloaded: boolean,
     appName: string,

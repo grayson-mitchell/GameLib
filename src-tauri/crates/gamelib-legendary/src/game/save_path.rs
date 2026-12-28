@@ -24,7 +24,6 @@
 //! Run twice for the same title it answers the same path: the second run finds the first run's path stored and
 //! discards it first (the `run-twice-answers-the-same-path` case).
 
-use std::fs::{File, TryLockError};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -43,6 +42,7 @@ use serde_json::Value;
 
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::disk::installed::{lock_installed, LockError};
 use crate::disk::read_json;
 use crate::launch::{get_game_info, is_native_of};
 use crate::library;
@@ -160,54 +160,24 @@ fn js_text(value: Option<&Value>) -> String {
     }
 }
 
-/// Why a stored save path could not be discarded.
-#[derive(Debug, PartialEq, Eq)]
-enum DiscardError {
-    /// legendary holds the lock: an install, an update or a move is running and will rewrite the file.
-    Busy,
-    Failed,
-}
-
-/// Takes the lock legendary takes before it changes `installed.json`: `FileLock('installed.json.lock')` of Python's
-/// `filelock`, which is `flock` on Unix and a lock on the first byte on Windows. `File::try_lock` is `flock` and a lock on
-/// the whole file, so each side sees the other's. Never waits: legendary holds it for a whole install. The lock ends when
-/// the file is dropped; the lock file stays, as legendary leaves it.
-fn lock_installed(path: &Path) -> Result<File, DiscardError> {
-    let mut lock_path = path.as_os_str().to_owned();
-    lock_path.push(".lock");
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(lock_path)
-        .map_err(|_| DiscardError::Failed)?;
-    match file.try_lock() {
-        Ok(()) => Ok(file),
-        Err(TryLockError::WouldBlock) => Err(DiscardError::Busy),
-        Err(TryLockError::Error(_)) => Err(DiscardError::Failed),
-    }
-}
-
 /// `installedJsonData[appName].save_path = null`, written back with `JSON.stringify(data, undefined, '  ')`. `Err` is
 /// anything the TS `try` caught: a file that is not there or not JSON, an entry that is not an object (the TS threw a
 /// `TypeError`), a write that failed. The file is read and written under legendary's own lock, so a title legendary is
 /// recording at that moment is never lost.
-fn discard_stored_save_path(path: &Path, app_name: &str) -> Result<(), DiscardError> {
+fn discard_stored_save_path(path: &Path, app_name: &str) -> Result<(), LockError> {
     if !path.exists() {
-        return Err(DiscardError::Failed);
+        return Err(LockError::Failed);
     }
     let _lock = lock_installed(path)?;
-    let mut data = read_json(path).map_err(|_| DiscardError::Failed)?;
+    let mut data = read_json(path).map_err(|_| LockError::Failed)?;
     let Json::Obj(entries) = &mut data else {
-        return Err(DiscardError::Failed);
+        return Err(LockError::Failed);
     };
     let Some(Json::Obj(entry)) = entries.get_mut(app_name) else {
-        return Err(DiscardError::Failed);
+        return Err(LockError::Failed);
     };
     entry.insert_js("save_path", Json::Null);
-    write_atomic(path, &to_settings_bytes(&data), Durability::Synced)
-        .map_err(|_| DiscardError::Failed)
+    write_atomic(path, &to_settings_bytes(&data), Durability::Synced).map_err(|_| LockError::Failed)
 }
 
 /// `getDefaultLegendarySavePath(deps, appName)`. `Err` is where the TS rejected: a metadata file or a Wine prefix it
@@ -234,10 +204,10 @@ pub async fn default_save_path(
             ctx.log(
                 Level::Error,
                 match error {
-                    DiscardError::Busy => {
+                    LockError::Busy => {
                         "Failed to discard save path: legendary is changing the installed games"
                     }
-                    DiscardError::Failed => "Failed to discard save path",
+                    LockError::Failed => "Failed to discard save path",
                 },
             );
             return Ok(js_text(info.get("save_path")));
@@ -382,10 +352,7 @@ mod tests {
         let text = "{\"A\": {\"save_path\": \"/old\"}}";
         let (_home, path) = file_with(text);
         let holder = lock_installed(&path).unwrap();
-        assert_eq!(
-            discard_stored_save_path(&path, "A"),
-            Err(DiscardError::Busy)
-        );
+        assert_eq!(discard_stored_save_path(&path, "A"), Err(LockError::Busy));
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         drop(holder);
         assert_eq!(discard_stored_save_path(&path, "A"), Ok(()));

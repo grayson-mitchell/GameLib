@@ -6,6 +6,7 @@ import ReadOnlyStoresNotice from 'frontend/components/UI/ReadOnlyStoresNotice'
 import ThemeSaveFailedNotice from 'frontend/components/UI/ThemeSaveFailedNotice'
 import RemovalRefusedNotice from 'frontend/components/UI/RemovalRefusedNotice'
 import HumbleRefreshFailedNotice from 'frontend/components/UI/HumbleRefreshFailedNotice'
+import ActionOutcomeNotice from 'frontend/components/UI/ActionOutcomeNotice'
 import './index.scss'
 
 // Sketch 006: every bottom-right notice lives in this ONE region; no notice
@@ -24,7 +25,8 @@ export default function NoticeStack({ children }: { children: ReactNode }) {
 // (98.5-25) comes last: a Refresh the person pressed that did not work, also
 // dismissed by hand. Quick 261212-9us removed the Humble
 // session-expired toast because the Library's signed-out banner already shows
-// an expired Humble sign-in.
+// an expired Humble sign-in. The outcome notices (quick 261227-hqh: how a
+// Verify or a Wine install ended) are last, also dismissed by hand.
 export function AppNoticeStack() {
   return (
     <NoticeStack>
@@ -34,6 +36,7 @@ export function AppNoticeStack() {
       <ThemeSaveFailedNotice />
       <RemovalRefusedNotice />
       <HumbleRefreshFailedNotice />
+      <ActionOutcomeNotice />
     </NoticeStack>
   )
 }

@@ -85,6 +85,21 @@ const DELTAS: &[(&str, &[&str])] = &[
     ),
     ("gog-install-refuses-an-app-in-flight", &[]),
     (
+        "gog-run-without-proof-is-unconfirmed",
+        &[
+            "install--darwin--capture-title",
+            "install--darwin--dlcs-build-workers",
+            "install--darwin--private-branch-password",
+            "install--darwin--resumed",
+            "install--darwin--windows-build",
+            "install--win32--setup-ok",
+            "update--darwin--capture-title",
+            "update--darwin--dlcs-emptied",
+            "update--darwin--installed-dlcs-kept",
+            "update--darwin--overwrites",
+        ],
+    ),
+    (
         "gog-update-keeps-the-installed-branch",
         &["update--darwin--installed-dlcs-kept"],
     ),
@@ -121,6 +136,10 @@ fn expected_case(name: &str, golden: &Value) -> Value {
     // `gog-update-abort-answers-abort`: the run the user ended answers `abort`, the TS answered `done`.
     if named("gog-update-abort-answers-abort") {
         case["result"]["returned"] = json!({ "status": "abort" });
+    }
+    // `gog-run-without-proof-is-unconfirmed`: these recordings hold no manifest write and no `Nothing to do` line.
+    if named("gog-run-without-proof-is-unconfirmed") {
+        case["result"]["returned"] = json!({ "status": "done", "unconfirmed": true });
     }
     // `gog-install-folder-name-error-says-why`: the answer carries the line the TS only logged.
     if named("gog-install-folder-name-error-says-why") {
@@ -1100,7 +1119,7 @@ async fn a_finished_or_failed_update_clears_the_resume_baseline() {
         .1;
     // Finished.
     let world = build_world(name, &golden).unwrap();
-    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    assert_eq!(drive(&world, name, &golden).await, Ok(unconfirmed()));
     assert_eq!(progress_for(&world.ctx).baseline(world.app), None);
     assert_eq!(progress_for(&world.ctx).saved_total(world.app), None);
 
@@ -1128,7 +1147,7 @@ async fn an_install_with_no_language_asks_for_en_us() {
         .unwrap()
         .remove("installLanguage");
     let world = build_world(name, &golden).unwrap();
-    assert_eq!(drive(&world, name, &golden).await, Ok(Status::done()));
+    assert_eq!(drive(&world, name, &golden).await, Ok(unconfirmed()));
     let calls = world.runner.calls.lock().unwrap().clone();
     let download = calls
         .iter()
@@ -1144,6 +1163,190 @@ async fn an_install_with_no_language_asks_for_en_us() {
         .get("installed");
     let record = installed.unwrap().to_value();
     assert_eq!(record[0]["language"], json!("en-US"));
+}
+
+/// A done run nothing proves: the scripted runner writes no manifest, and the recorded output says nothing about success.
+fn unconfirmed() -> Status {
+    Status {
+        unconfirmed: true,
+        ..Status::done()
+    }
+}
+
+/// The scripted runner, with gogdl's manifest written as the `update` run is made.
+struct RewritesTheManifest {
+    scripted: std::sync::Arc<install_golden::ScriptRunner>,
+    manifest: PathBuf,
+}
+
+impl gamelib_gog::runner::GogRunner for RewritesTheManifest {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        host: &'a gamelib_launch::runner::call_runner::RunnerHost,
+        sink: std::sync::Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        if args.command_parts.get(2).map(String::as_str) == Some("update") {
+            std::fs::write(&self.manifest, "the manifest of the new build").unwrap();
+        }
+        gamelib_gog::runner::GogRunner::run(&*self.scripted, args, host, sink)
+    }
+}
+
+/// gogdl prints no success line for an update: a manifest it rewrote, or its `Nothing to do`, is the proof.
+#[tokio::test(start_paused = true)]
+async fn an_update_is_confirmed_by_a_rewritten_manifest_or_nothing_to_do() {
+    let name = "update--darwin--capture-title";
+    let golden = case_named(name);
+    let nothing = with_stderr_line(&golden, "update-capture-title", "[V2] INFO: Nothing to do");
+    for (case, rewrites, expected) in [
+        (&golden, true, Status::done()),
+        (&golden, false, unconfirmed()),
+        (&nothing, false, Status::done()),
+    ] {
+        let mut world = build_world(name, case).unwrap();
+        let manifest = world.ctx.paths.manifests_dir.join(world.app);
+        std::fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+        std::fs::write(&manifest, "the old manifest").unwrap();
+        if rewrites {
+            let runner = RewritesTheManifest {
+                scripted: world.runner.clone(),
+                manifest,
+            };
+            world.ctx = world.ctx.clone().with_runner(std::sync::Arc::new(runner));
+        }
+        assert_eq!(
+            drive(&world, name, case).await,
+            Ok(expected),
+            "rewrites: {rewrites}"
+        );
+    }
+}
+
+/// `golden` with `transcript`'s output as its download reply, `line` added to stderr, and exit 0.
+fn with_stderr_line(golden: &Value, transcript: &str, line: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/transcripts")
+        .join(transcript)
+        .join("chunks.json");
+    let recorded: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut chunks = recorded.as_array().unwrap().clone();
+    chunks.push(json!({ "pipe": "stderr", "text": format!("{line}\n") }));
+    let mut edited = golden.clone();
+    edited["reply"][1] =
+        json!({ "source": "synthetic", "chunks": chunks, "exit": { "code": 0, "signal": null } });
+    edited
+}
+
+fn case_named(name: &str) -> Value {
+    golden_cases_in(&golden_dir("install"))
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .unwrap()
+        .1
+}
+
+fn installed_records(world: &World) -> Value {
+    let installed = store(&world.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed");
+    installed.map_or_else(|| json!([]), |value| value.to_value())
+}
+
+/// The gogdl subcommands `world` was asked to run, in order.
+fn subcommands(world: &World) -> Vec<String> {
+    let calls = world.runner.calls.lock().unwrap();
+    calls
+        .iter()
+        .filter_map(|call| call.command_parts.get(2).cloned())
+        .collect()
+}
+
+/// gogdl's own report of a run it gave up on, which it ends with exit 0.
+const GIVEN_UP: [&str; 2] = [
+    "[TASK_EXEC] CRITICAL: Task writer failed",
+    "[LINUX] ERROR: Could not fetch game data. Check your connection or auth.",
+];
+
+/// A download gogdl reports as failed is an error whatever its exit code: nothing is recorded as installed
+/// or updated, and the saved resume total stays as after any failed run.
+#[tokio::test(start_paused = true)]
+async fn a_reported_failure_with_exit_zero_installs_and_updates_nothing() {
+    use gamelib_gog::progress_sink::progress_for;
+    let failed = Ok(Status::error(Some(
+        "gogdl reported a failed download".to_string(),
+    )));
+    for line in GIVEN_UP {
+        let name = "install--darwin--capture-title";
+        let golden = with_stderr_line(&case_named(name), "install-capture-title", line);
+        let world = build_world(name, &golden).unwrap();
+        let before = installed_records(&world);
+        assert_eq!(drive(&world, name, &golden).await, failed, "{line}");
+        assert_eq!(installed_records(&world), before, "{line}");
+        assert_eq!(
+            subcommands(&world).last().map(String::as_str),
+            Some("download"),
+            "no install info is asked for: {line}"
+        );
+        assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
+
+        let name = "update--darwin--capture-title";
+        let golden = with_stderr_line(&case_named(name), "update-capture-title", line);
+        let world = build_world(name, &golden).unwrap();
+        let before = installed_records(&world);
+        // A failed update answers no text.
+        assert_eq!(
+            drive(&world, name, &golden).await,
+            Ok(Status::error(None)),
+            "{line}"
+        );
+        assert_eq!(installed_records(&world), before, "{line}");
+        assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
+    }
+}
+
+/// A runner whose `auth` answers at once and whose every other run the user ended, after it had reported a failure.
+struct AbortedAfterGivingUp;
+
+impl gamelib_gog::runner::GogRunner for AbortedAfterGivingUp {
+    fn run<'a>(
+        &'a self,
+        args: RunnerCallArgs,
+        _host: &'a gamelib_launch::runner::call_runner::RunnerHost,
+        _sink: std::sync::Arc<dyn gamelib_launch::runner::stream::OutputSink>,
+    ) -> gamelib_gog::runner::SeamFuture<'a, gamelib_launch::runner::call_runner::ExecResult> {
+        Box::pin(async move {
+            let auth = args.command_parts.get(2).map(String::as_str) == Some("auth");
+            gamelib_launch::runner::call_runner::ExecResult {
+                stdout: if auth {
+                    r#"{"access_token":"t","expires_in":3600,"token_type":"bearer","scope":"","session_id":"s","refresh_token":"r","user_id":"u","loginType":0}"#.to_string()
+                } else {
+                    String::new()
+                },
+                stderr: if auth {
+                    String::new()
+                } else {
+                    GIVEN_UP[0].to_string()
+                },
+                full_command: String::new(),
+                error: None,
+                abort: (!auth).then_some(true),
+            }
+        })
+    }
+}
+
+/// A run the user ended is an abort, whatever it printed on the way out.
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_run_that_reported_a_failure_is_still_an_abort() {
+    let name = "install--darwin--capture-title";
+    let golden = case_named(name);
+    let mut world = build_world(name, &golden).unwrap();
+    world.ctx = world
+        .ctx
+        .clone()
+        .with_runner(std::sync::Arc::new(AbortedAfterGivingUp));
+    assert_eq!(drive(&world, name, &golden).await, Ok(Status::abort()));
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -2391,12 +2594,21 @@ async fn the_lifecycle_mover_makes_folders_only_inside_its_profile() {
 // A move whose record fails (`gog-move-undoes-when-the-record-fails`)
 // ---------------------------------------------------------------------------------------------------------
 
-/// A mover that makes the game leave `installed.json` as the forward move ends: a force-uninstall racing the move, so the new path
-/// has no record to be written to.
+/// What happens to `installed.json` as the forward move ends, so the new path cannot be written to it.
+#[derive(Clone, Copy)]
+enum Race {
+    /// A force-uninstall racing the move: the game has no record any more.
+    ForceUninstall,
+    /// The file is a folder now: the record is there in memory and every write is refused.
+    BlockTheStore,
+}
+
+/// A mover that runs `race` as the forward move ends.
 struct RaceMover<'a> {
     inner: &'a LifecycleMover,
     ctx: gamelib_gog::ctx::GogCtx,
     app: &'static str,
+    race: Race,
     dropped: std::sync::atomic::AtomicBool,
 }
 
@@ -2419,9 +2631,22 @@ impl MoveSpawner for RaceMover<'_> {
         Box::pin(async move {
             let outcome = self.inner.spawn(command, args, on_data).await;
             if !self.dropped.swap(true, std::sync::atomic::Ordering::SeqCst) {
-                gamelib_gog::game::uninstall::force_uninstall(&self.ctx, self.app)
-                    .await
-                    .unwrap();
+                match self.race {
+                    Race::ForceUninstall => {
+                        gamelib_gog::game::uninstall::force_uninstall(&self.ctx, self.app)
+                            .await
+                            .unwrap();
+                    }
+                    Race::BlockTheStore => {
+                        // Opened first, so the store still answers from memory.
+                        let installed = store(&self.ctx, GogStore::Installed).unwrap();
+                        assert!(installed.get("installed").is_some());
+                        let blocked = &self.ctx.paths.installed_json;
+                        std::fs::remove_file(blocked).unwrap();
+                        std::fs::create_dir(blocked).unwrap();
+                        std::fs::write(blocked.join("in-the-way"), "x").unwrap();
+                    }
+                }
             }
             outcome
         })
@@ -2455,6 +2680,20 @@ impl MoveSpawner for RaceMover<'_> {
 /// answered done.
 #[tokio::test(start_paused = true)]
 async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
+    a_move_whose_record_fails(
+        Race::ForceUninstall,
+        "the game is not in the installed list",
+    )
+    .await;
+}
+
+/// And when `installed.json` refuses the write of the new path (quick 261227-hqf): the TS could not tell.
+#[tokio::test(start_paused = true)]
+async fn a_refused_write_of_the_new_path_moves_the_files_back_and_answers_an_error() {
+    a_move_whose_record_fails(Race::BlockTheStore, "installed.json could not be written").await;
+}
+
+async fn a_move_whose_record_fails(race: Race, why: &str) {
     use gamelib_core::process::Pipe;
     let name = "move--darwin--gnu-rsync";
     let case = golden_cases_in(&golden_dir("install"))
@@ -2486,6 +2725,7 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
         inner: &lifecycle,
         ctx: world.ctx.clone(),
         app: world.app,
+        race,
         dropped: std::sync::atomic::AtomicBool::new(false),
     };
     let removal = removal_of(&world);
@@ -2508,11 +2748,13 @@ async fn a_failed_record_moves_the_files_back_and_answers_an_error() {
 
     assert_eq!(
         answer,
-        Status::error(Some(
-            "Could not record the new install path (the game is not in the installed list); the files are back in the old folder"
-                .to_string()
-        ))
+        Status::error(Some(format!(
+            "Could not record the new install path ({why}); the files are back in the old folder"
+        )))
     );
+    for (_, _, text) in world.recorder.lines.lock().unwrap().iter() {
+        assert!(!text.contains(&old) && !text.contains(&new), "{text}");
+    }
     let flags = [
         "--archive",
         "--compress",
@@ -2730,7 +2972,7 @@ async fn an_update_whose_setup_fails_still_answers_done_and_warns() {
 
     let status = update(&world.ctx, &world.host(), world.app, None, &ports).await;
 
-    assert_eq!(status, Ok(Status::done()));
+    assert_eq!(status, Ok(unconfirmed()));
     let frames = world.recorder.frames.lock().unwrap().clone();
     let last: Vec<(&str, Option<&str>)> = frames
         .iter()

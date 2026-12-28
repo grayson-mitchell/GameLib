@@ -1557,7 +1557,7 @@
           "strict": true
         }
       ],
-      "returns": "void"
+      "returns": "WineInstallResult"
     },
     {
       "channel": "isAddedToSteam",
@@ -2220,7 +2220,7 @@
           ]
         }
       ],
-      "returns": "void"
+      "returns": "VerifyResult"
     },
     {
       "channel": "requestAppSettings",
@@ -2255,7 +2255,26 @@
       "channel": "resumeCurrentDownload",
       "kind": "send",
       "owner": "native",
-      "args": [],
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 256,
+          "optional": true
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": [
+            "legendary",
+            "gog",
+            "sideload",
+            "nile",
+            "steam"
+          ],
+          "optional": true
+        }
+      ],
       "returns": "void"
     },
     {

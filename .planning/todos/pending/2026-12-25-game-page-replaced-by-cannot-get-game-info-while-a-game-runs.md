@@ -27,3 +27,8 @@ A failed install-info fetch on a running game must not replace the window with a
 failure where install info is used. Find why `getInstallInfo` returned nothing right after a launch (gogdl busy with the
 launch?). The untracked todo `2026-12-07-game-page-install-info-failure-shows-generic-error.md` on the Windows machine covers
 the same message from another cause; merge them at triage.
+
+## Status after quick 261227-hqh (2026-12-27)
+
+The page now stays and offers Retry where the install details would be. Not known: why gogdl gave no answer right after Play. Needed to
+close: gamelib.log from the Windows machine, 2026-12-25 around 08:46 (Balrum).

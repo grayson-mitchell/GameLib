@@ -91,7 +91,8 @@ pub(crate) trait RunnerReads: Send + Sync {
     fn note_game_page(&self);
     /// Whether `path` exists on disk (a library entry's install path or a sideloaded game's executable), checked on the blocking pool.
     fn path_exists(&self, path: &str) -> ReadFuture<Result<bool, String>>;
-    /// Epic and Amazon: records `path` as the game's install path through the runner's crate, in process. Never asked for another runner.
+    /// Epic, GOG and Amazon: records `path` as the game's install path through the runner's crate, in process. Never asked for another
+    /// runner.
     fn change_install_path(
         &self,
         runner: &'static str,
@@ -549,8 +550,8 @@ pub(crate) fn is_game_available(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> Nativ
     })
 }
 
-/// The whole `changeInstallPath` flow over `reads`: Epic and Amazon record the path through their crate, the other runners change nothing and
-/// say so. A rejection is the crate's own fixed text.
+/// The whole `changeInstallPath` flow over `reads`: Epic, GOG and Amazon record the path through their crate, the other runners change nothing
+/// and say so. A rejection is the crate's own fixed text.
 pub(crate) async fn change_install_path_with(
     reads: &dyn RunnerReads,
     change: &PathChange,
@@ -570,7 +571,7 @@ pub(crate) async fn change_install_path_with(
     shaped.reply
 }
 
-/// `changeInstallPath` (invoke, slice `app-shell`): records a game's new install path (Epic and Amazon only).
+/// `changeInstallPath` (invoke, slice `app-shell`): records a game's new install path (Epic, GOG and Amazon only).
 pub(crate) fn change_install_path(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         let change = parse_change_install_path(&args)
@@ -2248,11 +2249,15 @@ mod tests {
                 .map_or_else(|| Ok(Value::Null), |error| Err(error.to_string()));
             assert_eq!(answer, expected, "{id}");
             let calls = reads.change_calls.lock().unwrap();
-            assert_eq!(
-                calls.len(),
-                golden["rust"].as_array().unwrap().len(),
-                "{id}: calls"
-            );
+            // Quick 261227-hqf gave GOG its op, so it makes one call where the TypeScript recording has none.
+            let recorded = golden["rust"].as_array().unwrap().len();
+            let expected_calls = if runner == "gog" {
+                assert_eq!(recorded, 0, "{id}: the recording");
+                1
+            } else {
+                recorded
+            };
+            assert_eq!(calls.len(), expected_calls, "{id}: calls");
             let logged = reads.logged.lock().unwrap();
             assert!(
                 logged.iter().all(|l| !l.text.contains(&request.path) && !l.text.contains(&request.app_name)),
@@ -2262,9 +2267,9 @@ mod tests {
     }
 
     #[test]
-    fn epic_and_amazon_record_the_path_once_and_the_others_call_nothing() {
+    fn epic_gog_and_amazon_record_the_path_once_and_the_others_call_nothing() {
         let reads = FakeReads::new();
-        for runner in ["legendary", "nile"] {
+        for runner in ["legendary", "gog", "nile"] {
             let answer = tauri::async_runtime::block_on(change_install_path_with(
                 &reads,
                 &change(runner, "/new"),
@@ -2275,33 +2280,36 @@ mod tests {
             reads.change_calls.lock().unwrap().as_slice(),
             [
                 ("legendary", "app".to_string(), "/new".to_string()),
+                ("gog", "app".to_string(), "/new".to_string()),
                 ("nile", "app".to_string(), "/new".to_string())
             ]
         );
-        for runner in ["gog", "sideload", "steam"] {
+        for runner in ["sideload", "steam"] {
             let answer = tauri::async_runtime::block_on(change_install_path_with(
                 &reads,
                 &change(runner, "/new"),
             ));
             assert_eq!(answer, Ok(Value::Null));
         }
-        assert_eq!(reads.change_calls.lock().unwrap().len(), 2);
+        assert_eq!(reads.change_calls.lock().unwrap().len(), 3);
         assert_eq!(reads.logged.lock().unwrap().len(), 5);
     }
 
     #[test]
     fn a_path_change_the_crate_refuses_rejects_with_the_crates_text_and_logs_nothing() {
-        let mut reads = FakeReads::new();
-        reads.change = Err("legendary_change_install_path:failed".to_string());
-        let answer = tauri::async_runtime::block_on(change_install_path_with(
-            &reads,
-            &change("legendary", "/new"),
-        ));
-        assert_eq!(
-            answer,
-            Err("legendary_change_install_path:failed".to_string())
-        );
-        assert!(reads.logged.lock().unwrap().is_empty());
+        for (runner, text) in [
+            ("legendary", "legendary_change_install_path:failed"),
+            ("gog", "gog_change_install_path:not-the-game-folder"),
+        ] {
+            let mut reads = FakeReads::new();
+            reads.change = Err(text.to_string());
+            let answer = tauri::async_runtime::block_on(change_install_path_with(
+                &reads,
+                &change(runner, "/new"),
+            ));
+            assert_eq!(answer, Err(text.to_string()));
+            assert!(reads.logged.lock().unwrap().is_empty());
+        }
     }
 
     #[test]

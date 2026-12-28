@@ -68,9 +68,11 @@ describe('launch notice theme tokens', () => {
     expect(body).toContain('var(--text-title, var(--text-default))')
   })
 
+  // Quick 261227-hqh: a notice whose tone is its outcome sets
+  // --notice-icon-color on its own root. Every other notice keeps the accent.
   it('icon takes the accent', () => {
     expect(ruleBody(region, '.noticeStackIcon')).toMatch(
-      /color:\s*var\(--accent\);/
+      /color:\s*var\(--notice-icon-color,\s*var\(--accent\)\);/
     )
   })
 

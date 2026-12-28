@@ -15,6 +15,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::actor::spawn_actor;
 use gamelib_downloads::element;
@@ -26,7 +27,8 @@ use gamelib_downloads::ports::{
 use gamelib_downloads::store::{DownloadStore, StoreWrite, ROW_KEY};
 use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
-use gamelib_store::host::{Store, StoreHost};
+use gamelib_store::atomic::write_atomic;
+use gamelib_store::host::{Store, StoreHost, Writer};
 use gamelib_store::json::Json;
 use gamelib_store::table::row_for_key;
 use serde_json::{json, Map, Value};
@@ -217,6 +219,7 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
                 action: None,
                 timed_out: reject["isTimeout"] == json!(true),
                 busy: false,
+                cause: None,
             }),
             ..RunOutcome::of(element::DmStatus::Error)
         };
@@ -227,19 +230,22 @@ pub fn outcome_of(result: &Value) -> RunOutcome {
     }
     let text = |key: &str| resolve.get(key).and_then(Value::as_str);
     let busy = resolve["busy"] == json!(true);
-    let error =
-        (text("error").is_some() || text("errorAction").is_some() || busy).then(|| RunError {
-            message: text("error").unwrap_or_default().to_owned(),
-            action: text("errorAction").map(str::to_owned),
-            timed_out: false,
-            busy,
-        });
+    let cause = text("cause").and_then(FailCause::parse);
+    let failed = text("error").is_some() || text("errorAction").is_some();
+    let error = (failed || busy || cause.is_some()).then(|| RunError {
+        message: text("error").unwrap_or_default().to_owned(),
+        action: text("errorAction").map(str::to_owned),
+        timed_out: false,
+        busy,
+        cause,
+    });
     RunOutcome {
         status: element::DmStatus::parse(text("status").unwrap()).unwrap(),
         deferred_to_setup: resolve["deferredToSetup"] == json!(true),
         handed_off_to_steam: resolve["handedOffToSteam"] == json!(true),
         error,
         unreported: false,
+        unconfirmed: resolve["unconfirmed"] == json!(true),
     }
 }
 
@@ -292,6 +298,7 @@ pub struct FakeHost {
     home: tempfile::TempDir,
     hold: Mutex<Option<Hold>>,
     head_check: Mutex<Option<oneshot::Receiver<()>>>,
+    size_lookup: Mutex<Option<oneshot::Receiver<()>>>,
 }
 
 /// One armed [`FakeHost::hold_at_log`].
@@ -338,6 +345,13 @@ impl FakeHost {
     pub fn hold_head_check(&self) -> oneshot::Sender<()> {
         let (release, held) = oneshot::channel();
         *self.head_check.lock().unwrap() = Some(held);
+        release
+    }
+
+    /// Makes the next size lookup answer only once the returned sender is used or dropped.
+    pub fn hold_size_lookup(&self) -> oneshot::Sender<()> {
+        let (release, held) = oneshot::channel();
+        *self.size_lookup.lock().unwrap() = Some(held);
         release
     }
 
@@ -482,7 +496,13 @@ impl Host for FakeHost {
                 _ => "?? MB".to_owned(),
             }
         };
-        Box::pin(async move { Ok(text) })
+        let held = self.size_lookup.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some(held) = held {
+                let _ = held.await;
+            }
+            Ok(text)
+        })
     }
 
     fn gog_redist_element(&self, element: Json) -> BoxFuture<Result<Option<Json>, String>> {
@@ -491,6 +511,7 @@ impl Host for FakeHost {
         let windows =
             element::platform(&element).is_some_and(|p| p.eq_ignore_ascii_case("windows"));
         let mut redist = None;
+        let mut failed = None;
         if let (true, Some(dependencies)) = (windows, manifest.get("dependencies")) {
             let channel = "gog_redist_queue_element";
             let mut info = json!({
@@ -505,11 +526,21 @@ impl Host for FakeHost {
             self.recorder.record(
                 json!({ "kind": "rust", "channel": channel, "args": [{ "gameInfo": info }] }),
             );
-            let mut built = self.answer(channel, Value::Null)["resolve"].clone();
-            built["params"]["dependencies"] = dependencies.clone();
-            redist = Some(Json::from(built));
+            let answer = self.answer(channel, Value::Null);
+            if let Some(reason) = answer["reject"]["message"].as_str() {
+                failed = Some(reason.to_owned());
+            } else {
+                let mut built = answer["resolve"].clone();
+                built["params"]["dependencies"] = dependencies.clone();
+                redist = Some(Json::from(built));
+            }
         }
-        Box::pin(async move { Ok(redist) })
+        Box::pin(async move {
+            match failed {
+                Some(reason) => Err(reason),
+                None => Ok(redist),
+            }
+        })
     }
 
     fn steam_head_installed(&self, element: Json) -> BoxFuture<bool> {
@@ -668,6 +699,8 @@ pub struct Fakes {
     pub runner: Arc<FakeRunner>,
     pub host: Arc<FakeHost>,
     pub ctx: DownloadsCtx,
+    /// While set, every write of the store fails and leaves its file as it was.
+    pub store_fails: Arc<AtomicBool>,
     /// The case's fixture files that are still on disk, relative to the fake home.
     watched: BTreeSet<String>,
 }
@@ -710,6 +743,7 @@ impl Fakes {
             home,
             hold: Mutex::default(),
             head_check: Mutex::default(),
+            size_lookup: Mutex::default(),
         });
         let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../public/locales");
         let ctx = DownloadsCtx {
@@ -732,6 +766,7 @@ impl Fakes {
             runner,
             host,
             ctx,
+            store_fails: Arc::default(),
             watched,
         }
     }
@@ -945,7 +980,16 @@ fn store_path(dir: &tempfile::TempDir) -> PathBuf {
 
 fn boot(fakes: &Fakes, dir: &tempfile::TempDir) -> (DownloadsHandle, Arc<Store>) {
     let row = row_for_key(ROW_KEY).unwrap();
-    let opened = StoreHost::new().open_row(row, store_path(dir)).unwrap();
+    let fails = Arc::clone(&fakes.store_fails);
+    let writer: Writer = Arc::new(move |path, bytes, durability| {
+        if fails.load(Ordering::SeqCst) {
+            return Err(std::io::Error::other("scripted write failure"));
+        }
+        write_atomic(path, bytes, durability)
+    });
+    let opened = StoreHost::with_writer(writer)
+        .open_row(row, store_path(dir))
+        .unwrap();
     let recorder = fakes.recorder.clone();
     let store = DownloadStore::new(Arc::clone(&opened)).observed(move |write| {
         let (op, key, value) = match write {

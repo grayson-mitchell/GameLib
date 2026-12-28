@@ -26,3 +26,11 @@ Prove the order by events, as `quit_wineserver` now does (261224-fjb): helpers t
 overrun under two different bounds. No longer bounds and no retries.
 
 The `two_sessions` test that was listed here is fixed: `2ef310ab9a` (99-26).
+
+## Another one, seen 2026-12-27
+
+`gamelib-steambridge` `drm::valve_net::tests::a_quit_cancels_the_download_removes_the_file_and_releases_the_registrant`
+(`src/drm/valve_net.rs:447`) failed once on the Linux CI leg (run 52048669434, `70739771ea`) and passed on the next
+push. `Shutdown::drain` cancels the token first and reads the registry after, so a download that ends quickly has
+already released `steambridge-drm` and the list is empty. The test is at fault, not the exit path. Assert that the
+name is registered before the cancel, not through the answer of `drain(Duration::ZERO)`.

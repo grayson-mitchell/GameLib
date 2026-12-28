@@ -28,12 +28,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use gamelib_core::clock::SystemClock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
-use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
+use gamelib_shortcuts::ctx::{Platform, ShortcutPaths, ShortcutsCtx, ShortcutsLog};
 use gamelib_shortcuts::exists::{shortcut_path_present, shortcut_proven};
 use gamelib_shortcuts::mac::{link_desktop, write_mac_app};
 use gamelib_shortcuts::notice;
@@ -1330,4 +1330,190 @@ fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
     if !cfg!(windows) || on_ci() {
         assert_eq!(skipped, 0, "a link-capable host skips nothing");
     }
+}
+
+// ---------------------------------------------------------------------------------------------------
+// G-100-11: the log tells a shortcut that is not GameLib's from one that would not delete.
+
+#[derive(Default)]
+struct Lines(Mutex<Vec<String>>);
+
+impl Lines {
+    fn all(&self) -> Vec<String> {
+        self.0.lock().expect("the log").clone()
+    }
+}
+
+impl ShortcutsLog for Lines {
+    fn line(&self, text: &str) {
+        self.0.lock().expect("the log").push(text.to_string());
+    }
+}
+
+const UNPROVEN_LINE: &str =
+    "shortcuts remove: an item was left in place, it is not provably a GameLib shortcut";
+
+/// A folder that refuses an unlink (mode 0555) until dropped, so a failing test still cleans up.
+#[cfg(unix)]
+struct Locked(PathBuf);
+
+#[cfg(unix)]
+impl Locked {
+    fn new(dir: &Path) -> Locked {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o555)).expect("lock the folder");
+        Locked(dir.to_path_buf())
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Locked {
+    fn drop(&mut self) {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+    }
+}
+
+#[cfg(unix)]
+fn is_failed_delete_line(line: &str) -> bool {
+    line.contains("could not be deleted") && !line.contains("not provably")
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_proven_desktop_link_that_cannot_be_deleted_is_logged_as_a_failed_delete() {
+    let profile = Profile::new();
+    let (ctx, ui) = ctx_for(&profile, Platform::Mac);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx.with_log(lines.clone());
+    let Some(planned) = gamelib_bundle_and_link(&profile, "Plain Game", true) else {
+        return;
+    };
+    let (desktop, menu) = (
+        planned.desktop.expect("desktop").path,
+        planned.menu.expect("menu").path,
+    );
+    let _locked = Locked::new(desktop.parent().expect("a parent"));
+
+    let out = run(&ctx, remove_args("Plain Game", false, true)).await;
+
+    assert!(fs::symlink_metadata(&desktop).is_ok(), "the link is left");
+    assert!(!menu.exists(), "the bundle is still removed");
+    assert_eq!(
+        strings(&out["refused"]),
+        BTreeSet::from([desktop.to_string_lossy().into_owned()])
+    );
+    assert_eq!(out["existsAfter"], json!(true));
+    assert_eq!(
+        ui.notices(),
+        vec![(
+            "Shortcuts".to_string(),
+            notice::REMOVE_FAILED.default.to_string()
+        )]
+    );
+    let logged = lines.all();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(is_failed_delete_line(&logged[0]), "{logged:?}");
+    assert!(
+        logged[0].contains("System Settings → Privacy & Security → Files and Folders"),
+        "{logged:?}"
+    );
+    assert!(!logged[0].contains("Plain Game"), "a line names no path");
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_failed_delete_and_a_foreign_item_each_get_their_own_line() {
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Mac);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx.with_log(lines.clone());
+    let Some(planned) = gamelib_bundle_and_link(&profile, "Plain Game", true) else {
+        return;
+    };
+    let (desktop, menu) = (
+        planned.desktop.expect("desktop").path,
+        planned.menu.expect("menu").path,
+    );
+    // The bundle is now the user's own: no GameLib marker.
+    fs::write(
+        menu.join("Contents").join("MacOS").join("run.sh"),
+        "#!/bin/bash\necho the user's own launcher\n",
+    )
+    .expect("run.sh");
+    let _locked = Locked::new(desktop.parent().expect("a parent"));
+
+    let out = run(&ctx, remove_args("Plain Game", false, false)).await;
+
+    assert_eq!(
+        strings(&out["refused"]),
+        BTreeSet::from([
+            desktop.to_string_lossy().into_owned(),
+            menu.to_string_lossy().into_owned()
+        ])
+    );
+    let logged = lines.all();
+    assert_eq!(logged.len(), 2, "{logged:?}");
+    assert_eq!(logged[0], UNPROVEN_LINE);
+    assert!(is_failed_delete_line(&logged[1]), "{logged:?}");
+}
+
+/// The stem-less files from before quick 261129-cn1 are deleted by the same rule, and a failure is logged
+/// the same way. Off macOS the line names no System Settings pane.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_stemless_file_that_cannot_be_deleted_is_logged_as_a_failed_delete() {
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Linux);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx.with_log(lines.clone());
+    assert!(seed_stemless(&profile, "linux-created-both-reserved-con"));
+    let desktop = profile.paths.linux_desktop().join(".desktop");
+    let _locked = Locked::new(&profile.paths.linux_desktop());
+
+    let out = run(&ctx, remove_args_for("CON", "conapp", "legendary", false)).await;
+
+    assert!(desktop.exists());
+    assert_eq!(
+        strings(&out["refused"]),
+        BTreeSet::from([desktop.to_string_lossy().into_owned()])
+    );
+    let logged = lines.all();
+    assert_eq!(logged.len(), 1, "{logged:?}");
+    assert!(is_failed_delete_line(&logged[0]), "{logged:?}");
+    assert!(!logged[0].contains("Privacy"), "{logged:?}");
+}
+
+#[tokio::test]
+async fn a_users_own_desktop_bundle_is_kept_uncounted_and_logged_as_unproven() {
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Mac);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx.with_log(lines.clone());
+    let own = profile.root().join("Desktop").join("Plain Game.app");
+    let run_sh = own.join("Contents").join("MacOS").join("run.sh");
+    fs::create_dir_all(run_sh.parent().expect("a parent")).expect("dirs");
+    fs::write(&run_sh, "#!/bin/bash\necho the user's own launcher\n").expect("run.sh");
+
+    let out = run(&ctx, remove_args("Plain Game", false, true)).await;
+
+    assert!(run_sh.exists());
+    assert_eq!(out["removed"], json!([]));
+    assert_eq!(out["existsAfter"], json!(false));
+    assert_eq!(lines.all(), vec![UNPROVEN_LINE.to_string()]);
+}
+
+#[tokio::test]
+async fn nothing_on_disk_reports_and_logs_nothing() {
+    let profile = Profile::new();
+    let (ctx, _) = ctx_for(&profile, Platform::Mac);
+    let lines = Arc::new(Lines::default());
+    let ctx = ctx.with_log(lines.clone());
+
+    let out = run(&ctx, remove_args("Plain Game", false, true)).await;
+
+    assert_eq!(out["removed"], json!([]));
+    assert_eq!(out["refused"], json!([]));
+    assert_eq!(out["existsAfter"], json!(false));
+    assert_eq!(lines.all(), Vec::<String>::new());
 }

@@ -169,6 +169,14 @@ const GamePageContent = React.memo(function GamePageContent({
     error: boolean
     message: unknown
   }>({ error: false, message: '' })
+  // A failed read of the install details is not the page's error: only what
+  // needs those details says so, with Retry.
+  const [installInfoFailed, setInstallInfoFailed] = useState(false)
+  const [installInfoAttempt, setInstallInfoAttempt] = useState(0)
+  const retryInstallInfo = useCallback(
+    () => setInstallInfoAttempt((attempt) => attempt + 1),
+    []
+  )
   const [playClicked, setPlayClicked] = useState(false)
   const [stopClicked, setStopClicked] = useState(false)
   const stopLatchRef = useRef<StopClickLatch | null>(null)
@@ -315,8 +323,19 @@ const GamePageContent = React.memo(function GamePageContent({
 
   // quick 261220-gss: one ask per title and platform per page open. The
   // dependencies are primitives, so a new gameInfo or library object asks nothing.
+  // Retry raises installInfoAttempt and so asks once more.
   useEffect(() => {
     let superseded = false
+    setInstallInfoFailed(false)
+    const failed = (error?: unknown) => {
+      if (superseded) return
+      const line = `Couldn't read the install details of ${gameInfo.title} (${runner})`
+      console.error(line, error)
+      window.api.logError(
+        error === undefined ? line : `${line}: ${String(error)}`
+      )
+      setInstallInfoFailed(true)
+    }
     if (
       hasStatusValue &&
       hasCapability(runner, 'hasStoreCatalog') &&
@@ -330,7 +349,8 @@ const GamePageContent = React.memo(function GamePageContent({
         .then((info) => {
           if (superseded) return
           if (!info) {
-            throw new Error('Cannot get game info')
+            failed()
+            return
           }
           if (
             info.manifest &&
@@ -342,12 +362,7 @@ const GamePageContent = React.memo(function GamePageContent({
           }
           setGameInstallInfo(info)
         })
-        .catch((error) => {
-          if (superseded) return
-          console.error(error)
-          window.api.logError(`${`${error}`}`)
-          setHasError({ error: true, message: `${error}` })
-        })
+        .catch(failed)
     }
     return () => {
       superseded = true
@@ -360,7 +375,9 @@ const GamePageContent = React.memo(function GamePageContent({
     thirdPartyManagedApp,
     notSupportedGame,
     notInstallable,
-    isOffline
+    isOffline,
+    gameInfo.title,
+    installInfoAttempt
   ])
 
   useEffect(() => {
@@ -487,11 +504,6 @@ const GamePageContent = React.memo(function GamePageContent({
     */
 
     if (hasError.error) {
-      if (
-        hasError.message !== undefined &&
-        typeof hasError.message === 'string'
-      )
-        window.api.logError(hasError.message)
       const message =
         typeof hasError.message === 'string'
           ? hasError.message
@@ -509,6 +521,8 @@ const GamePageContent = React.memo(function GamePageContent({
       runner,
       gameSettings,
       gameInstallInfo,
+      installInfoFailed,
+      retryInstallInfo,
       gameExtraInfo: extraInfo,
       is: {
         installing: isInstalling,
@@ -624,6 +638,13 @@ const GamePageContent = React.memo(function GamePageContent({
                           <EditDetailsButton gameInfo={gameInfo} />
                         </div>
                         <div className="mainInfoBody">
+                          <div className="titleRow">
+                            <h1 style={{ opacity: art_logo ? 0 : 1 }}>
+                              {title}
+                            </h1>
+                            <FavouriteHeart appName={appName} title={title} />
+                          </div>
+                          <LibraryRow gameInfo={gameInfo} title={title} />
                           <div className="gameMeta">
                             <StoreBadgeLink
                               runner={runner}
@@ -643,14 +664,6 @@ const GamePageContent = React.memo(function GamePageContent({
                             />
                             <EngineBadge state={engineState} />
                           </div>
-
-                          <div className="titleRow">
-                            <h1 style={{ opacity: art_logo ? 0 : 1 }}>
-                              {title}
-                            </h1>
-                            <FavouriteHeart appName={appName} title={title} />
-                          </div>
-                          <LibraryRow gameInfo={gameInfo} title={title} />
                           <div className="gameNotices">
                             <HiddenNotice appName={appName} />
                             <EngineNotices state={engineState} />

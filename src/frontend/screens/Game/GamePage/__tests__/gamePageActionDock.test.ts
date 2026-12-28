@@ -159,18 +159,22 @@ describe('GamePage/index.tsx: card structure (D-02, D-03, D-04, D-06)', () => {
     ])
   })
 
-  it('L6: the body reads meta, title, library row, notices, description', () => {
+  it('L6: the body reads title, library row, meta, notices, description (D-23)', () => {
     inOrder([
       'className="mainInfoBody"',
-      'className="gameMeta"',
+      'className="titleRow"',
       '<h1',
       '<FavouriteHeart',
       '<LibraryRow',
+      'className="gameMeta"',
+      '<StoreBadgeLink',
       '<EngineNotices',
       '{wikiLink}',
       '<Description',
       'className="actionDock"'
     ])
+    // The art logo case is unchanged: the h1 stays in layout, only hidden.
+    expect(tsx).toContain('opacity: art_logo ? 0 : 1')
   })
 
   // Operator UAT 2026-11-14: install status reads ABOVE the action bar.

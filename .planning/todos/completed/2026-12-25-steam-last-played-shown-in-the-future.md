@@ -8,6 +8,7 @@ ready: code
 files:
   - src/frontend/screens/Game/GamePage/usePlayTime.ts
   - src/frontend/screens/Game/GamePage/playTimeSummary.ts
+resolved: '2026-12-27, quick 261227-hqg: fixed and verified in code; live checks are in 2026-12-27-live-checks-of-batch-261227-hqd.md'
 ---
 
 ## Problem

@@ -8,6 +8,7 @@ ready: code
 files:
   - src-tauri/src/wine_dispatch.rs
   - src/frontend/screens/WineManager/components/WineItem/index.tsx
+resolved: '2026-12-27, quick 261227-hqh: fixed and verified in code; live checks are in 2026-12-27-live-checks-of-batch-261227-hqd.md'
 ---
 
 ## Problem

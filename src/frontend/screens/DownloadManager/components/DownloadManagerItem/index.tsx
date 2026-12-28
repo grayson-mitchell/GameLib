@@ -19,7 +19,7 @@ import {
 import { useNavigate } from 'react-router-dom'
 import PlayIcon from 'frontend/assets/play-icon.svg?react'
 import PauseIcon from 'frontend/assets/pause-icon.svg?react'
-import { classifyDMItemStatus } from './status'
+import { classifyDMItemStatus, classifyWaitingRow } from './status'
 import { isStore } from 'common/storeCapabilities'
 
 type Props = {
@@ -113,6 +113,14 @@ const DownloadManagerItem = ({
   // classifyDMItemStatus).
   const { finished, isSteamError, canceled, showRemoveAction } =
     classifyDMItemStatus(status, runner, current)
+  // Only the rows of the finished list can be cleared.
+  const { paused, offersResume, confirmRemove } = classifyWaitingRow(
+    element,
+    current,
+    handleClearItem !== undefined
+  )
+  // Finished, but the store never said that every file arrived.
+  const unconfirmed = status === 'done' && element.unconfirmed === true
 
   const stopInstallation = async () => {
     if (!gameInfo) {
@@ -170,7 +178,7 @@ const DownloadManagerItem = ({
       handleClearItem(appName, params.runner)
     }
 
-    if (current) stopInstallation()
+    if (current || confirmRemove) stopInstallation()
     else window.api.removeFromDMQueue(appName)
   }
 
@@ -259,7 +267,7 @@ const DownloadManagerItem = ({
 
   const getStatusColor = () => {
     if (element.status === 'done') {
-      return 'var(--success)'
+      return unconfirmed ? 'var(--status-warning)' : 'var(--success)'
     }
 
     if (canceled || isSteamError) {
@@ -304,11 +312,17 @@ const DownloadManagerItem = ({
           <span title={path}>
             {size ?? ''} |{' '}
             {platformToInstall === 'osx' ? 'Mac' : platformToInstall}
+            {paused
+              ? ` (${tGamelib('downloadManager.progressPaused', 'Paused')})`
+              : ''}
             {isSteamError
               ? ` (${tGamelib('queue.label.failed', 'Failed')})`
               : canceled
                 ? ` (${t('queue.label.canceled', 'Canceled')})`
                 : ''}
+            {unconfirmed
+              ? ` (${tGamelib('queue.label.unconfirmed', 'Not confirmed, use Verify to check')})`
+              : ''}
           </span>
         </span>
       </span>
@@ -327,6 +341,14 @@ const DownloadManagerItem = ({
             title={secondaryIconTitle()}
           >
             {secondaryActionIcon()}
+          </SvgButton>
+        )}
+        {offersResume && (
+          <SvgButton
+            onClick={() => window.api.resumeCurrentDownload(appName, runner)}
+            title={t('queue.label.resume', 'Resume download')}
+          >
+            <PlayIcon className="playIcon" />
           </SvgButton>
         )}
         {showRemoveAction && handleClearItem && (

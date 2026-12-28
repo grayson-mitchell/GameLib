@@ -1,10 +1,10 @@
 ---
 status: diagnosed
 phase: 100-game-page-without-the-menu
-source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21]
+source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23 D-24]
 authored_by: 100-10
 started: 2026-11-22
-updated: 2026-11-22T06:13:29.382Z
+updated: 2026-12-27T10:45:01.618Z
 ---
 
 This is the live contract for Phase 100: the game page with the ⋮ menu deleted, every action now sitting next to the
@@ -13,24 +13,36 @@ real installed games behave across stores (D-16) can only be checked in the runn
 and is run by the operator through /gsd-verify-work, never marked pass by its author. Every item names the decision it
 checks in parentheses at the end of its `expected:` line, so a failed item maps straight back to a D-ID.
 
-Items 1 to 3 are the D-15 theme walk (midnight, dracula, gruvbox). Items 4 to 11 and 14 are the D-16 store walk (Steam,
-Epic or GOG, sideloaded, not installed). Items 12, 13 and 15 to 18 cover the left card, categories, the Logs tab and the
-settings additions. Human-judgment checks recorded in the 100-01 to 100-09 SUMMARYs (Enter in the category popover, title
+Items 1 to 3 and 21 are the D-15 theme walk (midnight, dracula, gruvbox, nord light). Items 4 to 11 and 14 are the
+D-16 store walk (Steam, Epic or GOG, sideloaded, not installed). Items 12, 13 and 15 to 18 cover the left card, categories, the Logs tab and
+the settings additions. Human-judgment checks recorded in the 100-01 to 100-09 SUMMARYs (Enter in the category popover, title
 row alignment, footer play time lines, pencil reveal, busy pulses, inline Retry failures, fact-row layout, Sync now
 anchoring, Wine versus native row sets, Locate link placement, the library card's Logs entry) are folded into the items
 below.
 
-Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VERIFICATION.md (CR-01 and CR-02).
+Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VERIFICATION.md (CR-01 and CR-02). Item 21
+was added by gap-closure plan 100-16 for G-100-12 (the gap was reported in nord light, and the original walk had no light
+theme); it covers GameLib Light too, the other light theme.
 
 ## Launch recipe
 
 1. Launch only with `pnpm tauri:dev`, never `tauri:dev:run` (it skips the dev-vault flag, so Keychain prompts every
    launch).
-2. Gap-closure plan 100-11 changed the Rust shell (`src-tauri/src/main.rs`), so start `pnpm tauri:dev` fresh after
-   pulling it (the shell rebuilds on start). The sidecar needs no rebuild.
-3. Switch themes in the app's theme settings (midnight is midnightMirage, dracula, gruvbox is gruvbox_dark). Items 1 to 3
-   are run once per theme; the other items can run in any one theme.
+2. Gap-closure plans 100-11 (`src-tauri/src/main.rs`) and 100-17 (`src-tauri/src/dialogs.rs`) changed the Rust shell, so
+   quit any running `pnpm tauri:dev` and start it fresh after pulling (the shell rebuilds on start).
+3. Switch themes in the app's theme settings (midnight is midnightMirage, dracula, gruvbox is gruvbox_dark,
+   nord light is nord-light, GameLib Light is gamelib-light). Items 1 to 3 and 21 are run once per theme they name; the
+   other items can run in any one theme.
 4. The network stays on. Nothing here needs it off.
+5. On macOS the shortcut switch (item 11) manages a Desktop link only while Settings → "Add desktop shortcuts
+   automatically" is on. With it on, macOS may ask once for Desktop folder access the first time GameLib adds or removes
+   that link; that is expected, not a failure. In a packaged build the prompt gives GameLib's reason. Under
+   `pnpm tauri:dev`, macOS attributes the prompt to the terminal or IDE and shows no GameLib text, and if that host
+   already has Desktop access no prompt appears. With the setting off, any Desktop prompt from the switch is a failure,
+   with one exception: if you keep your own real app at `~/Desktop/<title>.app`, GameLib reads it to check it is not its
+   own, and a prompt can appear for that read. The read happens when the Install tab loads, not only when the switch is
+   used. The label follows the setting, so with the setting off a Desktop link GameLib made earlier is still removed
+   under the label "Applications shortcut". Neither of these two is a failure of item 11.
 
 ## Games to have ready
 
@@ -50,7 +62,7 @@ Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VE
 ## Tests
 
 ### 1. Midnight theme: left card and links
-expected: In midnight, the left card heart is an outline when off and a filled --fav colour when on, the title row with the heart sits aligned with and without an art logo, the category chips are outlined, and Hide, Edit details and the store link are readable (D-15)
+expected: In midnight, the title row (h1 and heart) sits directly under the art band with the category chips under it and the store, developer and genre row after them; the heart is an outline when off and a filled --fav colour when on; the title row sits aligned with and without an art logo; the category chips are outlined; and Hide, Edit details and the store link are readable (D-15, D-23)
 result: issue
 reported: "pass, but i want tile to be at the top (rather than 3rd row)"
 severity: cosmetic
@@ -96,7 +108,7 @@ expected: A not-installed game shows Download size, Install size and Platforms f
 result: pass — checked on a not-installed Steam game (Install size + Platforms, no Download size and no Locate link by design for Steam, only Show in Steam); the Epic/GOG half (Download size, Locate link) not exercised
 
 ### 11. Switch rows
-expected: Shortcuts, Show in Steam and (macOS, non-native game) Runs for me flip only after the backend answers, pulse in-row with "Adding…" or "Removing…" while pending, the shortcut label matches the OS, and a failure (if one can be provoked) shows red text with Retry (D-01, D-12)
+expected: Shortcuts, Show in Steam and (macOS, non-native game) Runs for me move to the new position the moment they are clicked and pulse in-row with "Adding…" or "Removing…" (Runs for me: "Turning on…" or "Turning off…") while the backend works, then stay there when it answers; a failure (if one can be provoked) snaps the switch back with red text and Retry; the shortcut label matches the OS, and on macOS reads "Applications & Desktop shortcut" when Desktop shortcuts are on; with Desktop shortcuts off, turning the macOS shortcut on and off never asks for Desktop folder access, and with them on macOS may ask once (Launch recipe step 5 gives the one exception, and why a Desktop link made earlier is still removed with the setting off) (D-24, D-12, D-01)
 result: issue
 reported: "1. pass 2. was on, flipped off, got a macOS message about needing access to desktop, said yes, then got OS toast saying application shortcut removed. 3. clicked on switch and it throbed but did not move, then after 2-3 secs moved and toast appeared. you seem to think that is the best UX option?"
 severity: minor
@@ -144,12 +156,16 @@ result: issue
 reported: "fail: clicking on move, get the confirmation dialog, but then no file explorer opens."
 severity: major
 
+### 21. Nord light theme: the + Category popover and the left card
+expected: In nord light, and again in GameLib Light, the + Category popover shows a light surface with dark labels, a readable "New category…" input outline and a readable hint, the duplicate-name message is readable, and the left card heart, outlined chips, Hide, Edit details and the store link stay readable (D-15)
+result: pending
+
 ## Summary
 
-total: 20
+total: 21
 passed: 11
 issues: 6
-pending: 0
+pending: 1
 skipped: 3
 blocked: 0
 

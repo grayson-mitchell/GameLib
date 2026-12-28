@@ -651,7 +651,7 @@
     {
       "number": "93",
       "name": "Download manager",
-      "status": "pending"
+      "status": "complete"
     },
     {
       "number": "94",
@@ -761,7 +761,7 @@
     {
       "number": "100",
       "name": "Game page without the ⋮ menu",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "101",
@@ -772,7 +772,7 @@
   "next": {
     "command": "/gsd-progress --next",
     "label": "Advance to the next step",
-    "reason": "Phase 71 of 73 · 69% · executing"
+    "reason": "Phase 72 of 73 · 69% · executing"
   },
-  "updated_at": "2026-12-23T06:59:15.339Z"
+  "updated_at": "2026-12-27T09:13:02.501Z"
 }

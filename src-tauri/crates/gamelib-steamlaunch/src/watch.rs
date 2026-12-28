@@ -22,7 +22,9 @@
 //! The wire (D-15: the `gameStatusUpdate` name and payload, to the frontend and the app-runtime bus):
 //! normal `[launching, playing, done]`; Stop during Launching `[launching]` and Stop's own `done`; never
 //! detected (the start window, no install folder, an unexpected failure, the win32 bail with the poller
-//! not reading the appId) `[launching, done]`; already running at Play (the poller reports the appId) no
+//! not reading the appId) `[launching, done]`, and when it is the start window that ended the search, one
+//! `steamRequestNotice` after the `done` ([`crate::launch_miss`]; no other end gives one, and neither does a
+//! game Steam reports running); already running at Play (the poller reports the appId) no
 //! `launching`, then `[playing, done]` on posix when the game is under the install folder (nothing at all
 //! when it is not) and on win32 as ever; the hand-back `[launching, playing]` on posix, `[launching]` and the poller's own `playing`
 //! on win32, where the watch holds the poller's claim ([`RunningClaims`]) until it ends.
@@ -63,6 +65,8 @@ use serde_json::{json, Value};
 
 pub use gamelib_launch::CancellationToken;
 
+use crate::direct::NoticeSeq;
+use crate::launch_miss::{LaunchMisses, MissNotice};
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
 use crate::steam_log::SteamLaunchLog;
@@ -77,7 +81,7 @@ const DECIDE_SLICE: Duration = Duration::from_millis(20);
 pub const WATCH_REGISTRANT: &str = "steamlaunch-watch";
 
 const LAST_APP_ID: &str = "steampoll_running_last_app_id";
-const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
+pub(crate) const READ_RUNNING_APP_ID: &str = "steampoll_read_running_app_id";
 const RUNNING_HOLD: &str = "steampoll_running_hold";
 const RUNNING_RELEASE: &str = "steampoll_running_release";
 
@@ -99,6 +103,8 @@ struct RunState {
     launching_sent: bool,
     playing_sent: bool,
     done_sent: bool,
+    /// The start window ended the search with no game seen: the fallback `done` also gives a notice.
+    window_ended: bool,
     /// The run has ended: nothing may send `launching` from now on.
     finished: bool,
     /// `launching` was sent or decided against, or the watch ended (`launchingDecided`).
@@ -510,19 +516,25 @@ impl WatchOptions {
 }
 
 /// What a watch reads beyond the [`LaunchCtx`]: the per-boot [`StopHost`] (its Steam libraries, its
-/// process facts and the one [`WatchRegistry`] Stop cancels through) and the poller claim.
+/// process facts and the one [`WatchRegistry`] Stop cancels through), the poller claim and what hears of
+/// a launch that ended with no game.
 #[derive(Clone)]
 pub struct WatchHost {
     pub stop: StopHost,
     pub claims: Arc<dyn RunningClaims>,
+    pub misses: Arc<dyn LaunchMisses>,
 }
 
 impl WatchHost {
-    /// The production host over the per-boot `stop` host.
-    pub fn new(stop: StopHost) -> WatchHost {
+    /// The production host over the per-boot `stop` host and the shared notice seq.
+    pub fn new(stop: StopHost, notice_seq: Arc<NoticeSeq>) -> WatchHost {
         WatchHost {
             stop,
             claims: Arc::new(PollRunningClaims),
+            misses: Arc::new(MissNotice::new(
+                notice_seq,
+                Arc::new(crate::prod::persisted_steam_id64),
+            )),
         }
     }
 }
@@ -1148,6 +1160,9 @@ impl Watch {
             }
             if !self.playing_sent() && self.window_passed() {
                 log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                if !running_at_play {
+                    self.handle.state().window_ended = true;
+                }
                 return;
             }
         }
@@ -1203,6 +1218,10 @@ impl Watch {
             }
             if self.window_passed() {
                 log::info!("SteamGame.watch: appId {app_id}: no process within start window");
+                // A look that read this appId, with a failed or empty scan, is not a miss.
+                if wanted != Some(running) {
+                    self.handle.state().window_ended = true;
+                }
                 return;
             }
         }
@@ -1513,10 +1532,11 @@ impl Watch {
 
     /// The TS `finally`: the run is over, the registry forgets it, a watch that showed `launching` and
     /// never resolved it ends Launching (as Playing on posix when the poller already reads the game),
-    /// and the claim is released (`true` when the watch sent `done` or was cancelled).
+    /// and the claim is released (`true` when the watch sent `done` or was cancelled). A `done` sent here
+    /// after the start window ended the search is followed by the miss report.
     fn finish(&self, ticket: Option<&ClaimTicket>) {
         let cancelled = self.handle.is_cancelled();
-        let (terminal, fallback) = {
+        let (terminal, fallback, window_ended) = {
             let mut st = self.handle.state();
             st.finished = true;
             st.decided = true;
@@ -1527,10 +1547,12 @@ impl Watch {
                     && !st.done_sent
                     && !cancelled
                     && !self.ctx.shutting_down(),
+                st.window_ended,
             )
         };
         self.handle.notify();
         self.host.stop.watches.remove_if(&self.app_id, &self.handle);
+        let mut not_detected = false;
         if fallback {
             let app_id = &self.app_id;
             if !self.poller_reports() {
@@ -1538,6 +1560,7 @@ impl Watch {
                     "SteamGame.watch: appId {app_id}: not detected running; ending Launching"
                 );
                 self.send("done");
+                not_detected = true;
             } else if !self.win {
                 // posix holds no claim, so the poller's own `playing` may predate our `launching`.
                 log::info!("SteamGame.watch: appId {app_id}: the RunningAppID poller reports it running; ending Launching as Playing");
@@ -1561,6 +1584,10 @@ impl Watch {
                 }
             }));
         }
+        // Before the run settles, so the watch's registrant is still held.
+        if not_detected && window_ended {
+            self.host.misses.missed(&self.ctx, &self.app_id);
+        }
         self.handle.state().settled = true;
         self.handle.notify();
     }
@@ -1572,12 +1599,14 @@ mod tests {
     //! [`SystemClock`](crate::prod::SystemClock).
 
     use std::path::{Path, PathBuf};
+    use std::sync::atomic::AtomicU64;
     use std::time::Instant;
 
     use gamelib_core::shutdown::Shutdown;
     use gamelib_i18n::Catalog;
 
     use super::*;
+    use crate::direct::{ACF_READ_UPDATE, NEXT_NOTICE_SEQ, STEAM_REQUEST_NOTICE};
     use crate::ports::{
         AuthTrigger, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
         GameStarted, InstallOps, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
@@ -1585,7 +1614,7 @@ mod tests {
         SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
     };
     use crate::procscan::ProcFacts;
-    use crate::prod::{StdFiles, SystemClock};
+    use crate::prod::{StdFiles, SteampollOps, SystemClock};
     use crate::stop::{SteamLibraries, TrackedRuns};
 
     #[test]
@@ -1750,6 +1779,26 @@ mod tests {
         held: Mutex<Option<ClaimTicket>>,
         /// The appId the RunningAppID poller reports, when a test says so.
         poller: Mutex<Option<String>>,
+        /// The RunningAppID poller answers 0 on its first read and 900300 from the second on, so a test
+        /// times nothing.
+        reports_from_second_read: bool,
+        poller_reads: AtomicU64,
+        /// Steam's RunningAppID as a fresh read answers it (0: none).
+        running: AtomicU64,
+        /// The poll crate cannot answer the next notice seq.
+        seq_fails: AtomicBool,
+        /// Every process listing fails.
+        scans_fail: bool,
+        /// The `defaultSteamPath` setting, when a test sets one.
+        steam_root: Option<PathBuf>,
+        /// What the ACF update op answers (`Null`: no manifest).
+        acf: Value,
+        /// The ACF update op goes to the production poll crate.
+        real_acf: bool,
+        /// The args of every ACF update op.
+        acf_args: Mutex<Vec<Value>>,
+        /// Every `steamRequestNotice` payload, with the number of status frames sent before it.
+        notices: Mutex<Vec<(usize, Value)>>,
     }
 
     impl LaunchOwner for Fake {
@@ -1757,7 +1806,7 @@ mod tests {
             Err("fake:owner".to_string())
         }
         fn entry(&self, _app_id: &str) -> Option<Value> {
-            None
+            Some(json!({ "title": "Fixture Game" }))
         }
         fn metadata(&self, _app_id: &str) -> Option<Value> {
             None
@@ -1770,13 +1819,31 @@ mod tests {
         }
     }
     impl PollOps for Fake {
-        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
             match op {
                 RUNNING_HOLD => Ok(json!(7)),
+                LAST_APP_ID if self.reports_from_second_read => {
+                    Ok(match self.poller_reads.fetch_add(1, Ordering::SeqCst) {
+                        0 => json!(0),
+                        _ => json!("900300"),
+                    })
+                }
                 LAST_APP_ID => Ok(locked(&self.poller)
                     .clone()
                     .map_or_else(|| json!(0), Value::String)),
-                READ_RUNNING_APP_ID => Ok(json!(0)),
+                READ_RUNNING_APP_ID => Ok(json!(self.running.load(Ordering::SeqCst))),
+                ACF_READ_UPDATE => {
+                    locked(&self.acf_args).push(args.clone());
+                    if self.real_acf {
+                        PollOps::op(&SteampollOps, op, args)
+                    } else {
+                        Ok(self.acf.clone())
+                    }
+                }
+                NEXT_NOTICE_SEQ if self.seq_fails.load(Ordering::SeqCst) => {
+                    Err("fake:seq".to_string())
+                }
+                NEXT_NOTICE_SEQ => Ok(json!(41)),
                 _ => Ok(Value::Null),
             }
         }
@@ -1831,7 +1898,12 @@ mod tests {
         }
     }
     impl Frontend for Fake {
-        fn emit(&self, _channel: &str, payload: Value) {
+        fn emit(&self, channel: &str, payload: Value) {
+            if channel == STEAM_REQUEST_NOTICE {
+                let before = locked(&self.statuses).len();
+                locked(&self.notices).push((before, payload[0].clone()));
+                return;
+            }
             let status = payload[0]["status"].as_str().unwrap_or("?").to_string();
             locked(&self.statuses).push(status);
         }
@@ -1850,7 +1922,7 @@ mod tests {
     impl ProcSpawn for Fake {
         fn spawn(&self, _req: SpawnRequest) -> SpawnOutput {
             SpawnOutput {
-                code: Some(0),
+                code: Some(if self.scans_fail { 2 } else { 0 }),
                 ..SpawnOutput::default()
             }
         }
@@ -1884,7 +1956,9 @@ mod tests {
             Vec::new()
         }
         fn global_settings(&self) -> Option<Value> {
-            None
+            self.steam_root
+                .as_ref()
+                .map(|root| json!({ "defaultSteamPath": root }))
         }
         fn game_settings(&self, _app_id: &str) -> Option<Value> {
             None
@@ -1998,6 +2072,10 @@ mod tests {
                 watches: Arc::new(WatchRegistry::new()),
             },
             claims: fake.clone(),
+            misses: Arc::new(MissNotice::new(
+                Arc::new(NoticeSeq::new()),
+                Arc::new(|| None),
+            )),
         }
     }
 
@@ -2018,6 +2096,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_secs(60),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2053,6 +2132,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_secs(60),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2170,6 +2250,7 @@ mod tests {
         let host = host(&fake);
         let opts = WatchOptions {
             poll: Duration::from_millis(20),
+            decide_wait: LONG,
             ..WatchOptions::default()
         };
         let started = start_watch(&ctx, &host, "900300", opts);
@@ -2190,5 +2271,694 @@ mod tests {
             .watches
             .playing_app_ids(|| poller(&ctx))
             .is_empty());
+    }
+
+    // Quick 261227-hqg: the notice after a start window that ended with no game.
+
+    /// Counts the misses a watch reports, without deciding anything about them.
+    #[derive(Default)]
+    struct CountedMisses(Mutex<Vec<String>>);
+
+    impl LaunchMisses for CountedMisses {
+        fn missed(&self, _ctx: &LaunchCtx, app_id: &str) {
+            locked(&self.0).push(app_id.to_string());
+        }
+    }
+
+    const SHORT: Duration = Duration::from_millis(300);
+    /// A bound that a stalled machine does not reach, for what a test must not race.
+    const LONG: Duration = Duration::from_secs(10);
+
+    /// The options of a watch run to its end. `launching` must be decided however late the watch thread
+    /// runs: past `decide_wait` it is not sent.
+    fn whole_watch(start_window: Duration) -> WatchOptions {
+        WatchOptions {
+            poll: Duration::from_millis(20),
+            start_window,
+            decide_wait: LONG,
+            ..WatchOptions::default()
+        }
+    }
+
+    /// Runs one watch of 900300 to its end over `host`, calling `meanwhile` once `launching` has been
+    /// decided. A `meanwhile` that must act before the start window ends passes [`LONG`].
+    fn watch_to_end(
+        fake: &Arc<Fake>,
+        host: &WatchHost,
+        platform: &'static str,
+        start_window: Duration,
+        meanwhile: impl FnOnce(),
+    ) {
+        let ctx = ctx(fake, platform);
+        let started = start_watch(&ctx, host, "900300", whole_watch(start_window));
+        assert_eq!(started.status, WatchStatus::Started);
+        started.wait_decided();
+        meanwhile();
+        wait_until("the watch to settle", || started.settled());
+    }
+
+    /// The frames and notices of one watch run to its end with the production miss notice.
+    fn run_short(fake: Fake, platform: &'static str) -> (Vec<String>, Vec<(usize, Value)>) {
+        let fake = Arc::new(fake);
+        watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
+        let out = (
+            locked(&fake.statuses).clone(),
+            locked(&fake.notices).clone(),
+        );
+        out
+    }
+
+    fn manifest_fields(state_flags: u32) -> Value {
+        json!({
+            "steamappsDir": "/fake/Steam/steamapps",
+            "buildid": "100",
+            "targetBuildId": null,
+            "stateFlags": state_flags,
+            "bytesToDownload": 0,
+            "bytesDownloaded": 0,
+            "scheduledAutoUpdate": 0,
+            "betaKey": null,
+        })
+    }
+
+    fn assert_one_notice(statuses: &[String], notices: &[(usize, Value)], kind: &str) {
+        assert_eq!(statuses, ["launching", "done"]);
+        assert_eq!(notices.len(), 1, "one notice: {notices:?}");
+        let (frames_before, payload) = &notices[0];
+        assert_eq!(*frames_before, 2, "the notice follows the done");
+        assert_eq!(
+            *payload,
+            json!({ "appId": "900300", "title": "Fixture Game", "kind": kind, "seq": 41 })
+        );
+    }
+
+    #[test]
+    fn a_window_that_ends_during_an_update_says_so() {
+        for platform in ["darwin", "win32"] {
+            let fake = Arc::new(Fake {
+                steam_root: Some(PathBuf::from("/fake/Steam")),
+                acf: manifest_fields(1026),
+                ..Fake::default()
+            });
+            watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
+            assert_one_notice(
+                &locked(&fake.statuses),
+                &locked(&fake.notices),
+                "launch-steam-updating",
+            );
+            assert_eq!(
+                *locked(&fake.acf_args),
+                [json!({
+                    "roots": {
+                        "steamRoot": "/fake/Steam",
+                        "bottleSteamappsRoot": null,
+                        "bridgeSteamappsRoot": null,
+                    },
+                    "appId": "900300",
+                    "source": "native",
+                })]
+            );
+        }
+    }
+
+    /// The same over a real manifest and the production poll op, so the args and the reply are the ones
+    /// that crate reads and writes.
+    #[test]
+    fn the_update_is_read_from_the_manifest_under_the_steam_root() {
+        let root = tempfile::tempdir().expect("a temp Steam root");
+        let steamapps = root.path().join("steamapps");
+        std::fs::create_dir_all(&steamapps).expect("steamapps");
+        std::fs::write(
+            steamapps.join("libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\"\n{{\n\t\"0\"\n\t{{\n\t\t\"path\"\t\t\"{}\"\n\t}}\n}}\n",
+                root.path().display().to_string().replace('\\', "\\\\")
+            ),
+        )
+        .expect("libraryfolders.vdf");
+        std::fs::write(
+            steamapps.join("appmanifest_900300.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\"900300\"\n\t\"buildid\"\t\"100\"\n\t\"StateFlags\"\t\"1026\"\n}\n",
+        )
+        .expect("appmanifest");
+        let (statuses, notices) = run_short(
+            Fake {
+                steam_root: Some(root.path().to_path_buf()),
+                real_acf: true,
+                ..Fake::default()
+            },
+            "darwin",
+        );
+        assert_one_notice(&statuses, &notices, "launch-steam-updating");
+    }
+
+    #[test]
+    fn a_window_that_ends_with_no_manifest_says_the_game_did_not_start() {
+        for platform in ["darwin", "win32"] {
+            let (statuses, notices) = run_short(Fake::default(), platform);
+            assert_one_notice(&statuses, &notices, "launch-not-started");
+        }
+    }
+
+    #[test]
+    fn a_stop_during_the_window_gives_no_notice() {
+        for platform in ["darwin", "win32"] {
+            let fake = Arc::new(Fake::default());
+            let host = host(&fake);
+            // The cancel ends the watch at once, so the long window costs nothing.
+            watch_to_end(&fake, &host, platform, LONG, || {
+                assert!(cancel_watch(&host.stop.watches, "900300").cancelled);
+            });
+            assert_eq!(*locked(&fake.statuses), ["launching"]);
+            assert!(locked(&fake.notices).is_empty());
+        }
+    }
+
+    #[test]
+    fn a_game_the_poller_reports_as_the_window_ends_gives_no_notice() {
+        for (platform, frames) in [
+            ("darwin", vec!["launching", "playing"]),
+            ("win32", vec!["launching"]),
+        ] {
+            let fake = Arc::new(Fake {
+                reports_from_second_read: true,
+                ..Fake::default()
+            });
+            watch_to_end(&fake, &host(&fake), platform, SHORT, || {});
+            assert_eq!(*locked(&fake.statuses), frames, "{platform}");
+            assert!(locked(&fake.notices).is_empty(), "{platform}");
+        }
+    }
+
+    #[test]
+    fn a_game_steam_reports_running_gives_no_notice() {
+        // win32: every read names the game, every scan fails, the poller still answers 0.
+        let (statuses, notices) = run_short(
+            Fake {
+                running: AtomicU64::new(900_300),
+                scans_fail: true,
+                ..Fake::default()
+            },
+            "win32",
+        );
+        assert_eq!(statuses, ["launching", "done"]);
+        assert!(notices.is_empty(), "{notices:?}");
+        // linux: the watch asks only the poller; the fresh read names the game.
+        let (statuses, notices) = run_short(
+            Fake {
+                running: AtomicU64::new(900_300),
+                ..Fake::default()
+            },
+            "linux",
+        );
+        assert_eq!(statuses, ["launching", "done"]);
+        assert!(notices.is_empty(), "{notices:?}");
+    }
+
+    /// The win32 search loop itself does not count a look that read this game as a miss, so the report
+    /// is never asked for; a look that read no game does.
+    #[test]
+    fn a_win32_look_that_read_the_game_is_not_reported_as_a_miss() {
+        for (running, scans_fail, expected) in
+            [(900_300, true, 0), (900_300, false, 0), (0, false, 1)]
+        {
+            let fake = Arc::new(Fake {
+                running: AtomicU64::new(running),
+                scans_fail,
+                ..Fake::default()
+            });
+            let counted = Arc::new(CountedMisses::default());
+            let host = WatchHost {
+                misses: counted.clone(),
+                ..host(&fake)
+            };
+            // Enough looks cannot pass to reach `maxEmptyWhileReported`: the window ends first.
+            let ctx = ctx(&fake, "win32");
+            let opts = WatchOptions {
+                max_empty_while_reported: u32::MAX,
+                ..whole_watch(SHORT)
+            };
+            let started = start_watch(&ctx, &host, "900300", opts);
+            wait_until("the watch to settle", || started.settled());
+            assert_eq!(*locked(&fake.statuses), ["launching", "done"]);
+            assert_eq!(
+                locked(&counted.0).len(),
+                expected,
+                "running {running}, scans fail {scans_fail}"
+            );
+        }
+    }
+
+    // Another account: every name and id below is made up.
+
+    /// Every log record of this test binary, at every level and from every thread.
+    static RECORDS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    struct Capture;
+
+    impl log::Log for Capture {
+        fn enabled(&self, _metadata: &log::Metadata) -> bool {
+            true
+        }
+        fn log(&self, record: &log::Record) {
+            locked(&RECORDS).push(record.args().to_string());
+        }
+        fn flush(&self) {}
+    }
+
+    fn install_logger() {
+        static ONCE: std::sync::Once = std::sync::Once::new();
+        ONCE.call_once(|| {
+            static CAPTURE: Capture = Capture;
+            log::set_logger(&CAPTURE).expect("install the capture logger");
+            log::set_max_level(log::LevelFilter::Trace);
+        });
+    }
+
+    const OWN_ID: u64 = 76_561_197_960_266_839;
+    const CLIENT_ID: u64 = 76_561_197_960_267_950;
+    const MARKERS: [&str; 4] = [
+        "marker-owner-account",
+        "marker-owner-persona",
+        "marker-client-account",
+        "marker-client-persona",
+    ];
+
+    /// A Steam root whose `loginusers.vdf` has GameLib's user and, most recent, the client's.
+    fn root_signed_in_to_another_account() -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a temp Steam root");
+        std::fs::create_dir_all(root.path().join("config")).expect("config");
+        let user = |id: u64, account: &str, persona: &str, most_recent: u8| {
+            format!(
+                "\"{id}\" {{ \"AccountName\" \"{account}\" \"PersonaName\" \"{persona}\" \"MostRecent\" \"{most_recent}\" }}"
+            )
+        };
+        let text = format!(
+            "\"users\" {{ {} {} }}",
+            user(OWN_ID, MARKERS[0], MARKERS[1], 0),
+            user(CLIENT_ID, MARKERS[2], MARKERS[3], 1),
+        );
+        std::fs::write(root.path().join("config").join("loginusers.vdf"), text)
+            .expect("loginusers.vdf");
+        root
+    }
+
+    /// One watch of 900300 to its end, GameLib's own id being `own`.
+    fn run_with_own_id(root: &Path, own: Option<u64>) -> (Vec<String>, Vec<(usize, Value)>) {
+        let fake = Arc::new(Fake {
+            steam_root: Some(root.to_path_buf()),
+            ..Fake::default()
+        });
+        let host = WatchHost {
+            misses: Arc::new(MissNotice::new(
+                Arc::new(NoticeSeq::new()),
+                Arc::new(move || own),
+            )),
+            ..host(&fake)
+        };
+        watch_to_end(&fake, &host, "darwin", SHORT, || {});
+        let out = (
+            locked(&fake.statuses).clone(),
+            locked(&fake.notices).clone(),
+        );
+        out
+    }
+
+    #[test]
+    fn another_account_is_said_without_a_name_or_an_id() {
+        install_logger();
+        let root = root_signed_in_to_another_account();
+        let (statuses, notices) = run_with_own_id(root.path(), Some(OWN_ID));
+        assert_one_notice(&statuses, &notices, "launch-steam-other-account");
+
+        let payload = notices[0].1.to_string();
+        let records = locked(&RECORDS).clone();
+        assert!(
+            records
+                .iter()
+                .any(|r| r.contains("launch notice launch-steam-other-account")),
+            "the logger saw this watch"
+        );
+        let secrets = MARKERS
+            .iter()
+            .map(|m| m.to_string())
+            .chain([OWN_ID.to_string(), CLIENT_ID.to_string()]);
+        for secret in secrets {
+            assert!(
+                !payload.contains(&secret),
+                "the payload carries an identity"
+            );
+            assert!(
+                !records.iter().any(|r| r.contains(&secret)),
+                "a log record carries an identity"
+            );
+        }
+    }
+
+    #[test]
+    fn an_account_that_cannot_be_read_gives_the_plain_notice() {
+        let root = root_signed_in_to_another_account();
+        let (statuses, notices) = run_with_own_id(root.path(), None);
+        assert_one_notice(&statuses, &notices, "launch-not-started");
+
+        let empty = tempfile::tempdir().expect("a Steam root with no loginusers.vdf");
+        let (statuses, notices) = run_with_own_id(empty.path(), Some(OWN_ID));
+        assert_one_notice(&statuses, &notices, "launch-not-started");
+    }
+
+    /// The hosts as [`Hosts::assemble`] wires them for the production boot. Every test above builds its own
+    /// [`WatchHost`], so only these see the own-account source and the notice seq the app runs with.
+    mod production_wiring {
+        use super::*;
+
+        use std::time::Duration;
+
+        use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
+        use gamelib_knownfix::ctx::KnownFixCtx;
+        use gamelib_steamcm::session::RestoreTrigger;
+        use gamelib_steamlib::reconcile::{ReconcileInput, ReconcileReply};
+        use gamelib_steamlib::refresh::{RefreshInput, RefreshReply};
+        use gamelib_steamsvc::client_setup::{ClientPlatform, SteamPathSetting};
+        use gamelib_steamsvc::ports::{
+            BridgeBackfill, CmPort, ConfigPort, HelperExit, OwnerPort, PortFuture, SignInChange,
+            SignInSink, SpawnPort, TokenNotice, UnavailableTokenSource,
+        };
+        use gamelib_steamsvc::refresh::RefreshHost;
+        use gamelib_steamsvc::services::{
+            install_for_test, reset_for_test, ClientConfig, Services, ServicesConfig,
+        };
+        use gamelib_store::host::StoreHost;
+        use gamelib_store::json::Json;
+
+        use crate::adoption::AcfParse;
+        use crate::ctx::{HostParts, Hosts};
+        use crate::direct::{
+            push_notice, DirectGames, DirectHost, DirectRun, KnownFixDrm, LaunchPics, OnDirectExit,
+            SteamBottle,
+        };
+        use crate::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
+        use crate::launch_miss::NOTICE_OTHER_ACCOUNT;
+        use crate::route::{AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts};
+
+        /// The host ports a miss notice never reaches.
+        struct Unreached;
+
+        impl LaunchPics for Unreached {
+            fn launch_product_info(&self, _app_id: u32) -> Result<Option<Value>, String> {
+                unreachable!("launch_product_info")
+            }
+        }
+        impl DirectGames for Unreached {
+            fn start(
+                &self,
+                _ctx: &LaunchCtx,
+                _run: DirectRun,
+                _on_exit: OnDirectExit,
+            ) -> Result<GameStarted, String> {
+                unreachable!("start")
+            }
+        }
+        impl SteamBottle for Unreached {
+            fn stored_name(&self) -> Option<String> {
+                unreachable!("stored_name")
+            }
+        }
+        impl KnownFixDrm for Unreached {
+            fn drm(&self, _app_id: &str) -> Result<Option<Value>, String> {
+                unreachable!("drm")
+            }
+        }
+        impl SteamBottleFacts for Unreached {
+            fn is_ready(&self, _ctx: &LaunchCtx) -> bool {
+                unreachable!("is_ready")
+            }
+            fn crossover_installed(&self, _ctx: &LaunchCtx) -> bool {
+                unreachable!("crossover_installed")
+            }
+            fn wine_bin_hints(&self) -> Vec<String> {
+                unreachable!("wine_bin_hints")
+            }
+            fn wine_version(&self) -> Option<Value> {
+                unreachable!("wine_version")
+            }
+        }
+        impl BottleMonitors for Unreached {
+            fn phase(&self, _app_id: &str) -> Option<String> {
+                unreachable!("phase")
+            }
+        }
+        impl AuthLease for Unreached {
+            fn acquire(&self, _reason: &str, _app_id: &str) -> Result<LeaseRelease, String> {
+                unreachable!("acquire")
+            }
+        }
+        impl MetadataWrite for Unreached {
+            fn set_if_unchanged(
+                &self,
+                _app_id: &str,
+                _expected: Option<&Value>,
+                _entry: Value,
+                _now_ms: u64,
+            ) -> Result<bool, String> {
+                unreachable!("set_if_unchanged")
+            }
+        }
+        impl KnownFixMacArch for Unreached {
+            fn mac_arch(&self, _app_id: &str) -> Result<Option<Value>, String> {
+                unreachable!("mac_arch")
+            }
+        }
+        impl AcfParse for Unreached {
+            fn parse(&self, _content: &[u8]) -> Result<(Option<u32>, String), String> {
+                unreachable!("parse")
+            }
+        }
+
+        fn assembled(fake: &Arc<Fake>) -> Hosts {
+            let stubs = Arc::new(Unreached);
+            Hosts::assemble(HostParts {
+                enricher: Enricher::new(stubs.clone(), stubs.clone()),
+                stop: host(fake).stop,
+                direct: DirectHost {
+                    pics: stubs.clone(),
+                    known_fix: stubs.clone(),
+                    steam_bottle: stubs.clone(),
+                    games: stubs.clone(),
+                    notice_seq: Arc::new(NoticeSeq::new()),
+                    follow: None,
+                    bridge: None,
+                },
+                route: RouteHost {
+                    known_fix_drm: stubs.clone(),
+                    steam_bottle: stubs.clone(),
+                    bottle: stubs.clone(),
+                    monitors: stubs.clone(),
+                    lease: stubs.clone(),
+                    shim64_path: PathBuf::new(),
+                },
+                acf: stubs,
+                system_root: None,
+                watch_options: WatchOptions::default(),
+            })
+        }
+
+        /// A stored sign-in of [`OWN_ID`].
+        struct SignedIn;
+
+        impl ConfigPort for SignedIn {
+            fn get(&self, key: &str) -> Option<Json> {
+                (key == "userData").then(|| Json::from(json!({ "steamId": OWN_ID.to_string() })))
+            }
+            fn set(&self, _key: &str, _value: Json) -> Result<(), String> {
+                unreachable!("set")
+            }
+            fn delete(&self, _key: &str) -> Result<(), String> {
+                unreachable!("delete")
+            }
+        }
+
+        /// The services ports that reading the stored sign-in never reaches.
+        struct Offline;
+
+        macro_rules! no_cm {
+            ($($name:ident($($arg:ty),*);)*) => {
+                $(fn $name(&self, $(_: $arg),*) -> PortFuture<'_, Result<Value, String>> {
+                    unreachable!(stringify!($name))
+                })*
+            };
+        }
+
+        impl CmPort for Offline {
+            no_cm! {
+                configure(String);
+                session_acquire(String, String, u32);
+                session_acquire_open(String);
+                session_release(u32);
+                session_ensure_connected();
+                session_logout();
+                session_status();
+                licenses(u32);
+                personas(u32, Vec<u64>);
+                redeem_key(u32, String);
+                anon_close(String);
+                signin_qr_start();
+                signin_credentials_start(String, String);
+                signin_guard_submit(String, String);
+                signin_status(String);
+                signin_cancel(String);
+                wrap_restore_if_owed(RestoreTrigger);
+                refresh(Value);
+                shutdown_all(Duration);
+            }
+        }
+        impl SignInSink for Offline {
+            fn changed(&self, _change: SignInChange) {
+                unreachable!("changed")
+            }
+            fn token_notice(&self, _notice: TokenNotice) {
+                unreachable!("token_notice")
+            }
+        }
+        impl gamelib_steamsvc::ports::Emitter for Offline {
+            fn emit(&self, _channel: &str, _args: Vec<Value>) {
+                unreachable!("emit")
+            }
+        }
+        impl OwnerPort for Offline {
+            fn apply_refresh(&self, _input: RefreshInput) -> Result<RefreshReply, String> {
+                unreachable!("apply_refresh")
+            }
+            fn reconcile(&self, _input: ReconcileInput) -> PortFuture<'_, ReconcileReply> {
+                unreachable!("reconcile")
+            }
+            fn synced_at(&self) -> Option<u64> {
+                unreachable!("synced_at")
+            }
+            fn game_ids(&self) -> Vec<String> {
+                unreachable!("game_ids")
+            }
+            fn games(&self) -> Vec<Json> {
+                unreachable!("games")
+            }
+            fn metadata_store(&self, _app_id: &str) -> Option<Json> {
+                unreachable!("metadata_store")
+            }
+            fn verify_flipped_native(&self, _app_ids: Vec<String>) -> PortFuture<'_, ()> {
+                unreachable!("verify_flipped_native")
+            }
+        }
+        impl BridgeBackfill for Offline {
+            fn backfill(&self, _lease_id: u32, _app_ids: Vec<String>) -> PortFuture<'_, usize> {
+                unreachable!("backfill")
+            }
+        }
+        impl SpawnPort for Offline {
+            fn open_url(&self, _url: &str) -> Result<(), String> {
+                unreachable!("open_url")
+            }
+            fn spawn_helper<'a>(
+                &'a self,
+                _program: &'a str,
+                _argv: &'a [String],
+            ) -> PortFuture<'a, Result<HelperExit, String>> {
+                unreachable!("spawn_helper")
+            }
+            fn download<'a>(
+                &'a self,
+                _url: &'a str,
+                _dest: &'a Path,
+                _progress: &'a (dyn Fn(u64, Option<u64>) + Send + Sync),
+            ) -> PortFuture<'a, Result<(), String>> {
+                unreachable!("download")
+            }
+        }
+
+        /// The Steam services over [`SignedIn`], every path under `dir`.
+        fn signed_in_services(dir: &Path) -> Arc<Services> {
+            let clock = Arc::new(gamelib_core::clock::SystemClock);
+            let engine = EngineCtx::new(
+                Arc::new(StoreHost::new()),
+                clock.clone(),
+                Platform::Mac,
+                EnginePaths {
+                    app_folder: dir.join("app"),
+                    user_data: dir.join("app"),
+                    tools_path: dir.join("app").join("tools"),
+                    user_home: dir.to_path_buf(),
+                    temp: dir.join("tmp"),
+                },
+                Shutdown::new(),
+            );
+            let known_fix = KnownFixCtx::new(Arc::new(engine), None, "https://relay.test", "0");
+            let metadata = StoreHost::new()
+                .open_cache(&dir.join("store_cache"), "steam_metadata")
+                .expect("metadata store");
+            let default_steam_path: SteamPathSetting = Arc::new(|| None);
+            let offline = Arc::new(Offline);
+            Arc::new(Services::new(ServicesConfig {
+                cm: offline.clone(),
+                config: Arc::new(SignedIn),
+                token_source: Arc::new(UnavailableTokenSource),
+                clock,
+                sink: offline.clone(),
+                emitter: offline.clone(),
+                owner: offline.clone(),
+                backfill: offline.clone(),
+                spawn: offline,
+                app_folder: dir.join("app").to_string_lossy().into_owned(),
+                metadata,
+                shutdown: Shutdown::new(),
+                host: RefreshHost {
+                    is_mac: false,
+                    apple_silicon: false,
+                    mac_path_enabled: false,
+                    helper_path: None,
+                    known_fix: Arc::new(known_fix),
+                },
+                client: ClientConfig {
+                    platform: ClientPlatform::Linux,
+                    home: dir.to_path_buf(),
+                    support_dir: dir.join("steam_store"),
+                    default_steam_path,
+                },
+            }))
+        }
+
+        fn notice_field(fake: &Fake, field: &str) -> Vec<Value> {
+            locked(&fake.notices)
+                .iter()
+                .map(|(_, payload)| payload[field].clone())
+                .collect()
+        }
+
+        /// The only test of this binary that installs the process's Steam services.
+        #[test]
+        fn the_assembled_watch_compares_the_client_with_the_stored_sign_in() {
+            let root = root_signed_in_to_another_account();
+            let dir = tempfile::tempdir().expect("a temp app folder");
+            install_for_test(signed_in_services(dir.path()));
+            let fake = Arc::new(Fake {
+                steam_root: Some(root.path().to_path_buf()),
+                ..Fake::default()
+            });
+            assembled(&fake)
+                .watch
+                .misses
+                .missed(&ctx(&fake, "darwin"), "900300");
+            reset_for_test();
+            assert_eq!(notice_field(&fake, "kind"), [NOTICE_OTHER_ACCOUNT]);
+        }
+
+        #[test]
+        fn the_assembled_watch_and_direct_launch_share_one_notice_seq() {
+            let fake = Arc::new(Fake::default());
+            let hosts = assembled(&fake);
+            let ctx = ctx(&fake, "darwin");
+            push_notice(&ctx, &hosts.direct, "900300", "a-direct-launch-kind");
+            // The poll crate cannot answer: the seq now follows the highest one this boot handed out.
+            fake.seq_fails.store(true, Ordering::SeqCst);
+            hosts.watch.misses.missed(&ctx, "900300");
+            assert_eq!(notice_field(&fake, "seq"), [json!(41), json!(41.5)]);
+        }
     }
 }

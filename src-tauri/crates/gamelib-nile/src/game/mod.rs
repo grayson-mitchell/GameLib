@@ -13,12 +13,15 @@
 //! **Left to the launcher** (as GOG's `addShortcuts`): the shortcuts a finished install adds. 92.3 runs them after the op
 //! answers (delta `nile-install-shortcuts-run-after-the-op`).
 
+pub mod before;
+pub mod files;
 pub mod import;
 pub mod install;
 pub mod move_install;
 pub mod progress_sink;
 pub mod uninstall;
 
+use gamelib_core::helper_output::FailCause;
 use gamelib_engine::jsutil::js_truthy;
 use gamelib_launch::move_install::LaunchMover;
 use gamelib_launch::runner::call_runner::RunnerHost;
@@ -59,11 +62,16 @@ pub const SLICE: OpSlice = OpSlice {
     route,
 };
 
-/// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`.
+/// What a flow resolves to: the TS `{ status: 'done' | 'error' | 'abort', error?: string }`, and what GameLib's own check
+/// of the files adds to it (quick 261228-8i2).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Status {
     pub status: &'static str,
     pub error: Option<String>,
+    /// Why a failed download failed, where GameLib knows.
+    pub cause: Option<FailCause>,
+    /// A done run that nothing confirms: the files could not be checked, or nile never said it ended.
+    pub unconfirmed: bool,
 }
 
 impl Status {
@@ -71,6 +79,8 @@ impl Status {
         Status {
             status: "done",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -78,6 +88,8 @@ impl Status {
         Status {
             status: "abort",
             error: None,
+            cause: None,
+            unconfirmed: false,
         }
     }
 
@@ -85,15 +97,29 @@ impl Status {
         Status {
             status: "error",
             error: Some(error),
+            cause: None,
+            unconfirmed: false,
         }
     }
 
-    /// The object the op answers: `error` is absent unless the TS set it.
+    pub fn with_cause(mut self, cause: Option<FailCause>) -> Status {
+        self.cause = cause;
+        self
+    }
+
+    /// The object the op answers: `error` is absent unless the TS set it, `cause` unless a failure has one, `unconfirmed` only
+    /// when it is true.
     pub fn to_value(&self) -> Value {
         let mut out = Map::new();
         out.insert("status".into(), Value::from(self.status));
         if let Some(error) = &self.error {
             out.insert("error".into(), Value::from(error.clone()));
+        }
+        if let Some(cause) = self.cause {
+            out.insert("cause".into(), Value::from(cause.as_str()));
+        }
+        if self.unconfirmed {
+            out.insert("unconfirmed".into(), Value::from(true));
         }
         Value::Object(out)
     }

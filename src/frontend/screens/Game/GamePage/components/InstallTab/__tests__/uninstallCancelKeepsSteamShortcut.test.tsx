@@ -101,6 +101,7 @@ const api = {
   getGameInfo: jest.fn(),
   isNative: jest.fn(),
   getGameSettings: jest.fn(),
+  requestAppSettings: jest.fn(),
   requestGameSettings: jest.fn(),
   getPerGameBottleName: jest.fn(),
   getSteamDeleteRoute: jest.fn(),
@@ -125,6 +126,7 @@ beforeEach(() => {
   api.requestGameSettings.mockResolvedValue({
     winePrefix: '/Users/x/Games/GameLib/Prefixes/shared'
   })
+  api.requestAppSettings.mockResolvedValue({ addDesktopShortcuts: false })
   api.getPerGameBottleName.mockResolvedValue(BOTTLE)
   api.getSteamDeleteRoute.mockResolvedValue({ gamelibDelete: false })
   Object.assign(window, {

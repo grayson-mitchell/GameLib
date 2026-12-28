@@ -3464,6 +3464,80 @@ describe('Phase 100 game page tokens in every theme (D-15, D-22)', () => {
     })
   })
 
+  describe('left card + Category popover (G-100-12)', () => {
+    // The popover is portaled into document.body, so it sees the theme's own
+    // tokens and nothing declared on the left card.
+    const leftCss = read(LEFT_CARD_CSS)
+    const popover = (prop: string) =>
+      ruleDecl('.categoryPopover', prop, leftCss)
+
+    /** The `var(...)` colour inside the new-category input's `border` shorthand. */
+    const outlineDecl = () => {
+      const border = ruleDecl('.categoryPopover__new', 'border', leftCss)
+      const token = /var\(--[\w-]+\)/.exec(border)
+      if (!token) throw new Error(`no colour token in border: ${border}`)
+      return token[0]
+    }
+
+    const againstPopover = (selector: string, decl: string) => {
+      const scope = themeTokens(themesScss, selector)
+      const colour = colourOf(decl, scope)
+      const bg = colourOf(popover('background'), scope)
+      return { selector, colour, bg, ratio: contrastRatio(colour, bg) }
+    }
+
+    it('non-vacuity: each popover rule opens once and the surface is the modal token', () => {
+      for (const selector of [
+        '.categoryPopover',
+        '.categoryHint',
+        '.categoryPopover__new'
+      ]) {
+        const count = leftCss
+          .split('\n')
+          .filter((line) => line === `${selector} {`).length
+        expect({ selector, count }).toEqual({ selector, count: 1 })
+      }
+      expect(popover('background')).toBe('var(--modal-background)')
+      expect(popover('color')).toBe('var(--text-default)')
+    })
+
+    it.each(themeSelectors)(
+      '%s popover text is >= 4.5:1 against the popover surface',
+      (selector) => {
+        const measured = againstPopover(selector, popover('color'))
+        expect({ ...measured, passes: measured.ratio >= 4.5 }).toEqual({
+          ...measured,
+          passes: true
+        })
+      }
+    )
+
+    it.each(themeSelectors)(
+      '%s popover hint is >= 4.5:1 against the popover surface',
+      (selector) => {
+        const measured = againstPopover(
+          selector,
+          ruleDecl('.categoryHint', 'color', leftCss)
+        )
+        expect({ ...measured, passes: measured.ratio >= 4.5 }).toEqual({
+          ...measured,
+          passes: true
+        })
+      }
+    )
+
+    it.each(themeSelectors)(
+      '%s popover input outline is >= 3:1 against the popover surface',
+      (selector) => {
+        const measured = againstPopover(selector, outlineDecl())
+        expect({ ...measured, passes: measured.ratio >= 3 }).toEqual({
+          ...measured,
+          passes: true
+        })
+      }
+    )
+  })
+
   it.each(themeSelectors)(
     '%s danger-zone border (--install-danger-text mixed into --border-color) is >= 3:1 against --body-background',
     (selector) => {

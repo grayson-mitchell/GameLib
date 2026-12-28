@@ -6,18 +6,27 @@
 //! writer, and the renderer is told `done` whatever happened (on every exit after `updating`, an unreadable install
 //! info or settings included: `legendary-update-always-clears-updating`). The result is `abort` for an aborted run (as an install
 //! does), `error` for a failed run (logged) and `done` otherwise; a `done` update logs `Finished updating <app>` first.
+//!
+//! legendary's exit code decides nothing on its own (quick 261228-8i2), so the run is watched as it prints, as an
+//! install is. A failed run puts the record of before back ([`InstalledBefore::put_back`]): the game stays installed at
+//! its old version, marked for repair, and the update stays on offer. The next update of a marked game repairs and
+//! updates in one run. A run with neither a failure nor a success line keeps legendary's record and answers `done` with
+//! `unconfirmed`. An abort, and a quit that drops the op, leave the record as legendary left it.
 
 use std::sync::Arc;
 
+use gamelib_core::helper_output::{FailCause, Helper};
 use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
-use gamelib_launch::runner::stream::OutputSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::Level;
 
 use super::{
     game_view, log_writer, manifest_download_size, run_settings, send_game_status, Status,
+    REPORTED_FAILURE,
 };
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::disk::installed::InstalledBefore;
 use crate::library;
 use crate::parse::progress::Action;
 use crate::progress_sink::ProgressSink;
@@ -71,9 +80,15 @@ async fn update_claimed(
     let platform = game.install_platform.unwrap_or_default();
     let info = library::get_install_info(ctx, host, app_name, &platform).await?;
 
+    let before = InstalledBefore::read(ctx);
     let mut command = LegendaryCommand::update(app_name)
         .flag("-y")
         .flag("--skip-sdl");
+    // The mark is what a failed run's put-back leaves. A plain update over half-written files patches them by byte range
+    // and can leave them damaged, and with the mark alone legendary only repairs the old version.
+    if before.needs_verification(app_name) {
+        command = command.flag("--repair-and-update");
+    }
     if let Some(workers) = settings.max_workers {
         command = command.number("--max-workers", workers);
     }
@@ -87,7 +102,7 @@ async fn update_claimed(
         Action::Updating,
         manifest_download_size(&info),
     ));
-    let sink: Arc<dyn OutputSink> = progress.clone();
+    let watched = WatchedSink::new(Helper::Legendary, progress.clone());
     let res = run_legendary(
         ctx,
         &command,
@@ -100,7 +115,7 @@ async fn update_claimed(
             ..Default::default()
         },
         host,
-        sink,
+        watched.clone(),
     )
     .await;
     progress.finish();
@@ -110,14 +125,29 @@ async fn update_claimed(
     if res.abort == Some(true) {
         return Ok(Status::abort());
     }
-    if let Some(error) = res.error {
+    let heard = watched.heard();
+    if res.error.is_some() || heard.failed {
+        before.put_back(ctx, app_name).await;
+        let error = res.error.as_deref().unwrap_or(REPORTED_FAILURE);
         ctx.log(
             Level::Error,
             &format!("Failed to update {app_name}: {error}"),
         );
-        return Ok(Status::error(None));
+        let cause = heard.disk_full.then_some(FailCause::DiskFull);
+        return Ok(Status::error(None).with_cause(cause));
     }
-    // The line the live gate's evidence scan looks for (`legendary-update-logs-its-end`, D-40): only a done update.
-    ctx.log(Level::Info, &format!("Finished updating {app_name}"));
-    Ok(Status::done())
+    if heard.finished {
+        // The line the live gate's evidence scan looks for (`legendary-update-logs-its-end`, D-40): only an update
+        // legendary confirmed.
+        ctx.log(Level::Info, &format!("Finished updating {app_name}"));
+    } else {
+        ctx.log(
+            Level::Warning,
+            &format!("Updated {app_name}, but legendary did not confirm it"),
+        );
+    }
+    Ok(Status {
+        unconfirmed: !heard.finished,
+        ..Status::done()
+    })
 }

@@ -44,9 +44,12 @@ const DELTAS: &[&str] = &[
     "nile-fuel-json5-key-order-is-sorted",
     "nile-install-refuses-an-app-in-flight",
     "nile-install-shortcuts-run-after-the-op",
+    "nile-install-without-a-record-is-failed",
     "nile-progress-and-setup-bus-events-are-observer-calls",
+    "nile-run-without-a-file-check-is-unconfirmed",
     "nile-stop-is-the-abort-not-the-tracked-kill",
     "nile-store-writes-that-change-nothing-are-not-events",
+    "nile-update-names-the-folder",
 ];
 
 // ---------------------------------------------------------------------------------------------------------
@@ -114,12 +117,90 @@ fn spawns_of(name: &str, recorder: Arc<Recorder>) -> Arc<Spawns> {
 // What the recording says Rust does, deltas applied
 // ---------------------------------------------------------------------------------------------------------
 
+/// The cases whose run the TS answered done and Rust cannot check.
+const UNCHECKED_INSTALLS: &[&str] = &[
+    "install-end-diagnostics",
+    "install-end-unknown-game",
+    "install-error-line",
+    "install-max-workers",
+    "install-real",
+    "install-real-line",
+    "install-real-split-mid-line",
+    "install-real-whole",
+    "install-resumed",
+    "install-setup-fails",
+    "install-setup-ok",
+];
+
+/// delta `nile-install-without-a-record-is-failed`: the case whose run left no `installed.json`.
+const NOT_RECORDED: &str = "install-end-not-installed";
+const NOT_RECORDED_TEXT: &str = "nile left no record of the game in its folder";
+
+/// The updates whose run the TS answered done and Rust cannot check.
+const UNCHECKED_UPDATES: &[&str] = &["update", "update-progress"];
+
+/// delta `nile-run-without-a-file-check-is-unconfirmed`: the warning's first word for a case it holds for, else `None`. On
+/// Windows the setup of `install-setup-fails` withdraws the install, and that answer stands.
+fn unchecked(name: &str) -> Option<&'static str> {
+    if name == "install-setup-fails--win32" {
+        return None;
+    }
+    if UNCHECKED_UPDATES.contains(&base_name(name)) {
+        return Some("Updated");
+    }
+    UNCHECKED_INSTALLS
+        .contains(&base_name(name))
+        .then_some("Installed")
+}
+
+/// The folder of the game in the seeded `installed.json`.
+fn seeded_folder(case: &Value) -> Value {
+    case["input"]["seed"]["warm"]["config"]["installed.json"][0]["path"].clone()
+}
+
+/// delta `nile-update-names-the-folder`: an update's recorded words with `--path <folder>`.
+///
+/// delta `nile-run-without-a-file-check-is-unconfirmed`: the recorded done answer (the second one of `install-resumed`) also
+/// says it is unconfirmed.
+fn expected_case(name: &str, case: &Value) -> Value {
+    let mut case = case.clone();
+    if case["entry"] == "NileGame.update" {
+        let folder = seeded_folder(&case);
+        let words = case["runnerCalls"][0]["commandParts"]
+            .as_array_mut()
+            .expect("commandParts");
+        words.splice(1..1, [json!("--path"), folder]);
+    }
+    if base_name(name) == NOT_RECORDED {
+        case["result"]["returned"] = json!({ "status": "error", "error": NOT_RECORDED_TEXT });
+    }
+    if unchecked(name).is_none() {
+        return case;
+    }
+    let returned = &mut case["result"]["returned"];
+    let answer = if base_name(name) == "install-resumed" {
+        &mut returned["second"]
+    } else {
+        returned
+    };
+    if answer["status"] == "done" {
+        answer["unconfirmed"] = json!(true);
+    }
+    case
+}
+
 /// The recorded log less the lines the TS wrote for what Rust leaves to the launcher.
 ///
 /// delta `nile-install-shortcuts-run-after-the-op`: the TS `install()` started `addShortcuts()` after the install state was
 /// written, and its first act is `getGameInfo()`; on a library with no entry for the game that logged the three lines of
 /// `getGameInfo` + the empty-object error. Rust adds no shortcut (92.3 runs it after the op answers), so those three are absent.
 fn expected_log(name: &str, case: &Value) -> Vec<Value> {
+    // delta `nile-install-without-a-record-is-failed`: the one line of a failed install.
+    if base_name(name) == NOT_RECORDED {
+        return vec![json!(format!(
+            "ERROR Nile: Failed to install {APP} {NOT_RECORDED_TEXT}"
+        ))];
+    }
     let mut lines = case["log"].as_array().cloned().unwrap_or_default();
     if base_name(name) == "install-end-unknown-game" {
         let empty = lines.iter().position(|l| {
@@ -129,6 +210,12 @@ fn expected_log(name: &str, case: &Value) -> Vec<Value> {
         if let Some(at) = empty.filter(|at| *at >= 2) {
             lines.drain(at - 2..=at);
         }
+    }
+    // delta `nile-run-without-a-file-check-is-unconfirmed`: the warning is the last line.
+    if let Some(done) = unchecked(name) {
+        lines.push(json!(format!(
+            "WARNING Nile: {done} {APP}, but its files could not be checked"
+        )));
     }
     lines
 }
@@ -212,7 +299,15 @@ async fn drive(
             let second = status(install(ctx, &host, &args(), ports).await)?;
             Ok(json!({ "first": first, "second": second }))
         }
-        "NileGame.update" => status(update(ctx, &host, APP, None).await),
+        "NileGame.update" => {
+            // An update of a game whose folder is gone runs nothing.
+            let folder = seeded_folder(case);
+            let folder = folder
+                .as_str()
+                .ok_or_else(|| format!("{name}: no folder is seeded"))?;
+            std::fs::create_dir_all(world.roots.expand(folder)).map_err(|e| e.to_string())?;
+            status(update(ctx, &host, APP, None).await)
+        }
         "NileGame.repair" => {
             let mut answer = repair(ctx, &host, APP).await?;
             if let Some(map) = answer.as_object_mut() {
@@ -252,7 +347,8 @@ async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
         awaiting,
         progress,
     };
-    compare_install_style(name, case, &world, &spawns, &before, &answer, expect)
+    let case = expected_case(name, case);
+    compare_install_style(name, &case, &world, &spawns, &before, &answer, expect)
 }
 
 async fn replay_cases(cases: &[(String, Value)]) -> Result<usize, String> {

@@ -7,6 +7,7 @@ platform: any
 ready: code
 files:
   - src-tauri/crates/gamelib-legendary/src/game/repair.rs
+resolved: '2026-12-27, quick 261227-hqh: fixed and verified in code; live checks are in 2026-12-27-live-checks-of-batch-261227-hqd.md'
 ---
 
 ## Problem

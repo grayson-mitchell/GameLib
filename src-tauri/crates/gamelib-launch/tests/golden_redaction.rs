@@ -44,6 +44,11 @@
 //! other 12 sanitize vectors and the 54 redact vectors compare as recorded. Holding across reads changes no
 //! vector, because each vector is one read. The oracle checks a by-key line.
 //!
+//! The `comet-account-flags-redacted` delta (quick 261227-hqf) adds comet's `--user-id` and `--username` to the
+//! credential flags: the GOG account reached `gamelib.log` through comet's command line. No recorded vector holds
+//! either flag, so no comparison changes; `the_comet_account_delta_is_recorded_and_no_recorded_vector_holds_a_flag`
+//! pins that.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -67,6 +72,23 @@ const LINE_TERMINATOR_DELTA: &str = "powershell-value-spans-a-line-terminator";
 
 /// The delta quick 261204-l6v records in `deltas.json` (a test-side literal, never a production constant).
 const SANITIZER_DELTA: &str = "auth-sanitizers-redact-at-any-depth-and-add-no-key";
+
+/// The delta quick 261227-hqf records in `deltas.json` (a test-side literal, never a production constant).
+const COMET_ACCOUNT_DELTA: &str = "comet-account-flags-redacted";
+
+/// The credential flags the TypeScript knew, which the recording holds a plain and a PowerShell vector for.
+const RECORDED_FLAGS: [&str; 8] = [
+    "--code",
+    "--token",
+    "--code-verifier",
+    "--password",
+    "--serial",
+    "--client-id",
+    "--access-token",
+    "--refresh-token",
+];
+/// Comet's two account flags, which the `comet-account-flags-redacted` delta adds after them.
+const COMET_ACCOUNT_FLAGS: [&str; 2] = ["--user-id", "--username"];
 
 /// The sanitize vectors the `auth-sanitizers-redact-at-any-depth-and-add-no-key` delta changes, each with the
 /// line the delta answers (test-side literals written by hand from each vector's input; each answer ends
@@ -373,8 +395,17 @@ fn the_manifest_matches_the_list_and_the_floor() {
     assert_eq!(manifest.floor, REDACTION_FLOOR, "MANIFEST floor");
     let names: std::collections::BTreeSet<&str> = vectors.iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names.len(), vectors.len(), "vector names are unique");
-    // Every flag of the eight has a plain and a PowerShell vector that answers `<redacted>`.
-    for flag in gamelib_launch::runner::redact::SENSITIVE_FLAGS {
+    // The production list is the eight recorded flags, then the delta's two.
+    assert_eq!(
+        gamelib_launch::runner::redact::SENSITIVE_FLAGS.to_vec(),
+        RECORDED_FLAGS
+            .iter()
+            .chain(COMET_ACCOUNT_FLAGS.iter())
+            .copied()
+            .collect::<Vec<_>>()
+    );
+    // Every recorded flag has a plain and a PowerShell vector that answers `<redacted>`.
+    for flag in RECORDED_FLAGS {
         let plain = vectors.iter().any(|v| {
             matches!(&v.input.command, Some(Value::Array(a)) if a.iter().any(|p| p == flag))
                 && v.input.runner_path.as_deref() != Some("powershell")
@@ -522,6 +553,7 @@ fn the_redaction_deltas_file_records_the_decisions() {
             BY_KEY_DELTA,
             LINE_BY_LINE_DELTA,
             SANITIZER_DELTA,
+            COMET_ACCOUNT_DELTA,
             LINE_TERMINATOR_DELTA,
             "powershell-verbatim-literals",
             REDACTION_DELTA
@@ -539,6 +571,43 @@ fn the_redaction_deltas_file_records_the_decisions() {
     assert!(
         !reason.contains("<HOME>"),
         "the reason names no home placeholder"
+    );
+}
+
+#[test]
+fn the_comet_account_delta_is_recorded_and_no_recorded_vector_holds_a_flag() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[COMET_ACCOUNT_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261227-hqf:"), "{reason}");
+    for flag in COMET_ACCOUNT_FLAGS {
+        assert!(reason.contains(flag), "the reason names {flag}");
+    }
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    // The delta changes no comparison only while no recorded redact vector holds either flag.
+    let (mut scanned, mut holding) = (0usize, Vec::new());
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        scanned += 1;
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        if recorded
+            .iter()
+            .chain([&vector.output])
+            .any(|text| COMET_ACCOUNT_FLAGS.iter().any(|flag| text.contains(flag)))
+        {
+            holding.push(vector.name.clone());
+        }
+    }
+    assert!(
+        scanned >= REDACT_VECTORS,
+        "scanned {scanned} redact vectors, below {REDACT_VECTORS}"
+    );
+    assert!(
+        holding.is_empty(),
+        "these vectors hold an account flag, so the delta changes them: {holding:?}"
     );
 }
 

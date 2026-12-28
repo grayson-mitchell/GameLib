@@ -202,13 +202,11 @@ pub async fn user_details(
                 .map(str::to_string),
             _ => None,
         });
-    if let Some(previous) = previous.filter(|id| !id.is_empty() && *id != user_id) {
+    if previous.is_some_and(|id| !id.is_empty() && id != user_id) {
         log(
             ctx,
             Level::Warning,
-            &format!(
-                "GOG userData.galaxyUserId drifted from a previously stored value -- GOG playtime session URLs are about to change. previous={previous} new={user_id}"
-            ),
+            "GOG userData.galaxyUserId drifted from a previously stored value -- GOG playtime session URLs are about to change.",
         );
     }
 

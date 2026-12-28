@@ -2,14 +2,14 @@
 gsd_state_version: "1.0"
 milestone: v0.11
 milestone_name: Node Sidecar Retirement
-current_phase: 99
-current_phase_name: Sidecar deletion
+current_phase: 100
+current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 99 complete (verification passed 2026-12-27); next Phase 100
-last_updated: "2026-12-27T02:43:46.272Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 99 complete
-state_head: 27b6efdb8b1f43d9afb39e66e403cdd684bbaee9
+stopped_at: Phase 100 all 21 plans executed; verification gaps_found 16/18 (2026-12-28); next /gsd-plan-phase 100 --gaps
+last_updated: "2026-12-27T23:05:39.748Z"
+last_activity: 2026-12-28
+last_activity_desc: Phase 100 re-verified, four gaps left
+state_head: c77d8cfca8096775174cba8e7bd6708bcce27ef5
 progress:
   total_phases: 48
   completed_phases: 33
@@ -25,7 +25,7 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-09)
 
 **Core value:** One launcher that manages your entire game library across Epic, GOG, Amazon, and Steam — without needing to open Steam, Epic, or GOG separately.
-**Current focus:** Phase 99 — Sidecar deletion
+**Current focus:** Phase 100 — Game page without the ⋮ menu
 
 > **Version renumber (2026-07-20):** the whole project was renumbered from the
 > inflated `v1.x` planning labels to `0.x` to reflect pre-release status (map:
@@ -76,10 +76,10 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 
 ## Current Position
 
-Phase: 99 (Sidecar deletion) — COMPLETE 2026-12-27
-Plan: 27 of 27
-Status: Verified (passed); next Phase 100
-Last activity: 2026-12-27 — Phase 99 complete; four live checks of the update fixes wait for the next release (99-UAT 96 to 99); quick task 261227-k0y: removed the Linux Legacy settings tab and Disable umu
+Phase: 100 (Game page without the ⋮ menu) — EXECUTING
+Plan: 21 of 21
+Status: Executing Phase 100
+Last activity: 2026-12-28 — Completed quick task 261228-8i2: failed installs and updates are never recorded as finished
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2943,6 +2943,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-czv | No console window beside a game launch on Windows; a closed console window counts as a stop | 2026-12-27 | c45b88ac97 | Seven crates' tests pass on Windows; checked through the real gogdl; live Balrum launch passed | [261227-czv-gog-game-launch-on-windows-shows-a-conso](./quick/261227-czv-gog-game-launch-on-windows-shows-a-conso/) |
 | 261227-d5n | Fix todo: Windows test harness faults (path separators in jest census suites, win32 skips for POSIX-only tests, steampoll adoption rig reads a scripted ActiveUser) | 2026-12-27 | b3580ac196 | — | [261227-d5n-fix-todo-windows-test-harness-faults-in-](./quick/261227-d5n-fix-todo-windows-test-harness-faults-in-/) |
 | 261227-en4 | Programs started after a Linux self-update no longer get the old AppImage's paths (`child_env` drops older mounts of the same AppImage) | 2026-12-27 | 5a4d775f21 | Fixed in code; live check owed at the next real update | [261227-en4-relaunch-after-linux-self-update-keeps-t](./quick/261227-en4-relaunch-after-linux-self-update-keeps-t/) |
+| 261227-hqe | Downloads: a pause or removal starts the next one, a failed GOG run is not finished, notifications name Steam games | 2026-12-27 | d547a6d8d4 | — | .planning/quick/261227-hqe-downloads-fix-three-todos-in-planning-todos-pending-read-eac |
+| 261227-hqf | GOG: token life from its sign-in time, account name and id out of the logs, changed install path recorded behind a folder check | 2026-12-27 | 088fae9aa4 | — | .planning/quick/261227-hqf-gog-fix-three-todos-in-planning-todos-pending-read-each-in-f |
+| 261227-hqg | Steam launch: notices for an update, another account and a game that did not start; last played never in the future | 2026-12-27 | b8ee6834ef | — | .planning/quick/261227-hqg-steam-launch-fix-three-todos-in-planning-todos-pending-read |
+| 261227-hqh | Verify and Wine installs say how they ended; the game page survives a failed details read | 2026-12-27 | 7712c3ea11 | — | .planning/quick/261227-hqh-silent-failures-fix-three-todos-in-planning-todos-pending-re |
 | fast | Three Rust golden tests (depot, engine, sideload) no longer depend on the umask; tests only; todo closed | 2026-12-27 | 6743e3e3e2 | Pass under umask 002 and 022 | — |
 | fast | Linux desktop shortcuts GameLib writes are marked trusted (`gio set metadata::trusted`) | 2026-12-27 | 44b68d2d07 | Proven in a local AppImage; todo closed | — |
 | fast | Programs started from the Linux AppImage start in the home folder, not in the mount (`child_env`) | 2026-12-27 | 32403aa07b | Proven in a local AppImage; todo closed | — |
@@ -2954,6 +2958,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
 | fast | GameLib's `gamelib://` handler entry drops its needless quotes, so `xdg-open` can open game shortcuts on COSMIC; a path with spaces still fails there | 2026-12-28 | 8a9edf3073 | Proven in a local AppImage: the Endless Sky shortcut opened the game on Pop!_OS 24.04 (COSMIC) | — |
 | fast | Notification bodies on COSMIC keep `&` and `>` as typed and show `<` as `‹`, because its server never decodes escapes | 2026-12-28 | f10258a036 | Test body read correctly on COSMIC 1.12.0; one from a GameLib build is owed | — |
+| 261228-8i2 | A failed Epic, GOG or Amazon install or update is never recorded as finished; a full disk is named; Amazon files are checked against the manifest; Amazon updates go into the game's own folder | 2026-12-28 | c77d8cfca8 | Verified; live checks open | [261228-8i2-failed-installs-and-updates-never-record](./quick/261228-8i2-failed-installs-and-updates-never-record/) |
 
 ## Deferred Items
 

@@ -692,6 +692,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_done_run_nobody_could_confirm_still_gets_its_steps() {
+        let ports = Arc::new(Recorder::of(Platform::Mac, gog_entry("/nowhere/oracle")));
+        let answer = json!({ "status": "done", "unconfirmed": true });
+        let (outcome, _shutdown) = run(&ports, "gog", "install", answer);
+        assert_eq!(outcome.status, DmStatus::Done);
+        wait_until("the add was never called", || {
+            !ports.adds.lock().unwrap().is_empty()
+        });
+    }
+
     fn mac_check(ports: &Recorder, store: Store, kind: Kind, platform: &str) {
         let done = Finished {
             store,

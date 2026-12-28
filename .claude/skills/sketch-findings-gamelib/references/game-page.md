@@ -10,10 +10,11 @@ tabs, or anything that adds a per-game action.
 
 - **Grid `3fr 2fr`** (was `1fr 1fr`). Left column is **one card** with theme-token borders — the
   hard-coded `#8a8a8a` outline is gone.
-- **Left card = two rows:** a single scroll area (art band → meta → title → notices → About) above a
-  **docked footer**. The footer is its own flex row, *not* `position: sticky` inside a scroller
-  (the 261103-w9l workaround is retired). At short heights the title scrolls away; Play and status
-  never do.
+- **Left card = two rows:** a single scroll area (art band → title row + heart → category row →
+  meta → notices → About) above a **docked footer**. The footer is its own flex row, *not*
+  `position: sticky` inside a scroller (the 261103-w9l workaround is retired). At short heights the
+  title scrolls away; Play and status never do. The title-first order is D-23 (operator UAT
+  2026-11-22) and supersedes 008/010/012's meta-then-title head.
 - **Footer order:** status line **above** the action bar (operator UAT changed 008's original
   "status under"). Status is always rendered — no container query hides `.gameStatus`.
 - **Notices** sit under the title inside the scroll area, never after the buttons. Warning stripe
@@ -104,8 +105,12 @@ column, info tabs move left): coherent, but reverses 008's "Play at the bottom o
   weight when on (the app's ToggleSwitch goes bold-accent, which shouts when several are on).
 - **Per-row pending:** the row's track pulses and a "Adding…/Removing…" aside replaces nothing else
   — no list jump (today's menu swaps the item for a spinner).
-- **Per-row failure:** inline red text under the row + **Retry** link; never a modal. The state
-  flips only on the backend's answer (same rule as `shortcutsToggle.ts`).
+- **Per-row failure:** inline red text under the row + **Retry** link; never a modal. The switch
+  moves to the requested position on click and pulses while pending. It settles on the backend's
+  answer and snaps back with the inline failure when the call rejects or the answer contradicts the
+  request. A timeout re-reads the backend's state instead of failing, a rule kept for any bound
+  added back (no invoke has one today) (D-24, operator UAT 2026-11-22; supersedes 011's
+  wait-then-flip).
 - Rows render only when they apply; an empty group does not render.
 - Rejected 011-A (existing ToggleSwitch checkbox-square: reads as "agree to terms"), 011-B (chip row:
   no visible explanations — "EOS overlay" means nothing to most users), 011-C (checkmarks in ⋮:
@@ -185,13 +190,13 @@ Docked footer (008 A′):
 
 ```html
 <!-- left card head -->
-<div class="meta"><a class="store" href="…">Epic Games ↗</a> <span class="dev">…</span> · 2024 <span class="chip">Adventure</span></div>
 <div class="titlerow"><h1>Hollow Depths</h1><button class="heart" aria-pressed="true" aria-label="Favourite">♥</button></div>
 <div class="libgroup">
   <span class="cat">🏷 Backlog <button class="x" aria-label="Remove Backlog">×</button></span>
   <button class="addcat" aria-haspopup="menu">+ Category</button>
   <button class="hidebtn" aria-pressed="false">👁 Hide</button>
 </div>
+<div class="meta"><a class="store" href="…">Epic Games ↗</a> <span class="dev">…</span> · 2024 <span class="chip">Adventure</span></div>
 
 <!-- Install tab fact -->
 <div class="fact"><b>Location</b><span class="val" title="full path">~/Games/…</span>

@@ -1,8 +1,9 @@
-import { useContext } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GameInfo } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
 import { repair } from 'frontend/helpers'
+import { pushVerifyOutcome } from 'frontend/state/ActionOutcomeNotice'
 import GameContext from '../../../GameContext'
 import type {
   InstallActionGate,
@@ -28,9 +29,12 @@ interface Props {
  * (bridge installs, an ACF buildid of 0) reads Unknown and never "up to date",
  * so Verify stays reachable (CR-01, D-14).
  *
- * Verify starts at once with no confirmation (D-13) and a rejection shows
- * inline with Retry (D-18); the runner's own failures are reported by the
- * backend and never reach here. Update calls the page's `handleUpdate`
+ * Verify starts at once with no confirmation (D-13) and answers how it ended
+ * (quick 261227-hqh). A failed answer and a rejection show inline with Retry
+ * (D-18); every other ending, and a failure once the row has left the screen,
+ * goes to an outcome notice, so one press gives one message. The runner's own
+ * error dialog can still come first for some failures; it does not say that
+ * Verify failed. Update calls the page's `handleUpdate`
  * unchanged. Both buttons read their busy label from the game's status while
  * GameStatus remains the only progress readout.
  */
@@ -38,6 +42,15 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const { t } = useTranslation('gamelib')
   const { is, runner, gameInstallInfo } = useContext(GameContext)
   const verifyRow = useRowAction('repair', gameInfo.app_name)
+  // The game whose row is on screen, null once the row is gone. A Verify
+  // outlives a visit to the page.
+  const shownFor = useRef<string | null>(null)
+  useEffect(() => {
+    shownFor.current = gameInfo.app_name
+    return () => {
+      shownFor.current = null
+    }
+  }, [gameInfo.app_name])
 
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
   const version = gameInfo.install.version
@@ -53,8 +66,28 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
 
   const availableVersion = gameInstallInfo?.game.version
 
-  const runVerify = () =>
-    verifyRow.run(() => repair(gameInfo.app_name, gameInfo.runner))
+  const runVerify = () => {
+    const appName = gameInfo.app_name
+    const title = gameInfo.overrides?.title ?? gameInfo.title
+    const onScreen = () => shownFor.current === appName
+
+    return verifyRow.run(
+      async () => {
+        try {
+          const result = await repair(appName, gameInfo.runner)
+          // A mounted row shows a failure itself.
+          if (result.outcome !== 'failed' || !onScreen()) {
+            pushVerifyOutcome(title, result)
+          }
+          return result
+        } catch (error) {
+          if (!onScreen()) pushVerifyOutcome(title, { outcome: 'failed' })
+          throw error
+        }
+      },
+      (result) => result.outcome === 'failed'
+    )
+  }
 
   const availableText = availableVersion
     ? t('gamelib:gamepage.installTab.available', '· {{version}} available', {

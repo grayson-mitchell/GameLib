@@ -7,13 +7,16 @@
  * 2026-12-11-legendary-info-runs-duplicated-per-game-page). The real GamePage
  * default export is mounted and `getInstallInfo` is observed through
  * `window.api`. The harness is the one of gamePageLibraryRefetch.test.tsx.
+ *
+ * quick 261227-hqh: a failed read of the install details leaves the page in
+ * place, is logged once, and is said only where the details are needed.
  */
 import 'frontend/testUtils/jsdomNoticeEnv'
 
 import { use as registerI18nextPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import type { GameInfo } from 'common/types'
 import useLibraryState from 'frontend/state/libraryState'
 import { resetAllStores } from 'frontend/state/storeKit'
@@ -44,11 +47,29 @@ const game = (install: Record<string, unknown> = {}): GameInfo =>
 
 const noopUnsubscribe = () => undefined
 
+// The answer of `getInstallInfo` and of the game settings read, and every line
+// the page writes to the log.
+const sizes = () =>
+  Promise.resolve({
+    game: { id: 'kib' },
+    // Non-zero sizes: a zero size marks the title not installable.
+    manifest: { disk_size: 1, download_size: 1, languages: [] }
+  })
+let installInfoImpl: () => Promise<unknown> = sizes
+let gameSettingsImpl: () => Promise<unknown> = () =>
+  Promise.resolve({ wineVersion: { type: 'wine' } })
+let errorLines: string[] = []
+
 const apiProxy = new Proxy(
   {},
   {
     get: (_target, name: string) => {
       if (name.startsWith('handle')) return () => noopUnsubscribe
+      if (name === 'logError')
+        return (line: string) => {
+          errorLines.push(line)
+        }
+      if (name === 'requestGameSettings') return () => gameSettingsImpl()
       if (name.startsWith('request'))
         return () => Promise.resolve({ wineVersion: { type: 'wine' } })
       if (name === 'getAchievements' || name === 'getLaunchOptions')
@@ -57,12 +78,7 @@ const apiProxy = new Proxy(
       if (name === 'getInstallInfo')
         return (...args: unknown[]) => {
           getInstallInfoCalls.push(args)
-          // Truthy, with non-zero sizes: null swaps in the error page and a
-          // zero size marks the title not installable.
-          return Promise.resolve({
-            game: { id: 'kib' },
-            manifest: { disk_size: 1, download_size: 1, languages: [] }
-          })
+          return installInfoImpl()
         }
       return () => Promise.resolve(null)
     }
@@ -74,11 +90,14 @@ const settle = async () => {
   await act(async () => {})
 }
 
-const mountGamePage = async () => {
+const mountGamePage = async (entry: GameInfo = game()) => {
   render(
     <MemoryRouter
       initialEntries={[
-        { pathname: '/gamepage/legendary/kib', state: { gameInfo: game() } }
+        {
+          pathname: `/gamepage/${entry.runner}/${entry.app_name}`,
+          state: { gameInfo: entry }
+        }
       ]}
     >
       <Routes>
@@ -101,6 +120,10 @@ const setConnectivity = async (status: 'online' | 'offline') => {
 
 beforeEach(() => {
   getInstallInfoCalls = []
+  errorLines = []
+  installInfoImpl = sizes
+  gameSettingsImpl = () => Promise.resolve({ wineVersion: { type: 'wine' } })
+  jest.spyOn(console, 'error').mockImplementation(() => undefined)
   getGameInfoImpl = () => Promise.resolve(game())
   Object.assign(window, { api: apiProxy })
   useLibraryState.setState({
@@ -116,6 +139,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   resetAllStores()
+  jest.restoreAllMocks()
 })
 
 describe('GamePage install info', () => {
@@ -161,5 +185,135 @@ describe('GamePage install info', () => {
     await setConnectivity('online')
 
     expect(getInstallInfoCalls).toHaveLength(1)
+  })
+})
+
+const FAILURE = "Couldn't load the install details. Details are in the log."
+
+const balrum = {
+  app_name: '1207658930',
+  title: 'Balrum',
+  runner: 'gog',
+  is_installed: true,
+  install: {
+    platform: 'windows',
+    install_path: 'C:/Games/Balrum',
+    install_size: '1 GB',
+    version: '1'
+  }
+} as unknown as GameInfo
+
+const errorPage = () => document.querySelector('.errorComponent')
+const installFacts = () => document.querySelector('.installTab .installFacts')
+const installInfoLines = () =>
+  errorLines.filter((line) => line.includes('install details'))
+
+// The sizes are fact rows: the label, then the value.
+const factValue = (label: string) =>
+  screen.getByText(label).closest('.fact')?.querySelector('.fact__value')
+    ?.textContent
+
+describe('GamePage with the install details unread', () => {
+  it.each([
+    ['answers nothing', () => Promise.resolve(null)],
+    ['rejects', () => Promise.reject(new Error('gogdl'))]
+  ])(
+    'keeps the page of a running game when the read %s, with one error line',
+    async (_name, answer) => {
+      installInfoImpl = answer
+      // The Install tab of an installed game names its Wine.
+      gameSettingsImpl = () =>
+        Promise.resolve({
+          wineVersion: { type: 'wine', name: 'Wine - 10' },
+          winePrefix: '/tmp/prefix'
+        })
+      getGameInfoImpl = () => Promise.resolve(balrum)
+      useLibraryState.setState({
+        gogLibrary: [balrum],
+        libraryStatus: [
+          { appName: balrum.app_name, runner: 'gog', status: 'playing' }
+        ]
+      })
+
+      await mountGamePage(balrum)
+      // Renders again and again, asking nothing new.
+      await setConnectivity('online')
+      act(() => useLibraryState.setState({ gogLibrary: [{ ...balrum }] }))
+      await settle()
+
+      expect(getInstallInfoCalls).toHaveLength(1)
+      expect(errorPage()).toBeNull()
+      expect(installFacts()).not.toBeNull()
+      // The running game's Stop button is still there.
+      expect(document.querySelector('[data-icon="stop"]')).not.toBeNull()
+      expect(installInfoLines()).toHaveLength(1)
+      expect(installInfoLines()[0]).toContain('Balrum')
+      expect(installInfoLines()[0]).toContain('gog')
+    }
+  )
+
+  it('says both sizes are unknown with Retry, and a Retry that answers shows them', async () => {
+    installInfoImpl = () => Promise.resolve(null)
+    await mountGamePage()
+
+    expect(errorPage()).toBeNull()
+    expect(factValue('Download size')).toBe('Unknown')
+    expect(factValue('Install size')).toBe('Unknown')
+    expect(screen.getByRole('alert').textContent).toContain(FAILURE)
+
+    installInfoImpl = () =>
+      Promise.resolve({
+        game: { id: 'kib' },
+        manifest: {
+          disk_size: 2048,
+          download_size: 1024,
+          languages: []
+        }
+      })
+    fireEvent.click(screen.getByText('Retry'))
+    await settle()
+
+    expect(getInstallInfoCalls).toHaveLength(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(factValue('Download size')).toContain('1')
+    expect(factValue('Download size')).not.toBe('Unknown')
+    expect(factValue('Install size')).not.toBe('Unknown')
+  })
+
+  it('asks again for another platform and starts without the old failure', async () => {
+    installInfoImpl = () => Promise.resolve(null)
+    await mountGamePage()
+    expect(screen.getByRole('alert')).toBeTruthy()
+
+    installInfoImpl = () => new Promise(() => undefined)
+    const onMac = {
+      ...game(),
+      install: { platform: 'Mac' }
+    } as unknown as GameInfo
+    getGameInfoImpl = () => Promise.resolve(onMac)
+    await pushEpicLibrary(onMac)
+
+    expect(getInstallInfoCalls.at(-1)?.[2]).toBe('Mac')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(factValue('Download size')).not.toBe('Unknown')
+  })
+
+  it('still shows the error page for unreadable game settings, with no log from the render', async () => {
+    let settingsReads = 0
+    gameSettingsImpl = () => {
+      settingsReads += 1
+      return Promise.reject(new Error('settings unreadable'))
+    }
+    await mountGamePage()
+    await setConnectivity('offline')
+
+    expect(errorPage()).not.toBeNull()
+    const lines = errorLines.filter((line) =>
+      line.includes('settings unreadable')
+    )
+    // At most one line per read, so the render adds none. useSettingsContext
+    // reads the settings too and writes no line here.
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.length).toBeLessThanOrEqual(settingsReads)
   })
 })

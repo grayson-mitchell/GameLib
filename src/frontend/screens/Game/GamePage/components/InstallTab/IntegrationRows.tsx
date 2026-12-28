@@ -5,7 +5,8 @@ import type { GameInfo } from 'common/types'
 import useSetting from 'frontend/hooks/useSetting'
 import GameContext from '../../../GameContext'
 import { toggleShortcuts } from '../../actions/shortcutsToggle'
-import { cloudSavesPathMissing } from '../../actions/cloudSync'
+import { useCloudSavePaths } from '../../actions/cloudSync'
+import { optimisticChecked } from '../../actions/rowAction'
 import { useSteamShortcut } from '../../actions/useSteamShortcut'
 import RunsForMeToggle from '../RunsForMeToggle'
 import { SwitchRow } from './SwitchRow'
@@ -21,9 +22,14 @@ interface Props {
  * on macOS. A game that is not installed shows Show in Steam alone; the group
  * renders only when a row applies.
  *
- * The switch flips from the backend's answer alone (`toggleShortcuts`), its
- * pending state pulses inside the row, and a failure shows fixed text with a
- * Retry link (D-12, D-18). The raw error only reaches the log.
+ * A switch moves at once and pulses inside the row while its call is pending,
+ * then settles on the backend's answer (D-24). A failure or a contradicting
+ * answer snaps it back and shows fixed text with a Retry link (D-12, D-18). The
+ * raw error only reaches the log.
+ *
+ * Turning Auto-sync on moves the switch at once, then looks the saves folder up
+ * if none is saved, and snaps back off when none is found (G-100-8), so launch
+ * never auto-syncs an empty folder list.
  */
 const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -32,18 +38,28 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { is } = useContext(GameContext)
 
   const [autoSyncSaves, setAutoSyncSaves] = useSetting('autoSyncSaves', false)
-  const [savesPath] = useSetting('savesPath', '')
-  const [gogSaves] = useSetting('gogSaves', [])
+  const paths = useCloudSavePaths(appName, runner)
+  const [autoSyncBusy, setAutoSyncBusy] = useState(false)
+  // Set when this switch's own lookup found nothing: the failure and its Retry
+  // belong to the row that asked.
+  const [autoSyncNotFound, setAutoSyncNotFound] = useState(false)
 
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
   const [shortcutsFailed, setShortcutsFailed] = useState(false)
+  const [shortcutsPending, setShortcutsPending] = useState<boolean | null>(null)
+  const [macDesktopShortcuts, setMacDesktopShortcuts] = useState(false)
 
   // Steam games are already in Steam; every other runner can be added as a
   // non-Steam shortcut, installed or not.
   const canShowInSteam = hasCapability(runner, 'canAddSteamShortcut')
-  const { addedToSteam, steamRefresh, steamFailed, handleAddToSteam } =
-    useSteamShortcut(appName, runner, canShowInSteam)
+  const {
+    addedToSteam,
+    steamChecked,
+    steamRefresh,
+    steamFailed,
+    handleAddToSteam
+  } = useSteamShortcut(appName, runner, canShowInSteam)
 
   useEffect(() => {
     if (!isInstalled) return
@@ -61,6 +77,27 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     }
   }, [isInstalled, appName, runner])
 
+  // Read once, for the macOS shortcut label alone.
+  useEffect(() => {
+    if (platform !== 'darwin') return
+    let cancelled = false
+    window.api
+      .requestAppSettings()
+      .then((settings) => {
+        if (!cancelled) {
+          setMacDesktopShortcuts(settings.addDesktopShortcuts === true)
+        }
+      })
+      .catch((error) => {
+        window.api.logError(
+          `requestAppSettings failed for the shortcut label: ${error}`
+        )
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [platform])
+
   if (!isInstalled && !canShowInSteam) return null
 
   const handleShortcuts = () =>
@@ -70,15 +107,40 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
       runner,
       setHasShortcuts,
       setBusy: setShortcutsBusy,
-      setFailed: setShortcutsFailed
+      setFailed: setShortcutsFailed,
+      setPending: setShortcutsPending
     })
 
+  const toggleAutoSync = async () => {
+    if (autoSyncSaves) {
+      setAutoSyncSaves(false)
+      return
+    }
+    setAutoSyncSaves(true)
+    setAutoSyncNotFound(false)
+    setAutoSyncBusy(true)
+    try {
+      if (!(await paths.ensure())) {
+        setAutoSyncSaves(false)
+        setAutoSyncNotFound(true)
+      }
+    } finally {
+      setAutoSyncBusy(false)
+    }
+  }
+
   // What `addShortcut(appName, runner, true)` writes per OS: one .app in
-  // ~/Applications on macOS, a Desktop and a Start Menu .lnk on Windows, a
-  // Desktop and an applications .desktop on Linux.
+  // ~/Applications on macOS, plus a Desktop link when the user has "Add desktop
+  // shortcuts automatically" on, and the label says so (G-100-11); a Desktop and
+  // a Start Menu .lnk on Windows; a Desktop and an applications .desktop on Linux.
   const shortcutsLabel =
     platform === 'darwin'
-      ? t('gamepage.installTab.shortcuts.macLabel', 'Applications shortcut')
+      ? macDesktopShortcuts
+        ? t(
+            'gamepage.installTab.shortcuts.macDesktopLabel',
+            'Applications & Desktop shortcut'
+          )
+        : t('gamepage.installTab.shortcuts.macLabel', 'Applications shortcut')
       : platform === 'win32'
         ? t(
             'gamepage.installTab.shortcuts.windowsLabel',
@@ -94,12 +156,10 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     hasCapability(runner, 'supportsCloudSaves') &&
     Boolean(gameInfo.cloud_save_enabled) &&
     !is.linuxNative
-  const autoSyncNeedsFolder = cloudSavesPathMissing({
-    runner,
-    savesPath,
-    gogSaves
-  })
+  const autoSyncNeedsFolder = paths.missing
 
+  // From the confirmed value, not the shown one: the shown value is already the
+  // target while the call runs, so it would read "Adding…" while turning off.
   const busyLabel = hasShortcuts
     ? t('gamepage.installTab.switch.removing', 'Removing…')
     : t('gamepage.installTab.switch.adding', 'Adding…')
@@ -116,7 +176,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
         'gamepage.installTab.showInSteam.description',
         'Adds a non-Steam shortcut, so the game appears in Big Picture and on Steam Deck.'
       )}
-      checked={addedToSteam}
+      checked={steamChecked}
       busy={steamRefresh}
       busyLabel={steamBusyLabel}
       failure={
@@ -150,6 +210,11 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
             'Downloads your saves before you play and uploads them when you quit.'
           )}
           checked={autoSyncSaves}
+          busy={autoSyncBusy}
+          busyLabel={t(
+            'gamepage.installTab.autoSync.finding',
+            'Finding saves folder…'
+          )}
           disabled={autoSyncNeedsFolder}
           disabledReason={
             autoSyncNeedsFolder
@@ -159,7 +224,19 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
                 )
               : undefined
           }
-          onToggle={() => setAutoSyncSaves(!autoSyncSaves)}
+          failure={
+            autoSyncNeedsFolder && autoSyncNotFound && !autoSyncBusy
+              ? {
+                  message: t(
+                    'gamepage.installTab.cloudSaves.noFolder',
+                    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+                  ),
+                  retryLabel: t('gamepage.installTab.retry', 'Retry'),
+                  onRetry: toggleAutoSync
+                }
+              : undefined
+          }
+          onToggle={toggleAutoSync}
         />
       )}
       {isInstalled && (
@@ -170,7 +247,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
             'gamepage.installTab.shortcuts.description',
             'Opens the game without opening GameLib first.'
           )}
-          checked={hasShortcuts}
+          checked={optimisticChecked(hasShortcuts, shortcutsPending)}
           busy={shortcutsBusy}
           busyLabel={busyLabel}
           failure={

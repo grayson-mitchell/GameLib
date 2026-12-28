@@ -294,33 +294,55 @@ pub fn read_loginusers_offline_mode(path: &Path) -> LoginUsersOfflineModeResult 
     }
 }
 
-fn loginusers_offline_mode(path: &Path) -> Option<bool> {
+/// The SteamID64 of the Steam client's current user, from `config/loginusers.vdf`: the user
+/// [`read_loginusers_offline_mode`] reads, and only when its key is an individual SteamID64 above
+/// [`STEAM_ID64_BASE`]. It answers that number and nothing else from the file, so no account or
+/// persona name can leave this reader. Fail-soft: every failure is `None`.
+pub fn read_loginusers_current_id64(path: &Path) -> Option<u64> {
+    with_loginusers_current_user(path, |key, _| {
+        let id = key.parse::<u64>().ok()?;
+        let account = u32::try_from(id.checked_sub(STEAM_ID64_BASE)?).ok()?;
+        (account > 0).then_some(id)
+    })?
+}
+
+/// Calls `pick` with the key and block of the current user in `loginusers.vdf`: the one marked
+/// `MostRecent "1"`, or the only user when none is marked. `None` when the file is missing, over the
+/// limits or unparseable, or no user can be picked.
+fn with_loginusers_current_user<T>(
+    path: &Path,
+    pick: impl FnOnce(&str, &MergedMap) -> T,
+) -> Option<T> {
     let bytes = std::fs::read(path).ok()?;
     let limits = Limits {
         max_bytes: LOGINUSERS_MAX_BYTES,
         max_depth: 16,
     };
     let root = kv_text::merged(&kv_text::parse(&bytes, &limits).ok()?);
-    let users: Vec<&MergedMap> = root
+    let users: Vec<(&str, &MergedMap)> = root
         .map("users")?
         .iter()
-        .filter_map(|(_, v)| match v {
-            MergedValue::Map(m) => Some(m),
+        .filter_map(|(key, v)| match v {
+            MergedValue::Map(m) => Some((key, m)),
             _ => None,
         })
         .collect();
-    let user = users
+    let (key, user) = users
         .iter()
-        .find(|u| u.str("MostRecent").is_some_and(|s| s.trim() == "1"))
+        .find(|(_, u)| u.str("MostRecent").is_some_and(|s| s.trim() == "1"))
         .or(if users.len() == 1 {
             users.first()
         } else {
             None
         })?;
-    Some(
+    Some(pick(key, user))
+}
+
+fn loginusers_offline_mode(path: &Path) -> Option<bool> {
+    with_loginusers_current_user(path, |_, user| {
         user.str("WantsOfflineMode")
-            .is_some_and(|s| s.trim() == "1"),
-    )
+            .is_some_and(|s| s.trim() == "1")
+    })
 }
 
 const STEAM_HKCU_SUBKEY: &str = "Software\\Valve\\Steam";

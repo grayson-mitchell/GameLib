@@ -283,6 +283,14 @@ type SteamRequestNoticeToastKind =
   /** quick 261220-kck: a Stop GameLib was not allowed to make; the game is still running */
   | 'stop-not-permitted'
   /**
+   * quick 261227-hqg: a launch through Steam whose start window ended with no game. The first says
+   * Steam is updating it, the second that the Steam client is signed in to another account than
+   * GameLib, the third only that it did not seem to start.
+   */
+  | 'launch-steam-updating'
+  | 'launch-steam-other-account'
+  | 'launch-not-started'
+  /**
    * debug bridged-launch-steam-signed-out: a bridged Play is holding (up to a minute) for Mac
    * Steam to start / finish signing in. These two are PERSISTENT (no auto-hide); the renderer
    * keeps one until `bridge-wait-end` for the same appId, a dismiss, or a replacement.

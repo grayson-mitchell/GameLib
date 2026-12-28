@@ -8,6 +8,7 @@
 pub mod child_env;
 pub mod clock;
 pub mod emitter;
+pub mod helper_output;
 pub mod login_window;
 pub mod paths;
 pub mod process;

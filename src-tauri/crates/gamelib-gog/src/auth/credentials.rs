@@ -1,9 +1,17 @@
 //! The `gogdl auth` credential cache and its one in-flight fetch (`GOGUser.getCredentials` and
 //! `getCredentialsWithVerdict`, `gog/user.ts`; `createGogCredentialCache`, `gog/gogRuntime.ts`), in Rust (92-15, D-17).
 //!
-//! **TTL.** A fetched credentials object is kept for the lifetime GOG states for it, less a safety margin: it is fresh
-//! while `now - fetchedAt < expires_in * 1000 - 60000` (milliseconds). An `expires_in` that is not a number is never
-//! fresh. Offline, nothing is spawned: the answer is the TS warning and an `unknown` verdict.
+//! **TTL.** A credentials object is kept for the lifetime GOG states for it, less a safety margin, and that lifetime is
+//! the token's own: it starts at the `loginTime` gogdl writes (seconds), not at the fetch, because `gogdl auth` renews
+//! only a token that has already ended and so can answer one with seconds left. In milliseconds, `start` is the smaller
+//! of `loginTime * 1000` and `fetchedAt` (`fetchedAt` when there is no usable `loginTime`: none, not a number, or 0 or
+//! below). The smaller guards only against a clock set back past `loginTime`: a smaller step back keeps the token that
+//! much longer (`gogdl` reads the same clock and would not renew earlier either). `end = start + expires_in * 1000`,
+//! and the token is fresh while `now < end - 60000`. One exception: a token that was itself fetched at or after
+//! `end - 60000` is fresh until `end`. gogdl had nothing newer to give then, and without this every call in the last
+//! minute would run it again. An `expires_in` that is not a number is never fresh. The limit that stays: a call made in a token's last seconds can
+//! still reach GOG after the end and get one 401, because gogdl cannot renew early; the next call renews. Offline,
+//! nothing is spawned: the answer is the TS warning and an `unknown` verdict.
 //!
 //! **Sign-out.** A fetch remembers the sign-in epoch it began under and stores its token only if that is still the epoch
 //! (delta `gog-credentials-put-fenced-by-sign-in-epoch`): a sign-out or a sign-in while it runs fences it, and its
@@ -88,6 +96,17 @@ impl GogCredentials {
         }
     }
 
+    /// `credentials.loginTime`, in seconds since the epoch: when gogdl got the token, and so when its `expires_in`
+    /// began to run. `None` unless it is a finite number above 0.
+    pub fn login_time(&self) -> Option<f64> {
+        match output::property(&self.value, "loginTime") {
+            Some(JsValue::Number(n)) => n
+                .as_f64()
+                .filter(|seconds| seconds.is_finite() && *seconds > 0.0),
+            _ => None,
+        }
+    }
+
     /// The object as plain JSON, for a test that compares it with a recording. Never reachable from a shipped build.
     #[cfg(any(test, feature = "testing"))]
     pub fn to_value(&self) -> serde_json::Value {
@@ -134,12 +153,22 @@ fn log(ctx: &GogCtx, prefix: Prefix, level: Level, message: &str) {
     ctx.launch.log_sink.general(prefix, level, message);
 }
 
-/// `getFresh()`: the cached credentials while inside their own stated lifetime.
+/// `getFresh()`: the cached credentials while inside their own stated lifetime (the module's "TTL" paragraph).
 fn fresh_at(cache: &CredentialCache, now_ms: u64) -> Option<GogCredentials> {
     let credentials = cache.credentials.as_ref()?;
-    let expires_in = credentials.expires_in()?;
-    let age = now_ms as f64 - cache.fetched_at as f64;
-    (age < expires_in * 1000.0 - EXPIRY_SAFETY_MARGIN_MS).then(|| credentials.clone())
+    let lifetime = credentials.expires_in()? * 1000.0;
+    let fetched = cache.fetched_at as f64;
+    let start = credentials
+        .login_time()
+        .map_or(fetched, |seconds| (seconds * 1000.0).min(fetched));
+    let end = start + lifetime;
+    let margin_point = end - EXPIRY_SAFETY_MARGIN_MS;
+    let until = if fetched >= margin_point {
+        end
+    } else {
+        margin_point
+    };
+    ((now_ms as f64) < until).then(|| credentials.clone())
 }
 
 fn now_ms(ctx: &GogCtx) -> u64 {
@@ -446,6 +475,83 @@ mod tests {
             assert!(fresh_at(&cache, 0).is_none(), "{text}");
         }
         assert!(fresh_at(&CredentialCache::default(), 0).is_none());
+    }
+
+    /// A token of 3600 s that began at `login_ms`, fetched at `fetched_at`.
+    fn began_at(login_ms: u64, fetched_at: u64) -> CredentialCache {
+        CredentialCache {
+            credentials: Some(creds(&format!(
+                r#"{{"access_token": "x", "expires_in": 3600, "loginTime": {}}}"#,
+                login_ms as f64 / 1000.0
+            ))),
+            fetched_at,
+        }
+    }
+
+    const LOGIN_MS: u64 = 1_000_000_000;
+    const END_MS: u64 = LOGIN_MS + 3_600_000;
+
+    #[test]
+    fn the_lifetime_counts_from_the_login_time_not_the_fetch() {
+        let cache = began_at(LOGIN_MS, LOGIN_MS + 600_000);
+        assert!(fresh_at(&cache, LOGIN_MS + 3_539_999).is_some());
+        assert!(fresh_at(&cache, LOGIN_MS + 3_540_000).is_none());
+    }
+
+    #[test]
+    fn a_token_fetched_in_its_last_minute_is_kept_to_its_end_and_no_longer() {
+        for fetched_at in [END_MS - 60_000, END_MS - 10_000] {
+            let cache = began_at(LOGIN_MS, fetched_at);
+            assert!(fresh_at(&cache, fetched_at).is_some(), "{fetched_at}");
+            assert!(fresh_at(&cache, END_MS - 1).is_some(), "{fetched_at}");
+            assert!(fresh_at(&cache, END_MS).is_none(), "{fetched_at}");
+            assert!(fresh_at(&cache, END_MS + 300_000).is_none(), "{fetched_at}");
+        }
+    }
+
+    #[test]
+    fn a_token_fetched_before_its_last_minute_is_stale_inside_it() {
+        let cache = began_at(LOGIN_MS, END_MS - 60_001);
+        assert!(fresh_at(&cache, END_MS - 30_000).is_none());
+    }
+
+    #[test]
+    fn an_unusable_login_time_leaves_the_lifetime_counted_from_the_fetch() {
+        let fetched_at = LOGIN_MS;
+        // A login time the clock has not reached (the clock was set back), one that is no time at all (0 or below), none,
+        // and two that are not numbers.
+        for member in [
+            r#", "loginTime": 2000000.5"#,
+            r#", "loginTime": 0"#,
+            r#", "loginTime": -1797012057.5"#,
+            "",
+            r#", "loginTime": "1000000""#,
+            r#", "loginTime": null"#,
+        ] {
+            let cache = CredentialCache {
+                credentials: Some(creds(&format!(
+                    r#"{{"access_token": "x", "expires_in": 3600{member}}}"#
+                ))),
+                fetched_at,
+            };
+            assert!(
+                fresh_at(&cache, fetched_at + 3_539_999).is_some(),
+                "{member}"
+            );
+            assert!(
+                fresh_at(&cache, fetched_at + 3_540_000).is_none(),
+                "{member}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_login_time_does_not_make_a_token_with_no_expiry_fresh() {
+        let cache = CredentialCache {
+            credentials: Some(creds(r#"{"access_token": "x", "loginTime": 1000000}"#)),
+            fetched_at: LOGIN_MS,
+        };
+        assert!(fresh_at(&cache, LOGIN_MS).is_none());
     }
 
     #[test]

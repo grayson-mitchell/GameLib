@@ -1671,6 +1671,7 @@ name = "gamelib-app"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "gamelib-core",
  "gamelib-info",
  "libc",
  "percent-encoding",
@@ -2049,12 +2050,17 @@ dependencies = [
  "gamelib-wine",
  "indexmap 2.14.0",
  "json5",
+ "libc",
+ "prost",
  "regex",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "tokio",
  "tokio-util",
+ "windows-sys 0.61.2",
+ "xz2",
 ]
 
 [[package]]
@@ -2370,6 +2376,7 @@ name = "gamelib-steamlaunch"
 version = "0.1.0"
 dependencies = [
  "gamelib-core",
+ "gamelib-engine",
  "gamelib-i18n",
  "gamelib-info",
  "gamelib-knownfix",

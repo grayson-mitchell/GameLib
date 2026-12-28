@@ -247,6 +247,13 @@ fn show_button_alert_macos(
 // set_can_create_directories and NO confirm-button-label setter. Recorded here so the
 // next reader does not re-derive it -- the callers that send it (PathSelectionBox,
 // SideloadDialog, Tools, GameSubMenu) get the OS default label.
+//
+// G-100-20: the picker's parent is explicit (`parent_to_main_window`). Left without one, rfd
+// 0.16 on macOS presents it as a sheet on `NSApp.mainWindow`, falling back to
+// `NSApp.windows.firstObject`. A hidden login webview, or whatever took over from a main window
+// that had resigned main, then received a sheet that was never shown, so its completion never
+// ran. `blocking_pick_folder` has no timeout by design (a person may keep a picker open as long
+// as they like), so the caller hung with nothing on screen and nothing in the log.
 pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, String> {
     let options = DialogOpenArgs::from_args(args)?;
     let wants_file = options
@@ -294,15 +301,57 @@ pub(crate) fn rpc_dialog_open(args: &[Value], app: &AppHandle) -> Result<Value, 
             }
         }
     }
+    builder = parent_to_main_window(builder, app);
     let picked = if wants_file {
         builder.blocking_pick_file()
     } else {
         builder.blocking_pick_folder()
     };
     match picked {
-        Some(path) => Ok(Value::String(path.to_string())),
-        None => Ok(Value::Null),
+        Some(path) => {
+            shell_log("dialog_open: picker returned a path");
+            Ok(Value::String(path.to_string()))
+        }
+        None => {
+            shell_log("dialog_open: picker cancelled");
+            Ok(Value::Null)
+        }
     }
+}
+
+/// Parents the file picker to GameLib's main window, bringing that window back first if it is
+/// minimised or hidden (G-100-20, see [`rpc_dialog_open`]). The lookup is `get_window`: tauri
+/// 2.11.5 answers `None` from the webview-window lookup while the window holds a second webview,
+/// which the store embed does (`store_embed/open.rs`). The window calls are best-effort, and with
+/// no main window the picker is presented without a parent.
+fn parent_to_main_window(
+    builder: tauri_plugin_dialog::FileDialogBuilder<tauri::Wry>,
+    app: &AppHandle,
+) -> tauri_plugin_dialog::FileDialogBuilder<tauri::Wry> {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
+        shell_log("WARN: dialog_open: no main window, presenting the picker without a parent");
+        return builder;
+    };
+    if matches!(window.is_minimized(), Ok(true)) {
+        if let Err(e) = window.unminimize() {
+            shell_log_detail(
+                "WARN: dialog_open: could not unminimize the main window",
+                &e,
+            );
+        }
+    }
+    if matches!(window.is_visible(), Ok(false)) {
+        if let Err(e) = window.show() {
+            shell_log_detail("WARN: dialog_open: could not show the main window", &e);
+        }
+        if let Err(e) = window.set_focus() {
+            shell_log_detail("WARN: dialog_open: could not focus the main window", &e);
+        }
+        // The window is shown again, so a launch's hide no longer applies to it.
+        hidden_by_gamelib().clear();
+    }
+    shell_log("dialog_open: presenting the picker on the main window");
+    builder.set_parent(&window)
 }
 
 // Native message/error dialog (Phase 31 Plan 02, D-03/REQ-31-03/REQ-31-05): backs both

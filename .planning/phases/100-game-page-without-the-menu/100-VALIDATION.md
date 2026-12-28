@@ -71,6 +71,13 @@ Commands run as `pnpm exec jest --runTestsByPath <file>` (exact paths, so a typo
 | D-14 | no ⋮ / TimeContainer / InstalledInfo path remains; every gate retargeted; ratchets green | 03 / T1, 05 / T2, 09 / T1–T2 | static + suites | `pnpm codecheck && pnpm find-deadcode && pnpm gameinfo-narrowing-ceiling` + Meta i18n suites | ✅ | ✅ green |
 | D-07/D-08 | library card right-click menu unchanged (18 items, Logs → openGameLogsModal, Categories modal) after tileMenuParity is deleted | 09 / T1 | source gate | `GameCard/__tests__/cardVisibility.test.ts` (new describe) | ✅ | ✅ green |
 | D-15/D-16 | live theme + store-type walk | 10 / T1 | manual (parser-checked) | `100-HUMAN-UAT.md` (18 items) | ✅ | ✅ green (manual: 100-HUMAN-UAT.md) |
+| D-23 | left card: title row first, fixed badge size, grid items can shrink | 15 | unit (CSS-parse) | `GamePage/__tests__/gamePageActionDock.test.ts` | ✅ | ✅ green |
+| D-15/D-22 | + Category popover contrast in every built-in theme | 16 | unit (CSS-parse) | `NavShell/__tests__/themeTokens.test.ts` | ✅ | ✅ green |
+| D-10/D-12 | picker parented to the main window; Move busy while it is open | 17 | source gate + render | `meta/__tests__/dialogOptionForwarding.test.ts`, `InstallTab/__tests__/installTabRows.test.tsx` | ✅ | ✅ green |
+| D-03/D-12/D-21 | saves-folder lookup on click, no-folder state, force confirm first | 18 | unit + render | `GamePage/actions/__tests__/cloudSync.test.ts`, `InstallTab/__tests__/installTabRows.test.tsx` | ✅ | ✅ green |
+| D-01/D-12/D-18 | failed deletes logged apart; a user's own Desktop item kept; Desktop label and prompt reason | 19 | Rust integration + source gate | `src-tauri/crates/gamelib-shortcuts/tests/remove.rs`, `installTabSource.test.ts`, `meta/__tests__/packagingConfig.test.ts` | ✅ | ✅ green |
+| D-24 | three switches move at once, settle, snap back, re-read on a timeout | 20 | unit + render | `GamePage/actions/__tests__/shortcutsToggle.test.ts`, `InstallTab/__tests__/installTabRows.test.tsx` | ✅ | ✅ green |
+| D-24 | design record and UAT item 11 state the rule | 21 | parser check + manual | `100-HUMAN-UAT.md` (21 items) | ✅ | ✅ green |
 | all | phase gate: `pnpm test:ci` + every static gate | 10 / T2 | full suite + static | `pnpm test:ci` … `pnpm planning-gates` | ✅ | ✅ green |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
@@ -93,6 +100,7 @@ No framework install needed.
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
 | Themes render (switch track, heart, chips, danger zone) | D-15 | Visual contrast in real app | `100-HUMAN-UAT.md`: midnight, dracula, gruvbox |
+| Picker, cloud saves, Desktop prompt, popover and switch motion in the running app | D-03, D-15, D-24 | Native windows, real accounts and motion | `100-HUMAN-UAT.md` items 1, 6, 8, 9, 11, 12, 20, 21 |
 | Store-type row variants | D-16 | Needs real installed games | `100-HUMAN-UAT.md`: Steam, Epic/GOG, sideload, not-installed |
 
 ---
@@ -115,3 +123,14 @@ No framework install needed.
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+**Re-validated 2026-12-28 (gap plans 15–21).** On merged `main` (`935c8ae5b9`): all of jest passes (Meta 4687 tests, the rest 8863), `cargo test -p gamelib-shell -p gamelib-shortcuts` and `pnpm codecheck` pass. The live items above have not been run.
+
+## Validation Audit 2026-12-27
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
+| Plans covered | 21 |

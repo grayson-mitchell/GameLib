@@ -471,6 +471,33 @@ impl LegendaryLaunchOptionsArgs {
 }
 
 #[derive(Debug, Clone)]
+pub(crate) struct GogChangeInstallPathArgs {
+    pub(crate) app_name: String,
+    pub(crate) new_app_path: String,
+}
+
+impl GogChangeInstallPathArgs {
+    pub(crate) fn from_args(args: &[Value]) -> Result<Self, String> {
+        let app_name = serde_json::from_value(
+            args.first()
+                .ok_or_else(|| "gog_change_install_path:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_change_install_path:bad-args".to_string())?;
+        let new_app_path = serde_json::from_value(
+            args.get(1)
+                .ok_or_else(|| "gog_change_install_path:bad-args".to_string())?
+                .clone(),
+        )
+        .map_err(|_| "gog_change_install_path:bad-args".to_string())?;
+        Ok(Self {
+            app_name,
+            new_app_path,
+        })
+    }
+}
+
+#[derive(Debug, Clone)]
 pub(crate) struct NileChangeInstallPathArgs {
     pub(crate) app_name: String,
     pub(crate) new_app_path: String,

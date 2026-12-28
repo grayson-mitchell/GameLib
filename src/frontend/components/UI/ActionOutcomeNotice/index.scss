@@ -1,0 +1,14 @@
+// Quick 261227-hqh: position, surface, icon, text and dismiss X all come from
+// NoticeStack/index.scss. The one difference is the tone: the leading stripe and
+// the icon (through the stack's --notice-icon-color) say success or failure.
+// A neutral outcome keeps the stack's defaults. The rules are compound so they
+// outrank the region sheet's `.noticeStackToast`, which loads after this one.
+.noticeStackToast.actionOutcomeNotice--success {
+  border-inline-start-color: var(--status-success);
+  --notice-icon-color: var(--status-success);
+}
+
+.noticeStackToast.actionOutcomeNotice--failed {
+  border-inline-start-color: var(--status-danger);
+  --notice-icon-color: var(--status-danger);
+}
