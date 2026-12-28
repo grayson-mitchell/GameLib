@@ -67,11 +67,14 @@ fn reconcile_owner(
         changed: 0,
         uninstalling: Vec::new(),
         complete: true,
+        stalled: false,
     };
     for input in inputs {
         let reply = handle.block_on(owner.reconcile(input));
         seen.changed += reply.upserts.len();
         seen.complete &= reply.complete && !reply.skipped;
+        // A focus reconcile is cut short only by its time bound, or by exit, which ends the run too.
+        seen.stalled |= !reply.complete;
         seen.uninstalling.extend(reply.uninstalling);
         flipped.extend(reply.flipped_native);
     }

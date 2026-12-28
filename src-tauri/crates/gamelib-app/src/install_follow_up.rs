@@ -41,6 +41,8 @@ pub struct PassSeen {
     pub uninstalling: Vec<String>,
     /// Every step ran and no root's read failed.
     pub complete: bool,
+    /// A read was given up on because it did not return in time. It still holds its thread.
+    pub stalled: bool,
 }
 
 /// How a wait ended.
@@ -109,7 +111,8 @@ impl Seen {
 }
 
 /// One focus's run: the focus pass at once, then a pass at each time [`Seen::next`] names. It ends when none is left,
-/// when a wait answers [`Wait::Over`], or when a pass finds no titles to follow.
+/// when a wait answers [`Wait::Over`], when a pass finds no titles to follow, or when a pass stalls: the read it gave
+/// up on keeps a thread of a small pool until the disk answers, and another pass would add one more.
 ///
 /// The focus pass always writes its line. A follow-up writes one when it changed something, or when the appIds it saw
 /// uninstalling are not those of the last line. A pass that did not run leaves what is known as it was.
@@ -120,7 +123,11 @@ pub fn run_focus(port: &impl FocusPort) {
             return;
         }
         seen.note(&pass);
+        let stalled = pass.stalled;
         seen.write(port, None, pass);
+        if stalled {
+            return;
+        }
     }
     while let Some(next) = seen.next(port.since_focus()) {
         if port.wait_until(next) == Wait::Over {
@@ -132,8 +139,12 @@ pub fn run_focus(port: &impl FocusPort) {
                 return;
             }
             seen.note(&pass);
+            let stalled = pass.stalled;
             if pass.changed > 0 || pass.uninstalling != seen.written {
                 seen.write(port, Some(began), pass);
+            }
+            if stalled {
+                return;
             }
         }
     }
@@ -239,6 +250,7 @@ mod tests {
                 changed,
                 uninstalling,
                 complete: self.complete,
+                stalled: false,
             })
         }
 
@@ -330,7 +342,33 @@ mod tests {
             changed,
             uninstalling: uninstalling.iter().map(ToString::to_string).collect(),
             complete,
+            stalled: false,
         })
+    }
+
+    /// Quick 261229-c3h review WR2-01: a library on a network folder that stopped answering.
+    #[test]
+    fn a_stalled_pass_ends_the_run() {
+        let stalled = |uninstalling| {
+            saw(0, uninstalling, false).map(|pass| PassSeen {
+                stalled: true,
+                ..pass
+            })
+        };
+        let focus = Fake::new();
+        focus.script.borrow_mut().push_back(stalled(&[]));
+        let (passes, lines) = focus.run();
+        assert_eq!(passes, [0]);
+        assert_eq!(
+            lines,
+            ["Steam: focus reconcile: 1 titles, 0 changed, uninstalling: none (incomplete)"]
+        );
+
+        // The flag seen before the stall asks for no recheck.
+        let later = Fake::new();
+        let script = [saw(0, &["440"], true), stalled(&["440"])];
+        later.script.borrow_mut().extend(script);
+        assert_eq!(later.run().0, [0, 3]);
     }
 
     #[test]
