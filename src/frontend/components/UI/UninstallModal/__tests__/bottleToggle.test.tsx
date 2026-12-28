@@ -208,7 +208,7 @@ describe('UninstallModal bottle toggle (87-67, F5 UI)', () => {
     expect(withClass(tree, 'uninstallModal__riskWarning')).toHaveLength(0)
   })
 
-  it('confirms with the existing boolean only: uninstall(appName, runner, true, settingsFlag), no path or name', async () => {
+  it('confirms with booleans only: uninstall(appName, runner, true, settingsFlag, true), no path or name', async () => {
     givenGame({ winePrefix: DEFAULT_PREFIX, wineCrossoverBottle: BOTTLE })
     api.getPerGameBottleName.mockResolvedValue(BOTTLE)
 
@@ -226,9 +226,29 @@ describe('UninstallModal bottle toggle (87-67, F5 UI)', () => {
       'hades',
       'sideload',
       true,
+      true,
       true
     ])
   })
+
+  it.each(['legendary', 'gog', 'nile', 'sideload', 'steam'])(
+    'an accepted box confirms a %s uninstall',
+    async (runner) => {
+      givenGame({ winePrefix: DEFAULT_PREFIX })
+      api.getPerGameBottleName.mockResolvedValue(null)
+      api.uninstall.mockClear()
+
+      const tree = await mount({ runner })
+      const confirm = collect(tree).find(
+        (el) => el.type === 'button' && el.props.onClick !== undefined
+      )
+      await (confirm?.props.onClick as () => Promise<void>)()
+
+      expect(api.uninstall.mock.calls).toEqual([
+        ['hades', runner, false, true, true]
+      ])
+    }
+  )
 
   it("keeps today's disabled prefix toggle and neutral note when no per-game name exists", async () => {
     givenGame({ winePrefix: DEFAULT_PREFIX, wineCrossoverBottle: BOTTLE })

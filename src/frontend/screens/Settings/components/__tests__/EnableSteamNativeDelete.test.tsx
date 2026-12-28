@@ -1,3 +1,5 @@
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import type { ReactElement } from 'react'
 import 'frontend/testUtils/tauriWindow'
 
@@ -65,6 +67,28 @@ describe('EnableSteamNativeDelete (quick 261106-s3n)', () => {
     const other = at(childrenOf(render(false)), 1).props.text
     expect(mac).not.toBe(other)
     expect(mac).toMatch(/signed in/)
-    expect(other).not.toMatch(/signed in/)
+    expect(other).not.toMatch(/sign(ed)? ?in/i)
+  })
+
+  test('the macOS help text is unchanged', () => {
+    expect(at(childrenOf(render(true)), 1).props.text).toBe(
+      "Uninstalls Steam games in GameLib, without Steam's window. If Steam is running and signed in, Steam removes the game itself; otherwise GameLib deletes the game's files from your Steam library. Steam Cloud saves are not touched. When off, Steam's own uninstall window opens."
+    )
+  })
+
+  // quick 261228-ue7: on Windows and Linux a running Steam client does the uninstall.
+  test("the Windows and Linux help says GameLib deletes only while Steam is closed, as the catalogue's does", () => {
+    const text = at(childrenOf(render(false)), 1).props.text
+    expect(text).toMatch(/^While Steam is closed, GameLib asks you/)
+    expect(text).toMatch(
+      /While Steam is running, Steam's own uninstall window opens instead\./
+    )
+    const catalogue = JSON.parse(
+      readFileSync(
+        join(__dirname, '../../../../../../public/locales/en/translation.json'),
+        'utf8'
+      )
+    ) as { help: Record<string, string> }
+    expect(catalogue.help.steam_native_delete_other).toBe(text)
   })
 })

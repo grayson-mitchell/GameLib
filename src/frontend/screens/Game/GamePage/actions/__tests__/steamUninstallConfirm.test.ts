@@ -4,7 +4,8 @@
  */
 import {
   CLOSED_STEAM_DELETE_ROUTE,
-  steamUninstallNeedsConfirm
+  steamUninstallNeedsConfirm,
+  uninstallNeedsConfirm
 } from '../steamUninstallConfirm'
 
 describe('steamUninstallNeedsConfirm', () => {
@@ -41,5 +42,49 @@ describe('steamUninstallNeedsConfirm', () => {
 
   it('the closed fallback confirms', () => {
     expect(steamUninstallNeedsConfirm(CLOSED_STEAM_DELETE_ROUTE)).toBe(true)
+  })
+})
+
+/** quick 261228-ue7: the one decision the game page and the library card share. */
+describe('uninstallNeedsConfirm', () => {
+  const getSteamDeleteRoute = jest.fn()
+
+  beforeEach(() => {
+    Object.assign(globalThis, { window: { api: { getSteamDeleteRoute } } })
+  })
+
+  it.each(['legendary', 'gog', 'nile', 'sideload'] as const)(
+    'a %s game confirms without asking the route',
+    async (runner) => {
+      await expect(uninstallNeedsConfirm('g1', runner)).resolves.toBe(true)
+      expect(getSteamDeleteRoute).not.toHaveBeenCalled()
+    }
+  )
+
+  it('a delegated Steam route skips the box', async () => {
+    getSteamDeleteRoute.mockResolvedValue({
+      gamelibDelete: false,
+      delegated: true
+    })
+
+    await expect(uninstallNeedsConfirm('440', 'steam')).resolves.toBe(false)
+    expect(getSteamDeleteRoute.mock.calls).toEqual([['440']])
+  })
+
+  it.each([
+    { gamelibDelete: true, delegated: false },
+    { gamelibDelete: false, delegated: false },
+    'delegated',
+    null
+  ])('a Steam route of %j confirms', async (route) => {
+    getSteamDeleteRoute.mockResolvedValue(route)
+
+    await expect(uninstallNeedsConfirm('440', 'steam')).resolves.toBe(true)
+  })
+
+  it('a rejected route query confirms', async () => {
+    getSteamDeleteRoute.mockRejectedValue(new Error('invalid args'))
+
+    await expect(uninstallNeedsConfirm('440', 'steam')).resolves.toBe(true)
   })
 })
