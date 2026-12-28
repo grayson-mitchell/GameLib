@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
+use crate::anon::ANON_CONNECT_TIMEOUT;
 use crate::error::{diag, CmError};
 
 /// Tries per step.
@@ -20,6 +21,11 @@ pub(crate) const MAX_TRIES: usize = 3;
 pub(crate) const TRY_BOUND: Duration = Duration::from_secs(5);
 /// Both steps together. Under every caller's own timeout, with room left for the logon.
 pub(crate) const CONNECT_BUDGET: Duration = Duration::from_secs(12);
+
+// Raising a bound past a caller's timeout fails the build: 3 s are kept for the logon, and a second
+// try must fit in the budget after a first that used all of its time.
+const _: () = assert!(CONNECT_BUDGET.as_millis() + 3_000 <= ANON_CONNECT_TIMEOUT.as_millis());
+const _: () = assert!(TRY_BOUND.as_millis() * 2 <= CONNECT_BUDGET.as_millis());
 
 /// A failed try: what the connect returns if this was the last one, and the word the log gets
 /// (`certificate`, `tls`, `timeout`, `network` or `bad-list`, never error text).

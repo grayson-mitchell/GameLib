@@ -8,11 +8,12 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Arc;
 use std::time::Duration;
 
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use base64::Engine as _;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use rustls::{CertificateError, ServerConfig, ServerConnection};
 use steam_vent::{NetMessageHeader, RawNetMessage};
+use steam_vent_proto::steammessages_clientserver::cmsg_client_license_list::License;
 use steam_vent_proto::steammessages_clientserver_login::{
     CMsgClientLogon, CMsgClientLogonResponse,
 };
@@ -27,6 +28,42 @@ use crate::error::test_capture;
 /// The key is a throwaway made for this test and protects nothing.
 const EXPIRED_CERT: &str = "MIIBgDCCASagAwIBAgIUNTAN7GFqBJ8ZKhbqjGxZG1YmSTkwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJMTI3LjAuMC4xMB4XDTIwMDEwMTAwMDAwMFoXDTIwMDIwMTAwMDAwMFowFDESMBAGA1UEAwwJMTI3LjAuMC4xMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEpIxo4C553FZ+iAtIfdhdzFmJb47BHIbdTkXL2OjRryzNrLRgIAHryEWRTLtCbYs+5zcqzu0H+ApFjz0bIfBxU6NWMFQwHQYDVR0OBBYEFJfVwIWC+bwlasZ0/86YZo/NO3qOMCUGA1UdEQQeMByHBH8AAAGCFGFwaS5zdGVhbXBvd2VyZWQuY29tMAwGA1UdEwEB/wQCMAAwCgYIKoZIzj0EAwIDSAAwRQIhAO2JUDPEkMiU0kYTmy4Cb+vkg5x/55Yx2H9kXw5vqq5bAiArhR4Gi+rQpl7e4rg9nvtRVABNcMDj4tKjVJoqZIwUaQ==";
 const EXPIRED_KEY: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgekG3XFZkTz4yj6wz7v2vN60S67XTWUV147NLLrdrD0ChRANCAASkjGjgLnncVn6IC0h92F3MWYlvjsEcht1ORcvY6NGvLM2stGAgAevIRZFMu0Jtiz7nNyrO7Qf4CkWPPRsh8HFT";
+
+const LICENSED_PACKAGE: u32 = 4321;
+const STEAM_ID: u64 = 76_561_198_000_000_001;
+
+/// A token steam-vent can parse. Not a real one.
+fn test_token() -> RefreshTokenSecret {
+    let payload = URL_SAFE_NO_PAD.encode(format!(
+        r#"{{"iss":"steam","sub":"{STEAM_ID}","exp":4102444800}}"#
+    ));
+    RefreshTokenSecret::new(format!("test.{payload}.signature"))
+}
+
+/// No captured line holds the token, the steam id or a server address.
+fn assert_log_is_clean(lines: &[String]) {
+    let token = test_token();
+    let payload = token.expose().split('.').nth(1).unwrap().to_string();
+    for line in lines {
+        for secret in [
+            token.expose(),
+            payload.as_str(),
+            &STEAM_ID.to_string(),
+            "127.0.0.1",
+            "cm.fake",
+            "cm.one",
+            "api.steampowered.com",
+        ] {
+            assert!(!line.contains(secret), "{line}");
+        }
+    }
+}
+
+fn three_servers() -> Vec<String> {
+    ["cm.one:443", "cm.two:443", "cm.three:443"]
+        .map(String::from)
+        .to_vec()
+}
 
 /// A TLS server with the expired certificate. The receiver gets one value per connection: whether
 /// the handshake finished.
@@ -98,6 +135,16 @@ async fn fake_steam(
             response.set_heartbeat_seconds(60);
             let reply = RawNetMessage::from_message(NetMessageHeader::default(), response).unwrap();
             let _ = in_tx.send(Ok::<_, NetworkError>(reply.into_bytes()));
+            if eresult == 1 {
+                let mut license = License::default();
+                license.set_package_id(LICENSED_PACKAGE);
+                let list = CMsgClientLicenseList {
+                    licenses: vec![license],
+                    ..Default::default()
+                };
+                let list = RawNetMessage::from_message(NetMessageHeader::default(), list).unwrap();
+                let _ = in_tx.send(Ok(list.into_bytes()));
+            }
         }
     });
     let sender =
@@ -219,11 +266,99 @@ async fn an_anonymous_connect_gets_past_a_bad_list_answer_and_an_expired_server(
     assert!(conn.conn().is_ok());
     assert_eq!(dial.counts(), (2, 2, 1));
     assert_refused(&outcomes);
+    let lines = test_capture::take();
+    assert_log_is_clean(&lines);
     assert_eq!(
-        test_capture::take(),
+        lines,
         vec![
             "CM connect step=server-list tries=2 causes=certificate result=ok",
             "CM connect step=server tries=2 causes=certificate result=ok",
         ]
     );
+}
+
+#[tokio::test]
+async fn a_signed_in_connect_gets_past_an_expired_server() {
+    let (addr, outcomes) = expired_server();
+    let dial = ScriptedDial::new(&[addr.to_string(), "cm.fake:443".into()], Some(1));
+    test_capture::take();
+
+    let authed = authed_over(&dial, &test_token(), 7)
+        .await
+        .expect("the second server logs on");
+
+    assert_eq!(authed.steam_id, STEAM_ID);
+    assert_eq!(
+        authed
+            .licenses
+            .iter()
+            .map(|l| l.package_id)
+            .collect::<Vec<_>>(),
+        vec![LICENSED_PACKAGE]
+    );
+    assert_eq!(dial.counts(), (1, 2, 1));
+    assert_refused(&outcomes);
+    assert_log_is_clean(&test_capture::take());
+}
+
+#[tokio::test]
+async fn a_refused_logon_is_sent_once_on_one_server() {
+    test_capture::take();
+
+    let dial = ScriptedDial::new(&three_servers(), Some(5));
+    let refused = authed_over(&dial, &test_token(), 7).await.err();
+    assert_eq!(refused, Some(CmError::EResult(5)));
+    assert_eq!(dial.counts(), (1, 1, 1));
+
+    let dial = ScriptedDial::new(&three_servers(), Some(84));
+    let refused = authed_over(&dial, &test_token(), 7).await.err();
+    assert_eq!(refused, Some(CmError::Protocol("RateLimited".into())));
+    assert_eq!(dial.counts(), (1, 1, 1));
+
+    // "Try another server" is not followed either.
+    let dial = ScriptedDial::new(&three_servers(), Some(48));
+    let refused = anon_over(&dial).await.err();
+    assert_eq!(refused, Some(CmError::EResult(48)));
+    assert_eq!(dial.counts(), (1, 1, 1));
+
+    assert_log_is_clean(&test_capture::take());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unanswered_logon_is_sent_once_and_left_to_the_callers_timeout() {
+    test_capture::take();
+    let bound = Duration::from_secs(15);
+
+    let dial = ScriptedDial::new(&three_servers(), None);
+    assert!(tokio::time::timeout(bound, anon_over(&dial)).await.is_err());
+    assert_eq!(dial.counts(), (1, 1, 1));
+
+    let dial = ScriptedDial::new(&three_servers(), None);
+    let token = test_token();
+    assert!(tokio::time::timeout(bound, authed_over(&dial, &token, 7))
+        .await
+        .is_err());
+    assert_eq!(dial.counts(), (1, 1, 1));
+
+    assert_log_is_clean(&test_capture::take());
+}
+
+/// Not on Windows: the system checker there may go online to look up an unknown root, and these
+/// tests must not use the network. The socket test above covers Windows.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn the_list_request_refuses_an_expired_certificate() {
+    crate::install_crypto_provider();
+    let (addr, outcomes) = expired_server();
+    test_capture::take();
+
+    let failed = match list_request(list_client(&[addr]).no_proxy()).await {
+        Ok(_) => panic!("an expired certificate was accepted"),
+        Err(f) => f,
+    };
+
+    assert_eq!(failed.cause, "certificate");
+    assert_eq!(failed.error, CmError::Discovery);
+    assert_refused(&outcomes);
+    assert_log_is_clean(&test_capture::take());
 }

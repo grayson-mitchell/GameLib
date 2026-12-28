@@ -45,9 +45,21 @@ use crate::connect::{
     distinct_hosts_first, first_ok, starting_at, tls_cause, Failed, CONNECT_BUDGET, MAX_TRIES,
 };
 use crate::error::{CmError, ERESULT_EXPIRED, ERESULT_LOGON_SESSION_REPLACED};
+use crate::liveness::RECONNECT_ATTEMPT_BOUND;
+use crate::session::LOGON_BOUND;
 
 const LICENSE_LIST_TIMEOUT: Duration = Duration::from_secs(10);
 const PROBE_APP: u32 = 480;
+// A signed-in connect (both network steps, 3 s for the logon, the licence wait) fits in the
+// timeouts of its two callers; raising a bound past them fails the build.
+const _: () = assert!(
+    CONNECT_BUDGET.as_millis() + LICENSE_LIST_TIMEOUT.as_millis() + 3_000
+        <= RECONNECT_ATTEMPT_BOUND.as_millis()
+);
+const _: () = assert!(
+    CONNECT_BUDGET.as_millis() + LICENSE_LIST_TIMEOUT.as_millis() + 3_000
+        <= LOGON_BOUND.as_millis()
+);
 /// The server list's host, the name its certificate must carry. A retry changes the address only.
 const LIST_HOST: &str = "api.steampowered.com";
 
@@ -236,12 +248,79 @@ async fn connect_unauth<D: Dial>(dial: &D) -> Result<UnAuthenticatedConnection, 
 }
 
 async fn anon_over<D: Dial>(dial: &D) -> Result<VentConn, CmError> {
+    // The logon is sent once, outside the retry: a repeated refused logon can lock an account or
+    // trip a rate limit.
     let conn = connect_unauth(dial)
         .await?
         .anonymous()
         .await
         .map_err(map_err)?;
     Ok(VentConn::new(conn, Vec::new(), PersonaCache::default()))
+}
+
+async fn authed_over<D: Dial>(
+    dial: &D,
+    token: &RefreshTokenSecret,
+    logon_id: u32,
+) -> Result<Authed<VentConn>, CmError> {
+    let refresh = RefreshToken::new(token.expose().to_string()).map_err(|e| match e {
+        RefreshTokenError::Expired => CmError::EResult(ERESULT_EXPIRED),
+        _ => CmError::Protocol("AccessToken".into()),
+    })?;
+    let steam_id = u64::from(refresh.subject);
+    let unauth = connect_unauth(dial).await?;
+    // Subscribe BEFORE logon: the licence list and a LoggedOff can arrive the instant logon
+    // completes (CF-04).
+    let mut licenses = Box::pin(unauth.on::<CMsgClientLicenseList>());
+    let mut logged_off = Box::pin(unauth.on::<CMsgClientLoggedOff>());
+    let mut persona_pushes = Box::pin(unauth.on::<CMsgClientPersonaState>());
+    // Sent once, outside the retry: a repeated refused logon can lock an account or trip a rate
+    // limit. The licence wait below is not retried either.
+    let conn = unauth
+        .login_with_refresh_token_and_logon_id(&refresh, logon_id)
+        .await
+        .map_err(map_err)?;
+    let list = match tokio::time::timeout(LICENSE_LIST_TIMEOUT, licenses.next()).await {
+        Ok(Some(Ok(l))) => l,
+        _ => return Err(CmError::Protocol("no-license-list".into())),
+    };
+    // Steam pushes a fresh list after a redeem or a purchase; keep the stream alive so the
+    // session's copy (and the package tokens taken from it) follows (WR-02).
+    let (ltx, lrx) = mpsc::channel(4);
+    let license_forwarder = tokio::spawn(async move {
+        while let Some(Ok(l)) = licenses.next().await {
+            if ltx.send(license_entries(&l)).await.is_err() {
+                break;
+            }
+        }
+    });
+    let (tx, rx) = mpsc::channel(4);
+    let forwarder = tokio::spawn(async move {
+        while let Some(Ok(off)) = logged_off.next().await {
+            if tx.send(off.eresult()).await.is_err() {
+                break;
+            }
+        }
+    });
+    let cache = PersonaCache::default();
+    let sink = cache.clone();
+    let collector = tokio::spawn(async move {
+        while let Some(Ok(state)) = persona_pushes.next().await {
+            sink.absorb(state.friends.iter().map(|f| PersonaRaw {
+                steam_id: f.friendid(),
+                persona_state: f.persona_state(),
+                name: f.player_name().to_string(),
+                avatar_hash: f.avatar_hash().to_vec(),
+            }));
+        }
+    });
+    Ok(Authed {
+        conn: VentConn::new(conn, vec![forwarder, collector, license_forwarder], cache),
+        steam_id,
+        licenses: license_entries(&list),
+        logged_off: rx,
+        license_updates: lrx,
+    })
 }
 
 fn license_entries(list: &CMsgClientLicenseList) -> Vec<LicenseEntry> {
@@ -267,62 +346,7 @@ impl CmBackend for SteamVentBackend {
         logon_id: u32,
     ) -> Result<Authed<VentConn>, CmError> {
         guard_env()?;
-        let refresh = RefreshToken::new(token.expose().to_string()).map_err(|e| match e {
-            RefreshTokenError::Expired => CmError::EResult(ERESULT_EXPIRED),
-            _ => CmError::Protocol("AccessToken".into()),
-        })?;
-        let steam_id = u64::from(refresh.subject);
-        let unauth = connect_unauth(&SteamDial).await?;
-        // Subscribe BEFORE logon: the licence list and a LoggedOff can arrive the instant logon
-        // completes (CF-04).
-        let mut licenses = Box::pin(unauth.on::<CMsgClientLicenseList>());
-        let mut logged_off = Box::pin(unauth.on::<CMsgClientLoggedOff>());
-        let mut persona_pushes = Box::pin(unauth.on::<CMsgClientPersonaState>());
-        let conn = unauth
-            .login_with_refresh_token_and_logon_id(&refresh, logon_id)
-            .await
-            .map_err(map_err)?;
-        let list = match tokio::time::timeout(LICENSE_LIST_TIMEOUT, licenses.next()).await {
-            Ok(Some(Ok(l))) => l,
-            _ => return Err(CmError::Protocol("no-license-list".into())),
-        };
-        // Steam pushes a fresh list after a redeem or a purchase; keep the stream alive so the
-        // session's copy (and the package tokens taken from it) follows (WR-02).
-        let (ltx, lrx) = mpsc::channel(4);
-        let license_forwarder = tokio::spawn(async move {
-            while let Some(Ok(l)) = licenses.next().await {
-                if ltx.send(license_entries(&l)).await.is_err() {
-                    break;
-                }
-            }
-        });
-        let (tx, rx) = mpsc::channel(4);
-        let forwarder = tokio::spawn(async move {
-            while let Some(Ok(off)) = logged_off.next().await {
-                if tx.send(off.eresult()).await.is_err() {
-                    break;
-                }
-            }
-        });
-        let cache = PersonaCache::default();
-        let sink = cache.clone();
-        let collector = tokio::spawn(async move {
-            while let Some(Ok(state)) = persona_pushes.next().await {
-                sink.absorb(state.friends.iter().map(|f| PersonaRaw {
-                    steam_id: f.friendid(),
-                    persona_state: f.persona_state(),
-                    name: f.player_name().to_string(),
-                    avatar_hash: f.avatar_hash().to_vec(),
-                }));
-            }
-        });
-        Ok(Authed {
-            conn: VentConn::new(conn, vec![forwarder, collector, license_forwarder], cache),
-            steam_id,
-            licenses: license_entries(&list),
-            logged_off: rx,
-            license_updates: lrx,
-        })
+        authed_over(&SteamDial, token, logon_id).await
     }
 
     async fn connect_anon(&self) -> Result<VentConn, CmError> {
