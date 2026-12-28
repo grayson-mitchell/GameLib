@@ -1,53 +1,64 @@
-// D-UAT-06: a genuine (non-cancel) install/update failure was previously
-// rendered identically to a user cancel/abort — "(Canceled)" label, X-remove
-// only, no way to retry. Extracted as a pure, hook-free function so it's
-// directly unit-testable (this project has no jsdom/react-test-renderer —
-// see sibling components' __tests__ for the established pattern of testing
-// classification logic in isolation rather than invoking hook-using
-// components as plain functions).
-//
-// Scoped to runner === 'steam' only: gog/epic/amazon keep their existing
-// merged error+cancel "(Canceled)" treatment byte-for-byte unchanged
-// (D-UAT-06 acceptance: "Do NOT regress GOG/Epic/Amazon").
+// The status of a row of the Downloads list, and what a finished row offers. A
+// failure and a cancel are told apart because only a failure is worth a Retry.
+// Pure and hook-free, so it is tested directly.
 
-import { DMQueueElement, DMStatus, Runner } from 'common/types'
-import { hasCapability } from 'common/storeCapabilities'
+import { DMQueueElement, DMStatus, InstallParams } from 'common/types'
+import { hasCapability, isStore } from 'common/storeCapabilities'
 
-// Not exported: used only within this module (ts-prune / `pnpm find-deadcode`
-// flagged the previously-exported form as a used-in-module finding -- there
-// is no external consumer, so the export served no purpose).
 interface DMItemStatusInfo {
   finished: boolean
-  /** True only for a genuine, non-cancel Steam install/update failure. Never
-   *  true for an abort (user cancel) — and never true for any other runner. */
-  isSteamError: boolean
-  /** True for a genuine cancel/abort — or, for every non-steam runner, ALSO
-   *  true for a plain error (unchanged legacy behavior, preserved for
-   *  gog/epic/amazon parity). */
+  /** The download did not succeed, and nobody stopped it. */
+  failed: boolean
+  /** The user stopped it. */
   canceled: boolean
-  /** D-UAT-08: a finished Steam error item needs its OWN, separate remove
-   *  affordance — the main-action button for isSteamError is Retry-only (it
-   *  re-enqueues via window.api.install/updateGame), so without this a
-   *  finished-failed Steam item could never be dismissed without also
-   *  re-triggering the install. True only for a non-current (i.e. finished)
-   *  Steam error — never for gog/epic/amazon, which keep dismissing a failed
-   *  item via the shared "canceled" main-action click, unchanged. */
-  showRemoveAction: boolean
 }
 
 export function classifyDMItemStatus(
   status: DMStatus | undefined,
-  runner: Runner,
   current: boolean
 ): DMItemStatusInfo {
-  const finished = status === 'done'
-  const isSteamError =
-    hasCapability(runner, 'installManagedExternally') && status === 'error'
-  const canceled =
-    !isSteamError && (status === 'error' || (status === 'abort' && !current))
-  const showRemoveAction = isSteamError && !current
+  return {
+    finished: status === 'done',
+    failed: status === 'error',
+    canceled: status === 'abort' && !current
+  }
+}
 
-  return { finished, isSteamError, canceled, showRemoveAction }
+interface RetryFacts {
+  /** The same game of the same store is queued or downloading. */
+  inQueue: boolean
+  /** The library says the game is installed. */
+  installed: boolean
+}
+
+/** Whether a row offers to queue its download again. */
+export function offersRetry(
+  element: DMQueueElement,
+  { inQueue, installed }: RetryFacts
+): boolean {
+  if (element.status !== 'error') return false
+  // The queue holds one entry per game, so a retry would replace that one.
+  if (inQueue) return false
+  const { runner, gameInfo } = element.params
+  // The queue can not install a sideloaded game.
+  if (isStore(runner, 'sideload')) return false
+  // `install` and `updateGame` refuse params whose game info names another
+  // store. It can be `{}` at run time.
+  if (gameInfo?.runner !== runner) return false
+  // A Steam game can read installed while partly downloaded, and its queue
+  // asks Steam first.
+  if (hasCapability(runner, 'installManagedExternally')) return true
+  // An install over an installed copy could make a second one, and an update
+  // needs a copy.
+  return installed === (element.type === 'update')
+}
+
+/** What a Retry sends: the params the queue ran, with every choice in them. */
+export function retryParams(element: DMQueueElement): InstallParams {
+  const params = { ...element.params }
+  // `install` and `updateGame` refuse this key, and a person pressed Retry.
+  delete params.unattended
+  return params
 }
 
 interface WaitingRowInfo {

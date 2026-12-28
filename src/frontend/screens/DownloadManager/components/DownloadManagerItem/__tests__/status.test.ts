@@ -1,109 +1,162 @@
 /**
- * D-UAT-06 regression: a genuine Steam install/update failure must be
- * classified distinctly from a user cancel/abort — never lumped into the
- * generic "canceled" state (which the DownloadManager renders as
- * "(Canceled)" with only an X-remove action, no Retry).
- *
- * gog/epic/amazon (and any other non-steam runner) must keep their
- * pre-existing merged error+cancel treatment byte-for-byte unchanged —
- * D-UAT-06 acceptance explicitly requires no regression there.
+ * The status of a row of the Downloads list. A failure and a cancel are told
+ * apart for every store (D-UAT-06 for Steam, quick 261229-c3k for the others).
  */
-import { DMQueueElement } from 'common/types'
-import { classifyDMItemStatus, classifyWaitingRow } from '../status'
+import {
+  DMQueueElement,
+  DMStatus,
+  GameInfo,
+  InstallParams,
+  Runner
+} from 'common/types'
+import {
+  classifyDMItemStatus,
+  classifyWaitingRow,
+  offersRetry
+} from '../status'
 
 describe('classifyDMItemStatus', () => {
-  it('marks a steam "error" status as isSteamError, never canceled', () => {
-    const info = classifyDMItemStatus('error', 'steam', false)
+  it.each<[DMStatus | undefined, boolean, string[]]>([
+    ['done', false, ['finished']],
+    ['error', false, ['failed']],
+    ['error', true, ['failed']],
+    ['abort', false, ['canceled']],
+    ['abort', true, []],
+    [undefined, false, []]
+  ])('status %s, current %s', (status, current, expected) => {
+    const info = classifyDMItemStatus(status, current)
 
-    expect(info.isSteamError).toBe(true)
-    expect(info.canceled).toBe(false)
-    expect(info.finished).toBe(false)
+    expect(info).toEqual({
+      finished: expected.includes('finished'),
+      failed: expected.includes('failed'),
+      canceled: expected.includes('canceled')
+    })
+  })
+})
+
+describe('offersRetry', () => {
+  type Type = DMQueueElement['type']
+
+  const failed = (
+    runner: Runner,
+    type: Type,
+    over: Partial<InstallParams> = {}
+  ) =>
+    ({
+      type,
+      status: 'error',
+      params: {
+        appName: 'g1',
+        runner,
+        path: '/games',
+        platformToInstall: 'Windows',
+        gameInfo: { runner } as GameInfo,
+        ...over
+      }
+    }) as DMQueueElement
+
+  /** What the library says of the game of a request that still applies. */
+  const applies = (type: Type) => ({
+    inQueue: false,
+    installed: type === 'update'
   })
 
-  it('marks a steam "error" status as isSteamError regardless of `current`', () => {
-    const info = classifyDMItemStatus('error', 'steam', true)
+  const STORES: Runner[] = ['gog', 'legendary', 'nile', 'steam']
+  const TYPES: Type[] = ['install', 'update']
+  const ALL = STORES.flatMap((runner) =>
+    TYPES.map((type) => [runner, type] as const)
+  )
+  const NOT_STEAM = ALL.filter(([runner]) => runner !== 'steam')
 
-    expect(info.isSteamError).toBe(true)
-    expect(info.canceled).toBe(false)
+  it.each(ALL)('offers a failed %s %s', (runner, type) => {
+    expect(offersRetry(failed(runner, type), applies(type))).toBe(true)
   })
 
-  it('a steam "abort" (non-current) is still treated as a genuine cancel — never isSteamError', () => {
-    const info = classifyDMItemStatus('abort', 'steam', false)
+  it('offers a DLC installed by its own app name, as an install', () => {
+    const dlc = failed('legendary', 'install', {
+      appName: 'dlc1',
+      gameInfo: {
+        runner: 'legendary',
+        install: { is_dlc: true }
+      } as GameInfo
+    })
 
-    expect(info.isSteamError).toBe(false)
-    expect(info.canceled).toBe(true)
+    expect(offersRetry(dlc, applies('install'))).toBe(true)
   })
 
-  it('a steam "abort" while current is neither canceled nor isSteamError (still actively running)', () => {
-    const info = classifyDMItemStatus('abort', 'steam', true)
+  it('offers the GOG redistributables, as an update', () => {
+    const redist = failed('gog', 'update', {
+      appName: 'gog-redist',
+      dependencies: ['MSVC2019']
+    })
 
-    expect(info.isSteamError).toBe(false)
-    expect(info.canceled).toBe(false)
+    expect(offersRetry(redist, applies('update'))).toBe(true)
   })
 
-  it.each(['gog', 'legendary', 'nile'] as const)(
-    'a %s "error" status keeps the LEGACY merged "canceled" treatment — never isSteamError (D-UAT-06: do not regress non-steam runners)',
-    (runner) => {
-      const info = classifyDMItemStatus('error', runner, false)
+  it.each(ALL)(
+    'does not offer a %s %s while the game is in the queue',
+    (runner, type) => {
+      const facts = { ...applies(type), inQueue: true }
 
-      expect(info.isSteamError).toBe(false)
-      expect(info.canceled).toBe(true)
+      expect(offersRetry(failed(runner, type), facts)).toBe(false)
     }
   )
 
-  it('a "done" status is finished, regardless of runner', () => {
-    const info = classifyDMItemStatus('done', 'steam', false)
+  it.each(ALL)(
+    'does not offer a %s %s whose game info names no store',
+    (runner, type) => {
+      const empty = failed(runner, type, { gameInfo: {} as GameInfo })
 
-    expect(info.finished).toBe(true)
-    expect(info.isSteamError).toBe(false)
-    expect(info.canceled).toBe(false)
+      expect(offersRetry(empty, applies(type))).toBe(false)
+    }
+  )
+
+  it.each(ALL)(
+    'does not offer a %s %s whose game info names another store',
+    (runner, type) => {
+      const other: Runner = runner === 'gog' ? 'nile' : 'gog'
+      const wrong = failed(runner, type, {
+        gameInfo: { runner: other } as GameInfo
+      })
+
+      expect(offersRetry(wrong, applies(type))).toBe(false)
+    }
+  )
+
+  it.each(TYPES)('does not offer a sideloaded %s', (type) => {
+    expect(offersRetry(failed('sideload', type), applies(type))).toBe(false)
   })
 
-  it('an undefined status (still queued/never run) is neither finished, canceled, nor a steam error', () => {
-    const info = classifyDMItemStatus(undefined, 'steam', false)
+  it.each(NOT_STEAM)(
+    'does not offer a %s %s that the library shows no longer applies',
+    (runner, type) => {
+      const facts = { inQueue: false, installed: type === 'install' }
 
-    expect(info.finished).toBe(false)
-    expect(info.isSteamError).toBe(false)
-    expect(info.canceled).toBe(false)
-  })
+      expect(offersRetry(failed(runner, type), facts)).toBe(false)
+    }
+  )
 
-  /**
-   * D-UAT-08: pressing the DownloadManager's main-action button on a
-   * finished-failed Steam item ALWAYS re-enqueues via Retry — it never
-   * removes. Without a separate remove affordance, a failed Steam item could
-   * never be dismissed without also re-triggering the install (the field bug:
-   * "X press emitted a fresh 'Cyberpunk 2077 was added to the download
-   * queue'"). showRemoveAction gates that separate, remove-ONLY control.
-   */
-  describe('showRemoveAction', () => {
-    it('is true for a finished (non-current) steam error — the only case needing a separate remove control', () => {
-      const info = classifyDMItemStatus('error', 'steam', false)
-      expect(info.showRemoveAction).toBe(true)
-    })
+  it.each(TYPES)(
+    'offers a Steam %s whatever the library says about installed',
+    (type) => {
+      for (const installed of [true, false]) {
+        const facts = { inQueue: false, installed }
 
-    it('is false while the steam item is still current (actively retrying/installing) — nothing to remove yet', () => {
-      const info = classifyDMItemStatus('error', 'steam', true)
-      expect(info.showRemoveAction).toBe(false)
-    })
-
-    it('is false for a plain cancel/abort — that case already removes via the existing canceled + handleClearItem main-action path', () => {
-      const info = classifyDMItemStatus('abort', 'steam', false)
-      expect(info.showRemoveAction).toBe(false)
-    })
-
-    it.each(['gog', 'legendary', 'nile'] as const)(
-      'is false for a %s error — non-steam runners keep their existing merged canceled+remove main-action path, unchanged',
-      (runner) => {
-        const info = classifyDMItemStatus('error', runner, false)
-        expect(info.showRemoveAction).toBe(false)
+        expect(offersRetry(failed('steam', type), facts)).toBe(true)
       }
-    )
+    }
+  )
 
-    it('is false for a finished (done) steam item — nothing to remove, main action opens the game', () => {
-      const info = classifyDMItemStatus('done', 'steam', false)
-      expect(info.showRemoveAction).toBe(false)
-    })
-  })
+  it.each<DMStatus | undefined>(['done', 'abort', undefined])(
+    'never offers a row with status %s',
+    (status) => {
+      for (const [runner, type] of ALL) {
+        const row = { ...failed(runner, type), status }
+
+        expect(offersRetry(row, applies(type))).toBe(false)
+      }
+    }
+  )
 })
 
 describe('classifyWaitingRow', () => {
