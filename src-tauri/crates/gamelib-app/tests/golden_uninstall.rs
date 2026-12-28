@@ -403,6 +403,7 @@ fn request_of(input: &Value, runner: Runner) -> UninstallRequest {
         runner,
         should_remove_prefix: input["shouldRemovePrefix"].as_bool().unwrap(),
         should_remove_setting: input["shouldRemoveSetting"].as_bool().unwrap(),
+        confirmed: false,
     }
 }
 

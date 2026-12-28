@@ -243,6 +243,8 @@ struct InstallArgs {
 struct UninstallArgs {
     app_id: String,
     facts: Value,
+    #[serde(default)]
+    confirmed: bool,
 }
 
 #[derive(Deserialize)]
@@ -283,15 +285,40 @@ pub enum RouteOp {
 /// One decoded request.
 #[derive(Debug, PartialEq)]
 pub enum Request {
-    Play { app_id: String },
-    LaunchWithoutSteamOnce { app_id: String },
-    Stop { app_id: String, phase: StopPhase },
-    Install { app_id: String, args: Value },
-    Uninstall { app_id: String, facts: RemovalFacts },
-    Update { app_id: String, args: Value },
-    Route { app_id: String, op: RouteOp },
-    DirectLaunchVerdict { app_id: String },
-    Enrich { app_id: String },
+    Play {
+        app_id: String,
+    },
+    LaunchWithoutSteamOnce {
+        app_id: String,
+    },
+    Stop {
+        app_id: String,
+        phase: StopPhase,
+    },
+    Install {
+        app_id: String,
+        args: Value,
+    },
+    Uninstall {
+        app_id: String,
+        facts: RemovalFacts,
+        /// The user accepted GameLib's own uninstall box.
+        confirmed: bool,
+    },
+    Update {
+        app_id: String,
+        args: Value,
+    },
+    Route {
+        app_id: String,
+        op: RouteOp,
+    },
+    DirectLaunchVerdict {
+        app_id: String,
+    },
+    Enrich {
+        app_id: String,
+    },
 }
 
 /// The one argument object of `args`, decoded as `T`; anything else is `<op>:bad-args`.
@@ -369,6 +396,7 @@ pub fn decode(op: &str, args: &[Value]) -> Result<Request, String> {
             Request::Uninstall {
                 app_id: app_id(op, a.app_id)?,
                 facts,
+                confirmed: a.confirmed,
             }
         }
         "steamlaunch_update" => {
@@ -520,9 +548,13 @@ fn run(ctx: &LaunchCtx, installed: &Installed, request: Request) -> Result<Value
         Request::Install { app_id, args } => {
             Ok(install_route::install(ctx, &hosts.install, &app_id, &args).to_json())
         }
-        Request::Uninstall { app_id, facts } => {
-            Ok(uninstall_route::uninstall(ctx, &hosts.install, &app_id, &facts).to_json())
-        }
+        Request::Uninstall {
+            app_id,
+            facts,
+            confirmed,
+        } => Ok(
+            uninstall_route::uninstall(ctx, &hosts.install, &app_id, &facts, confirmed).to_json(),
+        ),
         Request::Update { app_id, args } => {
             Ok(update_route::update(ctx, &hosts.route, &app_id, &args).to_json())
         }
@@ -766,6 +798,43 @@ mod tests {
         for (op, args) in bad {
             assert_eq!(decode(op, &[args]).unwrap_err(), format!("{op}:bad-args"));
         }
+    }
+
+    #[test]
+    fn the_uninstall_confirmation_is_a_boolean_and_absent_is_false() {
+        let op = "steamlaunch_uninstall";
+        let args = |confirmed: Option<Value>| {
+            let mut args = json!({
+                "appId": "70",
+                "facts": {
+                    "roots": {"steamRoot": "/s"},
+                    "bridgeAuthoritative": false,
+                    "knownInstalls": null,
+                    "protectedRoots": []
+                }
+            });
+            if let Some(confirmed) = confirmed {
+                args["confirmed"] = confirmed;
+            }
+            args
+        };
+        let confirmed_of = |value: Option<Value>| match decode(op, &[args(value)]) {
+            Ok(Request::Uninstall { confirmed, .. }) => Ok(confirmed),
+            Ok(other) => panic!("{other:?}"),
+            Err(e) => Err(e),
+        };
+        assert_eq!(confirmed_of(Some(json!(true))), Ok(true));
+        assert_eq!(confirmed_of(Some(json!(false))), Ok(false));
+        assert_eq!(confirmed_of(None), Ok(false));
+        for bad in [json!("yes"), Value::Null, json!(1)] {
+            assert_eq!(confirmed_of(Some(bad)), Err(format!("{op}:bad-args")));
+        }
+        let mut unknown = args(Some(json!(true)));
+        unknown["confirmedBy"] = json!("user");
+        assert_eq!(
+            decode(op, &[unknown]).unwrap_err(),
+            format!("{op}:bad-args")
+        );
     }
 
     #[test]

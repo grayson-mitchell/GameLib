@@ -1,8 +1,9 @@
 //! The native uninstall terminals (90.1-13), ported from `gameUninstall.ts` and replayed from
 //! golden/uninstall: [`uninstall_native`] in mode `gamelib` (the "Delete Steam games directly in
 //! GameLib" setting ON: `uninstallNativeInGameLib`), `direct` (the removal leg the route shell calls for
-//! an install the running Steam never adopted: `removeNativeInstallDirectly`) and `delegate` (setting
-//! OFF: `steam://uninstall/<id>` and the uninstall poll start).
+//! an install the running Steam never adopted: `removeNativeInstallDirectly`) and `delegate` (Steam
+//! uninstalls it: `steam://uninstall/<id>` and the uninstall poll start, refused on Windows and Linux for
+//! a game seen running).
 //!
 //! The uninstall route (`gamelib-steamlaunch`) decides bridge, bottle or native and reads the
 //! pending-adoption record; it calls this op in a native mode for a native-root install, and in mode
@@ -22,8 +23,8 @@ use serde_json::{json, Value};
 use crate::bottle_delete::uninstall_bottle_directly;
 use crate::delete::{
     decide_native_delete, exec_flagged, exec_ok_clearing_adoption, exec_refused, is_numeric_app_id,
-    push_request_notice, remove_native_install_directly, send_done, title_of, unwatch_adoption,
-    NativeDeleteDecision, RemovalInputs,
+    is_process_running_from_folder, push_request_notice, remove_native_install_directly, send_done,
+    title_of, unwatch_adoption, NativeDeleteDecision, RemovalInputs,
 };
 use crate::location::{normalize_lexical, steam_libraries};
 use crate::ports::InstallCtx;
@@ -36,7 +37,8 @@ pub enum UninstallMode {
     Gamelib,
     /// The guarded removal leg alone (an unadopted GameLib install).
     Direct,
-    /// Setting OFF: hand the uninstall to Steam and poll for it.
+    /// Hand the uninstall to Steam and poll for it: the setting is OFF, or on Windows and Linux Steam is
+    /// running or the user confirmed nothing, whatever the setting says.
     Delegate,
     /// A title installed in the `GameLibSteam` bottle: the direct removal of its folder and manifest
     /// (PD-05, 96.3-11; `uninstallBottleGameDirectly`, ported as [`crate::bottle_delete`]).
@@ -130,6 +132,43 @@ fn start_uninstall_polling_after_handoff(ctx: &InstallCtx, app_id: &str, inputs:
     }
 }
 
+/// The refusal of a game seen running: the notice, `done` and the `refused` answer.
+fn refuse_running(ctx: &InstallCtx, app_id: &str) -> Value {
+    push_request_notice(ctx, app_id, "uninstall-refused-running", None);
+    let reason = format!("Refused to uninstall: {app_id} is running");
+    log::warn!("SteamGame: {reason}");
+    send_done(ctx, app_id);
+    exec_refused(&reason)
+}
+
+/// Whether the game is seen running, asked on Windows and Linux before the uninstall is handed to Steam:
+/// the running app id, then the processes of the game's folder (none on Windows). Unlike
+/// [`decide_native_delete`], a check that fails does not refuse, because GameLib deletes nothing here and
+/// Steam decides.
+fn seen_running(ctx: &InstallCtx, app_id: &str, install_path: Option<&str>) -> bool {
+    let failed = |which: &str| {
+        log::warn!("SteamGame: the running check of appId {app_id} failed ({which})");
+    };
+    match ctx
+        .poll
+        .op("steampoll_read_running_app_id", json!({ "strict": true }))
+    {
+        Ok(id) if id.as_f64().is_some() && app_id.parse::<f64>().ok() == id.as_f64() => {
+            return true;
+        }
+        Ok(_) => {}
+        Err(_) => failed("app-id read"),
+    }
+    let Some(folder) = install_path else {
+        return false;
+    };
+    // The error text can hold the folder, so it is not logged.
+    is_process_running_from_folder(ctx, folder).unwrap_or_else(|_| {
+        failed("process list");
+        false
+    })
+}
+
 /// `uninstallNativeInGameLib`: the setting-ON route. Every refusal sends `done` itself, because
 /// uninstaller.ts suppresses it for Steam.
 fn uninstall_native_in_gamelib(
@@ -153,10 +192,7 @@ fn uninstall_native_in_gamelib(
             log::info!("SteamGame: deleting appId {app_id} in GameLib ({why})");
             remove_native_install_directly(ctx, app_id, inputs)
         }
-        NativeDeleteDecision::RefusedRunning => {
-            push_request_notice(ctx, app_id, "uninstall-refused-running", None);
-            refuse(format!("Refused to uninstall: {app_id} is running"))
-        }
+        NativeDeleteDecision::RefusedRunning => refuse_running(ctx, app_id),
         NativeDeleteDecision::SteamError { code } => {
             push_request_notice(ctx, app_id, "uninstall-steam-error", Some(code));
             refuse(format!(
@@ -170,10 +206,19 @@ fn uninstall_native_in_gamelib(
     }
 }
 
-/// The delegate terminal: open `steam://uninstall/<id>` (built only from a numeric appId, T-03-01),
-/// start the uninstall poll, and stop the adoption watch. The state is never flipped here (D-02): the
-/// poll flips it when Steam removes the manifest.
-fn delegate_to_steam(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> Value {
+/// The delegate terminal: on Windows and Linux refuse a game [`seen_running`]; else open
+/// `steam://uninstall/<id>` (built only from a numeric appId, T-03-01), start the uninstall poll, and stop
+/// the adoption watch. The state is never flipped here (D-02): the poll flips it when Steam removes the
+/// manifest.
+fn delegate_to_steam(
+    ctx: &InstallCtx,
+    app_id: &str,
+    install_path: Option<&str>,
+    inputs: &RemovalInputs,
+) -> Value {
+    if ctx.platform != "darwin" && seen_running(ctx, app_id, install_path) {
+        return refuse_running(ctx, app_id);
+    }
     let url = format!("steam://uninstall/{app_id}");
     log::info!("SteamGame: delegating uninstall for appId {app_id} via {url}");
     if let Err(e) = ctx.opener.open(&url) {
@@ -223,7 +268,9 @@ pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
             uninstall_native_in_gamelib(ctx, app_id, install_path.as_deref(), &args.inputs)
         }
         UninstallMode::Direct => remove_native_install_directly(ctx, app_id, &args.inputs),
-        UninstallMode::Delegate => delegate_to_steam(ctx, app_id, &args.inputs),
+        UninstallMode::Delegate => {
+            delegate_to_steam(ctx, app_id, install_path.as_deref(), &args.inputs)
+        }
         // Answered before the native root checks above; kept total so a new check cannot panic here.
         UninstallMode::Bottle => uninstall_bottle_directly(ctx, app_id, &args.inputs),
     }

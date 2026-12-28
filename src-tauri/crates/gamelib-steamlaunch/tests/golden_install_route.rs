@@ -48,13 +48,14 @@ use gamelib_steamlaunch::direct::{KnownFixDrm, NoticeSeq, SteamBottle};
 use gamelib_steamlaunch::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
 use gamelib_steamlaunch::install_route::{self, InstallAnswer, InstallHost};
 use gamelib_steamlaunch::ports::{
-    Clock, Frontend, InstallOps, LaunchCtx, LaunchOwner, LaunchStore, LaunchStoreName, StoreEnrich,
+    Clock, Frontend, GameSpawn, GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchStore,
+    LaunchStoreName, OnGameExit, PollOps, ProcSpawn, SpawnOutput, SpawnRequest, StoreEnrich,
 };
 use gamelib_steamlaunch::prod::SettingsSteamLibraries;
 use gamelib_steamlaunch::route::{
     self, AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
-use gamelib_steamlaunch::uninstall_route::{self, RemovalFacts, UninstallAnswer};
+use gamelib_steamlaunch::uninstall_route::{self, NativeRule, RemovalFacts, UninstallAnswer};
 use serde_json::{json, Map, Value};
 
 /// How long the pre-started fetch may take to reach its held store call.
@@ -762,7 +763,7 @@ impl RouteReplay {
         let ctx = &self.ctx;
         let app_id = input["appId"].as_str().unwrap_or_default();
         let facts = removal_facts(ctx, &self.host, app_id);
-        let own = match uninstall_route::uninstall(ctx, &self.host, app_id, &facts) {
+        let own = match uninstall_route::uninstall(ctx, &self.host, app_id, &facts, false) {
             UninstallAnswer::Done(result) if result["refused"] == Value::Bool(true) => {
                 // 96.3-11: the unprovisioned bottle's setup frame goes out from Rust, with its own answer.
                 let setup = locked(&self.world.emits)
@@ -1137,10 +1138,11 @@ fn replay_uninstall_case(case: &GoldenCase) -> Vec<String> {
         replay.scripted.begin(step);
         let app_id = step.input["appId"].as_str().unwrap_or(ADOPTION_APP);
         let facts = removal_facts(&replay.ctx, &replay.host, app_id);
-        let answer = match uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts) {
-            UninstallAnswer::Done(result) => result,
-            other => json!({ "unexpected": other.to_json() }),
-        };
+        let answer =
+            match uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts, false) {
+                UninstallAnswer::Done(result) => result,
+                other => json!({ "unexpected": other.to_json() }),
+            };
         if let Err(problem) = check_removals(&replay.terminals, app_id, &facts) {
             problems.push(format!("{at}: {problem}"));
         }
@@ -1315,7 +1317,7 @@ fn the_unprovisioned_bottle_setup_request_matches_the_bottle_uninstall_recording
     *locked(&replay.world.op_start) = replay.ctx.clock.now_ms();
     locked(&replay.world.emits).clear();
     let facts = removal_facts(&replay.ctx, &replay.host, app_id);
-    let answer = uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts);
+    let answer = uninstall_route::uninstall(&replay.ctx, &replay.host, app_id, &facts, false);
 
     assert_eq!(
         answer,
@@ -1333,4 +1335,335 @@ fn the_unprovisioned_bottle_setup_request_matches_the_bottle_uninstall_recording
         json!([{ "appName": app_id }]),
         "the frame carries the appName only, as recorded"
     );
+}
+
+// ---------------------------------------------------------------------------------------------
+// The native rule (quick 261228-ue7): who removes a game in a native Steam library
+// ---------------------------------------------------------------------------------------------
+
+/// What the scripted process probe says about the Steam client.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Steam {
+    Running,
+    Closed,
+    TimedOut,
+    NotRun,
+}
+
+const STEAM_STATES: [Steam; 3] = [Steam::Running, Steam::Closed, Steam::TimedOut];
+
+/// The pending-adoption record of the game, and what the adoption read says about it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Record {
+    None,
+    NeverAdopted,
+    Adopted,
+    /// A record whose adoption read fails.
+    Unreadable,
+}
+
+/// The process probe: `tasklist` on `win32`, `pgrep` elsewhere. Every spawn is recorded.
+struct Probe {
+    steam: Steam,
+    argv: Mutex<Vec<Vec<String>>>,
+}
+
+impl ProcSpawn for Probe {
+    fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
+        let tasklist = req.argv[0].ends_with("tasklist.exe");
+        locked(&self.argv).push(req.argv);
+        let exited = |code: i32, stdout: &str| SpawnOutput {
+            code: Some(code),
+            stdout: stdout.to_string(),
+            ..SpawnOutput::default()
+        };
+        match (self.steam, tasklist) {
+            (Steam::Running, true) => {
+                exited(0, "\"steam.exe\",\"4242\",\"Console\",\"1\",\"100 K\"\r\n")
+            }
+            (Steam::Running, false) => exited(0, "4242\n"),
+            (Steam::Closed, true) => exited(
+                0,
+                "INFO: No tasks are running which match the specified criteria.\r\n",
+            ),
+            (Steam::Closed, false) => exited(1, ""),
+            (Steam::TimedOut, _) => SpawnOutput {
+                timed_out: true,
+                ..SpawnOutput::default()
+            },
+            (Steam::NotRun, _) => SpawnOutput {
+                stderr: "steamlaunch:spawn-failed".to_string(),
+                ..SpawnOutput::default()
+            },
+        }
+    }
+
+    fn spawn_game(&self, _game: GameSpawn, _on_exit: OnGameExit) -> Result<GameStarted, String> {
+        Err("no game starts in an uninstall".to_string())
+    }
+}
+
+/// The adoption read and the ACF state of the one installed game.
+struct AdoptionPoll {
+    steam: Steam,
+    record: Record,
+    install_path: String,
+}
+
+impl PollOps for AdoptionPoll {
+    fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+        match op {
+            "steampoll_adoption_read" if self.record != Record::Unreadable => Ok(json!({
+                "adopted": self.record == Record::Adopted,
+                "signedIn": true,
+                "steamRunning": self.steam != Steam::Closed,
+                "helperState": null,
+                "evidence": null,
+            })),
+            "steampoll_acf_read_state" => Ok(json!({
+                "state": "installed",
+                "stateFlags": 4,
+                "installPath": self.install_path,
+                "sizeOnDisk": "0",
+                "buildid": "100",
+            })),
+            other => Err(format!("scripted:{other}")),
+        }
+    }
+}
+
+/// One game in a native library on `platform`, with the setting, Steam and the record as given.
+fn rule_world(
+    platform: &str,
+    setting: bool,
+    steam: Steam,
+    record: Record,
+) -> (AdoptionReplay, Arc<Probe>) {
+    let mut case = adoption_cases("adoption--uninstall-unadopted-removes-directly")
+        .pop()
+        .expect("the unadopted case is recorded");
+    case.platform = platform.to_string();
+    case.seed.config["settings"]["enableSteamNativeDelete"] = json!(setting);
+    if record == Record::None {
+        case.seed
+            .stores
+            .insert("steamPendingAdoption".to_string(), json!({}));
+    }
+    let mut replay = AdoptionReplay::new(&case);
+    let probe = Arc::new(Probe {
+        steam,
+        argv: Mutex::new(Vec::new()),
+    });
+    let library = replay.home.expand(&case.seed.library);
+    replay.ctx.spawner = probe.clone();
+    replay.ctx.poll = Arc::new(AdoptionPoll {
+        steam,
+        record,
+        install_path: library[ADOPTION_APP]["install"]["install_path"]
+            .as_str()
+            .expect("an install path")
+            .to_string(),
+    });
+    (replay, probe)
+}
+
+/// The mode of the one removal the uninstall sends, with the facts unchanged beside it.
+fn removal_mode(replay: &AdoptionReplay, confirmed: bool) -> String {
+    let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
+    let answer =
+        uninstall_route::uninstall(&replay.ctx, &replay.host, ADOPTION_APP, &facts, confirmed);
+    assert!(matches!(answer, UninstallAnswer::Done(_)), "{answer:?}");
+    let removals = replay.terminals.take_removals();
+    assert_eq!(removals.len(), 1, "one removal is sent: {removals:?}");
+    let mode = removals[0]["mode"].as_str().expect("a mode").to_string();
+    let mut expected = facts.to_inputs();
+    expected.insert("appId".to_string(), json!(ADOPTION_APP));
+    expected.insert("mode".to_string(), json!(mode));
+    assert_eq!(removals[0], Value::Object(expected));
+    mode
+}
+
+#[test]
+fn the_native_rule_on_windows_and_linux_is_gamelib_only_with_steam_closed() {
+    for platform in ["win32", "linux"] {
+        for (steam, record, rule) in [
+            (Steam::Closed, Record::None, NativeRule::GameLib),
+            (Steam::Closed, Record::NeverAdopted, NativeRule::GameLib),
+            (Steam::Running, Record::None, NativeRule::Steam),
+            (
+                Steam::Running,
+                Record::NeverAdopted,
+                NativeRule::UnadoptedOrSteam,
+            ),
+            (Steam::TimedOut, Record::None, NativeRule::Steam),
+            (
+                Steam::TimedOut,
+                Record::NeverAdopted,
+                NativeRule::UnadoptedOrSteam,
+            ),
+            (Steam::NotRun, Record::None, NativeRule::Steam),
+            (
+                Steam::NotRun,
+                Record::NeverAdopted,
+                NativeRule::UnadoptedOrSteam,
+            ),
+        ] {
+            let at = format!("{platform} {steam:?} {record:?}");
+            let (replay, probe) = rule_world(platform, true, steam, record);
+            let got = uninstall_route::native_rule(
+                &replay.ctx,
+                &replay.host.adoption,
+                ADOPTION_APP,
+                true,
+            );
+            assert_eq!(got, rule, "{at}");
+            assert_eq!(locked(&probe.argv).len(), 1, "{at}: one probe");
+
+            let (replay, probe) = rule_world(platform, false, steam, record);
+            let got = uninstall_route::native_rule(
+                &replay.ctx,
+                &replay.host.adoption,
+                ADOPTION_APP,
+                false,
+            );
+            let off = if record == Record::None {
+                NativeRule::Steam
+            } else {
+                NativeRule::UnadoptedOrSteam
+            };
+            assert_eq!(got, off, "{at}, setting off");
+            assert!(locked(&probe.argv).is_empty(), "{at}: the setting is off");
+        }
+    }
+}
+
+#[test]
+fn the_native_rule_on_macos_follows_the_setting_and_starts_no_process() {
+    for (setting, record, rule) in [
+        (true, Record::None, NativeRule::GameLib),
+        (true, Record::NeverAdopted, NativeRule::GameLib),
+        (false, Record::None, NativeRule::Steam),
+        (false, Record::NeverAdopted, NativeRule::UnadoptedOrSteam),
+    ] {
+        let (replay, probe) = rule_world("darwin", setting, Steam::Running, record);
+        let got =
+            uninstall_route::native_rule(&replay.ctx, &replay.host.adoption, ADOPTION_APP, setting);
+        assert_eq!(got, rule, "{setting} {record:?}");
+        assert!(locked(&probe.argv).is_empty(), "{setting} {record:?}");
+    }
+}
+
+/// Rows 1 to 8 of the decision table.
+#[test]
+fn the_uninstall_mode_on_windows_and_linux_is_the_decision_table() {
+    use Record::{Adopted, NeverAdopted, None, Unreadable};
+    use Steam::{Closed, NotRun, Running, TimedOut};
+    let rows: &[(&str, bool, Steam, Record, bool, &str)] = &[
+        ("1", true, Running, None, false, "delegate"),
+        ("1", true, TimedOut, None, false, "delegate"),
+        ("1", true, NotRun, None, false, "delegate"),
+        ("2", true, Running, NeverAdopted, true, "gamelib"),
+        ("2", true, TimedOut, NeverAdopted, true, "gamelib"),
+        ("2b", true, Running, Adopted, true, "delegate"),
+        ("2b", true, TimedOut, Unreadable, true, "delegate"),
+        ("3", true, Closed, None, true, "gamelib"),
+        ("3", true, Closed, NeverAdopted, true, "gamelib"),
+        ("4", false, Running, None, false, "delegate"),
+        ("4", false, Closed, None, false, "delegate"),
+        ("5", false, Running, NeverAdopted, true, "gamelib"),
+        ("6", false, Closed, NeverAdopted, true, "delegate"),
+        ("7", true, Closed, None, false, "delegate"),
+        ("8", true, Running, None, true, "delegate"),
+        ("off, confirmed", false, Running, None, true, "delegate"),
+    ];
+    for platform in ["win32", "linux"] {
+        for &(row, setting, steam, record, confirmed, mode) in rows {
+            let (replay, _) = rule_world(platform, setting, steam, record);
+            assert_eq!(
+                removal_mode(&replay, confirmed),
+                mode,
+                "row {row} on {platform}: {setting} {steam:?} {record:?} {confirmed}"
+            );
+        }
+    }
+}
+
+/// Row 9: without the confirmation GameLib deletes nothing, and starts no process to find that out.
+#[test]
+fn an_unconfirmed_uninstall_on_windows_and_linux_always_goes_to_steam() {
+    for platform in ["win32", "linux"] {
+        for setting in [true, false] {
+            for steam in STEAM_STATES {
+                for record in [Record::None, Record::NeverAdopted] {
+                    let at = format!("{platform} {setting} {steam:?} {record:?}");
+                    let (replay, probe) = rule_world(platform, setting, steam, record);
+                    assert_eq!(removal_mode(&replay, false), "delegate", "{at}");
+                    if record == Record::None {
+                        assert!(
+                            locked(&probe.argv).is_empty(),
+                            "{at}: {:?}",
+                            locked(&probe.argv)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Rows 10, 11 and 12: macOS ignores the confirmation.
+#[test]
+fn the_uninstall_mode_on_macos_ignores_the_confirmation() {
+    use Record::{Adopted, NeverAdopted, None};
+    for (row, setting, record, mode) in [
+        ("10", true, None, "gamelib"),
+        ("10", true, NeverAdopted, "gamelib"),
+        ("11", false, NeverAdopted, "direct"),
+        ("12", false, None, "delegate"),
+        ("12", false, Adopted, "delegate"),
+    ] {
+        for confirmed in [true, false] {
+            let (replay, _) = rule_world("darwin", setting, Steam::Running, record);
+            assert_eq!(
+                removal_mode(&replay, confirmed),
+                mode,
+                "row {row}: {setting} {record:?} {confirmed}"
+            );
+        }
+    }
+}
+
+/// The renderer's flow: ask the rule, confirm exactly where the query's answer shows GameLib's box,
+/// then uninstall. The mode is the one that rule gives.
+#[test]
+fn the_route_query_and_the_uninstall_agree() {
+    for platform in ["win32", "linux", "darwin"] {
+        for setting in [true, false] {
+            for steam in STEAM_STATES {
+                for record in [Record::None, Record::NeverAdopted] {
+                    let (replay, _) = rule_world(platform, setting, steam, record);
+                    let rule = uninstall_route::native_rule(
+                        &replay.ctx,
+                        &replay.host.adoption,
+                        ADOPTION_APP,
+                        route::native_delete_enabled(&replay.ctx),
+                    );
+                    // `delegated` is the one answer with no box, so no confirmation.
+                    let confirmed = rule != NativeRule::Steam;
+                    let mode = match rule {
+                        NativeRule::GameLib => "gamelib",
+                        NativeRule::Steam => "delegate",
+                        NativeRule::UnadoptedOrSteam if steam == Steam::Closed => "delegate",
+                        NativeRule::UnadoptedOrSteam if platform == "darwin" => "direct",
+                        NativeRule::UnadoptedOrSteam => "gamelib",
+                    };
+                    assert_eq!(
+                        removal_mode(&replay, confirmed),
+                        mode,
+                        "{platform} {setting} {steam:?} {record:?}: {rule:?}"
+                    );
+                }
+            }
+        }
+    }
 }

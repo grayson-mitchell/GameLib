@@ -307,8 +307,12 @@ describe('Install tab source gates', () => {
     expect(zone).toContain('gates.removeAllCopies')
     expect(zone).toContain('aria-disabled')
     const hook = read(ACTIONS_DIR, 'useUninstallActions.ts')
-    expect(hook).toContain('steamUninstallNeedsConfirm(route)')
-    expect(hook).toContain('.catch(() => CLOSED_STEAM_DELETE_ROUTE)')
+    expect(hook).toContain('uninstallNeedsConfirm(appName, runner)')
+    // The route query and its closed fallback, shared with the library card.
+    const decision = read(ACTIONS_DIR, 'steamUninstallConfirm.ts')
+    expect(decision).toContain('.getSteamDeleteRoute(appName)')
+    expect(decision).toContain('.catch(() => CLOSED_STEAM_DELETE_ROUTE)')
+    expect(decision).toContain('steamUninstallNeedsConfirm(route)')
     expect(hook).toMatch(
       /showDialogModal\(\{[\s\S]*removeAllCopiesConfirmTitle/
     )

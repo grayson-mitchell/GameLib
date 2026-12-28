@@ -148,7 +148,9 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
         appName,
         runner,
         deletePrefixChecked,
-        deleteSettingsChecked && !isDlc
+        deleteSettingsChecked && !isDlc,
+        // The user accepted this box: what lets GameLib delete a Steam game.
+        true
       )
       if (isStore(runner, 'sideload') && location.pathname.match(/gamepage/)) {
         navigate('/#library')

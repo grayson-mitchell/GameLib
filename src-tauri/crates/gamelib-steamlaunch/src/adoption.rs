@@ -2005,18 +2005,20 @@ pub fn uninstall_native(
 }
 
 /// `uninstallUnadoptedNativeDirectly`: a GameLib native install the running Steam never adopted ignores
-/// `steam://uninstall`, so it is removed directly (mode `direct`). Gate: the Play decision is `restart`
-/// or `open-steam`, the native ACF reads `installed` with an install path, and the record's manifest is
-/// the one next to that install. Anything else answers `None`: the route delegates as before.
-/// `roots` are the native poll roots; `removal_inputs` builds the rest of the terminal's inputs, asked
-/// only when removing. With Steam stopped the decision is `ClearAndLaunch`, so the uninstall delegates to
-/// `steam://uninstall`, which starts Steam (and Steam loads the install first); a record that survived a
-/// quit does not change that.
+/// `steam://uninstall`, so GameLib removes it itself, in the caller's `mode`: `direct` on macOS,
+/// `gamelib` (with its running-game check) on Windows and Linux. Gate: the Play decision is `restart` or
+/// `open-steam`, the native ACF reads `installed` with an install path, and the record's manifest is the
+/// one next to that install. Anything else answers `None`: the route delegates. `roots` are the native
+/// poll roots; `removal_inputs` builds the rest of the terminal's inputs, asked only when removing. With
+/// Steam stopped the decision is `ClearAndLaunch`, so the uninstall delegates to `steam://uninstall`,
+/// which starts Steam (and Steam loads the install first); a record that survived a quit does not change
+/// that.
 pub fn uninstall_unadopted(
     ctx: &LaunchCtx,
     host: &AdoptionHost,
     app_id: &str,
     roots: &Value,
+    mode: &str,
     removal_inputs: &dyn Fn() -> Map<String, Value>,
 ) -> Option<Value> {
     let record = read_pending(ctx, app_id)?;
@@ -2063,15 +2065,9 @@ pub fn uninstall_unadopted(
         return None;
     }
     log::info!(
-        "SteamGame: running Steam never adopted the GameLib install of appId {app_id} — removing it directly instead of steam://uninstall"
+        "SteamGame: running Steam never adopted the GameLib install of appId {app_id} — removing it in mode {mode} instead of steam://uninstall"
     );
-    Some(uninstall_native(
-        ctx,
-        host,
-        app_id,
-        "direct",
-        removal_inputs(),
-    ))
+    Some(uninstall_native(ctx, host, app_id, mode, removal_inputs()))
 }
 
 #[cfg(test)]
