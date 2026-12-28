@@ -27,6 +27,9 @@ const VersionRow =
   jest.requireActual<typeof import('../VersionRow')>('../VersionRow').default
 const SizeRow =
   jest.requireActual<typeof import('../SizeRow')>('../SizeRow').default
+const useLibraryState = jest.requireActual<
+  typeof import('frontend/state/libraryState')
+>('frontend/state/libraryState').default
 // Importing the helpers attaches the real API, so the fake goes in afterwards.
 Object.assign(window, {
   api: {
@@ -407,5 +410,123 @@ describe('Modify… beside a version choice', () => {
     await press('Apply')
 
     expect(mockUpdateGame).not.toHaveBeenCalled()
+  })
+})
+
+describe('the pin on the Version row', () => {
+  const PINNED_REASON = 'This game is pinned. Use Change version… to update it'
+  const value = () => document.querySelector('.fact__value')!
+  const update = () => screen.getByText('Update')
+
+  it('says the pinned version is older than the newest one', async () => {
+    await show({ gameInfo: onOld({ pinnedVersion: true }) })
+
+    expect(value().textContent).toBe('1.0 · pinned to an older version')
+  })
+
+  it.each([
+    ['the newest version is installed', installed, details()],
+    ['the details are not read', onOld, null],
+    ['GOG lists no versions', onOld, details([], [])]
+  ])('says only that it is pinned when %s', async (_name, game, info) => {
+    await show({
+      gameInfo: game({ pinnedVersion: true }),
+      installInfo: info
+    })
+
+    expect(value().textContent).toMatch(/^1\.[01] · pinned to this version$/)
+  })
+
+  it('says pinned, not available, while an update is listed', async () => {
+    await show({
+      gameInfo: onOld({ pinnedVersion: true }),
+      hasUpdate: true
+    })
+
+    expect(value().textContent).toBe('1.0 · pinned to an older version')
+  })
+
+  it('does not call a beta version older than a default channel one', async () => {
+    const beta = build('b-beta-1', '0.9', '2026-03-01T00:00:00Z', 'beta')
+    await show({
+      gameInfo: installed({
+        version: '0.9',
+        buildId: 'b-beta-1',
+        branch: 'beta',
+        pinnedVersion: true
+      }),
+      installInfo: details([NEW, beta])
+    })
+
+    expect(value().textContent).toBe('0.9 · pinned to this version')
+  })
+
+  it('says pinned with an unknown version too', async () => {
+    await show({
+      gameInfo: installed({ version: '', pinnedVersion: true }),
+      hasUpdate: true
+    })
+
+    expect(value().textContent).toBe('Unknown · pinned to this version')
+    expect(value().getAttribute('title')).toBe(
+      "Unknown: GameLib doesn't update this game while it is pinned"
+    )
+  })
+
+  it('says in the tooltip that GameLib leaves the game alone', async () => {
+    await show({ gameInfo: onOld({ pinnedVersion: true }) })
+
+    expect(value().getAttribute('title')).toBe(
+      "1.0: GameLib doesn't update this game while it is pinned"
+    )
+  })
+
+  it('greys Update and points to Change version…', async () => {
+    const handleUpdate = jest.fn()
+    await show({ gameInfo: onOld({ pinnedVersion: true }), handleUpdate })
+
+    expect(update().getAttribute('aria-disabled')).toBe('true')
+    expect(update().getAttribute('title')).toBe(PINNED_REASON)
+    await press('Update')
+    expect(handleUpdate).not.toHaveBeenCalled()
+  })
+
+  it('gives the move as the reason while the game is being moved', async () => {
+    await show({
+      gameInfo: onOld({ pinnedVersion: true }),
+      is: { ...IDLE, moving: true }
+    })
+
+    expect(update().getAttribute('title')).toBe('Wait for the move to finish')
+  })
+
+  it('leaves a game that is not pinned as it was', async () => {
+    const handleUpdate = jest.fn()
+    await show({ gameInfo: onOld(), handleUpdate })
+
+    expect(value().textContent).toBe('1.0 · up to date')
+    expect(value().getAttribute('title')).toBe('1.0')
+    expect(update().getAttribute('aria-disabled')).toBeNull()
+    await press('Update')
+    expect(handleUpdate).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a game that gets pinned off the update list', async () => {
+    useLibraryState.setState({ gameUpdates: [APP, 'other'] })
+    await openVersions({ gameInfo: onOld(), hasUpdate: true })
+
+    await flipKeep()
+    await press('Apply')
+
+    expect(useLibraryState.getState().gameUpdates).toEqual(['other'])
+  })
+
+  it('leaves the update list alone when nothing is pinned', async () => {
+    useLibraryState.setState({ gameUpdates: [APP] })
+    await openVersions({ gameInfo: installed() })
+
+    await press('Apply')
+
+    expect(useLibraryState.getState().gameUpdates).toEqual([APP])
   })
 })

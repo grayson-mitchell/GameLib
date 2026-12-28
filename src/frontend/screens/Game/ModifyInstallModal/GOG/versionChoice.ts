@@ -1,5 +1,5 @@
 import type { GameInfo, InstallInfo } from 'common/types'
-import type { BuildItem } from 'common/types/gog'
+import type { BuildItem, GogInstallInfo } from 'common/types/gog'
 import { isStore } from 'common/storeCapabilities'
 
 /** The builds of one beta channel, newest first. No channel means the default. */
@@ -20,6 +20,10 @@ export function buildsOfBranch(
 export interface GogVersionChoice {
   /** A version can be chosen. Not for a Linux build. */
   canChange: boolean
+  /** The game is kept at its installed version. */
+  pinned: boolean
+  /** Pinned, and behind the newest build of the installed channel. */
+  older: boolean
 }
 
 /**
@@ -30,9 +34,19 @@ export interface GogVersionChoice {
  */
 export function gogVersionChoice(
   gameInfo: GameInfo,
-  _installInfo: InstallInfo | null
+  installInfo: InstallInfo | null
 ): GogVersionChoice | null {
   if (!isStore(gameInfo, 'gog')) return null
 
-  return { canChange: gameInfo.install.platform !== 'linux' }
+  const { platform, pinnedVersion, buildId, branch } = gameInfo.install
+  const pinned = !!pinnedVersion
+  const builds = (installInfo as GogInstallInfo | null)?.manifest?.builds
+  const newest = buildsOfBranch(builds || [], branch)[0]?.build_id
+
+  return {
+    canChange: platform !== 'linux',
+    pinned,
+    // An unread list means not older.
+    older: pinned && !!buildId && !!newest && newest !== buildId
+  }
 }

@@ -355,11 +355,15 @@
                 "steamManaged": "Steam manages this copy. Turn optional content on or off in Steam: the game's Properties → DLC.",
                 "title": "Optional content"
             },
+            "pinned": "· pinned to this version",
+            "pinnedOlder": "· pinned to an older version",
+            "pinnedTitle": "{{version}}: GameLib doesn't update this game while it is pinned",
             "platforms": "Platforms",
             "reason": {
                 "installing": "Wait for the install to finish",
                 "launching": "Wait for the game to start",
                 "moving": "Wait for the move to finish",
+                "pinned": "This game is pinned. Use Change version… to update it",
                 "playing": "Quit the game first",
                 "queued": "Wait for the queued download",
                 "settingFolder": "Wait for the folder change to finish",

@@ -4,6 +4,7 @@ import type { BuildItem, GogGameInfo } from 'common/types/gog'
 import { isStore } from 'common/storeCapabilities'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import useLibraryState from 'frontend/state/libraryState'
 import { UpdateComponent } from 'frontend/components/UI'
 import {
   Dialog,
@@ -108,6 +109,12 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
       gameInfo.runner,
       !!selectedBuild
     )
+    // The next update check skips a pinned game. Its badge goes now.
+    if (selectedBuild) {
+      useLibraryState
+        .getState()
+        .dropGameUpdate(gameInfo.app_name, 'versionPinned')
+    }
 
     onClose()
   }

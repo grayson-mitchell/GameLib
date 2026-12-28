@@ -76,7 +76,9 @@ const ChangeVersionAction = ({
  *
  * quick 261229-c3f: a GOG game's version is chosen here, through Change
  * version…. It is gated by `gates.modify`, not `gates.update`: applying it
- * queues the same kind of update as Modify… on the Size row.
+ * queues the same kind of update as Modify… on the Size row. A pinned game says
+ * so in place of "available" and "up to date", and its Update is greyed, since
+ * an update would install the newest version and leave the pin on.
  */
 const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -130,6 +132,16 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
     )
   }
 
+  const pinnedText = choice?.pinned
+    ? choice.older
+      ? t(
+          'gamelib:gamepage.installTab.pinnedOlder',
+          '· pinned to an older version'
+        )
+      : t('gamelib:gamepage.installTab.pinned', '· pinned to this version')
+    : undefined
+  const unknownText = t('gamelib:gamepage.installTab.versionUnknown', 'Unknown')
+
   const availableText = availableVersion
     ? t('gamelib:gamepage.installTab.available', '· {{version}} available', {
         version: availableVersion
@@ -139,10 +151,28 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const reasonFor = (gate: InstallActionGate) =>
     gate.reason ? gateReasonText(gate.reason, t) : undefined
 
+  // The gate's own reason wins while the gate is closed.
+  const updateReason =
+    reasonFor(gates.update) ??
+    (choice?.pinned
+      ? t(
+          'gamelib:gamepage.installTab.reason.pinned',
+          'This game is pinned. Use Change version… to update it'
+        )
+      : undefined)
+
   return (
     <FactRow
       label={t('gamelib:gamepage.installTab.version', 'Version')}
-      valueTitle={version}
+      valueTitle={
+        choice?.pinned
+          ? t(
+              'gamelib:gamepage.installTab.pinnedTitle',
+              "{{version}}: GameLib doesn't update this game while it is pinned",
+              { version: version || unknownText }
+            )
+          : version
+      }
       failure={
         verifyRow.phase === 'failed'
           ? {
@@ -180,8 +210,8 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
                 'gamelib:gamepage.installTab.busy.updating',
                 'Updating…'
               )}
-              disabled={gates.update.disabled}
-              disabledReason={reasonFor(gates.update)}
+              disabled={gates.update.disabled || choice?.pinned}
+              disabledReason={updateReason}
               onClick={handleUpdate}
             />
           )}
@@ -192,7 +222,11 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
         </>
       }
     >
-      {version ? (
+      {pinnedText ? (
+        <>
+          {version || unknownText} {pinnedText}
+        </>
+      ) : version ? (
         <>
           {version}{' '}
           {hasUpdate ? (
@@ -203,7 +237,7 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
         </>
       ) : (
         <>
-          {t('gamelib:gamepage.installTab.versionUnknown', 'Unknown')}
+          {unknownText}
           {hasUpdate && (
             <>
               {' '}
