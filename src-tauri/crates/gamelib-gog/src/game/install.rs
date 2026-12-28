@@ -34,7 +34,7 @@ use crate::library::reads::{game_info_or_stub, object_of};
 use crate::library::write_installed;
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
-use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE};
+use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE, SILENT_RUN};
 use crate::setup::{
     setup, withdraw_install_after_setup_failure, SetupGameInfo, SetupInstall, SetupRequest,
     SETUP_NOT_RUN_ERROR,
@@ -161,8 +161,11 @@ async fn install_claimed(
         return Ok(Status::abort());
     }
     let heard = watched.heard();
+    // Read now, before anything of GameLib's own could write a manifest.
+    let written = manifest.written_since();
     let reported = || heard.failed.then(|| REPORTED_FAILURE.to_string());
-    if let Some(error) = res.error.or_else(reported) {
+    let silent = || (watched.silent() && !written).then(|| SILENT_RUN.to_string());
+    if let Some(error) = res.error.or_else(reported).or_else(silent) {
         log(
             ctx,
             Level::Error,
@@ -172,8 +175,7 @@ async fn install_claimed(
         let cause = heard.disk_full.then_some(FailCause::DiskFull);
         return Ok(Status::error(Some(error)).with_cause(cause));
     }
-    // Read now, before anything of GameLib's own could write a manifest.
-    let confirmed = manifest.written_since() || heard.finished;
+    let confirmed = written || heard.finished;
     clear_baseline(ctx, app);
 
     // Installation succeeded: save the new game info to the installed games store.

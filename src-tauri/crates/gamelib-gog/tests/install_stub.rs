@@ -612,6 +612,35 @@ async fn a_full_disk_fails_an_install_and_an_update_and_names_the_cause() {
     }
 }
 
+/// A gogdl that ends at exit 0 without printing a word did nothing (Empire Earth, 2026-12-25: a resumed download that was over
+/// in 3 s). It is a failure, nothing is recorded, and the saved size stays for the retry.
+#[tokio::test]
+async fn a_run_that_printed_nothing_fails_an_install_and_an_update() {
+    let w = world(Shutdown::new());
+    seed(&w);
+    let case = scripted_case(w.rig.tmp.path(), "silent", "", "", 0);
+
+    let answer = dispatch(
+        "gog_install",
+        &[install_args(&w), w.rig.host(&case)],
+        &w.rig.ctx,
+    )
+    .await;
+    assert_eq!(
+        answer,
+        Ok(json!({ "status": "error", "error": "gogdl ended without doing anything" }))
+    );
+    assert!(installed(&w).is_empty());
+
+    seed_installed(&w);
+    let before = installed_values(&w);
+    let args = [json!(APP), Value::Null, w.rig.host(&case)];
+    let answer = dispatch("gog_update", &args, &w.rig.ctx).await;
+    assert_eq!(answer, Ok(json!({ "status": "error" })));
+    assert_eq!(installed_values(&w), before);
+    assert_eq!(w.rig.spawn_count(), 2, "both runs were gogdl's");
+}
+
 /// A run the user ended is an abort with no cause, whatever it had printed.
 #[tokio::test]
 async fn a_cancelled_run_on_a_full_disk_is_still_an_abort() {
