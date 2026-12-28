@@ -21,6 +21,7 @@ use gamelib_launch::runner::call_runner::{ExecResult, RunnerCallArgs, RunnerHost
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_nile::ctx::NileCtx;
 use gamelib_nile::dispatch;
+#[cfg(unix)]
 use gamelib_nile::game::before::RunBefore;
 use gamelib_nile::game::install::{install, stop};
 use gamelib_nile::game::InstallArgs;

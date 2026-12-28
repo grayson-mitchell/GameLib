@@ -1374,6 +1374,7 @@ impl Drop for Locked {
     }
 }
 
+#[cfg(unix)]
 fn is_failed_delete_line(line: &str) -> bool {
     line.contains("could not be deleted") && !line.contains("not provably")
 }
