@@ -36,7 +36,8 @@
 //! A quit is the handle's quitting flag, not a command: a run the exit ends may settle before
 //! [`Command::MarkQuitting`] is received, and a full channel drops that command altogether. Once the
 //! flag is set no run is started and no settle finishes, records or removes anything, so the head
-//! is still queued for the next process to resume.
+//! is still queued for the next process to resume. The one exception is the history of a cancelled
+//! run: its entry has left the queue already, so its end still records it.
 //!
 //! An app has one run at a time. A resume that arrives before the run a pause aborted has settled
 //! queues its start behind that run, and every start, queued or not, takes the next generation
@@ -1077,12 +1078,18 @@ impl Actor {
         } = self.runs.remove(index);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         // Ahead of everything else and whatever the outcome: a run the quit ended did not fail and
-        // did not finish (D-02).
+        // did not finish (D-02). A cancelled one's entry has left the queue, so it is only recorded,
+        // unless it is superseded: then the cancel recorded it.
         if self.is_quitting() {
-            self.log(
-                Level::Info,
-                &format!("The app is quitting; {app} stays in the download queue"),
-            );
+            if stop != Some(Stop::Cancelled) {
+                self.log(
+                    Level::Info,
+                    &format!("The app is quitting; {app} stays in the download queue"),
+                );
+            } else if !self.is_superseded(&app, generation) {
+                element::set_end_time(&mut element, self.ctx.clock.now_ms());
+                self.record_run(element, stop, &outcome);
+            }
             return;
         }
         if self.is_superseded(&app, generation) {
@@ -1092,11 +1099,17 @@ impl Actor {
             self.latest.remove(&app);
         }
         if self.ctx.shutdown.token().is_cancelled() && outcome.status != DmStatus::Done {
-            // The exit cancelled it. Settling it would take the download out of the queue.
-            self.log(
-                Level::Info,
-                &format!("The app is exiting; {app} stays in the download queue"),
-            );
+            // The exit cancelled it. Settling it would take the download out of the queue, which
+            // a cancelled one has left already.
+            if stop == Some(Stop::Cancelled) {
+                element::set_end_time(&mut element, self.ctx.clock.now_ms());
+                self.record_run(element, stop, &outcome);
+            } else {
+                self.log(
+                    Level::Info,
+                    &format!("The app is exiting; {app} stays in the download queue"),
+                );
+            }
             return self.end_loop();
         }
         element::set_end_time(&mut element, self.ctx.clock.now_ms());
@@ -1118,11 +1131,7 @@ impl Actor {
             self.current = None;
         }
         let runner = element::runner(&element).map(str::to_owned);
-        // A run deferred to a guided setup installed nothing, so it is not history.
-        if !outcome.deferred_to_setup {
-            let status = (!outcome.unreported).then_some(outcome.status);
-            self.add_to_finished(element, status, done && outcome.unconfirmed);
-        }
+        self.record_run(element, stop, &outcome);
         match requeued {
             Some(asked) => self.keep_queued_again(&asked),
             None => {
@@ -1132,6 +1141,25 @@ impl Actor {
             }
         }
         self.advance(Pass::Next).await;
+    }
+
+    /// Records how the run of `element` ended. A cancelled one that did not finish is recorded as
+    /// cancelled, whatever it answered, and the GOG redistributables then not at all.
+    fn record_run(&mut self, element: Json, stop: Option<Stop>, outcome: &RunOutcome) {
+        // A run deferred to a guided setup installed nothing, so it is not history.
+        if outcome.deferred_to_setup {
+            return;
+        }
+        let done = outcome.status == DmStatus::Done && !outcome.unreported;
+        let status = if stop == Some(Stop::Cancelled) && !done {
+            if is_redist(&element) {
+                return;
+            }
+            Some(DmStatus::Abort)
+        } else {
+            (!outcome.unreported).then_some(outcome.status)
+        };
+        self.add_to_finished(element, status, done && outcome.unconfirmed);
     }
 
     /// Notes on every cancelled run of `element`'s entry that the download was asked for again.

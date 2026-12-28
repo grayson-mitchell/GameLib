@@ -13,9 +13,10 @@ use std::time::Duration;
 
 use common::fakes::{element_value, park, Scenario};
 use gamelib_downloads::handle::{Command, QueueState};
-use gamelib_downloads::ports::Emitter;
+use gamelib_downloads::ports::{BoxFuture, Emitter, RunOutcome, Runner};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
+use tokio_util::sync::CancellationToken;
 
 /// A scenario and everything it has done so far.
 struct Queue {
@@ -3036,5 +3037,221 @@ async fn the_renderer_is_sent_the_history_the_cancel_wrote() {
 
         let last = seen.0.lock().unwrap().last().cloned();
         assert_eq!(last, Some(vec!["a:abort".to_owned()]), "{command:?}");
+    }
+}
+
+/// The queue's two ways of hearing that the app is closing.
+#[derive(Debug, Clone, Copy)]
+enum Closing {
+    Quit,
+    Exit,
+}
+
+const CLOSINGS: [Closing; 2] = [Closing::Quit, Closing::Exit];
+
+async fn close(queue: &Queue, how: Closing) {
+    match how {
+        Closing::Quit => queue.scenario.handle.mark_quitting(),
+        Closing::Exit => queue.scenario.fakes.ctx.shutdown.token().cancel(),
+    }
+    park().await;
+}
+
+/// What a run can answer after its cancel, and what is then recorded.
+const ANSWERS: [(&str, &str); 3] = [("abort", "abort"), ("error", "abort"), ("done", "done")];
+
+#[test]
+fn the_end_of_a_cancelled_run_records_cancelled_or_finished() {
+    for (answer, recorded) in ANSWERS {
+        common::fakes::on_paused_runtime(move || async move {
+            for command in removals("a", "gog") {
+                let case = format!("{answer}, {command:?}");
+                let mut queue = Queue::with(&["a"]).await;
+                queue.run(command).await;
+                assert!(queue.history_writes().is_empty(), "{case}");
+
+                queue.settle("a", answer).await;
+
+                assert_eq!(
+                    queue.history_writes(),
+                    [[format!("a:{recorded}")]],
+                    "{case}"
+                );
+                assert!(queue.queued().is_empty(), "{case}");
+            }
+        });
+    }
+}
+
+// The watchdog gives up on a run that answers nothing, cancelled or not.
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_run_the_watchdog_ends_is_recorded_as_cancelled() {
+    for command in removals("a", "gog") {
+        let mut queue = Queue::with(&["a"]).await;
+        queue.run(command.clone()).await;
+
+        queue.advance(8 * 60 * 1000 + 1000).await;
+
+        assert_eq!(queue.history_writes(), [["a:abort"]], "{command:?}");
+    }
+}
+
+/// A runner whose run task fails once it is cancelled.
+struct FailingTask;
+
+impl Runner for FailingTask {
+    fn install(&self, _element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+        Box::pin(async move {
+            cancel.cancelled().await;
+            // Unwinds without the panic hook, so the test's output stays quiet.
+            std::panic::resume_unwind(Box::new("scripted"))
+        })
+    }
+
+    fn update(&self, element: Json, cancel: CancellationToken) -> BoxFuture<RunOutcome> {
+        self.install(element, cancel)
+    }
+
+    fn busy(&self, _element: &Json) -> bool {
+        false
+    }
+
+    fn abortable(&self, _element: &Json) -> bool {
+        false
+    }
+
+    fn abort(&self, _element: &Json) -> bool {
+        false
+    }
+
+    fn stop(&self, _element: &Json) {}
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_run_whose_task_fails_is_recorded_as_cancelled() {
+    for command in removals("a", "gog") {
+        let mut queue = Queue::new(json!({}));
+        queue.scenario.fakes.ctx.runner = Arc::new(FailingTask);
+        queue.scenario.restart();
+        queue.scenario.enqueue("a", "gog").await;
+        assert_eq!(queue.state(), "running");
+
+        queue.run(command.clone()).await;
+
+        assert_eq!(queue.history_writes(), [["a:abort"]], "{command:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_redist_leaves_no_history_however_its_run_ends() {
+    for command in removals("gog-redist", "gog") {
+        for answer in ["abort", "error"] {
+            for paused in [false, true] {
+                let case = format!("{answer}, paused: {paused}, {command:?}");
+                let mut queue = redist_queue(false).await;
+                if paused {
+                    queue.run(Command::Pause).await;
+                }
+                queue.run(command.clone()).await;
+
+                queue.settle("gog-redist", answer).await;
+
+                assert!(queue.history_writes().is_empty(), "{case}");
+                assert_eq!(queue.queued(), ["w"], "{case}");
+                assert_eq!(queue.pending(), ["install:gog:w"], "{case}");
+            }
+        }
+
+        // One that finished all the same is listed, as any run that finished.
+        let queue = redist_queue(false).await;
+        queue.run(command.clone()).await;
+        queue.settle("gog-redist", "done").await;
+        assert_eq!(queue.finished(), ["gog-redist:done"], "{command:?}");
+    }
+
+    // Nobody cancelled this one.
+    let queue = redist_queue(false).await;
+    queue.settle("gog-redist", "error").await;
+    assert_eq!(queue.finished(), ["gog-redist:error"]);
+}
+
+#[test]
+fn a_cancel_is_recorded_when_the_app_closes_before_the_run_has_ended() {
+    for how in CLOSINGS {
+        for (answer, recorded) in ANSWERS {
+            common::fakes::on_paused_runtime(move || async move {
+                for command in removals("a", "gog") {
+                    let case = format!("{how:?}, {answer}, {command:?}");
+                    let mut queue = Queue::with(&["a", "b"]).await;
+                    queue.run(command).await;
+                    close(&queue, how).await;
+                    queue.advance(1000).await;
+                    let ended_at = queue.scenario.fakes.ctx.clock.now_ms();
+
+                    queue.settle("a", answer).await;
+
+                    assert_eq!(
+                        queue.history_writes(),
+                        [[format!("a:{recorded}")]],
+                        "{case}"
+                    );
+                    let entry = queue.scenario.info()["finished"][0].clone();
+                    assert_eq!(entry["endTime"], json!(ended_at), "{case}");
+                    assert_eq!(queue.queued(), ["b"], "{case}");
+                    // A run the exit cut short moves nothing on; one that finished first may.
+                    if answer != "done" {
+                        assert_eq!(queue.installs("b"), 0, "{case}");
+                        let lines = log_lines(&mut queue);
+                        let stays = "stays in the download queue";
+                        assert!(
+                            !lines.iter().any(|l| l.contains(stays)),
+                            "{case}: {lines:?}"
+                        );
+                    }
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn a_cancel_of_a_superseded_run_is_recorded_once_when_the_app_closes() {
+    for how in CLOSINGS {
+        for answer in ["abort", "done"] {
+            common::fakes::on_paused_runtime(move || async move {
+                let case = format!("{how:?}, {answer}");
+                let mut queue = Queue::new(json!({}));
+                queue.scenario.enqueue("1", "gog").await;
+                queue.run(Command::Pause).await;
+                queue.scenario.enqueue("1", "nile").await;
+                queue.run(cancel_of("1", "gog", false)).await;
+                close(&queue, how).await;
+
+                queue.settle("1", answer).await;
+
+                assert_eq!(queue.history_writes(), [["1:abort"]], "{case}");
+                assert_eq!(queue.queued_entries(), ["nile:1"], "{case}");
+            });
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_run_deferred_to_a_guided_setup_leaves_no_history() {
+    for how in [None, Some(Closing::Quit)] {
+        let mut queue = Queue::with(&["a"]).await;
+        queue.run(cancel_of("a", "gog", false)).await;
+        if let Some(how) = how {
+            close(&queue, how).await;
+        }
+
+        queue.scenario.fakes.runner.settle(
+            "a",
+            &json!({ "resolve": { "status": "abort", "deferredToSetup": true } }),
+        );
+        park().await;
+
+        assert!(queue.history_writes().is_empty(), "{how:?}");
+        assert!(queue.queued().is_empty(), "{how:?}");
     }
 }
