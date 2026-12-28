@@ -228,6 +228,9 @@ pub trait LinkPorts {
     /// A link launch failed: brings GameLib forward (unless `--no-gui`) and shows the message; returns once it is dismissed.
     fn show_launch_failed(&self, message: &Text);
 
+    /// Whether the app has begun to exit.
+    fn exiting(&self) -> bool;
+
     /// Exits the app.
     fn exit_app(&self);
 
@@ -605,7 +608,9 @@ fn launch_installed<P: LinkPorts + ?Sized>(
         Err(_) => true,
         Ok(status) => status.as_deref() == Some("error"),
     };
-    if failed && ports.in_app_dialog_raise_count() <= dialogs_before {
+    // A launch that ended once the exit had begun is not a failed launch: the quit cut it off. The launch answers the plain
+    // word `error` for both, so the answer alone cannot tell them apart.
+    if failed && !ports.exiting() && ports.in_app_dialog_raise_count() <= dialogs_before {
         ports.log(Level::Error, LAUNCH_FAILED_LOG);
         ports.show_launch_failed(&Text {
             key: LAUNCH_FAILED.0,
@@ -808,6 +813,8 @@ mod tests {
         /// The in-app dialog count read after the launch (it reads 0 before).
         count_after_launch: u64,
         install_answer: InstallAnswer,
+        /// The app has begun to exit.
+        exiting: bool,
         calls: std::cell::RefCell<Vec<String>>,
         reads: std::cell::Cell<u64>,
         launched: std::cell::Cell<bool>,
@@ -827,6 +834,7 @@ mod tests {
                 steam_answer: Ok(true),
                 count_after_launch: 0,
                 install_answer: InstallAnswer::Decline,
+                exiting: false,
                 calls: Default::default(),
                 reads: Default::default(),
                 launched: Default::default(),
@@ -890,6 +898,9 @@ mod tests {
         fn show_launch_failed(&self, message: &Text) {
             let title = &message.params[0].1;
             self.note(&format!("box:{}:{}:{title}", message.key, message.default));
+        }
+        fn exiting(&self) -> bool {
+            self.exiting
         }
         fn exit_app(&self) {
             self.note("exit");
@@ -1024,6 +1035,60 @@ mod tests {
         )
         .unwrap();
         assert!(!offer.calls().iter().any(|call| call.starts_with("box")));
+    }
+
+    /// The exit cuts a launch off, and the launch answers as a failed one does: nothing failed that the person must hear.
+    #[test]
+    fn a_launch_that_ends_once_the_exit_has_begun_shows_no_box() {
+        let exiting = |runner: Runner| Mock {
+            exiting: true,
+            ..Mock::new(runner, true)
+        };
+        let answered = Mock {
+            launch_answer: Ok(Some("error".to_string())),
+            ..exiting(Runner::Gog)
+        };
+        let errored = Mock {
+            launch_answer: Err("boom".to_string()),
+            ..exiting(Runner::Legendary)
+        };
+        let refused = Mock {
+            steam_answer: Ok(false),
+            ..exiting(Runner::Steam)
+        };
+        let steam_errored = Mock {
+            steam_answer: Err("no steam".to_string()),
+            ..exiting(Runner::Steam)
+        };
+        for (mock, url, call, answer) in [
+            (
+                answered,
+                "gamelib://launch?appName=Quail&runner=gog",
+                "launch",
+                Ok(Some("error".to_string())),
+            ),
+            (
+                errored,
+                "gamelib://launch?appName=Quail&runner=legendary",
+                "launch",
+                Err("boom".to_string()),
+            ),
+            (
+                refused,
+                "gamelib://launch?appName=Quail&runner=steam",
+                "steam",
+                Ok(Some("error".to_string())),
+            ),
+            (
+                steam_errored,
+                "gamelib://launch?appName=Quail&runner=steam",
+                "steam",
+                Err("no steam".to_string()),
+            ),
+        ] {
+            assert_eq!(handle(url, ctx(false), &mock), answer, "{url}");
+            assert_eq!(mock.calls(), vec![call], "{url}");
+        }
     }
 
     #[test]

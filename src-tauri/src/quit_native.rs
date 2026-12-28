@@ -12,8 +12,9 @@
 //!
 //! GameLib's own update (99-06) is the second way in: [`end_work_for_update`] asks the same question and ends the same things
 //! through the same ports, on the update's thread, and leaves the exit to the update's restart. It claims the same flight, so
-//! the two never run a teardown beside each other. It also asks for a long task the download queue does not hold (a Wine
-//! install, a game move: [`LASTING_WORK`]), since an update restarts an app that nobody asked to close just then.
+//! the two never run a teardown beside each other. Both ask about a move and an uninstall the registrants show
+//! ([`long_work`]). Only the update also asks about another long task (a Wine install, an import, a repair), since it
+//! restarts an app that nobody asked to close just then.
 //!
 //! The box's buttons are `[No, Yes]` as before. On macOS the first button is the NSAlert default, so Return answers No; Esc and
 //! closing the box are a dismissal (`null`). Only an answer of index 1 is `QuitAndEnd`; every other answer is `Stay`.
@@ -23,7 +24,7 @@ use super::*;
 use crate::game_native::{ProdReads, RunnerReads};
 use gamelib_app::app_update::WorkEnded;
 use gamelib_app::links::Text;
-use gamelib_app::quit::{QuitAnswer, QuitPorts, QuitPrompt};
+use gamelib_app::quit::{LongWork, QuitAnswer, QuitPorts, QuitPrompt};
 use gamelib_i18n::Catalog;
 use serde_json::{json, Map};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,9 +43,9 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn games_running(&self) -> Result<Value, String>;
     /// The running games, `[{ runner, key }]`: the tracked runs and the followed Steam games.
     fn running_games(&self) -> Result<Value, String>;
-    /// Whether a long task the other reads do not see is running. Only an update asks.
-    fn other_work_running(&self) -> bool {
-        false
+    /// The long tasks running that the other reads do not see.
+    fn long_work(&self) -> LongWork {
+        LongWork::default()
     }
     /// The library's title for one game: a string, or null for none.
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String>;
@@ -56,19 +57,17 @@ pub(crate) trait QuitReads: Send + Sync + 'static {
     fn kill_tracked(&self) -> Result<u32, String>;
 }
 
-/// The registrants of the work that outlasts a short wait and that the download queue and the game registry do not hold: a
-/// move, an import, a repair and an uninstall. A Wine install and a Winetricks run are read from their own state
+/// The long tasks the registrants `held` stand for: the work that outlasts a short wait and that the download queue and the
+/// game registry do not hold. A Wine install and a Winetricks run are read from their own state
 /// (`wine_dispatch::long_task_running`), as the `wine` registrant is also held by every short read.
-const LASTING_WORK: [&str; 4] = [
-    crate::move_native::REGISTRANT,
-    crate::import_native::REGISTRANT,
-    crate::game_control_native::REGISTRANT,
-    crate::uninstall_native::REGISTRANT,
-];
-
-/// Whether one of the registrants `held` is a [`LASTING_WORK`] one.
-fn holds_lasting_work(held: &[&str]) -> bool {
-    held.iter().any(|name| LASTING_WORK.contains(name))
+fn long_work(held: &[&str]) -> LongWork {
+    let holds = |name: &str| held.contains(&name);
+    LongWork {
+        moving: holds(crate::move_native::REGISTRANT),
+        uninstalling: holds(crate::uninstall_native::REGISTRANT),
+        other: holds(crate::import_native::REGISTRANT)
+            || holds(crate::game_control_native::REGISTRANT),
+    }
 }
 
 /// The production reads: the dispatch functions the quit's TypeScript reached over the sidecar bridge, called in process.
@@ -164,9 +163,10 @@ impl QuitReads for DispatchQuitReads {
         )
     }
 
-    fn other_work_running(&self) -> bool {
-        crate::wine_dispatch::long_task_running()
-            || holds_lasting_work(&gamelib_core::shutdown::global().held())
+    fn long_work(&self) -> LongWork {
+        let mut work = long_work(&gamelib_core::shutdown::global().held());
+        work.other |= crate::wine_dispatch::long_task_running();
+        work
     }
 
     fn game_title(&self, runner: &str, key: &str) -> Result<Value, String> {
@@ -298,9 +298,13 @@ impl QuitPorts for QuitShell {
         self.reads.game_title(runner, key)
     }
 
-    fn other_work_running(&self) -> bool {
-        // A quit keeps its question as it was: it asks the host to exit, and only an update does not.
-        !self.asks_host_to_exit && self.reads.other_work_running()
+    fn long_work(&self) -> LongWork {
+        let work = self.reads.long_work();
+        // A quit leaves `other` out: that question belongs to an update, which restarts an app that nobody asked to close.
+        LongWork {
+            other: work.other && !self.asks_host_to_exit,
+            ..work
+        }
     }
 
     fn ask(&self, prompt: &QuitPrompt) -> Result<QuitAnswer, String> {
@@ -567,7 +571,7 @@ mod tests {
         games: Result<Value, String>,
         list: Result<Value, String>,
         title: Result<Value, String>,
-        other_work: bool,
+        work: LongWork,
     }
 
     impl FakeReads {
@@ -579,14 +583,14 @@ mod tests {
                 games: Ok(json!(false)),
                 list: Ok(json!([])),
                 title: Ok(Value::Null),
-                other_work: false,
+                work: LongWork::default(),
             }
         }
     }
 
     impl QuitReads for FakeReads {
-        fn other_work_running(&self) -> bool {
-            self.other_work
+        fn long_work(&self) -> LongWork {
+            self.work
         }
         fn downloads_running(&self) -> Result<Value, String> {
             self.downloads.clone()
@@ -706,51 +710,103 @@ mod tests {
         }
     }
 
-    #[test]
-    fn only_an_update_asks_about_a_long_task() {
-        let working = |log: &Log| {
-            let mut reads = FakeReads::idle(log);
-            reads.other_work = true;
-            reads
-        };
+    const MOVING: LongWork = LongWork {
+        moving: true,
+        uninstalling: false,
+        other: false,
+    };
+    const UNINSTALLING: LongWork = LongWork {
+        moving: false,
+        uninstalling: true,
+        other: false,
+    };
+    const OTHER_WORK: LongWork = LongWork {
+        moving: false,
+        uninstalling: false,
+        other: true,
+    };
 
-        let log: Log = Default::default();
-        let host = Arc::new(FakeHost::new(&log, json!(0)));
-        run_one(Arc::clone(&host), working(&log));
-        assert_eq!(*log.lock().unwrap(), vec!["exit"], "a quit is as it was");
-
-        let log: Log = Default::default();
-        let host = Arc::new(FakeHost::new(&log, json!(0)));
-        let (_teardown, work) = end_work_for_update(
-            &Arc::new(QuitFlight::new()),
-            Arc::clone(&host) as Arc<dyn NativeHost>,
-            Arc::new(working(&log)),
-            empty_catalog(),
-        )
-        .expect("the question is asked");
-        assert_eq!(work, WorkEnded::Stayed);
-        assert_eq!(*log.lock().unwrap(), vec!["dialog"]);
-        let message = host.dialogs.lock().unwrap()[0]["message"].clone();
-        assert!(
-            message.as_str().unwrap().contains("a game move"),
-            "{message}"
-        );
+    fn working(log: &Log, work: LongWork) -> FakeReads {
+        let mut reads = FakeReads::idle(log);
+        reads.work = work;
+        reads
     }
 
     #[test]
-    fn the_long_tasks_are_read_from_their_registrants() {
+    fn a_quit_asks_about_a_move_and_an_uninstall() {
+        for (work, sentence) in [
+            (MOVING, "A game is being moved."),
+            (UNINSTALLING, "A game is being uninstalled."),
+        ] {
+            let log: Log = Default::default();
+            let host = Arc::new(FakeHost::new(&log, json!(0)));
+            run_one(Arc::clone(&host), working(&log, work));
+            assert_eq!(*log.lock().unwrap(), vec!["dialog"], "{sentence}");
+            let message = host.dialogs.lock().unwrap()[0]["message"].clone();
+            assert!(message.as_str().unwrap().contains(sentence), "{message}");
+
+            let log: Log = Default::default();
+            let host = Arc::new(FakeHost::new(&log, json!(1)));
+            run_one(host, working(&log, work));
+            assert_eq!(
+                *log.lock().unwrap(),
+                vec!["dialog", "mark-quitting", "kill", "exit"],
+                "{sentence}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_quit_asks_nothing_about_other_work_alone() {
+        let log: Log = Default::default();
+        let host = Arc::new(FakeHost::new(&log, json!(0)));
+        run_one(Arc::clone(&host), working(&log, OTHER_WORK));
+        assert_eq!(*log.lock().unwrap(), vec!["exit"]);
+        assert!(host.dialogs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_update_asks_about_a_move_an_uninstall_and_other_work() {
+        for (work, sentence) in [
+            (MOVING, "A game is being moved."),
+            (UNINSTALLING, "A game is being uninstalled."),
+            (OTHER_WORK, "A task such as a Wine download"),
+        ] {
+            let log: Log = Default::default();
+            let host = Arc::new(FakeHost::new(&log, json!(0)));
+            let (_teardown, ended) = end_work_for_update(
+                &Arc::new(QuitFlight::new()),
+                Arc::clone(&host) as Arc<dyn NativeHost>,
+                Arc::new(working(&log, work)),
+                empty_catalog(),
+            )
+            .expect("the question is asked");
+            assert_eq!(ended, WorkEnded::Stayed, "{sentence}");
+            assert_eq!(*log.lock().unwrap(), vec!["dialog"], "{sentence}");
+            let message = host.dialogs.lock().unwrap()[0]["message"].clone();
+            assert!(message.as_str().unwrap().contains(sentence), "{message}");
+        }
+    }
+
+    #[test]
+    fn each_long_task_is_read_from_its_registrant() {
         let shutdown = gamelib_core::shutdown::Shutdown::new();
         // Short reads hold `wine` too, so it must not count as a task of its own.
         let _short = [
             shutdown.register("wine"),
             shutdown.register("game-runner-op"),
         ];
-        assert!(!holds_lasting_work(&shutdown.held()));
-        for name in ["app-move", "app-import", "app-repair", "app-uninstall"] {
+        assert_eq!(long_work(&shutdown.held()), LongWork::default());
+        for (name, work) in [
+            ("app-move", MOVING),
+            ("app-uninstall", UNINSTALLING),
+            ("app-import", OTHER_WORK),
+            ("app-repair", OTHER_WORK),
+        ] {
             let _task = shutdown.register(name);
-            assert!(holds_lasting_work(&shutdown.held()), "{name}");
+            assert_eq!(long_work(&shutdown.held()), work, "{name}");
         }
-        assert!(!holds_lasting_work(&shutdown.held()));
+        assert_eq!(long_work(&shutdown.held()), LongWork::default());
     }
 
     #[test]

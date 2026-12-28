@@ -28,13 +28,14 @@ mod common;
 const QUIT_CASE_FLOOR: usize = 62;
 
 /// The fewest cases each group of the family holds, by case-name prefix.
-const GROUP_FLOORS: [(&str, usize); 10] = [
+const GROUP_FLOORS: [(&str, usize); 11] = [
     ("games-", 25),
     ("yes-", 5),
     ("hosting-", 4),
     ("game-read-", 3),
     ("queue-", 2),
     ("download-only-", 3),
+    ("download-and-", 2),
     ("game-only-", 3),
     ("bridge-hosting-only-", 3),
     ("lock-file-", 5),

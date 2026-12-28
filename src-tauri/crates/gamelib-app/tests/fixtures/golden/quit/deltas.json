@@ -135,6 +135,21 @@
       ]
     },
     {
+      "name": "bridge-beside-a-download-says-both",
+      "decision": "quick-261229-c3g",
+      "reason": "A Yes ends the bridged game too (the bridge exit drains), so a download beside a hosting bridge no longer asks with the download sentence alone: the bridge sentence follows it and carries the question.",
+      "cases": [
+        "download-and-bridge-yes"
+      ],
+      "ops": [
+        {
+          "op": "replace_message",
+          "from": "A download is in progress. It will pick up where it left off next time. | null]] [[t gamelib:box.quit.confirm | Quit anyway? | null]]",
+          "to": "A download is in progress. It will pick up where it left off next time. | null]] [[t box.quit.bridgeHosting | A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway? | null]]"
+        }
+      ]
+    },
+    {
       "name": "bridge-beside-a-game-says-several",
       "decision": "98.5-UAT #46",
       "reason": "The TypeScript named the one registered game (or said a game is running) and ignored the hosting bridge helper, which is a second running game; with a bridge answering hosting beside a running game the box now says several games are running.",
