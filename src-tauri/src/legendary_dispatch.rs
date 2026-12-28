@@ -35,6 +35,7 @@ use gamelib_app::uninstall::Runner;
 use gamelib_engine::config::{self as engine_config, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::runner_log;
 use gamelib_legendary::ctx::{
     GameSettingsSource, GameWineSettings, LegendaryCtx, LegendaryPaths, MacArchProbe,
     MacArchVerdict, Platform,
@@ -246,6 +247,8 @@ fn start_boot(
     ctx: Arc<LegendaryCtx>,
     shutdown: gamelib_core::shutdown::Shutdown,
 ) -> tauri::async_runtime::JoinHandle<()> {
+    // Claimed before the task exists, so no run of this boot can write ahead of the rotation (quick 261229-c3i).
+    runner_log::claim_rotation(&ctx.launch, gamelib_core::paths::LogRunner::Legendary);
     tauri::async_runtime::spawn(boot(ctx, shutdown))
 }
 
@@ -1435,5 +1438,181 @@ pub(crate) mod tests {
                 None
             );
         });
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The runner log rotates once per boot (quick 261229-c3i)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// A sink over a real log writer rooted at the fake home, so the rotation is the writer's own. It also keeps the
+    /// thread each rotation claim (an entry-less rotating batch) was made on.
+    pub(crate) struct WriterSink {
+        logger: gamelib_log::Logger,
+        pub(crate) claims: Mutex<Vec<std::thread::ThreadId>>,
+    }
+
+    struct FixedNow;
+    impl gamelib_core::clock::Clock for FixedNow {
+        fn now_ms(&self) -> u64 {
+            1_795_133_109_000
+        }
+    }
+
+    impl WriterSink {
+        pub(crate) fn over(home: &FakeHome) -> Arc<WriterSink> {
+            let platform = gamelib_core::paths::Platform::current();
+            let root = home.root().to_string_lossy().into_owned();
+            Arc::new(WriterSink {
+                logger: gamelib_log::Logger::start(gamelib_log::LogConfig {
+                    platform,
+                    user_data: gamelib_core::paths::join(platform, &root, &["userData"]),
+                    log_dir: root,
+                    clock: Arc::new(FixedNow),
+                    tz: Arc::new(gamelib_log::SystemTz),
+                }),
+                claims: Mutex::new(Vec::new()),
+            })
+        }
+
+        pub(crate) fn flush(&self) {
+            assert!(
+                self.logger.flush(Duration::from_secs(10)),
+                "the log writer did not flush"
+            );
+        }
+    }
+
+    impl gamelib_launch::runner::stream::LaunchLogSink for WriterSink {
+        fn stamp(&self) -> (u64, i32) {
+            (1_795_133_109_000, 0)
+        }
+        fn submit(&self, batches: Vec<gamelib_log::TargetBatch>) {
+            if batches.iter().any(|b| b.rotate && b.entries.is_empty()) {
+                self.claims
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push(std::thread::current().id());
+            }
+            self.logger.submit(batches);
+        }
+        fn general(&self, prefix: gamelib_log::Prefix, level: gamelib_log::Level, msg: &str) {
+            self.logger.log(prefix, level, msg);
+        }
+    }
+
+    /// `<logs>/runners/<runner>.log` under the fake home.
+    pub(crate) fn runner_log_path(home: &FakeHome, runner: &str) -> String {
+        gamelib_core::paths::join(
+            gamelib_core::paths::Platform::current(),
+            &home.root().to_string_lossy(),
+            &["runners", &format!("{runner}.log")],
+        )
+    }
+
+    /// The previous session's log in place, as a boot finds it.
+    pub(crate) fn previous_session(log: &str) {
+        std::fs::create_dir_all(std::path::Path::new(log).parent().unwrap()).unwrap();
+        std::fs::write(log, "previous session\n").unwrap();
+    }
+
+    /// A boot context over `home` whose logs go through `sink`; `disable_logs` is the stored global setting. The
+    /// binary does not exist, so a run through the production seam starts no program and still writes its lines.
+    fn logged_ctx(home: &FakeHome, sink: Arc<WriterSink>, disable_logs: bool) -> Arc<LegendaryCtx> {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": {
+                "altLegendaryBin": home.root().join("no-such").join("legendary"),
+                "disableLogs": disable_logs
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let launch = Arc::try_unwrap(launch_over(home.root()))
+            .ok()
+            .expect("the launch context has one owner")
+            .with_log_sink(sink);
+        Arc::new(build_ctx(Arc::new(launch), Platform::Linux, None))
+    }
+
+    fn run_once(ctx: &Arc<LegendaryCtx>) {
+        let ran = tauri::async_runtime::block_on(gamelib_legendary::runner::run_legendary(
+            ctx,
+            &gamelib_legendary::command::LegendaryCommand::plain("list"),
+            gamelib_legendary::runner::RunOptions {
+                skip_error_handler: true,
+                ..Default::default()
+            },
+            &RunnerHost::default(),
+            Arc::new(gamelib_launch::runner::stream::NullSink),
+        ))
+        .expect("the run was prepared");
+        assert!(ran.error.is_some(), "there is no binary to run");
+    }
+
+    fn commands_in(log: &str) -> usize {
+        std::fs::read_to_string(log)
+            .expect("a log")
+            .matches("Running command: legendary list")
+            .count()
+    }
+
+    /// The previous session's log moves to `.old` once, the claim is made before `start_boot` returns, so a run that
+    /// starts straight after it lands in the new file, and a second run in the same boot appends.
+    #[test]
+    fn legendary_dispatch_the_boot_rotates_the_runner_log_once_and_a_second_run_appends() {
+        let home = FakeHome::new("legendary-shell-runner-log-");
+        let log = runner_log_path(&home, "legendary");
+        previous_session(&log);
+        std::fs::write(format!("{log}.old"), "two sessions ago\n").unwrap();
+        let sink = WriterSink::over(&home);
+        let ctx = logged_ctx(&home, sink.clone(), false);
+        let shutdown = Shutdown::new();
+
+        let handle = start_boot(Arc::clone(&ctx), shutdown.clone());
+        assert_eq!(
+            *sink.claims.lock().unwrap(),
+            [std::thread::current().id()],
+            "one claim, made by start_boot itself and not by the task it spawned"
+        );
+        run_once(&ctx);
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n"
+        );
+        assert!(!std::fs::read_to_string(&log)
+            .unwrap()
+            .contains("previous session"));
+        assert_eq!(commands_in(&log), 1);
+
+        run_once(&ctx);
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n",
+            "a second run rotated nothing"
+        );
+        assert_eq!(commands_in(&log), 2);
+        shutdown.drain(gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget());
+    }
+
+    #[test]
+    fn legendary_dispatch_disabled_logs_move_and_write_nothing() {
+        let home = FakeHome::new("legendary-shell-runner-log-off-");
+        let log = runner_log_path(&home, "legendary");
+        previous_session(&log);
+        let sink = WriterSink::over(&home);
+        let ctx = logged_ctx(&home, sink.clone(), true);
+        let shutdown = Shutdown::new();
+
+        let handle = start_boot(Arc::clone(&ctx), shutdown.clone());
+        run_once(&ctx);
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+        sink.flush();
+
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "previous session\n");
+        assert!(!std::path::Path::new(&format!("{log}.old")).exists());
+        shutdown.drain(gamelib_core::shutdown::ExitBudget::DEFAULT.drain_budget());
     }
 }

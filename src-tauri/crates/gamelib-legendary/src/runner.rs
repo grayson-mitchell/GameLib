@@ -12,6 +12,9 @@
 //! registry's forward to `launch_runner_abort` reaches a Rust legendary run by its abort id) and the in-flight
 //! table (two identical unobserved runs share one spawn). Nothing in this crate spawns a process any other way.
 //!
+//! The seam also writes the run to `logs/runners/legendary.log` ([`gamelib_launch::runner::runner_log`]): its command
+//! line, its game log's name and how it ended. No output of legendary goes into it.
+//!
 //! The runner host (the environment a child inherits and the `PATH`) is never read here: the shell or the CLI
 //! appends it to the op's arguments (`launch_dispatch.rs` `runner_call_over` does the same for a launch).
 
@@ -30,6 +33,7 @@ use gamelib_launch::runner::call_runner::{
     ExecResult, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::redact::reduce_in_text;
+use gamelib_launch::runner::runner_log;
 use gamelib_launch::runner::stream::{LogHandOff, OutputSink};
 use gamelib_launch::runner::RunnerName;
 use gamelib_log::Level;
@@ -77,6 +81,7 @@ impl LegendaryRunner for CallRunnerSeam {
         host: &'a RunnerHost,
         sink: Arc<dyn OutputSink>,
     ) -> SeamFuture<'a, ExecResult> {
+        let sink = runner_log::over(&self.launch, &args, sink);
         Box::pin(call_runner(&self.launch, args, host, sink))
     }
 }

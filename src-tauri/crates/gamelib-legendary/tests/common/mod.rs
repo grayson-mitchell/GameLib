@@ -4,7 +4,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use gamelib_core::clock::SystemClock;
@@ -18,8 +18,10 @@ use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
 use gamelib_info::http::ReqwestHttp;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_legendary::ctx::{LegendaryCtx, LegendaryPaths, Platform};
 use gamelib_legendary::testing::fixtures_root;
+use gamelib_log::{Level, Prefix, TargetBatch};
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
 use gamelib_wine::ctx::WineCtx;
@@ -56,6 +58,39 @@ pub fn slash_after_placeholders(text: &str, placeholders: &[&str]) -> String {
 pub const STUB: &str = env!("CARGO_BIN_EXE_gamelib-legendary-stub");
 /// The title of the committed real `info --json` transcripts.
 pub const APP: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+
+/// Every gamelib.log line and every per-target batch a run writes, as text a test can search.
+#[derive(Default)]
+pub struct RecordingLog {
+    lines: Mutex<Vec<String>>,
+}
+
+impl RecordingLog {
+    /// Everything recorded so far, one entry per line or batch.
+    pub fn all(&self) -> Vec<String> {
+        self.lines.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+}
+
+impl LaunchLogSink for RecordingLog {
+    fn stamp(&self) -> (u64, i32) {
+        (0, 0)
+    }
+
+    fn submit(&self, batches: Vec<TargetBatch>) {
+        self.lines
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(format!("{batches:?}"));
+    }
+
+    fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        self.lines
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(format!("{} [{}] {msg}", level.as_str(), prefix.as_str()));
+    }
+}
 
 /// The Epic status page, up.
 pub struct StatusPageUp;
@@ -101,6 +136,16 @@ pub fn launch_ctx_with(
     shutdown: Shutdown,
     wire: impl FnOnce(EngineCtx) -> EngineCtx,
 ) -> Arc<LaunchCtx> {
+    launch_ctx_over(root, shutdown, wire, None)
+}
+
+/// [`launch_ctx_with`] whose launch log sink is `log` when one is given.
+fn launch_ctx_over(
+    root: &Path,
+    shutdown: Shutdown,
+    wire: impl FnOnce(EngineCtx) -> EngineCtx,
+    log: Option<Arc<RecordingLog>>,
+) -> Arc<LaunchCtx> {
     let engine = Arc::new(wire(
         EngineCtx::new(
             Arc::new(StoreHost::new()),
@@ -139,7 +184,11 @@ pub fn launch_ctx_with(
         Shutdown::new(),
         Arc::new(ReqwestHttp::new()),
     ));
-    Arc::new(LaunchCtx::new(engine, knownfix, wine, info))
+    let launch = LaunchCtx::new(engine, knownfix, wine, info);
+    Arc::new(match log {
+        Some(sink) => launch.with_log_sink(sink),
+        None => launch,
+    })
 }
 
 impl Rig {
@@ -148,7 +197,14 @@ impl Rig {
     }
 
     pub fn with_shutdown(shutdown: Shutdown) -> Rig {
-        Rig::build(shutdown, |engine| engine)
+        Rig::build(shutdown, |engine| engine, None)
+    }
+
+    /// A rig whose launch log lines and batches are kept.
+    pub fn logged() -> (Rig, Arc<RecordingLog>) {
+        let log = Arc::new(RecordingLog::default());
+        let rig = Rig::build(Shutdown::new(), |engine| engine, Some(log.clone()));
+        (rig, log)
     }
 
     /// A rig whose engine pushes to a recording renderer emitter and a recording UI (the sidecar's frames).
@@ -156,11 +212,19 @@ impl Rig {
         let emitter = Arc::new(RecordingEmitter::new());
         let ui = Arc::new(RecordingUi::new());
         let (e, u) = (emitter.clone(), ui.clone());
-        let rig = Rig::build(shutdown, move |engine| engine.with_emitter(e).with_ui(u));
+        let rig = Rig::build(
+            shutdown,
+            move |engine| engine.with_emitter(e).with_ui(u),
+            None,
+        );
         (rig, emitter, ui)
     }
 
-    fn build(shutdown: Shutdown, wire: impl FnOnce(EngineCtx) -> EngineCtx) -> Rig {
+    fn build(
+        shutdown: Shutdown,
+        wire: impl FnOnce(EngineCtx) -> EngineCtx,
+        log: Option<Arc<RecordingLog>>,
+    ) -> Rig {
         let home = FakeHome::new("legendary-runner-stub-");
         let root = home.root().to_path_buf();
         // The user's alternative binary: what `getLegendaryBin` reads first.
@@ -170,7 +234,7 @@ impl Rig {
         )
         .unwrap();
         let ctx = LegendaryCtx::new(
-            launch_ctx_with(&root, shutdown, wire),
+            launch_ctx_over(&root, shutdown, wire, log),
             LegendaryPaths::derive(&root, &root.join("tools"), None),
             Platform::Linux,
             false,
