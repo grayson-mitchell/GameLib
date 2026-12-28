@@ -309,6 +309,7 @@
                 "updating": "Updating…",
                 "verifying": "Verifying…"
             },
+            "changeVersion": "Change version…",
             "cloudSaves": {
                 "auto": "Auto-sync on",
                 "failed": "Syncing saves failed. Details are in the log.",
@@ -342,6 +343,7 @@
             "location": "Location",
             "modify": "Modify…",
             "move": "Move…",
+            "noVersions": "GOG lists no other version of this game.",
             "onlineRequired": "Online required",
             "onlineRequiredValue": "Needs a connection to start",
             "open": "Open",
@@ -353,11 +355,15 @@
                 "steamManaged": "Steam manages this copy. Turn optional content on or off in Steam: the game's Properties → DLC.",
                 "title": "Optional content"
             },
+            "pinned": "· pinned to this version",
+            "pinnedOlder": "· pinned to an older version",
+            "pinnedTitle": "{{version}}: GameLib doesn't update this game while it is pinned",
             "platforms": "Platforms",
             "reason": {
                 "installing": "Wait for the install to finish",
                 "launching": "Wait for the game to start",
                 "moving": "Wait for the move to finish",
+                "pinned": "This game is pinned. Use Change version… to update it",
                 "playing": "Quit the game first",
                 "queued": "Wait for the queued download",
                 "settingFolder": "Wait for the folder change to finish",
@@ -553,6 +559,7 @@
         "redeemOnPlatform": "Redeem on {{platform}}",
         "refresh": "Refresh Humble Keys",
         "refreshFailedBody": "Showing the data from your last successful refresh. Try again in a moment.",
+        "refreshFailedBodyNoData": "No refresh has succeeded yet. Try again in a moment.",
         "refreshFailedDismiss": "Dismiss",
         "refreshFailedTitle": "Couldn't refresh your Humble library",
         "revealAmbiguousBody": "We couldn't confirm this finished — sync to check",
@@ -578,6 +585,7 @@
             "unrevealed": "Unrevealed"
         },
         "syncError": "Couldn't refresh — showing data from {{time}} ago",
+        "syncErrorNoData": "Couldn't refresh — no refresh has succeeded yet",
         "syncErrorPartial": "Couldn't finish refresh — showing the latest data available",
         "syncing_one": "Syncing… {{done}}/{{count}} order",
         "syncing_other": "Syncing… {{done}}/{{count}} orders",

@@ -1,0 +1,213 @@
+import '../index.scss'
+import type { GameInfo } from 'common/types'
+import type { BuildItem, GogGameInfo } from 'common/types/gog'
+import { isStore } from 'common/storeCapabilities'
+import { useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import useLibraryState from 'frontend/state/libraryState'
+import { UpdateComponent } from 'frontend/components/UI'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader
+} from 'frontend/components/UI/Dialog'
+import BranchSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BranchSelector'
+import BuildSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BuildSelector'
+import { RowFailure } from '../../GamePage/components/InstallTab/SwitchRow'
+import { useGogInstallInfo } from './useGogInstallInfo'
+import { buildsOfBranch } from './versionChoice'
+
+const lists = (builds: BuildItem[], id: string | undefined) =>
+  builds.some((build) => build.build_id === id)
+
+interface VersionFormProps {
+  gameInfo: GogGameInfo
+  onClose: () => void
+  onLoadFailed: () => void
+}
+
+/**
+ * The beta channel, the version and Apply. A chosen version is a pinned one;
+ * none chosen means the newest of the channel.
+ */
+function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
+  const { t } = useTranslation('gamelib')
+  const { t: tr } = useTranslation()
+  const installedBuild = gameInfo.install.buildId
+
+  const [branch, setBranch] = useState<string | undefined>(
+    gameInfo.install.branch
+  )
+  const [savedBranchPassword, setSavedBranchPassword] = useState<string>('')
+  const [selectedBuild, setSelectedBuild] = useState<string | undefined>(
+    gameInfo.install.pinnedVersion ? installedBuild : undefined
+  )
+
+  const gameInstallInfo = useGogInstallInfo(
+    gameInfo,
+    branch,
+    onLoadFailed,
+    savedBranchPassword
+  )
+
+  const builds = useMemo(
+    () => buildsOfBranch(gameInstallInfo?.manifest.builds || [], branch),
+    [gameInstallInfo, branch]
+  )
+  const branches = gameInstallInfo?.game.branches || []
+
+  useEffect(() => {
+    async function get() {
+      const branchPassword = await window.api.getPrivateBranchPassword(
+        gameInfo.app_name
+      )
+      setSavedBranchPassword(branchPassword)
+    }
+    void get()
+  }, [gameInfo.app_name])
+
+  // A chosen version the list no longer holds moves to the installed one, else
+  // to the newest. No choice stays no choice.
+  useEffect(() => {
+    const newest = builds[0]
+    if (!newest) return
+    const fallback = lists(builds, installedBuild)
+      ? installedBuild
+      : newest.build_id
+    setSelectedBuild((chosen) =>
+      chosen && !lists(builds, chosen) ? fallback : chosen
+    )
+  }, [builds, installedBuild])
+
+  // Turning the switch on keeps the installed version, when GOG lists it.
+  const chooseBuild = (build?: string) => {
+    const turnedOn = !selectedBuild && !!build
+    setSelectedBuild(
+      turnedOn && lists(builds, installedBuild) ? installedBuild : build
+    )
+  }
+
+  const handleConfirm = () => {
+    const branchModified =
+      (branch || null) !== (gameInfo.install.branch || null)
+    // A version left over from another channel is not sent with this one.
+    const build = builds.length || !branchModified ? selectedBuild : undefined
+    const target = build || builds[0]?.build_id
+
+    if ((target && target !== installedBuild) || branchModified) {
+      void window.api.updateGame({
+        gameInfo,
+        appName: gameInfo.app_name,
+        runner: gameInfo.runner,
+        branch,
+        build
+      })
+    }
+
+    window.api.changeGameVersionPinnedStatus(
+      gameInfo.app_name,
+      gameInfo.runner,
+      !!selectedBuild
+    )
+    // The next update check skips a pinned game. Its badge goes now.
+    if (selectedBuild) {
+      useLibraryState
+        .getState()
+        .dropGameUpdate(gameInfo.app_name, 'versionPinned')
+    }
+
+    onClose()
+  }
+
+  if (!gameInstallInfo) return <UpdateComponent />
+
+  return (
+    <>
+      {!!branches.length && (
+        <div className="ModifyInstall__branch">
+          <BranchSelector
+            appName={gameInfo.app_name}
+            branches={branches}
+            branch={branch}
+            setBranch={setBranch}
+            savedBranchPassword={savedBranchPassword}
+            onPasswordChange={(newPasswd) => setSavedBranchPassword(newPasswd)}
+          />
+        </div>
+      )}
+
+      {!branches.length && !builds.length && (
+        <p className="ModifyInstall__version">
+          {t(
+            'gamelib:gamepage.installTab.noVersions',
+            'GOG lists no other version of this game.'
+          )}
+        </p>
+      )}
+
+      {/* A pinned game can be unpinned even when nothing is listed. */}
+      {(!!builds.length || !!gameInfo.install.pinnedVersion) && (
+        <div className="ModifyInstall__version">
+          <BuildSelector
+            gameBuilds={builds}
+            selectedBuild={selectedBuild}
+            setSelectedBuild={chooseBuild}
+          />
+        </div>
+      )}
+
+      <button className="button is-success" onClick={handleConfirm}>
+        {tr('box.apply', 'Apply')}
+      </button>
+    </>
+  )
+}
+
+interface Props {
+  gameInfo: GameInfo
+  onClose: () => void
+}
+
+/**
+ * quick 261229-c3f: the version of an installed GOG game, opened from the
+ * Version row. Nothing for another store.
+ */
+export default function GameVersionModal({ gameInfo, onClose }: Props) {
+  const { t } = useTranslation()
+  // The form reads the details itself. Clearing this mounts it again.
+  const [formReadFailed, setFormReadFailed] = useState(false)
+
+  if (!isStore(gameInfo, 'gog')) return null
+
+  return (
+    <Dialog
+      showCloseButton
+      onClose={() => onClose()}
+      className={'ModifyInstall__dialog'}
+    >
+      <DialogHeader onClose={() => onClose()}>
+        <div>
+          {t('gamepage:modifyInstall.versionCollapsable', 'Game Version')}
+        </div>
+      </DialogHeader>
+      <DialogContent>
+        {formReadFailed ? (
+          <RowFailure
+            message={t(
+              'gamelib:gamepage.installTab.failure.installInfo',
+              "Couldn't load the install details. Details are in the log."
+            )}
+            retryLabel={t('gamelib:gamepage.installTab.retry', 'Retry')}
+            onRetry={() => setFormReadFailed(false)}
+          />
+        ) : (
+          <VersionForm
+            gameInfo={gameInfo}
+            onClose={onClose}
+            onLoadFailed={() => setFormReadFailed(true)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  )
+}

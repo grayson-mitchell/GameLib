@@ -1,24 +1,22 @@
 import type { GogGameInfo } from 'common/types/gog'
-import { BuildItem, GogInstallInfo } from 'common/types/gog'
 import {
   InfoBox,
   ToggleSwitch,
   UpdateComponent,
   TabPanel
 } from 'frontend/components/UI'
-import { getInstallInfo, getPreferredInstallLanguage } from 'frontend/helpers'
+import { getPreferredInstallLanguage } from 'frontend/helpers'
 import DLCDownloadListing from 'frontend/screens/Library/components/InstallModal/DownloadDialog/DLCDownloadListing'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Tabs, Tab } from '@mui/material'
 import { useTranslation } from 'react-i18next'
-import BuildSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BuildSelector'
 import GameLanguageSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/GameLanguageSelector'
 import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd'
 import classNames from 'classnames'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faGripLines } from '@fortawesome/free-solid-svg-icons'
 import { faXmarkCircle } from '@fortawesome/free-regular-svg-icons'
-import BranchSelector from 'frontend/screens/Library/components/InstallModal/DownloadDialog/BranchSelector'
+import { useGogInstallInfo } from './useGogInstallInfo'
 
 interface GOGModifyInstallModal {
   gameInfo: GogGameInfo
@@ -34,26 +32,16 @@ export default function GOGModifyInstallModal({
 }: GOGModifyInstallModal) {
   const { t, i18n } = useTranslation('gamepage')
   const { t: tr } = useTranslation()
-  const isLinux = gameInfo.install.platform === 'linux'
-  const [gameInstallInfo, setGameInstallInfo] = useState<GogInstallInfo>()
-  const loadedRef = useRef(false)
+  const gameInstallInfo = useGogInstallInfo(
+    gameInfo,
+    gameInfo.install.branch,
+    onLoadFailed
+  )
 
   const [installLanguages, setInstallLanguages] = useState<string[]>([])
   const [installLanguage, setInstallLanguage] = useState<string>(
     gameInfo.install.language ?? 'en-US'
   )
-
-  const [branches, setBranches] = useState<Array<string | null>>([])
-  const [branch, setBranch] = useState<string | undefined>(
-    gameInfo.install.branch
-  )
-  const [savedBranchPassword, setSavedBranchPassword] = useState<string>('')
-
-  // undefined means latest from current branch
-  const [selectedBuild, setSelectedBuild] = useState<string | undefined>(
-    gameInfo.install.pinnedVersion ? gameInfo.install.buildId : undefined
-  )
-  const [builds, setBuilds] = useState<BuildItem[]>([])
 
   const [installedDlcs, setInstalledDlcs] = useState<string[]>([])
 
@@ -67,14 +55,10 @@ export default function GOGModifyInstallModal({
 
   const redModInstalled = gameInfo.install.installedDLCs?.includes('1597316373')
 
-  const [currentTab, setCurrentTab] = useState('updates')
+  const [currentTab, setCurrentTab] = useState('language')
 
   const handleConfirm = () => {
-    const gameBuild = selectedBuild || builds[0]?.build_id
-    const versionPinned = !!selectedBuild
-    const buildModified = gameBuild !== gameInfo.install.buildId
     const languageModified = installLanguage !== gameInfo.install.language
-    const branchModified = branch !== gameInfo.install.branch
 
     const currentDlcs = (gameInfo.install.installedDLCs || []).sort()
     const sortedChoice = installedDlcs.sort()
@@ -104,101 +88,24 @@ export default function GOGModifyInstallModal({
       })
     }
 
-    const gameModified =
-      (!isLinux && (buildModified || branchModified)) ||
-      languageModified ||
-      dlcModified
-
-    if (gameModified) {
-      // Create update
+    // The version is chosen on the Version row (quick 261229-c3f). An update
+    // that names no build installs the newest, so a pinned game names its own.
+    if (languageModified || dlcModified) {
       window.api.updateGame({
         gameInfo,
         appName: gameInfo.app_name,
         runner: gameInfo.runner,
         installDlcs: installedDlcs,
         installLanguage: installLanguage,
-        branch: branch,
-        build: selectedBuild
+        branch: gameInfo.install.branch,
+        build: gameInfo.install.pinnedVersion
+          ? gameInfo.install.buildId
+          : undefined
       })
     }
 
-    // Update version pin
-    window.api.changeGameVersionPinnedStatus(
-      gameInfo.app_name,
-      gameInfo.runner,
-      versionPinned
-    )
-
     onClose()
   }
-
-  useEffect(() => {
-    async function get() {
-      const branchPassword = await window.api.getPrivateBranchPassword(
-        gameInfo.app_name
-      )
-      setSavedBranchPassword(branchPassword)
-    }
-    get()
-  }, [])
-
-  useEffect(() => {
-    let superseded = false
-    async function get() {
-      let installInfo: GogInstallInfo | null = null
-      try {
-        installInfo = (await getInstallInfo(
-          gameInfo.app_name,
-          'gog',
-          gameInfo.install.platform || 'windows',
-          undefined,
-          branch || gameInfo.install.branch
-        )) as GogInstallInfo | null
-      } catch (error) {
-        console.error(error)
-        window.api.logError(String(error))
-      }
-      if (superseded) return
-      if (!installInfo) {
-        // A loaded form stays: this read was only for another branch.
-        if (!loadedRef.current) onLoadFailed()
-        return
-      }
-      loadedRef.current = true
-      setGameInstallInfo(installInfo)
-    }
-    get()
-    return () => {
-      superseded = true
-    }
-  }, [branch, savedBranchPassword])
-
-  useEffect(() => {
-    if (gameInstallInfo && 'builds' in gameInstallInfo.manifest) {
-      const currentBranch = branch || null
-      const newBuilds = (gameInstallInfo.manifest.builds || [])
-        .filter((build) => build.branch === currentBranch)
-        .sort(
-          (a, b) =>
-            new Date(b.date_published).getTime() -
-            new Date(a.date_published).getTime()
-        )
-      const currentBuildInList = newBuilds.find(
-        (build) => build.build_id === gameInfo.install.buildId
-      )
-      /*if (branch === gameInfo.install.branch) {
-        setCurrentBuildNotAvailable(!currentBuildInList)
-      }*/
-      const firstBuild = newBuilds[0]
-      if (firstBuild) {
-        const newBuild = currentBuildInList
-          ? gameInfo.install.buildId
-          : firstBuild.build_id
-        setSelectedBuild(selectedBuild ? newBuild : undefined)
-      }
-      setBuilds(newBuilds)
-    }
-  }, [gameInstallInfo, branch, gameInfo.install])
 
   useEffect(() => {
     if (gameInstallInfo) {
@@ -212,10 +119,6 @@ export default function GOGModifyInstallModal({
             ) ?? installLanguage
           )
         }
-      }
-
-      if ('branches' in gameInstallInfo.game) {
-        setBranches(gameInstallInfo.game.branches || [])
       }
 
       setInstalledDlcs(gameInfo.install.installedDLCs || [])
@@ -255,10 +158,7 @@ export default function GOGModifyInstallModal({
         aria-label="settings tabs"
         variant="scrollable"
       >
-        <Tab
-          value={'updates'}
-          label={t('modifyInstall.versionCollapsable', 'Game Version')}
-        />
+        <Tab value={'language'} label={t('game.language', 'Language')} />
         <Tab value={'dlc'} label={t('modifyInstall.dlcsCollapsible', 'DLC')} />
         {redModInstalled && (
           <Tab
@@ -267,22 +167,7 @@ export default function GOGModifyInstallModal({
           />
         )}
       </Tabs>
-      <TabPanel value={currentTab} index={'updates'}>
-        {!!branches.length && (
-          <div className="ModifyInstall__branch">
-            <BranchSelector
-              appName={gameInfo.app_name}
-              branches={branches}
-              branch={branch}
-              setBranch={setBranch}
-              savedBranchPassword={savedBranchPassword}
-              onPasswordChange={(newPasswd) =>
-                setSavedBranchPassword(newPasswd)
-              }
-            />
-          </div>
-        )}
-
+      <TabPanel value={currentTab} index={'language'}>
         <div className="ModifyInstall__languages">
           <GameLanguageSelector
             installLanguages={installLanguages}
@@ -291,16 +176,6 @@ export default function GOGModifyInstallModal({
             installLanguage={installLanguage}
           />
         </div>
-
-        {!!builds.length && (
-          <div className="ModifyInstall__version">
-            <BuildSelector
-              gameBuilds={builds}
-              selectedBuild={selectedBuild}
-              setSelectedBuild={setSelectedBuild}
-            />
-          </div>
-        )}
       </TabPanel>
       <TabPanel value={currentTab} index={'dlc'}>
         <div className="ModifyInstall__gogDlcs">

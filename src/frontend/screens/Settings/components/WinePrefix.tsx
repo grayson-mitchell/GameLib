@@ -8,6 +8,13 @@ import { InfoBox, PathSelectionBox } from 'frontend/components/UI'
 import SettingsContext from '../SettingsContext'
 import { defaultWineVersion } from '..'
 
+/**
+ * The page a click opens. The shell holds the address itself
+ * (`WINEPREFIX_FAQ_URL` in `src-tauri/src/app_shell_native.rs`); the link
+ * carries the same one so that it is a link to the browser and to a reader.
+ */
+const WINEPREFIX_FAQ_URL = 'https://wiki.winehq.org/FAQ#Wineprefixes'
+
 const WinePrefix = () => {
   const { t } = useTranslation()
   const platform = useUiState((s) => s.platform)
@@ -61,13 +68,15 @@ const WinePrefix = () => {
 
           <br />
           <br />
-          <a>
-            <span
-              className="winefaq"
-              onClick={() => window.api.openWinePrefixFAQ()}
-            >
-              WinePrefix FAQ
-            </span>
+          <a
+            className="underlined"
+            href={WINEPREFIX_FAQ_URL}
+            onClick={(event) => {
+              event.preventDefault()
+              window.api.openWinePrefixFAQ()
+            }}
+          >
+            WinePrefix FAQ
           </a>
         </InfoBox>
       }
