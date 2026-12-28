@@ -291,8 +291,10 @@ struct MacArchArgs {
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
-struct StrictArgs {
+struct ReadRunningArgs {
     strict: bool,
+    /// The app the caller asks about: the answer when it is among those running.
+    app_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -465,9 +467,16 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
         "steampoll_read_running_app_id" => {
             // The object is optional: `[]` and `[null]` (`[undefined]` over JSON) both mean the
             // default, as in the zod schema and the shell contract (80-REVIEW B/WR-03).
-            let a: StrictArgs = match args.first() {
-                None | Some(Value::Null) => StrictArgs::default(),
+            let a: ReadRunningArgs = match args.first() {
+                None | Some(Value::Null) => ReadRunningArgs::default(),
                 Some(_) => parse(op, args)?,
+            };
+            let wanted = match a.app_id.as_deref() {
+                None => None,
+                Some(id) => {
+                    numeric_app_id(op, id)?;
+                    Some(id.parse::<u32>().map_err(|_| bad_args(op))?)
+                }
             };
             let f = configured()?;
             let platform = f.polls.platform();
@@ -481,6 +490,7 @@ fn run_op(op: &str, args: &[Value]) -> Result<Value, String> {
                     &*f.runner,
                     a.strict,
                     &list_process_exe_paths,
+                    wanted,
                 ),
             )?
             .map_err(|e| format!("{op}:{e}"))?;

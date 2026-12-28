@@ -111,12 +111,17 @@ fn acf_app_id(record_appid: &Option<String>, file_name: &str) -> u32 {
         .unwrap_or(0)
 }
 
-/// The appId of the lowest-numbered game whose folder holds one of `exe_paths`, 0 when none.
+/// `wanted` when it is one of the games whose folder holds one of `exe_paths`, else the lowest app
+/// id among them, 0 when there is none.
 ///
 /// A path matches by whole components (`Bastion2` never matches `Bastion`). ACFs are read only
 /// for a library that already holds a candidate process. The ACF `installdir` is compared with
 /// case and Unicode form ignored (default APFS and HFS+) and never joined into a path (T-uma-05).
-pub fn app_id_from_exe_paths(exe_paths: &[PathBuf], libraries: &[PathBuf]) -> u32 {
+pub fn app_id_from_exe_paths(
+    exe_paths: &[PathBuf],
+    libraries: &[PathBuf],
+    wanted: Option<u32>,
+) -> u32 {
     let mut best: u32 = 0;
     for library in libraries {
         let prefixes = common_prefixes(library);
@@ -145,6 +150,9 @@ pub fn app_id_from_exe_paths(exe_paths: &[PathBuf], libraries: &[PathBuf]) -> u3
                 continue;
             }
             let id = acf_app_id(&rec.record.appid, &rec.file_name);
+            if id != 0 && wanted == Some(id) {
+                return id;
+            }
             if id != 0 && (best == 0 || id < best) {
                 best = id;
             }
@@ -163,6 +171,7 @@ pub fn scan_running_app_id(
     steam_root: Option<&str>,
     strict: bool,
     lister: &ExeLister,
+    wanted: Option<u32>,
 ) -> Result<u32, String> {
     let root: PathBuf = match steam_root {
         Some(r) if !r.is_empty() => PathBuf::from(r),
@@ -183,7 +192,7 @@ pub fn scan_running_app_id(
         return Ok(0);
     }
     match lister() {
-        Ok(paths) => Ok(app_id_from_exe_paths(&paths, &libraries)),
+        Ok(paths) => Ok(app_id_from_exe_paths(&paths, &libraries, wanted)),
         Err(e) if strict => Err(format!("running app id: process list failed: {e}")),
         Err(_) => Ok(0),
     }

@@ -395,6 +395,39 @@ fn strict_running_read_errors_without_a_profile_home() {
     );
 }
 
+#[test]
+fn the_running_read_takes_a_numeric_app_id() {
+    let _g = guard();
+    let tmp = tempfile::tempdir().unwrap();
+    install(tmp.path());
+    let op = "steampoll_read_running_app_id";
+    // Nothing runs under the scratch home, so every accepted call answers 0.
+    for args in [
+        json!({"appId": "4242"}),
+        json!({"strict": true, "appId": "4242"}),
+        json!({"strict": true, "appId": "4294967295"}),
+        json!({"strict": true}),
+    ] {
+        assert_eq!(ok(op, args.clone()), json!(0), "{args}");
+    }
+    assert_eq!(dispatch(op, &[]), Ok(json!(0)));
+    assert_eq!(dispatch(op, &[Value::Null]), Ok(json!(0)));
+    for args in [
+        json!({"appId": "42a"}),
+        json!({"appId": ""}),
+        json!({"appId": "12345678901"}),
+        json!({"appId": "4294967296"}),
+        json!({"appId": 4242}),
+        json!({"appId": "4242", "other": true}),
+    ] {
+        assert_eq!(
+            dispatch(op, std::slice::from_ref(&args)),
+            Err(format!("{op}:bad-args")),
+            "{args}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn async_ops_refuse_to_run_inside_a_runtime() {
     let _g = guard();

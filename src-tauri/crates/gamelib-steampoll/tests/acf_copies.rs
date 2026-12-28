@@ -614,6 +614,66 @@ fn remove_with_an_undeletable_game_file_is_refused_and_keeps_the_manifest() {
     assert!(!manifest_path.exists());
 }
 
+/// Todo 2026-12-22-first-uninstall-of-a-steam-game-fails-with-directorynotempty: the folder could
+/// not be removed at once and could a moment later. The second try inside the same call removes it.
+#[test]
+fn remove_with_a_delete_block_that_lifts_within_the_wait_ends_as_removed() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    let d = game_dir(&sa, "Hoard");
+    let Some(block) = block_delete(&d.join("game.bin")) else {
+        return skip_block();
+    };
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(block);
+    });
+
+    let res = remove_copy(&r, "63000", AcfSource::Native);
+    release.join().unwrap();
+    assert_eq!(
+        res,
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only: false,
+            bridge_bottle: None
+        }
+    );
+    assert!(!d.exists());
+    assert!(!sa.join("appmanifest_63000.acf").exists());
+}
+
+/// Both folders stay when GameLib deletes a game itself: the first may hold saves.
+#[test]
+fn remove_leaves_compatdata_and_shadercache_alone() {
+    let tmp = TempDir::new().unwrap();
+    let (r, sa) = native(&tmp);
+    put(&sa, &manifest("63000", "Hoard", "4"));
+    let d = game_dir(&sa, "Hoard");
+    let kept: Vec<_> = ["compatdata", "shadercache"]
+        .iter()
+        .map(|kind| {
+            let dir = sa.join(kind).join("63000");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("keep.bin"), b"k").unwrap();
+            dir.join("keep.bin")
+        })
+        .collect();
+
+    assert!(matches!(
+        remove_copy(&r, "63000", AcfSource::Native),
+        RemoveCopyResult::Removed {
+            manifest_only: false,
+            ..
+        }
+    ));
+    assert!(!d.exists());
+    for file in kept {
+        assert!(file.exists(), "{}", file.display());
+    }
+}
+
 #[test]
 fn remove_in_non_default_library_uses_that_library() {
     let tmp = TempDir::new().unwrap();
