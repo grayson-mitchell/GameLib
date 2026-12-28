@@ -26,3 +26,12 @@ Pass the exit code on, for example with `-PassThru` and `exit $p.ExitCode`, or s
 - a game launch goes through the same form, and many games exit with a code other than 0; that must not become an error dialog
 - the "missing game" and other callers that read a helper's error now see failures they never saw on Windows
 - the golden command lines and the quoting tests pin the present form
+
+## Closed 2026-12-29 (quick 261229-do8)
+
+Fixed in `7046f72367`. `-PassThru` in a pipeline does not work: the process object arrives before the program has ended, so its code is
+empty and reads as 0. The code is read from the finished command instead: `exit (Start-Process ... -PassThru -ErrorAction Stop ).ExitCode`.
+
+- Game launches keep the old form, so a game that exits with another code than 0 shows no new error.
+- The callers now see the failures that macOS and Linux always saw, through the same code.
+- Measured with the bundled gogdl, legendary and nile: `--version` gives 0, an unknown command gives 2.

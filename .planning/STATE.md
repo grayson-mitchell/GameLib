@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-d6g: a gogdl run that printed nothing is a failed download
+Last activity: 2026-12-29 — Completed quick task 261229-do8: Windows helper exit codes pass through PowerShell
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2979,6 +2979,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-u1d | One plain-thread helper in gamelib-core replaces the hand-written answer futures in the shell and the bottled setup | 2026-12-29 | fcfca4f489 | Verified; not run live | [261229-u1d-one-plain-thread-helper-for-shell-and-bo](./quick/261229-u1d-one-plain-thread-helper-for-shell-and-bo/) |
 | 261229-uhq | Exit helper, depot cancel and Valve download quit tests prove order by events, not machine speed | 2026-12-29 | 7955448b74 | Verified on macOS | [261229-uhq-exit-and-cancel-tests-prove-order-by-eve](./quick/261229-uhq-exit-and-cancel-tests-prove-order-by-eve/) |
 | 261229-d6g | A gogdl run that printed nothing is a failed download, not a finished one | 2026-12-29 | 29c15c29ba | Tests pass; not tried live | [261229-d6g-a-gogdl-run-that-printed-nothing-is-a-fa](./quick/261229-d6g-a-gogdl-run-that-printed-nothing-is-a-fa/) |
+| 261229-do8 | On Windows a store helper's exit code comes through PowerShell, so a failed run reads as failed | 2026-12-29 | 7046f72367 | Tests pass; not tried live | [261229-do8-windows-helper-exit-codes-pass-through-p](./quick/261229-do8-windows-helper-exit-codes-pass-through-p/) |
 
 ## Deferred Items
 
