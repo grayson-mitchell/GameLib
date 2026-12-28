@@ -73,9 +73,12 @@ const settle = async () =>
   act(async () => new Promise((resolve) => setTimeout(resolve, 0)))
 
 /** Renders the card, opens its right-click menu and picks Uninstall. */
-async function uninstallFromMenu(runner: Runner) {
+async function uninstallFromMenu(
+  runner: Runner,
+  read: GameInfo | null = game(runner)
+) {
   const gameInfo = game(runner)
-  api.getGameInfo.mockResolvedValue(gameInfo)
+  api.getGameInfo.mockResolvedValue(read)
   render(
     <MemoryRouter>
       <GameCard
@@ -88,6 +91,10 @@ async function uninstallFromMenu(runner: Runner) {
     </MemoryRouter>
   )
   await settle()
+  await pickUninstall()
+}
+
+async function pickUninstall() {
   fireEvent.contextMenu(document.querySelector('[data-app-name="440"]')!)
   const item = [...document.querySelectorAll('[role="menuitem"]')].find(
     (node) => node.textContent === 'button.uninstall'
@@ -131,6 +138,50 @@ describe('Uninstall in the library card menu', () => {
     expect(api.uninstall.mock.calls).toEqual([
       ['440', 'steam', false, true, true]
     ])
+  })
+
+  it('sends one uninstall when it is picked twice while the route is asked', async () => {
+    let answer: (route: unknown) => void = () => undefined
+    api.getSteamDeleteRoute.mockReturnValue(
+      new Promise((resolve) => (answer = resolve))
+    )
+
+    await uninstallFromMenu('steam')
+    await pickUninstall()
+    answer(DELEGATED)
+    await settle()
+
+    expect(api.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
+    expect(api.uninstall).toHaveBeenCalledTimes(1)
+
+    // It can be picked again once the first one is over.
+    await pickUninstall()
+    expect(api.uninstall).toHaveBeenCalledTimes(2)
+  })
+
+  it('takes a Yes only once the box knows who deletes the files', async () => {
+    let answer: (route: unknown) => void = () => undefined
+    api.getSteamDeleteRoute
+      .mockResolvedValueOnce(GAMELIB_DELETES)
+      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+
+    await uninstallFromMenu('steam')
+    expect(button('box.yes')!.disabled).toBe(true)
+    await accept()
+    expect(api.uninstall).not.toHaveBeenCalled()
+
+    answer(GAMELIB_DELETES)
+    await settle()
+    expect(document.body.textContent).toContain('This deletes its files')
+    await accept()
+    expect(api.uninstall).toHaveBeenCalledTimes(1)
+  })
+
+  it('still takes a Yes when the box cannot read the game', async () => {
+    api.getSteamDeleteRoute.mockResolvedValue(GAMELIB_DELETES)
+    await uninstallFromMenu('steam', null)
+
+    expect(button('box.yes')!.disabled).toBe(false)
   })
 
   it('asks first when the route query fails', async () => {

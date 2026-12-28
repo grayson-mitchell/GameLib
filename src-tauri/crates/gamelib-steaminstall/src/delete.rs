@@ -298,7 +298,7 @@ pub fn decide_native_delete(
         let mut id = read_running_app_id_strict(ctx, None)?;
         // With two games running, macOS answers the lowest app id, so ask about this one. Linux
         // needs no second read, because the folder check below sees its full path in the process
-        // table, and on Windows Steam decides after the hand-over or is closed.
+        // table. Windows reads Steam's own value, and there is no process list to look further.
         if ctx.platform == "darwin" && id.as_f64().is_some_and(|n| n != 0.0) && !is_target(&id) {
             id = read_running_app_id_strict(ctx, Some(app_id))?;
         }

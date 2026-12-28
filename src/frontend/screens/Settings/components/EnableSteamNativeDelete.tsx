@@ -40,7 +40,7 @@ export function EnableSteamNativeDeleteView({
               )
             : t(
                 'help.steam_native_delete_other',
-                "While Steam is closed, GameLib asks you and then uninstalls Steam games itself, by deleting their files from your Steam library. While Steam is running, Steam's own uninstall window opens instead. Steam Cloud saves are not touched. When off, Steam's own uninstall window always opens."
+                "While Steam is closed, GameLib asks you and then uninstalls Steam games itself, by deleting their files from your Steam library. While Steam is running, Steam's own uninstall window opens instead. Steam Cloud saves are not touched. When off, Steam's own uninstall window opens."
               )
         }
       />

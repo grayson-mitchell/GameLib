@@ -174,8 +174,11 @@ const DownloadManagerItem = ({
       return
     }
 
+    // A row of the finished list is only cleared. The queue can hold a new
+    // download of the same game, which must go on.
     if (canceled && handleClearItem) {
       handleClearItem(appName, params.runner)
+      return
     }
 
     if (current || confirmRemove) stopInstallation()

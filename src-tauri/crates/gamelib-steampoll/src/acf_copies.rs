@@ -513,10 +513,12 @@ fn remove_copy_with(
     let (second, still_left) = remove_copy_pass(roots, app_id, source, run.remove_dir);
     let answer = match second {
         RemoveCopyResult::Removed { .. } => second,
-        // Both the manifest and the folder are gone: that is what was asked for.
+        // Both the manifest and the folder are gone: that is what was asked for. The steamapps
+        // folder must still be there, or the whole library went away with the game on it.
         RemoveCopyResult::Absent { .. }
             if std::fs::symlink_metadata(&folder)
-                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) =>
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                && folder.ancestors().nth(2).is_some_and(Path::is_dir) =>
         {
             removed_in_full(app_id, source)
         }
@@ -1043,6 +1045,19 @@ mod tests {
             );
             assert_eq!(seen.removals, 1);
         }
+    }
+
+    #[test]
+    fn a_library_gone_during_the_wait_is_not_a_removal() {
+        // An unplugged drive: nothing of it can be read, and the game is still on it.
+        let w = world();
+        let unplugged = w.tmp.path().join("unplugged");
+        let seen = run(&w, AcfSource::Native, 1, false, &|w| {
+            std::fs::rename(&w.steamapps, &unplugged).unwrap();
+            false
+        });
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert!(unplugged.join("common").join(FOLDER).exists());
     }
 
     #[test]

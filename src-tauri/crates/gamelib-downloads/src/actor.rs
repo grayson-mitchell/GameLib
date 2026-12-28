@@ -1079,7 +1079,8 @@ impl Actor {
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         // Ahead of everything else and whatever the outcome: a run the quit ended did not fail and
         // did not finish (D-02). A cancelled one's entry has left the queue, so it is only recorded,
-        // unless it is superseded: then the cancel recorded it.
+        // unless it is superseded: then the cancel recorded it, or the download was asked for again
+        // and its new run is recorded.
         if self.is_quitting() {
             if stop != Some(Stop::Cancelled) {
                 self.log(

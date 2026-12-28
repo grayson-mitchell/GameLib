@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasCapability } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
@@ -42,7 +42,21 @@ export function useUninstallActions(gameInfo: GameInfo) {
   const allCopiesRow = useRowAction('steamRemoveAllCopies', appName)
   const uninstallRow = useRowAction('uninstall', appName)
 
+  // The route query can take seconds (it looks for the Steam client), and the row
+  // is not busy before its answer: a second click must not start a second uninstall.
+  const starting = useRef(false)
+
   async function startUninstall() {
+    if (starting.current) return
+    starting.current = true
+    try {
+      await askAndUninstall()
+    } finally {
+      starting.current = false
+    }
+  }
+
+  async function askAndUninstall() {
     // D-05 (no GameLib confirm) applies only to the delegated steam://uninstall
     // route, where Steam shows its own dialog. GameLib itself deletes the rest,
     // so it must confirm them first (66.3 UAT test 5, quick 261112-90h). This

@@ -2,7 +2,14 @@ import { hasCapability, isStore } from 'common/storeCapabilities'
 import { asStoreGame } from 'common/gameInfoNarrowing'
 import './index.css'
 
-import { useContext, CSSProperties, useMemo, useState, useEffect } from 'react'
+import {
+  useContext,
+  CSSProperties,
+  useMemo,
+  useRef,
+  useState,
+  useEffect
+} from 'react'
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faRepeat, faBan, faSyncAlt } from '@fortawesome/free-solid-svg-icons'
@@ -369,7 +376,21 @@ const GameCard = ({
     )
   }, [favouriteGames, appName])
 
+  // The route query can take seconds (it looks for the Steam client): a second
+  // click meanwhile must not start a second uninstall.
+  const uninstallStarting = useRef(false)
+
   const onUninstallClick = async function () {
+    if (uninstallStarting.current) return
+    uninstallStarting.current = true
+    try {
+      await askAndUninstall()
+    } finally {
+      uninstallStarting.current = false
+    }
+  }
+
+  const askAndUninstall = async function () {
     // A game of another store opens the box at once.
     if (
       !hasCapability(runner, 'installHandOffToClient') ||
