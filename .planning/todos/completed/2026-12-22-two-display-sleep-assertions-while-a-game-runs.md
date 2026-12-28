@@ -9,6 +9,8 @@ files:
   - src-tauri/crates/gamelib-launch/src/funnel/run.rs
   - src-tauri/src/app_shell_native.rs
   - src/frontend/state/sleepAssertion.ts
+resolved: 2026-12-29
+resolution: "Quick 261229-c3g. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

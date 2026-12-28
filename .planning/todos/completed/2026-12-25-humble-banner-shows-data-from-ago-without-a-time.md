@@ -8,6 +8,8 @@ ready: code
 files:
   - src/frontend/screens/Humble/Keys/syncAge.ts
   - src/frontend/screens/Humble/Keys/index.tsx
+resolved: 2026-12-29
+resolution: "Quick 261229-c3f. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

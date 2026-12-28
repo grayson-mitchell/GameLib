@@ -9,6 +9,8 @@ files:
   - src-tauri/src/steamlib_dispatch.rs
   - src-tauri/crates/gamelib-steamlib/src/mac_arch.rs
 found_by: '89-01 (`poll_events--macArchVerdict-32-no-library-entry`, `edge-10-macArchVerdict-32`) and 89-06 (`mac_arch--verdict-32-absent-library-entry`) recorded it; 89-21 filed it.'
+resolved: 2026-12-29
+resolution: "Quick 261229-c3h. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

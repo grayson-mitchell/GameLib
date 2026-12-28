@@ -8,6 +8,8 @@ ready: code
 files:
   - src/frontend/screens/Login/components/Runner/index.tsx
   - src-tauri/crates/gamelib-legendary/tests/golden_login.rs
+resolved: 2026-12-29
+resolution: "Quick 261229-c3e. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Operator decision (2026-12-27)

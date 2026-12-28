@@ -6,6 +6,8 @@ severity: minor
 platform: any
 ready: code
 files: []
+resolved: 2026-12-29
+resolution: "Quick 261229-c3i. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

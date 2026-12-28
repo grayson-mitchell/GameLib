@@ -8,6 +8,8 @@ ready: blocked
 files:
   - src/backend/storeManagers/steam/library/rustRefresh.ts
   - src-tauri/crates/gamelib-steamlib/src/refresh.rs
+resolved: 2026-12-29
+resolution: "Quick 261229-c3h. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

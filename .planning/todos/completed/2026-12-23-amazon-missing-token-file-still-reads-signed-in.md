@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-nile/src/auth/probe.rs
   - src-tauri/crates/gamelib-nile/src/library/refresh.rs
+resolved: 2026-12-29
+resolution: "Quick 261229-c3e. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

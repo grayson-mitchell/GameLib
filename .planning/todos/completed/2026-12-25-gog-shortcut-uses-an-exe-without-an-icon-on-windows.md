@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-shortcuts/src/icons.rs
   - src-tauri/src/shortcuts_native.rs
+resolved: 2026-12-29
+resolution: "Quick 261229-c3i. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

@@ -8,6 +8,8 @@ ready: code
 files:
   - src/frontend/screens/Game/GamePage/components/InstallTab/SizeRow.tsx
   - src/frontend/screens/Game/ModifyInstallModal/GOG/index.tsx
+resolved: 2026-12-29
+resolution: "Quick 261229-c3f. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Operator decision (2026-12-27)

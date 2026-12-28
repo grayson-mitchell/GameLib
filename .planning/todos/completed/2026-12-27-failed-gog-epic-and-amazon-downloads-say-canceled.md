@@ -9,6 +9,8 @@ files:
   - src/frontend/screens/DownloadManager/components/DownloadManagerItem/status.ts
   - src/frontend/screens/DownloadManager/components/DownloadManagerItem/index.tsx
   - src/frontend/screens/DownloadManager/components/DownloadManagerItem/__tests__/status.test.ts
+resolved: 2026-12-29
+resolution: "Quick 261229-c3k. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

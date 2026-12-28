@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-app/src/quit.rs
   - src-tauri/crates/gamelib-app/tests/fixtures/golden/quit/deltas.json
+resolved: 2026-12-29
+resolution: "Quick 261229-c3g. Live checks: 2026-12-29-live-checks-of-batch-261229-c3d.md"
 ---
 
 ## Problem

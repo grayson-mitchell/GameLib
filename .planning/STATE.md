@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 21 of 21
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261228-ue7: Steam uninstall fixes
+Last activity: 2026-12-29 — Completed quick batch 261229-c3d: seven items, 18 todos
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2958,6 +2958,13 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
 | 261228-8i2 | A failed Epic, GOG or Amazon install or update is never recorded as finished; a full disk is named; Amazon files are checked against the manifest; Amazon updates go into the game's own folder | 2026-12-28 | c77d8cfca8 | Verified; live checks open | [261228-8i2-failed-installs-and-updates-never-record](./quick/261228-8i2-failed-installs-and-updates-never-record/) |
 | 261228-ue7 | Steam uninstall: on Windows and Linux a running Steam does it, GameLib deletes only after its own box; a failed folder removal is tried again; the running check finds the right one of two games; a started download that is cancelled is listed | 2026-12-29 | fee140e1d7 | Verified; live checks open | [261228-ue7-steam-uninstall-fixes](./quick/261228-ue7-steam-uninstall-fixes/) |
+| 261229-c3e | Sign-in: Humble says when its page is refused and an expired tile can log out; the Epic code form is gone; Amazon without its token file reads signed out; no flags on Windows | 2026-12-29 | ec4fcf02b5 | Verified; live checks open | [261229-c3e-sign-in-fix-four-todos-in-planning-todos-pending-read-each-i](./quick/261229-c3e-sign-in-fix-four-todos-in-planning-todos-pending-read-each-i/) |
+| 261229-c3f | GOG version choice and pin on the Version row; the Humble banner without a refresh time; the Wine prefix help link | 2026-12-29 | d9cb2a77fe | Verified; live checks open | [261229-c3f-small-ui-fix-three-todos-in-planning-todos-pending-read-each](./quick/261229-c3f-small-ui-fix-three-todos-in-planning-todos-pending-read-each/) |
+| 261229-c3g | Quit asks during a move or uninstall and names the bridge beside a download; no launch-failed box at quit; one display-sleep block per owner | 2026-12-29 | 17a59c25b0 | Verified; live checks open | [261229-c3g-quit-and-sleep-fix-four-todos-in-planning-todos-pending-read](./quick/261229-c3g-quit-and-sleep-fix-four-todos-in-planning-todos-pending-read/) |
+| 261229-c3h | Steam library: 32-bit offers only for installed games; the installed badge is checked again after a focus; metadata goes with an app the account no longer holds | 2026-12-29 | 38e4a5747d | Verified; live checks open | [261229-c3h-steam-library-fix-three-todos-in-planning-todos-pending-read](./quick/261229-c3h-steam-library-fix-three-todos-in-planning-todos-pending-read/) |
+| 261229-c3i | A GOG shortcut on Windows uses the game's own .ico; legendary.log and nile.log are written again, without tool output; save paths are redacted | 2026-12-29 | 7fe4aacd21 | Verified; live checks open | [261229-c3i-shortcuts-and-logs-fix-two-todos-in-planning-todos-pending-r](./quick/261229-c3i-shortcuts-and-logs-fix-two-todos-in-planning-todos-pending-r/) |
+| 261229-c3j | A Steam connection tries up to three servers per step within 12 s and names what failed | 2026-12-29 | ef1c744176 | Verified; live checks open | [261229-c3j-steam-connection-fix-planning-todos-pending-2026-12-25-anony](./quick/261229-c3j-steam-connection-fix-planning-todos-pending-2026-12-25-anony/) |
+| 261229-c3k | A failed GOG, Epic or Amazon download says "(Failed)" and offers Retry with the same choices | 2026-12-29 | 3029bf6a2d | Verified; live checks open | [261229-c3k-failed-downloads-fix-planning-todos-pending-2026-12-27-faile](./quick/261229-c3k-failed-downloads-fix-planning-todos-pending-2026-12-27-faile/) |
 
 ## Deferred Items
 
