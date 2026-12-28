@@ -707,6 +707,25 @@ mod tests {
         assert_eq!(refusal(&[request]), None);
     }
 
+    /// Why a link must ask whether the app exits (`gamelib_app::links`): a launch the exit refused reaches it as the plain
+    /// status `error`, the same answer a failed launch gives, so no error text is left to read.
+    #[test]
+    fn a_launch_refused_by_the_exit_reaches_a_link_as_a_plain_error_status() {
+        let log = Seen::default();
+        let mut refused = deps(&log, None, Value::Null);
+        refused.funnel = Box::new(|_| Err("launch_run:shutdown".to_string()));
+        let request = gamelib_app::links::LaunchRequest {
+            app_name: "Alpha".to_string(),
+            runner: gamelib_app::uninstall::Runner::Gog,
+            skip_version_check: false,
+            args: Vec::new(),
+            alt_exe: None,
+        };
+        let answer =
+            tauri::async_runtime::block_on(launch_link_over(ctx_over(&log), &request, refused));
+        assert_eq!(answer, Ok(Some("error".to_string())));
+    }
+
     /// The renderer's invoke answers the funnel's status, and a body that did not run answers `error`.
     #[test]
     fn the_native_invoke_answers_a_status_and_never_rejects_a_launch_that_failed() {
