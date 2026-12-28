@@ -2952,6 +2952,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Corrects b15f414cf0: plain `mangohud` also stops OpenGL games here, so the fallback is MangoHud's Vulkan layer only (`MANGOHUD=1`) | 2026-12-27 | e457b6aaa4 | Proven in a local AppImage; todo closed | — |
 | fast | The Linux dialog test reads the text on screen, percent signs included; the rfd OK box was checked by eye | 2026-12-27 | 8b4848629c | Todo closed | — |
 | 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
+| fast | GameLib's `gamelib://` handler entry drops its needless quotes, so `xdg-open` can open game shortcuts on COSMIC; a path with spaces still fails there | 2026-12-28 | 8a9edf3073 | Proven in a local AppImage: the Endless Sky shortcut opened the game on Pop!_OS 24.04 (COSMIC) | — |
 
 ## Deferred Items
 
