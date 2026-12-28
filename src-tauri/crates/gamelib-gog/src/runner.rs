@@ -500,8 +500,7 @@ fn idle_timeout_text(command: &GogdlCommand) -> String {
 pub(crate) const REPORTED_FAILURE: &str = "gogdl reported a failed download";
 
 /// The error of an install or update run that ended with exit code 0, printed nothing and wrote no manifest. gogdl prints
-/// what it is doing before it downloads anything, so such a run never started. On Windows this is the only sign of it: the
-/// exit code read there is that of PowerShell's `Start-Process -Wait`, which is 0 whatever gogdl's was.
+/// what it is doing before it downloads anything, so such a run never started.
 pub(crate) const SILENT_RUN: &str = "gogdl ended without doing anything";
 
 /// Whether `stderr` holds a line by which gogdl reports a run it gave up on ([`gogdl::WRITER_FAILED`],

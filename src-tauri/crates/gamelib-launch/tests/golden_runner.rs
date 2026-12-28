@@ -1191,9 +1191,15 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             Some(Some(path)) => json!(path),
             _ => want["program"].clone(),
         };
+        // `powershell-helper-passes-the-exit-code`: the TS form ended with 0 whatever the helper's exit code was.
+        let want_argv = if want["program"] == json!("powershell") && !is_game {
+            passing_the_exit_code(&want["argv"])
+        } else {
+            want["argv"].clone()
+        };
         let wanted = json!({
             "program": want_program,
-            "argv": want["argv"],
+            "argv": want_argv,
             "env": want["env"],
             "cwd": want["cwd"],
             "replaceEnv": want["replaceEnv"],
@@ -1492,6 +1498,17 @@ fn rewrite_strings(value: &mut Value, in_line: bool) {
     }
 }
 
+/// The `powershell-helper-passes-the-exit-code` delta on the WANT side (quick 261229): the argv of a helper's PowerShell
+/// form, restated here from the recorded words.
+fn passing_the_exit_code(argv: &Value) -> Value {
+    let words = argv.as_array().expect("a recorded argv");
+    assert_eq!(words[..2], [json!("-NoProfile"), json!("Start-Process")]);
+    let mut out = vec![json!("-NoProfile"), json!("exit"), json!("(Start-Process")];
+    out.extend_from_slice(&words[2..]);
+    out.extend(["-PassThru", "-ErrorAction", "Stop", ").ExitCode"].map(|word| json!(word)));
+    Value::Array(out)
+}
+
 /// `spawns.json`: each spawn's argv elements.
 fn verbatim_spawns(mut spawns: Value) -> Value {
     for spawn in spawns.as_array_mut().into_iter().flatten() {
@@ -1761,6 +1778,7 @@ fn deltas_json_names_each_delta_with_a_reason() {
         "general-log-paths-and-env-reduced",
         "powershell-verbatim-literals",
         "powershell-windows-quoted-arguments",
+        "powershell-helper-passes-the-exit-code",
         "general-log-launch-form",
         "result-trimmed-once",
         "result-window-bytes",

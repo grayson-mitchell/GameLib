@@ -435,6 +435,28 @@ pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<Strin
     command
 }
 
+/// A [`powershell_command`] that ends with the exit code of the program it ran. `Start-Process -Wait` alone ends with 0
+/// whatever that code was (measured 2026-12-29), so a helper that failed read as one that ended well. The words become
+/// `-NoProfile exit (Start-Process ... -PassThru -ErrorAction Stop ).ExitCode`. The code is read once the command is over:
+/// piped on, the process object arrives before the program has ended and has no code yet. `Stop` keeps a program that
+/// cannot be started at exit code 1; without it the missing object's code would read as 0.
+///
+/// Only a helper's spawn gets it. A game's exit code is its own business (many end with another code than 0), and the
+/// logged command line stays the plain form.
+fn passing_the_exit_code(command: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(command.len() + 5);
+    for word in command {
+        if word == "Start-Process" && out.len() == 1 {
+            out.push("exit".to_string());
+            out.push("(Start-Process".to_string());
+        } else {
+            out.push(word);
+        }
+    }
+    out.extend(["-PassThru", "-ErrorAction", "Stop", ").ExitCode"].map(str::to_string));
+    out
+}
+
 /// The general-log form of a helper-class runner command (`gamelib.log`, which is uploadable; a game-class run gets
 /// [`launch_log_command`] instead): credentials redacted on
 /// the unwrapped arguments by exact element, the runner named by its file name, every deep absolute
@@ -1279,10 +1301,15 @@ async fn run_call(
         !game_program.is_some_and(|program| needs_console(&program))
     };
 
+    let argv = if use_powershell && args.spawn_class != SpawnClassArg::Game {
+        passing_the_exit_code(parts)
+    } else {
+        parts
+    };
     let run = Run {
         ctx: ctx.clone(),
         program,
-        argv: parts,
+        argv,
         cwd: args
             .cwd
             .clone()
@@ -1735,6 +1762,15 @@ mod tests {
         assert_eq!(
             program_to_spawn(false, false, "./legendary", "/t/legendary/legendary"),
             "./legendary"
+        );
+    }
+
+    #[test]
+    fn a_helper_command_passes_the_exit_code_on() {
+        let command = powershell_command("r.exe", &parts(&["Start-Process", "a b"]));
+        assert_eq!(
+            passing_the_exit_code(command).join(" "),
+            r#"-NoProfile exit (Start-Process '"r.exe"' -Wait -NoNewWindow -ArgumentList '"Start-Process"','"a b"' -PassThru -ErrorAction Stop ).ExitCode"#
         );
     }
 
