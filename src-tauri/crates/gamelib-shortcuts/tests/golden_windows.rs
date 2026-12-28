@@ -679,6 +679,7 @@ fn the_icon_chain_replays_every_icon_golden() {
             title: input["title"].as_str().expect("title").to_string(),
             install_path: install_root.clone(),
             store_executable,
+            gog_app_name: None,
         };
         let filler = input["injectedEntriesBeforeTheRealOnes"]
             .as_u64()
@@ -741,6 +742,7 @@ async fn the_async_wrapper_scans_on_the_blocking_pool() {
         title: "Zeta".to_string(),
         install_path: Some(root.clone()),
         store_executable: None,
+        ..IconGame::default()
     };
     let icon = resolve_windows_shortcut_icon(game, None)
         .await

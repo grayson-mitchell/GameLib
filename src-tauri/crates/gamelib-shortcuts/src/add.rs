@@ -336,6 +336,7 @@ async fn add_windows(
             title: game.title.clone(),
             install_path: game.install_path.as_deref().map(PathBuf::from),
             store_executable,
+            gog_app_name: (game.runner == "gog").then(|| game.app_name.clone()),
         },
         shell_exe,
     )

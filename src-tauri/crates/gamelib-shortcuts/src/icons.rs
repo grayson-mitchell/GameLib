@@ -1,5 +1,6 @@
 //! `getIcon` (D-12), ported from `backend/shortcuts/utils.ts`: the icon a shortcut uses on macOS (the
-//! `.icns` source) and on Linux, and the GOG icon the Windows chain never reaches.
+//! `.icns` source) and on Linux. The Windows chain ([`crate::windows::icon`]) shares only the GOG
+//! install's `goggame-<id>.ico`, as its first link.
 //!
 //! Order, first hit wins:
 //!   1. a GOG game: `<install>/goggame-<id>.ico`, then `<install>/support/icon.png`, when they exist;
@@ -49,7 +50,7 @@ pub struct IconInput {
 /// and no other control character (`char::is_control`: C0, DEL and C1). A newline in an icon name reaches
 /// the Linux `.desktop` file's `Icon=` line, where it starts a new line and can add a key (WR-04,
 /// 94-REVIEW.md); a name holding one gets no icon, exactly as a name with a separator does.
-fn is_plain_file_name(name: &str) -> bool {
+pub(crate) fn is_plain_file_name(name: &str) -> bool {
     !name.is_empty()
         && name != "."
         && name != ".."
