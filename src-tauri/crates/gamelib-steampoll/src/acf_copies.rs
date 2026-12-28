@@ -527,8 +527,15 @@ fn remove_copy_with(
             return first;
         }
     };
+    let done = match answer {
+        RemoveCopyResult::Removed {
+            manifest_only: true,
+            ..
+        } => "removed the manifest only, the folder is shared",
+        _ => "removed it",
+    };
     (run.warn)(&format!(
-        "gamelib-steampoll: remove_copy appId {app_id} source {}: the second try removed it",
+        "gamelib-steampoll: remove_copy appId {app_id} source {}: the second try {done}",
         source_name(source)
     ));
     answer
@@ -1005,6 +1012,11 @@ mod tests {
         assert_eq!(
             seen.removals, 1,
             "the removal is not called for a shared folder"
+        );
+        assert!(
+            seen.lines[1].contains("the second try removed the manifest only"),
+            "{:?}",
+            seen.lines
         );
         assert!(w.game.join("game.bin").exists());
         assert!(!w.manifest.exists());
