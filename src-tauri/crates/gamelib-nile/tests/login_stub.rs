@@ -43,6 +43,10 @@ const SERIAL: &str = "planted-serial-0a44f2";
 const CLIENT_ID: &str = "planted-client-93de68";
 const URL_SECRET: &str = "planted-challenge-b27c";
 
+/// Where nile keeps the encrypted token: the lowercase md5 hex of the user id, then `.enc`. This is
+/// `md5("synthetic-user")`.
+const TOKEN_FILE: &str = "5a2d80ca57ea2ebdfb8b521cbba19dd5.enc";
+
 #[derive(Default)]
 struct Frames {
     sent: Mutex<Vec<Value>>,
@@ -87,6 +91,11 @@ fn write_user(rig: &Rig) {
         r#"{"user_id":"synthetic-user","name":"Synthetic User"}"#,
     )
     .unwrap();
+    std::fs::write(rig.ctx.paths.nile_config.join(TOKEN_FILE), "never read").unwrap();
+}
+
+fn remove_token(rig: &Rig) {
+    std::fs::remove_file(rig.ctx.paths.nile_config.join(TOKEN_FILE)).unwrap();
 }
 
 fn user_file_exists(rig: &Rig) -> bool {
@@ -527,6 +536,112 @@ async fn the_probe_op_calls_an_undecryptable_token_expired() {
         op(&rig, "nile_probe_session", vec![], &other).await,
         Ok(json!({ "outcome": "unknown", "epoch": 0 }))
     );
+}
+
+/// A run that reaches no token: no Amazon game installed.
+const NO_GAMES: &str = "INFO [CLI]:\t No games installed";
+/// A crash of the kind a missing token file leads to (made-up frames).
+const ATTRIBUTE_CRASH: &str = "Traceback (most recent call last):\n  File \"cli.py\", line 148, in handle_library\n  File \"nile/api/library.py\", line 1, in sync\nAttributeError: 'NoneType' object has no attribute 'get'\n";
+
+/// Delta `nile-probe-missing-token-is-expired`: with no token file the account cannot work, so the probe says `expired`
+/// whatever nile said. With the file there, each run answers what it always did.
+#[tokio::test]
+async fn the_probe_op_calls_an_account_with_no_token_file_expired() {
+    for (name, stdout, stderr, code, with_token) in [
+        ("token-no-games", "", NO_GAMES, 0, "unknown"),
+        ("token-attribute-crash", "", ATTRIBUTE_CRASH, 1, "unknown"),
+        ("token-clean", "[]", "", 0, "healthy"),
+    ] {
+        let (rig, log, frames) = observed();
+        write_user(&rig);
+        let run = script(&rig, name, stdout, stderr, code);
+        assert_eq!(
+            op(&rig, "nile_probe_session", vec![], &run).await,
+            Ok(json!({ "outcome": with_token, "epoch": 0 })),
+            "{name}"
+        );
+
+        remove_token(&rig);
+        assert_eq!(
+            op(&rig, "nile_probe_session", vec![], &run).await,
+            Ok(json!({ "outcome": "expired", "epoch": 0 })),
+            "{name}"
+        );
+        assert!(frames.sent.lock().unwrap().is_empty(), "{name}");
+        for line in log.all() {
+            for planted in ["synthetic-user", "Synthetic User", &TOKEN_FILE[..32]] {
+                assert!(!line.contains(planted), "{name}: {line}");
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn the_probe_leaves_an_account_it_cannot_judge_as_it_was() {
+    let rig = Rig::new();
+    let run = script(&rig, "no-account", "", NO_GAMES, 0);
+    let unknown = Ok(json!({ "outcome": "unknown", "epoch": 0 }));
+    std::fs::create_dir_all(&rig.ctx.paths.nile_config).unwrap();
+
+    // No account file, a damaged one, one with no user id.
+    assert_eq!(op(&rig, "nile_probe_session", vec![], &run).await, unknown);
+    for body in ["stale", "{}", r#"{"name":"no id"}"#] {
+        std::fs::write(&rig.ctx.paths.user_json, body).unwrap();
+        assert_eq!(
+            op(&rig, "nile_probe_session", vec![], &run).await,
+            unknown,
+            "{body}"
+        );
+    }
+
+    // One that cannot be read.
+    std::fs::remove_file(&rig.ctx.paths.user_json).unwrap();
+    make_user_json_a_folder(&rig);
+    assert_eq!(op(&rig, "nile_probe_session", vec![], &run).await, unknown);
+}
+
+/// Only "not found" means missing: a token file that cannot be looked at (here a link to itself) says nothing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_token_file_that_cannot_be_looked_at_is_not_called_missing() {
+    let rig = Rig::new();
+    write_user(&rig);
+    remove_token(&rig);
+    let token = rig.ctx.paths.nile_config.join(TOKEN_FILE);
+    std::os::unix::fs::symlink(&token, &token).unwrap();
+    let run = script(&rig, "looped-token", "", NO_GAMES, 0);
+
+    assert_eq!(
+        op(&rig, "nile_probe_session", vec![], &run).await,
+        Ok(json!({ "outcome": "unknown", "epoch": 0 }))
+    );
+}
+
+/// A sign-in that lands during the sync makes the verdict stale, a missing token or not.
+#[tokio::test]
+async fn a_sync_a_sign_in_overtook_sends_no_missing_token_verdict() {
+    let (rig, _log, frames) = observed();
+    write_user(&rig);
+    remove_token(&rig);
+    let crashed = script(&rig, "overtaken-sync", "", ATTRIBUTE_CRASH, 1);
+    let runner = Arc::new(Overtaking {
+        inner: CallRunnerSeam::new(rig.ctx.launch.clone()),
+        ctx: Mutex::new(None),
+    });
+    let ctx = rig.ctx.clone().with_runner(runner.clone());
+    *runner.ctx.lock().unwrap() = Some(ctx.clone());
+
+    dispatch("nile_refresh", &[rig.host(&crashed)], &ctx)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    assert_eq!(epoch(&ctx), 1);
+    assert!(frames
+        .sent
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|sent| sent[0] != "nileSignInChanged"));
 }
 
 #[tokio::test]
