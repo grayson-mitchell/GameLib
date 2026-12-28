@@ -32,6 +32,7 @@
 use super::*;
 
 use gamelib_launch::ctx::LaunchCtx;
+use gamelib_launch::runner::runner_log;
 use gamelib_nile::ctx::{NileCtx, NilePaths, Platform};
 
 use crate::inprocess_args::{
@@ -277,6 +278,8 @@ pub(crate) fn start_boot(
     ctx: Arc<NileCtx>,
     shutdown: gamelib_core::shutdown::Shutdown,
 ) -> tauri::async_runtime::JoinHandle<()> {
+    // Claimed before the task exists, so no run of this boot can write ahead of the rotation (quick 261229-c3i).
+    runner_log::claim_rotation(&ctx.launch, gamelib_core::paths::LogRunner::Nile);
     tauri::async_runtime::spawn(boot(ctx, shutdown))
 }
 
@@ -323,7 +326,9 @@ pub(crate) mod tests {
     use gamelib_testutil::FakeHome;
     use serde_json::json;
 
-    use crate::legendary_dispatch::tests::launch_over;
+    use crate::legendary_dispatch::tests::{
+        launch_over, previous_session, runner_log_path, WriterSink,
+    };
 
     /// A plain Amazon app name (the crate refuses anything else as an argv word).
     const APP: &str = "amzn1.adg.product.0001";
@@ -705,5 +710,104 @@ pub(crate) mod tests {
     fn production_source() -> &'static str {
         let source = include_str!("nile_dispatch.rs");
         &source[..source.find("#[cfg(test)]").unwrap()]
+    }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // The runner log rotates once per boot (quick 261229-c3i)
+    // ---------------------------------------------------------------------------------------------------------
+
+    /// A boot context over `home` whose logs go through `sink`; the binary does not exist, so a run through the
+    /// production seam starts no program and still writes its lines.
+    fn logged_ctx(home: &FakeHome, sink: Arc<WriterSink>, disable_logs: bool) -> Arc<NileCtx> {
+        std::fs::write(
+            home.root().join("config.json"),
+            json!({ "version": "v0", "defaultSettings": {
+                "altNileBin": home.root().join("no-such").join("nile"),
+                "disableLogs": disable_logs
+            } })
+            .to_string(),
+        )
+        .unwrap();
+        let launch = Arc::try_unwrap(launch_over(home.root()))
+            .ok()
+            .expect("the launch context has one owner")
+            .with_log_sink(sink);
+        Arc::new(build_ctx(Arc::new(launch), Platform::Linux))
+    }
+
+    fn run_once(ctx: &Arc<NileCtx>) {
+        let ran = tauri::async_runtime::block_on(gamelib_nile::runner::run_nile(
+            ctx,
+            &gamelib_nile::command::NileCommand::Version,
+            gamelib_nile::runner::RunOptions::default(),
+            &gamelib_launch::runner::call_runner::RunnerHost::default(),
+            Arc::new(gamelib_launch::runner::stream::NullSink),
+        ))
+        .expect("the run was prepared");
+        assert!(ran.error.is_some(), "there is no binary to run");
+    }
+
+    fn commands_in(log: &str) -> usize {
+        std::fs::read_to_string(log)
+            .expect("a log")
+            .matches("nile --version")
+            .count()
+    }
+
+    /// The previous session's log moves to `.old` once, the claim is made before `start_boot` returns, so a run that
+    /// starts straight after it lands in the new file, and a second run in the same boot appends.
+    #[test]
+    fn nile_dispatch_the_boot_rotates_the_runner_log_once_and_a_second_run_appends() {
+        let home = FakeHome::new("nile-shell-runner-log-");
+        let log = runner_log_path(&home, "nile");
+        previous_session(&log);
+        std::fs::write(format!("{log}.old"), "two sessions ago\n").unwrap();
+        let sink = WriterSink::over(&home);
+        let ctx = logged_ctx(&home, sink.clone(), false);
+
+        let handle = start_boot(Arc::clone(&ctx), ctx.shutdown().clone());
+        assert_eq!(
+            *sink.claims.lock().unwrap(),
+            [std::thread::current().id()],
+            "one claim, made by start_boot itself and not by the task it spawned"
+        );
+        run_once(&ctx);
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n"
+        );
+        assert!(!std::fs::read_to_string(&log)
+            .unwrap()
+            .contains("previous session"));
+        let after_boot = commands_in(&log);
+        assert!(after_boot > 0, "the run landed in the new file");
+
+        run_once(&ctx);
+        sink.flush();
+        assert_eq!(
+            std::fs::read_to_string(format!("{log}.old")).unwrap(),
+            "previous session\n",
+            "a second run rotated nothing"
+        );
+        assert!(commands_in(&log) > after_boot, "a second run appended");
+    }
+
+    #[test]
+    fn nile_dispatch_disabled_logs_move_and_write_nothing() {
+        let home = FakeHome::new("nile-shell-runner-log-off-");
+        let log = runner_log_path(&home, "nile");
+        previous_session(&log);
+        let sink = WriterSink::over(&home);
+        let ctx = logged_ctx(&home, sink.clone(), true);
+
+        let handle = start_boot(Arc::clone(&ctx), ctx.shutdown().clone());
+        run_once(&ctx);
+        tauri::async_runtime::block_on(handle).expect("the boot task ended");
+        sink.flush();
+
+        assert_eq!(std::fs::read_to_string(&log).unwrap(), "previous session\n");
+        assert!(!std::path::Path::new(&format!("{log}.old")).exists());
     }
 }

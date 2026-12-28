@@ -1259,6 +1259,42 @@ fn win32_shortcut_files_have_no_desktop_path_without_a_registry_folder_and_use_i
 }
 
 #[tokio::test]
+async fn win32_a_gog_shortcut_uses_the_games_own_ico_and_no_other_store_does() {
+    const APP: &str = "1769415595";
+    for (runner, exe_key) in [("gog", "gogExecutable"), ("legendary", "executable")] {
+        let rig = win_rig(0, None);
+        let install = rig.profile.root().join("Games").join("Balrum");
+        fs::create_dir_all(&install).expect("the install folder");
+        fs::write(install.join("Balrum.exe"), [0u8; 4]).expect("the exe");
+        let ico = install.join(format!("goggame-{APP}.ico"));
+        fs::write(&ico, [0u8; 4]).expect("the ico");
+        let mut game = game_json("Balrum", APP, runner);
+        game["installPath"] = json!(install.to_string_lossy());
+        game[exe_key] = json!("Balrum.exe");
+
+        let out = add_with_desktop(
+            &rig.ctx,
+            add_args(game, true, true, true, false),
+            Some(&rig.desktop_dir),
+        )
+        .await;
+
+        assert_eq!(out.message(), None, "{runner}");
+        let want = if runner == "gog" {
+            ico.clone()
+        } else {
+            install.join("Balrum.exe")
+        };
+        let icons = rig.env_of("GAMELIB_LNK_ICON");
+        assert_eq!(icons.len(), 2, "{runner}: the Desktop and Start menu links");
+        for icon in &icons {
+            assert!(same_path(icon, &want), "{runner}: {icon} want {want:?}");
+        }
+        assert_eq!(rig.env_of("GAMELIB_LNK_ICON_INDEX"), ["0", "0"], "{runner}");
+    }
+}
+
+#[tokio::test]
 async fn win32_rejects_when_powershell_fails_to_write_the_lnk() {
     let rig = win_rig(1, None);
     let args = add_args(outcome_game(), true, true, true, false);

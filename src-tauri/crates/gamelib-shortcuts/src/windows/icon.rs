@@ -2,9 +2,11 @@
 //! `backend/shortcuts/shortcuts/windowsShortcutIcon.ts`.
 //!
 //! Source chain, first hit wins:
-//!   1. the store's own executable, when it exists on disk;
-//!   2. the game's exe, found by a bounded local scan of the install directory;
-//!   3. the GameLib shell exe.
+//!   1. a GOG game's own `<install>/goggame-<id>.ico`, whether or not its exe has an icon (the order
+//!      [`crate::icons`] documents for the other systems);
+//!   2. the store's own executable, when it exists on disk;
+//!   3. the game's exe, found by a bounded local scan of the install directory;
+//!   4. the GameLib shell exe.
 //!
 //! Only an existing `.exe`, `.ico` or `.dll` is ever returned: an `IconLocation` extracts an icon resource
 //! from such a file, so artwork (`.jpg`, `.png`) is never a valid answer.
@@ -27,6 +29,7 @@ use std::sync::OnceLock;
 
 use regex::Regex;
 
+use crate::icons::{gog_local_icon, is_plain_file_name};
 use crate::registry::{win32_is_absolute, win32_normalize};
 
 /// Directory levels below the install root that the scan descends into.
@@ -57,6 +60,7 @@ const HELPER_WORDS: [&str; 13] = [
 /// Where an icon came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconSource {
+    GogIcon,
     StoreExecutable,
     InstallDir,
     GamelibShell,
@@ -66,6 +70,7 @@ impl IconSource {
     /// The TS's name for the source.
     pub fn as_str(self) -> &'static str {
         match self {
+            IconSource::GogIcon => "gog-icon",
             IconSource::StoreExecutable => "store-executable",
             IconSource::InstallDir => "install-dir",
             IconSource::GamelibShell => "gamelib-shell",
@@ -87,6 +92,8 @@ pub struct IconGame {
     pub title: String,
     pub install_path: Option<PathBuf>,
     pub store_executable: Option<String>,
+    /// Set for a GOG game only: the product id in `goggame-<id>.ico`.
+    pub gog_app_name: Option<String>,
 }
 
 /// What a directory entry is, without following links.
@@ -356,6 +363,22 @@ pub fn resolve_with(
         .as_deref()
         .filter(|p| !p.as_os_str().is_empty());
 
+    let gog_name = game
+        .gog_app_name
+        .as_deref()
+        .filter(|name| is_plain_file_name(name));
+    if let (Some(root), Some(name)) = (install, gog_name) {
+        // Its `support/icon.png` answer fails the check: a PNG is never an `IconLocation`.
+        if let Some(local) = gog_local_icon(root, name).filter(|p| is_usable_icon_file(fs, p)) {
+            let local = if cfg!(windows) {
+                PathBuf::from(win32_normalize(&local.to_string_lossy()))
+            } else {
+                local
+            };
+            return Some(hit(local, IconSource::GogIcon));
+        }
+    }
+
     if let Some(store) = game.store_executable.as_deref().filter(|s| !s.is_empty()) {
         let path = match install {
             Some(root) if !win32_is_absolute(store) => join_like_node(root, store),
@@ -379,7 +402,7 @@ pub fn resolve_with(
     None
 }
 
-/// The Windows icon of a shortcut for `game`: the store exe, else the install scan, else `shell_exe` (the
+/// The Windows icon of a shortcut for `game`: a GOG game's `.ico`, else the store exe, else the install scan, else `shell_exe` (the
 /// shell supplies it; `None` when it has none). Never fails: no usable file is `None`. The scan runs on the
 /// blocking pool and is bounded by [`MAX_DEPTH`] and [`ENTRY_BUDGET`].
 pub async fn resolve_windows_shortcut_icon(
@@ -444,6 +467,7 @@ mod tests {
             title: "Zeta".to_string(),
             install_path: Some(PathBuf::from("root")),
             store_executable: None,
+            ..IconGame::default()
         };
         assert_eq!(resolve_with(&fs, &game, None), None);
         assert!(
@@ -496,6 +520,93 @@ mod tests {
         }
         for no in ["a.png", "a.jpg", "exe", "a.exe.bak", ""] {
             assert!(!is_icon_file_name(no), "{no}");
+        }
+    }
+
+    const GOG_ID: &str = "1769415595";
+
+    /// A GOG install with `Balrum.exe`, and the game as the chain is asked about it.
+    fn gog_folder() -> (gamelib_testutil::FakeHome, PathBuf, IconGame) {
+        let home = gamelib_testutil::FakeHome::new("gamelib-gog-icon-");
+        let root = home.root().join("Balrum");
+        std::fs::create_dir_all(&root).expect("the install folder");
+        std::fs::write(root.join("Balrum.exe"), [0u8; 4]).expect("the exe");
+        let game = IconGame {
+            title: "Balrum".to_string(),
+            install_path: Some(root.clone()),
+            store_executable: Some("Balrum.exe".to_string()),
+            gog_app_name: Some(GOG_ID.to_string()),
+        };
+        (home, root, game)
+    }
+
+    /// The path, index and source the chain answers.
+    fn answer(game: &IconGame) -> (PathBuf, i32, &'static str) {
+        let found = resolve_with(&RealFs, game, None).expect("an icon");
+        (found.icon, found.icon_index, found.source.as_str())
+    }
+
+    fn the_exe(root: &Path) -> (PathBuf, i32, &'static str) {
+        let exe = if cfg!(windows) {
+            PathBuf::from(win32_normalize(&format!("{}\\Balrum.exe", root.display())))
+        } else {
+            root.join("Balrum.exe")
+        };
+        (exe, 0, "store-executable")
+    }
+
+    #[test]
+    fn a_gog_game_gets_its_own_ico_before_the_store_exe() {
+        let (_home, root, game) = gog_folder();
+        let ico = root.join(format!("goggame-{GOG_ID}.ico"));
+        std::fs::write(&ico, [0u8; 4]).expect("the ico");
+        assert_eq!(answer(&game), (ico, 0, "gog-icon"));
+    }
+
+    #[test]
+    fn a_gog_folder_without_an_ico_keeps_the_store_exe() {
+        let (_home, root, game) = gog_folder();
+        assert_eq!(answer(&game), the_exe(&root));
+    }
+
+    #[test]
+    fn a_support_png_is_never_an_icon_location() {
+        let (_home, root, game) = gog_folder();
+        std::fs::create_dir_all(root.join("support")).expect("support");
+        std::fs::write(root.join("support").join("icon.png"), [0u8; 4]).expect("png");
+        assert_eq!(answer(&game), the_exe(&root));
+    }
+
+    #[test]
+    fn a_directory_named_like_the_ico_is_not_an_icon() {
+        let (_home, root, game) = gog_folder();
+        std::fs::create_dir_all(root.join(format!("goggame-{GOG_ID}.ico"))).expect("a dir");
+        assert_eq!(answer(&game), the_exe(&root));
+    }
+
+    #[test]
+    fn another_store_never_gets_the_gog_ico() {
+        let (_home, root, mut game) = gog_folder();
+        std::fs::write(root.join(format!("goggame-{GOG_ID}.ico")), [0u8; 4]).expect("the ico");
+        game.gog_app_name = None;
+        assert_eq!(answer(&game), the_exe(&root));
+    }
+
+    #[test]
+    fn an_app_name_that_is_not_a_plain_file_name_is_never_part_of_the_path() {
+        for name in ["../x", "a/b", "a\\b", "C:x", "x:stream", "", "a\nb"] {
+            let (_home, root, mut game) = gog_folder();
+            // The decoy sits where a naive join would reach; a host that refuses the name has none.
+            let decoy = root.join(format!("goggame-{name}.ico"));
+            if let Some(parent) = decoy.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let written = std::fs::write(&decoy, [0u8; 4]);
+            if !cfg!(windows) {
+                written.expect("the decoy");
+            }
+            game.gog_app_name = Some(name.to_string());
+            assert_eq!(answer(&game), the_exe(&root), "app name {name:?}");
         }
     }
 }

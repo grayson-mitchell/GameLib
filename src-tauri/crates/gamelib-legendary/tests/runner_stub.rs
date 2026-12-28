@@ -24,6 +24,8 @@ use gamelib_launch::runner::call_runner::{run_abort, RunnerHost};
 use gamelib_launch::runner::stream::OutputSink;
 use gamelib_legendary::command::LegendaryCommand;
 use gamelib_legendary::dispatch;
+use gamelib_legendary::game::repair::repair;
+use gamelib_legendary::game::sync_saves::sync_saves;
 use gamelib_legendary::runner::{run_legendary, RunOptions};
 use gamelib_legendary::stores;
 use serde_json::json;
@@ -324,4 +326,133 @@ async fn an_empty_platform_is_left_out_of_the_info_argv() {
         .await
         .unwrap();
     assert_eq!(rig.recorded()["argv"], json!(["info", APP, "--json"]));
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The runner log (quick 261229-c3i): the seam writes each run's command line and end, never its output
+// ---------------------------------------------------------------------------------------------------------
+
+/// A made-up Epic account id: 32 hex digits.
+const PLANTED_ID: &str = "0123456789abcdef0123456789abcdef";
+
+/// A case the stub replays as one chunk on `pipe`, then exits with `code`.
+fn printing_case(dir: &std::path::Path, pipe: &str, text: &str, code: i32) -> std::path::PathBuf {
+    let case = dir.join(format!("printing-{pipe}-{code}"));
+    std::fs::create_dir_all(&case).unwrap();
+    std::fs::write(
+        case.join("chunks.json"),
+        json!([{ "pipe": pipe, "text": text, "delayMs": 0 }]).to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "exit": { "code": code, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    case
+}
+
+/// The batches written to the legendary runner log, as text.
+fn runner_log(log: &RecordingLog) -> String {
+    log.all()
+        .into_iter()
+        .filter(|line| line.contains("target: Runner(Legendary)"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn host_of(rig: &Rig, case: &std::path::Path) -> RunnerHost {
+    serde_json::from_value(rig.host(case)).unwrap()
+}
+
+#[tokio::test]
+async fn a_save_sync_logs_neither_the_save_path_nor_what_legendary_printed() {
+    let (rig, log) = Rig::logged();
+    let save = rig.home.root().join("Saves").join(PLANTED_ID);
+    let save = save.to_string_lossy().into_owned();
+    let printed = format!("[cli] INFO: Computed save path: \"{save}\"\n");
+    let case = printing_case(rig.tmp.path(), "stderr", &printed, 0);
+
+    let answer = sync_saves(&rig.ctx, &host_of(&rig, &case), APP, "--skip-upload", &save)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    // The op's own answer still holds the output, and the child got the full path.
+    assert!(answer.contains(PLANTED_ID), "{answer}");
+    let argv = rig.recorded()["argv"].clone();
+    assert!(
+        argv.as_array().unwrap().contains(&json!(save)),
+        "the child did not get the path: {argv}"
+    );
+    let all = log.all().join("\n");
+    assert!(
+        !all.contains(PLANTED_ID),
+        "the account id was logged: {all}"
+    );
+    let runner = runner_log(&log);
+    assert!(runner.contains("--save-path <redacted>"), "{runner}");
+    assert!(
+        runner.contains("Command ended with exit code 0"),
+        "{runner}"
+    );
+}
+
+#[tokio::test]
+async fn a_printed_name_or_reply_reaches_no_log_and_both_runs_are_recorded() {
+    let (rig, log) = Rig::logged();
+    let status = printing_case(
+        rig.tmp.path(),
+        "stdout",
+        "{\"account\": \"PLANTED Name\", \"games_available\": 1}\n",
+        0,
+    );
+    let refused = printing_case(
+        rig.tmp.path(),
+        "stderr",
+        "[Core] ERROR: {'account_id': 'PLANTED-id', 'displayName': 'PLANTED Name'}\n",
+        1,
+    );
+
+    for (command, case) in [
+        (LegendaryCommand::plain("status").flag("--json"), &status),
+        (LegendaryCommand::plain("list"), &refused),
+    ] {
+        let caller = Arc::new(Observer::default());
+        run_legendary(
+            &rig.ctx,
+            &command,
+            RunOptions::default(),
+            &host_of(&rig, case),
+            caller.clone(),
+        )
+        .await
+        .unwrap();
+        // The stub did print it, so the check below is not empty.
+        assert!(caller.text.lock().unwrap().contains("PLANTED"));
+    }
+
+    let all = log.all().join("\n");
+    assert!(!all.contains("PLANTED"), "{all}");
+    let runner = runner_log(&log);
+    for line in [
+        "status --json",
+        "Command ended with exit code 0",
+        "Process exited with code 1",
+    ] {
+        assert!(runner.contains(line), "{line} missing: {runner}");
+    }
+}
+
+#[tokio::test]
+async fn a_repair_names_its_game_log_in_the_runner_log() {
+    let (rig, log) = Rig::logged();
+    let case = quiet_case(rig.tmp.path());
+
+    repair(&rig.ctx, &host_of(&rig, &case), APP)
+        .await
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let runner = runner_log(&log);
+    let named = format!("Output: games/{APP}_legendary/repair.log");
+    assert!(runner.contains(&named), "{runner}");
 }

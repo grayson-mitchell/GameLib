@@ -11,6 +11,9 @@
 //! parent of nile's config folder (nile appends `nile` to it) and hands the call to the context's [`NileRunner`]. Every
 //! nile run is a helper except `launch`, which is the one `SpawnClass::Game` run (92.2-19). The run never logs stdout.
 //!
+//! The seam also writes the run to `logs/runners/nile.log` ([`gamelib_launch::runner::runner_log`]): its command line,
+//! its game log's name and how it ended. No output of nile goes into it.
+//!
 //! The runner host (the environment a child inherits and the `PATH`) is never read here: the shell or the CLI appends
 //! it to the op's arguments.
 
@@ -25,6 +28,7 @@ use gamelib_launch::runner::call_runner::{
     RunnerProps, SpawnClassArg,
 };
 use gamelib_launch::runner::redact::reduce_in_text;
+use gamelib_launch::runner::runner_log;
 use gamelib_launch::runner::stream::{LogHandOff, NullSink, OutputSink};
 use gamelib_launch::runner::RunnerName;
 use serde_json::Value;
@@ -72,6 +76,7 @@ impl NileRunner for CallRunnerSeam {
         host: &'a RunnerHost,
         sink: Arc<dyn OutputSink>,
     ) -> SeamFuture<'a, ExecResult> {
+        let sink = runner_log::over(&self.launch, &args, sink);
         Box::pin(call_runner(&self.launch, args, host, sink))
     }
 }
