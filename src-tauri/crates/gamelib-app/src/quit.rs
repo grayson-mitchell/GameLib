@@ -535,8 +535,7 @@ mod tests {
 
     #[test]
     fn a_move_or_an_uninstall_alone_asks_before_anything_is_ended() {
-        for (moving, uninstalling, sentence) in
-            [(true, false, MOVING), (false, true, UNINSTALLING)]
+        for (moving, uninstalling, sentence) in [(true, false, MOVING), (false, true, UNINSTALLING)]
         {
             let fake = doing(moving, uninstalling);
             run(&fake).unwrap();

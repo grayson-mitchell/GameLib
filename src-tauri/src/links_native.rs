@@ -33,13 +33,13 @@ use crate::frontend_ready_native::FrontendReady;
 use crate::game_native::{ProdReads, RunnerReads};
 use crate::native_router::{AppOp, NativeCtx, NativeRouter};
 use gamelib_app::files::Flavour;
-use gamelib_core::shutdown::Shutdown;
 use gamelib_app::links::{
     self, ConfirmAnswer, InstallAnswer, LaunchRequest, LinkContext, LinkGame, Message, Part,
     Prompt, Text,
 };
 use gamelib_app::mac32::Level;
 use gamelib_app::uninstall::Runner;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_nile::ctx::NileCtx;
@@ -868,11 +868,7 @@ mod tests {
             cli_no_gui,
             count: Arc::new(AtomicUsize::new(0)),
             // A token of the test's own, never the process's.
-            shutdown: rig
-                .link_host
-                .exit_begins
-                .clone()
-                .unwrap_or_else(Shutdown::new),
+            shutdown: rig.link_host.exit_begins.clone().unwrap_or_default(),
         }
     }
 
