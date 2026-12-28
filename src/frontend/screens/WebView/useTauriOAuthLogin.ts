@@ -65,6 +65,8 @@ export type TauriOAuthLoginState =
   | { phase: 'cancelled' }
   | { phase: 'timeout' }
   | { phase: 'error'; message: string }
+  // Humble only: the site refused its sign-in page (quick 261229-c3e).
+  | { phase: 'refused' }
 
 // D-04/REQ-34.4.1-08: the backend sign-in channel each runner's captured code is handed to.
 // Mirrors TauriLoginPanel.tsx's own OAUTH_CHANNEL_BY_RUNNER map (plan 05) exactly — kept as a

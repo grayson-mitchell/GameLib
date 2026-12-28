@@ -28,6 +28,9 @@ interface RunnerProps {
   // tile root. It gates no behavior, guards nothing, and must not be
   // consulted in handleLogin().
   busy?: boolean
+  // Quick task 261229-c3e: an expired account reads as signed out, so it also
+  // gets the Logout control, which is what clears its saved web session.
+  expiredLogout?: boolean
 }
 
 // Quick task 261008-fjj: the tiles used to be bare `<div onClick>`s -- no role,
@@ -124,6 +127,26 @@ export default function Runner(props: RunnerProps) {
     navigate(props.loginUrl)
   }
 
+  const showExpiredLogout = !props.isLoggedIn && props.expiredLogout
+
+  const logoutControl = isLoggingOut ? (
+    <div className="runnerLogin logged">
+      {t('userselector.logging_out', 'Logging out')}...
+    </div>
+  ) : (
+    <div
+      className="runnerLogin logged"
+      onClick={() => {
+        handleLogout()
+      }}
+      {...tileA11yProps(props.disabled, () => {
+        handleLogout()
+      })}
+    >
+      {t('userselector.logout', 'Logout')}
+    </div>
+  )
+
   return (
     <div
       className={`runnerWrapper ${props.class} ${
@@ -143,8 +166,12 @@ export default function Runner(props: RunnerProps) {
           </span>
         </div>
       )}
-      <div className="runnerButtons">
-        {!props.isLoggedIn ? (
+      <div
+        className={`runnerButtons${
+          showExpiredLogout ? ' withExpiredLogout' : ''
+        }`}
+      >
+        {!props.isLoggedIn && (
           <div
             className={`runnerLogin${props.busy ? ' busy' : ''}`}
             onClick={() => handleLogin()}
@@ -156,23 +183,8 @@ export default function Runner(props: RunnerProps) {
               <div className="runnerBusySpinner" aria-hidden="true" />
             )}
           </div>
-        ) : isLoggingOut ? (
-          <div className="runnerLogin logged">
-            {t('userselector.logging_out', 'Logging out')}...
-          </div>
-        ) : (
-          <div
-            className="runnerLogin logged"
-            onClick={() => {
-              handleLogout()
-            }}
-            {...tileA11yProps(props.disabled, () => {
-              handleLogout()
-            })}
-          >
-            {t('userselector.logout', 'Logout')}
-          </div>
         )}
+        {(props.isLoggedIn || props.expiredLogout) && logoutControl}
       </div>
     </div>
   )

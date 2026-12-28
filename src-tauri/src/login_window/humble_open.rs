@@ -547,6 +547,11 @@ fn build_login_window(
             };
             let event = login_event_value(kind, payload.url().as_str());
             push_login_window_event(&event_label, event);
+            // Only the visible sign-in window, only a finished Humble document: no other store's
+            // page ever gets the script.
+            if visible && !is_started && payload.url().host_str().is_some_and(is_humble_host) {
+                check_for_refused_page(&window, &event_label);
+            }
             // Main-frame-only origin refresh (Phase 34.5 Plan 27): this hook is
             // ALREADY the arm's trusted main-frame-only signal (see the
             // ANTI-PHISHING ORIGIN comment above) -- never `on_navigation`,
@@ -601,6 +606,26 @@ fn build_login_window(
         present_owned_login_window(app, &window, owner, &label);
     }
     Ok(window)
+}
+
+/// Looks at a finished Humble document for Humble's raw 403 answer and, on one, queues a `refused`
+/// event for the sign-in watch. The only things logged are fixed lines and the checked rule id: never
+/// the page's text, its address, a cookie or an account name (T-34.4.1-106).
+fn check_for_refused_page(window: &tauri::WebviewWindow, label: &str) {
+    let label = label.to_string();
+    let checked = window.eval_with_callback(HUMBLE_REFUSED_PAGE_SCRIPT, move |answer| {
+        let Some(refusal) = classify_refused_page(&answer) else {
+            return;
+        };
+        shell_eprintln!(
+            "[shell] humble_login_open: Humble answered 403 on the sign-in page (rule id {})",
+            refusal.rule_id.as_deref().unwrap_or("unknown")
+        );
+        push_login_window_event(&label, login_event_value("refused", ""));
+    });
+    if checked.is_err() {
+        shell_eprintln!("[shell] humble_login_open: refused-page check failed");
+    }
 }
 
 // A step of `rpc_humble_login_open`: installs the native login bar for the sheet (macOS only).

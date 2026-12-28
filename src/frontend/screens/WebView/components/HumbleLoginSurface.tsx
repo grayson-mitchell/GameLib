@@ -110,6 +110,11 @@ export default function HumbleLoginSurface({
             'the Humble sign-in window closed or could not be reached'
           )
         })
+      } else if (result.status === 'refused') {
+        window.api.logInfo(
+          '[WebView] runner=humble phase=refused (Humble refused the sign-in page)'
+        )
+        setHumbleLoginState({ phase: 'refused' })
       } else if (result.status === 'waiting') {
         // Only reachable HERE (i.e. while still mounted) via WR-03's ten-minute watch
         // deadline — `stopLogin()`'s own `{ status: 'waiting' }` settle always races an

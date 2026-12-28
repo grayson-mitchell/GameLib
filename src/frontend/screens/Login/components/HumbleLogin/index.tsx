@@ -26,10 +26,9 @@ interface Props {
  * was ever actionable.
  *
  * What survives is the part that is: F-34.4.2-19's failure surface. A watch
- * that settles 'error' or 'timeout' still gets the full Dialog, with the
- * heading, body and Retry button `TauriLoginPanel`'s shared OAuth branches
- * already render for the other runners. Those are the only two phases that
- * have anything to say.
+ * that settles 'error', 'timeout' or 'refused' still gets the full Dialog, with
+ * a heading, body and Retry button from `TauriLoginPanel`. Those are the only
+ * phases that have anything to say.
  *
  * `renderState` (not a `phase` callback) is what makes this safe:
  * `HumbleLoginSurface` owns the login watch, so it stays mounted at a
@@ -65,7 +64,9 @@ export default function HumbleLogin({ dismiss, onRetry }: Props) {
       onDone={dismiss}
       onCancelled={dismiss}
       renderState={(state) =>
-        state.phase === 'error' || state.phase === 'timeout' ? (
+        state.phase === 'error' ||
+        state.phase === 'timeout' ||
+        state.phase === 'refused' ? (
           <Dialog
             showCloseButton={true}
             onClose={dismiss}

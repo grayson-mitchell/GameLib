@@ -103,10 +103,11 @@ interface HumbleKeyIdentity {
 
 /**
  * `'cancelled'` = the user closed the sign-in window. Distinct from `'error'` (the watch could not continue) so the
- * renderer can return to Manage Accounts silently instead of rendering a failure panel.
+ * renderer can return to Manage Accounts silently instead of rendering a failure panel. `'refused'` = Humble answered
+ * the sign-in page with a 403.
  */
 interface HumbleLoginOutcome {
-  status: 'done' | 'waiting' | 'error' | 'cancelled'
+  status: 'done' | 'waiting' | 'error' | 'cancelled' | 'refused'
   username?: string
 }
 

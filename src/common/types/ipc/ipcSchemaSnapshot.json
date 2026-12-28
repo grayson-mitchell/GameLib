@@ -1412,7 +1412,7 @@
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled' | 'refused', username?: string }"
     },
     {
       "channel": "humbleRecordGiftLinkOpened",
@@ -1472,7 +1472,7 @@
       "kind": "invoke",
       "owner": "native",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }"
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled' | 'refused', username?: string }"
     },
     {
       "channel": "humbleStopLogin",

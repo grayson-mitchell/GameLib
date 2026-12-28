@@ -80,6 +80,15 @@
   fill: var(--body-background);
 }
 
+/* Quick task 261229-c3e: an expired tile holds Reconnect and Logout in one row.
+   Applied only then, so the other tiles do not move. */
+.runnerButtons.withExpiredLogout {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .userData {
   color: var(--text-secondary);
   /* Sizes the connected-state indicator (quick task 260815-kt0). The container is

@@ -138,6 +138,52 @@ pub(crate) fn push_login_window_event(label: &str, event: Value) {
     }
 }
 
+/// The longest document text the refused-page check reads, in the script and again in the classifier.
+pub(crate) const REFUSED_PAGE_MAX_CHARS: usize = 4096;
+
+/// The fixed, read-only script run over a finished Humble document in the visible login window. It
+/// answers the document's text (the first `pre`, else the body) only when that text is a short thing
+/// starting with `{`, and `''` otherwise. It changes nothing and makes no request. The `4096` is
+/// [`REFUSED_PAGE_MAX_CHARS`].
+pub(crate) const HUMBLE_REFUSED_PAGE_SCRIPT: &str = concat!(
+    "(function () { ",
+    "try { ",
+    "var node = document.querySelector('pre') || document.body; ",
+    "var text = node && node.textContent ? node.textContent.trim() : ''; ",
+    "return text.charAt(0) === '{' && text.length <= 4096 ? text : ''; ",
+    "} catch (e) { return ''; } ",
+    "})();"
+);
+
+/// Humble's refusal of a page, as far as it is safe to log.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct HumbleRefusal {
+    /// The block rule's id, kept only when it is 1 to 16 hex digits.
+    pub(crate) rule_id: Option<String>,
+}
+
+/// Reads the script's JSON-encoded answer: a refusal only when the document is JSON whose
+/// `error.code` is the number 403. A bare 403 page is not one: a Cloudflare challenge is a 403 too,
+/// and the user can pass it. The page text is untrusted and never leaves this function.
+pub(crate) fn classify_refused_page(answer: &str) -> Option<HumbleRefusal> {
+    let text: String = serde_json::from_str(answer).ok()?;
+    if text.chars().count() > REFUSED_PAGE_MAX_CHARS {
+        return None;
+    }
+    let document: Value = serde_json::from_str(&text).ok()?;
+    let error = document.get("error")?;
+    if error.get("code")?.as_u64() != Some(403) {
+        return None;
+    }
+    let rule_id = error
+        .get("details")
+        .and_then(|details| details.get("ruleId"))
+        .and_then(Value::as_str)
+        .filter(|id| (1..=16).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(str::to_string);
+    Some(HumbleRefusal { rule_id })
+}
+
 /// Builds the JS injected as an `initialization_script()` into the Tauri-managed login
 /// surface's VISIBLE builder ONLY (`humble_login_open`'s `if visible` block), deliberately
 /// WITHOUT a `#[cfg(target_os = "macos")]` gate (D-2, quick task 260822-di1). (The macOS sheet
@@ -780,5 +826,103 @@ mod tests {
             + "https://www.humblebundle.com".len();
         let impersonation_start = title.find("https://accounts.google.com").unwrap();
         assert!(real_origin_end <= impersonation_start);
+    }
+
+    // ---- the refused sign-in page (quick 261229-c3e) ----
+
+    /// The webview's answer for a document whose text is `text`: the script's string, JSON-encoded.
+    fn answer(text: &str) -> String {
+        serde_json::to_string(text).unwrap()
+    }
+
+    fn refusal_body(code: Value, rule_id: &str) -> String {
+        json!({
+            "error": {
+                "code": code,
+                "details": { "ruleId": rule_id },
+                "message": "Forbidden",
+                "reason": "Request blocked.",
+                "status": "Forbidden"
+            }
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn humbles_raw_403_document_is_a_refusal_with_its_rule_id() {
+        assert_eq!(
+            classify_refused_page(&answer(&refusal_body(json!(403), "0a1b2c3d"))),
+            Some(HumbleRefusal {
+                rule_id: Some("0a1b2c3d".to_string())
+            })
+        );
+    }
+
+    /// What the script's callback answered in a throwaway WKWebView (macOS, 2026-12-29) over an
+    /// `application/json` document holding this body with a made-up rule id.
+    #[test]
+    fn the_string_wkwebview_answered_is_read_as_a_refusal() {
+        let recorded = r#""{\"error\":{\"code\":403,\"details\":{\"ruleId\":\"0a1b2c3d\"},\"message\":\"Forbidden\",\"reason\":\"Request blocked.\",\"status\":\"Forbidden\"}}""#;
+        assert_eq!(
+            classify_refused_page(recorded),
+            Some(HumbleRefusal {
+                rule_id: Some("0a1b2c3d".to_string())
+            })
+        );
+    }
+
+    #[test]
+    fn a_rule_id_that_is_not_one_to_sixteen_hex_digits_is_dropped() {
+        for rule_id in ["", "not-hex!", "0123456789abcdef0", "a b"] {
+            assert_eq!(
+                classify_refused_page(&answer(&refusal_body(json!(403), rule_id))),
+                Some(HumbleRefusal { rule_id: None }),
+                "{rule_id:?}"
+            );
+        }
+        assert_eq!(
+            classify_refused_page(&answer(r#"{"error":{"code":403}}"#)),
+            Some(HumbleRefusal { rule_id: None })
+        );
+    }
+
+    #[test]
+    fn anything_else_is_not_a_refusal() {
+        let oversized = format!(
+            r#"{{"error":{{"code":403}},"pad":"{}"}}"#,
+            "x".repeat(REFUSED_PAGE_MAX_CHARS)
+        );
+        for text in [
+            refusal_body(json!(404), "0a1b2c3d"),
+            refusal_body(json!("403"), "0a1b2c3d"),
+            r#"{"code":403,"message":"Forbidden"}"#.to_string(),
+            "<html><body>403 Forbidden</body></html>".to_string(),
+            String::new(),
+            "{\"error\":{\"code\":403".to_string(),
+            oversized,
+        ] {
+            assert_eq!(classify_refused_page(&answer(&text)), None, "{text:.60}");
+        }
+        // An answer that is not a JSON string at all (a failed eval).
+        assert_eq!(classify_refused_page(""), None);
+        assert_eq!(classify_refused_page("null"), None);
+        assert_eq!(classify_refused_page(r#"{"error":{"code":403}}"#), None);
+    }
+
+    #[test]
+    fn the_refused_page_script_only_reads_the_document() {
+        for needle in ["querySelector('pre')", "4096", "try {", "catch (e)"] {
+            assert!(HUMBLE_REFUSED_PAGE_SCRIPT.contains(needle), "{needle}");
+        }
+        for banned in [
+            "fetch",
+            "XMLHttpRequest",
+            "cookie",
+            "Storage",
+            "location",
+            ".value",
+        ] {
+            assert!(!HUMBLE_REFUSED_PAGE_SCRIPT.contains(banned), "{banned}");
+        }
     }
 }

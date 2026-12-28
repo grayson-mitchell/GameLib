@@ -500,6 +500,7 @@ export default React.memo(function NewLogin() {
               loginUrl={humbleLoginPath}
               isLoggedIn={humbleTile.isLoggedIn}
               logoutAction={humble?.logout ?? (() => Promise.resolve())}
+              expiredLogout={humbleTile.reconnect}
               primaryLoginAction={() => openLoginOverlay('humble')}
               disabled={oldMac || loginInFlight}
               busy={openOverlay === 'humble'}

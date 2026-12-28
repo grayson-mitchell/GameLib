@@ -189,6 +189,22 @@ describe('TauriLoginPanel — Humble error/timeout surfaces [F-34.4.2-19]', () =
     expect(reloadSpy).toHaveBeenCalled()
   })
 
+  it('{ phase: "refused" } says Humble refused the page, and Retry calls onRetry with no argument', () => {
+    const onRetry = jest.fn()
+    const element = TauriLoginPanel({
+      runner: 'humble',
+      state: { phase: 'refused' },
+      onRetry
+    }) as AnyReactElement
+    const text = collectText(element)
+
+    expect(text).toContain('Humble Bundle refused the sign-in page')
+    expect(text).toContain('(403)')
+    expect(text.toLowerCase()).not.toContain('sign-in window has opened')
+    ;(findButton(element)?.props as { onClick?: () => void })?.onClick?.()
+    expect(onRetry.mock.calls).toEqual([[]])
+  })
+
   it('other phases (idle/undefined) are unaffected: humble still renders its in-progress copy', () => {
     const element = TauriLoginPanel({ runner: 'humble' }) as AnyReactElement
     const text = collectText(element)

@@ -1506,7 +1506,11 @@
                 "error": {
                     "window_unreachable": "the Humble sign-in window closed or could not be reached"
                 },
-                "heading": "Signing in to Humble Bundle"
+                "heading": "Signing in to Humble Bundle",
+                "refused": {
+                    "body": "Humble Bundle's website answered with an error (403) instead of its sign-in page. Wait a while, then try again. If your Humble account shows as expired, Logout on its tile also clears the saved web session.",
+                    "heading": "Humble Bundle refused the sign-in page"
+                }
             },
             "oauth": {
                 "awaiting": {

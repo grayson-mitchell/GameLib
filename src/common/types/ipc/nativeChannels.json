@@ -4103,7 +4103,7 @@
       "kind": "invoke",
       "slice": "humble",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled' | 'refused', username?: string }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
     },
@@ -4111,7 +4111,7 @@
       "kind": "invoke",
       "slice": "humble",
       "args": [],
-      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled', username?: string }",
+      "returns": "{ status: 'done' | 'waiting' | 'error' | 'cancelled' | 'refused', username?: string }",
       "valid": [[]],
       "invalid": [[1], ["x"]]
     },
