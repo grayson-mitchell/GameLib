@@ -49,6 +49,10 @@
 //! either flag, so no comparison changes; `the_comet_account_delta_is_recorded_and_no_recorded_vector_holds_a_flag`
 //! pins that.
 //!
+//! The `epic-save-path-redacted` delta (quick 261229-c3i) adds legendary's `--save-path` to the redacted flags: an Epic
+//! save folder can end in the account id. No recorded vector holds it either;
+//! `the_save_path_delta_is_recorded_and_no_recorded_vector_holds_the_flag` pins that.
+//!
 //! The manifest (`MANIFEST.json`, count and floor of the file as recorded) is checked against the list and
 //! against the floor here, so a vector dropped from the file fails the replay by name of the count.
 
@@ -75,6 +79,12 @@ const SANITIZER_DELTA: &str = "auth-sanitizers-redact-at-any-depth-and-add-no-ke
 
 /// The delta quick 261227-hqf records in `deltas.json` (a test-side literal, never a production constant).
 const COMET_ACCOUNT_DELTA: &str = "comet-account-flags-redacted";
+
+/// The delta quick 261229-c3i records in `deltas.json` (a test-side literal, never a production constant).
+const SAVE_PATH_DELTA: &str = "epic-save-path-redacted";
+
+/// The flag the `epic-save-path-redacted` delta adds after comet's two.
+const SAVE_PATH_FLAG: &str = "--save-path";
 
 /// The credential flags the TypeScript knew, which the recording holds a plain and a PowerShell vector for.
 const RECORDED_FLAGS: [&str; 8] = [
@@ -395,12 +405,13 @@ fn the_manifest_matches_the_list_and_the_floor() {
     assert_eq!(manifest.floor, REDACTION_FLOOR, "MANIFEST floor");
     let names: std::collections::BTreeSet<&str> = vectors.iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names.len(), vectors.len(), "vector names are unique");
-    // The production list is the eight recorded flags, then the delta's two.
+    // The production list is the eight recorded flags, then comet's two, then the save path.
     assert_eq!(
         gamelib_launch::runner::redact::SENSITIVE_FLAGS.to_vec(),
         RECORDED_FLAGS
             .iter()
             .chain(COMET_ACCOUNT_FLAGS.iter())
+            .chain([&SAVE_PATH_FLAG])
             .copied()
             .collect::<Vec<_>>()
     );
@@ -546,7 +557,8 @@ fn the_redaction_deltas_file_records_the_decisions() {
     // `powershell-value-spans-a-line-terminator` (quick 261204-7jf) and
     // `auth-sanitizers-redact-at-any-depth-and-add-no-key` (quick 261204-l6v) and
     // `auth-sanitizers-line-by-line-when-a-chunk-is-not-one-value` (quick 261204-nne) and
-    // `auth-sanitizers-hold-a-cut-line-and-redact-by-key-where-no-line-parses` (quick 261205-8rk) below.
+    // `auth-sanitizers-hold-a-cut-line-and-redact-by-key-where-no-line-parses` (quick 261205-8rk) and
+    // `epic-save-path-redacted` (quick 261229-c3i) below.
     assert_eq!(
         keys,
         vec![
@@ -554,6 +566,7 @@ fn the_redaction_deltas_file_records_the_decisions() {
             LINE_BY_LINE_DELTA,
             SANITIZER_DELTA,
             COMET_ACCOUNT_DELTA,
+            SAVE_PATH_DELTA,
             LINE_TERMINATOR_DELTA,
             "powershell-verbatim-literals",
             REDACTION_DELTA
@@ -613,6 +626,41 @@ fn the_comet_account_delta_is_recorded_and_no_recorded_vector_holds_a_flag() {
 
 /// The `redact` vectors in `vectors.json`: the scan below must see at least this many, so an empty scan cannot pass.
 const REDACT_VECTORS: usize = 54;
+
+#[test]
+fn the_save_path_delta_is_recorded_and_no_recorded_vector_holds_the_flag() {
+    let path = redaction_dir().join("deltas.json");
+    let bytes = std::fs::read(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let deltas: Value = serde_json::from_slice(&bytes).unwrap_or_else(|e| panic!("{path:?}: {e}"));
+    let reason = deltas[SAVE_PATH_DELTA].as_str().unwrap_or_default();
+    assert!(reason.starts_with("quick 261229-c3i:"), "{reason}");
+    assert!(reason.contains(SAVE_PATH_FLAG), "the reason names the flag");
+    assert!(
+        !reason.contains("<HOME>"),
+        "the reason names no home placeholder"
+    );
+    // The delta changes no comparison only while no recorded redact vector holds the flag.
+    let (mut scanned, mut holding) = (0usize, Vec::new());
+    for vector in load_vectors().iter().filter(|v| v.kind == "redact") {
+        scanned += 1;
+        let recorded = recorded_argv(vector).expect("a redact vector has an argv");
+        if recorded
+            .iter()
+            .chain([&vector.output])
+            .any(|text| text.contains(SAVE_PATH_FLAG))
+        {
+            holding.push(vector.name.clone());
+        }
+    }
+    assert!(
+        scanned >= REDACT_VECTORS,
+        "scanned {scanned} redact vectors, below {REDACT_VECTORS}"
+    );
+    assert!(
+        holding.is_empty(),
+        "these vectors hold the save path flag, so the delta changes them: {holding:?}"
+    );
+}
 
 #[test]
 fn the_line_terminator_delta_is_recorded_and_no_recorded_vector_holds_one() {
