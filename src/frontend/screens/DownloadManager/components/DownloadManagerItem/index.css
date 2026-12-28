@@ -45,6 +45,14 @@
   fill: var(--accent-overlay);
 }
 
+.downloadManagerListItem .retryIcon {
+  color: var(--install-button, var(--accent));
+}
+
+.downloadManagerListItem .retryIcon:hover {
+  color: var(--accent-overlay);
+}
+
 .downloadManagerListItem {
   display: grid;
   grid-template-columns: 2fr 1fr 1fr 1fr 10%;
