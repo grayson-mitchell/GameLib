@@ -466,17 +466,15 @@ pub(crate) fn parse_unlock(args: &[Value]) -> Result<SendPayload, &'static str> 
 /// `prevent-display-sleep` lock, each only when none of its kind is held, so repeated calls never hold a second lock of a kind (T-98-12).
 fn lock_over<S>(held: &Mutex<HeldWakeLocks>, playing: bool, mut start: S) -> Result<(), String>
 where
-    S: FnMut(&'static str) -> Result<Option<u32>, String>,
+    S: FnMut(&'static str) -> Result<u32, String>,
 {
     let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
-    // A `None` answer means another owner (the launch funnel) already holds that kind, so this slot stays empty and
-    // a later call asks again.
     if playing {
         if held.display.is_none() {
-            held.display = start(WAKE_LOCK_KIND_DISPLAY)?;
+            held.display = Some(start(WAKE_LOCK_KIND_DISPLAY)?);
         }
     } else if held.power.is_none() {
-        held.power = start(WAKE_LOCK_KIND_SYSTEM)?;
+        held.power = Some(start(WAKE_LOCK_KIND_SYSTEM)?);
     }
     Ok(())
 }
@@ -2142,10 +2140,10 @@ mod tests {
     /// A starter that hands out ids 1, 2, ... and records each kind it was asked for.
     fn starter<'a>(
         asked: &'a mut Vec<&'static str>,
-    ) -> impl FnMut(&'static str) -> Result<Option<u32>, String> + 'a {
+    ) -> impl FnMut(&'static str) -> Result<u32, String> + 'a {
         move |kind| {
             asked.push(kind);
-            Ok(Some(asked.len() as u32))
+            Ok(asked.len() as u32)
         }
     }
 
@@ -2199,26 +2197,35 @@ mod tests {
     }
 
     #[test]
-    fn a_kind_another_owner_holds_leaves_the_slot_empty_and_is_asked_again() {
-        // The launch funnel already holds the display for this game: the starter answers `None`, so lock(true) takes
-        // no second assertion (98.5-UAT #10) and records nothing to release.
+    fn a_kind_another_owner_holds_is_held_for_the_renderer_too_and_only_its_own_id_goes() {
+        // The launch funnel already holds the display for this game: lock(true) takes a hold of its own and no second
+        // assertion (98.5-UAT #10), so the funnel's end cannot take it away.
+        use crate::wake_lock::{wake_lock_kind, WakeLockKind, WakeLockRegistry};
+        let registry = std::cell::RefCell::new(WakeLockRegistry::default());
+        let funnel = registry
+            .borrow_mut()
+            .hold_with(WakeLockKind::Display, |_| Ok(()))
+            .unwrap();
         let held = held();
-        let mut asked = 0;
-        for _ in 0..2 {
-            let res = lock_over(&held, true, |_| {
-                asked += 1;
-                Ok(None)
-            });
-            assert_eq!(res, Ok(()));
-        }
-        assert_eq!(asked, 2);
-        assert_eq!(
-            *held.lock().unwrap(),
-            HeldWakeLocks {
-                power: None,
-                display: None
-            }
-        );
+        lock_over(&held, true, |kind| {
+            registry.borrow_mut().hold_with(wake_lock_kind(kind)?, |_| {
+                panic!("a second assertion was started")
+            })
+        })
+        .unwrap();
+        let own = held.lock().unwrap().display.expect("the renderer's own id");
+        assert_ne!(own, funnel);
+
+        let mut released = Vec::new();
+        unlock_over(&held, |id| {
+            released.push(id);
+            registry
+                .borrow_mut()
+                .release_with(id, |_, _| panic!("the funnel still holds the display"))
+        })
+        .unwrap();
+        assert_eq!(released, [own]);
+        assert!(registry.borrow().holds(WakeLockKind::Display));
     }
 
     #[test]
@@ -2307,7 +2314,7 @@ mod tests {
                     lock_over(&held, *call == "lock(true)", |kind| {
                         next.set(next.get() + 1);
                         log.borrow_mut().push(format!("+{kind}#{}", next.get()));
-                        Ok(Some(next.get()))
+                        Ok(next.get())
                     })
                     .unwrap();
                 }

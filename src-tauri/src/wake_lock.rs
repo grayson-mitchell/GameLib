@@ -27,7 +27,7 @@ pub(crate) const WAKE_LOCK_KIND_DISPLAY: &str = "prevent-display-sleep";
 pub(crate) const WAKE_LOCK_KIND_SYSTEM: &str = "prevent-app-suspension";
 
 /// Which OS power assertion a `wake_lock_start_shared` request asked for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(crate) enum WakeLockKind {
     /// Keep the DISPLAY awake (a game is running).
     Display,
@@ -56,26 +56,28 @@ pub(crate) fn wake_lock_kind(candidate: &str) -> Result<WakeLockKind, String> {
     }
 }
 
-/// Live wake locks, keyed by the id `wake_lock_start_shared` handed back.
+/// The one owner of the OS power assertions: it counts who holds each kind, and the OS holds one assertion of a kind from
+/// the first holder to the last. The launch funnel and the renderer's `lock` must both hold one, since each is the only
+/// holder in some cases: a Steam game or a second game is the renderer's alone, and a reloaded page has let go while the
+/// funnel still holds.
 ///
-/// `held` is the PURE bookkeeping half (id -> kind) and is what the `#[cfg(test)]` module
-/// exercises. The platform-handle maps beside it are `#[cfg]`-selected and hold whatever the
-/// OS gave us for that same id, so `wake_lock_stop(id)` releases EXACTLY the assertion its id
-/// names -- the T-35-31 mitigation. Both halves live under one `Mutex` so they cannot diverge.
+/// `held` is the PURE bookkeeping half (one entry for each holder, id -> kind). The platform handles beside it are
+/// `#[cfg]`-selected and kept by kind, since there is at most one assertion of a kind. Both halves live under one `Mutex`
+/// so they cannot diverge.
 ///
-/// Windows has no per-assertion handle map on purpose: `SetThreadExecutionState` is a
-/// thread-global flag word, not a handle, so its arm recomputes the flags from `held`.
+/// Windows has no handle map on purpose: `SetThreadExecutionState` is a thread-global flag word, not a handle, so its arm
+/// recomputes the flags from `held`.
 #[derive(Default)]
 pub(crate) struct WakeLockRegistry {
     next_id: u32,
     held: HashMap<u32, WakeLockKind>,
     /// macOS: the `IOPMAssertionID` returned by `IOPMAssertionCreateWithName`.
     #[cfg(target_os = "macos")]
-    assertions: HashMap<u32, u32>,
+    assertions: HashMap<WakeLockKind, u32>,
     /// Linux: the held `systemd-inhibit` child. The inhibitor lasts exactly as long as this
     /// process does, which is why it is stored rather than spawned-and-forgotten.
     #[cfg(target_os = "linux")]
-    inhibitors: HashMap<u32, Child>,
+    inhibitors: HashMap<WakeLockKind, Child>,
 }
 
 impl WakeLockRegistry {
@@ -104,9 +106,39 @@ impl WakeLockRegistry {
             .ok_or_else(|| "wake_lock_stop:unknown-id".to_string())
     }
 
-    /// PURE: is at least one assertion of `kind` still live?
+    /// PURE: does at least one holder of `kind` remain?
     pub(crate) fn holds(&self, kind: WakeLockKind) -> bool {
         self.held.values().any(|held| *held == kind)
+    }
+
+    /// Records one more holder of `kind` and answers its id. `start` takes the OS assertion: it runs for the first holder
+    /// of the kind only, with that holder already recorded. A failed `start` records nothing.
+    pub(crate) fn hold_with<S>(&mut self, kind: WakeLockKind, start: S) -> Result<u32, String>
+    where
+        S: FnOnce(&mut WakeLockRegistry) -> Result<(), String>,
+    {
+        let first = !self.holds(kind);
+        let id = self.allocate(kind);
+        if first {
+            if let Err(error) = start(self) {
+                self.held.remove(&id);
+                return Err(error);
+            }
+        }
+        Ok(id)
+    }
+
+    /// Forgets the holder `id`. `stop` ends the OS assertion of its kind: it runs only when no other holder of that kind is
+    /// left, with this holder already gone.
+    pub(crate) fn release_with<S>(&mut self, id: u32, stop: S) -> Result<(), String>
+    where
+        S: FnOnce(&mut WakeLockRegistry, WakeLockKind),
+    {
+        let kind = self.forget(id)?;
+        if !self.holds(kind) {
+            stop(self, kind);
+        }
+        Ok(())
     }
 }
 
@@ -196,88 +228,84 @@ fn wake_lock_sync_platform(_registry: &WakeLockRegistry) -> Result<(), String> {
     Ok(())
 }
 
-/// Take one OS power assertion of `kind_str` and return the id that releases it.
+/// Takes the OS assertion of `kind` and keeps its handle. Called only for the first holder of a kind.
+fn wake_lock_acquire_platform(
+    registry: &mut WakeLockRegistry,
+    kind: WakeLockKind,
+) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let assertion_id = macos_wake_lock::acquire(kind, wake_lock_reason(kind))?;
+        registry.assertions.insert(kind, assertion_id);
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let child = linux_wake_lock::acquire(kind, wake_lock_reason(kind))?;
+        registry.inhibitors.insert(kind, child);
+    }
+
+    // Windows works its flag word out from the registry alone.
+    #[cfg(target_os = "windows")]
+    let _ = kind;
+
+    wake_lock_sync_platform(registry)
+}
+
+/// Ends the OS assertion of `kind`. Called only when its last holder has gone. `when` is added to the failure line.
+fn wake_lock_release_platform(registry: &mut WakeLockRegistry, kind: WakeLockKind, when: &str) {
+    #[cfg(target_os = "macos")]
+    if let Some(assertion_id) = registry.assertions.remove(&kind) {
+        if let Err(e) = macos_wake_lock::release(assertion_id) {
+            shell_eprintln!(
+                "[shell] WARN: wake lock could not be released{when} ({e}) -- continuing"
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    if let Some(child) = registry.inhibitors.remove(&kind) {
+        if let Err(e) = linux_wake_lock::release(child) {
+            shell_eprintln!(
+                "[shell] WARN: wake lock could not be released{when} ({e}) -- continuing"
+            );
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    let _ = kind;
+
+    if let Err(e) = wake_lock_sync_platform(registry) {
+        shell_eprintln!("[shell] WARN: wake lock could not be released{when} ({e}) -- continuing");
+    }
+}
+
+/// Holds the OS power assertion of `kind_str` for one more owner and returns the id that lets go of it.
 ///
-/// On any platform failure the id is NOT handed out and the bookkeeping entry is rolled back,
-/// so a failed acquire cannot leave a phantom id that a later `stop` would "release".
-///
-/// A kind that ANY owner already holds is not taken a second time: the answer is `Ok(None)` and nothing was started. The launch funnel and the renderer's `lock` each take a display assertion for the same game,
-/// and each owner releases only its own id, so whichever starts second must not add an identical assertion (98.5-UAT #10).
-/// The check and the start share one registry lock, so the two cannot both pass it.
-pub(crate) fn wake_lock_start_shared(kind_str: &str) -> Result<Option<u32>, String> {
+/// The OS assertion is taken only for the first holder of a kind (`hold_with`), under one registry lock, so two owners
+/// cannot both take it (98.5-UAT #10). On a platform failure no id is handed out and nothing is recorded, so the next
+/// asker tries again.
+pub(crate) fn wake_lock_start_shared(kind_str: &str) -> Result<u32, String> {
     let kind = wake_lock_kind(kind_str)?;
     let mut registry = wake_locks()
         .lock()
         .map_err(|_| "wake_lock_start:registry-poisoned".to_string())?;
-    if registry.holds(kind) {
-        return Ok(None);
-    }
-    let id = registry.allocate(kind);
-
-    #[cfg(target_os = "macos")]
-    {
-        match macos_wake_lock::acquire(kind, wake_lock_reason(kind)) {
-            Ok(assertion_id) => {
-                registry.assertions.insert(id, assertion_id);
-            }
-            Err(e) => {
-                registry.held.remove(&id);
-                shell_eprintln!("[shell] WARN: wake lock could not be taken ({e}) -- continuing");
-                return Err(e);
-            }
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    {
-        match linux_wake_lock::acquire(kind, wake_lock_reason(kind)) {
-            Ok(child) => {
-                registry.inhibitors.insert(id, child);
-            }
-            Err(e) => {
-                registry.held.remove(&id);
-                shell_eprintln!("[shell] WARN: wake lock could not be taken ({e}) -- continuing");
-                return Err(e);
-            }
-        }
-    }
-
-    if let Err(e) = wake_lock_sync_platform(&registry) {
-        registry.held.remove(&id);
-        shell_eprintln!("[shell] WARN: wake lock could not be taken ({e}) -- continuing");
-        return Err(e);
-    }
-
-    Ok(Some(id))
+    registry
+        .hold_with(kind, |registry| wake_lock_acquire_platform(registry, kind))
+        .inspect_err(|e| {
+            shell_eprintln!("[shell] WARN: wake lock could not be taken ({e}) -- continuing");
+        })
 }
 
-/// Release exactly the assertion `id` names. An unknown or already-released id is reported,
-/// never panicked on.
+/// Lets go of the hold `id` names; the OS assertion ends with the last holder of its kind. An unknown or already-released
+/// id is reported, never panicked on.
 pub(crate) fn wake_lock_stop(id: u32) -> Result<(), String> {
     let mut registry = wake_locks()
         .lock()
         .map_err(|_| "wake_lock_stop:registry-poisoned".to_string())?;
-    registry.forget(id)?;
-
-    #[cfg(target_os = "macos")]
-    if let Some(assertion_id) = registry.assertions.remove(&id) {
-        if let Err(e) = macos_wake_lock::release(assertion_id) {
-            shell_eprintln!("[shell] WARN: wake lock could not be released ({e}) -- continuing");
-        }
-    }
-
-    #[cfg(target_os = "linux")]
-    if let Some(child) = registry.inhibitors.remove(&id) {
-        if let Err(e) = linux_wake_lock::release(child) {
-            shell_eprintln!("[shell] WARN: wake lock could not be released ({e}) -- continuing");
-        }
-    }
-
-    if let Err(e) = wake_lock_sync_platform(&registry) {
-        shell_eprintln!("[shell] WARN: wake lock could not be released ({e}) -- continuing");
-    }
-
-    Ok(())
+    registry.release_with(id, |registry, kind| {
+        wake_lock_release_platform(registry, kind, "")
+    })
 }
 
 /// Release every assertion still held, on the way out of the process.
@@ -298,30 +326,10 @@ pub(crate) fn wake_lock_release_all() {
     };
     let ids: Vec<u32> = registry.held.keys().copied().collect();
     for id in ids {
-        registry.held.remove(&id);
-
-        #[cfg(target_os = "macos")]
-        if let Some(assertion_id) = registry.assertions.remove(&id) {
-            if let Err(e) = macos_wake_lock::release(assertion_id) {
-                shell_eprintln!(
-                    "[shell] WARN: wake lock could not be released at exit ({e}) -- continuing"
-                );
-            }
-        }
-
-        #[cfg(target_os = "linux")]
-        if let Some(child) = registry.inhibitors.remove(&id) {
-            if let Err(e) = linux_wake_lock::release(child) {
-                shell_eprintln!(
-                    "[shell] WARN: wake lock could not be released at exit ({e}) -- continuing"
-                );
-            }
-        }
-    }
-    if let Err(e) = wake_lock_sync_platform(&registry) {
-        shell_eprintln!(
-            "[shell] WARN: wake lock could not be released at exit ({e}) -- continuing"
-        );
+        // The id was just read under this lock, so it is known. Each kind ends once, with its last holder.
+        let _ = registry.release_with(id, |registry, kind| {
+            wake_lock_release_platform(registry, kind, " at exit")
+        });
     }
 }
 
@@ -474,6 +482,106 @@ mod tests {
 
         assert!(registry.forget(system).is_ok());
         assert!(!registry.holds(WakeLockKind::System));
+    }
+
+    /// A registry of the test's own, with counts in place of the OS calls.
+    #[derive(Default)]
+    struct Counted {
+        registry: WakeLockRegistry,
+        started: Vec<WakeLockKind>,
+        stopped: Vec<WakeLockKind>,
+    }
+
+    impl Counted {
+        fn hold(&mut self, kind: WakeLockKind) -> u32 {
+            let started = &mut self.started;
+            self.registry
+                .hold_with(kind, |_| {
+                    started.push(kind);
+                    Ok(())
+                })
+                .expect("the start succeeds")
+        }
+
+        fn release(&mut self, id: u32) -> Result<(), String> {
+            let stopped = &mut self.stopped;
+            self.registry.release_with(id, |_, kind| stopped.push(kind))
+        }
+    }
+
+    #[test]
+    fn two_owners_share_one_assertion_and_it_ends_with_the_last() {
+        for first_goes_first in [true, false] {
+            let mut counted = Counted::default();
+            let first = counted.hold(WakeLockKind::Display);
+            let second = counted.hold(WakeLockKind::Display);
+            assert_ne!(first, second);
+            assert_eq!(counted.started, [WakeLockKind::Display]);
+
+            let (early, late) = if first_goes_first {
+                (first, second)
+            } else {
+                (second, first)
+            };
+            counted.release(early).unwrap();
+            assert_eq!(counted.stopped, [], "the other owner still holds it");
+            counted.release(late).unwrap();
+            assert_eq!(counted.stopped, [WakeLockKind::Display]);
+        }
+    }
+
+    #[test]
+    fn a_hold_of_one_kind_starts_and_ends_apart_from_the_other() {
+        let mut counted = Counted::default();
+        let display = counted.hold(WakeLockKind::Display);
+        let system = counted.hold(WakeLockKind::System);
+        assert_eq!(
+            counted.started,
+            [WakeLockKind::Display, WakeLockKind::System]
+        );
+        counted.release(display).unwrap();
+        assert_eq!(counted.stopped, [WakeLockKind::Display]);
+        assert!(counted.registry.holds(WakeLockKind::System));
+        counted.release(system).unwrap();
+        assert_eq!(
+            counted.stopped,
+            [WakeLockKind::Display, WakeLockKind::System]
+        );
+    }
+
+    #[test]
+    fn a_failed_start_leaves_no_hold_and_the_next_asker_starts_again() {
+        let mut counted = Counted::default();
+        let failed = counted
+            .registry
+            .hold_with(WakeLockKind::Display, |_| Err("no".to_string()));
+        assert_eq!(failed, Err("no".to_string()));
+        assert!(!counted.registry.holds(WakeLockKind::Display));
+        counted.hold(WakeLockKind::Display);
+        assert_eq!(counted.started, [WakeLockKind::Display]);
+    }
+
+    #[test]
+    fn a_hold_released_twice_is_an_error_and_ends_nothing_more() {
+        let mut counted = Counted::default();
+        let first = counted.hold(WakeLockKind::Display);
+        counted.hold(WakeLockKind::Display);
+        counted.release(first).unwrap();
+        assert!(counted.release(first).is_err());
+        assert_eq!(counted.stopped, []);
+        assert!(counted.registry.holds(WakeLockKind::Display));
+    }
+
+    #[test]
+    fn a_hold_after_the_last_release_starts_a_fresh_assertion() {
+        let mut counted = Counted::default();
+        let first = counted.hold(WakeLockKind::Display);
+        counted.release(first).unwrap();
+        counted.hold(WakeLockKind::Display);
+        assert_eq!(
+            counted.started,
+            [WakeLockKind::Display, WakeLockKind::Display]
+        );
     }
 
     #[test]
