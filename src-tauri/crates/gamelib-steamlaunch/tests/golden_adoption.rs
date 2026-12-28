@@ -292,7 +292,7 @@ fn uninstall(ctx: &LaunchCtx, host: &AdoptionHost, step: &GoldenStep, home: &Fak
     let roots = recorded_args(step, home, "steampoll_acf_read_state")
         .map(|a| a["roots"].clone())
         .unwrap_or(Value::Null);
-    match adoption::uninstall_unadopted(ctx, host, &app_id, &roots, &Map::new) {
+    match adoption::uninstall_unadopted(ctx, host, &app_id, &roots, "direct", &Map::new) {
         Some(result) => result,
         None => adoption::uninstall_native(ctx, host, &app_id, "delegate", Map::new()),
     }

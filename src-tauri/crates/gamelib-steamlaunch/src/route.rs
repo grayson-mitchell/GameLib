@@ -1228,8 +1228,8 @@ pub enum UninstallRoute {
     BottleSetupRequired,
     /// `uninstallBottleGameDirectly`: `install_path` is inside the Steam bottle's `steamapps/common`.
     Bottle,
-    /// The native uninstall: `gamelib_delete` is `isSteamNativeDeleteEnabled` (mode `gamelib`); when
-    /// false the caller tries the unadopted direct removal first, then mode `delegate`.
+    /// The native uninstall: `gamelib_delete` is the setting (`isSteamNativeDeleteEnabled`).
+    /// `uninstall_route` decides the mode with its `native_rule`.
     Native { gamelib_delete: bool },
     /// Refused, with this stderr: no `install_path` inside a known root, or a non-numeric appId.
     Refused { stderr: String },

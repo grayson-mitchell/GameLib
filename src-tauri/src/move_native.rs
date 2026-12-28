@@ -1141,6 +1141,7 @@ mod tests {
                     runner: Runner::Gog,
                     should_remove_prefix: false,
                     should_remove_setting: false,
+                    confirmed: false,
                 },
             )));
         });
@@ -1176,6 +1177,7 @@ mod tests {
                 runner: Runner::Legendary,
                 should_remove_prefix: false,
                 should_remove_setting: false,
+                confirmed: false,
             },
         ))
         .unwrap();

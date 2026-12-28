@@ -629,10 +629,11 @@ pub(crate) fn is_plain_app_name(name: &str) -> bool {
     !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 
-/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting]`, strictly: the app name is a plain name (1 to
-/// 4096 UTF-16 units, [`is_plain_app_name`]), the runner one of the five, both flags booleans.
+/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting, confirmed?]`, strictly: the app name is a plain
+/// name (1 to 4096 UTF-16 units, [`is_plain_app_name`]), the runner one of the five, both flags booleans. `confirmed`
+/// says that the user accepted GameLib's own uninstall box: a boolean, and `false` when absent or `null`.
 fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejection> {
-    if args.len() > 4 {
+    if args.len() > 5 {
         return Err(("(args)", "too_big"));
     }
     let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
@@ -642,6 +643,11 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
     let flag = |index: usize, path: &'static str| match args.get(index) {
         Some(Value::Bool(flag)) => Ok(*flag),
         _ => Err((path, "invalid_type")),
+    };
+    let confirmed = match args.get(4) {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(confirmed)) => *confirmed,
+        Some(_) => return Err(("4", "invalid_type")),
     };
     Ok(UninstallRequest {
         app_name,
@@ -655,6 +661,7 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
         },
         should_remove_prefix: flag(2, "2")?,
         should_remove_setting: flag(3, "3")?,
+        confirmed,
     })
 }
 
@@ -1075,6 +1082,7 @@ pub(crate) mod tests {
                 runner,
                 should_remove_prefix: prefix,
                 should_remove_setting: settings,
+                confirmed: false,
             };
             tauri::async_runtime::block_on(uninstall_with(self.env(), request))
                 .expect("the uninstall ran");
@@ -1156,6 +1164,7 @@ pub(crate) mod tests {
                 runner: Runner::Legendary,
                 should_remove_prefix: true,
                 should_remove_setting: true,
+                confirmed: false,
             };
             assert_eq!(
                 tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1394,6 +1403,7 @@ pub(crate) mod tests {
             runner: Runner::Legendary,
             should_remove_prefix: false,
             should_remove_setting: true,
+            confirmed: false,
         };
         assert_eq!(
             tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1410,6 +1420,7 @@ pub(crate) mod tests {
             runner,
             should_remove_prefix: false,
             should_remove_setting: false,
+            confirmed: false,
         }
     }
 
@@ -1492,6 +1503,7 @@ pub(crate) mod tests {
             runner: Runner::Sideload,
             should_remove_prefix: false,
             should_remove_setting: false,
+            confirmed: false,
         };
         let (game, settings): (ShortcutGame, ShortcutSettings) = ProdPorts {
             env: &env,
@@ -1528,7 +1540,7 @@ pub(crate) mod tests {
             args
         };
         let mut long = good();
-        long.push(json!(true));
+        long.extend([json!(true), json!(true)]);
         for (args, path, code) in [
             (vec![], "0", "invalid_type"),
             (long, "(args)", "too_big"),
@@ -1544,6 +1556,8 @@ pub(crate) mod tests {
             (with(2, json!("false")), "2", "invalid_type"),
             (with(3, Value::Null), "3", "invalid_type"),
             (good()[..3].to_vec(), "3", "invalid_type"),
+            ([good(), vec![json!("yes")]].concat(), "4", "invalid_type"),
+            ([good(), vec![json!(1)]].concat(), "4", "invalid_type"),
         ] {
             let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |_| async {
                 panic!("a refused request ran")
@@ -1553,6 +1567,46 @@ pub(crate) mod tests {
                 Err(invalid_args("uninstall", &[path], &[code])),
                 "{args:?}"
             );
+        }
+    }
+
+    #[test]
+    fn uninstall_native_the_channel_reads_the_confirmation_and_absent_is_not_confirmed() {
+        let confirmed = |fifth: Option<Value>| {
+            let mut args = vec![json!("440"), json!("steam"), json!(false), json!(false)];
+            args.extend(fifth);
+            uninstall_channel_request(&args)
+                .expect("a good request")
+                .confirmed
+        };
+        assert!(!confirmed(None));
+        assert!(confirmed(Some(json!(true))));
+        assert!(!confirmed(Some(json!(false))));
+        assert!(!confirmed(Some(Value::Null)));
+    }
+
+    /// From the renderer's arguments to the Steam route call: only a fifth `true` reaches it, and the
+    /// request is otherwise the one that was sent before the argument existed.
+    #[test]
+    fn uninstall_native_the_steam_route_is_told_of_a_confirmation_and_of_nothing_else() {
+        let route_call = |fifth: Option<Value>| {
+            let rig = Rig::new();
+            let mut args = vec![json!("440"), json!("steam"), json!(false), json!(false)];
+            args.extend(fifth);
+            let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |request| {
+                uninstall_with(rig.env(), request)
+            }));
+            assert_eq!(answer, Ok(Value::Null));
+            let sent = rig.shell.called("route");
+            assert_eq!(sent.len(), 1);
+            sent[0].clone()
+        };
+        let confirmed = route_call(Some(json!(true)));
+        assert_eq!(confirmed["confirmed"], true, "{confirmed}");
+        for fifth in [None, Some(json!(false)), Some(Value::Null)] {
+            let sent = route_call(fifth.clone());
+            assert_eq!(sent["appId"], "440");
+            assert!(sent.get("confirmed").is_none(), "{fifth:?}: {sent}");
         }
     }
 

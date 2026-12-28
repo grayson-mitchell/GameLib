@@ -1081,7 +1081,13 @@
           "enum": ["legendary", "gog", "sideload", "nile", "steam"]
         },
         { "name": "shouldRemovePrefix", "type": "boolean" },
-        { "name": "shouldRemoveSetting", "type": "boolean" }
+        { "name": "shouldRemoveSetting", "type": "boolean" },
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "optional": true,
+          "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        }
       ],
       "returns": "void",
       "valid": [
@@ -1089,7 +1095,10 @@
         ["abc", "legendary", true, false],
         ["abc", "nile", false, true],
         ["abc", "sideload", true, true],
-        ["220", "steam", false, false]
+        ["220", "steam", false, false],
+        ["220", "steam", false, false, true],
+        ["220", "steam", false, false, false],
+        ["220", "steam", false, false, null]
       ],
       "invalid": [
         [],
@@ -1106,7 +1115,8 @@
         ["abc", 1, false, false],
         ["abc", "gog", "true", false],
         ["abc", "gog", false, null],
-        ["abc", "gog", false, false, "extra"]
+        ["abc", "gog", false, false, "extra"],
+        ["abc", "gog", false, false, true, true]
       ]
     },
     "getGameInfo": {

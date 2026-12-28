@@ -303,12 +303,15 @@ export interface NativeAsync {
     origin?: string | null
   ) => Promise<void>
   // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
-  // has run; a refused or failed removal sends its own notice and resolves too.
+  // has run; a refused or failed removal sends its own notice and resolves too. `confirmed` says that the user
+  // accepted GameLib's own uninstall box: on Windows and Linux GameLib deletes a Steam game only with it (without
+  // it Steam uninstalls), and macOS and the other stores ignore it.
   uninstall: (
     appName: string,
     runner: Runner,
     shouldRemovePrefix: boolean,
-    shouldRemoveSetting: boolean
+    shouldRemoveSetting: boolean,
+    confirmed?: boolean
   ) => Promise<void>
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
