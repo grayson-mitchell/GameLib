@@ -15,6 +15,9 @@ When GameLib's box was accepted with the removal of settings ticked and the unin
 settings and logs of the game right after the hand-over. If the user presses Cancel in Steam's window, the game stays and its GameLib
 settings are gone. Found by reading the code in quick 261228-ue7; rare, since the box is normally skipped when Steam does the uninstall.
 
+The game's downloaded fix file goes the same way, with or without the tick, on every hand-over (review of 261228-ue7, WR-04). Since
+261228-ue7 Windows and Linux users with "Delete Steam games directly in GameLib" on reach this too, whenever Steam runs.
+
 ## Solution
 
-Remove them only when the uninstall poll sees the game gone.
+Remove the settings, the logs and the fix file only when the uninstall poll sees the game gone.
