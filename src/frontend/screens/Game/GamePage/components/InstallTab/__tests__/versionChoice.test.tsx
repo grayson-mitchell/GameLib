@@ -97,6 +97,10 @@ const installed = (
 const onOld = (install: Partial<GameInfo['install']> = {}) =>
   installed({ version: '1.0', buildId: 'b-old', ...install })
 
+/** GOG records no build id for a Linux build. */
+const pinnedLinux = () =>
+  installed({ platform: 'linux', buildId: '', pinnedVersion: true })
+
 const IDLE = {
   updating: false,
   moving: false,
@@ -236,7 +240,7 @@ describe('where the version choice is', () => {
 
   it('lets a pinned Linux build be unpinned, and offers it no version', async () => {
     await openVersions({
-      gameInfo: installed({ platform: 'linux', pinnedVersion: true })
+      gameInfo: pinnedLinux()
     })
 
     expect(document.getElementById('buildsSelectorField')).toBeNull()
@@ -245,6 +249,22 @@ describe('where the version choice is', () => {
     await press('Apply')
 
     expect(mockPin).toHaveBeenCalledWith(APP, 'gog', false)
+    expect(mockUpdateGame).not.toHaveBeenCalled()
+  })
+
+  it('keeps the pin of a Linux build when nothing, or on and off, is pressed', async () => {
+    await openVersions({ gameInfo: pinnedLinux() })
+    await press('Apply')
+    expect(mockPin).toHaveBeenLastCalledWith(APP, 'gog', true)
+
+    await press('Change version…')
+    await flipKeep()
+    expect(keepSwitch()!.checked).toBe(false)
+    await flipKeep()
+    expect(keepSwitch()!.checked).toBe(true)
+    await press('Apply')
+
+    expect(mockPin).toHaveBeenLastCalledWith(APP, 'gog', true)
     expect(mockUpdateGame).not.toHaveBeenCalled()
   })
 
@@ -355,6 +375,30 @@ describe('the version dialog', () => {
     expect(mockPin).toHaveBeenCalledWith(APP, 'gog', false)
     expect(mockUpdateGame).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['an unpinned game', false],
+    ['a pinned game', true]
+  ])(
+    'does not pin %s to a channel whose versions are not listed',
+    async (_name, pinnedVersion) => {
+      mockGetInstallInfo.mockImplementation(() =>
+        Promise.resolve(details([OLD, NEW]))
+      )
+      await openVersions({ gameInfo: installed({ pinnedVersion }) })
+      if (!pinnedVersion) await flipKeep()
+      expect(keepSwitch()!.checked).toBe(true)
+
+      await choose('modify-branches', 'beta')
+      // What Apply will do is what the switch shows.
+      expect(keepSwitch()?.checked ?? false).toBe(false)
+      await press('Apply')
+
+      expect(sentUpdate().branch).toBe('beta')
+      expect(sentUpdate().build).toBeUndefined()
+      expect(mockPin).toHaveBeenCalledWith(APP, 'gog', false)
+    }
+  )
 
   it('says so when GOG lists neither channels nor versions', async () => {
     mockGetInstallInfo.mockImplementation(() =>

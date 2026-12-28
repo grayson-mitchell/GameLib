@@ -58,7 +58,8 @@ describe('offersRetry', () => {
   /** What the library says of the game of a request that still applies. */
   const applies = (type: Type) => ({
     inQueue: false,
-    installed: type === 'update'
+    installed: type === 'update',
+    pinned: false
   })
 
   const STORES: Runner[] = ['gog', 'legendary', 'nile', 'steam']
@@ -130,7 +131,7 @@ describe('offersRetry', () => {
   it.each(NOT_STEAM)(
     'does not offer a %s %s that the library shows no longer applies',
     (runner, type) => {
-      const facts = { inQueue: false, installed: type === 'install' }
+      const facts = { ...applies(type), installed: type === 'install' }
 
       expect(offersRetry(failed(runner, type), facts)).toBe(false)
     }
@@ -140,12 +141,21 @@ describe('offersRetry', () => {
     'offers a Steam %s whatever the library says about installed',
     (type) => {
       for (const installed of [true, false]) {
-        const facts = { inQueue: false, installed }
+        const facts = { ...applies(type), installed }
 
         expect(offersRetry(failed('steam', type), facts)).toBe(true)
       }
     }
   )
+
+  it('does not offer an update to the newest version of a pinned game', () => {
+    const facts = { ...applies('update'), pinned: true }
+
+    expect(offersRetry(failed('gog', 'update'), facts)).toBe(false)
+    // A change to a version the user chose names it.
+    const named = failed('gog', 'update', { build: 'b-old' })
+    expect(offersRetry(named, facts)).toBe(true)
+  })
 
   it.each<DMStatus | undefined>(['done', 'abort', undefined])(
     'never offers a row with status %s',

@@ -39,8 +39,10 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
     gameInfo.install.branch
   )
   const [savedBranchPassword, setSavedBranchPassword] = useState<string>('')
+  // The switch and the version are apart: a Linux build is pinned with no build id.
+  const [keep, setKeep] = useState(!!gameInfo.install.pinnedVersion)
   const [selectedBuild, setSelectedBuild] = useState<string | undefined>(
-    gameInfo.install.pinnedVersion ? installedBuild : undefined
+    keep ? installedBuild : undefined
   )
 
   const gameInstallInfo = useGogInstallInfo(
@@ -60,6 +62,11 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
     [gameInstallInfo, branch, isLinux]
   )
   const branches = (!isLinux && gameInstallInfo?.game.branches) || []
+
+  const branchModified = (branch || null) !== (gameInfo.install.branch || null)
+  // Nobody can keep a version of another channel that lists none: Apply takes
+  // that channel's newest, so the switch reads off.
+  const pin = keep && (!!builds.length || !branchModified)
 
   useEffect(() => {
     async function get() {
@@ -86,18 +93,24 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
 
   // Turning the switch on keeps the installed version, when GOG lists it.
   const chooseBuild = (build?: string) => {
-    const turnedOn = !selectedBuild && !!build
+    if (!builds.length) {
+      // Nothing to choose from: the installed version is kept, or not.
+      if (branchModified) return
+      setKeep(!pin)
+      setSelectedBuild(pin ? undefined : installedBuild)
+      return
+    }
+    const turnedOn = !pin && !!build
+    setKeep(!!build)
     setSelectedBuild(
       turnedOn && lists(builds, installedBuild) ? installedBuild : build
     )
   }
 
   const handleConfirm = () => {
-    const branchModified =
-      (branch || null) !== (gameInfo.install.branch || null)
     // A version left over from another channel is not sent with this one.
-    const build = builds.length || !branchModified ? selectedBuild : undefined
-    const target = build || builds[0]?.build_id
+    const build = (pin && selectedBuild) || undefined
+    const target = pin ? build : builds[0]?.build_id
 
     if ((target && target !== installedBuild) || branchModified) {
       void window.api.updateGame({
@@ -112,10 +125,10 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
     window.api.changeGameVersionPinnedStatus(
       gameInfo.app_name,
       gameInfo.runner,
-      !!selectedBuild
+      pin
     )
     // The next update check skips a pinned game. Its badge goes now.
-    if (selectedBuild) {
+    if (pin) {
       useLibraryState
         .getState()
         .dropGameUpdate(gameInfo.app_name, 'versionPinned')
@@ -156,6 +169,7 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
           <BuildSelector
             gameBuilds={builds}
             selectedBuild={selectedBuild}
+            keep={pin}
             setSelectedBuild={chooseBuild}
           />
         </div>

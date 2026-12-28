@@ -1,8 +1,8 @@
 ---
 phase: quick-261229-c3f
 verified: 2026-12-29T00:00:00Z
-status: gaps_found
-score: 12/13 must-haves verified
+status: human_needed
+score: 13/13 must-haves verified (the one gap was fixed after this check, see "Gap closed" at the end)
 covered_files:
   - ".claude/skills/sketch-findings-gamelib/references/game-page.md"
   - ".planning/quick/261229-c3f-small-ui-fix-three-todos-in-planning-todos-pending-read-each/261229-c3f-PLAN.md"
@@ -30,7 +30,8 @@ behavior_unverified: 0
 overrides_applied: 0
 gaps:
   - truth: "A pinned game can always be unpinned (binding addition 2)"
-    status: partial
+    status: closed
+    closed_by: d7cbe2a1f5
     reason: "A pinned GOG Linux build has no Change version… button, its Update is greyed with a tooltip pointing to that button, and Modify… no longer sends the pin, so nothing can unpin it"
     artifacts:
       - path: "src/frontend/screens/Game/GamePage/components/InstallTab/VersionRow.tsx"
@@ -114,3 +115,9 @@ A pinned GOG Linux build is stuck. Reach: in the install dialog, pick a Windows 
 None blocking found in the item's code.
 
 _Verifier: Claude (gsd-verifier)_
+
+## Gap closed (added by the orchestrator, 2026-12-29)
+
+`d7cbe2a1f5` fixes the gap: a pinned GOG Linux build now has the Change version… button (`canChange` is `platform !== 'linux' || pinned`), its dialog
+shows only the switch that turns the pin off, and that Apply sends no build. Two tests were added and seen failing first. The text above is the
+verifier's own, written before the fix. The verifier did not run again; the two touched suites, the full jest run and the type check passed after it.

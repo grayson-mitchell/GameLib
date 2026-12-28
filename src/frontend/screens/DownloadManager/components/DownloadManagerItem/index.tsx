@@ -122,7 +122,11 @@ const DownloadManagerItem = ({
   const { finished, failed, canceled } = classifyDMItemStatus(status, current)
   const retry = offersRetry(element, {
     inQueue,
-    installed: currentApp?.is_installed === true
+    installed: currentApp?.is_installed === true,
+    pinned:
+      !!currentApp &&
+      isStore(currentApp, 'gog') &&
+      currentApp.install.pinnedVersion === true
   })
   // Only the rows of the finished list can be cleared.
   const { paused, offersResume, confirmRemove } = classifyWaitingRow(

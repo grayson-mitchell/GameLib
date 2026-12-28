@@ -29,12 +29,14 @@ interface RetryFacts {
   inQueue: boolean
   /** The library says the game is installed. */
   installed: boolean
+  /** The library says the game is kept at its version. */
+  pinned: boolean
 }
 
 /** Whether a row offers to queue its download again. */
 export function offersRetry(
   element: DMQueueElement,
-  { inQueue, installed }: RetryFacts
+  { inQueue, installed, pinned }: RetryFacts
 ): boolean {
   if (element.status !== 'error') return false
   // The queue holds one entry per game, so a retry would replace that one.
@@ -45,6 +47,8 @@ export function offersRetry(
   // `install` and `updateGame` refuse params whose game info names another
   // store. It can be `{}` at run time.
   if (gameInfo?.runner !== runner) return false
+  // An update that names no build takes the newest, whatever the pin says.
+  if (pinned && element.type === 'update' && !element.params.build) return false
   // A Steam game can read installed while partly downloaded, and its queue
   // asks Steam first.
   if (hasCapability(runner, 'installManagedExternally')) return true

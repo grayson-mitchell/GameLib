@@ -745,6 +745,16 @@ const useLibraryStateRaw = create<LibraryState>()(
         let droppedUpdates: string[] = []
         let snapshotStale = false
         set((prev) => {
+          // The check lists the games before it asks the stores, so a game
+          // pinned meanwhile can still be in its answer.
+          const pinned = new Set(
+            (includesGog ? gogLibrary : prev.gogLibrary)
+              .filter(
+                (game) => isStore(game, 'gog') && game.install?.pinnedVersion
+              )
+              .map((game) => game.app_name)
+          )
+          updates = updates.filter((id) => !pinned.has(id))
           droppedUpdates = prev.gameUpdates.filter(
             (id) => !updates.includes(id)
           )

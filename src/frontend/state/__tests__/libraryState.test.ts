@@ -378,6 +378,35 @@ describe('libraryState library data', () => {
     resetAllStores()
   })
 
+  it.each([undefined, 'gog', 'steam'] as const)(
+    'a check that began before a GOG game was pinned does not list it again (scope %s)',
+    async (scope) => {
+      mirror['gog_library:games'] = [game('g1'), game('g2')]
+      mirror['gogInstalledGamesStore:installed'] = [
+        { appName: 'g1' },
+        { appName: 'g2' }
+      ]
+      useLibraryState.setState({ gameUpdates: ['g1', 'g2'] })
+      updatesResult = async () => {
+        // Pinned while the check runs: the store write lands and the badge goes.
+        const pinned = [
+          { appName: 'g1', pinnedVersion: true },
+          { appName: 'g2' }
+        ]
+        mirror['gogInstalledGamesStore:installed'] = pinned
+        useLibraryState.setState({
+          gogLibrary: readInitialLibrary().gogLibrary
+        })
+        useLibraryState.getState().dropGameUpdate('g1', 'versionPinned')
+        return ['g1', 'g2']
+      }
+
+      await useLibraryState.getState().refresh(scope, true)
+
+      expect(useLibraryState.getState().gameUpdates).toEqual(['g2'])
+    }
+  )
+
   it('readInitialLibrary reads every mirror with overrides applied and merges installed GOG games', () => {
     mirror['legendary_library:library'] = [game('e', 'legendary')]
     mirror['gog_library:games'] = [game('g1'), game('g2')]
