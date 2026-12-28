@@ -1,10 +1,12 @@
-import { useContext, useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GameInfo } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
 import { repair } from 'frontend/helpers'
 import { pushVerifyOutcome } from 'frontend/state/ActionOutcomeNotice'
 import GameContext from '../../../GameContext'
+import GameVersionModal from '../../../ModifyInstallModal/GOG/GameVersionModal'
+import { gogVersionChoice } from '../../../ModifyInstallModal/GOG/versionChoice'
 import type {
   InstallActionGate,
   InstallActionId
@@ -19,6 +21,40 @@ interface Props {
   gates: Record<InstallActionId, InstallActionGate>
   handleUpdate: () => void
   hasUpdate: boolean
+}
+
+/**
+ * quick 261229-c3f: Change version… and the dialog it opens. Its Apply queues
+ * the same kind of update as Modify…, so it takes the modify gate.
+ */
+const ChangeVersionAction = ({
+  gameInfo,
+  gate
+}: {
+  gameInfo: GameInfo
+  gate: InstallActionGate
+}) => {
+  const { t } = useTranslation('gamelib')
+  const [open, setOpen] = useState(false)
+
+  return (
+    <>
+      <FactAction
+        label={t(
+          'gamelib:gamepage.installTab.changeVersion',
+          'Change version…'
+        )}
+        disabled={gate.disabled}
+        disabledReason={
+          gate.reason ? gateReasonText(gate.reason, t) : undefined
+        }
+        onClick={() => setOpen(true)}
+      />
+      {open && (
+        <GameVersionModal gameInfo={gameInfo} onClose={() => setOpen(false)} />
+      )}
+    </>
+  )
 }
 
 /**
@@ -37,6 +73,10 @@ interface Props {
  * Verify failed. Update calls the page's `handleUpdate`
  * unchanged. Both buttons read their busy label from the game's status while
  * GameStatus remains the only progress readout.
+ *
+ * quick 261229-c3f: a GOG game's version is chosen here, through Change
+ * version…. It is gated by `gates.modify`, not `gates.update`: applying it
+ * queues the same kind of update as Modify… on the Size row.
  */
 const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -65,6 +105,7 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   }
 
   const availableVersion = gameInstallInfo?.game.version
+  const choice = gogVersionChoice(gameInfo, gameInstallInfo)
 
   const runVerify = () => {
     const appName = gameInfo.app_name
@@ -143,6 +184,9 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
               disabledReason={reasonFor(gates.update)}
               onClick={handleUpdate}
             />
+          )}
+          {gates.modify.show && choice?.canChange && (
+            <ChangeVersionAction gameInfo={gameInfo} gate={gates.modify} />
           )}
           {gates.whatsNew.show && <WhatsNewLink />}
         </>

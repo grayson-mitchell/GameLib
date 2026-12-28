@@ -309,6 +309,7 @@
                 "updating": "Updating…",
                 "verifying": "Verifying…"
             },
+            "changeVersion": "Change version…",
             "cloudSaves": {
                 "auto": "Auto-sync on",
                 "failed": "Syncing saves failed. Details are in the log.",
@@ -342,6 +343,7 @@
             "location": "Location",
             "modify": "Modify…",
             "move": "Move…",
+            "noVersions": "GOG lists no other version of this game.",
             "onlineRequired": "Online required",
             "onlineRequiredValue": "Needs a connection to start",
             "open": "Open",
