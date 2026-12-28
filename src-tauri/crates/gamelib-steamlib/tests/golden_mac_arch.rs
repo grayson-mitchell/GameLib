@@ -13,6 +13,10 @@
 //! - `verifyMacArchGroundTruth` is the TS's glue between the check and the probe; here it is the check, the
 //!   probe's recorded reply, and the verdict apply.
 //!
+//! Quick 261229-c3h adds a fourth: a `32` verdict whose recorded entry before the step is absent or not
+//! installed expects the recorded entry, emits and file bytes, and neither the `32` frame nor the `add`
+//! report. A case has such a step exactly when it is in `NOT_INSTALLED_DELTAS`.
+//!
 //! Every case is also replayed a second time with the known-fix seed's answer taken from a read that
 //! predates the metadata it meets, as if a verdict landed between the TS's read and the op. The op must
 //! still answer as recorded (quick 261204-bjv); `STALE_SEED_CASES` names the cases where that answer
@@ -21,6 +25,7 @@
 mod common;
 
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -38,6 +43,10 @@ const MAC_ARCH_FLOOR: usize = 31;
 
 /// The cases whose seed answer, read before a verdict landed, differs from a fresh read (quick 261204-bjv).
 const STALE_SEED_CASES: [&str; 1] = ["mac_arch--seed-known-fix-verified-no-write"];
+
+/// The cases with a `32` verdict for a game that is not there: no frame and no `add` report (quick
+/// 261229-c3h). `golden/mac_arch/deltas.json` carries the reason.
+const NOT_INSTALLED_DELTAS: [&str; 1] = ["mac_arch--verdict-32-absent-library-entry"];
 
 const META: CacheParams = CacheParams {
     store: "steam_metadata",
@@ -166,14 +175,23 @@ fn set_forced(entry: &mut Json) {
     }
 }
 
-/// Replays one case. Returns the number of steps compared, and whether a seed step's stale answer
-/// differed from the fresh one. `stale_seed_read` replays the seed from a read taken before a verdict.
+/// What one case's replay found.
+struct Replayed {
+    /// Steps compared.
+    compared: usize,
+    /// Whether a seed step's stale answer differed from the fresh one.
+    raced: bool,
+    /// Whether any step was a `32` verdict for a game that was not there.
+    held_back: bool,
+}
+
+/// Replays one case. `stale_seed_read` replays the seed from a read taken before a verdict.
 async fn replay_case(
     id: &str,
     case: &Json,
     handle: tokio::runtime::Handle,
     stale_seed_read: bool,
-) -> (usize, bool) {
+) -> Replayed {
     let label = if stale_seed_read {
         format!("{id} (stale seed read)")
     } else {
@@ -198,8 +216,16 @@ async fn replay_case(
     // Every case is about app 1000; the `absent-library-entry` cases seed no library entry for it.
     let app_id = "1000".to_string();
 
+    // The recorded entry before each step: the seed, then each previous step's recording.
+    let mut recorded = library
+        .iter()
+        .find(|e| jstr(e, "app_name") == app_id)
+        .cloned();
+    let mut any_held_back = false;
     let mut compared = 0;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
+        let installed_before =
+            recorded.as_ref().and_then(|e| e.get("is_installed")) == Some(&Json::Bool(true));
         let (reply, frames) = replay.run(case, step, &app_id);
         assert!(
             owner.flush(Duration::from_secs(10)),
@@ -251,17 +277,31 @@ async fn replay_case(
             "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
         );
 
+        // Built from the recording alone: a 32 verdict over no entry, or one not installed.
+        let held_back = frames_32 > 0 && !installed_before;
+        any_held_back |= held_back;
+        let mut want_reports = golden_reports(step);
+        if held_back {
+            let before = want_reports.len();
+            want_reports.retain(|report| report.2 != "add");
+            assert_eq!(
+                want_reports.len() + 1,
+                before,
+                "{id}: step {n}: the recording reported an add, so the delta is not vacuous"
+            );
+        }
         assert_eq!(
             fx.recording.take_frames(),
             frames
                 .iter()
+                .filter(|f| !(held_back && f["verdict"] == "32"))
                 .map(|f| (MAC_ARCH_VERDICT_FRAME.to_string(), vec![f.clone()]))
                 .collect::<Vec<_>>(),
             "{id}: step {n}: frames"
         );
         assert_eq!(
             reports_of(&fx.recording.take_reports()),
-            golden_reports(step),
+            want_reports,
             "{id}: step {n}: known-fix reports"
         );
 
@@ -271,9 +311,26 @@ async fn replay_case(
             let got = fx.file_text(name).map(|t| sha256_hex(&t));
             assert_eq!(got, want, "{id}: step {n}: bytes of {name}");
         }
+        recorded = match step.get("entryAfter").expect("entryAfter") {
+            Json::Null => None,
+            entry => Some(entry.clone()),
+        };
         compared += 1;
     }
-    (compared, replay.raced.get())
+    Replayed {
+        compared,
+        raced: replay.raced.get(),
+        held_back: any_held_back,
+    }
+}
+
+/// The assertion both golden replays make about the delta.
+fn assert_delta_applied(id: &str, held_back: bool) {
+    assert_eq!(
+        held_back,
+        NOT_INSTALLED_DELTAS.contains(&id),
+        "{id}: the frame and the add report are held back exactly when deltas.json names the case"
+    );
 }
 
 #[tokio::test]
@@ -289,12 +346,13 @@ async fn golden_mac_arch_replays_every_case() {
     );
     let mut compared = 0;
     for (id, case) in &cases {
-        let (steps, _) = replay_case(id, case, tokio::runtime::Handle::current(), false).await;
+        let replayed = replay_case(id, case, tokio::runtime::Handle::current(), false).await;
         assert_eq!(
-            steps,
+            replayed.compared,
             jarr(case, "steps").len(),
             "{id}: every step compared"
         );
+        assert_delta_applied(id, replayed.held_back);
         compared += 1;
     }
     assert_eq!(compared, cases.len());
@@ -310,14 +368,14 @@ async fn golden_mac_arch_replays_a_seed_from_a_stale_read_as_recorded() {
     let mut compared = 0;
     let mut raced = Vec::new();
     for (id, case) in &cases {
-        let (steps, case_raced) =
-            replay_case(id, case, tokio::runtime::Handle::current(), true).await;
+        let replayed = replay_case(id, case, tokio::runtime::Handle::current(), true).await;
         assert_eq!(
-            steps,
+            replayed.compared,
             jarr(case, "steps").len(),
             "{id} (stale seed read): every step compared"
         );
-        if case_raced {
+        assert_delta_applied(id, replayed.held_back);
+        if replayed.raced {
             raced.push(id.to_string());
         }
         compared += 1;
@@ -332,6 +390,110 @@ async fn golden_mac_arch_replays_a_seed_from_a_stale_read_as_recorded() {
     ));
 }
 
+#[test]
+fn the_documented_mac_arch_deltas_are_exactly_those_this_replay_treats_differently() {
+    let want: BTreeSet<String> = NOT_INSTALLED_DELTAS.iter().map(|s| s.to_string()).collect();
+    assert_eq!(delta_ids("mac_arch"), want);
+    let cases: BTreeSet<String> = slice_cases("mac_arch")
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    let path = golden_dir("mac_arch").join("deltas.json");
+    let deltas: Value =
+        serde_json::from_slice(&std::fs::read(&path).expect("read deltas.json")).expect("parse");
+    for id in NOT_INSTALLED_DELTAS {
+        assert!(
+            cases.contains(id),
+            "deltas.json names a case that does not exist: {id}"
+        );
+        let reason = deltas[id].as_str().unwrap_or_default();
+        assert!(reason.len() > 100, "{id}: a delta carries its reason");
+        assert!(
+            reason.contains("261229-c3h"),
+            "{id}: the reason names the quick"
+        );
+    }
+}
+
+/// [`game`], installed.
+fn installed_game(app_id: &str) -> Json {
+    let mut entry = game(app_id);
+    if let Json::Obj(o) = &mut entry {
+        o.insert_js("is_installed", Json::Bool(true));
+    }
+    entry
+}
+
+/// Quick 261229-c3h: a `32` verdict for a game that is held and not installed still marks the entry, and
+/// offers and reports nothing.
+#[tokio::test]
+async fn a_32_verdict_for_a_game_that_is_not_installed_pushes_it_and_prompts_nothing() {
+    let fx = Fixture::new(HostPlatform::Mac);
+    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    let owner = fx.open(tokio::runtime::Handle::current());
+
+    let reply = owner.apply_mac_arch_verdict("1000", MacArch::Bit32);
+
+    assert_eq!(
+        reply.entry.expect("the entry is held").get("mac_arch"),
+        Some(&Json::Str("32".to_string()))
+    );
+    assert_eq!(
+        fx.recording
+            .take_emits()
+            .iter()
+            .map(|(c, _)| c.as_str())
+            .collect::<Vec<_>>(),
+        ["pushGameToLibrary"]
+    );
+    assert_eq!(fx.recording.take_frames(), vec![], "no frame");
+    assert!(fx.recording.take_reports().is_empty(), "no report");
+    let held_back: Vec<String> = fx
+        .recording
+        .log_lines()
+        .into_iter()
+        .filter(|l| l.contains("not installed"))
+        .collect();
+    assert_eq!(held_back.len(), 1, "one line: {held_back:?}");
+    assert!(held_back[0].contains("1000"));
+}
+
+/// Quick 261229-c3h: only the `32` verdict's frame and report wait for an installed game. A contradicted
+/// curated `32` is still reported for removal, and the `64` frame still goes out.
+#[tokio::test]
+async fn a_64_verdict_reports_and_frames_whether_or_not_the_game_is_installed() {
+    for entry in [game("1000"), installed_game("1000")] {
+        let fx = Fixture::new(HostPlatform::Mac);
+        fx.seed(&[entry], Some(PINNED_NOW_MS));
+        fx.seed_metadata(&[(
+            "1000".to_string(),
+            parse_text(
+                r#"{"art_cover":"","art_square":"","extra":{"reqs":[]},"mac_arch":"32","mac_arch_source":"known-fix"}"#,
+            ),
+        )]);
+        let owner = fx.open(tokio::runtime::Handle::current());
+
+        owner.apply_mac_arch_verdict("1000", MacArch::Bit64);
+
+        assert_eq!(
+            reports_of(&fx.recording.take_reports()),
+            vec![(
+                "1000".to_string(),
+                "macArch".to_string(),
+                "remove".to_string(),
+                "macho".to_string()
+            )]
+        );
+        assert_eq!(
+            fx.recording.take_frames(),
+            vec![(
+                MAC_ARCH_VERDICT_FRAME.to_string(),
+                vec![json!({"appId": "1000", "verdict": "64"})]
+            )]
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_verdict_is_pushed_then_reported_then_framed_in_that_order() {
     for (verdict, known_fix, want_report) in [
@@ -340,7 +502,7 @@ async fn the_verdict_is_pushed_then_reported_then_framed_in_that_order() {
         ("64", false, None),
     ] {
         let fx = Fixture::new(HostPlatform::Mac);
-        fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+        fx.seed(&[installed_game("1000")], Some(PINNED_NOW_MS));
         let mut meta = r#"{"art_cover":"","art_square":"","extra":{"reqs":[]}"#.to_string();
         if known_fix {
             meta.push_str(r#","mac_arch":"32","mac_arch_source":"known-fix""#);
@@ -401,7 +563,7 @@ async fn the_verdict_and_the_seed_write_no_other_store() {
 #[tokio::test]
 async fn a_verdict_for_an_app_the_library_does_not_hold_pushes_nothing_and_logs_once() {
     // No metadata file exists, and the verdict creates the entry, as the TS does for an app it has not
-    // fetched; with the library entry absent only the report and the frame go out.
+    // fetched; with the library entry absent nothing else goes out (quick 261229-c3h).
     let fx = Fixture::new(HostPlatform::Mac);
     fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
     let owner = fx.open(tokio::runtime::Handle::current());
@@ -413,15 +575,14 @@ async fn a_verdict_for_an_app_the_library_does_not_hold_pushes_nothing_and_logs_
         vec![],
         "no push for an absent entry"
     );
-    assert_eq!(fx.recording.take_frames().len(), 1);
+    assert_eq!(fx.recording.take_frames(), vec![], "no frame");
+    assert!(fx.recording.take_reports().is_empty(), "no report");
     assert_eq!(
-        reports_of(&fx.recording.take_reports()),
-        vec![(
-            "999".to_string(),
-            "macArch".to_string(),
-            "add".to_string(),
-            "macho".to_string()
-        )]
+        owner
+            .metadata_entry("999")
+            .and_then(|m| m.get("mac_arch").cloned()),
+        Some(Json::Str("32".to_string())),
+        "the verdict is stored"
     );
     let logs = fx.recording.log_lines();
     assert_eq!(
@@ -563,7 +724,7 @@ async fn a_verdict_for_an_arch_already_settled_is_refused() {
 #[tokio::test(flavor = "multi_thread")]
 async fn racing_verdicts_for_one_app_apply_exactly_once_under_the_verdict_lock() {
     let fx = Fixture::new(HostPlatform::Mac);
-    fx.seed(&[game("1000")], Some(PINNED_NOW_MS));
+    fx.seed(&[installed_game("1000")], Some(PINNED_NOW_MS));
     let owner = fx.open(tokio::runtime::Handle::current());
     let barrier = std::sync::Barrier::new(8);
     std::thread::scope(|s| {

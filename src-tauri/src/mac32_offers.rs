@@ -382,22 +382,42 @@ pub(crate) fn install(app: &AppHandle) {
     let _ = APP.set(app.clone());
 }
 
+/// The offer as it is shown, with the title from `record`, the game's record read now; `None` when there is nothing
+/// left to offer. A Steam offer can wait for the window and behind earlier prompts, and its game can be removed in
+/// that time, so it needs a record that is installed: this is the last look before the dialog. A GOG or Epic offer
+/// is shown with or without a record.
+fn offer_to_show(offer: &Offer, record: Result<Option<Value>, String>) -> Option<Offer> {
+    let record = record.ok().flatten();
+    let installed = record
+        .as_ref()
+        .and_then(|info| info.get("is_installed"))
+        .and_then(Value::as_bool)
+        == Some(true);
+    if offer.runner == Runner::Steam && !installed {
+        return None;
+    }
+    let title = record.and_then(|info| {
+        info.get("title")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+    });
+    Some(Offer {
+        title,
+        ..offer.clone()
+    })
+}
+
 /// One offer over the production ports, with the title read now, as the sidecar's listeners read it.
 fn run_in_app(offer: &Offer) {
     let Some(app) = APP.get() else {
         return shell_log("mac32 offers: no app to ask; an offer was dropped");
     };
-    let title = store_record(offer.runner, &offer.app_name, false)
-        .ok()
-        .flatten()
-        .and_then(|info| {
-            info.get("title")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        });
-    let offer = Offer {
-        title,
-        ..offer.clone()
+    let record = store_record(offer.runner, &offer.app_name, false);
+    let Some(offer) = offer_to_show(offer, record) else {
+        return shell_log(&format!(
+            "mac32 offers: app {} is not installed; its offer was dropped",
+            offer.app_name
+        ));
     };
     let ports = Held::new(
         ShellPorts { app, offer: &offer },
@@ -717,5 +737,60 @@ mod tests {
         });
         let element = steam_element("220", entry, 1);
         assert!(downloads_native::valid_queue_element(&element), "{element}");
+    }
+
+    fn steam_offer() -> Offer {
+        Offer {
+            runner: Runner::Steam,
+            app_name: "440".to_string(),
+            title: None,
+        }
+    }
+
+    /// Quick 261229-c3h: a Steam offer can wait behind other prompts, so the game is looked at again before
+    /// the dialog. One that is gone, unreadable or not installed is not shown.
+    #[test]
+    fn a_steam_offer_for_a_game_that_is_not_there_is_not_shown() {
+        for record in [
+            Ok(None),
+            Err("steam:not-ready".to_string()),
+            Ok(Some(json!({ "title": "Test Game", "is_installed": false }))),
+            Ok(Some(json!({ "title": "Test Game" }))),
+            Ok(Some(
+                json!({ "title": "Test Game", "is_installed": "true" }),
+            )),
+        ] {
+            assert_eq!(
+                offer_to_show(&steam_offer(), record.clone()),
+                None,
+                "{record:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_steam_offer_for_an_installed_game_is_shown_with_its_title() {
+        let record = Ok(Some(json!({ "title": "Test Game", "is_installed": true })));
+
+        assert_eq!(
+            offer_to_show(&steam_offer(), record),
+            Some(Offer {
+                title: Some("Test Game".to_string()),
+                ..steam_offer()
+            })
+        );
+    }
+
+    #[test]
+    fn a_gog_or_epic_offer_with_no_record_is_still_shown_without_a_title() {
+        for runner in [Runner::Gog, Runner::Legendary] {
+            let offer = Offer {
+                runner,
+                ..offer_of("game")
+            };
+            for record in [Ok(None), Err("not-ready".to_string())] {
+                assert_eq!(offer_to_show(&offer, record), Some(offer.clone()));
+            }
+        }
     }
 }

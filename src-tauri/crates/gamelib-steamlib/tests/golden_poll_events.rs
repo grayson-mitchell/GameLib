@@ -38,6 +38,10 @@
 //!   expects the recorded entry and push with `install.install_size` removed (the recording says `0 B`,
 //!   which is asserted), and the library bytes of `library_text_after` over that entry. The expectation comes
 //!   from the recording, never from the owner. A case withholds a size exactly when it is in `SIZE_DELTAS`.
+//! - Quick 261229-c3h: an applied `32` `macArchVerdict` step that was not refused, whose recorded entry before
+//!   the step is absent or not installed, expects the recorded entry, emits and file bytes, and neither the
+//!   `32` frame nor the `add` report. The recording opened the prompt there, which is asserted. A case has
+//!   such a step exactly when it is in `NOT_INSTALLED_DELTAS`.
 //!
 //! The TS handler drops an event whose seq is not newer than the last applied one. The owner has no seq (the
 //! polls call it in process), so the replay keeps the guard here to know which recorded steps the TS never
@@ -93,6 +97,14 @@ const SIZE_DELTAS: [&str; 3] = [
     "poll_events--edge-02-installed-4200-char-path-empty-size-null-buildid",
     "poll_events--edge-03-installed-non-numeric-size-64-char-buildid",
     "poll_events--edge-07-uninstalled-native-survivor-4200-char-path",
+];
+
+/// The not-installed deltas: a `32` verdict for a game that is not there sends no frame and no `add` report
+/// (quick 261229-c3h).
+const NOT_INSTALLED_DELTAS: [&str; 3] = [
+    "poll_events--edge-10-macArchVerdict-32",
+    "poll_events--macArchVerdict-32-corpus",
+    "poll_events--macArchVerdict-32-no-library-entry",
 ];
 
 /// An independent reference for an unreadable SizeOnDisk (not the code under test): after trimming
@@ -158,6 +170,8 @@ struct Replayed {
     pushed: bool,
     /// Whether any applied step withheld an unreadable size.
     withheld: bool,
+    /// Whether any applied step was a `32` verdict for a game that was not there.
+    held_back: bool,
 }
 
 /// An independent reference for the D-08 truncation (not the code under test).
@@ -267,6 +281,7 @@ async fn replay_case(
     let mut any_refused = false;
     let mut any_pushed = false;
     let mut any_withheld = false;
+    let mut any_held_back = false;
     for (n, step) in jarr(case, "steps").iter().enumerate() {
         let input = step.get("input").expect("input");
         let app_id = jstr(input, "appId");
@@ -295,6 +310,13 @@ async fn replay_case(
             && input_size(input).is_some_and(unreadable_size)
             && step.get("entryAfter").expect("entryAfter") != &Json::Null;
         any_withheld |= withholds;
+        // Built from the recording alone: an applied 32 verdict over no entry, or one not installed.
+        let held_back = !stale
+            && !refused
+            && jstr(input, "kind") == "macArchVerdict"
+            && MacArch::parse(jstr(input, "verdict")) == Some(MacArch::Bit32)
+            && entry_before.as_ref().and_then(|e| e.get("is_installed")) != Some(&Json::Bool(true));
+        any_held_back |= held_back;
         let texts_before: Vec<Option<String>> = ["steam_library", "steam_sync", "steam_metadata"]
             .iter()
             .map(|name| fx.file_text(name))
@@ -415,17 +437,31 @@ async fn replay_case(
             golden_dialogs, frames_32,
             "{id}: step {n}: the TS opened the prompt exactly for a 32 verdict"
         );
-        let want_frames = if refused { Vec::new() } else { frames };
+        let want_frames = if refused || held_back {
+            Vec::new()
+        } else {
+            frames
+        };
         assert_eq!(
             fx.recording.take_frames(),
             want_frames,
             "{id}: step {n}: frames"
         );
-        let want_reports = if stale || refused {
+        let mut want_reports = if stale || refused {
             Vec::new()
         } else {
             golden_reports(step)
         };
+        if held_back {
+            assert_eq!(golden_dialogs, 1, "{id}: step {n}: the recording prompted");
+            let before = want_reports.len();
+            want_reports.retain(|report| report.2 != "add");
+            assert_eq!(
+                want_reports.len() + 1,
+                before,
+                "{id}: step {n}: the recording reported an add, so the delta is not vacuous"
+            );
+        }
         assert_eq!(
             reports_of(&fx.recording.take_reports()),
             want_reports,
@@ -526,6 +562,7 @@ async fn replay_case(
         refused: any_refused,
         pushed: any_pushed,
         withheld: any_withheld,
+        held_back: any_held_back,
     }
 }
 
@@ -592,6 +629,11 @@ async fn golden_poll_events_replay_through_the_state_sink() {
             REPLY_DELTAS.contains(&id.as_str()),
             "{id}: the expected reply differs from the recording exactly when deltas.json names the case as a reply delta"
         );
+        assert_eq!(
+            replayed.held_back,
+            NOT_INSTALLED_DELTAS.contains(&id.as_str()),
+            "{id}: the frame and the add report are held back exactly when deltas.json names the case as a not-installed delta"
+        );
         compared_cases += 1;
     }
     assert_eq!(deltas_seen, deltas.len(), "every named delta case replayed");
@@ -622,11 +664,16 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         .chain(REPLY_DELTAS.iter())
         .chain(REFUSAL_DELTAS.iter())
         .chain(PUSH_DELTAS.iter())
+        .chain(NOT_INSTALLED_DELTAS.iter())
         .map(|s| s.to_string())
         .collect();
     assert_eq!(
         want.len(),
-        TRUNCATION_DELTAS.len() + REPLY_DELTAS.len() + REFUSAL_DELTAS.len() + PUSH_DELTAS.len(),
+        TRUNCATION_DELTAS.len()
+            + REPLY_DELTAS.len()
+            + REFUSAL_DELTAS.len()
+            + PUSH_DELTAS.len()
+            + NOT_INSTALLED_DELTAS.len(),
         "no delta is in two lists"
     );
     // Quick 261204-qz4: a size delta may also be a truncation delta (edge-02, edge-07), and no other kind.
@@ -634,8 +681,9 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         assert!(
             !REPLY_DELTAS.contains(&id)
                 && !REFUSAL_DELTAS.contains(&id)
-                && !PUSH_DELTAS.contains(&id),
-            "{id}: a size delta is in no reply, refusal or push list"
+                && !PUSH_DELTAS.contains(&id)
+                && !NOT_INSTALLED_DELTAS.contains(&id),
+            "{id}: a size delta is in no reply, refusal, push or not-installed list"
         );
     }
     let size_and_truncation: BTreeSet<&str> = SIZE_DELTAS
@@ -669,6 +717,7 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
         .chain(REFUSAL_DELTAS.iter())
         .chain(PUSH_DELTAS.iter())
         .chain(SIZE_DELTAS.iter())
+        .chain(NOT_INSTALLED_DELTAS.iter())
     {
         assert!(
             cases.contains(*id),
@@ -684,6 +733,15 @@ fn the_documented_poll_events_deltas_are_exactly_those_this_replay_treats_differ
                 .unwrap_or_default()
                 .contains("261204-qz4"),
             "{id}: a size delta's reason names quick 261204-qz4"
+        );
+    }
+    for id in NOT_INSTALLED_DELTAS {
+        assert!(
+            deltas[id]
+                .as_str()
+                .unwrap_or_default()
+                .contains("261229-c3h"),
+            "{id}: a not-installed delta's reason names quick 261229-c3h"
         );
     }
 }
