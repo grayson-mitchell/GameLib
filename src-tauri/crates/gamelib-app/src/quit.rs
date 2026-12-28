@@ -1,8 +1,8 @@
 //! The quit decision (98.4-03, D-01 to D-03): what `quitHandler.ts` `handleExit` decided, as pure logic over ports. Pinned to
 //! `tests/fixtures/golden/quit/`, recorded from the real TypeScript, plus the named differences in `quit/deltas.json`.
 //!
-//! [`run`] reads what quitting would end (a download, a bridge-hosted game, a running game, and for an update another long
-//! task), asks once if anything is busy, and
+//! [`run`] reads what quitting would end (a download, a bridge-hosted game, a running game, and the long tasks of
+//! [`LongWork`]: a move, an uninstall and, for an update, any other), asks once if anything is busy, and
 //! on "quit and end" marks the download queue as quitting first, then stops each running game the way pressing Stop on it does
 //! (98.5-19: the tracked kill alone left a Windows game's wine processes running; 98.5-32: a Steam game GameLib launched is one
 //! of them, and the box names it), then sweeps the tracked runs, then exits.
@@ -41,6 +41,24 @@ pub struct QuitPrompt {
     pub cancel_id: u8,
 }
 
+/// The long tasks the download queue and the game registry do not hold, which ending the app would cut off. A move and an
+/// uninstall each have a sentence of their own in the box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LongWork {
+    /// A game is being moved to another folder.
+    pub moving: bool,
+    /// A game is being uninstalled.
+    pub uninstalling: bool,
+    /// Any other long task: a Wine download, an import, a repair.
+    pub other: bool,
+}
+
+impl LongWork {
+    fn any(self) -> bool {
+        self.moving || self.uninstalling || self.other
+    }
+}
+
 /// What the quit asks of the outside. Each call may block: the shell runs a quit on a thread of its own.
 pub trait QuitPorts {
     /// Whether the download queue is running a download. Any answer but `false` counts as running; a failure too.
@@ -55,10 +73,10 @@ pub trait QuitPorts {
     /// The raw running-game list (`[{ runner, key }]`), read only after the registry answered that a game runs.
     fn running_games(&self) -> Result<Value, String>;
 
-    /// Whether a long task the download queue and the game registry do not hold is running (a Wine download, a game move),
-    /// which ending the app would cut off. `false` unless the caller says it asks about such work.
-    fn other_work_running(&self) -> bool {
-        false
+    /// The long tasks running that the download queue and the game registry do not hold. None unless the caller says it
+    /// asks about such work.
+    fn long_work(&self) -> LongWork {
+        LongWork::default()
     }
 
     /// The library's title for one game, with no app-name fallback.
@@ -170,31 +188,17 @@ fn resolve_game_form<P: QuitPorts + ?Sized>(ports: &P) -> GameForm {
     }
 }
 
-/// What the dialog says: the sentence for each thing quitting would end, then the question. Bridge hosting keeps its own text
-/// only when no game and no download runs; beside one it adds no sentence of its own.
+/// What the dialog says: the sentence for each thing quitting would end, then the question. The bridge sentence ends with
+/// the question, so it stands last, in the question's place. It is said when no ordinary game runs and either the bridge
+/// answered that it hosts, or its read failed and no download runs.
 fn message(
     game_running: bool,
     form: &GameForm,
     downloading: bool,
     bridge_hosting: bool,
-    working: bool,
+    bridge_answered_hosting: bool,
+    work: LongWork,
 ) -> Vec<Text> {
-    let work = working.then(|| {
-        Text::plain(
-            "gamelib:box.quit.work",
-            "A task such as a Wine download or a game move is still running. Quitting GameLib stops it.",
-        )
-    });
-    if bridge_hosting && !game_running && !downloading {
-        // That text ends with the question, so the task stands before it.
-        return work
-            .into_iter()
-            .chain([Text::plain(
-                "box.quit.bridgeHosting",
-                "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
-            )])
-            .collect();
-    }
     let mut sentences = Vec::new();
     if game_running {
         sentences.push(match form {
@@ -219,8 +223,33 @@ fn message(
             "A download is in progress. It will pick up where it left off next time.",
         ));
     }
-    sentences.extend(work);
-    sentences.push(Text::plain("gamelib:box.quit.confirm", "Quit anyway?"));
+    if work.moving {
+        sentences.push(Text::plain(
+            "gamelib:box.quit.moving",
+            "A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders.",
+        ));
+    }
+    if work.uninstalling {
+        sentences.push(Text::plain(
+            "gamelib:box.quit.uninstalling",
+            "A game is being uninstalled. Quitting GameLib can stop it partway and leave files behind.",
+        ));
+    }
+    if work.other {
+        sentences.push(Text::plain(
+            "gamelib:box.quit.work",
+            "A task such as a Wine download, an import or a repair is still running. Quitting GameLib stops it.",
+        ));
+    }
+    let say_bridge = !game_running && bridge_hosting && (bridge_answered_hosting || !downloading);
+    sentences.push(if say_bridge {
+        Text::plain(
+            "box.quit.bridgeHosting",
+            "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?",
+        )
+    } else {
+        Text::plain("gamelib:box.quit.confirm", "Quit anyway?")
+    });
     sentences
 }
 
@@ -241,9 +270,9 @@ pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
     let game_read = ports.games_running();
     let game_running = game_read.as_ref().map_or(true, truthy);
     let game_answered = game_read.is_ok();
-    let working = ports.other_work_running();
+    let work = ports.long_work();
 
-    if downloading || bridge_hosting || game_running || working {
+    if downloading || bridge_hosting || game_running || work.any() {
         let form = if game_answered && game_running {
             // The list is read even when the bridge makes it several, so the reads stay what they were.
             let from_list = resolve_game_form(ports);
@@ -257,7 +286,14 @@ pub fn run<P: QuitPorts + ?Sized>(ports: &P) -> Result<(), String> {
         };
         let prompt = QuitPrompt {
             title: Text::plain("box.quit.title", "Exit"),
-            message: message(game_running, &form, downloading, bridge_hosting, working),
+            message: message(
+                game_running,
+                &form,
+                downloading,
+                bridge_hosting,
+                bridge_answered_hosting,
+                work,
+            ),
             buttons: [Text::plain("box.no", "No"), Text::plain("box.yes", "Yes")],
             cancel_id: 0,
         };
@@ -347,10 +383,11 @@ mod tests {
 
     #[test]
     fn bridge_hosting_has_its_own_text_only_when_alone() {
-        let alone = message(false, &GameForm::Unnamed, false, true, false);
+        let none = LongWork::default();
+        let alone = message(false, &GameForm::Unnamed, false, true, true, none);
         assert_eq!(alone.len(), 1);
         assert_eq!(alone[0].key, "box.quit.bridgeHosting");
-        let beside = message(true, &GameForm::Several, false, true, false);
+        let beside = message(true, &GameForm::Several, false, true, true, none);
         assert_eq!(beside.len(), 2);
         assert_eq!(beside[0].key, "gamelib:box.quit.gamesRunning");
     }
@@ -365,7 +402,7 @@ mod tests {
         stop: Result<u32, String>,
         prompt: std::cell::RefCell<Option<QuitPrompt>>,
         answer: QuitAnswer,
-        other_work: bool,
+        work: LongWork,
     }
 
     impl Fake {
@@ -379,7 +416,7 @@ mod tests {
                 stop: Ok(0),
                 prompt: Default::default(),
                 answer: QuitAnswer::QuitAndEnd,
-                other_work: false,
+                work: LongWork::default(),
             }
         }
 
@@ -387,7 +424,10 @@ mod tests {
         fn working() -> Fake {
             Fake {
                 games: Ok(json!(false)),
-                other_work: true,
+                work: LongWork {
+                    other: true,
+                    ..LongWork::default()
+                },
                 ..Fake::running(json!([]))
             }
         }
@@ -407,8 +447,8 @@ mod tests {
         fn games_running(&self) -> Result<Value, String> {
             self.games.clone()
         }
-        fn other_work_running(&self) -> bool {
-            self.other_work
+        fn long_work(&self) -> LongWork {
+            self.work
         }
         fn running_games(&self) -> Result<Value, String> {
             let lists = self.lists.borrow();
@@ -473,7 +513,99 @@ mod tests {
             .collect()
     }
 
-    const WORK: &str = "A task such as a Wine download or a game move is still running. Quitting GameLib stops it.";
+    const WORK: &str = "A task such as a Wine download, an import or a repair is still running. Quitting GameLib stops it.";
+    const MOVING: &str = "A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders.";
+    const UNINSTALLING: &str =
+        "A game is being uninstalled. Quitting GameLib can stop it partway and leave files behind.";
+    const DOWNLOAD: &str =
+        "A download is in progress. It will pick up where it left off next time.";
+    const BRIDGE: &str = "A game is running through the Steam bridge. Quitting GameLib ends any multiplayer session it is hosting. Quit anyway?";
+
+    /// No game, no download, and the given long tasks.
+    fn doing(moving: bool, uninstalling: bool) -> Fake {
+        Fake {
+            work: LongWork {
+                moving,
+                uninstalling,
+                other: false,
+            },
+            ..Fake::working()
+        }
+    }
+
+    #[test]
+    fn a_move_or_an_uninstall_alone_asks_before_anything_is_ended() {
+        for (moving, uninstalling, sentence) in
+            [(true, false, MOVING), (false, true, UNINSTALLING)]
+        {
+            let fake = doing(moving, uninstalling);
+            run(&fake).unwrap();
+            assert_eq!(fake.calls(), ["ask", "mark", "kill", "exit"], "{sentence}");
+            assert_eq!(messages(&fake), [sentence, "Quit anyway?"]);
+
+            let mut stay = doing(moving, uninstalling);
+            stay.answer = QuitAnswer::Stay;
+            run(&stay).unwrap();
+            assert_eq!(stay.calls(), ["ask"], "{sentence}");
+        }
+    }
+
+    #[test]
+    fn everything_together_is_one_box_in_one_order() {
+        let mut fake = Fake::running(json!([{ "runner": "gog", "key": "a" }]));
+        fake.downloads = Ok(json!(true));
+        fake.work = LongWork {
+            moving: true,
+            uninstalling: true,
+            other: true,
+        };
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(fake.calls(), ["list", "ask"]);
+        assert_eq!(
+            messages(&fake),
+            [
+                "Racine is running. Quitting GameLib closes it.",
+                DOWNLOAD,
+                MOVING,
+                UNINSTALLING,
+                WORK,
+                "Quit anyway?"
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bridged_game_beside_a_download_names_both_and_asks_once() {
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Ok(json!(true));
+        fake.downloads = Ok(json!(true));
+        run(&fake).unwrap();
+        // The bridged game ends with the bridge exit drain: no game is stopped here.
+        assert_eq!(fake.calls(), ["ask", "mark", "kill", "exit"]);
+        assert_eq!(messages(&fake), [DOWNLOAD, BRIDGE]);
+
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Ok(json!(true));
+        fake.downloads = Ok(json!(true));
+        fake.work.moving = true;
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(messages(&fake), [DOWNLOAD, MOVING, BRIDGE]);
+    }
+
+    #[test]
+    fn a_failed_bridge_read_beside_a_download_adds_no_bridge_sentence() {
+        let mut fake = Fake::running(json!([]));
+        fake.games = Ok(json!(false));
+        fake.bridge = Err("not ready".to_string());
+        fake.downloads = Ok(json!(true));
+        fake.answer = QuitAnswer::Stay;
+        run(&fake).unwrap();
+        assert_eq!(messages(&fake), [DOWNLOAD, "Quit anyway?"]);
+    }
 
     #[test]
     fn a_long_task_alone_asks_before_anything_is_ended() {
@@ -744,7 +876,7 @@ mod tests {
         fake.downloads = Ok(json!(true));
         fake.answer = QuitAnswer::Stay;
         run(&fake).unwrap();
-        assert!(messages(&fake)[0].starts_with("A download is in progress"));
+        assert_eq!(messages(&fake), [DOWNLOAD, BRIDGE]);
     }
 
     #[test]

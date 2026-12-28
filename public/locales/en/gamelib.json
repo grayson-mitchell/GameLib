@@ -74,7 +74,9 @@
             "gameRunning": "A game is running. Quitting GameLib closes it.",
             "gameRunningNamed": "{{title}} is running. Quitting GameLib closes it.",
             "gamesRunning": "Several games are running. Quitting GameLib closes them.",
-            "work": "A task such as a Wine download or a game move is still running. Quitting GameLib stops it."
+            "moving": "A game is being moved. Quitting GameLib stops the move and can leave its files split between two folders.",
+            "uninstalling": "A game is being uninstalled. Quitting GameLib can stop it partway and leave files behind.",
+            "work": "A task such as a Wine download, an import or a repair is still running. Quitting GameLib stops it."
         },
         "shortcuts": {
             "messageMacDesktop": "Shortcuts were created in the Applications folder and on the Desktop",
