@@ -18,6 +18,8 @@ use gamelib_steamlib::reconcile::{
     InstalledAcf, InstalledMap, ReconcileFs, ReconcileInput, ReconcileMode, ReconcileReply,
 };
 use gamelib_steampoll::acf_state::{AcfState, PollRoots};
+use gamelib_steampoll::events::StateEvent;
+use gamelib_steampoll::host::StateSink;
 use gamelib_store::json::Json;
 use tokio::runtime::Handle;
 
@@ -159,6 +161,49 @@ async fn a_removed_manifest_flips_the_entry_and_reports_no_flag() {
 
     assert_eq!(reply.upserts.len(), 1);
     assert!(reply.uninstalling.is_empty());
+    assert!(!installed(&owner));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Beside the follow-ups
+// ---------------------------------------------------------------------------------------------
+
+/// The follow-ups can clear a title before the hand-over's uninstall poll does. The poll's event still applies and
+/// still answers the title, which its notice names.
+#[tokio::test]
+async fn the_uninstall_polls_event_still_applies_to_a_title_a_focus_pass_cleared() {
+    let (_fx, library, owner) = installed_game().await;
+    library.remove(APP);
+    focus(&owner, &library.roots).await;
+    assert!(!installed(&owner));
+
+    let outcome = owner
+        .apply(StateEvent::Uninstalled {
+            app_id: APP.to_string(),
+            source: "native".to_string(),
+            survivor: None,
+        })
+        .await;
+
+    assert_eq!(outcome.title, "Test Game 440");
+    assert!(!installed(&owner));
+}
+
+/// The recorded timeline: a pass during the removal reads a fully installed manifest, the same pass after Steam has
+/// deleted it does not.
+#[tokio::test]
+async fn the_same_pass_changes_one_entry_once_the_manifest_is_gone() {
+    let (_fx, library, owner) = installed_game().await;
+
+    let during = focus(&owner, &library.roots).await;
+
+    assert!(during.upserts.is_empty());
+    assert!(installed(&owner));
+
+    library.remove(APP);
+    let after = focus(&owner, &library.roots).await;
+
+    assert_eq!(after.upserts.len(), 1);
     assert!(!installed(&owner));
 }
 

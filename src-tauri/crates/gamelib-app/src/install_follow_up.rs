@@ -3,6 +3,10 @@
 //! alone reads the disk once, and a removal still in progress at that instant was not looked at again until the next
 //! focus.
 //!
+//! No uninstall poll covers three cases, and these passes are for them: an uninstall started in Steam, a hand-over
+//! the poll gave up on after two minutes without seeing activity, and a hand-over that was running when GameLib was
+//! closed.
+//!
 //! The schedule is fixed offsets from the focus. It does not rest on Steam's uninstalling flag: whether Steam writes
 //! that bit to the manifest on disk is not proven, so those passes come whether or not it is ever seen. While a pass
 //! does see it, the next one comes sooner, for a limited time: a flag stuck in a manifest does not keep a run going.
