@@ -5,8 +5,8 @@
 //! game is deleted; an empty list of owned products makes the DLC count as not owned, so its files are. Both were
 //! reproduced against a local server (2026-12-29).
 //!
-//! These are the same two requests with the same token. gogdl asks again right after, so an error that starts in
-//! between is not caught.
+//! These are the same two requests with the same token. gogdl asks again right after; an error that starts in
+//! between is what [`super::linux_update_keep`] is for.
 
 use gamelib_store::json::Json;
 

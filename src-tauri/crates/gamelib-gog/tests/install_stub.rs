@@ -56,6 +56,8 @@ struct AuthThenStub {
     real: CallRunnerSeam,
     /// A file written as the download runs, for what the stub cannot write itself.
     writes: Option<PathBuf>,
+    /// What the run does to the disk, for the same reason.
+    acts: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl GogRunner for AuthThenStub {
@@ -90,6 +92,9 @@ impl GogRunner for AuthThenStub {
         }
         if let Some(file) = &self.writes {
             std::fs::write(file, "{}").unwrap();
+        }
+        if let Some(act) = &self.acts {
+            act();
         }
         self.real.run(args, host, sink)
     }
@@ -181,6 +186,7 @@ fn world(shutdown: Shutdown) -> World {
     .with_runner(Arc::new(AuthThenStub {
         real: CallRunnerSeam::new(launch),
         writes: None,
+        acts: None,
     }));
     World {
         rig: Rig {
@@ -682,6 +688,7 @@ async fn a_native_linux_install_is_confirmed_by_the_manifest_in_its_folder() {
         w.rig.ctx = w.rig.ctx.clone().with_runner(Arc::new(AuthThenStub {
             real: CallRunnerSeam::new(w.rig.ctx.launch.clone()),
             writes: writes.then_some(file),
+            acts: None,
         }));
         let case = scripted_case(w.rig.tmp.path(), "linux", "", "[LINUX] INFO: done\n", 0);
         let mut args = install_args(&w);
@@ -804,5 +811,71 @@ async fn a_linux_update_does_not_start_gogdl_unless_gog_answers() {
                 "{name}"
             );
         }
+    }
+}
+
+/// GOG answers GameLib and then answers gogdl an error: gogdl deletes the game and writes an empty manifest. Every file is
+/// put back, the update fails, and nothing is recorded.
+#[tokio::test]
+async fn a_game_gogdl_deleted_in_a_linux_update_is_put_back() {
+    let lost = "[LINUX] ERROR: Could not fetch game data. Check your connection or auth.\n";
+    let later = format!("{lost}[PROGRESS] INFO: = Downloaded: 0.00 MiB, Written: 0.00 MiB\n");
+    for (name, stderr) in [
+        ("reported", lost),
+        ("progress after it", &later),
+        ("silent", "[LINUX] INFO: done\n"),
+    ] {
+        let mut w = world(Shutdown::new());
+        seed(&w);
+        seed_installed(&w);
+        let mut record = installed_values(&w)[0].clone();
+        record["platform"] = json!("linux");
+        store(&w.rig.ctx, GogStore::Installed)
+            .unwrap()
+            .set("installed", Json::Arr(vec![Json::from(record)]))
+            .unwrap();
+        refresh_installed(&w.rig.ctx);
+        let folder = games(&w).join(FOLDER);
+        let game = folder.join("game/a.bin");
+        std::fs::create_dir_all(game.parent().unwrap()).unwrap();
+        std::fs::write(&game, "a").unwrap();
+        let manifest = folder.join(".gogdl-linux-manifest");
+        let listing = json!({ "files": [{ "file_name": "data/noarch/game/a.bin", "crc32": 1 }] });
+        std::fs::write(&manifest, listing.to_string()).unwrap();
+        let (gone, emptied) = (game.clone(), manifest.clone());
+        w.rig.ctx = w
+            .rig
+            .ctx
+            .clone()
+            .with_http(Arc::new(Gog {
+                product: Some((
+                    200,
+                    json!({ "downloads": { "installers": [{ "os": "linux", "version": "2" }] } }),
+                )),
+                owned: json!([1]),
+            }))
+            .with_runner(Arc::new(AuthThenStub {
+                real: CallRunnerSeam::new(w.rig.ctx.launch.clone()),
+                writes: None,
+                acts: Some(Arc::new(move || {
+                    std::fs::remove_file(&gone).unwrap();
+                    std::fs::write(&emptied, r#"{"files": []}"#).unwrap();
+                })),
+            }));
+        let before = installed_values(&w);
+        let case = scripted_case(w.rig.tmp.path(), "linux", "", stderr, 0);
+        let args = [json!(APP), Value::Null, w.rig.host(&case)];
+
+        let answer = dispatch("gog_update", &args, &w.rig.ctx).await;
+
+        assert_eq!(answer, Ok(json!({ "status": "error" })), "{name}");
+        assert_eq!(std::fs::read_to_string(&game).unwrap(), "a", "{name}");
+        assert_eq!(
+            std::fs::read_to_string(&manifest).unwrap(),
+            listing.to_string(),
+            "{name}"
+        );
+        assert!(!folder.join(".gamelib-update-keep").exists(), "{name}");
+        assert_eq!(installed_values(&w), before, "{name}");
     }
 }
