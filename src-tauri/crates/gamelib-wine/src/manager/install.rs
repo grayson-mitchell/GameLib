@@ -22,6 +22,7 @@
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use gamelib_core::process::ProcSpec;
@@ -331,6 +332,74 @@ fn stored_install_dir(ctx: &WineCtx, version: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Names this run of GameLib, so a note left by an earlier one can be told from an unpack that is still running.
+fn this_run() -> &'static str {
+    static RUN: OnceLock<String> = OnceLock::new();
+    RUN.get_or_init(|| {
+        let since_epoch = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        format!("{}-{}", std::process::id(), since_epoch.as_nanos())
+    })
+}
+
+/// The note that says `version` is being unpacked: `<tools>/unpacking-<version>`, holding the run and the folder. It is not
+/// kept in the install folder, which is listed for wine versions.
+fn unpacking_note(ctx: &WineCtx, version: &str) -> PathBuf {
+    ctx.engine
+        .paths
+        .tools_path
+        .join(format!("unpacking-{version}"))
+}
+
+/// Removed when the unpack ends, however it ends inside this run.
+struct Unpacking(PathBuf);
+
+impl Unpacking {
+    fn begin(ctx: &WineCtx, version: &str, dir: &Path) -> Unpacking {
+        let note = unpacking_note(ctx, version);
+        if fs::write(&note, format!("{}\n{}", this_run(), dir.display())).is_err() {
+            log_warn(ctx, "Could not note that a wine install is being unpacked");
+        }
+        Unpacking(note)
+    }
+}
+
+impl Drop for Unpacking {
+    fn drop(&mut self) {
+        unlink(&self.0);
+    }
+}
+
+/// Cleans up after an unpack that GameLib did not live to finish: the half-made folder goes, and the version it was replacing
+/// comes back. Without this the half-made folder would count as an install.
+fn undo_interrupted_unpack(ctx: &WineCtx, version: &str, dir: &Path) {
+    let note = unpacking_note(ctx, version);
+    let Ok(text) = fs::read_to_string(&note) else {
+        return;
+    };
+    let Some((run, noted)) = text.split_once('\n') else {
+        return;
+    };
+    if run == this_run() || Path::new(noted) != dir {
+        return;
+    }
+    log_warn(
+        ctx,
+        &format!("The last install of {version} was cut off while unpacking, starting it again"),
+    );
+    if dir.exists() && !remove_dir(ctx, dir) {
+        log_error(ctx, "Could not remove a half-unpacked wine install");
+        return;
+    }
+    let backup = backup_of(dir);
+    if backup.exists() && fs::rename(&backup, dir).is_err() {
+        log_error(ctx, "Could not restore the previous wine install");
+        return;
+    }
+    unlink(&note);
+}
+
 /// `installVersion`: the download, the checks, the backup, the extraction.
 async fn install_version(
     ctx: &WineCtx,
@@ -375,6 +444,7 @@ async fn install_version(
     }
     let download = download.ok_or(Fail::Failed("no-download-link"))?;
 
+    undo_interrupted_unpack(ctx, version, &install_sub_dir);
     if install_sub_dir.exists() && !overwrite {
         log_warn(
             ctx,
@@ -457,6 +527,13 @@ async fn install_version(
 
     // Backup the old folder, make the new one, extract into it.
     let backup = backup_of(&install_sub_dir);
+    // The user may have deleted the folder: then there is nothing to put aside or put back.
+    let overwrite = overwrite && install_sub_dir.exists();
+    // One an earlier update could not remove. It would make every later rename fail.
+    if overwrite && backup.exists() && !remove_dir(ctx, &backup) {
+        log_warn(ctx, "Could not remove an old backup of a wine install");
+    }
+    let _unpacking = Unpacking::begin(ctx, version, &install_sub_dir);
     if overwrite && fs::rename(&install_sub_dir, &backup).is_err() {
         unlink(&tar_file);
         return Err(Fail::Failed("backup"));
@@ -883,6 +960,97 @@ mod tests {
             };
             let (outcome, _) = installed_over(fetch, SUMS).await;
             assert_eq!(outcome, Outcome::Error(FailedStep::Checksum));
+        }
+
+        /// A tar archive of one version folder holding `new-file`.
+        #[cfg(unix)]
+        fn archive() -> &'static [u8] {
+            static ARCHIVE: OnceLock<Vec<u8>> = OnceLock::new();
+            ARCHIVE.get_or_init(|| {
+                let dir = std::env::temp_dir().join(format!("wine-archive-{}", this_run()));
+                fs::create_dir_all(dir.join("GE-Proton9-27")).unwrap();
+                fs::write(dir.join("GE-Proton9-27/new-file"), "new").unwrap();
+                let made = std::process::Command::new("tar")
+                    .args(["-cf", "-", "GE-Proton9-27"])
+                    .current_dir(&dir)
+                    .output()
+                    .unwrap();
+                assert!(made.status.success());
+                fs::remove_dir_all(&dir).unwrap();
+                made.stdout
+            })
+        }
+
+        /// What is on disk after GameLib died while unpacking over `release`, then installed again.
+        #[cfg(unix)]
+        async fn reinstall_after_a_cut_off_unpack(kit: &Kit, release: &Value) -> PathBuf {
+            let dir = kit.home.root().join("tools/proton/GE-Proton9-27");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("half-a-file"), "ha").unwrap();
+            fs::write(
+                unpacking_note(&kit.ctx, "GE-Proton9-27"),
+                format!("an earlier run\n{}", dir.display()),
+            )
+            .unwrap();
+            seed(kit, std::slice::from_ref(release));
+            let outcome = install(
+                &kit.ctx,
+                release,
+                &InstallSettings::default(),
+                &CancellationToken::new(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(outcome, Outcome::Success);
+            assert!(!dir.join("half-a-file").exists(), "the half-made folder");
+            assert_eq!(fs::read_to_string(dir.join("new-file")).unwrap(), "new");
+            assert!(!backup_of(&dir).exists());
+            assert!(!unpacking_note(&kit.ctx, "GE-Proton9-27").exists());
+            dir
+        }
+
+        #[cfg(unix)]
+        fn serves_the_archive() -> Arc<Serves> {
+            Arc::new(Serves {
+                get: Err(FetchError::Network),
+                download: Ok(archive()),
+            })
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn an_install_cut_off_while_unpacking_is_not_taken_for_an_installed_version() {
+            let kit = kit(serves_the_archive());
+            reinstall_after_a_cut_off_unpack(&kit, &release("GE-Proton9-27", false, "")).await;
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn an_update_cut_off_while_unpacking_can_be_run_again() {
+            let kit = kit(serves_the_archive());
+            let dir = kit.home.root().join("tools/proton/GE-Proton9-27");
+            fs::create_dir_all(backup_of(&dir)).unwrap();
+            fs::write(backup_of(&dir).join("old-file"), "old").unwrap();
+            let release = release("GE-Proton9-27", true, dir.to_str().unwrap());
+            reinstall_after_a_cut_off_unpack(&kit, &release).await;
+        }
+
+        #[cfg(unix)]
+        #[tokio::test]
+        async fn an_update_whose_folder_was_deleted_installs_afresh() {
+            let kit = kit(serves_the_archive());
+            let dir = kit.home.root().join("tools/proton/GE-Proton9-27");
+            let release = release("GE-Proton9-27", true, dir.to_str().unwrap());
+            seed(&kit, std::slice::from_ref(&release));
+            let outcome = install(
+                &kit.ctx,
+                &release,
+                &InstallSettings::default(),
+                &CancellationToken::new(),
+            )
+            .await;
+            assert_eq!(outcome, Ok(Outcome::Success));
+            assert_eq!(fs::read_to_string(dir.join("new-file")).unwrap(), "new");
         }
 
         fn release(version: &str, update: bool, install_dir: &str) -> Value {

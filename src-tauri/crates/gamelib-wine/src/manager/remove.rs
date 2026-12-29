@@ -56,7 +56,7 @@ pub async fn remove(ctx: &WineCtx, version: &str) -> bool {
             return false;
         }
     };
-    let Some(mut releases) = store::read(&store) else {
+    let Some(releases) = store::read(&store) else {
         log_error(
             ctx,
             "Couldn't find a wine-releases entry in wine-downloader-info. A release couldn't be removed!",
@@ -111,7 +111,12 @@ pub async fn remove(ctx: &WineCtx, version: &str) -> bool {
     }
 
     // Update the tool information: keys keep their place, a missing one is added in this order.
-    if let Some(Json::Obj(entry)) = releases.get_mut(index) {
+    // Deleting takes a while, and another install may have recorded itself meanwhile: change one entry of the list as it is now.
+    let mut releases = store::read(&store).unwrap_or(releases);
+    let entry = releases
+        .iter_mut()
+        .find(|entry| text_of(entry, "version") == Some(version));
+    if let Some(Json::Obj(entry)) = entry {
         entry.insert_js("isInstalled", Json::Bool(false));
         entry.insert_js("installDir", Json::Str(String::new()));
         entry.insert_js("disksize", number(0));
