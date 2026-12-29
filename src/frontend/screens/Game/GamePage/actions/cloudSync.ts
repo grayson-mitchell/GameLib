@@ -120,51 +120,78 @@ export async function resolveCloudSavePaths({
   return { savesPath, gogSaves, fresh: false }
 }
 
-// appName -> true while the last lookup found no folder. A store, not component
-// state, so a lookup from one row disables all three controls.
-const useRawNoFolder = create<Partial<Record<string, boolean>>>()(
-  subscribeWithSelector((): Partial<Record<string, boolean>> => ({}))
+/**
+ * Why a lookup gave no folder: it finished and found nothing ('none'), or it
+ * rejected ('error'), which says nothing about the folder (WR-14).
+ */
+type CloudSavesMiss = 'none' | 'error'
+
+type CloudSavesLookup =
+  | ({ found: true } & CloudSavePaths)
+  | { found: false; miss: CloudSavesMiss }
+
+// appName -> how the last lookup missed; undefined once it found a folder. A
+// store, not component state, so a lookup from one row reaches all three
+// controls.
+const useRawMiss = create<Partial<Record<string, CloudSavesMiss>>>()(
+  subscribeWithSelector((): Partial<Record<string, CloudSavesMiss>> => ({}))
 )
-registerStoreForReset(useRawNoFolder)
-const useNoFolder = bindStoreHooks(useRawNoFolder)
+registerStoreForReset(useRawMiss)
+const useMiss = bindStoreHooks(useRawMiss)
 
 // One lookup per game at a time: a second click joins it, so legendary and its
 // Wine prefix check never run twice at once.
-const inFlight = new Map<string, Promise<CloudSavePaths | null>>()
+const inFlight = new Map<string, Promise<CloudSavesLookup>>()
 
 /**
- * The saved saves folder, whether a lookup found none (`missing`) and
- * `ensure()`, which looks the folder up if needed and saves it through the same
- * per-game settings ⚙ → Cloud Saves Sync writes. `ensure()` never throws: React
- * does not await an onClick promise. Call it from a click only.
+ * The saved saves folder, how the last lookup missed (`miss`, undefined while a
+ * folder is saved), whether it found none (`missing`) and `ensure()`, which
+ * looks the folder up if needed and saves it through the same per-game settings
+ * ⚙ → Cloud Saves Sync writes. `ensure()` never throws: React does not await an
+ * onClick promise. Call it from a click only.
+ *
+ * Only a lookup that finished and found nothing is `missing`, which disables
+ * controls. One that errored says nothing about the folder, so it disables
+ * nothing (WR-14).
  */
 export function useCloudSavePaths(appName: string, runner: Runner) {
   const [savesPath, setSavesPath] = useSetting('savesPath', '')
   const [gogSaves, setGogSaves] = useSetting('gogSaves', [])
-  const resolvedNone = useNoFolder((state) => Boolean(state[appName]))
+  const lastMiss = useMiss((state) => state[appName])
 
-  const lookUp = async (): Promise<CloudSavePaths | null> => {
-    let found: Awaited<ReturnType<typeof resolveCloudSavePaths>> = null
+  const missed = (miss: CloudSavesMiss, error: unknown): CloudSavesLookup => {
+    reportRowActionFailure({ action: 'getDefaultSavePath', appName, error })
+    useRawMiss.setState({ [appName]: miss })
+    return { found: false, miss }
+  }
+
+  const lookUp = async (): Promise<CloudSavesLookup> => {
+    let paths: Awaited<ReturnType<typeof resolveCloudSavePaths>>
     try {
-      found = await resolveCloudSavePaths({
+      paths = await resolveCloudSavePaths({
         appName,
         runner,
         savesPath,
         gogSaves
       })
     } catch (error) {
-      reportRowActionFailure({ action: 'getDefaultSavePath', appName, error })
+      return missed('error', error)
     }
+    if (!paths) return missed('none', new Error('no saves folder found'))
 
-    useNoFolder.setState({ [appName]: !found })
-    if (found?.fresh) {
-      if (isStore(runner, 'gog')) setGogSaves(found.gogSaves)
-      else setSavesPath(found.savesPath)
+    useRawMiss.setState({ [appName]: undefined })
+    if (paths.fresh) {
+      if (isStore(runner, 'gog')) setGogSaves(paths.gogSaves)
+      else setSavesPath(paths.savesPath)
     }
-    return found
+    return {
+      found: true,
+      savesPath: paths.savesPath,
+      gogSaves: paths.gogSaves
+    }
   }
 
-  const ensure = (): Promise<CloudSavePaths | null> => {
+  const ensure = (): Promise<CloudSavesLookup> => {
     let pending = inFlight.get(appName)
     if (!pending) {
       pending = lookUp().finally(() => inFlight.delete(appName))
@@ -173,14 +200,18 @@ export function useCloudSavePaths(appName: string, runner: Runner) {
     return pending
   }
 
-  const missing = cloudSavesPathMissing({
+  // `resolvedNone: true` asks only whether a folder is saved.
+  const miss = cloudSavesPathMissing({
     runner,
     savesPath,
     gogSaves,
-    resolvedNone
+    resolvedNone: true
   })
+    ? lastMiss
+    : undefined
+  const missing = miss === 'none'
 
-  return { savesPath, gogSaves, missing, ensure }
+  return { savesPath, gogSaves, miss, missing, ensure }
 }
 
 interface ExecuteCloudSyncOptions {

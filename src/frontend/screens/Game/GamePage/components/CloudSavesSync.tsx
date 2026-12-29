@@ -36,8 +36,12 @@ interface Props {
  * with Retry instead of an error dialog (D-12, D-18); the raw error reaches
  * only the log.
  *
- * A saves folder nobody has worked out is looked up on click (G-100-8). When
- * none is found, the row says so and Retry repeats what was asked.
+ * A saves folder nobody has worked out is looked up on click (G-100-8), and
+ * [Open saves folder] reads busy while it looks (WR-13). A lookup that found
+ * nothing says so in the row; one that errored says the lookup failed, in the
+ * row that asked, and greys nothing out (WR-14). Retry repeats what was asked.
+ * "Syncing saves failed" means a sync ran, and its Retry repeats that sync under
+ * the same gate as Sync now (D-11), whatever the row was asked for since.
  */
 const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -46,14 +50,19 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
   const { gameSettings, is } = useContext(GameContext)
   const showDialogModal = useUiState((s) => s.showDialogModal)
   const syncRow = useRowAction('syncSaves', gameInfo.app_name)
+  const openRow = useRowAction('openSavesFolder', gameInfo.app_name)
 
   const [autoSyncSaves] = useSetting('autoSyncSaves', false)
   const paths = useCloudSavePaths(gameInfo.app_name, gameInfo.runner)
 
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null)
-  const [lastAttempt, setLastAttempt] = useState<SyncDirection | 'open' | null>(
-    null
-  )
+  // What this row last asked for without finding a folder. 'lookup' is a Retry
+  // of a miss another row reported.
+  const [lastAttempt, setLastAttempt] = useState<
+    SyncDirection | 'open' | 'lookup' | null
+  >(null)
+  // The last sync asked for, which is what a failed sync's Retry repeats.
+  const [lastSync, setLastSync] = useState<SyncDirection | null>(null)
 
   if (!gameSettings) return null
   if (!gameInfo.is_installed) return null
@@ -100,11 +109,12 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
 
   const runSync = (syncType: SyncDirection) => {
     setLastAttempt(syncType)
+    setLastSync(syncType)
     return syncRow.run(async () => {
       const found = await paths.ensure()
-      if (!found) {
-        throw new Error(`no saves folder found for ${gameInfo.app_name}`)
-      }
+      // No sync ran, so this is the folder's failure and not the sync's.
+      if (!found.found) return
+      setLastAttempt(null)
       await executeCloudSync({
         appName: gameInfo.app_name,
         runner,
@@ -147,55 +157,81 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     return runSync(syncType)
   }
 
-  const handleOpenFolder = async () => {
+  const handleOpenFolder = () => {
     setLastAttempt('open')
-    const found = await paths.ensure()
-    if (!found) return
-    if (isStore(runner, 'gog')) {
-      found.gogSaves.forEach((save) => {
-        window.api.openFolder(save.location)
-      })
-    } else {
-      window.api.openFolder(found.savesPath)
-    }
+    return openRow.run(async () => {
+      const found = await paths.ensure()
+      if (!found.found) return
+      // A later miss from the Auto-sync row is not this row's to report.
+      setLastAttempt(null)
+      if (isStore(runner, 'gog')) {
+        found.gogSaves.forEach((save) => {
+          window.api.openFolder(save.location)
+        })
+      } else {
+        window.api.openFolder(found.savesPath)
+      }
+    })
+  }
+
+  const lookUpAlone = () => {
+    setLastAttempt('lookup')
+    return openRow.run(async () => {
+      if ((await paths.ensure()).found) setLastAttempt(null)
+    })
   }
 
   const retryLabel = t('gamelib:gamepage.installTab.retry', 'Retry')
-  const retryNoFolder = () => {
-    if (lastAttempt === 'open') void handleOpenFolder()
-    else if (lastAttempt) void handleSync(lastAttempt)
-    else void paths.ensure()
-  }
   // Retry follows the gate of a sync it would repeat (D-11).
-  const retriesSync = lastAttempt !== null && lastAttempt !== 'open'
+  const retriesSync =
+    lastAttempt !== null && lastAttempt !== 'open' && lastAttempt !== 'lookup'
+  const retryFolder = () => {
+    if (lastAttempt === 'open') void handleOpenFolder()
+    else if (retriesSync) void handleSync(lastAttempt)
+    else void lookUpAlone()
+  }
+
+  // Nothing found shows whoever asked; an errored lookup only where it was asked.
+  const folderMiss =
+    paths.miss === 'none' || lastAttempt !== null ? paths.miss : undefined
 
   // Hidden while an attempt runs, so Retry cannot start a second one.
-  const failure =
-    syncRow.phase === 'busy'
-      ? undefined
-      : paths.missing
-        ? {
-            message: t(
-              'gamelib:gamepage.installTab.cloudSaves.noFolder',
-              "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
-            ),
-            retryLabel,
-            onRetry: retryNoFolder,
-            retryDisabled: retriesSync && gates.syncNow.disabled,
-            retryDisabledReason: reasonFor(gates.syncNow)
-          }
-        : syncRow.phase === 'failed'
-          ? {
-              message: t(
-                'gamelib:gamepage.installTab.cloudSaves.failed',
-                'Syncing saves failed. Details are in the log.'
-              ),
-              retryLabel,
-              onRetry: () => {
-                if (retriesSync) void handleSync(lastAttempt)
-              }
-            }
-          : undefined
+  const folderFailure =
+    folderMiss && syncRow.phase !== 'busy' && openRow.phase !== 'busy'
+      ? {
+          message:
+            folderMiss === 'none'
+              ? t(
+                  'gamelib:gamepage.installTab.cloudSaves.noFolder',
+                  "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+                )
+              : t(
+                  'gamelib:gamepage.installTab.cloudSaves.lookupFailed',
+                  "Looking for this game's saves folder failed. Details are in the log."
+                ),
+          retryLabel,
+          onRetry: retryFolder,
+          retryDisabled: retriesSync && gates.syncNow.disabled,
+          retryDisabledReason: reasonFor(gates.syncNow)
+        }
+      : undefined
+  // Stays while the folder opens: only another sync replaces it.
+  const syncFailure =
+    syncRow.phase === 'failed'
+      ? {
+          message: t(
+            'gamelib:gamepage.installTab.cloudSaves.failed',
+            'Syncing saves failed. Details are in the log.'
+          ),
+          retryLabel,
+          onRetry: () => {
+            if (!lastSync) return
+            void handleSync(lastSync)
+          },
+          retryDisabled: gates.syncNow.disabled,
+          retryDisabledReason: reasonFor(gates.syncNow)
+        }
+      : undefined
 
   const syncCommands: { name: string; value: SyncDirection }[] = [
     { name: tCommon('setting.manualsync.download'), value: '--skip-upload' },
@@ -211,7 +247,7 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
     <>
       <FactRow
         label={label}
-        failure={failure}
+        failure={folderFailure ?? syncFailure}
         actions={
           <>
             {gates.syncNow.show && (
@@ -243,6 +279,11 @@ const CloudSavesSync = ({ gameInfo, gates }: Props) => {
                 label={t(
                   'gamelib:gamepage.installTab.cloudSaves.openFolder',
                   'Open saves folder'
+                )}
+                busy={openRow.phase === 'busy'}
+                busyLabel={t(
+                  'gamelib:gamepage.installTab.autoSync.finding',
+                  'Finding saves folder…'
                 )}
                 disabled={gates.openSaves.disabled || pathMissing}
                 disabledReason={

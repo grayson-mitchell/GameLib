@@ -1236,6 +1236,11 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
   })
 })
 
+const NOT_FOUND_TEXT =
+  "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+const LOOKUP_FAILED_TEXT =
+  "Looking for this game's saves folder failed. Details are in the log."
+
 describe('Cloud saves (G-100-8)', () => {
   const NEEDS_FOLDER = 'Set a saves folder in ⚙ → Cloud Saves Sync first.'
   const OPEN = 'Open saves folder'
@@ -1328,7 +1333,25 @@ describe('Cloud saves (G-100-8)', () => {
     expect(setSetting).not.toHaveBeenCalled()
   })
 
-  it('treats a rejected lookup as no folder, logs it and lets nothing escape', async () => {
+  const LOOKUP_FAILED = LOOKUP_FAILED_TEXT
+
+  const expectBothUsable = () => {
+    for (const label of [SYNC_NOW, OPEN]) {
+      expect(cloudAction(label).props.disabled).toBeFalsy()
+    }
+  }
+
+  /** Presses the real button the row's FactAction renders. */
+  const press = (action: ReactElement<Props>) => {
+    const button = FactAction(
+      action.props as unknown as Parameters<typeof FactAction>[0]
+    ) as ReactElement<Props>
+    ;(button.props.onClick as (event: unknown) => void)({
+      currentTarget: null
+    })
+  }
+
+  it('says a rejected lookup failed, greys nothing out, logs it and lets nothing escape (WR-14)', async () => {
     mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
 
     await expect(click(cloudAction(OPEN))).resolves.toBeUndefined()
@@ -1336,7 +1359,70 @@ describe('Cloud saves (G-100-8)', () => {
     expect(mockApi.logError).toHaveBeenCalledWith(
       expect.stringContaining('getDefaultSavePath failed for 1234')
     )
+    expectBothUsable()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
+  })
+
+  it('Retry after a failed lookup opens the folder once and clears the failure', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+    await click(cloudAction(OPEN))
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.openFolder).toHaveBeenCalledTimes(1)
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/s')
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('a sync whose lookup rejects runs no sync and reports the lookup (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+    await choose(DOWNLOAD)
+
+    expect(mockApi.syncGOGSaves).not.toHaveBeenCalled()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
+  })
+
+  it('reports no sync failure when no sync ran, once a folder is set (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await choose(DOWNLOAD)
+
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('reads busy while finding the folder and opens it once, however often it is pressed (WR-13)', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    mockApi.getDefaultSavePath.mockReturnValue(
+      new Promise((resolve) => (answer = resolve))
+    )
+
+    press(cloudAction(OPEN))
+    const pending = cloudAction(OPEN)
+    press(cloudAction(OPEN))
+    press(cloudAction(OPEN))
+    answer(FOUND)
+    await settle()
+
+    expect(mockApi.openFolder).toHaveBeenCalledTimes(1)
+    expect(pending.props.busy).toBe(true)
+    expect(pending.props.busyLabel).toBe('Finding saves folder…')
+  })
+
+  it('tells a lookup that errored from one that found nothing, in turn (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await click(cloudAction(OPEN))
     expectBothNeedFolder()
+
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expectBothUsable()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
   })
 
   it('opens a saved folder with no lookup', async () => {
@@ -1348,8 +1434,7 @@ describe('Cloud saves (G-100-8)', () => {
     expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
   })
 
-  const NOT_FOUND =
-    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+  const NOT_FOUND = NOT_FOUND_TEXT
   const DOWNLOAD = 'setting.manualsync.download'
   const FORCE_UPLOAD = 'setting.manualsync.forceupload'
 
@@ -1465,6 +1550,98 @@ describe('Cloud saves (G-100-8)', () => {
     )
   })
 
+  const SYNC_FAILED = 'Syncing saves failed. Details are in the log.'
+
+  /** A saved folder, and a Download that reached gogdl and failed there. */
+  async function failedDownload() {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+    mockApi.syncGOGSaves.mockRejectedValue(new Error('gogdl failed'))
+    await choose(DOWNLOAD)
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+  }
+
+  /** The real button the failure's RowFailure renders. */
+  const retryButton = (failure: Failure) =>
+    walk(
+      RowFailure(
+        failure as unknown as Parameters<typeof RowFailure>[0]
+      ) as ReactElement<Props>
+    ).find((el) => el.type === 'button') as ReactElement<Props>
+
+  it.each<[string, RenderOptions['is'], string]>([
+    ['the game runs', { playing: true }, 'Quit the game first'],
+    ['a move runs', { moving: true }, 'Wait for the move to finish']
+  ])(
+    'makes the Retry of a failed sync inert while %s (CR-03)',
+    async (_name, is, reason) => {
+      await failedDownload()
+
+      const failure = cloudFailure(is) as Failure
+      expect(failure.retryDisabled).toBe(true)
+      expect(failure.retryDisabledReason).toBe(reason)
+
+      const button = retryButton(failure)
+      expect(button.props['aria-disabled']).toBe(true)
+      ;(button.props.onClick as () => void)()
+      await settle()
+      expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the Retry of a failed sync live once nothing conflicts', async () => {
+    await failedDownload()
+    cloudFailure({ playing: true })
+
+    const button = retryButton(cloudFailure() as Failure)
+    expect(button.props['aria-disabled']).toBeUndefined()
+    ;(button.props.onClick as () => void)()
+    await settle()
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+  })
+
+  it('still repeats the failed sync after the saves folder was opened (WR-12)', async () => {
+    await failedDownload()
+
+    const opening = click(cloudAction(OPEN))
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+    await opening
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/k')
+
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+    expect(mockApi.syncGOGSaves).toHaveBeenLastCalledWith(
+      [{ name: 'saves', location: '/k' }],
+      '1234',
+      '--skip-upload'
+    )
+  })
+
+  it('asks again before retrying a forced upload that failed (T-100-14)', async () => {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+    mockApi.syncGOGSaves.mockRejectedValue(new Error('gogdl failed'))
+    const showDialogModal = useUiState.getState()
+      .showDialogModal as unknown as jest.Mock
+    const confirm = async () => {
+      const [dialog] = showDialogModal.mock.lastCall as [
+        { buttons: Array<{ onClick: () => unknown }> }
+      ]
+      await dialog.buttons[0]!.onClick()
+    }
+    await choose(FORCE_UPLOAD)
+    await confirm()
+
+    cloudFailure()?.onRetry()
+
+    expect(showDialogModal).toHaveBeenCalledTimes(2)
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(1)
+    await confirm()
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+  })
+
   it('runs one lookup at a time for a game, however often it is asked', async () => {
     let answer: (value: unknown) => void = () => undefined
     mockApi.getDefaultSavePath.mockReturnValue(
@@ -1558,6 +1735,101 @@ describe('Cloud saves (G-100-8)', () => {
 
       expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
       expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    const turnedOff = () =>
+      setSetting.mock.calls.filter(
+        ([key, value]) => key === 'autoSyncSaves' && value === false
+      )
+
+    it('goes back off after a lookup that errored, without greying the switch (WR-14)', async () => {
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([
+        ['autoSyncSaves', true],
+        ['autoSyncSaves', false]
+      ])
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(rowFailure()?.message).toBe(LOOKUP_FAILED)
+
+      harness.__resetMount()
+      expect(cloudFailure()).toBeUndefined()
+    })
+
+    it('Retry after a lookup that errored turns it on once the folder is found', async () => {
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+      await toggle()
+      mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+      rowFailure()?.onRetry()
+      await settle()
+
+      expect(autoSyncRow().props.checked).toBe(true)
+      expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+      expect(rowFailure()).toBeUndefined()
+    })
+
+    it.each<[string, () => void, string]>([
+      [
+        'errors',
+        () =>
+          mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline')),
+        LOOKUP_FAILED_TEXT
+      ],
+      [
+        'finds nothing',
+        () => mockApi.getDefaultSavePath.mockResolvedValue([]),
+        NOT_FOUND_TEXT
+      ]
+    ])(
+      'Retry never turns off a setting switched on elsewhere, when the lookup %s (WR-14)',
+      async (_name, answer, message) => {
+        mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+        await toggle()
+        settings.autoSyncSaves = true
+        setSetting.mockClear()
+        mockApi.getDefaultSavePath.mockClear()
+        answer()
+
+        rowFailure()?.onRetry()
+        await settle()
+
+        expect(mockApi.getDefaultSavePath).toHaveBeenCalledTimes(1)
+        expect(turnedOff()).toEqual([])
+        expect(autoSyncRow().props.checked).toBe(true)
+        expect(autoSyncRow().props.disabled).toBeFalsy()
+        expect(rowFailure()?.message).toBe(message)
+      }
+    )
+
+    it('can always be switched off, even after a lookup found nothing (WR-14)', async () => {
+      settings.autoSyncSaves = true
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+      await click(cloudAction(OPEN))
+      harness.__resetMount()
+      mockApi.getDefaultSavePath.mockClear()
+
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(autoSyncRow().props.disabledReason).toBeUndefined()
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
+      expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    it("a Cloud saves Retry of this switch's miss that errors says so there", async () => {
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+      await toggle()
+      harness.__resetMount()
+      expect(cloudFailure()?.message).toBe(NOT_FOUND)
+
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+      cloudFailure()?.onRetry()
+      await settle()
+
+      expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
     })
 
     it('disables after a Cloud saves lookup found nothing, without a failure of its own', async () => {
