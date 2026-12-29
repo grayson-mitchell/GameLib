@@ -11,6 +11,10 @@
 //! The Windows path of a game is the same in every bottle, so a match is only a candidate: the engine is then asked which
 //! processes are the bottle's own (`Observe`, which signals nothing), and a bottled copy of the same title is never taken.
 //!
+//! **A game without its wineserver is not open.** It can neither render nor save (the server watch's rule), and what is left
+//! may be no more than a crash handler that outlived the game. Two looks in a row must find no server; then the whole bottle
+//! is ended instead of picked up. The idle-only sweep cannot do that: to it a crash handler is a program still running.
+//!
 //! **The Rust shutdown contract.** The scan holds one registrant, starts no process of its own (the listing and the
 //! observation are the engine's bounded probes) and checks the shutdown token between bottles. A Play waits for it at most
 //! [`SCAN_WAIT`].
@@ -43,6 +47,9 @@ const ADOPT_REGISTRANT: &str = "steambridge-boot-adopt";
 
 /// The longest a Play waits for a scan that is still running.
 pub const SCAN_WAIT: Duration = Duration::from_secs(5);
+
+/// How long after a look that found no wineserver the second one is taken.
+const SERVERLESS_CONFIRM: Duration = Duration::from_secs(1);
 
 /// Whether a scan is running, and the wake-up for a Play that waits for it.
 struct Gate {
@@ -205,9 +212,25 @@ async fn adopt_one(
         bottle.clone(),
     );
     let (text, mut facts) = (listing.to_string(), facts.clone());
+    let (registry, token) = (ctx.registry.clone(), ctx.shutdown.token());
     let looked = off_runtime(&ctx.shutdown, ADOPT_REGISTRANT, move || {
-        let report = reap(engine.as_ref(), &name, ReapScope::Observe, None)?;
-        let matches = own_processes(candidates, &report);
+        let mut report = reap(engine.as_ref(), &name, ReapScope::Observe, None)?;
+        let mut matches = own_processes(candidates, &report);
+        if !matches.is_empty() && !has_wineserver(&report) {
+            std::thread::sleep(SERVERLESS_CONFIRM);
+            report = reap(engine.as_ref(), &name, ReapScope::Observe, None)?;
+            matches = own_processes(matches, &report);
+            if !matches.is_empty() && !has_wineserver(&report) {
+                // Not over a launch that began meanwhile, and not once a quit began.
+                if registry.generation_of(&id).is_none() && !token.is_cancelled() {
+                    log::info!(
+                        "Steam {id}: boot: what is left of the game has no wineserver, so it cannot run on; ending the Wine processes of its bottle"
+                    );
+                    reap(engine.as_ref(), &name, ReapScope::All, None);
+                }
+                return None;
+            }
+        }
         if matches.is_empty() {
             return None;
         }
@@ -286,6 +309,14 @@ fn own_processes(candidates: Vec<Matched>, report: &ReapReport) -> Vec<Matched> 
         .collect()
 }
 
+/// Whether the bottle has a wineserver at all.
+fn has_wineserver(report: &ReapReport) -> bool {
+    report
+        .found
+        .iter()
+        .any(|member| member.get("name").and_then(|name| name.as_str()) == Some("wineserver"))
+}
+
 /// Puts the wineserver the bottle runs on into `facts`. The registries that named the launch's engine died with GameLib, so
 /// it is read from the server's own command line; without one the facts stand and CrossOver's is used.
 fn name_wineserver(facts: &mut BottleFacts, report: &ReapReport, listing: &str) {
@@ -345,7 +376,8 @@ mod tests {
     /// Every port the scan reaches: one listing, one bottle membership, and what was sent.
     struct Fake {
         listing: Mutex<String>,
-        found: Value,
+        /// What each look finds, in order; the last one repeats.
+        found: Mutex<Vec<Value>>,
         sent: Mutex<Vec<String>>,
     }
 
@@ -373,8 +405,16 @@ mod tests {
             );
             match op {
                 "engine_bottle_reap_survivors" => {
-                    assert_eq!(args["scope"], "observe", "the scan ends nothing");
-                    Ok(json!({ "found": self.found, "terminated": 0, "killed": 0, "kept": [] }))
+                    if args["scope"] != "observe" {
+                        self.note(format!("reap {}", args["scope"].as_str().unwrap_or("?")));
+                    }
+                    let mut looks = self.found.lock().unwrap();
+                    let found = if looks.len() > 1 {
+                        looks.remove(0)
+                    } else {
+                        looks[0].clone()
+                    };
+                    Ok(json!({ "found": found, "terminated": 0, "killed": 0, "kept": [] }))
                 }
                 "engine_cx_resolve_bin_dir" => Ok(json!("/cx/CrossOver/bin")),
                 _ => {
@@ -411,7 +451,15 @@ mod tests {
     }
 
     fn own_game() -> Value {
-        json!([{ "pid": std::process::id(), "name": "planet crafter.exe" }])
+        json!([
+            { "pid": std::process::id(), "name": "planet crafter.exe" },
+            { "pid": 99_999_999, "name": "wineserver" },
+        ])
+    }
+
+    /// The bottle after its wineserver died.
+    fn serverless() -> Value {
+        json!([{ "pid": std::process::id(), "name": "unitycrashhandler64.exe" }])
     }
 
     fn rig(listing: String, found: Value) -> (tempfile::TempDir, Arc<Fake>, Arc<SessionCtx>) {
@@ -426,7 +474,7 @@ mod tests {
         }
         let fake = Arc::new(Fake {
             listing: Mutex::new(listing),
-            found,
+            found: Mutex::new(vec![found]),
             sent: Mutex::default(),
         });
         let ctx = SessionCtx::new(Shutdown::new())
@@ -494,6 +542,23 @@ mod tests {
         let (_home, fake, ctx) = rig(game_line(), json!([{ "pid": 7, "name": "winecfg.exe" }]));
         assert_eq!(adopt_open_games(&ctx, BottleFacts::default()).await, 0);
         assert!(!ctx.registry.has_live() && fake.sent().is_empty());
+    }
+
+    #[tokio::test]
+    async fn what_is_left_without_a_wineserver_is_ended_and_not_picked_up() {
+        let (_home, fake, ctx) = rig(game_line(), serverless());
+        assert_eq!(adopt_open_games(&ctx, BottleFacts::default()).await, 0);
+        assert_eq!(fake.sent(), vec!["reap all"]);
+        assert!(!ctx.registry.has_live());
+    }
+
+    #[tokio::test]
+    async fn one_look_that_misses_the_wineserver_ends_nothing() {
+        let (_home, fake, ctx) = rig(game_line(), serverless());
+        fake.found.lock().unwrap().push(own_game());
+        assert_eq!(adopt_open_games(&ctx, BottleFacts::default()).await, 1);
+        assert!(!fake.sent().contains(&"reap all".to_string()));
+        super::super::monitor::stop_all_monitors(&ctx);
     }
 
     #[tokio::test]
