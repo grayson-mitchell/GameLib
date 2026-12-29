@@ -4,7 +4,7 @@ title: A resumed GOG download was listed as finished 3 s later with nothing inst
 area: downloads
 severity: medium
 platform: any
-ready: code
+ready: live-gate
 files: []
 ---
 
@@ -32,3 +32,20 @@ classified (it must not land in `finished` as done). The redistributable step sh
 
 The code defect is fixed: a gogdl run that reports a failed write is a failed download, also with exit code 0. Not proven: that this is
 what happened at 11:35:53 on 2026-12-25. Needed to close: the install log of game 1207658777 from the Windows machine.
+
+## Status 2026-12-29: no code left, one log to read
+
+- **Second redistributables run: explained and fixed** (`a31f419a0b`). 0.16.0 queued the redistributables for every Windows
+  game that lists a dependency, installed or not. They are now skipped when the redist folder's manifest covers them.
+- **Listed as finished:** the line "added to download manager finished" is written for done, failed and cancelled runs alike,
+  so it does not show that the run counted as done. A run that gogdl gave up on is now a failure (`a31f419a0b`,
+  `17398f81b1`), and one that nothing confirms is marked "not confirmed" (`9489677be9`).
+- **Still unknown:** why gogdl ended after 3 s at 11:35:53.
+
+The log of that run is probably still on the Windows machine. A new install moves `install.log` to `install.log.old`, and
+uninstalling does not delete it:
+
+`%LOCALAPPDATA%\GameLib\logs\games\1207658777_gog\install.log.old`
+
+Copy it before installing Empire Earth again: the next install overwrites it. If it is gone, close this todo with Windows
+check 3 of quick 261227-hqe (pause and resume a GOG download to the end).
