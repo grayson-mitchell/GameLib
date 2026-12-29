@@ -2983,7 +2983,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | A CrossOver licence probe that Play cancels is logged as cancelled, not as a nonzero exit | 2026-12-29 | 2f36fdb217 | — | — |
 | 261229-v7o | Bottled Play keeps GameLib visible at Waiting for Steam | 2026-12-29 | 3fb4acaf25 | — | [261229-v7o-bottled-play-keeps-gamelib-visible-at-wa](./quick/261229-v7o-bottled-play-keeps-gamelib-visible-at-wa/) |
 | 261229-vhm | Shortcut deletes ask the app's protected roots; Steam bridge deletes audited, own data only | 2026-12-29 | fd7c3394d3 | Verified; not run live | [261229-vhm-shortcut-and-bridge-deletes-ask-protecte](./quick/261229-vhm-shortcut-and-bridge-deletes-ask-protecte/) |
-| 261229-rcr | Rust code review: nine fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows test build) | 2026-12-29 | 96a39be913 | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
+| 261229-rcr | Rust code review: eleven fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows crash record, macOS sign-in retry, Windows test build) | 2026-12-29 | 1751803b | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
 
 ## Deferred Items
 
