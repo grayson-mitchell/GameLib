@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-nkb: a patched nile that resumes stopped Amazon downloads, not published yet
+Last activity: 2026-12-29 — Completed quick task 261229-u1d: one plain-thread helper for the shell and the bottled setup
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2975,6 +2975,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | 2b121cbee4 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
 | 261229-dep | Dependabot: http-cache-semantics raised to 4.3.0; domutils 3.2.2 stays only under i18next-parser, its three alerts dismissed | 2026-12-29 | 16ee2b3e22 | Verified | — |
 | 261229-txd | A Steam game's Before launch and After exit scripts run when GameLib launches it (bridge, Launch without Steam); the Scripts card is hidden when Steam launches it | 2026-12-29 | 8f84b6b666 | Tests pass; not tried live | [261229-txd-show-the-scripts-card-and-run-launch-scr](./quick/261229-txd-show-the-scripts-card-and-run-launch-scr/) |
+| 261229-u1d | One plain-thread helper in gamelib-core replaces the hand-written answer futures in the shell and the bottled setup | 2026-12-29 | fcfca4f489 | Verified; not run live | [261229-u1d-one-plain-thread-helper-for-shell-and-bo](./quick/261229-u1d-one-plain-thread-helper-for-shell-and-bo/) |
 
 ## Deferred Items
 
