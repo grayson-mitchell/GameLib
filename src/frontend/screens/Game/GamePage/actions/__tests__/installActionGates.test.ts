@@ -179,7 +179,8 @@ describe('installActionGates', () => {
       'syncNow',
       'openSaves',
       'uninstall',
-      'removeAllCopies'
+      'removeAllCopies',
+      'optInDlc'
     ] as const) {
       expect(g[id].show).toBe(false)
     }
@@ -300,6 +301,47 @@ describe('installActionGates', () => {
     expect(none.syncNow.show).toBe(false)
     expect(none.openSaves.show).toBe(false)
     expect(gates('legendary').syncNow.show).toBe(true)
+  })
+})
+
+describe('optInDlc (WR-09): the Optional content switches queue an update', () => {
+  it('shows live for an installed, idle Steam game', () => {
+    expect(gates('steam').optInDlc).toEqual({ show: true, disabled: false })
+  })
+
+  it('shows for a third-party managed Steam game, whose rows render too', () => {
+    expect(gates('steam', { isThirdPartyManaged: true }).optInDlc).toEqual({
+      show: true,
+      disabled: false
+    })
+  })
+
+  it.each([
+    ['moving', 'moving'],
+    ['reparing', 'verifying'],
+    ['uninstalling', 'uninstalling'],
+    ['syncing', 'syncing'],
+    ['launching', 'launching'],
+    ['updating', 'updating'],
+    ['queued', 'queued'],
+    ['playing', 'playing']
+  ] as const)('is.%s disables it with reason %s', (flag, reason) => {
+    expect(gates('steam', { is: { [flag]: true } }).optInDlc).toEqual({
+      show: true,
+      disabled: true,
+      reason
+    })
+  })
+
+  it.each(['legendary', 'gog', 'sideload'] as const)(
+    'hides for %s',
+    (runner) => {
+      expect(gates(runner).optInDlc.show).toBe(false)
+    }
+  )
+
+  it('hides for a Steam game that is not installed', () => {
+    expect(gates('steam', { isInstalled: false }).optInDlc.show).toBe(false)
   })
 })
 

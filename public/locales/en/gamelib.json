@@ -355,7 +355,8 @@
                 "failed": "Couldn't change {{name}}. Details are in the log.",
                 "note": "Turning one on downloads it. Turning it off removes its files.",
                 "steamManaged": "Steam manages this copy. Turn optional content on or off in Steam: the game's Properties → DLC.",
-                "title": "Optional content"
+                "title": "Optional content",
+                "unconfirmed": "Couldn't check whether {{name}} changed. Details are in the log."
             },
             "pinned": "· pinned to this version",
             "pinnedOlder": "· pinned to an older version",

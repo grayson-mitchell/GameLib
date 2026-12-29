@@ -1044,7 +1044,10 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
   function render(game: GameInfo, isOverrides: RenderOptions['is'] = {}) {
     harness.__setContext({ is: makeIs(isOverrides), runner: game.runner })
     harness.__beginRender()
-    return OptInDlcRows({ gameInfo: game }) as ReactElement<Props> | null
+    return OptInDlcRows({
+      gameInfo: game,
+      gates: gatesFor(game, makeIs(isOverrides))
+    }) as ReactElement<Props> | null
   }
 
   // First render queues the read; flush runs it; settle lets it resolve; render shows it.
@@ -1233,6 +1236,365 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
     const row = rowsOf(await mount(makeGame('steam'), { updating: true }))[0]
     expect(row?.props.disabled).toBe(true)
     expect(String(row?.props.disabledReason)).toContain('Wait for')
+  })
+
+  describe('WR-09: the rows wait for whatever else has the install', () => {
+    const oneOff = () =>
+      answer('gamelib', [dlc('1', false, true), dlc('2', true, true)])
+
+    it.each([
+      ['moving', 'Wait for the move to finish'],
+      ['reparing', 'Wait for the verify to finish'],
+      ['uninstalling', 'Wait for the uninstall to finish'],
+      ['syncing', 'Wait for the save sync to finish'],
+      ['launching', 'Wait for the game to start'],
+      ['playing', 'Quit the game first']
+    ] as const)(
+      'is.%s disables every switch and dispatches nothing',
+      async (flag, reason) => {
+        mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+        const rows = rowsOf(await mount(makeGame('steam'), { [flag]: true }))
+        expect(rows).toHaveLength(2)
+        for (const row of rows) {
+          expect(row.props.disabled).toBe(true)
+          expect(row.props.disabledReason).toBe(reason)
+          ;(row.props.onToggle as () => void)()
+        }
+        expect(mockApi.updateGame).not.toHaveBeenCalled()
+      }
+    )
+
+    it('the Retry of a failed change follows the same gate and reason', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+      mockApi.updateGame.mockRejectedValue(new Error('ipc closed'))
+      const tree = await mount(game)
+      ;(rowsOf(tree)[0]?.props.onToggle as () => void)()
+      await settle()
+      mockApi.updateGame.mockClear()
+
+      const failure = failuresOf(render(game, { playing: true }))[0]
+      expect(failure?.props.retryDisabled).toBe(true)
+      expect(failure?.props.retryDisabledReason).toBe('Quit the game first')
+      ;(failure?.props.onRetry as () => void)()
+      expect(mockApi.updateGame).not.toHaveBeenCalled()
+    })
+
+    it('the row being changed stays busy, not disabled, while its own update is queued and runs', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+      const tree = await mount(game)
+      ;(rowsOf(tree)[0]?.props.onToggle as () => void)()
+
+      for (const flag of ['queued', 'updating'] as const) {
+        const rows = rowsOf(await step(game, { [flag]: true }))
+        expect(rows[0]?.props.busy).toBe(true)
+        expect(rows[0]?.props.disabled).toBe(false)
+        expect(rows[1]?.props.disabled).toBe(true)
+        expect(String(rows[1]?.props.disabledReason)).toContain('Wait for')
+      }
+    })
+
+    it('a Steam-managed copy keeps its Steam reason, also while the game is playing', async () => {
+      mockApi.getSteamOptInDlc.mockResolvedValue(
+        answer('steam', [dlc('1', false, true)])
+      )
+      const row = rowsOf(await mount(makeGame('steam'), { playing: true }))[0]
+      expect(row?.props.disabled).toBe(true)
+      expect(String(row?.props.disabledReason)).toContain('Properties')
+    })
+  })
+
+  const two = (first = false, second = false) =>
+    answer('gamelib', [dlc('1', first, true), dlc('2', second, true)])
+  const UNCHECKED_1 =
+    "Couldn't check whether DLC 1 changed. Details are in the log."
+  const UNCHECKED_2 =
+    "Couldn't check whether DLC 2 changed. Details are in the log."
+  const FAILED_1 = "Couldn't change DLC 1. Details are in the log."
+  const FAILED_2 = "Couldn't change DLC 2. Details are in the log."
+
+  const messagesOf = (tree: ReactElement<Props> | null) =>
+    failuresOf(tree).map((f) => f.props.message)
+  const failureOfRow = (tree: ReactElement<Props> | null, index: number) =>
+    rowsOf(tree)[index]?.props.failure as Record<string, unknown> | undefined
+  const toggle = (tree: ReactElement<Props> | null, index: number) =>
+    (rowsOf(tree)[index]?.props.onToggle as () => void)()
+  const retry = (tree: ReactElement<Props> | null, index: number) =>
+    (failureOfRow(tree, index)?.onRetry as () => void)()
+
+  /** Switches one row, runs the queued update to its end and re-reads `reread`. */
+  async function changeThenRead(
+    game: GameInfo,
+    tree: ReactElement<Props> | null,
+    index: number,
+    reread: SteamOptInDlcInfo | null | Error
+  ) {
+    toggle(tree, index)
+    await step(game, { updating: true })
+    if (reread instanceof Error) {
+      mockApi.getSteamOptInDlc.mockRejectedValue(reread)
+    } else {
+      mockApi.getSteamOptInDlc.mockResolvedValue(reread)
+    }
+    return step(game)
+  }
+
+  /** DLC 1 switched, and what is installed could not be read afterwards. */
+  async function uncheckedDlc1(game: GameInfo, before = two()) {
+    mockApi.getSteamOptInDlc.mockResolvedValue(before)
+    return changeThenRead(game, await mount(game), 0, null)
+  }
+
+  describe('WR-10: a change that cannot be checked', () => {
+    it.each([
+      ['answers null', null],
+      ['rejects', new Error('ipc closed')]
+    ] as const)(
+      'keeps the group and says so in the row when the re-read %s',
+      async (_case, reread) => {
+        const game = makeGame('steam')
+        mockApi.getSteamOptInDlc.mockResolvedValue(two())
+        const after = await changeThenRead(game, await mount(game), 0, reread)
+
+        expect(rowsOf(after)).toHaveLength(2)
+        expect(messagesOf(after)).toEqual([UNCHECKED_1])
+        expect(failureOfRow(after, 0)?.message).toBe(UNCHECKED_1)
+        expect(rowsOf(after)[0]?.props.busy).toBeFalsy()
+        expect(mockApi.logError).toHaveBeenCalled()
+      }
+    )
+
+    it('Retry only reads again, and a read that shows the change clears the failure', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      mockApi.updateGame.mockClear()
+      mockApi.getSteamOptInDlc.mockClear()
+
+      mockApi.getSteamOptInDlc.mockResolvedValue(two(true))
+      retry(after, 0)
+      const settled = await step(game)
+
+      expect(mockApi.getSteamOptInDlc).toHaveBeenCalledTimes(1)
+      expect(mockApi.updateGame).not.toHaveBeenCalled()
+      expect(rowsOf(settled)[0]?.props.checked).toBe(true)
+      expect(messagesOf(settled)).toEqual([])
+    })
+
+    it('a read that shows no change makes it a failure whose Retry repeats the change', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      mockApi.getSteamOptInDlc.mockResolvedValue(two())
+      retry(after, 0)
+      const settled = await step(game)
+
+      expect(messagesOf(settled)).toEqual([FAILED_1])
+      mockApi.updateGame.mockClear()
+      retry(settled, 0)
+      expect(lastUpdate().steamOptInDlc).toEqual(['1'])
+    })
+
+    it('changing another DLC keeps the unchecked one in the set', async () => {
+      const game = makeGame('steam')
+      toggle(await uncheckedDlc1(game), 1)
+      expect([...lastUpdate().steamOptInDlc].sort()).toEqual(['1', '2'])
+    })
+
+    it('an unchecked removal stays removed when another DLC is changed', async () => {
+      const game = makeGame('steam')
+      toggle(await uncheckedDlc1(game, two(true)), 1)
+      expect(lastUpdate().steamOptInDlc).toEqual(['2'])
+    })
+
+    it('keeps one failure per unchecked DLC, also while another change runs', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      toggle(after, 1)
+      const running = await step(game, { updating: true })
+
+      expect(messagesOf(running)).toEqual([UNCHECKED_1])
+      expect(failureOfRow(running, 0)?.retryDisabled).toBe(true)
+      expect(failureOfRow(running, 0)?.retryDisabledReason).toBeTruthy()
+
+      mockApi.getSteamOptInDlc.mockResolvedValue(null)
+      const both = await step(game)
+      expect(messagesOf(both)).toEqual([UNCHECKED_1, UNCHECKED_2])
+      expect(failureOfRow(both, 0)?.retryDisabled).toBeFalsy()
+      expect(failureOfRow(both, 1)?.retryDisabled).toBeFalsy()
+
+      // One read answers for every DLC.
+      mockApi.getSteamOptInDlc.mockResolvedValue(two(true, false))
+      retry(both, 0)
+      const settled = await step(game)
+      expect(rowsOf(settled)[0]?.props.checked).toBe(true)
+      expect(failureOfRow(settled, 0)).toBeUndefined()
+      expect(messagesOf(settled)).toEqual([FAILED_2])
+    })
+
+    it('a rejected dispatch for another DLC leaves the unchecked one alone', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      mockApi.updateGame.mockRejectedValue(new Error('ipc closed'))
+      toggle(after, 1)
+      await settle()
+      expect(messagesOf(render(game))).toEqual([UNCHECKED_1, FAILED_2])
+    })
+
+    it('a rejected dispatch for the unchecked DLC leaves it unchecked and in the set', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      mockApi.updateGame.mockRejectedValue(new Error('ipc closed'))
+      toggle(after, 0)
+      await settle()
+      const rejected = render(game)
+      expect(messagesOf(rejected)).toEqual([UNCHECKED_1])
+
+      toggle(rejected, 1)
+      expect([...lastUpdate().steamOptInDlc].sort()).toEqual(['1', '2'])
+    })
+
+    it('after any answer, the next change uses that answer alone', async () => {
+      const game = makeGame('steam')
+      const after = await uncheckedDlc1(game)
+      mockApi.getSteamOptInDlc.mockResolvedValue(two())
+      retry(after, 0)
+      toggle(await step(game), 1)
+      expect(lastUpdate().steamOptInDlc).toEqual(['2'])
+    })
+  })
+
+  describe('WR-11: no row stays busy for ever', () => {
+    const breakTheLog = () =>
+      mockApi.logError.mockImplementation(() => {
+        throw new Error('log down')
+      })
+
+    const expectSettled = (
+      tree: ReactElement<Props> | null,
+      message: string
+    ) => {
+      expect(messagesOf(tree)).toEqual([message])
+      expect(rowsOf(tree)[0]?.props.busy).toBeFalsy()
+      expect(rowsOf(tree)[1]?.props.disabled).toBe(false)
+    }
+
+    it('a throwing log call does not stop a rejected dispatch from settling', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(two())
+      mockApi.updateGame.mockRejectedValue(new Error('ipc closed'))
+      const tree = await mount(game)
+      breakTheLog()
+      toggle(tree, 0)
+      await settle()
+      expectSettled(render(game), FAILED_1)
+    })
+
+    it('a throwing log call does not stop a null re-read from settling', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(two())
+      const tree = await mount(game)
+      breakTheLog()
+      expectSettled(await changeThenRead(game, tree, 0, null), UNCHECKED_1)
+    })
+
+    describe('a change whose busy status is never seen', () => {
+      beforeEach(() => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate'] })
+      })
+      afterEach(() => {
+        jest.useRealTimers()
+      })
+
+      // The first step lets the dispatch resolve, the second runs its effects.
+      async function sendWithoutStatus(game: GameInfo) {
+        mockApi.getSteamOptInDlc.mockResolvedValue(two())
+        toggle(await mount(game), 0)
+        await step(game)
+        mockApi.getSteamOptInDlc.mockResolvedValue(two(true))
+        return step(game)
+      }
+
+      it('is checked after 10 seconds, and not before', async () => {
+        const game = makeGame('steam')
+        await sendWithoutStatus(game)
+
+        jest.advanceTimersByTime(9_999)
+        const waiting = await step(game)
+        expect(rowsOf(waiting)[0]?.props.busy).toBe(true)
+        expect(mockApi.getSteamOptInDlc).toHaveBeenCalledTimes(1)
+
+        jest.advanceTimersByTime(1)
+        const settled = await step(game)
+        expect(mockApi.getSteamOptInDlc).toHaveBeenCalledTimes(2)
+        expect(rowsOf(settled)[0]?.props.busy).toBeFalsy()
+        expect(rowsOf(settled)[0]?.props.checked).toBe(true)
+        expect(messagesOf(settled)).toEqual([])
+      })
+
+      it('does not start the 10 seconds while the dispatch is in flight', async () => {
+        const game = makeGame('steam')
+        mockApi.updateGame.mockReturnValue(new Promise(() => undefined))
+        await sendWithoutStatus(game)
+
+        jest.advanceTimersByTime(60_000)
+        const waiting = await step(game)
+        expect(rowsOf(waiting)[0]?.props.busy).toBe(true)
+        expect(mockApi.getSteamOptInDlc).toHaveBeenCalledTimes(1)
+        expect(jest.getTimerCount()).toBe(0)
+      })
+
+      it('clears the timer on unmount', async () => {
+        await sendWithoutStatus(makeGame('steam'))
+        expect(jest.getTimerCount()).toBe(1)
+        harness.__unmount()
+        expect(jest.getTimerCount()).toBe(0)
+      })
+    })
+
+    describe('a dispatch that answers after its change has settled', () => {
+      /** DLC 1 settles with its dispatch still open; then DLC 2 is sent and stays in flight. */
+      async function secondChangeInFlight(game: GameInfo) {
+        const first = {
+          resolve: () => undefined as void,
+          reject: (_error: Error) => undefined as void
+        }
+        mockApi.updateGame
+          .mockReturnValueOnce(
+            new Promise<void>((resolve, reject) => {
+              first.resolve = resolve
+              first.reject = reject
+            })
+          )
+          .mockReturnValue(new Promise(() => undefined))
+        mockApi.getSteamOptInDlc.mockResolvedValue(two())
+        const tree = await mount(game)
+        toggle(await changeThenRead(game, tree, 0, two(true)), 1)
+        await step(game)
+        return first
+      }
+
+      it('a late rejection leaves the current change busy', async () => {
+        const game = makeGame('steam')
+        const first = await secondChangeInFlight(game)
+        first.reject(new Error('ipc closed'))
+        await settle()
+        expect(rowsOf(render(game))[1]?.props.busy).toBe(true)
+      })
+
+      it('a late resolution does not start the 10 seconds for the current change', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate'] })
+        try {
+          const game = makeGame('steam')
+          const first = await secondChangeInFlight(game)
+          first.resolve()
+          await settle()
+          await step(game)
+          expect(jest.getTimerCount()).toBe(0)
+        } finally {
+          jest.useRealTimers()
+        }
+      })
+    })
   })
 })
 
