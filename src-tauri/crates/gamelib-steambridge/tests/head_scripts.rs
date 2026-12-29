@@ -1,5 +1,7 @@
 //! The before and after scripts of a bridged Play (quick 261229-txd): the before script is the last step before the launch
 //! op, one that cannot be started ends the launch, and a launch the op did not start gets its after script.
+//! Unix only, as every test over `head_rig`: its CrossOver clone is not built on Windows.
+#![cfg(unix)]
 
 mod common;
 mod head_ports;
