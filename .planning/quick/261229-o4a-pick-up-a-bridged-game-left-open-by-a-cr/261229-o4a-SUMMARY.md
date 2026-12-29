@@ -25,5 +25,9 @@ under load, then passed 10 of 10 alone and in a full rerun. Planned and written 
 **Seen live** (log, 2026-12-29, The Planet Crafter): picked up at two dev restarts (17:18:44, 17:22:30); its end was noticed at 17:23:41,
 and no Wine process was left after the quit at 17:23:43.
 
-**Not seen live:** Stop on a picked-up game, a quit while it is open, Play while it is open, and the 261229-nlu clean-up of Wine processes
-left without a game.
+**Follow-up `1ed4db7f9f`** (live check, 21:25): with `wineserver` and the game force-quit, `UnityCrashHandler64.exe` survived, was picked up as a
+running game, and kept its bottle's Wine processes from the clean-up. A game whose bottle has no wineserver in two looks a second apart
+is now ended with its bottle. Seen live at 21:26:27: "ended 8 Wine process(es)", none picked up, none left.
+
+**Stop, Play and a quit on a picked-up game:** the operator ran these steps on 2026-12-29 and reported no problem. The logs of those runs
+were already rotated away, so they are not confirmed from a log.
