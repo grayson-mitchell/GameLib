@@ -2972,7 +2972,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-nlu | After a crash a bridged Steam game stays open (96.2 D-07 amended); the next GameLib start ends the Wine processes left in bottles whose game is closed | 2026-12-29 | fe3b254d97 | Not run live | [261229-nlu-clean-up-leftover-bridge-bottles-at-star](./quick/261229-nlu-clean-up-leftover-bridge-bottles-at-star/) |
 | 261229-o4a | A bridged Steam game left open by a crash is picked up at the next GameLib start: it shows as playing, and Stop and a quit end it | 2026-12-29 | b25d8126ea | Pick-up seen live; Stop, quit and Play on it not yet | [261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr](./quick/261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr/) |
 | fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
-| 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | c1f7d906c2 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
+| 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | 2b121cbee4 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
 
 ## Deferred Items
 
