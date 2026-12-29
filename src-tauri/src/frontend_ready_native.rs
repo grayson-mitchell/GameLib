@@ -233,6 +233,7 @@ impl ReadyHost for DispatchReadyHost {
     }
 
     fn announce_readopted_games(&self) -> Result<(), String> {
+        crate::steambridge_dispatch::announce_bridged_games();
         crate::launch_dispatch::rpc_launch_readopted_announce(&[]).map(|_| ())
     }
 

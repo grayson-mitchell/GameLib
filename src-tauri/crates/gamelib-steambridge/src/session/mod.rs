@@ -28,6 +28,8 @@ use tokio::runtime::Handle;
 
 use crate::ports::BridgeEngine;
 
+/// Picking a bridged game up again that a crashed GameLib left open (quick 261229-o4a).
+pub mod adopt;
 /// The `gamelib_bridge.cfg` writer: byte-equal to the TypeScript, contained, atomic, mode 0600 (96.2-02).
 pub mod cfg;
 /// What a fired launch deadline does, the session's end that is the same for every exit, and the callbacks that wire

@@ -2296,6 +2296,46 @@ pub(crate) fn start_steambridge_boot_sweep() {
     ));
 }
 
+/// The boot's look for bridged games a crashed or force-quit GameLib left open (quick 261229-o4a): each gets its session
+/// back, so it shows as playing and can be stopped. Called once from setup, after [`install_steambridge`]. The scan is
+/// announced on the setup thread (a Play waits for it, bounded) and runs on a thread of its own, so setup waits for nothing.
+pub(crate) fn start_steambridge_adoption(user_data: &Path) {
+    use gamelib_steambridge::session::adopt;
+    let Some(ctx) = gamelib_steambridge::session::current() else {
+        return;
+    };
+    let user_data = user_data.to_path_buf();
+    let scan = adopt::BootScan::announce();
+    let started = std::thread::Builder::new()
+        .name("steambridge-adopt".into())
+        .spawn(move || {
+            let _scan = scan;
+            let facts = gamelib_steambridge::bottle::BottleFacts {
+                protected_names: bridge_protected_names(&user_data),
+                hint_wine_bins: gamelib_steambridge::head::prod::wine_bin_hints(),
+                ..Default::default()
+            };
+            let Some(tasks) = ctx.tasks() else {
+                shell_log("steambridge boot: no session runtime, open games are not looked for");
+                return;
+            };
+            let adopted = tasks.block_on(adopt::adopt_open_games(&ctx, facts));
+            shell_log(&format!(
+                "steambridge boot: {adopted} open bridged game(s) picked up"
+            ));
+        });
+    if started.is_err() {
+        shell_log("steambridge boot: the look for open games did not start");
+    }
+}
+
+/// Tells a renderer that has just started which bridged games are running.
+pub(crate) fn announce_bridged_games() {
+    if let Some(ctx) = gamelib_steambridge::session::current() {
+        gamelib_steambridge::session::adopt::announce_running(&ctx);
+    }
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then

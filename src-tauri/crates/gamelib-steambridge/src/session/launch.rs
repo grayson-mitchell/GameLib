@@ -115,7 +115,7 @@ const LEDGER_REGISTRANT: &str = "steambridge-session-ledger";
 const QUIT_KILL_REGISTRANT: &str = "steambridge-quit-kill";
 
 /// The engine ops of the running-games ledger.
-const LEDGER_RUNNING_OP: &str = "engine_ledger_mark_running";
+pub(super) const LEDGER_RUNNING_OP: &str = "engine_ledger_mark_running";
 pub(super) const LEDGER_STOPPED_OP: &str = "engine_ledger_mark_stopped";
 
 /// The frame a refused launch sends the renderer.

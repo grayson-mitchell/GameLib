@@ -316,7 +316,7 @@ fn guarded(app_id: &str, callback: &str, f: impl FnOnce()) {
     }
 }
 
-fn send_status(ctx: &SessionCtx, app_id: &str, status: &str) {
+pub(super) fn send_status(ctx: &SessionCtx, app_id: &str, status: &str) {
     ctx.frontend.emit(
         STATUS_CHANNEL,
         json!([{ "appName": app_id, "runner": "steam", "status": status }]),
@@ -375,14 +375,14 @@ pub fn derive_prefixes(bottle_dir: &Path, install_path: &Path) -> Option<Vec<Str
 }
 
 /// One matched process: the pid and command as `ps` printed them.
-struct Matched {
-    pid: String,
+pub(super) struct Matched {
+    pub(super) pid: String,
     command: String,
 }
 
 /// The processes of a `ps` listing that belong to the game: a lowercased command that starts with one of
 /// `prefixes` and does not end in a Steam client binary name.
-fn matched_processes(listing: &str, prefixes: &[String]) -> Vec<Matched> {
+pub(super) fn matched_processes(listing: &str, prefixes: &[String]) -> Vec<Matched> {
     listing
         .split('\n')
         .filter_map(parse_ps_line)
@@ -500,6 +500,27 @@ pub fn start_monitor(
     spec: MonitorSpec,
     events: Arc<dyn MonitorEvents>,
 ) -> Option<MonitorHandle> {
+    start(ctx, spec, events, None)
+}
+
+/// [`start_monitor`] for a game found already running (`matches`, not empty) after GameLib restarted (quick 261229-o4a): the
+/// session is `Running` at once, the first frame is `playing` and never `launching`, and the game's window is not raised
+/// over whatever the player is doing. From there on it is any monitor. Its run is timed from now.
+pub(super) fn adopt_monitor(
+    ctx: &Arc<SessionCtx>,
+    spec: MonitorSpec,
+    events: Arc<dyn MonitorEvents>,
+    matches: &[Matched],
+) -> Option<MonitorHandle> {
+    start(ctx, spec, events, Some(matches))
+}
+
+fn start(
+    ctx: &Arc<SessionCtx>,
+    spec: MonitorSpec,
+    events: Arc<dyn MonitorEvents>,
+    running: Option<&[Matched]>,
+) -> Option<MonitorHandle> {
     if ctx.platform != "darwin" {
         return None;
     }
@@ -550,9 +571,16 @@ pub fn start_monitor(
         }),
     });
     lock(&ctx.monitors).insert(shared.app_id.clone(), shared.clone());
-    ctx.registry
-        .set_phase(&shared.app_id, shared.generation, Phase::Starting);
-    send_status(ctx, &shared.app_id, "launching");
+    match running {
+        Some(matches) => {
+            mark_running(ctx, &shared, matches);
+        }
+        None => {
+            ctx.registry
+                .set_phase(&shared.app_id, shared.generation, Phase::Starting);
+            send_status(ctx, &shared.app_id, "launching");
+        }
+    }
     tasks.spawn(poll_loop(ctx.clone(), shared.clone()));
     Some(MonitorHandle {
         ctx: ctx.clone(),
@@ -826,16 +854,16 @@ fn finish_lookup(shared: &Shared, answer: Result<Option<String>, String>) {
     }
 }
 
-/// The first sighting of the game, from the poll loop or the launcher-exit check: `playing`, one window raise, the
-/// session's `Running` phase and the matched pids with their stamps. Does nothing when another path won the claim.
-fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched]) {
+/// Claims the first match: the session's `Running` phase, the matched pids with their stamps, the event and `playing`.
+/// `false` when another path won the claim, or once the quit began.
+fn mark_running(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched]) -> bool {
     if !shared.claim_first_match() {
-        return;
+        return false;
     }
     ctx.registry
         .set_phase(&shared.app_id, shared.generation, Phase::Running);
     if quitting(ctx) {
-        return;
+        return false;
     }
     record_pids(ctx, shared, matches);
     guarded(&shared.app_id, "onFirstMatch", || {
@@ -847,6 +875,14 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
         matches.len()
     );
     send_status(ctx, &shared.app_id, "playing");
+    true
+}
+
+/// The first sighting of the game, from the poll loop or the launcher-exit check: [`mark_running`], then one window raise.
+fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched]) {
+    if !mark_running(ctx, shared, matches) {
+        return;
+    }
 
     let mut process_names: Vec<String> = Vec::new();
     for name in matches

@@ -170,7 +170,8 @@ type SessionLookup =
 /// The sessions' monitors, answered from the Rust session registry (96.2-10, the 96.1 carry-forward e): an app with a
 /// live session whose monitor has started answers its phase (`starting`, `running`), bridged or bottled alike (a bottled
 /// session answers from the same registry since 96.3-02); one still launching, one the registry does not hold and a
-/// question before the session context is installed all answer none. A lookup and a lock, so it is safe on any thread.
+/// question before the session context is installed all answer none. It first waits, at most 5 s, for the boot's look for games a
+/// crashed GameLib left open (`session::adopt`), so ask it from a thread that may block; after that it is a lookup and a lock.
 struct SessionBottleMonitors {
     session: SessionLookup,
 }
@@ -179,7 +180,10 @@ impl SessionBottleMonitors {
     /// The production monitors: the session context the boot installed.
     fn production() -> SessionBottleMonitors {
         SessionBottleMonitors {
-            session: Box::new(gamelib_steambridge::session::current),
+            session: Box::new(|| {
+                gamelib_steambridge::session::adopt::wait_for_boot_scan();
+                gamelib_steambridge::session::current()
+            }),
         }
     }
 }

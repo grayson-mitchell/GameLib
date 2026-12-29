@@ -527,7 +527,7 @@ const STEAM_RUNNER: &str = "steam";
 
 /// `steamWineBinHints` (`persistedWineBins`): the wine binary the bottled Steam's config persisted, which the CrossOver
 /// lookup starts from. Empty before the bottled context is installed.
-fn wine_bin_hints() -> Vec<String> {
+pub fn wine_bin_hints() -> Vec<String> {
     crate::bottled::current()
         .map(|bottled| crate::bottled::provision::persisted_wine_bins(&bottled))
         .unwrap_or_default()

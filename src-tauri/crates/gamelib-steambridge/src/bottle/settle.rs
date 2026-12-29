@@ -172,7 +172,7 @@ pub fn schedule(ctx: &BottleCtx, app_id: &str, bottle_name: &str, delay_ms: Opti
 
 /// The app ids of the per-game bottles on disk under `user_home`, in numeric order. Only a directory named exactly
 /// `GameLibSteamBridge-<digits>` counts, never a link. A Bottles directory that is missing or unreadable holds none.
-fn per_game_bottles(user_home: &Path) -> Vec<String> {
+pub(crate) fn per_game_bottles(user_home: &Path) -> Vec<String> {
     let prefix = format!("{DEFAULT_BRIDGE_BOTTLE_NAME}-");
     // The empty name is the Bottles directory itself.
     let Ok(entries) = std::fs::read_dir(bottle_dir(user_home, "")) else {

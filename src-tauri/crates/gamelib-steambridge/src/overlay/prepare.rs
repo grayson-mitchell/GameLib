@@ -480,7 +480,8 @@ async fn prepare_inner(
     // only on a runner change, which is true for the first launch of a boot and false for every later one (the overlay
     // registry entry outlives the game), so a relaunch in the same boot never started. Stop the probe's server on every
     // CrossOver launch, after the previous runner's. Nothing of this game's runs in the bottle at this point: a live monitor
-    // for the appId answers a second Play before it gets here.
+    // for the appId answers a second Play before it gets here, and a game a crashed GameLib left open has one from the boot
+    // scan (`session::adopt`).
     // Debug steam-fallback-engine-relaunch: the same holds for a built-in engine chosen BECAUSE the probe said expired /
     // broken / inconclusive. The Staging client does not join that CrossOver server, it exits 1 within 0.05 s ("version
     // mismatch 1809/965"), and the engine switch's own kill only runs on a real change (launch 1: crossover -> pin), so a

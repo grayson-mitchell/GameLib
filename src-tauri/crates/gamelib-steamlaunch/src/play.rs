@@ -196,6 +196,14 @@ impl PlayTerminals for RustTerminals {
         without_steam: Option<Vec<String>>,
     ) -> Result<BridgeOutcome, String> {
         use gamelib_steambridge::head::run::{bridge_play, HeadOptions, HeadOutcome};
+        // A bridged launch ends whatever runs in the game's bottle. The normal Play's route has asked this already; a launch
+        // without Steam comes here without a route.
+        if let Some(phase) = gamelib_steambridge::session::adopt::live_phase(app_id) {
+            log::info!(
+                "SteamGame: appId {app_id} launch already {phase} — not dispatching another"
+            );
+            return Ok(BridgeOutcome::Started);
+        }
         Ok(match bridge_play(app_id, HeadOptions { without_steam })? {
             HeadOutcome::Started { .. } => BridgeOutcome::Started,
             HeadOutcome::NotStarted => BridgeOutcome::NotStarted,

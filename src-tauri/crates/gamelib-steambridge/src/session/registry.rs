@@ -280,6 +280,29 @@ impl Registry {
         )
     }
 
+    /// Begins a bridged session for `app_id` only when it holds none (a game picked up at boot, quick 261229-o4a). `None`,
+    /// and nothing changed, when one is live: a launch that came first is never superseded.
+    pub fn begin_if_vacant(
+        &self,
+        shutdown: &Shutdown,
+        app_id: &str,
+        bottle_name: &str,
+        facts: BottleFacts,
+    ) -> Option<Generation> {
+        let record = self.new_record(shutdown, app_id, bottle_name, facts, Kind::Bridged);
+        let generation = record.generation;
+        let refused = {
+            let mut records = self.lock();
+            if records.contains_key(app_id) {
+                Some(record)
+            } else {
+                records.insert(app_id.to_string(), record)
+            }
+        };
+        // A refused record's registrant drops here, after the lock.
+        refused.is_none().then_some(generation)
+    }
+
     fn begin_kind(
         &self,
         shutdown: &Shutdown,
@@ -288,11 +311,30 @@ impl Registry {
         facts: BottleFacts,
         kind: Kind,
     ) -> Begun {
-        let registrant = shutdown.register(REGISTRANT_NAME);
-        let generation = Generation(self.counter.fetch_add(1, Ordering::Relaxed) + 1);
-        let record = SessionRecord {
-            app_id: app_id.to_string(),
+        let record = self.new_record(shutdown, app_id, bottle_name, facts, kind);
+        let generation = record.generation;
+        let replaced = self.lock().insert(app_id.to_string(), record);
+        let superseded = replaced.as_ref().map(|old| old.generation);
+        drop(replaced);
+        Begun {
             generation,
+            superseded,
+        }
+    }
+
+    /// A fresh record with its own generation and registrant, not yet in the map.
+    fn new_record(
+        &self,
+        shutdown: &Shutdown,
+        app_id: &str,
+        bottle_name: &str,
+        facts: BottleFacts,
+        kind: Kind,
+    ) -> SessionRecord {
+        let registrant = shutdown.register(REGISTRANT_NAME);
+        SessionRecord {
+            app_id: app_id.to_string(),
+            generation: Generation(self.counter.fetch_add(1, Ordering::Relaxed) + 1),
             kind,
             bottle_name: bottle_name.to_string(),
             phase: Phase::Launching,
@@ -306,13 +348,6 @@ impl Registry {
             began_at: Instant::now(),
             notes: SessionNotes::default(),
             _registrant: registrant,
-        };
-        let replaced = self.lock().insert(app_id.to_string(), record);
-        let superseded = replaced.as_ref().map(|old| old.generation);
-        drop(replaced);
-        Begun {
-            generation,
-            superseded,
         }
     }
 
