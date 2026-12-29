@@ -9,8 +9,8 @@
 //! `gog-update-abort-answers-abort`: the TS answered `done`). The `gog-redist` entry is not a game: its update downloads the required
 //! redistributables through [`crate::redist::update_redist`] with its own progress sink.
 //!
-//! **A Linux build** is updated only after GOG has answered the product request gogdl starts with
-//! ([`gog_lists_linux_installer`]): gogdl deletes the game when it gets no answer.
+//! **A native Linux game** is updated only when GOG answers its data first ([`super::linux_update_check`]), and
+//! with links to its files until the download starts ([`super::linux_update_keep`]): gogdl deletes the game otherwise.
 //!
 //! **DLC removal** reads the install folder for `unins[0-9]{3}\.ini` files (unanchored, as the TS pattern was; scanned in name
 //! order, [`uninstaller_product_ids`]), takes each one's `[InstallSettings]` `productID`, and runs the uninstaller of a
@@ -30,6 +30,8 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::install::{failed_run, log};
+use super::linux_update_check::gog_answers;
+use super::linux_update_keep::{recover, Keep, KeepSink, Settled};
 use super::proof::ManifestBefore;
 use super::setup_retry::settle_setup_mark;
 use super::{
@@ -150,19 +152,6 @@ pub(crate) async fn linux_installer_version(ctx: &GogCtx, app_name: &str) -> Opt
         .map(|installer| installer.get("version").cloned().unwrap_or(Json::Null))
 }
 
-/// Whether GOG answers with a Linux installer of `app_name`, asked for the data gogdl reads at the start of a Linux update
-/// with the token gogdl sends. Without an answer gogdl 1.3.0 takes the game to have no files: it deletes every file of its
-/// manifest and exits 0 (`dl/managers/linux.py`, `setup` and `download`).
-async fn gog_lists_linux_installer(ctx: &GogCtx, app_name: &str, token: Option<&Secret>) -> bool {
-    product_api(ctx, app_name, &["downloads", "expanded_dlcs"], token)
-        .await
-        .is_some_and(|response| {
-            installers_of(&response)
-                .iter()
-                .any(|installer| installer.get("os").and_then(Json::as_str) == Some("linux"))
-        })
-}
-
 /// Sets `key` to `value`, or drops it when there is none (a JS property assigned `undefined` is not written).
 fn set_or_drop(record: &mut Obj, key: &str, value: Option<Json>) {
     match value {
@@ -171,6 +160,44 @@ fn set_or_drop(record: &mut Obj, key: &str, value: Option<Json>) {
         }
         None => {
             record.remove(key);
+        }
+    }
+}
+
+/// Runs file work off the async threads.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> std::io::Result<T> + Send + 'static,
+) -> std::io::Result<T> {
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(std::io::Error::other)?
+}
+
+/// Logs what became of the links of a Linux game's files. Answers whether gogdl had emptied its manifest.
+fn settle_links(ctx: &GogCtx, app: &str, settled: std::io::Result<Settled>) -> bool {
+    match settled {
+        Ok(settled) => {
+            if settled.restored > 0 {
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!(
+                        "Put back {} files of {app} that a failed update had deleted",
+                        settled.restored
+                    ),
+                );
+            }
+            settled.emptied
+        }
+        Err(_) => {
+            log(
+                ctx,
+                Level::Error,
+                &format!(
+                    "Could not settle the links to the files of {app}; the next update tries again"
+                ),
+            );
+            false
         }
     }
 }
@@ -310,6 +337,35 @@ async fn update_claimed(
     let named_branch = overwrites.and_then(|o| o.branch.clone());
     let branch_is_named = named_branch.is_some();
     let effective_branch = named_branch.or(stored_branch).filter(|b| !b.is_empty());
+    // gogdl deletes the files of a native Linux game when GOG answers it an error, so ask GOG first and do not start it then.
+    let mut keep = None;
+    if platform == "linux" {
+        let folder = std::path::PathBuf::from(&install_path);
+        settle_links(ctx, app, blocking(move || recover(&folder)).await);
+        let token = credentials.access_token().map(Secret::new);
+        if let Err(reason) = gog_answers(ctx, app, token.as_ref(), dlc_switch).await {
+            log(
+                ctx,
+                Level::Error,
+                &format!(
+                    "Failed to update {app}: {reason}; the installed files are left as they are"
+                ),
+            );
+            send_game_status(ctx, app, "done");
+            return Ok(Status::error(None));
+        }
+        let folder = std::path::PathBuf::from(&install_path);
+        keep = blocking(move || Keep::make(&folder))
+            .await
+            .unwrap_or_else(|_| {
+                log(
+                    ctx,
+                    Level::Warning,
+                    &format!("Updating {app} without links to its files: they could not be made"),
+                );
+                None
+            });
+    }
     let command = GogdlCommand::Update(UpdateArgs {
         app: app.to_string(),
         platform: platform.clone(),
@@ -328,25 +384,12 @@ async fn update_claimed(
         password,
     });
 
-    // Asked last, so that as little time as possible passes before gogdl asks the same.
-    if platform == "linux" {
-        let token = credentials.access_token().map(Secret::new);
-        if !gog_lists_linux_installer(ctx, app, token.as_ref()).await {
-            log(
-                ctx,
-                Level::Error,
-                &format!("Failed to update {app}: GOG did not answer with a Linux installer, so the update was not started"),
-            );
-            send_game_status(ctx, app, "done");
-            return Ok(Status::error(None));
-        }
-    }
-
     // gogdl prints no success line: a manifest it rewrites during the run is the proof.
     let manifest = ManifestBefore::of(ctx, app, &platform, Some(&install_path));
     let progress = Arc::new(ProgressSink::new(ctx, app, Action::Updating));
     // The lines are read as they stream: a result keeps only the end of a long run's output.
     let watched = WatchedSink::new(Helper::Gogdl, progress.clone());
+    let guarded = KeepSink::new(watched.clone(), keep);
     let res = run_gogdl(
         ctx,
         &command,
@@ -358,11 +401,15 @@ async fn update_claimed(
             ..RunOptions::default()
         },
         host,
-        watched.clone(),
+        guarded.clone(),
     )
     .await;
     progress.finish();
     let res = res.unwrap_or_else(|e| failed_run(e.text()));
+
+    let heard = watched.heard();
+    let failed = res.error.is_some() || res.abort == Some(true) || heard.failed;
+    let emptied = settle_links(ctx, app, guarded.settle(failed).await);
 
     // The abort is read before the error (`gog-update-abort-answers-abort`): the run the user ended answers `abort`, as an
     // aborted install does, so the download manager does not mark an update it never finished as done. The resume baseline
@@ -370,8 +417,7 @@ async fn update_claimed(
     if res.abort == Some(true) {
         return Ok(Status::abort());
     }
-    let heard = watched.heard();
-    let reported = || heard.failed.then(|| REPORTED_FAILURE.to_string());
+    let reported = || (heard.failed || emptied).then(|| REPORTED_FAILURE.to_string());
     if let Some(error) = res.error.or_else(reported) {
         log(
             ctx,

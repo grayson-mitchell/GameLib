@@ -25,3 +25,8 @@ Nothing was run in the app, on Windows or on Linux. The live checks are in
 One independent review found nothing critical. Fixed from it, each test-first: a GOG game installed on a beta channel now records it (it never did, so its
 first update left the beta); an installed Epic DLC that the account no longer has is left alone; an outdated Epic DLC is offered as an update of its game,
 because it has no card of its own. Left as they are: the source gate cannot see a lookup added inside a closure of a boot function.
+
+## The GOG Linux fix that ships is the Linux machine's
+
+The same bug was fixed on the Linux machine at the same time (`3e6ed59c2b`, `e94b83d611`). That version also asks for the owned games and puts back what
+gogdl deletes anyway, so the merge keeps it whole and drops the check of `9cf9b59afa` and its tests.
