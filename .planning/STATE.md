@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 plans 100-22..24 merged; 100-25 executing
-last_updated: "2026-12-28T11:36:37.436Z"
+last_updated: "2026-12-29T04:03:38.533Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 verification gap round started
-state_head: fee140e1d72fcf7668e8479ded31be36b132cd9a
+state_head: e0239ff458da32c5a4a7f87109d60d87c4ee4d77
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2970,6 +2970,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-fx4 | A Linux GOG update never starts without GOG's answer; a GOG game can leave a beta channel; an Epic update leaves out DLC that is not installed; the main window is found after a store page | 2026-12-29 | b11aab7f04 | Live checks open | [261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window](./quick/261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window/) |
 | 261229-ned | A second Winecfg press opens no second window: one winecfg per game at a time | 2026-12-29 | bacb32578b | Not run live | [261229-ned-second-winecfg-press-opens-a-second-wind](./quick/261229-ned-second-winecfg-press-opens-a-second-wind/) |
 | 261229-nlu | After a crash a bridged Steam game stays open (96.2 D-07 amended); the next GameLib start ends the Wine processes left in bottles whose game is closed | 2026-12-29 | fe3b254d97 | Not run live | [261229-nlu-clean-up-leftover-bridge-bottles-at-star](./quick/261229-nlu-clean-up-leftover-bridge-bottles-at-star/) |
+| fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
 
 ## Deferred Items
 
