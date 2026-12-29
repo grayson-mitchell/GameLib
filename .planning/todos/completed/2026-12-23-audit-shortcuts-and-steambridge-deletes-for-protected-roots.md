@@ -23,3 +23,9 @@ for them.
 Read each delete, decide whether it can be pointed at a user folder (for example through `defaultInstallPath` or
 `sharedWinePrefix`), and route those that can through `protected_roots`. Where a delete can only reach GameLib's own
 data, record that in a comment and close the item. Add a test per delete that now asks the list.
+
+## Resolution
+
+Closed 2026-12-29 by `fd7c3394d3` (quick 261229-vhm). The `gamelib-shortcuts` deletes ask `protected_roots`, including a fourth
+one this todo did not list (`mac.rs`, a raw `remove_dir_all` before a bundle is rewritten). The `gamelib-steambridge` deletes
+reach only GameLib's own names, recorded at `guarded_remove`. Not run live.
