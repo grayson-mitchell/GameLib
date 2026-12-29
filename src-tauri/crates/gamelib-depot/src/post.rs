@@ -714,6 +714,11 @@ pub struct CollisionPlan {
     pub unresolved: Vec<String>,
     /// `(depot index, file index)` of every entry to drop.
     pub dropped: Vec<(usize, usize)>,
+    /// `(depot index, file index)` of entries on an unresolved path that must not be written: two
+    /// downloads of different content into one file corrupt each other and fail the checksum of
+    /// both. The entry of the depot latest in the plan is the one written. Not a claim about which
+    /// depot Steam prefers, so the path stays in `unresolved`.
+    pub shadowed: Vec<(usize, usize)>,
     /// Bytes of dropped real-file entries (directory markers contribute 0).
     pub dropped_bytes: u64,
     pub warnings: Vec<String>,
@@ -867,6 +872,13 @@ pub fn detect_path_collisions(
             }
         }
 
+        let regular = |c: &Claim| file_of(c).flags & (DIRECTORY_FLAG | SYMLINK_FLAG) == 0;
+        if content.len() == claims.len() && claims.iter().all(regular) {
+            // Claims are in plan order.
+            for c in &claims[..claims.len() - 1] {
+                plan.shadowed.push((c.depot_idx, c.file_idx));
+            }
+        }
         plan.unresolved.push(path.clone());
         plan.warnings.push(format!(
             "buildDepotPlan: UNRESOLVED cross-depot path collision on \"{path}\" claimed by depot(s) {} [{}] - left in the plan unchanged, no winner guessed.{case_note}",
