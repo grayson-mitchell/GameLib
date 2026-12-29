@@ -74,14 +74,12 @@ pub trait CrossoverLocator: Send + Sync + 'static {
     fn wine(&self, hints: &[String]) -> Option<Value>;
 }
 
-/// The AppleScript run and the app hide of the bottled raise loop (the TypeScript's `spawnAsync('osascript', ['-e', script])`
-/// and `appState.hide()`). The shell fills it with `osascript` and its own app hide; a test fills it with a script.
+/// The AppleScript run of the bottled raise loop (the TypeScript's `spawnAsync('osascript', ['-e', script])`). The shell
+/// fills it with `osascript`; a test fills it with a script.
 pub trait ScriptRaiser: Send + Sync + 'static {
     /// Runs `script` and answers its trimmed-or-not stdout. `Err` carries a fixed word, never a path or the script.
     /// Only a constant of [`raise`] ever reaches this port (T-96.3-09).
     fn run(&self, script: &str) -> BoxFuture<Result<String, String>>;
-    /// Hides GameLib so a bottled window that never appeared is not left behind it (the TypeScript `app.hide()`).
-    fn hide_app(&self);
 }
 
 /// The installer fetch of the setup (the TypeScript `setupPayload.fetchWhole` over `downloadSetupPayload`, kind
@@ -152,14 +150,13 @@ impl DetectedEngines for NoDetectedEngines {
     }
 }
 
-/// The raiser of a context nobody filled: runs no script, so a raise loop reads every round as a miss and hides nothing.
+/// The raiser of a context nobody filled: runs no script, so a raise loop reads every round as a miss.
 pub(crate) struct NoScriptRaiser;
 
 impl ScriptRaiser for NoScriptRaiser {
     fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
         Box::pin(async { Err("no-script-raiser-port".to_string()) })
     }
-    fn hide_app(&self) {}
 }
 
 /// The config of a context nobody filled: holds nothing and refuses every write.
@@ -217,7 +214,7 @@ pub struct BottledCtx {
     pub global: Arc<dyn GlobalSettings>,
     /// The CrossOver locator.
     pub crossover: Arc<dyn CrossoverLocator>,
-    /// The window raise loop's `osascript` and app hide (96.3-04).
+    /// The window raise loop's `osascript` (96.3-04).
     pub script_raiser: Arc<dyn ScriptRaiser>,
     /// The zone the Steam client's log stamps are written in (96.3-06). UTC in a context nobody filled.
     pub zone: Arc<dyn LocalZone>,

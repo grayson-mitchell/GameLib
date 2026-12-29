@@ -19,7 +19,7 @@
 //! - the ordered timeline of `rust` (the CrossOver lookup and its hints), `row` (each write to the Steam bottle's row, in
 //!   order), `engine` (the create), `frame` (`steamSetupDownloadProgress`), `download`, `winecheck`, `wine` (the installer's
 //!   spawn: command parts, `wait`, `protonVerb`, `skipPrefixCheckIKnowWhatImDoing`, the start folder and the composed
-//!   settings), `osascript` and `hide` events, each with its virtual time;
+//!   settings), and `osascript` events, each with its virtual time;
 //! - the row's `bottleName`, `wineCrossoverBottle`, `provisioned` and `wineVersion` after the step;
 //! - the files the step created or removed under the fake HOME, and the step's own `atMs`;
 //! - every scripted answer consumed and none asked for that the case did not script.
@@ -453,10 +453,6 @@ impl ScriptRaiser for Timeline {
                 Box::pin(std::future::ready(Err("unscripted".to_string())))
             }
         }
-    }
-
-    fn hide_app(&self) {
-        self.add("hide", Value::Null);
     }
 }
 

@@ -81,7 +81,7 @@ use crate::session::monitor::{
     start_monitor, MonitorEvents, MonitorHandle, MonitorSpec, StopReason,
 };
 use crate::session::ports::{PidSink, WineExit, WineLaunchSpec, WineSpawnClass};
-use crate::session::registry::{Generation, Kind, Registry};
+use crate::session::registry::{Generation, Kind, Phase, Registry};
 use crate::session::SessionCtx;
 
 /// Now as Unix milliseconds (the TypeScript's `Date.now()`). A clock before 1970 reads as 0.
@@ -208,16 +208,33 @@ pub fn dispatch_with(
     };
 
     // The window raise starts before the monitor and the spawn, as the TypeScript fired it (fire and forget).
-    // It returns the loop's own cancel: every failure arm below ends the loop so GameLib is not hidden for a launch that
-    // did not happen (96.3 review WR-02).
-    let raise =
-        super::raise::raise_loop(session, bottled, "launch", super::raise::GAME_WINDOW_SCRIPT);
-
-    // The session and its monitor come first: the monitor's `launching` frame and phase precede the spawn (Pitfall 6).
+    // It returns the loop's own cancel: every failure arm below ends the loop so nothing is raised for a launch that did
+    // not happen (96.3 review WR-02). The record begins first, because the loop's late rounds, which may raise a Steam
+    // window, run only while this Play still waits for its game (quick 261229-v7o).
     let generation = session
         .registry
         .begin_bottled(&session.shutdown, app_id, &bottle_name)
         .generation;
+    let still_waiting = {
+        let registry = session.registry.clone();
+        let app_id = app_id.to_string();
+        move || {
+            registry.is_current(&app_id, generation)
+                && registry.phase(&app_id) != Some(Phase::Running)
+        }
+    };
+    let raise = super::raise::raise_loop(
+        session,
+        bottled,
+        "launch",
+        super::raise::GAME_WINDOW_SCRIPT,
+        super::raise::Late {
+            script: super::raise::GAME_OR_STEAM_WINDOW_SCRIPT,
+            wanted: Box::new(still_waiting),
+        },
+    );
+
+    // The monitor comes before the spawn: its `launching` frame and phase precede it (Pitfall 6).
     let monitor = match bottled.library.install_path(app_id) {
         Some(install_path) if !install_path.is_empty() => {
             let started = start_monitor(
@@ -553,8 +570,8 @@ fn prepare_wine_log(steam_support_path: &Path, app_id: &str) -> Option<String> {
 /// nothing, because `-applaunch` may hand off to a running Steam and exit while the game starts. It holds no
 /// `Registrant` (the launcher may be the Steam client, running for hours, and would stall every quit) and returns at once
 /// on the shutdown token. The record's end is generation-checked, so a newer Play's record is never ended by it. A
-/// refused launch also cancels the Play's raise loop (`raise`), so GameLib is not hidden for a launcher that did not
-/// run (96.3 review WR-02).
+/// refused launch also cancels the Play's raise loop (`raise`), so nothing is raised for a launcher that did not run
+/// (96.3 review WR-02).
 fn watch_launcher_exit(
     session: &Arc<SessionCtx>,
     app_id: &str,
@@ -1555,21 +1572,17 @@ mod tests {
         );
     }
 
-    /// A raiser that finds no window (`none`) and counts its script runs and hides, so a cancelled raise loop is a
-    /// number: no run and no hide after the failed Play (96.3 review WR-02).
+    /// A raiser that finds no window (`none`) and counts its script runs, so a cancelled raise loop is a
+    /// number: no run after the failed Play (96.3 review WR-02).
     #[derive(Default)]
     struct CountingRaiser {
         runs: Mutex<u32>,
-        hides: Mutex<u32>,
     }
 
     impl ScriptRaiser for CountingRaiser {
         fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
             *self.runs.lock().unwrap() += 1;
             Box::pin(async { Ok("none".to_string()) })
-        }
-        fn hide_app(&self) {
-            *self.hides.lock().unwrap() += 1;
         }
     }
 
@@ -1597,7 +1610,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_refused_spawn_cancels_the_raise_loop_and_never_hides_gamelib() {
+    async fn a_refused_spawn_cancels_the_raise_loop() {
         let (w, raiser) = world_counting(Some("Fixture Game"));
         *w.log.refuse.lock().unwrap() = true;
         assert!(matches!(
@@ -1608,7 +1621,6 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(60)).await;
         settle().await;
         assert_eq!(*raiser.runs.lock().unwrap(), 0, "no script run");
-        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
         assert!(held_but_the_raise(&w).is_empty());
     }
 
@@ -1628,7 +1640,6 @@ mod tests {
         tokio::time::sleep(Duration::from_secs(60)).await;
         settle().await;
         assert_eq!(*raiser.runs.lock().unwrap(), 0, "no script run");
-        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
         let _ = held_but_the_raise(&w);
     }
 
@@ -1647,23 +1658,54 @@ mod tests {
         assert_eq!(w.session.registry.phase("200510"), None, "the record ended");
         tokio::time::sleep(Duration::from_secs(60)).await;
         settle().await;
-        assert_eq!(*raiser.hides.lock().unwrap(), 0, "GameLib is not hidden");
+        assert_eq!(*raiser.runs.lock().unwrap(), 0, "no script run");
         assert!(held_but_the_raise(&w).is_empty());
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_play_that_spawned_still_hides_after_twelve_misses() {
+    async fn a_waiting_play_keeps_looking_past_the_first_rounds_until_its_record_ends() {
         let (w, raiser) = world_counting(Some("Fixture Game"));
         assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
         settle().await;
-        for _ in 0..12 {
+        for _ in 0..20 {
             tokio::time::advance(Duration::from_millis(1_500)).await;
             settle().await;
         }
+        let runs = *raiser.runs.lock().unwrap();
+        assert!(runs > crate::bottled::raise::FIRST_ROUNDS, "{runs}");
+        let generation = w
+            .session
+            .registry
+            .generation_of("200510")
+            .expect("the Play still waits");
+        w.session.registry.end_if_current("200510", generation);
         tokio::time::sleep(Duration::from_secs(60)).await;
         settle().await;
-        assert_eq!(*raiser.runs.lock().unwrap(), 12);
-        assert_eq!(*raiser.hides.lock().unwrap(), 1, "the control hides once");
+        assert_eq!(*raiser.runs.lock().unwrap(), runs, "no run once it ended");
+        let _ = held_but_the_raise(&w);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_play_whose_game_runs_makes_no_late_run() {
+        let (w, raiser) = world_counting(Some("Fixture Game"));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        let generation = w
+            .session
+            .registry
+            .generation_of("200510")
+            .expect("the Play holds a record");
+        w.session
+            .registry
+            .set_phase("200510", generation, Phase::Running);
+        settle().await;
+        for _ in 0..20 {
+            tokio::time::advance(Duration::from_millis(1_500)).await;
+            settle().await;
+        }
+        assert_eq!(
+            *raiser.runs.lock().unwrap(),
+            crate::bottled::raise::FIRST_ROUNDS
+        );
         let _ = held_but_the_raise(&w);
     }
 

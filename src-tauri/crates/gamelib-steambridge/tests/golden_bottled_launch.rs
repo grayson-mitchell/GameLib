@@ -8,14 +8,18 @@
 //! installer raise. There is no list of cases left for later: the replay fails when a recorded case is not in
 //! [`REPLAYED`], when a listed case is not recorded, and when the steps replayed are not the steps recorded
 //! ([`STEPS_TOTAL`], [`STEPS_REPLAYED`]). [`DELTAS`] names the cases whose replay differs from the recording and
-//! `bottled_launch/deltas.json` records why. Six differ by one poll (96.4-17, gap 96.4-10-G1): see the next paragraph.
+//! `bottled_launch/deltas.json` records why. Six differ by one poll (96.4-17, gap 96.4-10-G1), one of them also by its hide: see the next two paragraphs.
 //!
-//! **The one delta (96.4-17).** Just before it spawns the launcher, the Rust Play lists the processes once to see whether
+//! **The extra listing (96.4-17).** Just before it spawns the launcher, the Rust Play lists the processes once to see whether
 //! Windows Steam runs (it stops the bottle's leftover wineserver only when none does, `bottled::launch::
 //! stop_leftover_server`). The TypeScript did nothing there, so every `play` step that reaches the spawn makes one poll
 //! more than it recorded. The replay scripts that one listing (empty: no Windows Steam) and holds the step to the
 //! recorded polls plus that one; every other member of the step is held exactly as recorded. The engine behind the stop
 //! is the context's own no-op one here, so no kill is asked.
+//!
+//! **The hide is not made (quick 261229-v7o).** The TypeScript hid GameLib after twelve missed raises, seconds before any
+//! game window. The Rust loop keeps looking instead, so a recorded `hide` event is dropped; `raise-misses-and-hides` is
+//! the one case where the TypeScript's hide followed a launch that happened.
 //!
 //! **How a step is held.** The unit is the recorded STEP, on a current-thread tokio runtime with a paused clock. A `play`
 //! step calls the Rust launch; an `installer` step starts the installer raise loop (the install flow's caller is a later
@@ -25,7 +29,7 @@
 //! - the launch's answer (`done`, or `error` with the TypeScript's text);
 //! - the ordered timeline of `frame` (`gameStatusUpdate`), `wine` (the spawn: command parts, `wait`, `protonVerb`,
 //!   `skipPrefixCheckIKnowWhatImDoing`, the start folder and the composed settings), `osascript` (the script text and the
-//!   answer it was given), `hide` and `raise` events, each with its virtual time;
+//!   answer it was given) and `raise` events, each with its virtual time;
 //! - the monitor's phase after the step, and the step's own `atMs`;
 //! - the number of polls: the `ps` entries of the step's events, one per poll the monitor made, and no scripted listing
 //!   or `osascript` answer left unused and none asked for that the case did not script.
@@ -66,7 +70,7 @@ use common::{load_family, report, Case, FakeHome, Step};
 use gamelib_core::process::BoxFuture;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_steambridge::bottled::launch::{dispatch_with, BottledAnswer};
-use gamelib_steambridge::bottled::raise::{raise_loop, INSTALLER_SCRIPT};
+use gamelib_steambridge::bottled::raise::{raise_loop, Late, INSTALLER_SCRIPT};
 use gamelib_steambridge::bottled::BottleConfig;
 use gamelib_steambridge::bottled::BottledCtx;
 use gamelib_steambridge::bottled::ScriptRaiser;
@@ -228,10 +232,6 @@ impl ScriptRaiser for Timeline {
                 Box::pin(std::future::ready(Err("unscripted".to_string())))
             }
         }
-    }
-
-    fn hide_app(&self) {
-        self.add("hide", Value::Null);
     }
 }
 
@@ -461,7 +461,13 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
         }
         "installer" => {
             let context = input["context"].as_str().unwrap_or_default();
-            raise_loop(&rig.session, &rig.bottled, context, INSTALLER_SCRIPT);
+            raise_loop(
+                &rig.session,
+                &rig.bottled,
+                context,
+                INSTALLER_SCRIPT,
+                Late::same(INSTALLER_SCRIPT),
+            );
             settle().await;
         }
         "tick" | "advance" => {
@@ -479,12 +485,14 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
         other => found.push(format!("{at}: an op this replay does not know: {other}")),
     }
 
-    // The ordered timeline, member for member. After a refused spawn the cancelled raise loop makes no script run and
-    // no hide, so the recorded ones are dropped (the WR-02 seam translation).
+    // The ordered timeline, member for member. GameLib is never hidden, so a recorded `hide` is dropped (the second
+    // delta of the module doc). After a refused spawn the cancelled raise loop makes no script run either (WR-02).
     let mut recorded = recorded_events(step);
-    if rig.raise_cancelled {
-        recorded.retain(|e| !matches!(e["kind"].as_str(), Some("osascript" | "hide")));
-    }
+    recorded.retain(|e| match e["kind"].as_str() {
+        Some("hide") => false,
+        Some("osascript") => !rig.raise_cancelled,
+        _ => true,
+    });
     let mine: Vec<Value> = rig
         .timeline
         .take()
@@ -741,7 +749,7 @@ fn a_tampered_frame_spawn_time_or_phase_fails_the_replay_naming_the_case() {
 }
 
 #[test]
-fn a_tampered_script_hide_answer_or_refusal_text_fails_the_replay_naming_the_case() {
+fn a_tampered_script_answer_or_refusal_text_fails_the_replay_naming_the_case() {
     // The game-window script text the raise loop never runs.
     let script = tampered("raise-hits-then-reraises", |v| {
         v["steps"][1]["result"]["events"][0]["detail"]["script"] = json!("tell nothing");
@@ -764,26 +772,18 @@ fn a_tampered_script_hide_answer_or_refusal_text_fails_the_replay_naming_the_cas
         installer.iter().any(|m| m.contains("the Rust did")),
         "{installer:?}"
     );
-    // A hide that the recording holds one tick later than the twelfth miss.
-    let hide = tampered("raise-misses-and-hides", |v| {
+    // The twelfth miss, held one tick later than it was recorded. The recorded hide after it is not made.
+    let miss = tampered("raise-misses-and-hides", |v| {
         let events = v["steps"][1]["result"]["events"]
             .as_array_mut()
             .expect("the events");
-        let last = events.len() - 1;
-        events[last]["atMs"] = json!(19_500);
+        let twelfth = events
+            .iter()
+            .rposition(|e| e["kind"] == "osascript")
+            .expect("a script run");
+        events[twelfth]["atMs"] = json!(19_500);
     });
-    assert!(hide.iter().any(|m| m.contains("the Rust did")), "{hide:?}");
-    // A hide the recording does not hold.
-    let no_hide = tampered("raise-misses-and-hides", |v| {
-        v["steps"][1]["result"]["events"]
-            .as_array_mut()
-            .expect("the events")
-            .pop();
-    });
-    assert!(
-        no_hide.iter().any(|m| m.contains("the Rust did")),
-        "{no_hide:?}"
-    );
+    assert!(miss.iter().any(|m| m.contains("the Rust did")), "{miss:?}");
     // An answer the raise loop was not scripted with: a hit where the recording scripted a miss changes its re-raise.
     let answer = tampered("raise-hits-then-reraises", |v| {
         v["steps"][1]["input"]["osascript"] = json!(["Game.exe pid=4242"]);

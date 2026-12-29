@@ -1,5 +1,5 @@
-//! Handlers for the app-lifecycle rustInvoke channels `app_exit`, `app_relaunch`, `app_hide`,
-//! `main_window_raise` and `main_window_hide` (Phase 71 D-07).
+//! Handlers for the app-lifecycle rustInvoke channels `app_exit`, `app_relaunch`, `main_window_raise`
+//! and `main_window_hide` (Phase 71 D-07).
 
 use super::*;
 
@@ -122,40 +122,6 @@ pub(crate) fn rpc_app_exit(app: &AppHandle) -> Result<Value, String> {
 // (34.3-RESEARCH.md Q1, tauri 2.11.5).
 pub(crate) fn rpc_app_relaunch(app: &AppHandle) -> Result<Value, String> {
     app.restart();
-}
-
-// Hide the real Tauri application (quick/260815-vvz) via `AppHandle::hide()`. Backs
-// `platform/index.ts`'s `app.hide()`, whose one reachable caller is
-// `raiseFrontmostBottledProcess`'s (`bottle.ts`) ~18s-miss yield fallback for bottled
-// Steam install/uninstall -- when no matching installer/uninstaller window can be
-// raised within that window, GameLib steps aside instead of staying in front of an
-// invisible Steam confirm dialog (the root cause `steam-bottle-uninstall-reverts.md`
-// records).
-//
-// `AppHandle::hide()` (tauri 2.11.5, `src/app.rs:1095-1104`) only exists
-// `#[cfg(target_os = "macos")]` -- exact parity with real Electron's own `app.hide()`,
-// which is macOS-only there too. An ungated call would not compile off macOS, so the
-// two branches are `#[cfg]`-split; the non-macOS branch is a loud `eprintln!` declaring
-// the no-op (never a silent lie), converging on the same `Ok(Value::Null)`.
-//
-// Thread-safety: off the main thread `AppHandle::hide()` takes its
-// `RuntimeOrDispatch::RuntimeHandle(h) => h.hide()?` branch, which posts to the real
-// event loop rather than calling the runtime directly.
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
-pub(crate) fn rpc_app_hide(app: &AppHandle) -> Result<Value, String> {
-    #[cfg(target_os = "macos")]
-    {
-        app.hide().map_err(|e| e.to_string())?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        shell_eprintln!(
-            "[shell] app_hide: declared no-op off macOS -- \
-             AppHandle::hide() does not exist on this platform, exact parity with real \
-             Electron's own macOS-only app.hide()"
-        );
-    }
-    Ok(Value::Null)
 }
 
 // Bring the main window to the front before a bridge-notice dialog. Same three calls as

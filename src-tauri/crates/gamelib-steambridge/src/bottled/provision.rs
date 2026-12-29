@@ -47,7 +47,7 @@ use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BO
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use super::raise::{raise_loop, INSTALLER_SCRIPT};
+use super::raise::{raise_loop, Late, INSTALLER_SCRIPT};
 use super::{facts, BottledCtx};
 use crate::bottle::guard::STEAM_BOTTLE_DEFAULT_NAME;
 use crate::bottle::provision::{CROSSOVER_MISSING, CROSSOVER_REQUIRED_MESSAGE, PROVISION_ABORTED};
@@ -453,7 +453,7 @@ async fn run(
 
     // (7) The installer, NON-SILENTLY: the user sees and clicks through the real window. The raise loop starts right before
     // the spawn, after the settings decode, and is never waited for; the spawn is `wait: false`, so the call answers at
-    // once. A refused spawn cancels the loop, so a failed setup never hides GameLib (96.3 review WR-02).
+    // once. A refused spawn cancels the loop, so a failed setup raises nothing (96.3 review WR-02).
     let settings = compose(bottled);
     if let Some(wine) = settings.corrected_wine.clone() {
         store(bottled, "wineVersion", wine);
@@ -481,7 +481,13 @@ async fn run(
         // separately for the Play launcher (96.4-02, `launch.rs`); a Play launcher flip would not move this value.
         spawn_class: WineSpawnClass::Game,
     };
-    let raise = raise_loop(session, bottled, RAISE_CONTEXT, INSTALLER_SCRIPT);
+    let raise = raise_loop(
+        session,
+        bottled,
+        RAISE_CONTEXT,
+        INSTALLER_SCRIPT,
+        Late::same(INSTALLER_SCRIPT),
+    );
     match session.wine.spawn(spec) {
         Ok(child) => drop(child),
         Err(word) => {
@@ -807,19 +813,15 @@ mod tests {
         (rig, recorder)
     }
 
-    /// A raiser whose every run answers `none` (a miss), counting runs and hides.
+    /// A raiser whose every run answers `none` (a miss), counting the runs.
     #[derive(Default)]
     struct Recorder {
         runs: std::sync::atomic::AtomicUsize,
-        hides: std::sync::atomic::AtomicUsize,
     }
 
     impl Recorder {
-        fn counts(&self) -> (usize, usize) {
-            (
-                self.runs.load(Ordering::SeqCst),
-                self.hides.load(Ordering::SeqCst),
-            )
+        fn count(&self) -> usize {
+            self.runs.load(Ordering::SeqCst)
         }
     }
 
@@ -827,9 +829,6 @@ mod tests {
         fn run(&self, _script: &str) -> BoxFuture<Result<String, String>> {
             self.runs.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok("none".to_string()) })
-        }
-        fn hide_app(&self) {
-            self.hides.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -1262,7 +1261,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_refused_installer_spawn_cancels_the_raise_loop_and_never_hides_gamelib() {
+    async fn a_refused_installer_spawn_cancels_the_raise_loop() {
         let (rig, recorder) = darwin_rig(Some("spawn-refused"));
         let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
         assert_eq!(
@@ -1270,16 +1269,20 @@ mod tests {
             ProvisionAnswer::failed(launch_failed("spawn-refused"))
         );
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        assert_eq!(recorder.counts(), (0, 0), "no run and no hide");
+        assert_eq!(recorder.count(), 0, "no run");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn an_installer_that_spawned_still_hides_after_twelve_misses() {
+    async fn an_installer_that_spawned_is_looked_for_past_the_first_rounds() {
         let (rig, recorder) = darwin_rig(None);
         let answer = provision_with(&rig.session, &rig.bottled, args(None, None)).await;
         assert_eq!(answer, ProvisionAnswer::done());
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-        assert_eq!(recorder.counts(), (12, 1), "twelve misses, one hide");
+        assert!(
+            recorder.count() > super::super::raise::FIRST_ROUNDS as usize,
+            "{} runs in the minute",
+            recorder.count()
+        );
     }
 
     #[test]

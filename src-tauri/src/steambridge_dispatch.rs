@@ -1408,24 +1408,18 @@ impl gamelib_steambridge::bottled::CrossoverLocator for ShellCrossoverLocator {
 
 use gamelib_steambridge::bottled::ScriptRaiser;
 
-/// What the shell does to hide GameLib (its app hide, macOS only).
-type HideApp = Arc<dyn Fn() + Send + Sync>;
-
 /// [`gamelib_steambridge::bottled::ScriptRaiser`] (96.3-04): `osascript -e <script>` through `Command::output()` on a plain
 /// OS thread (a short probe, Rust shutdown contract rule 1; the raise loop races the shutdown token, so a run that is
-/// still waiting on the Automation consent prompt never holds the exit), stdout as the answer. The app hide is the
-/// shell's own, over a closure. Only a constant of the crate's `bottled::raise` reaches `run` (T-96.3-09). The error
+/// still waiting on the Automation consent prompt never holds the exit), stdout as the answer. Only a constant of the crate's `bottled::raise` reaches `run` (T-96.3-09). The error
 /// words are fixed and carry neither the script nor osascript's own text.
 struct ShellScriptRaiser {
     program: String,
-    hide: HideApp,
 }
 
 impl ShellScriptRaiser {
-    fn production(hide: HideApp) -> ShellScriptRaiser {
+    fn production() -> ShellScriptRaiser {
         ShellScriptRaiser {
             program: "osascript".to_string(),
-            hide,
         }
     }
 }
@@ -1456,10 +1450,6 @@ impl ScriptRaiser for ShellScriptRaiser {
                 .to_string())
             })
         })
-    }
-
-    fn hide_app(&self) {
-        (self.hide)();
     }
 }
 
@@ -1717,7 +1707,6 @@ impl gamelib_steambridge::bottled::DetectedEngines for ShellDetectedEngines {
 fn bottled_ctx(
     home: &Path,
     user_data: &Path,
-    hide: HideApp,
     payload: Arc<dyn gamelib_steambridge::bottled::SetupPayload>,
 ) -> gamelib_steambridge::bottled::BottledCtx {
     let steam_support_path = user_data.join("steam_store");
@@ -1735,7 +1724,7 @@ fn bottled_ctx(
             engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
         }))
         .with_crossover(Arc::new(ShellCrossoverLocator::production()))
-        .with_script_raiser(Arc::new(ShellScriptRaiser::production(hide)))
+        .with_script_raiser(Arc::new(ShellScriptRaiser::production()))
         .with_zone(Arc::new(ShellLocalZone))
 }
 
@@ -2307,14 +2296,9 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         }
     );
     // 96.3-03: the bottled-Steam context over the production ports. Pure: nothing is read, started or built at install.
-    let hide_app = app.clone();
     let bottled = gamelib_steambridge::bottled::install(Arc::new(bottled_ctx(
         Path::new(&home),
         user_data,
-        Arc::new(move || {
-            // The shell's own app hide (macOS only); a failure is the raise loop's best-effort miss.
-            let _ = rpc_app_hide(&hide_app);
-        }),
         Arc::new(ShellSetupPayload::production(app)),
     )));
     shell_eprintln!(
@@ -5249,7 +5233,6 @@ mod session_tests {
         let ctx = bottled_ctx(
             Path::new("/nonexistent-home"),
             Path::new("/nonexistent-user-data"),
-            Arc::new(|| {}),
             Arc::new(RefusingPayload),
         );
         assert_eq!(
@@ -5327,7 +5310,6 @@ mod session_tests {
             Arc::new(bottled_ctx(
                 Path::new("/nonexistent-home"),
                 Path::new("/nonexistent-user-data"),
-                Arc::new(|| {}),
                 Arc::new(RefusingPayload),
             ))
         };
@@ -5340,14 +5322,8 @@ mod session_tests {
     /// a failing or missing program is a fixed word, never the script or the program's own text (96.3-04).
     #[test]
     fn steambridge_bottled_script_raiser_answers_stdout_and_fixed_words() {
-        let hidden = Arc::new(Mutex::new(0_u32));
-        let hide: HideApp = {
-            let hidden = Arc::clone(&hidden);
-            Arc::new(move || *hidden.lock().unwrap() += 1)
-        };
         let raiser = |program: &str| ShellScriptRaiser {
             program: program.to_string(),
-            hide: Arc::clone(&hide),
         };
         let run = |program: &str, script: &str| {
             let future = raiser(program).run(script);
@@ -5376,12 +5352,6 @@ mod session_tests {
             run("/nonexistent-dir/osascript", "secret script text"),
             Err("osascript-not-started".to_string()),
             "no script text, no path in the word"
-        );
-        raiser("/bin/echo").hide_app();
-        assert_eq!(
-            *hidden.lock().unwrap(),
-            1,
-            "hide_app calls the shell's hide"
         );
     }
 
