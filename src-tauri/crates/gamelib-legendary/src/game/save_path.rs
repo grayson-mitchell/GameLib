@@ -10,8 +10,10 @@
 //! 2. a title that is not native to this host has its Wine prefix checked ([`SavePathWine::verify_prefix`]);
 //! 3. the run, under the abort id `<app>-savePath` with the message prefix `Getting default save path`, with the Wine
 //!    environment of the title when it is not native;
-//! 4. the installed set is read again and the entry's `save_path` is the answer, an empty text (and an error line) when
-//!    legendary stored none.
+//! 4. the installed set is read again. A stored `save_path` is the answer, whatever the run's exit was. With none stored an
+//!    error line is logged, and the answer is [`FAILED`] when the run reported an error or was aborted (nobody found out,
+//!    WR-14, the `golden/flows` delta `legendary-default-save-path-failed-run-is-an-error`: the TS answered an empty text
+//!    there too) and an empty text only when the run succeeded.
 //!
 //! The rewrite of step 1 is done under the lock legendary itself holds on `installed.json` while it installs, updates or
 //! moves a title ([`discard_stored_save_path`]): with the lock taken elsewhere the file is left alone and the stored path is
@@ -48,8 +50,9 @@ use crate::launch::{get_game_info, is_native_of};
 use crate::library;
 use crate::runner::{run_legendary, RunOptions, SeamFuture};
 
-/// The fixed text of an op that could not finish where the TS rejected (a Wine prefix that could not be made, a metadata
-/// file it could not read, a run that could not start answers its own fixed text).
+/// The fixed text of an op that could not finish: where the TS rejected (a Wine prefix that could not be made, a metadata
+/// file it could not read), and a run that failed and stored no save path. A run that could not start answers its own fixed
+/// text.
 pub const FAILED: &str = "legendary_default_save_path:failed";
 
 /// The Wine facts of a title that is not native: what `launcher.verifyWinePrefix(await game.getSettings())` and
@@ -180,8 +183,9 @@ fn discard_stored_save_path(path: &Path, app_name: &str) -> Result<(), LockError
     write_atomic(path, &to_settings_bytes(&data), Durability::Synced).map_err(|_| LockError::Failed)
 }
 
-/// `getDefaultLegendarySavePath(deps, appName)`. `Err` is where the TS rejected: a metadata file or a Wine prefix it
-/// could not make, a run that could not start (the op's fixed text), or an entry that has gone from the library.
+/// `getDefaultLegendarySavePath(deps, appName)`. `Err` is that the path could not be found out: a metadata file or a Wine
+/// prefix that could not be made, a run that could not start (its own fixed text), a run that failed and stored no path
+/// (WR-14), or an entry that has gone from the library. `Ok("")` is an answer: a run that worked stored no path.
 pub async fn default_save_path(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
@@ -240,7 +244,7 @@ pub async fn default_save_path(
         .flag("--skip-upload")
         .flag("--skip-download")
         .flag("--accept-path");
-    run_legendary(
+    let run = run_legendary(
         ctx,
         &command,
         RunOptions {
@@ -270,6 +274,10 @@ pub async fn default_save_path(
             Level::Error,
             &format!("Unable to compute default save path for {app_name}"),
         );
+        // Empty is an answer only from a run that worked.
+        if run.error.is_some() || run.abort == Some(true) {
+            return Err(FAILED.to_string());
+        }
         return Ok(String::new());
     }
     ctx.log(Level::Info, "Computed save path");

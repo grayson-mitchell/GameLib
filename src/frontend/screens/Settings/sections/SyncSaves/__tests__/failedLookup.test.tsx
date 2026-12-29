@@ -10,6 +10,7 @@ import type { GOGCloudSavesLocation } from 'common/types/gog'
 import type { SettingsContextType } from 'frontend/types'
 import SettingsContext from 'frontend/screens/Settings/SettingsContext'
 import GOGSyncSaves from '../gog'
+import LegendarySyncSaves from '../legendary'
 
 // Empty resources: t(key, default) returns the English default.
 void registerI18nPlugin(initReactI18next).init({
@@ -61,19 +62,21 @@ const settings: SettingsContextType = {
 
 async function mount(section: React.ReactNode) {
   let result!: ReturnType<typeof render>
-  await act(async () => {
+  await act(() => {
     result = render(
       <SettingsContext.Provider value={settings}>
         {section}
       </SettingsContext.Provider>
     )
+    return Promise.resolve()
   })
   return result
 }
 
 async function clickRetry(result: ReturnType<typeof render>) {
-  await act(async () => {
+  await act(() => {
     fireEvent.click(result.getByText(RETRY))
+    return Promise.resolve()
   })
 }
 
@@ -161,5 +164,70 @@ describe('GOGSyncSaves and a lookup that fails', () => {
 
     expect(getDefaultSavePath).toHaveBeenLastCalledWith('game', 'gog', [])
     expect(folderField(result)).toBe('/n')
+  })
+})
+
+/** Renders the Epic section over a `savesPath` that records each write. */
+function EpicSection({
+  initial,
+  onWrite
+}: {
+  initial: string
+  onWrite: (path: string) => void
+}) {
+  const [savesPath, setSavesPath] = useState(initial)
+  return (
+    <LegendarySyncSaves
+      savesPath={savesPath}
+      setSavesPath={(next) => {
+        onWrite(next)
+        setSavesPath(next)
+      }}
+      autoSyncSaves={false}
+      setAutoSyncSaves={jest.fn()}
+      syncCommands={[{ name: 'Download', value: '--skip-upload' }]}
+      featureSupported
+    />
+  )
+}
+
+describe('LegendarySyncSaves and a lookup that fails', () => {
+  test('stops searching and shows an empty folder field to pick by hand', async () => {
+    getDefaultSavePath.mockRejectedValue('legendary_default_save_path:failed')
+    const onWrite = jest.fn()
+
+    const result = await mount(<EpicSection initial="" onWrite={onWrite} />)
+
+    expect(result.queryByText(SEARCHING)).toBeNull()
+    expect(folderField(result)).toBe('')
+    expect(onWrite).not.toHaveBeenCalled()
+    expect(logError).toHaveBeenCalledWith(
+      expect.stringContaining('getDefaultSavePath failed for game')
+    )
+  })
+
+  test('a Retry that fails writes nothing and keeps the set folder', async () => {
+    getDefaultSavePath.mockRejectedValue('legendary_default_save_path:failed')
+    const onWrite = jest.fn()
+    const result = await mount(<EpicSection initial="/k" onWrite={onWrite} />)
+    expect(getDefaultSavePath).not.toHaveBeenCalled()
+
+    await clickRetry(result)
+
+    expect(getDefaultSavePath).toHaveBeenCalledTimes(1)
+    expect(onWrite).not.toHaveBeenCalled()
+    expect(folderField(result)).toBe('/k')
+    expect(result.queryByText(SEARCHING)).toBeNull()
+  })
+
+  test('a Retry that fails with nothing set looks once, not twice', async () => {
+    getDefaultSavePath.mockRejectedValue('legendary_default_save_path:failed')
+    const result = await mount(<EpicSection initial="" onWrite={jest.fn()} />)
+    getDefaultSavePath.mockClear()
+
+    await clickRetry(result)
+
+    expect(getDefaultSavePath).toHaveBeenCalledTimes(1)
+    expect(result.queryByText(SEARCHING)).toBeNull()
   })
 })

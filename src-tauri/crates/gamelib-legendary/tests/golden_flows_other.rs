@@ -31,7 +31,9 @@
 //! - `legendary-thrown-validation-is-bad-args`: where the TS threw a zod error for a path that is not absolute, the op
 //!   answers its fixed `<op>:bad-args`, before anything runs;
 //! - `legendary-default-save-path-logs-no-path`: the default save path op (91.2-07) logs its three lines that carried a
-//!   save path, or a JS error, without it.
+//!   save path, or a JS error, without it;
+//! - `legendary-default-save-path-failed-run-is-an-error`: a run that failed and stored no save path is the op's fixed
+//!   `legendary_default_save_path:failed` (WR-14), where the TS answered an empty path.
 //!
 //! Each comparison is proved able to fail by editing a copy of a case (82 D-05).
 
@@ -103,6 +105,10 @@ const DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE: [&str; 5] = [
 ];
 /// The flow of the default save path cases.
 const DEFAULT_SAVE_PATH_FLOW: &str = "defaultSavePath";
+/// The default save path case whose run failed and stored nothing: the TS answered an empty path, the op fails
+/// (`legendary-default-save-path-failed-run-is-an-error`).
+const FAILED_SAVE_PATH_RUN_CASE: &str =
+    "flows--defaultsavepath--a-failing-sync-run-answers-an-empty-path";
 /// The one case the TS rejected after the run ended (a runner that failed after it ran).
 const FAILING_RUN_CASE: &str =
     "flows--forceuninstall--a-failing-run-is-logged-and-sends-no-refresh";
@@ -881,6 +887,15 @@ fn replay_case(id: &str, golden: &Json) -> Result<(), String> {
                 format!("{label}: the TS threw, the replay does not compare it")
             })?;
             match run_call(&rig, &call) {
+                // `legendary-default-save-path-failed-run-is-an-error`: the TS answered, the op fails.
+                Outcome::Threw(error) if id == FAILED_SAVE_PATH_RUN_CASE => {
+                    check(error == "legendary_default_save_path:failed", || {
+                        format!("{label}: the op threw {error:?}, not its fixed failure")
+                    })?
+                }
+                Outcome::Result(got) if id == FAILED_SAVE_PATH_RUN_CASE => {
+                    return Err(format!("{label}: a failed run answered {got}"))
+                }
                 Outcome::Result(got) => check(got == json!(want), || {
                     format!("{label}: result {got}, golden {want:?}")
                 })?,
@@ -2226,6 +2241,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "import-post-steps-run-in-ts",
             "install-post-steps-run-in-ts",
             "legendary-bus-events-are-observer-calls",
+            "legendary-default-save-path-failed-run-is-an-error",
             "legendary-default-save-path-logs-no-path",
             "legendary-egl-sync-treats-the-word-error-in-stderr-as-a-failure",
             "legendary-error-fixed-text",
@@ -2321,6 +2337,14 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
     for case in DEFAULT_SAVE_PATH_CASES_WITH_A_PATH_LINE {
         assert!(save_path.contains(case), "the delta does not name {case}");
     }
+    let failed_run = deltas
+        .get("legendary-default-save-path-failed-run-is-an-error")
+        .and_then(Json::as_str)
+        .unwrap();
+    let name = FAILED_SAVE_PATH_RUN_CASE
+        .strip_prefix(SAVE_PATH_PREFIX)
+        .unwrap();
+    assert!(failed_run.contains(name), "the delta does not name {name}");
 }
 
 // ---------------------------------------------------------------------------------------------------------
