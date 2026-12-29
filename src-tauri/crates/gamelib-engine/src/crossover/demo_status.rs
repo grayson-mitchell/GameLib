@@ -62,6 +62,8 @@ pub enum ProbeFailure {
     InvalidBottle,
     Timeout,
     NonzeroExit,
+    /// GameLib ended the run itself (a launch took the page probe's bottle, or a quit): no evidence about CrossOver.
+    Cancelled,
 }
 
 impl ProbeFailure {
@@ -70,6 +72,7 @@ impl ProbeFailure {
             ProbeFailure::InvalidBottle => "invalid-bottle",
             ProbeFailure::Timeout => "timeout",
             ProbeFailure::NonzeroExit => "nonzero-exit",
+            ProbeFailure::Cancelled => "cancelled",
         }
     }
 }
@@ -197,8 +200,8 @@ pub async fn probe_demo_status(
     probe_demo_status_cancellable(ctx, bin_dir, bottle_name, timeout_ms, base_env, None).await
 }
 
-/// [`probe_demo_status`] with a caller's `cancel`: cancelling it kills the probe's child tree, and the run reads as a
-/// failed probe.
+/// [`probe_demo_status`] with a caller's `cancel`: cancelling it kills the probe's child tree, and the run reads as
+/// [`ProbeFailure::Cancelled`].
 pub(crate) async fn probe_demo_status_cancellable(
     ctx: &EngineCtx,
     bin_dir: &str,
@@ -268,6 +271,9 @@ pub(crate) async fn probe_demo_status_cancellable(
         tracked.exited(code);
     }
 
+    if run.cancelled {
+        return fail(ProbeFailure::Cancelled, String::new());
+    }
     if run.timed_out {
         return fail(
             ProbeFailure::Timeout,

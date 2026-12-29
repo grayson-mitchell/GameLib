@@ -165,7 +165,7 @@ fn cancelled_preflight(bin_dir: String, build: Option<String>) -> CrossoverPrefl
         bin_dir,
         build,
         inconclusive: true,
-        detail: "--demo-status cancelled: a launch took the bottle".to_string(),
+        detail: "--demo-status cancelled".to_string(),
     }
 }
 
@@ -295,8 +295,8 @@ async fn preflight_with(
     // allowed), settle, and probe again (G29).
     let mut attempt = 1;
     while let DemoStatusProbe::Failed { reason, detail, .. } = &probe {
-        // A cancelled probe's failure is the cancel's doing, and a retry would boot the bottle's wineserver again.
-        if cancelled() {
+        // A cancelled probe says nothing about CrossOver, and a retry would boot the bottle's wineserver again.
+        if cancelled() || *reason == ProbeFailure::Cancelled {
             return cancelled_preflight(bin_dir, build);
         }
         if !matches!(reason, ProbeFailure::Timeout | ProbeFailure::NonzeroExit) {

@@ -19,7 +19,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_engine::state::engine_state::{
     get_engine_state, hold_page_probes, GameFacts, LiveProbes,
 };
-use gamelib_engine::testing::FixedClock;
+use gamelib_engine::testing::{FixedClock, RecordingLog};
 use gamelib_store::host::StoreHost;
 use serde_json::json;
 use tokio::sync::Notify;
@@ -67,7 +67,12 @@ impl SpecRunner for Runner {
                 biased;
                 () = told_to_stop => {
                     wine.cancelled.fetch_add(1, Ordering::SeqCst);
-                    SpecOutput { cancelled: true, ..SpecOutput::default() }
+                    // As logged live in the 97.3 gate: the answer was already printed when the cancel came.
+                    SpecOutput {
+                        cancelled: true,
+                        stdout: "Standard version\n".to_string(),
+                        ..SpecOutput::default()
+                    }
                 }
                 () = wine.server_killed.notified() => exited(1, ""),
             }
@@ -78,6 +83,7 @@ impl SpecRunner for Runner {
 struct World {
     ctx: Arc<EngineCtx>,
     wine: Arc<Wine>,
+    log: Arc<RecordingLog>,
     _root: tempfile::TempDir,
 }
 
@@ -99,6 +105,7 @@ fn world() -> World {
         fs::write(dir.join("cxbottle.conf"), "").unwrap();
     }
     let wine = Arc::new(Wine::default());
+    let log = Arc::new(RecordingLog::new());
     let mut ctx = EngineCtx::new(
         Arc::new(StoreHost::new()),
         Arc::new(FixedClock::new(1_000)),
@@ -112,11 +119,13 @@ fn world() -> World {
         },
         Shutdown::new(),
     )
-    .with_proc(Arc::new(Runner(Arc::clone(&wine))));
+    .with_proc(Arc::new(Runner(Arc::clone(&wine))))
+    .with_log(log.clone());
     ctx.crossover_locator = CrossoverLocator::with_system_applications(apps.to_string_lossy());
     World {
         ctx: Arc::new(ctx),
         wine,
+        log,
         _root: root,
     }
 }
@@ -185,6 +194,18 @@ async fn a_launch_ends_the_page_probe_in_flight_and_it_is_not_retried() {
     assert_eq!(
         badge, None,
         "a cancelled probe says nothing about CrossOver"
+    );
+
+    // The log names the cancel; it used to read as a failing CrossOver (`outcome=nonzero-exit code=null`).
+    let probe_lines: Vec<_> = (w.log.lines().into_iter())
+        .filter(|(_, line)| line.contains("demo-status"))
+        .collect();
+    assert_eq!(
+        probe_lines,
+        [(
+            "info",
+            format!("Engine: demo-status probe bottle={BOTTLE} outcome=cancelled elapsedMs=0")
+        )]
     );
 
     // Nothing was cached from the cancelled probe: once the launch lets go, the page asks again.
