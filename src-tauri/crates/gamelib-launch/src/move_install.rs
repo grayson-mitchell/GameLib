@@ -51,8 +51,13 @@
 //! recorded. A folder the check lets through is filled by [`copy_into`] instead, and a file or a link there is refused.
 //! The TS asked nothing.
 //!
+//! **A destination inside another game's install folder is refused** (`move-refuses-a-destination-inside-another-install`),
+//! naming that game: uninstalling the outer game would take this one with it, so the removal guard refuses that from then
+//! on. A folder that only holds other installs is a library and stays allowed.
+//!
 //! No log line names a path (Prohibition 1): the folders in a line are `<path>`.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
@@ -105,6 +110,14 @@ pub const COPY_INCOMPLETE: &str =
 /// The answer to a move of an install folder another game's install is in.
 pub const SOURCE_HOLDS_INSTALL: &str =
     "GameLib won't move this game: its install folder holds another game's install.";
+
+/// The answer to a move into the install folder of the game `title` names (`None`: its title is not known).
+pub fn destination_inside(title: Option<&str>) -> String {
+    let other = title.filter(|t| !t.is_empty()).unwrap_or("another game");
+    format!(
+        "GameLib won't move this game: the destination is inside the install folder of {other}."
+    )
+}
 
 /// `RSYNC_PROBE_TIMEOUT_MS`.
 pub const RSYNC_PROBE_TIMEOUT: Duration = Duration::from_millis(5_000);
@@ -198,6 +211,8 @@ pub struct RemovalGuard {
     pub same_game: Vec<String>,
     /// Every install this runner knows (`None`: the list could not be read, and the delete refuses).
     pub known_installs: Option<Vec<Known>>,
+    /// The title of each known install by its key, for a refusal that names the other game. A key may be missing.
+    pub known_titles: BTreeMap<String, String>,
     /// Folders no delete may take or contain (the user's home, a store's root).
     pub protected_roots: Vec<String>,
     /// A folder the old install must lie strictly inside, when the caller has one that is not derived from the
@@ -705,13 +720,21 @@ fn on_current_drive(path: String) -> String {
     path
 }
 
-/// Whether another known install is `path` or lies inside it; this title's own records do not count. One question per
-/// install, so one that cannot be placed does not hide the rest, and a list that could not be read answers no. `anchor`
-/// is a folder `path` does not hold, so that the guard has a protected root to judge against.
+/// Whether another known install is `path` or lies inside it ([`another_install`]).
 fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool {
-    let Some(known) = &guard.known_installs else {
-        return false;
-    };
+    another_install(guard, path, anchor, Reason::NestedKnownInstall).is_some()
+}
+
+/// The key of the first other known install that stands to `path` as `relation` says; this title's own records do not
+/// count. One question per install, so one that cannot be placed does not hide the rest, and a list that could not be
+/// read answers none. `anchor` is a folder `path` does not hold, so that the guard has a protected root to judge against.
+fn another_install<'g>(
+    guard: &'g RemovalGuard,
+    path: &str,
+    anchor: &str,
+    relation: Reason,
+) -> Option<&'g str> {
+    let known = guard.known_installs.as_ref()?;
     let protected_roots: Vec<String> = guard
         .protected_roots
         .iter()
@@ -722,7 +745,11 @@ fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool
     known
         .iter()
         .filter(|other| other.key != guard.self_key && !guard.same_game.contains(&other.key))
-        .any(|other| {
+        // A sideloaded game's folder is only the one its program is in: it may be a library shared with other games.
+        .filter(|other| {
+            relation != Reason::InsideKnownInstall || !other.key.starts_with("sideload:")
+        })
+        .find(|other| {
             let request = Request {
                 targets: vec![Target {
                     id: guard.self_key.clone(),
@@ -741,8 +768,9 @@ fn holds_another_install(guard: &RemovalGuard, path: &str, anchor: &str) -> bool
             check_removal(&request, CaseMode::Auto)
                 .items
                 .iter()
-                .any(|item| item.reason == Reason::NestedKnownInstall)
+                .any(|item| item.reason == relation)
         })
+        .map(|other| other.key.as_str())
 }
 
 /// The check before any file is moved (98.2-20): why this install folder must not be moved, `None` when it may be.
@@ -878,6 +906,33 @@ impl<'a> Arrival<'a> {
                 ))
     }
 
+    /// Refuses a destination strictly inside another game's install folder, before anything is probed or run. The way
+    /// back and this game's own unfinished move there go on: part of the install is there already.
+    fn refuse_inside_another(
+        &self,
+        sink: &dyn MoveSink,
+        input: &MoveInput<'_>,
+    ) -> Option<MoveOutcome> {
+        if input.putting_back {
+            return None;
+        }
+        let key = another_install(
+            input.guard,
+            &self.host.to_string_lossy(),
+            input.new_install_path,
+            Reason::InsideKnownInstall,
+        )?;
+        if self.record.matches() {
+            return None;
+        }
+        let title = input.guard.known_titles.get(key).map(String::as_str);
+        Some(refuse(
+            sink,
+            &destination_inside(title),
+            "inside-known-install",
+        ))
+    }
+
     /// The check before anything is probed or run (CR-01).
     fn refuse_occupied(&self, sink: &dyn MoveSink, input: &MoveInput<'_>) -> Option<MoveOutcome> {
         if !occupied(&self.host) || self.may_merge(input) {
@@ -956,6 +1011,9 @@ pub async fn move_on_unix(
         return Ok(refused);
     }
     let arrival = Arrival::new(input, install_path, &destination);
+    if let Some(refused) = arrival.refuse_inside_another(sink.as_ref(), input) {
+        return Ok(refused);
+    }
     if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
         return Ok(refused);
     }
@@ -1242,6 +1300,9 @@ pub async fn move_on_windows(
         return Ok(refused);
     }
     let arrival = Arrival::new(input, install_path, &destination);
+    if let Some(refused) = arrival.refuse_inside_another(sink.as_ref(), input) {
+        return Ok(refused);
+    }
     if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
         return Ok(refused);
     }
@@ -1809,6 +1870,7 @@ mod tests {
             self_key: "legendary:app".to_string(),
             same_game: Vec::new(),
             known_installs: Some(Vec::new()),
+            known_titles: BTreeMap::new(),
             protected_roots: Vec::new(),
             trust_root: None,
         }
@@ -3353,5 +3415,108 @@ mod tests {
         let got = block_on(move_on_unix(&mover, &sink, &folders.input(&taken))).unwrap();
         assert_eq!(got, occupied_error());
         assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+    }
+
+    /// Another store's game in `<root>/new`, and the guard of a move whose chosen folder is `folders.base`.
+    fn another_game_at(path: &Path, key: &str) -> RemovalGuard {
+        let mut guard = guard();
+        guard.known_installs = Some(vec![Known {
+            key: key.to_string(),
+            path: path.to_str().unwrap().to_string(),
+        }]);
+        guard.known_titles = BTreeMap::from([(key.to_string(), "Other Game".to_string())]);
+        guard
+    }
+
+    /// A destination in another game's install folder, at any depth, runs nothing on either mover and names that game.
+    #[test]
+    fn a_destination_inside_another_games_install_is_refused_by_name() {
+        let mut folders = folders();
+        let outer = PathBuf::from(&folders.base);
+        let deeper = outer.join("mods");
+        std::fs::create_dir(&deeper).unwrap();
+        let mut untitled = another_game_at(&outer, "gog:other");
+        untitled.known_titles.clear();
+        for (base, guard, name) in [
+            (&outer, another_game_at(&outer, "gog:other"), "Other Game"),
+            (&deeper, another_game_at(&outer, "gog:other"), "Other Game"),
+            (&outer, untitled, "another game"),
+        ] {
+            folders.base = base.to_str().unwrap().to_string();
+            let recorded = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded.clone();
+            let mover = ScriptedMover::new();
+            let input = folders.input(&guard);
+            let want = MoveOutcome::Error {
+                error: format!(
+                    "GameLib won't move this game: the destination is inside the install folder of {name}."
+                ),
+            };
+            assert_eq!(block_on(move_on_unix(&mover, &sink, &input)).unwrap(), want);
+            assert_eq!(
+                block_on(move_on_windows(&mover, &sink, &input)).unwrap(),
+                want
+            );
+            assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+            assert!(!folders.destination().exists());
+            for (_, _, line) in recorded.logs.lock().unwrap().iter() {
+                assert_eq!(
+                    line,
+                    "Refused to move the install folder: inside-known-install"
+                );
+            }
+        }
+    }
+
+    /// A folder other games are installed in is a library: moving next to them runs, also when one of them is a
+    /// sideloaded program that lies in the library folder itself.
+    #[test]
+    fn a_shared_library_folder_takes_another_game() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let library = PathBuf::from(&folders.base);
+        let sibling = library.join("app2");
+        std::fs::create_dir(&sibling).unwrap();
+        for guard in [
+            another_game_at(&sibling, "gog:other"),
+            another_game_at(&library, "sideload:other"),
+        ] {
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(8)));
+            let got = block_on(move_on_windows(&mover, &sink, &folders.input(&guard))).unwrap();
+            assert_eq!(mover.calls().len(), 1, "robocopy ran: {got:?}");
+        }
+    }
+
+    /// Part of the install is at the destination already: a recorded unfinished move there, and the way back, go on.
+    #[test]
+    fn a_move_begun_inside_another_games_install_can_be_finished() {
+        let sink: Arc<dyn MoveSink> = Arc::new(Recorded::default());
+        let folders = folders();
+        let guard = another_game_at(Path::new(&folders.base), "gog:other");
+        let destination = folders.destination();
+        std::fs::create_dir(&destination).unwrap();
+        std::fs::write(destination.join("a.bin"), "a").unwrap();
+        let runs = |input: &MoveInput<'_>| {
+            let mover = ScriptedMover::new().spawning(ScriptedRun::exiting(Some(8)));
+            block_on(move_on_windows(&mover, &sink, input)).unwrap();
+            mover.calls().len()
+        };
+        let mut input = folders.input(&guard);
+        assert_eq!(runs(&input), 0);
+        input.putting_back = true;
+        assert_eq!(runs(&input), 1, "the way back");
+        input.putting_back = false;
+        MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from: &folders.old,
+            to: destination_of(true, &folders.base, &folders.old)
+                .unwrap()
+                .as_str(),
+        }
+        .write()
+        .unwrap();
+        assert_eq!(runs(&input), 1, "its own unfinished move");
     }
 }

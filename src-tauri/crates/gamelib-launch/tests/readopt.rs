@@ -31,6 +31,7 @@ use gamelib_launch::game::record::{
     read_record, record_path, remove_record, write_atomic, LaunchRecord, RecordError, RecordMember,
     RecordState, RECORD_MAX_BYTES, RECORD_VERSION,
 };
+use gamelib_launch::game::registry::RunIds;
 use gamelib_launch::runner::call_runner::{
     call_runner, call_runner_opening_app, RunnerCallArgs, RunnerHost, RunnerProps, SpawnClassArg,
 };
@@ -1433,6 +1434,42 @@ async fn announce_sends_playing_for_every_adopted_game_and_later_adoptions_at_on
     // Ended by the quit's kill, both leave the registry.
     assert_eq!(ctx.registry.kill_all(&ctx.engine.shutdown).await, 2);
     wait_async("both watches to finish", || !ctx.registry.games_running()).await;
+}
+
+/// A reloaded page has lost its statuses: `announce` says Playing for each launch whose game still runs, under the
+/// launch's own runner, and never for a run no launch owns or one that has ended.
+#[tokio::test]
+async fn announce_sends_playing_for_each_launch_whose_game_runs() {
+    let home = FakeHome::new("readopt-announce-live-");
+    let pushed = Arc::new(Pushed::default());
+    let ctx = ctx_with(&home, Some(pushed.clone()));
+    let mut strays = Strays(Vec::new());
+    let mut register = |runner: &str, key: &str| {
+        let (handle, _, _) = spawn_idle_game(&home, &mut strays);
+        let ids = RunIds {
+            runner: runner.to_string(),
+            key: key.to_string(),
+            abort_id: key.to_string(),
+            stream_id: String::new(),
+        };
+        ctx.registry
+            .register_game(ids, 0, Default::default(), handle)
+    };
+    // A sideloaded Wine game runs under the runner `wine`; a bridged game's wine run belongs to no launch.
+    let game = register("wine", "alpha");
+    register("wine", "steambridge-10");
+    let session = begin(&ctx, &home, RunnerName::Sideload, "alpha");
+    // Before its game has started a launch is not announced.
+    assert_eq!(announce(&ctx), 0);
+    ctx.sessions.attach_entry(session.id(), game);
+
+    assert_eq!(announce(&ctx), 1);
+    assert_eq!(
+        pushed.statuses(),
+        vec![serde_json::json!({ "appName": "alpha", "runner": "sideload", "status": "playing" })]
+    );
+    ctx.registry.unregister(game);
+    assert_eq!(announce(&ctx), 0, "the game ended");
 }
 
 // ---------------------------------------------------------------------------------------------

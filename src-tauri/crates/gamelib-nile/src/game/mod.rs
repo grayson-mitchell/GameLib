@@ -315,8 +315,8 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                 }
                 Ok(uninstall::force_uninstall(ctx, &app))
             }
-            // `NileGame.moveInstall`. Arguments `[appName, newInstallPath, {knownInstalls, protectedRoots}]`: the census is the
-            // caller's (`knownInstalls: null` is a census that could not be read, and nothing moves). Answers `{status, error?}`.
+            // `NileGame.moveInstall`. Arguments `[appName, newInstallPath, {knownInstalls, protectedRoots, knownTitles}]`: the
+            // census is the caller's (`knownInstalls: null` is a census that could not be read, and nothing moves). Answers `{status, error?}`.
             "nile_move_install" => {
                 let (app, new_path, inputs): (String, String, MoveInputs) =
                     decode::<(String, String, MoveInputs)>(op, args)?;

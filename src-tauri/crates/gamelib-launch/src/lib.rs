@@ -308,7 +308,7 @@ async fn route(op: &str, args: &[Value], ctx: &LaunchCtx) -> Result<Value, Strin
             Ok(Value::Bool(ctx.registry.games_running()))
         }
         // Re-adoption's announcement (88.3-12, Pitfall 9): `gameStatusUpdate { status: 'playing' }` for every game the
-        // boot scan adopted, and the mark that tells a later adoption to announce itself. Arguments `[]`. Answers how
+        // boot scan adopted and every launch whose game still runs, and the mark that tells a later adoption to announce itself. Arguments `[]`. Answers how
         // many games it announced. The shell calls it on every `frontendReady`; it takes no argument, so it can only
         // re-send the status of entries the registry already proved.
         "launch_readopted_announce" => {

@@ -554,9 +554,9 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
         // `LegendaryGame.moveInstall(newInstallPath)`: the install moves into `newInstallPath` (rsync, `mv -f` as the
         // fallback, or robocopy on Windows) and the new path is recorded as `legendary_change_install_path` does. The old
         // folder is removed through gamelib-safety (D-30), not `rm -rf`. Arguments `[{ appName, newInstallPath,
-        // knownInstalls, protectedRoots? }, host]`; `newInstallPath` is the absolute parent folder, `knownInstalls`
-        // every store's installs but this title's own (`null`: a store could not be listed, and the delete is refused)
-        // and `protectedRoots` the caller's folders no delete may take or contain (98.2-19). When legendary
+        // knownInstalls, knownTitles?, protectedRoots? }, host]`; `newInstallPath` is the absolute parent folder, `knownInstalls`
+        // every store's installs but this title's own (`null`: a store could not be listed, and the delete is refused),
+        // `knownTitles` their titles by key and `protectedRoots` the caller's folders no delete may take or contain (98.2-19). When legendary
         // cannot record the new path the files are moved back and the op answers `error`. Answers `{ status: "done" |
         // "error", error? }`; the renderer is sent `progressUpdate` messages with status `moving`. A program that could not be started answers
         // `<op>:could-not-start`.
@@ -574,6 +574,7 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 &a.app_name,
                 &a.new_install_path,
                 a.known_installs,
+                a.known_titles,
                 a.protected_roots,
             )
             .await
@@ -777,6 +778,9 @@ struct MoveInstallWire {
     /// Every store's installs but this title's own; `null` (or absent) is "could not be listed", and the old folder
     /// is then not deleted. Joined with this crate's own legendary installs.
     known_installs: Option<Vec<gamelib_launch::move_install::Known>>,
+    /// The title of each known install by its key, for a refusal that names the other game.
+    #[serde(default)]
+    known_titles: std::collections::BTreeMap<String, String>,
     /// The caller's protected roots, added to the home and app folders. Absent from the TypeScript's request.
     #[serde(default)]
     protected_roots: Vec<String>,

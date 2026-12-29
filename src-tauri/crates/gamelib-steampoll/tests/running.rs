@@ -267,6 +267,23 @@ async fn done_when_x_to_zero() {
 }
 
 #[tokio::test]
+async fn announce_sends_playing_again_only_for_a_running_app_no_watch_claims() {
+    let r = rig();
+    assert!(!r.poll.announce());
+    r.read(7000).await;
+    assert!(r.poll.announce());
+    assert_eq!(r.sent(), vec![s("7000", "playing"), s("7000", "playing")]);
+    // A claimed app is its watch's to announce, also while the claim drains after the watch's `done`.
+    let claim = r.poll.hold(7000);
+    assert!(!r.poll.announce());
+    r.poll.release(claim, true);
+    assert!(!r.poll.announce());
+    r.read(0).await;
+    assert!(!r.poll.announce());
+    assert_eq!(r.sent().len(), 2);
+}
+
+#[tokio::test]
 async fn nothing_when_unchanged() {
     let r = rig();
     r.read(0).await;

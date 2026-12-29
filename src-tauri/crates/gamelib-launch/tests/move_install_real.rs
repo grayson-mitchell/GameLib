@@ -128,6 +128,7 @@ fn guard(rig: &Rig, others: Vec<Known>) -> RemovalGuard {
         self_key: "legendary:oracle".to_string(),
         same_game: Vec::new(),
         known_installs: Some(others),
+        known_titles: Default::default(),
         protected_roots: vec![rig.root().to_string_lossy().into_owned()],
         trust_root: None,
     }
