@@ -37,3 +37,7 @@ either system.
 12. On each system, a before and an after script. Expect: each runs once.
 13. The settings page of a game on each system. Expect: never an empty Steam card.
 14. macOS: a Mac game and a bridge game. Expect: both still start without Steam, as before.
+15. Linux, a game with a Linux build, "Force the use of a specific Steam Play compatibility tool" on and started once through Steam. Expect:
+    GameLib starts the Windows build with the saves made through Steam. Look in its `appmanifest_<appid>.acf` for
+    `platform_override_source`: GameLib relies on that key, and it has not been seen on a real install here.
+16. Linux, a native game started by a script: start it once without Steam, turn the network off for one more Play. Expect: it still starts.

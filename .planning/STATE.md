@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-29T09:46:37.000Z"
+last_updated: "2026-12-29T10:46:17.433Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: fd7c3394d3fac428e3c4ee87e6a38a02dc71bee6
+state_head: a329c45b8b5d3c8c6735accf8abe62db908492b3
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-vhm: shortcut deletes ask the protected roots
+Last activity: 2026-12-29 — Completed quick task 261229-vij: Launch without Steam on Windows and Linux
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2983,6 +2983,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | A CrossOver licence probe that Play cancels is logged as cancelled, not as a nonzero exit | 2026-12-29 | 2f36fdb217 | — | — |
 | 261229-v7o | Bottled Play keeps GameLib visible at Waiting for Steam | 2026-12-29 | 3fb4acaf25 | — | [261229-v7o-bottled-play-keeps-gamelib-visible-at-wa](./quick/261229-v7o-bottled-play-keeps-gamelib-visible-at-wa/) |
 | 261229-vhm | Shortcut deletes ask the app's protected roots; Steam bridge deletes audited, own data only | 2026-12-29 | fd7c3394d3 | Verified; not run live | [261229-vhm-shortcut-and-bridge-deletes-ask-protecte](./quick/261229-vhm-shortcut-and-bridge-deletes-ask-protecte/) |
+| 261229-vij | Launch without Steam on Windows and Linux | 2026-12-29 | a329c45b8b | Needs Review | [261229-vij-launch-without-steam-on-windows-and-linu](./quick/261229-vij-launch-without-steam-on-windows-and-linu/) |
 
 ## Deferred Items
 
