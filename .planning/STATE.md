@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 22 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-fx4: four fixes
+Last activity: 2026-12-29 — Completed quick task 261229-ned: one winecfg per game at a time
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2968,6 +2968,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-c3j | A Steam connection tries up to three servers per step within 12 s and names what failed | 2026-12-29 | ef1c744176 | Verified; live checks open | [261229-c3j-steam-connection-fix-planning-todos-pending-2026-12-25-anony](./quick/261229-c3j-steam-connection-fix-planning-todos-pending-2026-12-25-anony/) |
 | 261229-c3k | A failed GOG, Epic or Amazon download says "(Failed)" and offers Retry with the same choices | 2026-12-29 | 3029bf6a2d | Verified; live checks open | [261229-c3k-failed-downloads-fix-planning-todos-pending-2026-12-27-faile](./quick/261229-c3k-failed-downloads-fix-planning-todos-pending-2026-12-27-faile/) |
 | 261229-fx4 | A Linux GOG update never starts without GOG's answer; a GOG game can leave a beta channel; an Epic update leaves out DLC that is not installed; the main window is found after a store page | 2026-12-29 | b11aab7f04 | Live checks open | [261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window](./quick/261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window/) |
+| 261229-ned | A second Winecfg press opens no second window: one winecfg per game at a time | 2026-12-29 | bacb32578b | Not run live | [261229-ned-second-winecfg-press-opens-a-second-wind](./quick/261229-ned-second-winecfg-press-opens-a-second-wind/) |
 
 ## Deferred Items
 

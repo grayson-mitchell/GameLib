@@ -5,6 +5,8 @@ area: steam
 severity: minor
 platform: macos
 ready: code
+resolved: 2026-12-29
+resolution: "A game has one winecfg at a time: while its first is open or still opening, another press starts nothing (guard in gamelib-wine call_tool, and in the Tools button). Not run live."
 ---
 
 ## Problem
