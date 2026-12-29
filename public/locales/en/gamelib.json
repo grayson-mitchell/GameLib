@@ -856,6 +856,8 @@
             "nestedKnownInstallUnnamed": "Another game is installed inside this folder.",
             "notAPrefix": "The folder doesn't look like a Wine prefix.",
             "outsideTrustRoot": "The folder isn't inside the expected install location.",
+            "prefixOfAnotherGame": "{{other}} uses the same Wine prefix, so its saves may be in it. Uninstall without removing the prefix.",
+            "prefixOfAnotherGameUnnamed": "Another game uses the same Wine prefix, so its saves may be in it. Uninstall without removing the prefix.",
             "protectedRoot": "The folder is a protected location, such as your home folder or the default install folder.",
             "unconfirmed": "GameLib couldn't confirm the install location.",
             "unsafeName": "The bottle's name isn't one GameLib made for this game, so it was left alone."
