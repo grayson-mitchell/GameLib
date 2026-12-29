@@ -24,7 +24,6 @@ use gamelib_core::helper_output::{FailCause, Helper};
 use gamelib_launch::runner::call_runner::{claim_abort_id, RunnerHost};
 use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::Level;
-use gamelib_store::json::Json;
 
 use super::{
     game_view, log_writer, manifest_download_size, run_settings, send_game_status, RunSettings,
@@ -32,9 +31,9 @@ use super::{
 };
 use crate::command::LegendaryCommand;
 use crate::ctx::LegendaryCtx;
+use crate::disk::assets::OwnedApps;
 use crate::disk::installed::InstalledBefore;
-use crate::disk::metadata::read_game_metadata;
-use crate::disk::opt_member;
+use crate::disk::metadata::base_game_of;
 use crate::library;
 use crate::parse::progress::Action;
 use crate::progress_sink::ProgressSink;
@@ -122,23 +121,15 @@ async fn update_claimed(
     })
 }
 
-/// The installed DLC of `app_name`, by the rule legendary itself goes by: the DLC's metadata names its base game. Its
-/// record's folder does not tell, because a move of the game leaves the old one there; legendary updates the DLC in the
-/// folder the game is in now.
+/// The installed DLC of `app_name` that the account still has: the DLC's metadata names its base game. Its record's folder
+/// does not tell, because a move of the game leaves the old one there; legendary updates the DLC in the folder the game is
+/// in now. A DLC the account no longer has could only fail, as legendary's own loop over the DLC knows.
 fn installed_dlc(ctx: &LegendaryCtx, before: &InstalledBefore, app_name: &str) -> Vec<String> {
+    let owned = OwnedApps::read(ctx);
     before
         .dlc()
-        .filter(|dlc| {
-            let Ok(metadata) = read_game_metadata(&ctx.paths, dlc) else {
-                return false;
-            };
-            let base = opt_member(opt_member(Some(&metadata), "metadata"), "mainGameItem");
-            opt_member(base, "releaseInfo")
-                .and_then(Json::as_array)
-                .and_then(|releases| opt_member(releases.first(), "appId"))
-                .and_then(Json::as_str)
-                == Some(app_name)
-        })
+        .filter(|dlc| owned.may_hold(dlc))
+        .filter(|dlc| base_game_of(&ctx.paths, dlc).as_deref() == Some(app_name))
         .map(str::to_string)
         .collect()
 }

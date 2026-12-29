@@ -260,6 +260,14 @@ async fn install_claimed(
                 args.build.as_deref().is_some_and(|b| !b.is_empty()),
             )),
         ),
+        // The channel an update stays on (`gog-install-records-the-branch`).
+        (
+            "branch",
+            args.branch
+                .clone()
+                .filter(|b| !b.is_empty() && !is_linux_native)
+                .map(Json::Str),
+        ),
     ]);
     let mut list = match store(ctx, GogStore::Installed)
         .ok()

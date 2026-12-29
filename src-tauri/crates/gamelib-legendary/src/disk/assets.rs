@@ -13,11 +13,14 @@
 //! names the failure by a fixed category instead, and names the file, never its path. The recorded difference is in
 //! `golden/library_runner/deltas.json`.
 
+use std::collections::HashSet;
+
 use gamelib_log::Level;
 use gamelib_store::json::{Json, Obj};
 
 use crate::ctx::LegendaryCtx;
-use crate::disk::{member, read_json, Failure, Thrown};
+use crate::disk::metadata::base_game_of;
+use crate::disk::{member, opt_member, read_json, Failure, Thrown};
 
 /// `String(value)` for a log argument: what the TS logger prints for a version, which is a string in every file
 /// legendary writes. A value that is not text is printed as JavaScript would, and an object or an array by its
@@ -125,6 +128,51 @@ pub fn updateable_games(
     Ok(updateable)
 }
 
+/// The apps `assets.json` lists for the account, on any platform. Without a readable list nothing is known.
+pub struct OwnedApps(Option<HashSet<String>>);
+
+impl OwnedApps {
+    pub fn read(ctx: &LegendaryCtx) -> OwnedApps {
+        let Ok(Json::Obj(platforms)) = read_json(&ctx.paths.assets_json) else {
+            return OwnedApps(None);
+        };
+        let apps = platforms
+            .iter()
+            .filter_map(|(_, assets)| assets.as_array())
+            .flatten()
+            .filter_map(|asset| opt_member(Some(asset), "app_name")?.as_str())
+            .map(str::to_string);
+        OwnedApps(Some(apps.collect()))
+    }
+
+    /// Whether the account has `app`, as far as is known.
+    pub fn may_hold(&self, app: &str) -> bool {
+        self.0.as_ref().is_none_or(|apps| apps.contains(app))
+    }
+}
+
+/// `updateable` with each DLC as its installed base game, named once: a DLC has no card to be updated from, and the update
+/// of its game updates it.
+fn dlc_as_their_games(
+    ctx: &LegendaryCtx,
+    installed: &Json,
+    updateable: Vec<String>,
+) -> Vec<String> {
+    let mut games: Vec<String> = Vec::new();
+    for app in updateable {
+        let is_dlc = opt_member(installed.get(&app), "is_dlc") == Some(&Json::Bool(true));
+        let base = is_dlc
+            .then(|| base_game_of(&ctx.paths, &app))
+            .flatten()
+            .filter(|base| installed.get(base).is_some());
+        let game = base.unwrap_or(app);
+        if !games.contains(&game) {
+            games.push(game);
+        }
+    }
+    games
+}
+
 /// One file of the check: its document, or the warning `Failed to parse games from <file> with: <category>` and an
 /// empty object (the TS initial value).
 fn read_or_warn(ctx: &LegendaryCtx, path: &std::path::Path, file: &str) -> Json {
@@ -144,13 +192,14 @@ fn read_or_warn(ctx: &LegendaryCtx, path: &std::path::Path, file: &str) -> Json 
 }
 
 /// The comparison over the two files of the config directory, the whole of `listUpdateableGames` after the run:
-/// `installed.json`, then `assets.json`, then the games, then the `Found N game(s) to update` line.
+/// `installed.json`, then `assets.json`, then the games (an outdated DLC is an update of its game), then the `Found N game(s) to update` line.
 pub fn check(ctx: &LegendaryCtx) -> Result<Vec<String>, Thrown> {
     let installed = read_or_warn(ctx, &ctx.paths.installed_json, "installed.json");
     let assets = read_or_warn(ctx, &ctx.paths.assets_json, "assets.json");
     let updateable = updateable_games(&installed, &assets, &mut |level, text| {
         ctx.log(level, &text)
     })?;
+    let updateable = dlc_as_their_games(ctx, &installed, updateable);
     ctx.log(
         Level::Info,
         &format!(

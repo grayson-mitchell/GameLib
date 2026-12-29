@@ -27,6 +27,7 @@ The full steps are under "Live checks" in the seven summaries in `.planning/quic
 - [ ] `legendary.log` and `nile.log` are written again and hold no name, id or tool output (c3i 2 to 5)
 - [ ] A normal start has `pics=ok` in `gamelib.log` (c3j)
 - [ ] A GOG install that fills the disk reads "(Failed)" and Retry keeps its choices (c3k)
+- [ ] After a store page: tray Show, starting GameLib a second time, and a sign-in window over the main window (fx4)
 
 ## macOS
 
@@ -39,6 +40,10 @@ The full steps are under "Live checks" in the seven summaries in `.planning/quic
 - [ ] The runner logs, and an Epic launch without game output in them (c3i)
 - [ ] Steam sign-in and Refresh; one start with the network off for 15 s (c3j)
 - [ ] Failed, canceled, paused and quit downloads for GOG, Epic and Amazon; both buttons in a light and a dark theme (c3k)
+- [ ] Open a store page, go back to the Library, close GameLib to the tray: tray Show, a click on the tray icon and tray About each bring it back (fx4)
+- [ ] After a store page: a sign-in window still opens over the main window and gives the focus back (fx4)
+- [ ] A GOG game on a beta channel: Disabled and Apply takes it to the normal version, and it stays there after an update (fx4)
+- [ ] Update an Epic game with an installed DLC: the DLC is updated and no other DLC is downloaded (fx4)
 
 ## Linux
 
@@ -47,6 +52,7 @@ The full steps are under "Live checks" in the seven summaries in `.planning/quic
 - [ ] Quit during a move and with a link-started game; `systemd-inhibit --list` with one and two games (c3g)
 - [ ] Steam uninstall badge, as on Windows (c3h 3, 4, 5)
 - [ ] The runner logs, a normal start with `pics=ok`, and a failed native GOG download (c3i, c3j, c3k)
+- [ ] Update a native Linux GOG game: it updates and its files are there; with the network off it fails and its files are there (fx4)
 
 ## When it happens
 

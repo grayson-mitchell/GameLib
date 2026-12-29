@@ -59,6 +59,16 @@ pub fn read_game_metadata(paths: &LegendaryPaths, app_name: &str) -> Result<Json
     read_json(&paths.metadata_dir.join(format!("{app_name}.json")))
 }
 
+/// The base game a DLC's metadata names, by the rule legendary goes by (`cli.py`, `install_game`); `None` for a game, or
+/// without readable metadata.
+pub fn base_game_of(paths: &LegendaryPaths, app_name: &str) -> Option<String> {
+    let metadata = read_game_metadata(paths, app_name).ok()?;
+    let base = opt_member(opt_member(Some(&metadata), "metadata"), "mainGameItem");
+    let releases = opt_member(base, "releaseInfo")?.as_array()?;
+    let base = opt_member(releases.first(), "appId")?.as_str()?;
+    Some(base.to_string())
+}
+
 /// What `loadFile` does with one title: `Ok(Some(info))` is the TS's `true` (the entry to put in the library),
 /// `Ok(None)` its `false` (a parse failure it logged, or a title it skips: Unreal Engine content, a mod, a
 /// mobile-only title), `Err(Thrown)` an exception it let escape.

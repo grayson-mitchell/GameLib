@@ -1244,6 +1244,57 @@ fn with_dlc_installed(rig: &Rig) {
     library::init(&rig.ctx);
 }
 
+/// `assets.json`: what the account owns on Windows, each at `version`.
+fn owns(rig: &Rig, apps: &[&str], version: &str) {
+    let assets: Vec<Value> = apps
+        .iter()
+        .map(|app| json!({ "app_name": app, "build_version": version }))
+        .collect();
+    std::fs::write(
+        &rig.ctx.paths.assets_json,
+        json!({ "Windows": assets }).to_string(),
+    )
+    .unwrap();
+}
+
+/// A DLC the account no longer has cannot be updated: it is left as it is, and the game's update is still done.
+#[tokio::test]
+async fn a_dlc_the_account_no_longer_has_is_left_alone() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+    owns(&rig, &[APP, DLC_LEFT_OUT], "2.0");
+    let done = case(rig.tmp.path(), "done", DONE_LINES, 0, None, false);
+
+    let answer = run_update(&rig, &done).await;
+
+    assert_eq!(answer, json!({ "status": "done" }));
+    assert_eq!(rig.spawn_count(), 1);
+}
+
+/// An outdated DLC has no card of its own, so it is offered as an update of its game, once.
+#[tokio::test]
+async fn an_outdated_dlc_is_offered_as_an_update_of_its_game() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+    let offered = || {
+        gamelib_legendary::disk::assets::check(&rig.ctx)
+            .ok()
+            .unwrap()
+    };
+
+    owns(&rig, &[APP, DLC, OTHER_GAME, DLC_OF_ANOTHER], "2.0");
+    assert_eq!(offered(), [APP, OTHER_GAME]);
+
+    let mut installed = with_dlc(&rig, installed_with(&rig, Some("2.0")), "2.0");
+    installed[OTHER_GAME]["version"] = json!("2.0");
+    write_installed(&rig, &installed);
+    assert!(offered().is_empty());
+
+    installed[DLC]["version"] = json!("1.0");
+    write_installed(&rig, &installed);
+    assert_eq!(offered(), [APP]);
+}
+
 /// The argv the stub was run with for `app`'s own case in `case`.
 fn argv_for(case: &Path, app: &str) -> Value {
     let text = std::fs::read_to_string(case.join(app).join("record.json"))

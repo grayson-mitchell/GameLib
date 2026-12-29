@@ -109,6 +109,13 @@ const DELTAS: &[(&str, &[&str])] = &[
         &["install--darwin--interrupted"],
     ),
     ("gog-install-language-defaults-to-en-us", &[]),
+    (
+        "gog-install-records-the-branch",
+        &[
+            "install--darwin--dlcs-build-workers",
+            "install--darwin--private-branch-password",
+        ],
+    ),
     // No recorded case reaches the arm; `an_update_whose_setup_fails_still_answers_done_and_warns` holds it.
     ("gog-update-setup-failure-is-a-warning", &[]),
     ("gog-update-dlc-uninstallers-scanned-in-name-order", &[]),
@@ -147,6 +154,16 @@ fn expected_case(name: &str, golden: &Value) -> Value {
             "status": "error",
             "error": "game info folder is undefined in GOG install"
         });
+    }
+    // `gog-install-records-the-branch`: the TS recorded no channel, so the next update went to the default one.
+    if named("gog-install-records-the-branch") {
+        let branch = case["input"]["branch"].clone();
+        case["installed"]["after"][0]["branch"] = branch.clone();
+        for frame in case["bus"].as_array_mut().into_iter().flatten() {
+            if frame["args"][0]["install"].is_object() {
+                frame["args"][0]["install"]["branch"] = branch.clone();
+            }
+        }
     }
     // `gog-update-keeps-the-installed-branch`: the install info is asked for the branch the game is on, and the record keeps
     // it; the TS asked for the default branch and wrote `branch: undefined` over it.
