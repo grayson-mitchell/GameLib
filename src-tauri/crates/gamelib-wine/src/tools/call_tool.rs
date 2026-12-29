@@ -10,6 +10,7 @@
 use serde::Deserialize;
 
 use crate::ctx::WineCtx;
+use crate::manager::log_info;
 use crate::wine_cmd::command::{run_wine_command_for_game, ForGameArgs, ForGameError};
 use crate::wine_cmd::env::GameSettingsView;
 use crate::wine_cmd::WineHost;
@@ -89,11 +90,24 @@ impl CallToolArgs {
 
 /// Runs the tool's wine command, `wait` false, through the guards of `run_wine_command_for_game`.
 /// Answers nothing (`undefined` in the TS): a refused command is only a log line.
+///
+/// A game has one winecfg at a time: while its first is open or still opening, another call starts
+/// nothing. The renderer's button cannot hold this alone, its state is lost when the settings close.
 pub async fn call_tool(
     ctx: &WineCtx,
     args: CallToolArgs,
     host: &WineHost,
 ) -> Result<Value, ForGameError> {
+    let _winecfg = if args.tool == Tool::Winecfg {
+        let key = format!("{}:{}", args.runner, args.app_name);
+        let Some(slot) = ctx.tools.begin_winecfg(&key) else {
+            log_info(ctx, &format!("winecfg is already open for {key}"));
+            return Ok(Value::Null);
+        };
+        Some(slot)
+    } else {
+        None
+    };
     if let Some(command) = args.command(ctx.engine.platform) {
         run_wine_command_for_game(ctx, command, host).await?;
     }

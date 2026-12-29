@@ -8,7 +8,7 @@
 //! it is here because the same boot-owned object carries the winetricks half, which 87-28 and later
 //! use, and the plan assigns the whole object to this slice.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use serde_json::Value;
@@ -31,6 +31,8 @@ pub struct ToolsState {
     installing: InstallingSlot,
     catalog: Arc<Mutex<HashMap<String, Vec<Value>>>>,
     script_metadata: Arc<Mutex<CachedMetadata>>,
+    /// The games (`<runner>:<appName>`) whose winecfg is open or still opening.
+    winecfg: Arc<Mutex<HashSet<String>>>,
     /// The winetricks environment reports and their one change listener (87-32).
     pub winetricks_env: Arc<WinetricksEnvironment>,
 }
@@ -50,6 +52,19 @@ pub struct InstallSlot<'a> {
 impl Drop for InstallSlot<'_> {
     fn drop(&mut self) {
         lock(&self.state.installing).clear();
+    }
+}
+
+/// One game's open winecfg. Dropping it lets the next press open one again, however the run ended.
+#[must_use = "the winecfg counts as open only while this value lives"]
+pub struct WinecfgSlot<'a> {
+    state: &'a ToolsState,
+    key: String,
+}
+
+impl Drop for WinecfgSlot<'_> {
+    fn drop(&mut self) {
+        lock(&self.state.winecfg).remove(&self.key);
     }
 }
 
@@ -83,6 +98,16 @@ impl ToolsState {
         *slot = component.to_string();
         drop(slot);
         Ok(InstallSlot { state: self })
+    }
+
+    /// Marks the winecfg of `key` (`<runner>:<appName>`) open; `None` when it already is.
+    pub fn begin_winecfg(&self, key: &str) -> Option<WinecfgSlot<'_>> {
+        lock(&self.winecfg)
+            .insert(key.to_string())
+            .then(|| WinecfgSlot {
+                state: self,
+                key: key.to_string(),
+            })
     }
 
     /// The cached catalog of `key` (`<runner>:<appName>`), if any.

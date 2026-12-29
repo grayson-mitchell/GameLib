@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gamelib_core::clock::SystemClock;
-use gamelib_core::process::SpecOutput;
+use gamelib_core::process::{BoxFuture, LineSink, ProcSpec, SpecOutput, SpecRunner};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_engine::sinks::EngineLog;
@@ -502,6 +502,63 @@ async fn winecfg_spawns_wine_with_winecfg_and_does_not_wait() {
     assert_eq!(spawns[0].program, rig.wine.to_string_lossy());
     assert_eq!(spawns[0].argv, ["winecfg"]);
     assert_eq!(spawns[0].cwd, None);
+}
+
+/// Records each spawn on the scripted runner, then keeps the program open until `close` lets it end.
+struct HeldRunner {
+    inner: Arc<ScriptedSpecRunner>,
+    close: Arc<tokio::sync::Semaphore>,
+}
+
+impl SpecRunner for HeldRunner {
+    fn run(&self, spec: ProcSpec, on_line: Option<LineSink>) -> BoxFuture<SpecOutput> {
+        let run = self.inner.run(spec, on_line);
+        let close = Arc::clone(&self.close);
+        Box::pin(async move {
+            close.acquire().await.unwrap().forget();
+            run.await
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_game_has_one_winecfg_open_at_a_time() {
+    let mut rig = rig(Platform::Linux);
+    let close = Arc::new(tokio::sync::Semaphore::new(0));
+    rig.ctx = rig.ctx.clone().with_proc(Arc::new(HeldRunner {
+        inner: rig.runner.clone(),
+        close: Arc::clone(&close),
+    }));
+    let exe = rig.home.root().join("setup.exe");
+    let mut first = Box::pin(call(&rig, tool(&rig, json!({}))));
+    assert!(answer_now(&mut first).await.is_none(), "it is open");
+    assert_eq!(rig.spawned(), 1);
+
+    // A second press answers at once and starts nothing.
+    let mut second = Box::pin(call(&rig, tool(&rig, json!({}))));
+    assert_eq!(answer_now(&mut second).await, Some(Ok(Value::Null)));
+    assert_eq!(rig.spawned(), 1);
+
+    // Another game's winecfg and this game's Run EXE are not held back.
+    let mut other = Box::pin(call(&rig, tool(&rig, json!({ "appName": "2" }))));
+    assert!(answer_now(&mut other).await.is_none());
+    let run_exe = json!({ "tool": "runExe", "exe": exe });
+    let mut run_exe = Box::pin(call(&rig, tool(&rig, run_exe)));
+    assert!(answer_now(&mut run_exe).await.is_none());
+    assert_eq!(rig.spawned(), 3);
+
+    // Once the first is closed, a press opens one again.
+    close.add_permits(4);
+    assert_eq!(first.await, Ok(Value::Null));
+    assert_eq!(call(&rig, tool(&rig, json!({}))).await, Ok(Value::Null));
+    assert_eq!(rig.spawned(), 4);
+}
+
+/// The answer of `future` if it has one within a moment, else `None` with the future still running.
+async fn answer_now<F: std::future::Future + Unpin>(future: &mut F) -> Option<F::Output> {
+    tokio::time::timeout(std::time::Duration::from_millis(50), future)
+        .await
+        .ok()
 }
 
 #[tokio::test]

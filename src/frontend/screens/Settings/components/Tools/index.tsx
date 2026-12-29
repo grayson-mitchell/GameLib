@@ -79,7 +79,10 @@ export default function Tools() {
           <button
             data-testid="wineCFG"
             className={classNames('button outline', { active: winecfgRunning })}
-            onClick={async () => callTools('winecfg')}
+            onClick={async () => {
+              // One winecfg at a time: the call lasts until its window is closed.
+              if (!winecfgRunning) await callTools('winecfg')
+            }}
           >
             <span className="toolTitle">Winecfg</span>
           </button>

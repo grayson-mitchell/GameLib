@@ -105,6 +105,18 @@ describe('the Tools buttons', () => {
     expect(logError).not.toHaveBeenCalled()
   })
 
+  it('ignores another Winecfg press until the first one is closed', async () => {
+    const { winecfg } = await mount()
+    await click(winecfg)
+    await click(winecfg)
+    expect(callTool).toHaveBeenCalledTimes(1)
+    expect(running(winecfg)).toBe(true)
+
+    await finish(() => settle.resolve())
+    await click(winecfg)
+    expect(callTool).toHaveBeenCalledTimes(2)
+  })
+
   it.each([
     ['winecfg', 'winecfg'],
     ['runExe', 'runExe']
