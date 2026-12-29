@@ -27,3 +27,10 @@ Read from source, not reproduced live.
 - A handler that never answers now leaves a switch pulsing at its requested position until the page remounts.
 - Decide: delete the branches, or bound `invoke` again. If a bound returns, also reword the `runRowAction`
   hand-off log line, which speaks of "the game" and reads oddly for Runs for me.
+
+## From plan 100-26 (2026-12-29): one Meta test needs a downloaded file
+
+- `meta/__tests__/downloadHelperBinaries.test.ts`, the case named "the real committed public/bin/.release_tags still
+  parses", reads a file that is gitignored (`public/bin/.gitignore`) and written by `pnpm download-helper-binaries`.
+- It fails with ENOENT in a fresh checkout or worktree until that command has run. The test name says "committed".
+  Not caused by phase 100. CI's own setup was not checked.
