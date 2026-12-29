@@ -53,6 +53,7 @@ The sign-in fix (`1751803b`) is macOS code: it was not compiled or run here, onl
 
 ## Coverage
 
-All the Rust code was read, in two passes. `inprocess_args.rs` in the shell was only skimmed, and the data in
-`shim_tables.rs` was not checked entry by entry. Code that calls macOS or Windows directly was read but could not be
-compiled or run in the Linux cloud container.
+Two passes. The second read the desktop shell, the Steam bridge and the code that calls macOS or Windows directly. The
+store libraries and the launch code were mostly read, not completely. `inprocess_args.rs` in the shell was only skimmed,
+and the data in `shim_tables.rs` was not checked entry by entry. macOS and Windows code was read but could not be compiled
+or run in the Linux cloud container.
