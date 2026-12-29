@@ -43,21 +43,31 @@ pub fn backend_label(backend: NotificationBackend) -> &'static str {
     }
 }
 
-/// The body to hand a freedesktop notification server that advertised `capabilities`. Every body reaches
-/// here as plain text, but a server with `body-markup` parses it: a raw `&` or `<` in a game title could
-/// break the text or turn into bold, a link or an image. For such a server the three markup characters are
-/// escaped; for any other the escapes would be shown, so the text stays as it is. The title is not markup
-/// in the spec and never comes here.
+/// COSMIC's notification server, by the name it gives in `GetServerInformation`.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+const COSMIC_SERVER: &str = "cosmic-notifications";
+
+/// The body to hand the freedesktop notification server called `server` that advertised `capabilities`.
+/// Every body reaches here as plain text, but a server with `body-markup` parses it: a raw `&` or `<` in a
+/// game title could break the text or turn into bold, a link or an image. For such a server the three markup
+/// characters are escaped; for any other the escapes would be shown, so the text stays as it is. The title is
+/// not markup in the spec and never comes here.
+///
+/// COSMIC (seen on 1.12.0) advertises `body-markup` and reads tags, but never decodes an escape, so
+/// `&amp;` is shown as typed. A raw `&` or `>` is safe there. A raw `<` drops the text after it and nothing keeps it,
+/// so it becomes the lookalike `\u{2039}`.
 // Linux only; still unit-tested on every OS, so unused (not dead) elsewhere.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-pub fn freedesktop_body(body: &str, capabilities: &[String]) -> String {
-    if capabilities.iter().any(|c| c == "body-markup") {
+pub fn freedesktop_body(body: &str, server: &str, capabilities: &[String]) -> String {
+    if !capabilities.iter().any(|c| c == "body-markup") {
+        body.to_string()
+    } else if server == COSMIC_SERVER {
+        body.replace('<', "\u{2039}")
+    } else {
         // `&` first, so the escapes below are not escaped again.
         body.replace('&', "&amp;")
             .replace('<', "&lt;")
             .replace('>', "&gt;")
-    } else {
-        body.to_string()
     }
 }
 
@@ -159,18 +169,43 @@ mod tests {
         let markup = caps(&["actions", "body", "body-markup"]);
         let body = "A & B <b>x</b> &amp;";
         assert_eq!(
-            freedesktop_body(body, &markup),
+            freedesktop_body(body, "gnome-shell", &markup),
             "A &amp; B &lt;b&gt;x&lt;/b&gt; &amp;amp;"
         );
         assert_eq!(
-            freedesktop_body("Plain é 🎮 \"q\"\n", &markup),
+            freedesktop_body("Plain é 🎮 \"q\"\n", "gnome-shell", &markup),
             "Plain é 🎮 \"q\"\n"
         );
         assert_eq!(
-            freedesktop_body(body, &caps(&["body", "body-hyperlinks"])),
+            freedesktop_body(body, "gnome-shell", &caps(&["body", "body-hyperlinks"])),
             body
         );
-        assert_eq!(freedesktop_body(body, &[]), body);
+        assert_eq!(freedesktop_body(body, "", &[]), body);
+        // The name could not be read, but the server parses markup: the spec's escapes.
+        assert_eq!(freedesktop_body("A & B", "", &markup), "A &amp; B");
+    }
+
+    #[test]
+    fn cosmic_gets_no_escapes_and_no_raw_angle_bracket() {
+        let markup = vec!["body".to_string(), "body-markup".to_string()];
+        for (body, sent) in [
+            ("Tom & Jerry", "Tom & Jerry"),
+            ("A > B &amp;", "A > B &amp;"),
+            ("I <3 You", "I \u{2039}3 You"),
+            (
+                "<b>x</b> 1 < 2 end",
+                "\u{2039}b>x\u{2039}/b> 1 \u{2039} 2 end",
+            ),
+        ] {
+            assert_eq!(
+                freedesktop_body(body, "cosmic-notifications", &markup),
+                sent
+            );
+        }
+        assert_eq!(
+            freedesktop_body("a < b", "cosmic-notifications", &[]),
+            "a < b"
+        );
     }
 
     #[test]

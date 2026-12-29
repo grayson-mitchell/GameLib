@@ -36,8 +36,14 @@ pub(crate) fn show_notification(
             if let Some(body) = body {
                 // A server that cannot be asked gets the text as it is.
                 let capabilities = notify_rust::get_capabilities().unwrap_or_default();
-                builder =
-                    builder.body(notification_backend::freedesktop_body(&body, &capabilities));
+                let server = notify_rust::get_server_information()
+                    .map(|info| info.name)
+                    .unwrap_or_default();
+                builder = builder.body(notification_backend::freedesktop_body(
+                    &body,
+                    &server,
+                    &capabilities,
+                ));
             }
             if let Err(e) = builder.show() {
                 shell_log_detail("notification: could not be shown", &e);
@@ -64,17 +70,22 @@ mod tests {
     use super::*;
 
     /// Shows a real notification, to be read by a person: the body must show `&`, `<b>` and `&amp;` as typed,
-    /// with nothing bold. Run it with
+    /// with nothing bold, all the way to `end`. On COSMIC each `<` is the lookalike `\u{2039}`. Run it with
     /// `cargo test -p gamelib-shell a_real_server_shows_markup_characters_as_typed -- --ignored`.
     #[test]
     #[ignore = "needs a desktop with a notification server"]
     fn a_real_server_shows_markup_characters_as_typed() {
         let capabilities = notify_rust::get_capabilities().expect("a notification server");
-        println!("capabilities: {capabilities:?}");
+        let server = notify_rust::get_server_information().expect("a notification server");
+        println!("server: {server:?}, capabilities: {capabilities:?}");
         let body = "Tom & Jerry <b>not bold</b> 1 < 2 > 0 &amp; end";
         notify_rust::Notification::new()
             .summary("GameLib markup check")
-            .body(&notification_backend::freedesktop_body(body, &capabilities))
+            .body(&notification_backend::freedesktop_body(
+                body,
+                &server.name,
+                &capabilities,
+            ))
             .show()
             .expect("shown");
     }

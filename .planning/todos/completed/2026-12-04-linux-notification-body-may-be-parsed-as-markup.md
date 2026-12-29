@@ -51,4 +51,15 @@ advertises `body-markup` and accepted it.
 
 Seen on GNOME Shell 42.9 (operator, 2026-12-27): a body escaped this way, sent over D-Bus, showed `<b>` and `</b>` as typed.
 
-Still to see: a notification from a GameLib build with this fix, and one other server (KDE, say).
+## Second server: COSMIC (2026-12-28)
+
+cosmic-notifications 1.12.0 advertises `body-markup` and reads tags, but never decodes an escape: the body escaped above showed
+`&amp;` and `&lt;` as typed (operator, Pop!_OS 24.04). A raw `<` there drops the text after it. Fixed in `f10258a036`: on that server `&`
+and `>` go out raw and `<` becomes the lookalike `‹`; every other server is unchanged. The operator read the new body correctly
+on screen.
+
+## Closed (2026-12-29)
+
+An installed AppImage with both fixes (local build of `f5ccc23569`) showed "Paths & Danger" / "Installation Finished" correctly on COSMIC
+(operator). There the `&` is in the title. No body with these characters was seen from a build, because no game in the operator's
+library puts one there on Linux. That part rests on the unit tests and on the test bodies read on screen on GNOME Shell and COSMIC.
