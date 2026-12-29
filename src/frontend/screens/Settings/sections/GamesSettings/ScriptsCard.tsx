@@ -13,7 +13,7 @@ import SettingsCard from './SettingsCard'
  * bridge install, or Launch without Steam where the backend says it applies.
  * Who launches decides, not the operating system.
  */
-export function gameLibLaunchesSteamGame(facts: {
+function gameLibLaunchesSteamGame(facts: {
   bridgeInstall: boolean
   withoutSteam: boolean
   verdict: SteamDirectLaunchView | undefined

@@ -1,47 +1,30 @@
+/**
+ * No DOM renderer in this project: the component function is called directly and
+ * effects run synchronously. No jest.mock (the ceiling in meta/jestMockCeiling.cjs):
+ * React's hooks, the zustand hook and react-i18next are spied on their real modules.
+ */
+import 'frontend/testUtils/tauriWindow'
+import React from 'react'
 import type { ReactElement } from 'react'
+// react-i18next re-exports through non-configurable getters, so the module that owns the hook is spied.
+const useTranslationModule = jest.requireActual<{
+  useTranslation: () => unknown
+}>(
+  '../../../../../../../node_modules/react-i18next/dist/commonjs/useTranslation.js'
+)
+import * as engineStore from 'frontend/state/EngineState'
+import ScriptsCard from '../ScriptsCard'
 
-// No DOM renderer in this project: drive the component function directly with
-// hooks stubbed (effects run synchronously).
 let mockContext: Record<string, unknown> = {}
 let mockStore: Record<string, unknown> = {}
 let mockWithoutSteam = false
 let mockVerdict: unknown
-const mockSet = jest.fn()
-jest.mock('react', () => ({
-  ...jest.requireActual<typeof import('react')>('react'),
-  useContext: () => mockContext,
-  useState: () => [mockVerdict, jest.fn()],
-  useEffect: (fn: () => void) => {
-    fn()
-  }
-}))
-jest.mock('frontend/state/EngineState', () => ({
-  engineStateKey: (r: string, a: string) => `${r}:${a}`,
-  useEngineState: Object.assign(
-    (sel: (s: { byGame: Record<string, unknown> }) => unknown) =>
-      sel({ byGame: mockStore }),
-    { getState: () => ({ set: mockSet }) }
-  )
-}))
-jest.mock('../../../SettingsContext', () => ({ __esModule: true, default: {} }))
-jest.mock('frontend/hooks/useSetting', () => ({
-  __esModule: true,
-  default: () => [mockWithoutSteam, jest.fn()]
-}))
-jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (_k: string, d: string) => d })
-}))
-jest.mock('../../../components', () => ({
-  AfterLaunchScriptPath: () => null,
-  BeforeLaunchScriptPath: () => null
-}))
-
-import ScriptsCard from '../ScriptsCard'
 
 const getEngineState = jest.fn()
 const verdict = jest.fn()
 const render = () => (ScriptsCard as unknown as () => ReactElement | null)()
 
+const api = window.api
 beforeEach(() => {
   mockContext = { isDefault: false, appName: '1', runner: 'steam' }
   mockStore = {}
@@ -49,9 +32,36 @@ beforeEach(() => {
   mockVerdict = undefined
   getEngineState.mockReset().mockResolvedValue(null)
   verdict.mockReset().mockResolvedValue({ applies: true })
-  ;(globalThis as unknown as { window: unknown }).window = {
-    api: { getEngineState, steamDirectLaunchVerdict: verdict }
-  }
+  window.api = {
+    getEngineState,
+    steamDirectLaunchVerdict: verdict
+  } as unknown as typeof window.api
+
+  // The real useSetting reads this context too.
+  jest.spyOn(React, 'useContext').mockImplementation((() => ({
+    ...mockContext,
+    getSetting: (key: string, fallback: unknown) =>
+      key === 'launchWithoutSteam' ? mockWithoutSteam : fallback,
+    setSetting: jest.fn()
+  })) as never)
+  jest
+    .spyOn(React, 'useState')
+    .mockImplementation((() => [mockVerdict, jest.fn()]) as never)
+  jest.spyOn(React, 'useEffect').mockImplementation(((fn: () => unknown) => {
+    fn()
+  }) as never)
+  jest
+    .spyOn(useTranslationModule, 'useTranslation')
+    .mockImplementation((() => ({ t: (_k: string, d: string) => d })) as never)
+  jest
+    .spyOn(engineStore, 'useEngineState')
+    .mockImplementation(((
+      sel: (s: { byGame: Record<string, unknown> }) => unknown
+    ) => sel({ byGame: mockStore })) as never)
+})
+afterAll(() => {
+  jest.restoreAllMocks()
+  window.api = api
 })
 
 describe('ScriptsCard', () => {
