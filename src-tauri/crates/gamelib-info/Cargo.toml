@@ -40,8 +40,9 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # The version gamelib-safety already locks.
 unicode-normalization = "0.1"
 # The wiki wikitext patterns (86-20): every pattern spells its JS semantics out (`.`, `\s`, `\d`), so no
-# Unicode table feature is needed (and a stray `\s` or `\d` fails to compile rather than quietly matching
-# the Rust set). The version the lockfile already holds (a transitive dependency).
+# Unicode table feature is needed. Avoiding the shorthand classes is a convention the build does not enforce: cargo
+# unifies features across the build graph (in the shell, tauri-utils turns on regex's defaults), so a stray `\s`,
+# `\d` or `\w` compiles there and matches the Rust set. The version the lockfile already holds.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # Fixed-offset civil time only (the cache timestamps): no tz database is read.
 jiff = { version = "0.2", default-features = false, features = ["std"] }

@@ -37,10 +37,11 @@ url = "2"
 # JS `encodeURIComponent` parity for the key-redeem and order paths.
 percent-encoding = "2"
 # The Humble page and key-text patterns: every pattern spells its JS semantics out (`.`, `\s`, `\d`), so
-# no Unicode table feature is needed (and a stray `\s` or `\d` fails to compile rather than quietly
-# matching the Rust set; the gamelib-info rule). The version the lockfile already holds. `unicode-gencat`
-# (and nothing else) is on for the Steam app-id resolver, whose JS patterns are `\p{M}`, `\p{L}` and
-# `\p{N}` over the `u` flag; it adds no `\s`, `\d` or `\w`, so a stray shorthand class still fails to compile.
+# no Unicode table feature is needed for them. Avoiding the shorthand classes is a convention the build does not
+# enforce: `unicode-gencat` alone admits `\d`, and cargo unifies features across the build graph (in the shell,
+# tauri-utils turns on regex's defaults), so a stray `\s`, `\d` or `\w` compiles there and matches the Rust set.
+# The version the lockfile already holds. `unicode-gencat` is on for the Steam app-id resolver, whose JS patterns
+# are `\p{M}`, `\p{L}` and `\p{N}` over the `u` flag.
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-gencat"] }
 # NFKD for the resolver's title match (`String.prototype.normalize('NFKD')`). Already in the lockfile and in use by
 # gamelib-info and gamelib-safety; no new package.

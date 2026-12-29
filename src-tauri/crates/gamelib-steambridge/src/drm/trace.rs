@@ -17,8 +17,9 @@
 //! **Lengths are UTF-16 code units.** The TypeScript caps are `String.length`, which counts UTF-16 units, so the caps here
 //! count the same: a path with an astral character is two units there and must be two here.
 //!
-//! **The patterns.** The crate's `regex` is built lean (no Unicode tables): `\d`, `\s` and `\w` do not compile, so the
-//! patterns spell `[0-9]` and the JS whitespace set out ([`JS_SPACE`]).
+//! **The patterns.** They spell `[0-9]` and the JS whitespace set out ([`JS_SPACE`]) and never use `\d`, `\s` or `\w`,
+//! whose Rust sets differ. The build does not enforce this: the crate asks for `regex` without Unicode tables, but
+//! feature unification turns them on in the shell build, and a shorthand compiles there.
 //!
 //! Secret hygiene (T-28-04): nothing here logs a path, a pid or trace text.
 

@@ -66,7 +66,8 @@ gamelib-proc = { path = "../gamelib-proc" }
 # enters the tree.
 getrandom = "0.2"
 # The helper's three stderr line patterns (96-02), kept as close to the `helperSpawn.ts` regexes as Rust allows.
-# Already locked at 1.13.1 and built lean (no unicode tables), as gamelib-launch and gamelib-info build it.
+# Already locked at 1.13.1. This crate asks for no unicode tables, as gamelib-launch and gamelib-info do, but cargo's
+# feature unification turns them on in the shell build.
 regex = { version = "1", default-features = false, features = ["std", "perf"] }
 # The session reaches into the engine for three things: the monitor (96.2-03) reads `ps` lines with
 # `launch::process_listing::parse_ps_line`, so the parse is the one the non-Steam first-match watcher uses; the launch

@@ -11,8 +11,9 @@
 //! Phase 92 deletes the TypeScript.
 //!
 //! The patterns spell their JavaScript semantics out. JavaScript's `\S` is the complement of its white
-//! space set (which holds U+FEFF and U+00A0), and this crate builds `regex` without `unicode-perl`, so
-//! `\S` does not compile; it is written as an explicit class, and a test checks that class against
+//! space set (which holds U+FEFF and U+00A0). Rust's `\S` is a different set (its white space has no
+//! U+FEFF), and whether it compiles at all depends on the `regex` features the whole build unifies to, so
+//! it is written as an explicit class, and a test checks that class against
 //! [`crate::js_date::is_js_whitespace`] over the whole BMP.
 
 use regex::Regex;

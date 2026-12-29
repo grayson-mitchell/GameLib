@@ -35,7 +35,7 @@ url = "2"
 # JS `encodeURIComponent` parity for the artwork and `steam://` URLs.
 percent-encoding = "2"
 # The VDF and desktop-entry text patterns: every pattern spells its JS semantics out (`.`, `\s`, `\d`),
-# so no Unicode table feature is needed (the gamelib-info rule).
+# so no Unicode table feature is needed for them (a convention, not enforced by the build: see gamelib-info).
 # `unicode-gencat` is the one table the Windows icon scan needs: its name normalisation is JS's
 # `[^\p{L}\p{N}]` (the gamelib-humble precedent).
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode-gencat"] }

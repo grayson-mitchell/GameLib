@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: any
 ready: code
+resolved: 2026-12-29
+resolution: "Comments now say the no-shorthand rule is a convention the build does not enforce, in the listed files plus gamelib-humble user_agent.rs and gamelib-steambridge (Cargo.toml, drm/trace.rs). No source-scan test added to these crates."
 ---
 
 ## Problem

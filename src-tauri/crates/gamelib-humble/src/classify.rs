@@ -7,8 +7,9 @@
 //! `tests/vectors_classify.rs`) and to the named tests of `classify.test.ts` at the bottom of this
 //! file. Where JavaScript semantics matter they are spelled out: `new Date(string)` is
 //! [`crate::js_date`], `Object.keys` order is [`crate::js_value::JsValue::keys`], and every regex
-//! uses explicit ASCII classes (the crate builds `regex` without Unicode tables, so a Perl shorthand
-//! class fails to compile instead of quietly matching a different set).
+//! uses explicit ASCII classes. That is a convention the build does not enforce: feature unification can
+//! turn on `regex`'s Unicode tables, and a Perl shorthand class then compiles and quietly matches a
+//! different set.
 //!
 //! Order data arrives as [`JsValue`], the order-preserving JSON the diagnostics need.
 
