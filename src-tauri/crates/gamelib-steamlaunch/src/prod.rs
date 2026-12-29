@@ -61,11 +61,11 @@ use gamelib_proc::{
     probe, signal_stamped_pid, SpecProcRunner, StampedOutcome, StampedPid, StampedSignal,
 };
 use gamelib_steambridge::drm_stamp::{
-    detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper,
+    detect_exe_steam_drm_with, detect_launch_drm_wrapper_with, DrmSignal, Wrapper,
 };
 use gamelib_steambridge::install::root::resolve_bridge_game_install_root;
 use gamelib_steambridge::launch_exe::resolve_launch_exe;
-use gamelib_steambridge::ports::BridgeCtx;
+use gamelib_steambridge::ports::{BridgeCtx, PeScans};
 use gamelib_steambridge::walk::{
     find_runtime_loaded_steam_api_dlls, find_unreal_layout, resolve_walk_root,
 };
@@ -1034,35 +1034,11 @@ impl BridgeProbes for ProdBridgeProbes {
 
     fn pe_drm(&self, exe: &Path) -> Option<PeDrm> {
         let (_, bottle) = self.bottle()?;
-        let launch = detect_launch_drm_wrapper(&self.bridge, &bottle, exe);
-        // `undefined` when nothing was read: cannot tell.
-        let wrapper = launch.drm_wrapper?;
-        match detect_exe_steam_drm(&self.bridge, &launch.drm_exe) {
-            DrmSignal::Absent => None,
-            DrmSignal::Ceg(_) => Some(PeDrm::Ceg),
-            DrmSignal::Clean => Some(if wrapper == Wrapper::Steamstub {
-                PeDrm::Steamstub
-            } else {
-                PeDrm::None
-            }),
-        }
+        pe_drm_in(self.bridge.scans.as_ref(), &bottle, exe)
     }
 
     fn pe_imports(&self, exe: &Path) -> PeImports {
-        let Ok(reply) = self.bridge.scans.steam_api_imports(exe, &self.app_id) else {
-            log::warn!(
-                "direct-launch: the Steam API import scan failed for appId {}",
-                self.app_id
-            );
-            return PeImports::Error;
-        };
-        if reply["status"].as_str() == Some("error") {
-            return PeImports::Error;
-        }
-        match reply["arch"].as_str() {
-            Some(arch) if arch != "none" => PeImports::SteamApi,
-            _ => PeImports::None,
-        }
+        pe_imports_of(self.bridge.scans.as_ref(), &self.app_id, exe)
     }
 
     fn pe_steam_api_dlls(&self, exe: &Path) -> usize {
@@ -1072,15 +1048,55 @@ impl BridgeProbes for ProdBridgeProbes {
         let install_root =
             resolve_bridge_game_install_root(&self.bridge.paths.user_home, &name, exe);
         let root = resolve_walk_root(&bottle, exe, install_root.as_deref());
-        let unreal = exe
-            .parent()
-            .and_then(|folder| find_unreal_layout(&bottle, folder));
-        let extra: Vec<PathBuf> = unreal
-            .and_then(|layout| layout.steamworks_dir)
-            .into_iter()
-            .collect();
-        find_runtime_loaded_steam_api_dlls(&root, &extra).len()
+        steam_api_dlls_in(&bottle, &root, exe)
     }
+}
+
+// The PE rules the bridge arm and the arms for an installed game (`crate::installed`) share (D-05). `container`
+// is the folder the game's layout must stay inside: the bridge bottle, or the install folder.
+
+/// `peDrm`: CEG, else SteamStub, else neither. `None` when nothing was read: cannot tell.
+pub(crate) fn pe_drm_in(scans: &dyn PeScans, container: &Path, exe: &Path) -> Option<PeDrm> {
+    let launch = detect_launch_drm_wrapper_with(scans, container, exe);
+    // `undefined` when nothing was read: cannot tell.
+    let wrapper = launch.drm_wrapper?;
+    match detect_exe_steam_drm_with(scans, &launch.drm_exe) {
+        DrmSignal::Absent => None,
+        DrmSignal::Ceg(_) => Some(PeDrm::Ceg),
+        DrmSignal::Clean => Some(if wrapper == Wrapper::Steamstub {
+            PeDrm::Steamstub
+        } else {
+            PeDrm::None
+        }),
+    }
+}
+
+/// `peImports`: whether the exe's import closure names the Steam API.
+pub(crate) fn pe_imports_of(scans: &dyn PeScans, app_id: &str, exe: &Path) -> PeImports {
+    let Ok(reply) = scans.steam_api_imports(exe, app_id) else {
+        log::warn!("direct-launch: the Steam API import scan failed for appId {app_id}");
+        return PeImports::Error;
+    };
+    if reply["status"].as_str() == Some("error") {
+        return PeImports::Error;
+    }
+    match reply["arch"].as_str() {
+        Some(arch) if arch != "none" => PeImports::SteamApi,
+        _ => PeImports::None,
+    }
+}
+
+/// `peSteamApiDlls`: the `steam_api(64).dll` files under `root`, and under the Unreal Steamworks folder of an
+/// Unreal layout beside `exe`.
+pub(crate) fn steam_api_dlls_in(container: &Path, root: &Path, exe: &Path) -> usize {
+    let unreal = exe
+        .parent()
+        .and_then(|folder| find_unreal_layout(container, folder));
+    let extra: Vec<PathBuf> = unreal
+        .and_then(|layout| layout.steamworks_dir)
+        .into_iter()
+        .collect();
+    find_runtime_loaded_steam_api_dlls(root, &extra).len()
 }
 
 #[cfg(test)]

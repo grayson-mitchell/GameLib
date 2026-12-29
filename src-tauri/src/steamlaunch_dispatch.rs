@@ -1871,6 +1871,8 @@ mod tests {
                 follow: None,
                 bridge: None,
                 scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
+                pe_scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+                libraries: fake.clone(),
             },
             route: RouteHost {
                 known_fix_drm: fake.clone(),

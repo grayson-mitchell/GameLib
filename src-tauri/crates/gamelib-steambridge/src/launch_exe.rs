@@ -41,7 +41,7 @@ use crate::ports::BridgeCtx;
 use crate::verdict::{read_bridge_verdict, set_launch_target, LaunchTarget};
 
 /// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
-const DEFAULT_LAUNCH_BRANCH: &str = "public";
+pub const DEFAULT_LAUNCH_BRANCH: &str = "public";
 
 /// The Windows launch entry as PICS spells it (raw executable, installdir).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,7 +54,7 @@ pub struct WindowsLaunch {
 
 /// `Object.values` over a PICS `config.launch`: integer-like keys ascending, then the rest. The member
 /// order of a parsed `Value` is sorted, so `"10"` would sort ahead of `"2"` without this.
-fn launch_entries(launch: &Value) -> Vec<&Value> {
+pub fn launch_entries(launch: &Value) -> Vec<&Value> {
     match launch {
         Value::Array(items) => items.iter().collect(),
         Value::Object(map) => {
@@ -90,7 +90,7 @@ fn array_index(key: &str) -> Option<u32> {
 
 /// `launchEntryAppliesToBranch`: an entry with no (or a blank) `config.betakey` applies to every branch;
 /// otherwise the comma-separated list must name `branch`.
-fn applies_to_branch(entry: &Value, branch: &str) -> bool {
+pub fn applies_to_branch(entry: &Value, branch: &str) -> bool {
     let Some(betakey) = entry["config"]["betakey"].as_str() else {
         return true;
     };
@@ -102,7 +102,7 @@ fn applies_to_branch(entry: &Value, branch: &str) -> bool {
 
 /// `launchEntryTypeRank`: lower sorts first. The `default` launch option, then an untyped entry, then the
 /// rest.
-fn type_rank(entry: &Value) -> u8 {
+pub fn type_rank(entry: &Value) -> u8 {
     match &entry["type"] {
         Value::String(kind) if kind == "default" => 0,
         Value::Null => 1,
@@ -511,7 +511,7 @@ fn stored_launch_target(ctx: &BridgeCtx, app_id: &str) -> Option<LaunchTarget> {
 /// The executable's segments: PICS writes Windows separators (`Binaries\Win32\XComGame.exe`), and some
 /// titles write `/`, so both split. An empty or `.` segment is dropped (what Node's `join` collapses); a
 /// `..` segment, a drive colon or a NUL refuses the whole executable.
-fn executable_segments(executable: &str) -> Option<Vec<&str>> {
+pub fn executable_segments(executable: &str) -> Option<Vec<&str>> {
     let mut out = Vec::new();
     for segment in executable.split(['\\', '/']) {
         if segment.is_empty() || segment == "." {

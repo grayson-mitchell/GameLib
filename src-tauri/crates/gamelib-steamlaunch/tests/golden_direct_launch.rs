@@ -412,6 +412,8 @@ fn replay(case: &GoldenCase) -> Vec<String> {
         follow: Some(follow),
         bridge: Some(Arc::new(ScriptedBridge(world.clone()))),
         scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
+        pe_scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+        libraries: Arc::new(NoFollowFacts),
     });
 
     let mut problems = Vec::new();
@@ -597,6 +599,8 @@ fn a_bridge_manifest_without_a_usable_installdir_is_not_installed() {
             follow: None,
             bridge: None,
             scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
+            pe_scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+            libraries: Arc::new(NoFollowFacts),
         };
         scripted.begin(&case.steps[0]);
         let verdict = direct::direct_launch_verdict(&ctx, &host, APP);

@@ -786,6 +786,8 @@ fn rig_with(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>, options: Watc
         }),
         bridge: None,
         scripts: scripts.clone(),
+        pe_scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+        libraries: world.clone(),
     });
     Rig {
         world,

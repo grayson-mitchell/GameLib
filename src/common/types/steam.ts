@@ -447,7 +447,7 @@ type SteamDirectLaunchUnavailableReason =
 export type SteamDirectLaunchView =
   | {
       applies: true
-      kind: 'mac-native' | 'bridge'
+      kind: 'mac-native' | 'bridge' | 'windows' | 'linux-native' | 'proton'
       warning: SteamDirectLaunchWarning
     }
   | { applies: false; reason: SteamDirectLaunchUnavailableReason }

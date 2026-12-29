@@ -59,6 +59,8 @@ pub mod direct;
 pub mod enrich;
 // The install route (90.2-18).
 pub mod install_route;
+// Launch without Steam for a game installed on Windows or Linux (quick 261229-vij).
+pub mod installed;
 // Why a watched launch ended with no game, and its notice (quick 261227-hqg).
 pub mod launch_miss;
 // The Mach-O probes (90.2-12).

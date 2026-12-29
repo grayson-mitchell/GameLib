@@ -8,7 +8,7 @@
       "kind": "answered",
       "verdict": {
         "applies": true,
-        "kind": "windows",
+        "kind": "wine",
         "warning": "none",
         "launch": {
           "binaryPath": "/games/x/x.app/Contents/MacOS/x",

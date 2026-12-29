@@ -90,7 +90,7 @@ describe('Engine control placement (quick 261104-tm6)', () => {
     expect(advanced).not.toContain('<EngineOverride />')
     expect(advanced).not.toContain('<SteamOverlayOverride />')
     const run = slice("index={'run'}>")
-    const gate = run.indexOf('{isMacSteamTitle && (')
+    const gate = run.indexOf('{isSteamTitle && (')
     expect(gate).toBeGreaterThan(-1)
     expect(run.indexOf('<SteamOverlayOverride />')).toBeGreaterThan(gate)
   })

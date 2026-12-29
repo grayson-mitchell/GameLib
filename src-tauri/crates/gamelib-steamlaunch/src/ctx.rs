@@ -29,6 +29,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_info::ctx::InfoCtx;
 use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_store::host::{Store, StoreHost};
@@ -323,6 +324,8 @@ pub fn production(p: Production) -> Installed {
             Arc::new(SteamcmLaunchPics),
         ))),
         scripts: contexts.scripts,
+        pe_scans: Arc::new(InProcessScans),
+        libraries: Arc::clone(&stop.libraries),
     };
     let route = RouteHost {
         known_fix_drm,
