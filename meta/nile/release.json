@@ -1,0 +1,16 @@
+{
+  "_comment": "The patched nile: upstream's commit plus meta/nile/resume-downloads.patch. While all four digests are null, GameLib ships upstream's nile. python3 meta/nile/build.py pin fills them and runId from the published release.",
+  "upstream": {
+    "repo": "imLinguin/nile",
+    "tag": "v1.2.0",
+    "commit": "1ed408ab51709e294034be7b1662288da840ff7f"
+  },
+  "version": "v1.2.0-gamelib.1",
+  "runId": null,
+  "digests": {
+    "nile_linux_x86_64": null,
+    "nile_linux_arm64": null,
+    "nile_windows_x86_64.exe": null,
+    "nile_macOS_arm64_onedir.tar.gz": null
+  }
+}
