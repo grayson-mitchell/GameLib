@@ -17,7 +17,7 @@
 //!
 //! [`stop_native`] is the non-bridge cascade of `SteamGame.stop()` in the TS order, split where the TS
 //! puts the bridge half (96): [`StopPhase::BeforeBridge`] (a native install in flight, a delegated install,
-//! a tracked `steam-direct` run) and [`StopPhase::AfterBridge`] (the launch watch, the stop above, the
+//! a tracked `steam-direct` run, which is any game GameLib started without Steam) and [`StopPhase::AfterBridge`] (the launch watch, the stop above, the
 //! `done` frame). The router calls the bridge half between the two (90.2-24).
 //!
 //! What the stop reads that `ports.rs` has no port for is a narrow trait here ([`SteamLibraries`],
@@ -57,7 +57,7 @@ pub const QUIT_GRACE: Duration = Duration::from_millis(2_000);
 pub const POLL: Duration = Duration::from_millis(250);
 /// The `taskkill /PID` bound.
 pub const TASKKILL_TIMEOUT: Duration = Duration::from_millis(5_000);
-/// The tracked-run name of a Mac-native game launched without Steam (`STEAM_DIRECT_TRACK_RUNNER`).
+/// The tracked-run name of a game GameLib started without Steam (`STEAM_DIRECT_TRACK_RUNNER`).
 pub const STEAM_DIRECT_TRACK_RUNNER: &str = "steam-direct";
 /// The status frame both the frontend and the app-runtime bus get (D-15).
 pub const GAME_STATUS_UPDATE: &str = "gameStatusUpdate";
@@ -185,16 +185,16 @@ fn blank(text: &str) -> bool {
 }
 
 /// `resolveSteamLaunchedInstallFolder`: the first library whose ACF names a safe installdir for the app.
-/// Shared with the launch watch (90.2-10).
+/// Shared with the launch watch (90.2-10) and the Proton runtime lookup (quick 261229-vij).
 pub(crate) fn resolve_install_folder(
     ctx: &LaunchCtx,
-    host: &StopHost,
+    libraries: &dyn SteamLibraries,
     app_id: &str,
 ) -> Option<String> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    let libraries = host.libraries.steam_libraries().ok()?;
+    let libraries = libraries.steam_libraries().ok()?;
     for library in libraries {
         let steamapps = join(&library, &["steamapps"]);
         let reply = ctx
@@ -310,7 +310,7 @@ fn stop_inner(
     grace: Duration,
     log: &mut Logger,
 ) -> StopOutcome {
-    let Some(folder) = resolve_install_folder(ctx, host, app_id) else {
+    let Some(folder) = resolve_install_folder(ctx, host.libraries.as_ref(), app_id) else {
         return StopOutcome::NoFolder;
     };
     let scan = || procscan::pids_running_from_folder(ctx, host.procs.as_ref(), &folder);
@@ -482,7 +482,8 @@ pub fn send_done(ctx: &LaunchCtx, app_id: &str) {
 /// per-game bottle, the bridge helper, the bottle monitor phase) between the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopPhase {
-    /// A native install in flight, a delegated install, a tracked `steam-direct` run.
+    /// A native install in flight, a delegated install, a tracked `steam-direct` run (a game started without
+    /// Steam, on any system).
     BeforeBridge,
     /// The launch watch, [`stop_steam_launched`] and the `done` frame.
     AfterBridge,
@@ -506,7 +507,7 @@ pub enum StoppedBy {
     InstallAborted,
     /// GameLib's wait for a Steam-owned install was cancelled.
     DelegatedCancelled,
-    /// A Mac-native game launched without Steam (a tracked `steam-direct` run) was ended.
+    /// A game launched without Steam (a tracked `steam-direct` run) was ended.
     DirectKilled,
 }
 

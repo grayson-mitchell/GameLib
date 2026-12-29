@@ -336,8 +336,8 @@ pub fn play(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<bool, Stri
 /// It shares the Steam flight with Play (a second press joins and is told once), and a
 /// press during Restart Steam now waits it out first. The leader re-derives the direct-launch verdict at
 /// click time (T-81-24): a game that does not qualify answers `false` and nothing is launched, with no
-/// Steam fallback. A qualifying one launches once through `direct::launch_without_steam` (the Mac-native
-/// launch), and a bridge install hands the flight to the TS bridge arm (`once: true`). The per-game
+/// Steam fallback. A qualifying one launches once through `direct::launch_without_steam` (a Mac game, a
+/// Windows game, a native Linux game or one under Proton), and a bridge install hands the flight to the TS bridge arm (`once: true`). The per-game
 /// setting is never changed here (D-06).
 pub fn launch_without_steam_once(
     ctx: &LaunchCtx,

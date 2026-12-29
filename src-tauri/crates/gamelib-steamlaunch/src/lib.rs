@@ -57,6 +57,8 @@ pub mod ctx;
 pub mod direct;
 // The needed libraries of a native Linux binary (quick 261229-vij).
 pub mod elf;
+// Steam's own prefix and Proton for a Windows game on Linux (quick 261229-vij).
+pub mod proton;
 // Metadata and platform capture (90.2-09).
 pub mod enrich;
 // The install route (90.2-18).

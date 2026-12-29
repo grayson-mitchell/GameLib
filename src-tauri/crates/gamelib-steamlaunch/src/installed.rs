@@ -1,6 +1,10 @@
 //! Launch without Steam for a game Steam installed on Windows or Linux (quick 261229-vij): the launch entry,
 //! the exe under the install folder, the probes over that folder, the verdict and the launch.
 //!
+//! **A Windows game on Linux** (D-01, D-02) is judged by the same rules as on Windows and started only where
+//! [`crate::proton`] finds the prefix Steam made and the Proton that made it. That is asked on every question
+//! and at the launch, because the cached record says nothing about it.
+//!
 //! **Linux** (D-07). The install type is what is on disk, never appinfo alone (Steam Play can be forced on a
 //! game that has a Linux build): the Linux entry's file exists, a native game; else the Windows entry's exe
 //! exists, a Windows game; else there is no binary and Play uses Steam. A native game is judged by a known fix
@@ -42,6 +46,8 @@ use crate::elf;
 use crate::macho::{self, Links};
 use crate::ports::{Files, LaunchCtx};
 use crate::prod::{pe_drm_in, pe_imports_of, steam_api_dlls_in};
+use crate::proton::{self, ProtonRun};
+use crate::stop;
 
 /// The `Err` of a launch this module refused before asking for a start.
 const REFUSED: &str = "steamlaunch:direct-refused";
@@ -331,7 +337,7 @@ fn compute(
         return verdict;
     }
     if probes.resolve_bridge_exe().is_some() {
-        return Verdict::No(Reason::RouteUnsupported);
+        return windows_build(&probes, DirectLaunchKind::Proton, running);
     }
     Verdict::Applies {
         kind: DirectLaunchKind::LinuxNative,
@@ -342,6 +348,29 @@ fn compute(
             working_dir: None,
         },
     }
+}
+
+/// How Steam's prefix and Proton would run the Windows game at `install_path`, `None` when they cannot
+/// (D-02).
+pub(crate) fn proton_run(
+    ctx: &LaunchCtx,
+    host: &DirectHost,
+    app_id: &str,
+    install_path: &str,
+) -> Option<ProtonRun> {
+    let runtime = |appid: &str| stop::resolve_install_folder(ctx, host.libraries.as_ref(), appid);
+    let client = ctx
+        .store
+        .global_settings()
+        .and_then(|s| s.get("defaultSteamPath")?.as_str().map(str::to_string))
+        .map(|path| path.replace('\'', ""));
+    proton::plan(
+        ctx.files.as_ref(),
+        &runtime,
+        install_path,
+        app_id,
+        client.as_deref(),
+    )
 }
 
 /// The verdict of a game installed on this Windows or Linux host, and the input it was computed from.
@@ -393,6 +422,17 @@ pub(crate) fn verdict(
         (kind, verdict)
     });
     input.kind = Some(kind);
+    // The stored record is the game's answer. Whether there is a prefix to run it in is asked each time, so
+    // the offer appears after the game's first run through Steam.
+    let verdict = match verdict {
+        Verdict::Applies {
+            kind: DirectLaunchKind::Proton,
+            ..
+        } if proton_run(ctx, host, app_id, &install_path).is_none() => {
+            Verdict::No(Reason::RouteUnsupported)
+        }
+        verdict => verdict,
+    };
     (input, DirectLaunchVerdict::Answered(verdict))
 }
 
@@ -401,8 +441,10 @@ pub(crate) fn verdict(
 // ---------------------------------------------------------------------------------------------
 
 /// Starts the plan's binary when it is still a file inside the install folder, in the plan's folder when that
-/// is the install folder or one inside it, else in the install folder. The start itself, and everything after
-/// it, is [`start_direct`]'s.
+/// is the install folder or one inside it, else in the install folder. With `proton` the binary is the last
+/// word of Steam's own command, the run has the compatibility variables and it is over when the whole tree
+/// is: the first process is the runtime or Proton, not the game. The start itself, and everything after it, is
+/// [`start_direct`]'s.
 pub(crate) fn launch(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
@@ -410,6 +452,7 @@ pub(crate) fn launch(
     kind: DirectLaunchKind,
     install_path: &str,
     plan: &LaunchPlan,
+    proton: Option<ProtonRun>,
 ) -> Result<(), String> {
     let root = Path::new(install_path);
     let Some(binary) = plan.binary_path.as_deref().filter(|b| is_inside(root, b)) else {
@@ -429,14 +472,18 @@ pub(crate) fn launch(
         .map(PathBuf::from)
         .filter(|dir| ctx.files.stat(dir).is_some_and(|s| s.is_dir))
         .unwrap_or_else(|| root.to_path_buf());
-    let mut argv = vec![binary.to_string()];
+    let (mut argv, env, end) = match proton {
+        Some(run) => (run.command, run.env, GameEnd::Close),
+        None => (Vec::new(), Vec::new(), GameEnd::Exit),
+    };
+    argv.push(binary.to_string());
     argv.extend(plan.args.iter().cloned());
     let run = DirectRun {
         app_id: app_id.to_string(),
         argv,
         cwd,
-        env: Some(Vec::new()),
-        end: GameEnd::Exit,
+        env: Some(env),
+        end,
     };
     start_direct(ctx, host, kind, install_path, binary, run)
 }

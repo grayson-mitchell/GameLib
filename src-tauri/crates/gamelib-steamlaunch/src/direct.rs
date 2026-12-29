@@ -1,7 +1,9 @@
-//! The Mac-native direct-launch verdict, its v4 cache, the launch without Steam and its early-exit report
-//! (90.2-12, STM-02, ruling 6).
+//! The direct-launch verdict, its v4 cache, the launch without Steam and its early-exit report (90.2-12,
+//! STM-02, ruling 6). The Mac-native arm is here; the arms for a game installed on Windows or Linux (the
+//! Windows exe, a native Linux build, a Windows game under Proton) are in [`crate::installed`] and share the
+//! cache, the statuses, the follow, the notices and the scripts (quick 261229-vij).
 //!
-//! Ported line for line from the TypeScript it replaces:
+//! The Mac arms are ported line for line from the TypeScript they replace:
 //!
 //! | TypeScript | Rust |
 //! | --- | --- |
@@ -37,7 +39,7 @@
 //! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
 //! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
-//! The early-exit notice (90.5-10, D-07, D-08, D-12). A Mac-native game that ends inside
+//! The early-exit notice (90.5-10, D-07, D-08, D-12). A game GameLib started itself that ends inside
 //! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did not cause pushes [`NOTICE_EXIT_OFFER_PLAY`] when
 //! nothing took the launch over and Steam never attached to the launched process (90.5-20: an attach means
 //! the launch worked, so a quit the user made gets no offer), and
@@ -292,7 +294,7 @@ impl BridgeInstall {
 /// What [`direct_launch_verdict`] answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DirectLaunchVerdict {
-    /// The verdict, answered here (every host, route and install reason, and the whole Mac-native arm).
+    /// The verdict, answered here (every host, route and install reason, and every arm but the bridge's).
     Answered(Verdict),
 }
 
@@ -400,7 +402,8 @@ pub struct DirectExit {
 /// Called once when a started run's leader has exited.
 pub type OnDirectExit = Box<dyn FnOnce(DirectExit) + Send + 'static>;
 
-/// The launch funnel's tracked game run (`runner.run(binary, args, { track: { runner: 'steam-direct',
+/// The run of every game GameLib starts itself without Steam but a bridged one (Mac-native, Windows, native
+/// Linux, Proton): the launch funnel's tracked game run (`runner.run(binary, args, { track: { runner: 'steam-direct',
 /// key: appId }, timeout: { none }, resolveOn: 'exit' })`).
 pub trait DirectGames: Send + Sync + 'static {
     /// Starts `run` as [`DIRECT_SPAWN_CLASS`], tracked under [`STEAM_DIRECT_TRACK_RUNNER`] keyed by its
@@ -468,8 +471,8 @@ pub struct DirectHost {
     /// The bridge verdict (97.3-08): the verdict of a bridge install, computed in process. `None` answers a
     /// bridge install `route-unsupported` with a warn line (a host the shell did not wire; never production).
     pub bridge: Option<Arc<dyn BridgeVerdicts>>,
-    /// The game's before and after scripts (quick 261229-txd): run here for a launch GameLib starts itself, by
-    /// the bridge session for a bridge install.
+    /// The game's before and after scripts (quick 261229-txd): run here for a launch GameLib starts itself (on
+    /// macOS, Windows or Linux), by the bridge session for a bridge install.
     pub scripts: Arc<dyn GameScripts>,
     /// The PE scans a Windows build is judged with (quick 261229-vij). Production: `InProcessScans`.
     pub pe_scans: Arc<dyn PeScans>,
@@ -478,8 +481,9 @@ pub struct DirectHost {
 }
 
 /// Runs the before script from the plain thread a launch runs on, and waits for it. `false` ends the launch.
-fn run_before_script(host: &DirectHost, app_id: &str) -> bool {
-    let run = host.scripts.before(app_id, None);
+/// `prefix` is the Wine prefix the game runs in, when it runs in one.
+fn run_before_script(host: &DirectHost, app_id: &str, prefix: Option<PathBuf>) -> bool {
+    let run = host.scripts.before(app_id, prefix);
     match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -1783,7 +1787,17 @@ pub fn launch_without_steam(
     if install_path.is_empty() || launch.binary_path.is_none() {
         return via_steam("no launch binary", true);
     }
-    if !run_before_script(host, app_id) {
+    // The prefix and Proton are asked again at the click; nothing runs when they are gone.
+    let proton = if kind == DirectLaunchKind::Proton {
+        match installed::proton_run(ctx, host, app_id, &install_path) {
+            Some(run) => Some(run),
+            None => return via_steam(Reason::RouteUnsupported.as_str(), false),
+        }
+    } else {
+        None
+    };
+    let prefix = proton.as_ref().map(|run| run.prefix.clone());
+    if !run_before_script(host, app_id, prefix) {
         log::warn!(
             "launch without Steam: appId {app_id} was not launched: its before script could not be started"
         );
@@ -1794,7 +1808,7 @@ pub fn launch_without_steam(
             .then_some(())
             .ok_or_else(String::new)
     } else {
-        installed::launch(ctx, host, app_id, kind, &install_path, &launch)
+        installed::launch(ctx, host, app_id, kind, &install_path, &launch, proton)
     };
     match started {
         Ok(()) => DirectLaunchOutcome::Started,

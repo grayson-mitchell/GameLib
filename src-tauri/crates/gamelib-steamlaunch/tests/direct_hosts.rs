@@ -28,11 +28,13 @@ use gamelib_steamlaunch::direct::{
 use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::play;
 use gamelib_steamlaunch::ports::{
-    AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
-    GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
-    NetworkState, Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled,
-    SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
+    AuthTrigger, Clock, EngineOps, FlightBegin, Flights, Frontend, GameSpawn, GameStarted,
+    InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName, NetworkState,
+    Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled, SpawnOutput,
+    SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
 };
+#[cfg(unix)]
+use gamelib_steamlaunch::ports::{FileStat, Files};
 use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::prod::StdFiles;
 use gamelib_steamlaunch::stop::{SteamLibraries, StopHost, TrackedRuns};
@@ -138,6 +140,8 @@ struct World {
     install: PathBuf,
     /// The Steam library roots.
     libraries: Mutex<Vec<String>>,
+    /// The `installdir` each appId's manifest in a library names (the compatibility tools).
+    installdirs: Mutex<HashMap<(String, String), String>>,
     /// The appinfo PICS answers; `Null` is no entry.
     appinfo: Mutex<Value>,
     pics_reads: AtomicU64,
@@ -194,8 +198,15 @@ impl PollOps for World {
 }
 
 impl InstallOps for World {
-    fn op(&self, _: &str, _: Value) -> Result<Value, String> {
-        Err("world:install".to_string())
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        if op != "steaminstall_read_acf_installdir" {
+            return Err("world:install".to_string());
+        }
+        let word = |key: &str| args[key].as_str().unwrap_or_default().to_string();
+        let held = locked(&self.installdirs)
+            .get(&(word("steamappsDir"), word("appId")))
+            .cloned();
+        Ok(held.map_or(Value::Null, Value::from))
     }
 }
 
@@ -449,6 +460,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
         app_id: app_id.to_string(),
         install: install.clone(),
         libraries: Mutex::new(vec![library.to_string_lossy().into_owned()]),
+        installdirs: Mutex::new(HashMap::new()),
         appinfo: Mutex::new(Value::Null),
         pics_reads: AtomicU64::new(0),
         known_ceg: AtomicBool::new(false),
@@ -1100,8 +1112,9 @@ fn a_linux_build_that_is_not_on_disk_is_not_native() {
     let rig = linux_rig("930004");
     rig.entries(&[entry("linux", "Game.x86_64"), entry("windows", "Game.exe")]);
     rig.put("Game.exe", &clean_exe());
+    // A Windows game with no prefix: what the exe is like is stored, the answer is not an offer.
     assert_eq!(rig.verdict(), Verdict::No(Reason::RouteUnsupported));
-    assert_eq!(rig.cached(), None);
+    assert_eq!(rig.cached().expect("cached")["kind"], json!("proton"));
     assert!(matches!(rig.launch(), DirectLaunchOutcome::ViaSteam { .. }));
 }
 
@@ -1173,10 +1186,235 @@ fn a_cached_native_verdict_whose_binary_is_gone_is_computed_again() {
 #[cfg(unix)]
 #[test]
 fn on_linux_steam_drm_is_answered_again_each_time() {
+    // A Steam DRM answer needs no prefix, and one there does not change it.
+    let stub = linux_rig("930012");
+    stub.windows_game(&steamstub_exe());
+    assert_eq!(stub.verdict(), Verdict::No(Reason::SteamDrm));
+    assert_eq!(stub.cached(), None);
+    Proton::install(&stub);
+    assert_eq!(stub.verdict(), Verdict::No(Reason::SteamDrm));
+    assert!(matches!(
+        stub.launch(),
+        DirectLaunchOutcome::ViaSteam { .. }
+    ));
+
     let known = linux_rig("930013");
     known.windows_game(&clean_exe());
     known.world.known_ceg.store(true, Ordering::SeqCst);
     assert_eq!(known.verdict(), Verdict::No(Reason::SteamDrm));
     assert_eq!(known.pics_reads(), 0);
     assert_eq!(known.cached(), None);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Windows games on Linux
+// ---------------------------------------------------------------------------------------------
+
+/// The prefix Steam made for the rig's game, a Proton 9 and the runtime it requires, both in a second
+/// library, and a Steam client folder. The two tool programs are shell stand-ins that say what they were given.
+#[cfg(unix)]
+struct Proton {
+    proton: PathBuf,
+    runtime: PathBuf,
+    compat: PathBuf,
+    client: PathBuf,
+}
+
+#[cfg(unix)]
+impl Proton {
+    fn install(rig: &Rig) -> Proton {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = rig.ctx.paths.home.clone();
+        let library = home.join("Tools Library");
+        let common = library.join("steamapps").join("common");
+        let proton = common.join("Proton 9.0 (Beta)");
+        let runtime = common.join("SteamLinuxRuntime_sniper");
+        let compat = rig
+            .library
+            .join("steamapps")
+            .join("compatdata")
+            .join(&rig.world.app_id);
+        let client = home.join("client");
+        for folder in [&proton, &runtime, &client, &compat.join("pfx")] {
+            fs::create_dir_all(folder).expect("folders");
+        }
+        fs::write(
+            proton.join("toolmanifest.vdf"),
+            "\"manifest\" { \"version\" \"2\" \"commandline\" \"/proton %verb%\" \"require_tool_appid\" \"1628350\" }",
+        )
+        .expect("a manifest");
+        fs::write(
+            runtime.join("toolmanifest.vdf"),
+            "\"manifest\" { \"version\" \"2\" \"commandline\" \"/_v2-entry-point --verb=%verb% --\" }",
+        )
+        .expect("a manifest");
+        let script = |path: PathBuf, body: &str| {
+            fs::write(&path, format!("#!/bin/sh\n{body}")).expect("a script");
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).expect("executable");
+        };
+        script(
+            runtime.join("_v2-entry-point"),
+            "echo \"runtime $1 $2\"\nshift 2\nexec \"$@\"\n",
+        );
+        script(
+            proton.join("proton"),
+            "echo \"proton $1\"\nshift\n\
+             echo \"data $STEAM_COMPAT_DATA_PATH\"\n\
+             echo \"client $STEAM_COMPAT_CLIENT_INSTALL_PATH\"\n\
+             echo \"install $STEAM_COMPAT_INSTALL_PATH\"\n\
+             echo \"ids ${SteamAppId-unset} ${SteamGameId-unset}\"\n\
+             for word in \"$@\"; do echo \"word $word\"; done\n",
+        );
+        fs::write(
+            compat.join("config_info"),
+            format!(
+                "9.0-200\n{}/files/share/fonts/\n{}\n1700000000.0\n",
+                proton.display(),
+                client.display()
+            ),
+        )
+        .expect("the record");
+        {
+            let mut libraries = locked(&rig.world.libraries);
+            let tools = library.to_string_lossy().into_owned();
+            if !libraries.contains(&tools) {
+                libraries.push(tools);
+            }
+        }
+        let steamapps = library.join("steamapps").to_string_lossy().into_owned();
+        locked(&rig.world.installdirs).insert(
+            (steamapps, "1628350".to_string()),
+            "SteamLinuxRuntime_sniper".to_string(),
+        );
+        Proton {
+            proton,
+            runtime,
+            compat,
+            client,
+        }
+    }
+
+    /// The words Steam's command has before the exe.
+    fn command(&self) -> Vec<String> {
+        let word = |path: PathBuf| path.to_string_lossy().into_owned();
+        vec![
+            word(self.runtime.join("_v2-entry-point")),
+            "--verb=waitforexitandrun".to_string(),
+            "--".to_string(),
+            word(self.proton.join("proton")),
+            "waitforexitandrun".to_string(),
+        ]
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_windows_game_runs_under_the_proton_of_its_prefix() {
+    let rig = linux_rig("930020");
+    let exe = rig.windows_game(&clean_exe());
+    let steam = Proton::install(&rig);
+
+    assert_eq!(
+        rig.applies(),
+        (DirectLaunchKind::Proton, Warning::None, Some(exe.clone()))
+    );
+    assert_eq!(rig.cached().expect("cached")["kind"], json!("proton"));
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    let run = rig.run();
+    let mut argv = steam.command();
+    argv.extend([&*exe.to_string_lossy(), "-windowed", "-name", "two words"].map(str::to_string));
+    assert_eq!(run.argv, argv);
+    assert_eq!(run.cwd, rig.install);
+    assert_eq!(run.end, GameEnd::Close);
+    let env = run.env.expect("the compatibility variables");
+    assert_eq!(env.len(), 5);
+    assert!(env
+        .iter()
+        .all(|(name, _)| name.starts_with("STEAM_COMPAT_")));
+    rig.leader_exits(60_000, false);
+    rig.wait_follow_over();
+    assert_eq!(rig.statuses(), ["playing", "done"]);
+    let prefix = steam.compat.join("pfx");
+    assert_eq!(
+        rig.scripts(),
+        [format!("before {}", prefix.display()), "after".to_string()]
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_prefix_and_its_proton_are_asked_on_every_question() {
+    let rig = linux_rig("930021");
+    rig.windows_game(&steam_api_exe());
+    assert_eq!(rig.verdict(), Verdict::No(Reason::RouteUnsupported));
+
+    // The game has now run through Steam once.
+    let steam = Proton::install(&rig);
+    assert_eq!(rig.applies().1, Warning::SteamApi);
+    assert_eq!(rig.pics_reads(), 1, "the exe was judged once");
+
+    fs::remove_dir_all(&steam.proton).expect("remove Proton");
+    assert_eq!(rig.verdict(), Verdict::No(Reason::RouteUnsupported));
+    assert!(matches!(rig.launch(), DirectLaunchOutcome::ViaSteam { .. }));
+    assert!(locked(&rig.world.runs).is_empty());
+    assert!(rig.scripts().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_built_command_really_runs_through_the_runtime_and_proton() {
+    use std::process::Command;
+
+    let rig = linux_rig("930022");
+    let exe = rig.windows_game(&clean_exe());
+    let steam = Proton::install(&rig);
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    let run = rig.run();
+
+    // What the production port does with the run: its environment rule, its folder, its words.
+    let inherited = vec![
+        ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+        (
+            "HOME".to_string(),
+            rig.ctx.paths.home.to_string_lossy().into_owned(),
+        ),
+        ("SteamAppId".to_string(), "1".to_string()),
+        ("SteamGameId".to_string(), "1".to_string()),
+    ];
+    let env = direct::child_env(inherited, run.env.as_deref());
+    let mut tries = 0;
+    let output = loop {
+        let output = Command::new(&run.argv[0])
+            .args(&run.argv[1..])
+            .current_dir(&run.cwd)
+            .env_clear()
+            .envs(env.iter().cloned())
+            .output();
+        // A test thread forking while a script is being written makes Linux answer "text file busy".
+        let busy = match &output {
+            Ok(out) => out.status.code() == Some(126),
+            Err(e) => e.raw_os_error() == Some(26),
+        };
+        tries += 1;
+        if !busy || tries == 20 {
+            break output.expect("the command runs");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(output.status.success(), "{output:?}");
+    let said = String::from_utf8_lossy(&output.stdout);
+    let expected = [
+        "runtime --verb=waitforexitandrun --".to_string(),
+        "proton waitforexitandrun".to_string(),
+        format!("data {}", steam.compat.display()),
+        format!("client {}", steam.client.display()),
+        format!("install {}", rig.install.display()),
+        "ids unset unset".to_string(),
+        format!("word {}", exe.display()),
+        "word -windowed".to_string(),
+        "word -name".to_string(),
+        "word two words".to_string(),
+    ];
+    assert_eq!(said.lines().collect::<Vec<_>>(), expected);
 }
