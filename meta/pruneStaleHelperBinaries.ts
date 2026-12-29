@@ -66,7 +66,7 @@ import type { Plugin } from 'vite'
 
 import { resolveDestPath } from './preserveRunnerSymlinks'
 import {
-  RELEASE_TAGS,
+  downloadTags,
   resolveRunnerTargetPlatform,
   type SupportedPlatform
 } from './releaseTags'
@@ -218,7 +218,7 @@ export interface PublicBinAssessment {
  * (quick 260923-tip Layer 1 fix -- narrowing by platform must not weaken
  * the guard into a tags-only check). `ok` is true only when:
  *
- *   P1. `.release_tags` exists, parses as JSON, and every RELEASE_TAGS key
+ *   P1. `.release_tags` exists, parses as JSON, and every downloadTags() key
  *       matches its stored value (unconditional, every platform). On a
  *       darwin target ONLY, the stored `__darwin_layout` marker must also
  *       equal the marker recomputed locally from
@@ -260,7 +260,7 @@ export function assessPublicBin(
     }
 
     if (parsed) {
-      for (const [runner, tag] of Object.entries(RELEASE_TAGS)) {
+      for (const [runner, tag] of Object.entries(downloadTags())) {
         if (parsed[runner] !== tag) {
           reasons.push(
             `${releaseTagsPath}: stale or missing tag for "${runner}" ` +

@@ -24,7 +24,7 @@ import { EventEmitter } from 'events'
 import { isAbsolute, join, resolve } from 'path'
 
 import { archiveName } from '../buildRunnersOnedir'
-import { RELEASE_TAGS } from '../releaseTags'
+import { downloadTags } from '../releaseTags'
 
 // A fixed, precomputed fixture pair (sha256 of the literal string below --
 // verified independently via `shasum -a 256`) so the mocked digests module
@@ -613,7 +613,7 @@ describe('regression: comet/epic-integration untouched', () => {
 
 describe('freshness: compareDownloadedTags + __darwin_layout', () => {
   it('returns [legendary, gogdl, nile] when __darwin_layout is absent even though every RELEASE_TAGS value matches (state of every existing checkout today)', async () => {
-    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...RELEASE_TAGS }))
+    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...downloadTags() }))
 
     const result = await compareDownloadedTags()
 
@@ -623,7 +623,7 @@ describe('freshness: compareDownloadedTags + __darwin_layout', () => {
   it('returns [] when every RELEASE_TAGS value matches AND __darwin_layout matches darwinLayoutMarker()', async () => {
     const marker = darwinLayoutMarker()
     mockedReadFile.mockResolvedValueOnce(
-      JSON.stringify({ ...RELEASE_TAGS, __darwin_layout: marker })
+      JSON.stringify({ ...downloadTags(), __darwin_layout: marker })
     )
 
     const result = await compareDownloadedTags()
@@ -635,7 +635,7 @@ describe('freshness: compareDownloadedTags + __darwin_layout', () => {
     const marker = darwinLayoutMarker()
     mockedReadFile.mockResolvedValueOnce(
       JSON.stringify({
-        ...RELEASE_TAGS,
+        ...downloadTags(),
         legendary: 'stale-tag',
         __darwin_layout: marker
       })
@@ -663,7 +663,10 @@ describe('freshness: compareDownloadedTags + __darwin_layout', () => {
 
     expect(mockedWriteFile).toHaveBeenCalledWith(
       'public/bin/.release_tags',
-      JSON.stringify({ ...RELEASE_TAGS, __darwin_layout: darwinLayoutMarker() })
+      JSON.stringify({
+        ...downloadTags(),
+        __darwin_layout: darwinLayoutMarker()
+      })
     )
   })
 })
@@ -671,7 +674,7 @@ describe('freshness: compareDownloadedTags + __darwin_layout', () => {
 describe('runner target platform scoping (quick 260923-tip Layer 1 fix)', () => {
   it('target win32: compareDownloadedTags does NOT add legendary/gogdl/nile purely because __darwin_layout is absent', async () => {
     process.env[RUNNER_TARGET_ENV] = 'win32'
-    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...RELEASE_TAGS }))
+    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...downloadTags() }))
 
     const result = await compareDownloadedTags()
 
@@ -680,7 +683,7 @@ describe('runner target platform scoping (quick 260923-tip Layer 1 fix)', () => 
 
   it('target darwin: compareDownloadedTags still adds legendary/gogdl/nile when __darwin_layout is absent (no-regression pin)', async () => {
     process.env[RUNNER_TARGET_ENV] = 'darwin'
-    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...RELEASE_TAGS }))
+    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...downloadTags() }))
 
     const result = await compareDownloadedTags()
 
@@ -694,7 +697,7 @@ describe('runner target platform scoping (quick 260923-tip Layer 1 fix)', () => 
 
     expect(mockedWriteFile).toHaveBeenCalledWith(
       'public/bin/.release_tags',
-      JSON.stringify({ ...RELEASE_TAGS })
+      JSON.stringify({ ...downloadTags() })
     )
     const written = JSON.parse(mockedWriteFile.mock.calls[0][1] as string)
     expect(written).not.toHaveProperty('__darwin_layout')
@@ -755,7 +758,7 @@ describe('computeLayoutMarker (darwinLayoutMarker sensitivity, mutation-proof)',
   })
 
   it('darwinLayoutMarker() never causes comet or epic-integration to be added by the layout branch', async () => {
-    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...RELEASE_TAGS }))
+    mockedReadFile.mockResolvedValueOnce(JSON.stringify({ ...downloadTags() }))
     const result = await compareDownloadedTags()
     expect(result).not.toContain('comet')
     expect(result).not.toContain('epic-integration')

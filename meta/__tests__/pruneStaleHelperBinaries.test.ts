@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { resolveDestPath } from '../preserveRunnerSymlinks'
-import { RELEASE_TAGS } from '../releaseTags'
+import { downloadTags } from '../releaseTags'
 import {
   assessPublicBin,
   collectEntries,
@@ -106,7 +106,7 @@ function populateValidPublicBin(
 ): void {
   writeFile(
     join(publicBinDir, '.release_tags'),
-    JSON.stringify({ ...RELEASE_TAGS, __darwin_layout: darwinLayoutMarker() })
+    JSON.stringify({ ...downloadTags(), __darwin_layout: darwinLayoutMarker() })
   )
 
   for (const runner of RUNNERS) {
@@ -282,7 +282,7 @@ describe('assessPublicBin', () => {
 function populateValidWin32PublicBin(publicBinDir: string): void {
   writeFile(
     join(publicBinDir, '.release_tags'),
-    JSON.stringify({ ...RELEASE_TAGS })
+    JSON.stringify({ ...downloadTags() })
   )
 
   const win32Files: Record<string, string[]> = {
@@ -340,7 +340,7 @@ describe('assessPublicBin -- win32 target (quick 260923-tip Layer 1 fix)', () =>
     populateValidWin32PublicBin(publicBinPath())
     writeFileSync(
       join(publicBinPath(), '.release_tags'),
-      JSON.stringify({ ...RELEASE_TAGS, legendary: 'stale-tag' })
+      JSON.stringify({ ...downloadTags(), legendary: 'stale-tag' })
     )
 
     const result = assessPublicBin(publicBinPath(), 'win32')

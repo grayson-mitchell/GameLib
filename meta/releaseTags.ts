@@ -17,6 +17,8 @@
  * change.
  */
 
+import nileRelease from './nile/release.json'
+
 // Genuinely used cross-module (meta/downloadHelperBinaries.ts,
 // meta/pruneStaleHelperBinaries.ts) as a type-only import, plus (as of
 // quick 260923-tip) referenced within THIS file by
@@ -45,6 +47,55 @@ export const RELEASE_TAGS = {
   comet: 'v0.2.0',
   'epic-integration': 'v0.4'
 } as const satisfies Record<DownloadedBinary, string>
+
+interface PatchedNile {
+  version: string
+  releaseTag: string
+  digests: Record<string, string>
+}
+
+/**
+ * GameLib's patched nile (meta/nile/): null while the four digests of
+ * meta/nile/release.json are null, which means upstream's nile is used. Four
+ * pinned digests are the switch. Anything in between throws.
+ */
+export function resolvePatchedNile(
+  release: {
+    version: string
+    digests: Record<string, string | null>
+  } = nileRelease
+): PatchedNile | null {
+  const values = Object.values(release.digests)
+  if (values.length === 4 && values.every((value) => value === null)) {
+    return null
+  }
+  if (
+    values.length !== 4 ||
+    !values.every((value) => value && /^[0-9a-f]{64}$/.test(value))
+  ) {
+    throw new Error(
+      'meta/nile/release.json must have four null digests or four sha256 ' +
+        `digests, not ${JSON.stringify(release.digests)}`
+    )
+  }
+  return {
+    version: release.version,
+    releaseTag: `nile-${release.version}`,
+    digests: release.digests as Record<string, string>
+  }
+}
+
+/**
+ * What public/bin/.release_tags holds after a download: RELEASE_TAGS, with
+ * nile's replaced by the patched version once that is pinned.
+ * RELEASE_TAGS.nile stays upstream's version: buildRunnersOnedir.ts,
+ * pinRunnerDigests.ts and runnerBuildInvocations.ts build and check against it.
+ */
+export function downloadTags(
+  patched: PatchedNile | null = resolvePatchedNile()
+): Record<DownloadedBinary, string> {
+  return patched ? { ...RELEASE_TAGS, nile: patched.version } : RELEASE_TAGS
+}
 
 /**
  * Quick task 260923-tip, Layer 1: resolves which platform's runner assets

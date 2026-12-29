@@ -11,6 +11,8 @@ import { setGlobalDispatcher, ProxyAgent } from 'undici'
 
 import {
   RELEASE_TAGS,
+  downloadTags,
+  resolvePatchedNile,
   resolveRunnerTargetPlatform,
   type SupportedPlatform,
   type DownloadedBinary
@@ -285,6 +287,19 @@ export async function downloadOnedirAsset(
     )
   }
 
+  await extractOnedirArchive(binaryName, arch, filename, buffer)
+}
+
+/**
+ * Checks the entries of an archive whose digest the caller has verified, and
+ * extracts it into public/bin/{arch}/darwin.
+ */
+async function extractOnedirArchive(
+  binaryName: string,
+  arch: string,
+  filename: string,
+  buffer: Buffer
+): Promise<void> {
   const tmpPath = join(tmpdir(), filename)
   await writeFile(tmpPath, buffer)
 
@@ -461,9 +476,75 @@ export async function downloadGogdl() {
   return Promise.all(promises)
 }
 
+/** Fetches one asset of GameLib's patched nile and checks its pinned digest. */
+async function fetchPatchedNileAsset(
+  { releaseTag, digests }: { releaseTag: string; digests: object },
+  asset: string
+): Promise<Buffer> {
+  const url = `https://github.com/${GAMELIB_RUNNERS_REPO}/releases/download/${releaseTag}/${asset}`
+  console.log('Downloading', asset, 'from', url)
+  const buffer = await fetchArchiveBuffer(url)
+
+  const expected = (digests as Record<string, string | undefined>)[asset]
+  const actual = createHash('sha256').update(buffer).digest('hex')
+  if (actual !== expected) {
+    throw new Error(
+      `sha256 mismatch for "${asset}": expected ${expected}, got ${actual} ` +
+        `-- refusing to write it (meta/nile/release.json)`
+    )
+  }
+  return buffer
+}
+
+/**
+ * GameLib's patched nile, from this repository's release. Every asset is
+ * checked against a digest committed here before anything of it is written.
+ */
+async function downloadPatchedNile(
+  patched: NonNullable<ReturnType<typeof resolvePatchedNile>>,
+  targetPlatform: SupportedPlatform
+) {
+  const flatAssets = [
+    ['x64', 'linux', 'nile_linux_x86_64'],
+    ['arm64', 'linux', 'nile_linux_arm64'],
+    ['x64', 'win32', 'nile_windows_x86_64.exe']
+  ] as const
+  const promises: Promise<unknown>[] = flatAssets.map(
+    async ([arch, platform, asset]) => {
+      const buffer = await fetchPatchedNileAsset(patched, asset)
+      const exeFilename = platform === 'win32' ? 'nile.exe' : 'nile'
+      const exePath = join('public', 'bin', arch, platform, exeFilename)
+      await mkdir(dirname(exePath), { recursive: true })
+      await writeFile(exePath, buffer)
+      if (platform !== 'win32') {
+        await chmod(exePath, '755')
+      }
+    }
+  )
+  // Scoped to darwin-target builds only -- see downloadLegendary()'s comment.
+  if (targetPlatform === 'darwin') {
+    const filename = archiveName('nile', 'arm64')
+    promises.push(
+      fetchPatchedNileAsset(patched, filename).then(async (buffer) =>
+        extractOnedirArchive('nile', 'arm64', filename, buffer)
+      )
+    )
+  } else {
+    console.log(
+      'Skipping nile darwin onedir download -- target platform is',
+      targetPlatform
+    )
+  }
+  return Promise.all(promises)
+}
+
 // Exported for test -- see downloadLegendary()'s comment above.
 export async function downloadNile() {
   const targetPlatform = resolveRunnerTargetPlatform()
+  const patched = resolvePatchedNile()
+  if (patched) {
+    return downloadPatchedNile(patched, targetPlatform)
+  }
   const promises: Promise<unknown>[] = [
     downloadGithubAssets('nile', 'imLinguin/nile', RELEASE_TAGS['nile'], {
       x64: {
@@ -561,8 +642,8 @@ export function computeLayoutMarker(
  * and its `digests` object (keys sorted, so reordering the JSON's keys does
  * NOT change the marker -- only the layout name or a digest VALUE does).
  *
- * RELEASE_TAGS (compareDownloadedTags below) answers "did the upstream
- * version change". Phase 34.9 is the first change to alter the on-disk
+ * downloadTags() (compareDownloadedTags below) answers "did the version
+ * change". Phase 34.9 is the first change to alter the on-disk
  * LAYOUT (a flat public/bin/{arch}/darwin/{runner} file becoming a nested
  * public/bin/{arch}/darwin/{runner}/{runner} onedir tree) WITHOUT changing a
  * version -- without this __darwin_layout marker, an existing checkout
@@ -581,7 +662,7 @@ const DARWIN_LAYOUT_RUNNERS: DownloadedBinary[] = ['legendary', 'gogdl', 'nile']
 
 /**
  * Finds out which binaries need to be downloaded by comparing
- * `public/bin/.release_tags` to RELEASE_TAGS, PLUS the darwin onedir layout
+ * `public/bin/.release_tags` to downloadTags(), PLUS the darwin onedir layout
  * marker above (__darwin_layout) -- see darwinLayoutMarker()'s docblock.
  */
 export async function compareDownloadedTags(): Promise<DownloadedBinary[]> {
@@ -598,7 +679,7 @@ export async function compareDownloadedTags(): Promise<DownloadedBinary[]> {
     return ['legendary', 'gogdl', 'nile', 'comet', 'epic-integration']
   }
   const binariesToDownload: DownloadedBinary[] = []
-  for (const [runner, currentTag] of Object.entries(RELEASE_TAGS)) {
+  for (const [runner, currentTag] of Object.entries(downloadTags())) {
     if (storedTagsParsed[runner as DownloadedBinary] !== currentTag)
       binariesToDownload.push(runner as keyof typeof RELEASE_TAGS)
   }
@@ -629,7 +710,7 @@ export async function compareDownloadedTags(): Promise<DownloadedBinary[]> {
 
 export async function storeDownloadedTags() {
   const targetPlatform = resolveRunnerTargetPlatform()
-  const tagsToWrite: Record<string, string> = { ...RELEASE_TAGS }
+  const tagsToWrite: Record<string, string> = { ...downloadTags() }
   // Only a darwin-target build ever downloads (or is guaranteed to hold) the
   // darwin onedir trees, so only a darwin-target build may claim their
   // layout marker is current (quick 260923-tip Layer 1 fix) -- a marker
