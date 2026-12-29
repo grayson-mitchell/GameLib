@@ -103,6 +103,8 @@ Out of scope:
   **Amended 2026-12-29 (operator, quick 261229-nlu):** this covers a graceful quit only. After a crash
   or a Force Quit the game stays open, without its Steam link, so the player can save. At its next
   start GameLib ends the Wine processes left in each per-game bridge bottle whose game is closed.
+  A game still open at that start is picked up again (quick 261229-o4a): it shows as playing, and Stop and
+  a graceful quit end it as usual.
 - **D-08 (live gate scope, research default):** "Every title previously bridge-verified" means the
   set `pnpm bridge-census` reports as verified when the gate runs. Today that is Avernum 6 (206060)
   and The Planet Crafter (1284190), and each is relaunched live with fresh evidence. A census

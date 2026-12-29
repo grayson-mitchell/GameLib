@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-nlu: startup cleanup of a crashed session's bridge bottles
+Last activity: 2026-12-29 — Completed quick task 261229-o4a: a bridged game left open by a crash is picked up at the next start
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2970,6 +2970,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-fx4 | A Linux GOG update never starts without GOG's answer; a GOG game can leave a beta channel; an Epic update leaves out DLC that is not installed; the main window is found after a store page | 2026-12-29 | b11aab7f04 | Live checks open | [261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window](./quick/261229-fx4-four-fixes-gog-linux-update-epic-dlc-beta-channel-main-window/) |
 | 261229-ned | A second Winecfg press opens no second window: one winecfg per game at a time | 2026-12-29 | bacb32578b | Not run live | [261229-ned-second-winecfg-press-opens-a-second-wind](./quick/261229-ned-second-winecfg-press-opens-a-second-wind/) |
 | 261229-nlu | After a crash a bridged Steam game stays open (96.2 D-07 amended); the next GameLib start ends the Wine processes left in bottles whose game is closed | 2026-12-29 | fe3b254d97 | Not run live | [261229-nlu-clean-up-leftover-bridge-bottles-at-star](./quick/261229-nlu-clean-up-leftover-bridge-bottles-at-star/) |
+| 261229-o4a | A bridged Steam game left open by a crash is picked up at the next GameLib start: it shows as playing, and Stop and a quit end it | 2026-12-29 | b25d8126ea | Pick-up seen live; Stop, quit and Play on it not yet | [261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr](./quick/261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr/) |
 | fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
 
 ## Deferred Items

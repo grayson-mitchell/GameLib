@@ -16,8 +16,7 @@ Commit `fe3b254d97`.
   is still open is left alone. The shared `GameLibSteam` bottle is never swept.
 - It is the existing exit settle without its delay, so a launch calls it off or waits for it, and an exit drops what has not run.
   Setup lists one directory and queues; the probes run on the settle's thread.
-- A game still open at that start is not watched. When it closes, Wine normally shuts its own bottle down; anything left goes at the
-  next launch of that game or the next GameLib start.
+- A game still open at that start was not watched by this task; quick 261229-o4a picks it up.
 
 All `gamelib-steambridge` and `gamelib-shell` tests, clippy, rustfmt and the two shell-source meta tests pass. Planned and written
 inline, without the planner and executor agents.
