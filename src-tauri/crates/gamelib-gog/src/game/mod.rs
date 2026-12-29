@@ -313,6 +313,7 @@ pub struct InstallArgs {
 pub struct UpdateOverwrites {
     #[serde(default)]
     pub build: Option<String>,
+    /// The channel to update to. Empty leaves the beta channel; absent stays on the installed one.
     #[serde(default)]
     pub branch: Option<String>,
     #[serde(default)]

@@ -62,7 +62,7 @@ use gamelib_launch::runner::call_runner::{join_path, RunnerCallArgs};
 use gamelib_launch::runner::sanitize::LogSanitizer;
 use install_golden::{
     build_world, english, layout_of, owner_of, replies_of, set_mode, LifecycleMover, Owner,
-    Recorder, Roots, ScriptedSteps, World, ACCESS_SENTINEL, BRANCH_SENTINEL, MAC_FOLDER,
+    Recorder, Roots, ScriptedSteps, World, ACCESS_SENTINEL, APP, BRANCH_SENTINEL, MAC_FOLDER,
     REFRESH_SENTINEL,
 };
 use serde_json::{json, Map, Value};
@@ -1303,6 +1303,164 @@ async fn a_reported_failure_with_exit_zero_installs_and_updates_nothing() {
         assert_eq!(installed_records(&world), before, "{line}");
         assert!(progress_for(&world.ctx).saved_total(world.app).is_some());
     }
+}
+
+/// The recorded update as one of a Linux build, with what GOG answers for the product before the run (`before`) and after it.
+/// A status of 0 is a request that never got an answer.
+fn linux_update(before: (u16, Value), after: Option<Value>) -> Value {
+    let asked = |expand: &str, token: bool, (status, body): (u16, Value)| {
+        let agent = case_named("update--darwin--capture-title")["http"][0]["request"]["headers"]
+            ["user-agent"]
+            .clone();
+        let mut headers = json!({ "user-agent": agent });
+        if token {
+            headers["authorization"] = json!("Bearer <TOKEN>");
+        }
+        json!({
+            "id": expand,
+            "request": {
+                "method": "GET",
+                "url": format!("https://api.gog.com/products/{APP}?locale=en&expand={expand}"),
+                "headers": headers,
+            },
+            "response": { "status": status, "headers": {}, "json": body },
+        })
+    };
+    let mut golden = case_named("update--darwin--capture-title");
+    golden["platform"] = json!("linux");
+    golden["installed"]["before"][0]["platform"] = json!("linux");
+    golden["http"] = json!([asked("downloads%2Cexpanded_dlcs", true, before)]);
+    if let Some(after) = after {
+        golden["http"]
+            .as_array_mut()
+            .unwrap()
+            .push(asked("downloads", false, (200, after)));
+    }
+    golden
+}
+
+fn linux_installer(version: &str) -> Value {
+    json!({ "downloads": { "installers": [
+        { "os": "windows", "version": "9" },
+        { "os": "linux", "version": version, "language": "en" },
+    ] } })
+}
+
+/// gogdl deletes every file of a Linux game when GOG does not answer its product request, and exits 0. GameLib asks for the
+/// same data first, and does not start gogdl without it.
+#[tokio::test(start_paused = true)]
+async fn a_linux_update_gog_does_not_answer_never_starts_gogdl() {
+    let name = "update--darwin--capture-title";
+    for before in [
+        (0, Value::Null),
+        (401, json!({ "message": "unauthorized" })),
+        (500, Value::Null),
+        (200, json!({})),
+        (
+            200,
+            json!({ "downloads": { "installers": [{ "os": "windows" }] } }),
+        ),
+    ] {
+        let golden = linux_update(before.clone(), None);
+        let world = build_world(name, &golden).unwrap();
+        let records = installed_records(&world);
+
+        let answer = drive(&world, name, &golden).await;
+
+        assert_eq!(subcommands(&world), ["auth"], "{before:?}");
+        assert_eq!(world.replay.finish(), Ok(()), "{before:?}");
+        assert_eq!(answer, Ok(Status::error(None)), "{before:?}");
+        assert_eq!(installed_records(&world), records, "{before:?}");
+        let lines = world.recorder.lines.lock().unwrap();
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.2.contains("GOG did not answer with a Linux installer")),
+            "{before:?}: {lines:?}"
+        );
+        let frames = world.recorder.frames.lock().unwrap();
+        let told = frames.iter().any(|(channel, args)| {
+            channel == "gameStatusUpdate" && args[0]["status"] == json!("done")
+        });
+        assert!(told, "{before:?}: {frames:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linux_update_gog_answers_runs_gogdl_and_records_the_new_version() {
+    let name = "update--darwin--capture-title";
+    let golden = linux_update((200, linux_installer("2.0")), Some(linux_installer("2.0")));
+    let world = build_world(name, &golden).unwrap();
+
+    let answer = drive(&world, name, &golden).await.unwrap();
+
+    assert_eq!(world.replay.finish(), Ok(()));
+    assert_eq!(answer.status, Status::done().status);
+    assert_eq!(subcommands(&world), ["auth", "update"]);
+    assert_eq!(installed_records(&world)[0]["version"], "2.0");
+}
+
+/// The words after `flag` in each gogdl call of `world`, by subcommand.
+fn words_after(world: &World, flag: &str) -> Vec<(String, Option<String>)> {
+    let calls = world.runner.calls.lock().unwrap();
+    calls
+        .iter()
+        .map(|call| {
+            let words = &call.command_parts;
+            let at = words.iter().position(|word| word == flag);
+            (words[2].clone(), at.map(|at| words[at + 1].clone()))
+        })
+        .collect()
+}
+
+/// A game on a beta channel: an update that names the empty channel leaves it, in the run, in the install info and in the
+/// record; one that names none stays on it.
+#[tokio::test(start_paused = true)]
+async fn an_update_to_the_empty_channel_leaves_the_beta_channel() {
+    let name = "update--darwin--installed-dlcs-kept";
+    for (asked, expected) in [(Some(""), None), (None, Some("beta"))] {
+        let mut golden = case_named(name);
+        if let Some(branch) = asked {
+            golden["input"]["branch"] = json!(branch);
+        }
+        let world = build_world(name, &golden).unwrap();
+        assert_eq!(installed_records(&world)[0]["branch"], "beta");
+
+        let answer = drive(&world, name, &golden).await.unwrap();
+
+        assert_eq!(answer.status, Status::done().status, "{asked:?}");
+        let on = expected.map(str::to_string);
+        assert_eq!(
+            words_after(&world, "--branch"),
+            [
+                ("auth".to_string(), None),
+                ("update".to_string(), on.clone()),
+                ("info".to_string(), on),
+            ],
+            "{asked:?}"
+        );
+        assert_eq!(
+            installed_records(&world)[0]
+                .get("branch")
+                .and_then(Value::as_str),
+            expected,
+            "{asked:?}"
+        );
+    }
+}
+
+/// An update that failed left the game on its channel, whatever it was asked for.
+#[tokio::test(start_paused = true)]
+async fn a_failed_update_to_the_empty_channel_stays_on_the_beta_channel() {
+    let name = "update--darwin--installed-dlcs-kept";
+    let mut golden = with_stderr_line(&case_named(name), "update-capture-title", GIVEN_UP[0]);
+    golden["input"]["branch"] = json!("");
+    let world = build_world(name, &golden).unwrap();
+
+    let answer = drive(&world, name, &golden).await;
+
+    assert_eq!(answer, Ok(Status::error(None)));
+    assert_eq!(installed_records(&world)[0]["branch"], "beta");
 }
 
 /// A runner whose `auth` answers at once and whose every other run the user ended, after it had reported a failure.

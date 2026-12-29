@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-gog/src/game/update.rs
   - src/frontend/screens/Game/ModifyInstallModal/GOG/GameVersionModal.tsx
+resolved: 2026-12-29
+resolution: "The dialog sends an empty channel for Disabled; the update then names no channel to gogdl and drops the channel from the record when it ends well. An update that names none stays on the installed channel. Not run live."
 ---
 
 ## Problem

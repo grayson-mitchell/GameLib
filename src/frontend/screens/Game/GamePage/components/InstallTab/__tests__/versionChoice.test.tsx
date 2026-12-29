@@ -363,6 +363,21 @@ describe('the version dialog', () => {
   })
 
   it.each([
+    ['leaves the beta channel', 'null', { branch: '', build: undefined }],
+    ['stays on the beta channel', 'beta', { branch: 'beta', build: undefined }]
+  ])('%s when %s is chosen', async (_name, channel, expected) => {
+    await openVersions({
+      gameInfo: installed({ branch: 'beta', buildId: 'b-beta-old' })
+    })
+
+    await choose('modify-branches', channel)
+    await press('Apply')
+
+    expect(mockUpdateGame).toHaveBeenCalledTimes(1)
+    expect(sentUpdate()).toMatchObject(expected)
+  })
+
+  it.each([
     ['no versions or channels load', details([], [])],
     ['the channel has no builds', details([BETA])]
   ])('can unpin a pinned game when %s', async (_name, info) => {

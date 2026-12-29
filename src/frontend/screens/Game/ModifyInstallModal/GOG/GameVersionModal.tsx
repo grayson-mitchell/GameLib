@@ -117,7 +117,8 @@ function VersionForm({ gameInfo, onClose, onLoadFailed }: VersionFormProps) {
         gameInfo,
         appName: gameInfo.app_name,
         runner: gameInfo.runner,
-        branch,
+        // Empty leaves the beta channel. An update that names none stays on it.
+        branch: branchModified ? (branch ?? '') : branch,
         build
       })
     }

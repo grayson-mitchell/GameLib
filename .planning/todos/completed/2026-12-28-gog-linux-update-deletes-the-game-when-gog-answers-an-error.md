@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-gog/src/game/update.rs
   - src-tauri/crates/gamelib-gog/src/runner.rs
+resolved: 2026-12-29
+resolution: "GameLib asks GOG for the same data with the same token right before it starts gogdl, and does not start it without a Linux installer in the answer. Cause proven by running the real gogdl 1.3.0 manager against an API that answers nothing: it deleted the game file. Left: an answer lost in the moment between the two requests. Not run on Linux."
 ---
 
 ## Problem

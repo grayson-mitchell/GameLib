@@ -9,6 +9,9 @@
 //! `gog-update-abort-answers-abort`: the TS answered `done`). The `gog-redist` entry is not a game: its update downloads the required
 //! redistributables through [`crate::redist::update_redist`] with its own progress sink.
 //!
+//! **A Linux build** is updated only after GOG has answered the product request gogdl starts with
+//! ([`gog_lists_linux_installer`]): gogdl deletes the game when it gets no answer.
+//!
 //! **DLC removal** reads the install folder for `unins[0-9]{3}\.ini` files (unanchored, as the TS pattern was; scanned in name
 //! order, [`uninstaller_product_ids`]), takes each one's `[InstallSettings]` `productID`, and runs the uninstaller of a
 //! product the caller removed: elevated through [`crate::elevation::run_elevated_steps`] (with the DLC removal notice and its
@@ -34,7 +37,7 @@ use super::{
     UpdateOverwrites,
 };
 use crate::auth::credentials;
-use crate::command::{GogdlCommand, UpdateArgs};
+use crate::command::{GogdlCommand, Secret, UpdateArgs};
 use crate::ctx::{GogCtx, Platform};
 use crate::elevation::{gog_uninstaller_switches, run_elevated_steps, ElevatedStep};
 use crate::library::branches::password_of;
@@ -147,6 +150,19 @@ pub(crate) async fn linux_installer_version(ctx: &GogCtx, app_name: &str) -> Opt
         .map(|installer| installer.get("version").cloned().unwrap_or(Json::Null))
 }
 
+/// Whether GOG answers with a Linux installer of `app_name`, asked for the data gogdl reads at the start of a Linux update
+/// with the token gogdl sends. Without an answer gogdl 1.3.0 takes the game to have no files: it deletes every file of its
+/// manifest and exits 0 (`dl/managers/linux.py`, `setup` and `download`).
+async fn gog_lists_linux_installer(ctx: &GogCtx, app_name: &str, token: Option<&Secret>) -> bool {
+    product_api(ctx, app_name, &["downloads", "expanded_dlcs"], token)
+        .await
+        .is_some_and(|response| {
+            installers_of(&response)
+                .iter()
+                .any(|installer| installer.get("os").and_then(Json::as_str) == Some("linux"))
+        })
+}
+
 /// Sets `key` to `value`, or drops it when there is none (a JS property assigned `undefined` is not written).
 fn set_or_drop(record: &mut Obj, key: &str, value: Option<Json>) {
     match value {
@@ -202,7 +218,7 @@ async fn update_claimed(
     let install_path = text_of(install.and_then(|i| i.get("install_path")));
     let password = password_of(ctx, app);
     let credentials = credentials::get(ctx, host).await;
-    let (Some(platform), Some(_credentials)) = (platform, credentials) else {
+    let (Some(platform), Some(credentials)) = (platform, credentials) else {
         return Ok(Status::error(None));
     };
     let Some(install_path) = install_path else {
@@ -289,12 +305,11 @@ async fn update_claimed(
         ),
         None => (with_dlcs, installed_dlcs.clone()),
     };
-    let overwritten_branch = overwrites
-        .and_then(|o| o.branch.clone())
-        .filter(|b| !b.is_empty());
-    // The branch the update is for: the one the caller named, else the one the game is installed on
-    // (`gog-update-keeps-the-installed-branch`).
-    let effective_branch = overwritten_branch.clone().or(stored_branch);
+    // The branch the update is for: the one the caller named (an empty one is GOG's default channel, so the game leaves the
+    // one it is on), else the one the game is installed on (`gog-update-keeps-the-installed-branch`).
+    let named_branch = overwrites.and_then(|o| o.branch.clone());
+    let branch_is_named = named_branch.is_some();
+    let effective_branch = named_branch.or(stored_branch).filter(|b| !b.is_empty());
     let command = GogdlCommand::Update(UpdateArgs {
         app: app.to_string(),
         platform: platform.clone(),
@@ -312,6 +327,20 @@ async fn update_claimed(
         branch: effective_branch.clone(),
         password,
     });
+
+    // Asked last, so that as little time as possible passes before gogdl asks the same.
+    if platform == "linux" {
+        let token = credentials.access_token().map(Secret::new);
+        if !gog_lists_linux_installer(ctx, app, token.as_ref()).await {
+            log(
+                ctx,
+                Level::Error,
+                &format!("Failed to update {app}: GOG did not answer with a Linux installer, so the update was not started"),
+            );
+            send_game_status(ctx, app, "done");
+            return Ok(Status::error(None));
+        }
+    }
 
     // gogdl prints no success line: a manifest it rewrites during the run is the proof.
     let manifest = ManifestBefore::of(ctx, app, &platform, Some(&install_path));
@@ -385,7 +414,7 @@ async fn update_claimed(
 
     if platform != "linux" {
         let options = InstallOptions {
-            branch: effective_branch,
+            branch: effective_branch.clone(),
             build: overwrites.and_then(|o| o.build.clone()),
         };
         let info = install_info(ctx, host, app, Some(&platform), Some(&options)).await;
@@ -421,8 +450,8 @@ async fn update_claimed(
             game_part.and_then(|g| g.get("version")).cloned(),
         );
         // The record keeps the branch it was installed on unless the caller named another one.
-        if let Some(branch) = overwritten_branch {
-            record.insert_js("branch", Json::Str(branch));
+        if branch_is_named {
+            set_or_drop(&mut record, "branch", effective_branch.map(Json::Str));
         }
         record.insert_js("language", Json::Str(language));
         set_or_drop(&mut record, "versionEtag", meta.etag.map(Json::Str));

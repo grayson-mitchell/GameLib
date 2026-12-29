@@ -1061,7 +1061,13 @@ fn replay_of(name: &str, case: &Value, dir: &Path) -> Result<Arc<Replay>, String
         if item["response"]["status"] == json!(0) {
             item["networkError"] = json!(true);
         }
-        if let Some(file) = exchange["response"]["bodyFile"].as_str() {
+        // A test's own answer, written out where the replay reads bodies.
+        if !exchange["response"]["json"].is_null() {
+            let file = format!("own-{}.json", exchanges.len());
+            std::fs::write(dir.join(&file), exchange["response"]["json"].to_string())
+                .map_err(|e| format!("{name}: {file}: {e}"))?;
+            item["response"]["bodyFile"] = json!(file);
+        } else if let Some(file) = exchange["response"]["bodyFile"].as_str() {
             let from = fixtures_root()
                 .join("recorded")
                 .join("real")
