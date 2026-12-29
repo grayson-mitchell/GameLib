@@ -110,15 +110,14 @@ pub(crate) fn with_installed_stores<R>(f: impl FnOnce(&CensusStores<'_>) -> R) -
     f(&stores)
 }
 
-/// One removal or move op that reads a census: the runner whose game goes, the argument that holds the census object and whether
-/// that object also carries `knownTitles` (the crates' `deny_unknown_fields` decide: Epic's move and Amazon's move take none).
+/// One removal or move op that reads a census: the runner whose game goes, the argument that holds the census object.
+/// That object also gets `knownTitles`.
 struct CensusOp {
     op: &'static str,
     runner: &'static str,
     /// The index of the argument that carries `knownInstalls`: the third argument of the GOG and Amazon ops, the one object of the
     /// Epic move and the sideload uninstall (whose app name is its `appName`).
     slot: usize,
-    titles: bool,
 }
 
 /// Every op that deletes or moves an install folder under the census guard. `legendary_uninstall`, `nile_uninstall` and the two
@@ -128,31 +127,26 @@ const CENSUS_OPS: &[CensusOp] = &[
         op: "gog_uninstall",
         runner: "gog",
         slot: 2,
-        titles: true,
     },
     CensusOp {
         op: "gog_move_install",
         runner: "gog",
         slot: 2,
-        titles: true,
     },
     CensusOp {
         op: "legendary_move_install",
         runner: "legendary",
         slot: 0,
-        titles: false,
     },
     CensusOp {
         op: "nile_move_install",
         runner: "nile",
         slot: 2,
-        titles: false,
     },
     CensusOp {
         op: "sideload_uninstall",
         runner: "sideload",
         slot: 0,
-        titles: true,
     },
 ];
 
@@ -184,9 +178,7 @@ pub(crate) fn inject_census_over(
     slot.remove("knownTitles");
     match known {
         Some(known) => {
-            if spec.titles {
-                slot.insert("knownTitles".to_string(), titles_over(stores, &known));
-            }
+            slot.insert("knownTitles".to_string(), titles_over(stores, &known));
             slot.insert(
                 "knownInstalls".to_string(),
                 serde_json::to_value(&known).unwrap_or(Value::Null),
@@ -779,18 +771,9 @@ pub(crate) mod tests {
                 !installs.iter().any(|k| k["key"] == "sidecar:made-up"),
                 "{op}: the sidecar's census was used"
             );
-            let titled = slot.get("knownTitles").is_some();
-            assert_eq!(
-                titled,
-                matches!(
-                    op,
-                    "gog_uninstall" | "gog_move_install" | "sideload_uninstall"
-                ),
-                "{op}: knownTitles only where the crate reads them"
-            );
-            if titled {
-                assert!(slot["knownTitles"].get("sidecar:made-up").is_none(), "{op}");
-            }
+            let titles = slot["knownTitles"].as_object().expect(op);
+            assert_eq!(titles.len(), 4, "{op}: a title for each of them");
+            assert!(!titles.contains_key("sidecar:made-up"), "{op}");
         }
         // `protectedRoots` stay the sidecar's, passed through (82 FND-02 D-08).
         let (op, args) = &sidecar_calls()[3];

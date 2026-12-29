@@ -1630,6 +1630,31 @@ fn another_stores_install_inside_the_old_folder_refuses_the_move() {
     assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
 }
 
+/// A destination in another store's install folder refuses the move before anything runs, and the answer names that game.
+#[test]
+fn a_destination_inside_another_stores_install_refuses_the_move_and_names_it() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig(&top);
+    let new_base = rig.expand("<HOME>/Moved");
+    let got = dispatch_sync(
+        OP,
+        &[
+            json!({ "appName": APP, "newInstallPath": new_base,
+                "knownInstalls": [{ "key": "gog:1207658924", "path": new_base }],
+                "knownTitles": { "gog:1207658924": "The Witcher" } }),
+            host(),
+        ],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(
+        got,
+        json!({ "status": "error",
+                "error": gamelib_launch::move_install::destination_inside(Some("The Witcher")) })
+    );
+    assert!(rig.mover.calls().is_empty(), "{:?}", rig.mover.calls());
+}
+
 /// T-98.2-40: legendary records an installed DLC on its own, at the base game's folder. That record is part of the game
 /// being moved, not another one; a record there that is not a DLC is another game.
 #[test]
@@ -1921,6 +1946,7 @@ fn deltas_names_the_replay_differences() {
             "move-folder-without-a-name-is-no-install-path",
             "move-logs-name-no-path",
             "move-old-folder-delete-through-safety",
+            "move-refuses-a-destination-inside-another-install",
             // 98.2-20 (2026-12-20): the source check before any file moves.
             "move-refuses-a-protected-or-overlapping-source",
             "move-refuses-a-source-holding-another-install",

@@ -931,11 +931,7 @@ mod tests {
                 rig.census(runner.as_str(), app_name)
             );
             assert_eq!(sent[0][2]["protectedRoots"], rig.roots(), "{op}");
-            // GOG's op names the other installs; Amazon's takes no titles.
-            assert_eq!(
-                sent[0][2].get("knownTitles").is_some(),
-                op.starts_with("gog")
-            );
+            assert!(sent[0][2].get("knownTitles").is_some(), "{op}");
             assert_eq!(rig.statuses(), ["moving", "done"]);
             assert_eq!(rig.shell.called("notify").len(), 2);
             assert!(rig.pushed("showDialog").is_empty());
