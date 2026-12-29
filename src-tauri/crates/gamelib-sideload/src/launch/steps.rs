@@ -27,6 +27,7 @@ use gamelib_launch::builders::known_fix_env::known_fix_env;
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::funnel::log::stringify_log_value;
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
+use gamelib_launch::prepare::installed_games::MarkedLaunch;
 use gamelib_launch::prepare::launch::{prepare_launch, LogEntry, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -665,7 +666,20 @@ impl LaunchSteps for GamelibLaunchSteps {
                 "isGog": false,
             }))
             .map_err(|_| failed("prepareWineLaunch: the game's facts are not readable"))?;
-            let finish = prepare_wine_finish(&ctx.launch, &deps, finish_args, &self.hosts.tools)
+            let marked = MarkedLaunch {
+                folder: begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
+                app_name,
+                shutdown: &ctx.launch.engine.shutdown,
+                log_sink: ctx.launch.log_sink.as_ref(),
+                prefix: Prefix::Backend,
+            };
+            let finish = marked
+                .run_fixes(prepare_wine_finish(
+                    &ctx.launch,
+                    &deps,
+                    finish_args,
+                    &self.hosts.tools,
+                ))
                 .await
                 .map_err(|category| failed(format!("prepareWineLaunch: {category}")))?;
             Self::write_prepare_log(log, &finish.log);

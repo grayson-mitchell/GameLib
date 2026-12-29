@@ -6,17 +6,45 @@
 //! the file name is fixed and the content is a serialised array, never an interpolated string (T-88.1-28).
 
 use std::collections::HashSet;
-use std::io;
+use std::future::Future;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use gamelib_core::shutdown::Shutdown;
 use gamelib_log::{Level, Prefix};
+use gamelib_store::atomic::resolve_final_symlinks;
 use serde_json::Value;
 
 use crate::runner::stream::LaunchLogSink;
 
 /// The file's name inside the folder.
 pub const FILE_NAME: &str = "installed_games";
+
+/// Held from the read to the write of every edit. Two games started together can share one prefix, and an edit made from a
+/// list read before the other's write would drop the other game.
+static EDITING: Mutex<()> = Mutex::new(());
+
+fn editing() -> MutexGuard<'static, ()> {
+    EDITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Replaces the file whole. A write cut off half way would leave a file that is not JSON, and every later launch of every
+/// game in the folder is refused over one of those. The file belongs to the prefix, so it keeps the ordinary file mode a
+/// store file of GameLib's own does not have. Called under [`editing`], so one temp name per process is enough.
+fn write(path: &Path, installed: &[Value]) -> io::Result<()> {
+    let path = resolve_final_symlinks(path);
+    let temp = path.with_file_name(format!("{FILE_NAME}.{}.tmp", std::process::id()));
+    let written = std::fs::File::create(&temp).and_then(|mut file| {
+        file.write_all(serialise(installed).as_bytes())?;
+        file.sync_all()
+    });
+    written
+        .and_then(|()| std::fs::rename(&temp, &path))
+        .inspect_err(|_| {
+            let _ = std::fs::remove_file(&temp);
+        })
+}
 
 /// Makes sure `app_name` is listed in `<folder>/installed_games`. `Ok(true)` when the file was created or the
 /// game was added (the TS `hasUpdated`), `Ok(false)` when the game was already listed and the file is left
@@ -28,10 +56,11 @@ pub const FILE_NAME: &str = "installed_games";
 /// - A file that is not valid JSON, or holds JSON that is not an array (the TS threw from `JSON.parse` or
 ///   `.includes`): an `InvalidData` error, and the file is not touched.
 pub fn update(folder: &Path, app_name: &str) -> io::Result<bool> {
+    let _editing = editing();
     let path = folder.join(FILE_NAME);
     if !path.exists() {
         std::fs::create_dir_all(folder)?;
-        std::fs::write(&path, serialise(&[Value::String(app_name.to_string())]))?;
+        write(&path, &[Value::String(app_name.to_string())])?;
         return Ok(true);
     }
     let mut installed = entries(&path)?;
@@ -42,7 +71,7 @@ pub fn update(folder: &Path, app_name: &str) -> io::Result<bool> {
         return Ok(false);
     }
     installed.push(Value::String(app_name.to_string()));
-    std::fs::write(&path, serialise(&installed))?;
+    write(&path, &installed)?;
     Ok(true)
 }
 
@@ -52,6 +81,7 @@ pub fn update(folder: &Path, app_name: &str) -> io::Result<bool> {
 ///
 /// A file that is not valid JSON, or holds JSON that is not an array, is an `InvalidData` error and is not touched.
 pub fn remove(folder: &Path, app_name: &str) -> io::Result<bool> {
+    let _editing = editing();
     let path = folder.join(FILE_NAME);
     if !path.exists() {
         return Ok(false);
@@ -62,7 +92,7 @@ pub fn remove(folder: &Path, app_name: &str) -> io::Result<bool> {
     if installed.len() == listed {
         return Ok(false);
     }
-    std::fs::write(&path, serialise(&installed))?;
+    write(&path, &installed)?;
     Ok(true)
 }
 
@@ -149,6 +179,78 @@ impl FailedSetups {
 
     fn lock(&self) -> MutexGuard<'_, HashSet<(PathBuf, String)>> {
         self.failed.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What a store's setup runs under: the folder [`update`] just marked (`None` when nothing was), the game, and what the
+/// session knows.
+#[derive(Clone, Copy)]
+pub struct MarkedLaunch<'a> {
+    pub folder: Option<&'a Path>,
+    pub app_name: &'a str,
+    pub shutdown: &'a Shutdown,
+    pub log_sink: &'a dyn LaunchLogSink,
+    pub prefix: Prefix,
+}
+
+impl MarkedLaunch<'_> {
+    /// Runs the store's setup and settles the mark:
+    ///
+    /// - It succeeded: the mark is kept, an earlier failure is forgotten and the launch continues.
+    /// - It failed the first time this session for this game and folder: the mark is taken back and the launch fails.
+    /// - It failed again: the mark is kept, the failure is forgotten, one warning is logged and the launch continues.
+    /// - It was dropped, or shutdown began while it ran: the mark is taken back and its answer passes through.
+    pub async fn run_setup<E>(
+        &self,
+        failed: &FailedSetups,
+        setup: impl Future<Output = Result<(), E>>,
+    ) -> Result<(), E> {
+        let mark = PendingMark::new(self.folder, self.app_name);
+        let ran = setup.await;
+        if self.shutdown.token().is_cancelled() {
+            mark.take_back_or_warn(self.log_sink, self.prefix);
+            return ran;
+        }
+        let Err(error) = ran else {
+            mark.keep();
+            if let Some(folder) = self.folder {
+                failed.forget(folder, self.app_name);
+            }
+            return Ok(());
+        };
+        match self.folder {
+            Some(folder) if failed.record_failure(folder, self.app_name) => {
+                failed.forget(folder, self.app_name);
+                mark.keep();
+                self.log_sink.general(
+                    self.prefix,
+                    Level::Warning,
+                    &format!(
+                        "Setup for {} failed again; launching without it",
+                        self.app_name
+                    ),
+                );
+                Ok(())
+            }
+            _ => {
+                mark.take_back_or_warn(self.log_sink, self.prefix);
+                Err(error)
+            }
+        }
+    }
+
+    /// Runs the step that installs the game's known fixes, which a launch does only for a folder it just marked. A step that
+    /// was dropped, or that shutdown cut short, takes the mark back so the next launch installs them; any other ending keeps
+    /// the mark.
+    pub async fn run_fixes<T>(&self, step: impl Future<Output = T>) -> T {
+        let mark = PendingMark::new(self.folder, self.app_name);
+        let answer = step.await;
+        if self.shutdown.token().is_cancelled() {
+            mark.take_back_or_warn(self.log_sink, self.prefix);
+        } else {
+            mark.keep();
+        }
+        answer
     }
 }
 
@@ -255,6 +357,67 @@ mod tests {
         let original: &[u8] = b"[ \"a\", \"b\" ]\n";
         std::fs::write(root.path().join(FILE_NAME), original).unwrap();
         (root, original)
+    }
+
+    /// Two games started together in one prefix: neither edit may be made from a list read before the other's write.
+    #[test]
+    fn games_marked_at_the_same_time_are_all_listed() {
+        let root = tempfile::tempdir().unwrap();
+        std::thread::scope(|threads| {
+            for game in 0..16 {
+                let folder = root.path();
+                threads.spawn(move || update(folder, &format!("game-{game}")).unwrap());
+            }
+        });
+        assert_eq!(entries(&root.path().join(FILE_NAME)).unwrap().len(), 16);
+        // Nothing is left beside the file.
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    struct NoLog;
+
+    impl LaunchLogSink for NoLog {
+        fn stamp(&self) -> (u64, i32) {
+            (0, 0)
+        }
+        fn submit(&self, _batches: Vec<gamelib_log::TargetBatch>) {}
+        fn general(&self, _prefix: Prefix, _level: Level, _msg: &str) {}
+    }
+
+    /// `run_fixes` over a folder marked for `a`, with shutdown begun or not.
+    async fn fixes(quitting: bool, step: impl Future<Output = ()>, wait: bool) -> Vec<u8> {
+        let (root, _) = marked();
+        let shutdown = Shutdown::new();
+        if quitting {
+            shutdown.token().cancel();
+        }
+        let launch = MarkedLaunch {
+            folder: Some(root.path()),
+            app_name: "a",
+            shutdown: &shutdown,
+            log_sink: &NoLog,
+            prefix: Prefix::Backend,
+        };
+        let mut running = Box::pin(launch.run_fixes(step));
+        if wait {
+            running.await;
+        } else {
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            assert!(running.as_mut().poll(&mut cx).is_pending());
+            drop(running);
+        }
+        read(root.path())
+    }
+
+    #[tokio::test]
+    async fn fixes_that_ran_keep_the_mark_and_fixes_cut_short_take_it_back() {
+        let kept = b"[ \"a\", \"b\" ]\n";
+        assert_eq!(fixes(false, async {}, true).await, kept);
+        assert_eq!(fixes(true, async {}, true).await, b"[\"b\"]");
+        assert_eq!(
+            fixes(false, std::future::pending(), false).await,
+            b"[\"b\"]"
+        );
     }
 
     #[test]

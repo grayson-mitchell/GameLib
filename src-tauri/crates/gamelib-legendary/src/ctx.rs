@@ -11,6 +11,7 @@ use gamelib_core::login_window::{LoginWindow, NoLoginWindow};
 use gamelib_engine::fetch::FetchRequest;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::move_install::{LaunchMover, MoveSpawner};
+use gamelib_launch::prepare::installed_games::FailedSetups;
 use gamelib_launch::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use gamelib_launch::runner::stream::NullSink;
 use gamelib_log::{Level, Prefix};
@@ -371,6 +372,7 @@ pub struct LegendaryCtx {
     /// The runtime's own user agent string (`appInfo.userAgentFallback`), from which the plain Chrome user agent a
     /// login window is given is derived.
     user_agent_fallback: String,
+    failed_setups: Arc<FailedSetups>,
 }
 
 /// The runtime user agent a context holds until the shell hands the real one in: the platform token of the host and a
@@ -419,7 +421,13 @@ impl LegendaryCtx {
             mac_arch_probe_installed: false,
             install_info_flights: Arc::default(),
             user_agent_fallback: default_user_agent_fallback(platform),
+            failed_setups: Arc::default(),
         }
+    }
+
+    /// The setups that failed this session: the launch hook's one-retry bound.
+    pub fn failed_setups(&self) -> &FailedSetups {
+        &self.failed_setups
     }
 
     /// The runner seam: every legendary command is run through it.
