@@ -5,7 +5,7 @@ milestone_name: Node Sidecar Retirement
 current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 100 gap plans 100-22..26 planned; executing
+stopped_at: Phase 100 plans 100-22..24 merged; 100-25 executing
 last_updated: "2026-12-28T11:36:37.436Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 verification gap round started
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
-Plan: 22 of 26
+Plan: 25 of 26
 Status: Executing Phase 100
 Last activity: 2026-12-29 — Completed quick task 261229-ned: one winecfg per game at a time
 
