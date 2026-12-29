@@ -58,4 +58,8 @@ cosmic-notifications 1.12.0 advertises `body-markup` and reads tags, but never d
 and `>` go out raw and `<` becomes the lookalike `‹`; every other server is unchanged. The operator read the new body correctly
 on screen.
 
-Still to see: a notification with these characters from a GameLib build with both fixes.
+## Closed (2026-12-29)
+
+An installed AppImage with both fixes (local build of `f5ccc23569`) showed "Paths & Danger" / "Installation Finished" correctly on COSMIC
+(operator). There the `&` is in the title. No body with these characters was seen from a build, because no game in the operator's
+library puts one there on Linux. That part rests on the unit tests and on the test bodies read on screen on GNOME Shell and COSMIC.

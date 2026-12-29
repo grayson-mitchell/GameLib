@@ -2957,7 +2957,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | The Linux dialog test reads the text on screen, percent signs included; the rfd OK box was checked by eye | 2026-12-27 | 8b4848629c | Todo closed | — |
 | 261227-k0y | Removed the Linux-only Legacy settings tab and the Disable umu option; a saved disableUMU is ignored; DXVK_FRAME_RATE is macOS only now | 2026-12-27 | 27b6efdb8b | — | [261227-k0y-remove-linux-legacy-settings-tab-and-dis](./quick/261227-k0y-remove-linux-legacy-settings-tab-and-dis/) |
 | fast | GameLib's `gamelib://` handler entry drops its needless quotes, so `xdg-open` can open game shortcuts on COSMIC; a path with spaces still fails there | 2026-12-28 | 8a9edf3073 | Proven in a local AppImage: the Endless Sky shortcut opened the game on Pop!_OS 24.04 (COSMIC) | — |
-| fast | Notification bodies on COSMIC keep `&` and `>` as typed and show `<` as `‹`, because its server never decodes escapes | 2026-12-28 | f10258a036 | Test body read correctly on COSMIC 1.12.0; one from a GameLib build is owed | — |
+| fast | Notification bodies on COSMIC keep `&` and `>` as typed and show `<` as `‹`, because its server never decodes escapes | 2026-12-28 | f10258a036 | Test body read correctly on COSMIC 1.12.0; a real notification from an installed build looked right; todo closed | — |
 | 261228-8i2 | A failed Epic, GOG or Amazon install or update is never recorded as finished; a full disk is named; Amazon files are checked against the manifest; Amazon updates go into the game's own folder | 2026-12-28 | c77d8cfca8 | Verified; live checks open | [261228-8i2-failed-installs-and-updates-never-record](./quick/261228-8i2-failed-installs-and-updates-never-record/) |
 
 ## Deferred Items
