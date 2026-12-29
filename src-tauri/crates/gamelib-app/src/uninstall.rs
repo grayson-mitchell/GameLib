@@ -22,7 +22,7 @@ pub mod steam;
 use steam::{BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice};
 
 /// The reason words a removal notice may carry (`REMOVAL_REASONS`, `common/types/safety.ts`).
-const REMOVAL_REASONS: [&str; 21] = [
+const REMOVAL_REASONS: [&str; 22] = [
     "ok",
     "not-absolute",
     "dot-segment",
@@ -44,7 +44,10 @@ const REMOVAL_REASONS: [&str; 21] = [
     "unsafe-name",
     "guard-objects-after-cxbottle",
     "still-present",
+    PREFIX_OF_ANOTHER_GAME,
 ];
+/// Another installed game's settings name this prefix, so its saves are in it.
+const PREFIX_OF_ANOTHER_GAME: &str = "prefix-of-another-game";
 const BAD_REPLY: &str = "bad-reply";
 const NO_ANSWER: &str = "rust-invoke-failed";
 
@@ -236,6 +239,8 @@ pub trait UninstallPorts {
     fn default_wine_prefix(&self) -> Option<String>;
     /// Every installed game across every store except `excluding`; `None` when a store could not be listed.
     fn known_installs(&self, excluding: Option<&str>) -> Option<Vec<KnownInstall>>;
+    /// The key of an installed game other than `excluding` whose own settings name `prefix`, a folder in it or one around it.
+    fn prefix_user(&self, prefix: &str, excluding: &str) -> Option<String>;
     /// The protected roots from settings and app paths, never from the game being removed.
     fn protected_roots(&self) -> Vec<String>;
     /// The title of the game a `<runner>:<appName>` key names.
@@ -537,9 +542,26 @@ fn check_stored_prefix<P: UninstallPorts>(
         .stored_settings()
         .and_then(|stored| prefix_target(ports, &stored));
     match target {
-        Some(prefix) => ports.check_removal(&prefix_request(request, ports, prefix)),
+        Some(prefix) => check_prefix(request, ports, prefix).map(|_| ()),
         None => Ok(()),
     }
+}
+
+/// The guard's check and, first, that no other game uses the prefix: the guard knows where games are installed, not which
+/// prefix each runs in. The checked request is the answer.
+fn check_prefix<P: UninstallPorts>(
+    request: &UninstallRequest,
+    ports: &P,
+    prefix: String,
+) -> Result<SafetyRequest, Blocked> {
+    if let Some(other) = ports.prefix_user(&prefix, &self_key(request)) {
+        return Err(Blocked {
+            reason: Some(PREFIX_OF_ANOTHER_GAME.to_string()),
+            other_key: Some(other),
+        });
+    }
+    let guarded = prefix_request(request, ports, prefix);
+    ports.check_removal(&guarded).map(|()| guarded)
 }
 
 /// Check first, delete only when nothing objects.
@@ -562,8 +584,11 @@ fn remove_prefix<P: UninstallPorts>(request: &UninstallRequest, ports: &P, title
             let Some(prefix) = prefix_target(ports, &stored) else {
                 return;
             };
-            let guarded = prefix_request(request, ports, prefix);
-            ("remove-prefix", guarded_remove(ports, &guarded))
+            let removal = match check_prefix(request, ports, prefix) {
+                Ok(guarded) => ports.remove_tree(&guarded),
+                Err(blocked) => Removal::Refused(blocked),
+            };
+            ("remove-prefix", removal)
         }
     };
     match removal {

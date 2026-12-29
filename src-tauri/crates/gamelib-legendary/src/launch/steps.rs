@@ -3,6 +3,7 @@
 //! `launchAdapters.ts:218-300` (the begin half, the `EOS Overlay` line, the store's prepare hook, the end half).
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
 use gamelib_engine::config::game_settings;
 use gamelib_engine::jsutil::js_truthy;
@@ -14,6 +15,7 @@ use gamelib_launch::builders::known_fix_env::known_fix_env;
 use gamelib_launch::builders::wine_flags::{get_wine_flags, WineFlags};
 use gamelib_launch::builders::wrappers::{setup_wrapper_env_vars, setup_wrappers, WrapperVariable};
 use gamelib_launch::prepare::deps::CtxPrepareDeps;
+use gamelib_launch::prepare::installed_games::MarkedLaunch;
 use gamelib_launch::prepare::launch::{prepare_launch, PrepareHost, PrepareLaunchArgs};
 use gamelib_launch::prepare::wine_begin::{prepare_wine_begin, BeginEntry, PrepareWineBeginArgs};
 use gamelib_launch::prepare::wine_finish::{prepare_wine_finish, PrepareWineFinishArgs};
@@ -272,6 +274,13 @@ impl LaunchSteps for GamelibLaunchSteps {
             let settings = begin
                 .settings
                 .ok_or_else(|| failed("prepareWineLaunch: the begin reply had no settings"))?;
+            let marked = MarkedLaunch {
+                folder: begin.updated_folder.as_ref().map(|f| Path::new(&f.path)),
+                app_name,
+                shutdown: &ctx.launch.engine.shutdown,
+                log_sink: ctx.launch.log_sink.as_ref(),
+                prefix: Prefix::Legendary,
+            };
             if begin.prefix_updated {
                 // The folder Rust wrote the game into: the CrossOver bottle on macOS. The folder is a path, which the
                 // general log never carries.
@@ -289,7 +298,13 @@ impl LaunchSteps for GamelibLaunchSteps {
                     },
                 );
                 // The store's prepare hook: what a prefix needs once, when the game's folder was just written.
-                super::setup::legendary_setup(ctx, &self.hosts.runner, self, app_name, log).await?;
+                // The begin half marked the folder before this ran, so a setup that failed or was cut short gives the mark back.
+                marked
+                    .run_setup(
+                        ctx.failed_setups(),
+                        super::setup::legendary_setup(ctx, &self.hosts.runner, self, app_name, log),
+                    )
+                    .await?;
             }
 
             let finish_args: PrepareWineFinishArgs = serde_json::from_value(json!({
@@ -309,7 +324,13 @@ impl LaunchSteps for GamelibLaunchSteps {
                     .and_then(Value::as_bool),
             }))
             .map_err(|_| failed("prepareWineLaunch: the game's facts are not readable"))?;
-            let finish = prepare_wine_finish(&ctx.launch, &deps, finish_args, &self.hosts.tools)
+            let finish = marked
+                .run_fixes(prepare_wine_finish(
+                    &ctx.launch,
+                    &deps,
+                    finish_args,
+                    &self.hosts.tools,
+                ))
                 .await
                 .map_err(|category| failed(format!("prepareWineLaunch: {category}")))?;
             Self::write_prepare_log(log, &finish.log);

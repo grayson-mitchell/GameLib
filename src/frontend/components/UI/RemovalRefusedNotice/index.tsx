@@ -92,6 +92,17 @@ function reasonBody(
             'This folder is inside the install of {{other}}.',
             { other }
           )
+    case 'prefix-of-another-game':
+      return other === undefined
+        ? t(
+            'removalRefused.reason.prefixOfAnotherGameUnnamed',
+            'Another game uses the same Wine prefix, so its saves may be in it. Uninstall without removing the prefix.'
+          )
+        : t(
+            'removalRefused.reason.prefixOfAnotherGame',
+            '{{other}} uses the same Wine prefix, so its saves may be in it. Uninstall without removing the prefix.',
+            { other }
+          )
     case 'is-protected-root':
       return t(
         'removalRefused.reason.protectedRoot',

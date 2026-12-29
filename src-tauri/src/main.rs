@@ -337,25 +337,34 @@ struct FrontendMessagePayload {
 /// Where a shell panic is recorded. Sits beside the sidecar's own `gamelib.log` on macOS so an
 /// operator collecting diagnostics finds both in one directory.
 ///
-/// Mirrors `single_instance_dir`'s shape deliberately: `$HOME` is taken as a parameter rather
-/// than read inside, so the mapping is unit-testable without mutating process-global env vars.
-fn shell_panic_log_path(home: Option<&str>) -> Option<std::path::PathBuf> {
+/// On Windows it sits beside `gamelib.log` too, through the same `log_dir` the writer uses.
+///
+/// Mirrors `single_instance_dir`'s shape deliberately: the platform, the home directory and the
+/// environment are parameters rather than read inside, so the mapping is unit-testable without
+/// mutating process-global env vars.
+fn shell_panic_log_path(
+    platform: gamelib_core::paths::Platform,
+    home: Option<&str>,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Option<std::path::PathBuf> {
+    use gamelib_core::paths::Platform;
     let home = home.filter(|h| !h.is_empty())?;
     let base = std::path::Path::new(home);
-    if cfg!(target_os = "macos") {
-        Some(
-            base.join("Library")
-                .join("Logs")
-                .join("GameLib")
-                .join("gamelib-shell-panic.log"),
-        )
-    } else {
-        Some(
-            base.join(".config")
-                .join("gamelib")
-                .join("gamelib-shell-panic.log"),
-        )
-    }
+    let dir = match platform {
+        Platform::Darwin => base.join("Library").join("Logs").join("GameLib"),
+        Platform::Win32 => gamelib_core::paths::log_dir(platform, home, env).into(),
+        Platform::Linux => base.join(".config").join("gamelib"),
+    };
+    Some(dir.join("gamelib-shell-panic.log"))
+}
+
+/// This process's home directory: `HOME`, else `USERPROFILE`. Windows normally sets only the
+/// second.
+fn process_home() -> Option<String> {
+    std::env::var("HOME")
+        .ok()
+        .or_else(|| std::env::var("USERPROFILE").ok())
+        .filter(|h| !h.is_empty())
 }
 
 /// The shell's own diagnostics: one line on stderr (`[shell] <message>`, which the dev terminal and
@@ -505,10 +514,7 @@ fn bridge_install_warning(installed: gamelib_log::bridge::BridgesInstalled) -> O
 /// computation shared by the writer ([`init_native_logger`]) and the native handlers that resolve
 /// a log file (`NativeCtx::log_paths`), so the two can never disagree about a path.
 fn native_log_paths() -> Option<LogPaths> {
-    let home = std::env::var("HOME")
-        .ok()
-        .or_else(|| std::env::var("USERPROFILE").ok())
-        .filter(|h| !h.is_empty())?;
+    let home = process_home()?;
     let platform = gamelib_core::paths::Platform::current();
     let env = |k: &str| std::env::var(k).ok();
     Some(LogPaths {
@@ -617,7 +623,11 @@ fn install_panic_hook() {
 
         // The file write comes first so a dead stderr cannot pre-empt the only durable record.
         // The hook must never panic: a panic inside the panic hook aborts the process.
-        if let Some(path) = shell_panic_log_path(std::env::var("HOME").ok().as_deref()) {
+        if let Some(path) = shell_panic_log_path(
+            gamelib_core::paths::Platform::current(),
+            process_home().as_deref(),
+            &|k| std::env::var(k).ok(),
+        ) {
             append_panic_record(&path, &record);
         }
 
@@ -4291,8 +4301,11 @@ mod tests {
 
     #[test]
     fn shell_panic_log_path_returns_none_without_a_home() {
-        assert_eq!(shell_panic_log_path(None), None);
-        assert_eq!(shell_panic_log_path(Some("")), None);
+        use gamelib_core::paths::Platform;
+        for platform in [Platform::Darwin, Platform::Win32, Platform::Linux] {
+            assert_eq!(shell_panic_log_path(platform, None, &|_| None), None);
+            assert_eq!(shell_panic_log_path(platform, Some(""), &|_| None), None);
+        }
     }
 
     // ---- shell_log (Phase 84 plan 08, D-01) ----
@@ -4500,25 +4513,37 @@ mod tests {
     }
 
     #[test]
-    fn shell_panic_log_path_sits_beside_the_sidecar_log_on_macos() {
-        let path = shell_panic_log_path(Some("/home/example")).expect("a path for a real HOME");
-        assert!(
-            path.ends_with("gamelib-shell-panic.log"),
-            "unexpected filename: {path:?}"
+    fn shell_panic_log_path_keeps_its_place_on_macos_and_linux() {
+        use gamelib_core::paths::Platform;
+        // The whole point of the macOS location: an operator collecting diagnostics finds this
+        // next to `gamelib.log`, not in a second unrelated directory.
+        assert_eq!(
+            shell_panic_log_path(Platform::Darwin, Some("/home/example"), &|_| None),
+            Some("/home/example/Library/Logs/GameLib/gamelib-shell-panic.log".into())
         );
-        if cfg!(target_os = "macos") {
-            // The whole point of the location: an operator collecting diagnostics finds this
-            // next to the sidecar's own `gamelib.log`, not in a second unrelated directory.
-            assert_eq!(
-                path,
-                std::path::Path::new("/home/example/Library/Logs/GameLib/gamelib-shell-panic.log")
-            );
-        } else {
-            assert_eq!(
-                path,
-                std::path::Path::new("/home/example/.config/gamelib/gamelib-shell-panic.log")
-            );
-        }
+        assert_eq!(
+            shell_panic_log_path(Platform::Linux, Some("/home/example"), &|_| None),
+            Some("/home/example/.config/gamelib/gamelib-shell-panic.log".into())
+        );
+    }
+
+    /// Windows sets `USERPROFILE` and `LOCALAPPDATA` but not `HOME`, and a release build has no
+    /// console, so without a path here a crash leaves no record at all.
+    #[test]
+    fn shell_panic_log_path_sits_beside_gamelib_log_on_windows() {
+        use gamelib_core::paths::Platform;
+        let env = |k: &str| (k == "LOCALAPPDATA").then(|| "/users/example/local".to_string());
+        let path = shell_panic_log_path(Platform::Win32, Some("/users/example"), &env)
+            .expect("a path for a real home");
+        assert_eq!(
+            path.parent(),
+            Some(gamelib_core::paths::log_dir(Platform::Win32, "/users/example", &env).as_ref())
+        );
+        assert!(
+            path.to_string_lossy().starts_with("/users/example/local"),
+            "{path:?}"
+        );
+        assert!(path.ends_with("gamelib-shell-panic.log"), "{path:?}");
     }
 
     #[test]

@@ -60,11 +60,15 @@ export const BOTTLE_REMOVAL_REASONS = [
   'still-present'
 ] as const
 
-/** Every reason a caller can be handed: the Rust set, then the adapter's, then the bottle op's. */
+/** Reasons only the uninstall itself answers (`gamelib-app`'s `uninstall.rs`): another game runs in the prefix. */
+const UNINSTALL_REASONS = ['prefix-of-another-game'] as const
+
+/** Every reason a caller can be handed: the Rust set, the adapter's, the bottle op's, then the uninstall's. */
 export const REMOVAL_REASONS = [
   ...SAFETY_REASONS,
   ...SAFETY_ADAPTER_REASONS,
-  ...BOTTLE_REMOVAL_REASONS
+  ...BOTTLE_REMOVAL_REASONS,
+  ...UNINSTALL_REASONS
 ] as const
 
 /** @public Wire type exported ahead of its first cross-module import (the guard sites of plans 82-07 to 82-09). */

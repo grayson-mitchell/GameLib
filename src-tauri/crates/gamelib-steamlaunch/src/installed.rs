@@ -139,8 +139,7 @@ fn find_under(
 }
 
 /// The folder a game runs in: the entry's `workingdir` when it is a folder inside the install, else the
-/// install folder, which is what Steam does. A blank one is no folder: Windows trims trailing spaces, so it
-/// would find the install folder under a name that is all spaces.
+/// install folder, which is what Steam does.
 fn working_folder(
     files: &dyn Files,
     root: &Path,
@@ -148,6 +147,7 @@ fn working_folder(
     fold_case: bool,
 ) -> PathBuf {
     workingdir
+        // Windows drops trailing spaces, so a blank name would find the install folder under a wrong path.
         .filter(|dir| !dir.trim().is_empty())
         .and_then(|dir| find_under(files, root, dir, Want::Folder, fold_case))
         .unwrap_or_else(|| root.to_path_buf())

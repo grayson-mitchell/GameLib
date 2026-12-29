@@ -31,7 +31,7 @@ use crate::library::install_info::install_info;
 use crate::library::manifest::create_missing_gogdl_manifest;
 use crate::library::overlay::{game_info, refresh_installed};
 use crate::library::reads::game_info_or_stub;
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 use crate::parse::output::{import_data, ImportData};
 use crate::redist::{queue_element, GOG_REDIST};
 use crate::runner::{run_gogdl, RunOptions};
@@ -237,16 +237,19 @@ async fn import_into_library(
         return Err(Failure::NotInLibrary);
     }
 
-    let mut list = installed_list(ctx);
     let record = Json::Obj(record);
-    match list
-        .iter()
-        .position(|entry| entry.get("appName").and_then(Json::as_str) == Some(app))
     {
-        Some(at) => list[at] = record.clone(),
-        None => list.push(record.clone()),
+        let _edit = installed_edit();
+        let mut list = installed_list(ctx);
+        match list
+            .iter()
+            .position(|entry| entry.get("appName").and_then(Json::as_str) == Some(app))
+        {
+            Some(at) => list[at] = record.clone(),
+            None => list.push(record.clone()),
+        }
+        write_installed(ctx, list);
     }
-    write_installed(ctx, list);
     refresh_installed(ctx);
     create_missing_gogdl_manifest(ctx, host, app, None).await;
     // `checkForRedistUpdates`: the queue element when an update is due, built as the TS built it (the library's own entry for

@@ -2984,6 +2984,8 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-v7o | Bottled Play keeps GameLib visible at Waiting for Steam | 2026-12-29 | 3fb4acaf25 | Verified live on macOS | [261229-v7o-bottled-play-keeps-gamelib-visible-at-wa](./quick/261229-v7o-bottled-play-keeps-gamelib-visible-at-wa/) |
 | 261229-vhm | Shortcut deletes ask the app's protected roots; Steam bridge deletes audited, own data only | 2026-12-29 | fd7c3394d3 | Verified; not run live | [261229-vhm-shortcut-and-bridge-deletes-ask-protecte](./quick/261229-vhm-shortcut-and-bridge-deletes-ask-protecte/) |
 | 261229-vij | Launch without Steam on Windows and Linux | 2026-12-29 | a329c45b8b | Needs Review | [261229-vij-launch-without-steam-on-windows-and-linu](./quick/261229-vij-launch-without-steam-on-windows-and-linu/) |
+| 261229-rcr | Rust code review: eleven fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows crash record, macOS sign-in retry, Windows test build) | 2026-12-29 | 1751803b | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
+| 261230-tdo | Open todos batch: twelve of thirteen ready-to-code todos closed (launch, Steam, bridge, vendored steam-vent); live checks in their own todo | 2026-12-30 | f4976f1f98 | Tests pass; not run live | [261230-tdo-open-todos-batch](./quick/261230-tdo-open-todos-batch/) |
 
 ## Deferred Items
 

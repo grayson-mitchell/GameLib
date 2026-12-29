@@ -154,9 +154,9 @@ describe('RemovalRefusedNotice', () => {
         expect((body?.textContent ?? '').length).toBeGreaterThan(10)
         bodies.add(body?.textContent ?? '')
       }
-      // Ten distinct bodies: the 'unconfirmed' group collapses the check-could-not-run reasons, and the bottle op's
+      // Eleven distinct bodies: the 'unconfirmed' group collapses the check-could-not-run reasons, and the bottle op's
       // `in-use` and `unsafe-name` each have their own (87-75).
-      expect(bodies.size).toBe(10)
+      expect(bodies.size).toBe(11)
     })
 
     it('words the bottle op refusals in-use and unsafe-name each on their own (87-75, RF6)', () => {

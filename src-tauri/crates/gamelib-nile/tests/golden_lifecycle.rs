@@ -48,6 +48,7 @@ const LIFECYCLE_CASES: usize = 34;
 
 /// The names `golden/lifecycle/deltas.json` holds: each is where Rust differs from the TypeScript, with its reason.
 const DELTAS: &[&str] = &[
+    "nile-force-uninstall-shows-the-game-as-gone",
     "nile-lifecycle-post-steps-are-the-shims",
     "nile-lifecycle-refuses-an-app-in-flight",
     "nile-move-delete-through-safety",
@@ -175,7 +176,21 @@ async fn drive(name: &str, case: &Value, world: &World) -> Result<Value, String>
     }
 }
 
+/// delta `nile-force-uninstall-shows-the-game-as-gone`: the library, the store and the renderer end as they do after a clean
+/// uninstall of the same game, which the `uninstall-done` recording of the same platform holds.
+fn shown_as_gone(name: &str, case: &Value) -> Value {
+    let mut case = case.clone();
+    if base_name(name) == "force-uninstall" {
+        let (_, done) = case_named(&name.replace("force-uninstall", "uninstall-done"));
+        for field in ["bus", "storeWrites", "memory", "timeline"] {
+            case[field] = done[field].clone();
+        }
+    }
+    case
+}
+
 async fn replay_case(name: &str, case: &Value) -> Result<(), String> {
+    let case = &shown_as_gone(name, case);
     check_post_steps(name, case)?;
     if is_move(name) {
         return replay_move(name, case).await;
@@ -932,9 +947,33 @@ async fn the_move_op_refuses_arguments_that_would_misdirect_the_move() {
 }
 
 #[tokio::test]
+async fn a_force_uninstall_keeps_the_other_amazon_games_installed() {
+    let (world, _) = world_of("force-uninstall--darwin");
+    let ctx = &world.ctx;
+    std::fs::write(
+        &ctx.paths.installed_json,
+        json!([
+            { "id": APP, "version": "1.0.0", "path": "/games/gone", "size": 1 },
+            { "id": "other-app", "version": "1.0.0", "path": "/games/other", "size": 1 }
+        ])
+        .to_string(),
+    )
+    .unwrap();
+    gamelib_nile::library::load::refresh_installed(ctx);
+
+    force_uninstall(ctx, APP);
+
+    let installed: Vec<String> = gamelib_nile::library::snapshot(ctx)
+        .installed
+        .iter()
+        .map(|(id, _)| id.clone())
+        .collect();
+    assert_eq!(installed, ["other-app"], "only the removed game is gone");
+}
+
+#[tokio::test]
 async fn a_move_after_a_force_uninstall_still_names_every_amazon_install() {
-    // WR-01: a force-uninstall empties the in-memory installed map and nothing refreshes it before a move; the guard's Amazon
-    // part is read from installed.json, so the other installs (and the title's own record) still reach the safety check.
+    // WR-01: a force-uninstall once left the in-memory installed map empty until the next refresh; the guard's Amazon part is read from installed.json, so the other installs (and the title's own record) still reach the safety check.
     let (name, case) = case_named("move-unix--linux");
     let world = world(&name, &case, script_of(&name, &case).unwrap()).unwrap();
     let mover = mover_of(&case);

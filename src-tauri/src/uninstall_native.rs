@@ -332,6 +332,11 @@ impl ProdPorts<'_> {
     }
 }
 
+/// The folder `path` names on disk, through links; the path itself when it is not there.
+fn resolved(path: &str) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path))
+}
+
 /// What a guard request that never answered, or answered something unreadable, reads as.
 fn unanswered() -> Blocked {
     Blocked {
@@ -406,6 +411,25 @@ impl UninstallPorts for ProdPorts<'_> {
                 })
                 .collect(),
         )
+    }
+
+    fn prefix_user(&self, prefix: &str, excluding: &str) -> Option<String> {
+        // A census that cannot be read refuses in the guard's own check.
+        let installs = self.known_installs(Some(excluding))?;
+        let target = resolved(prefix);
+        installs.into_iter().map(|install| install.key).find(|key| {
+            let Some((_, app_name)) = key.split_once(':') else {
+                return false;
+            };
+            let settings = game_settings(&self.env.engine, &self.env.facts, app_name);
+            let other = settings.get("winePrefix").and_then(Value::as_str);
+            other
+                .filter(|other| !other.is_empty())
+                .is_some_and(|other| {
+                    let other = resolved(other);
+                    other.starts_with(&target) || target.starts_with(&other)
+                })
+        })
     }
 
     fn protected_roots(&self) -> Vec<String> {
@@ -1403,6 +1427,22 @@ pub(crate) mod tests {
         assert!(prefix.join("drive_c/g1/game.bin").is_file());
         assert!(prefix.join("drive_c/save.dat").is_file());
         assert!(rig.root().join("GamesConfig/l1.json").is_file());
+    }
+
+    #[test]
+    fn uninstall_native_a_prefix_another_game_runs_in_is_kept_and_nothing_is_uninstalled() {
+        let rig = Rig::new();
+        let prefix = rig.prefix("l1");
+        rig.settings("g1", json!({ "winePrefix": prefix }));
+        rig.run(Runner::Legendary, "l1", true, true);
+
+        let notice = &rig.pushed("removalRefusedNotice")[0];
+        assert_eq!(notice["kind"], "uninstall");
+        assert_eq!(notice["reason"], "prefix-of-another-game");
+        assert_eq!(notice["otherTitle"], "GOG One");
+        assert!(rig.shell.called("legendary_uninstall").is_empty());
+        assert!(rig.shell.called("remove").is_empty());
+        assert!(prefix.join("drive_c/save.dat").is_file());
     }
 
     #[test]
