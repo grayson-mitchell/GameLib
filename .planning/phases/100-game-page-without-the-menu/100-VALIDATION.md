@@ -134,3 +134,9 @@ No framework install needed.
 | Resolved | 0 |
 | Escalated | 0 |
 | Plans covered | 21 |
+
+**Re-validated 2026-12-29 (gap plans 22–26).** Every task has an automated check that ran. Rust on `main` at `8ad05a18d4`: 3930 tests in the six affected
+crates, `cargo fmt --check` and the clippy ratchet pass. Jest on the plan 26 worktree (the same source): Meta 4678 passed and 1 failed, which passed after
+`pnpm download-helper-binaries` (`downloadHelperBinaries.test.ts` needs a gitignored file); the other projects 9080 passed. New coverage: `installTabRows.test.tsx`,
+`installActionGates.test.ts`, `failedLookup.test.tsx`, `golden_steam.rs`, `golden_saves.rs`, `golden_flows_other.rs`. Not covered: the two defects review round 5 found
+(CR-04, WR-18) have no test yet. The live items in 100-HUMAN-UAT.md for this round have not been run.

@@ -5,7 +5,7 @@ milestone_name: Node Sidecar Retirement
 current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 100 plans 100-22..25 merged; 100-26 executing
+stopped_at: Phase 100 all 26 plans executed; verifying
 last_updated: "2026-12-29T04:03:38.533Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 verification gap round started

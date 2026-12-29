@@ -1,9 +1,9 @@
 ---
 phase: "100"
 slug: "game-page-without-the-menu"
-status: verified
+status: draft
 # threats_open = count of OPEN threats at or above workflow.security_block_on severity (the blocking gate)
-threats_open: 0
+threats_open: 1
 asvs_level: 1
 created: "2026-11-22"
 ---
@@ -11,7 +11,7 @@ created: "2026-11-22"
 # Phase 100 — Security
 
 > Per-phase security contract: threat register, accepted risks, and audit trail.
-> Register authored at plan time (`<threat_model>` in all 21 plans); verified at ASVS L1 (grep depth) by `/gsd-secure-phase` during the 2026-11-22 re-verification.
+> Register authored at plan time (`<threat_model>` in all 26 plans); verified at ASVS L1 (grep depth) by `/gsd-secure-phase` during the 2026-11-22 re-verification.
 
 ---
 
@@ -91,6 +91,27 @@ created: "2026-11-22"
 | T-100-59 | R | a timeout reported as a failure, or swallowed | low | mitigate | A timeout logs at info level and re-reads the backend state (probe or slice) instead of showing red text; probe failures are logged — *evidence:* all three drivers branch on `isInvokeTimeout`. No renderer invoke has a timeout today, so the branch is dormant (todo 2026-12-27-nothing-times-out-a-renderer-invoke-any-more) | closed |
 | T-100-60 | R | UAT item 11 authored as passed | low | mitigate | Only its `expected:` line changes; `result:` stays `issue` for the operator's re-run; the parser check pins it — *evidence:* item 11's `result:` still opens with `issue` | closed |
 | T-100-61 | R | UAT truth that cannot be met (a "no Desktop prompt" expectation while Desktop shortcuts are on) | low | mitigate | Item 11 states the prompt rule per setting, and recipe step 5 explains dev-run attribution, so a legitimate one-time prompt is not judged a failure and an unexpected one still is — *evidence:* item 11 and recipe step 5 state the prompt rule per setting | closed |
+| T-100-62 | T | The sync-failure Retry syncing against save files in use, or an install being moved (CR-03) | high | mitigate | Task 2 passes gates.syncNow to that Retry; the test presses the real button with is.playing and is.moving and counts syncGOGSaves calls — *evidence:* `CloudSavesSync.tsx:231` disables that Retry through `gates.syncNow`; `installTabRows.test.tsx` counts `syncGOGSaves` calls. The wider hazard is T-100-81 | closed |
+| T-100-63 | T | A Retry that changes a stored setting instead of repeating the action (WR-14) | medium | mitigate | Task 3 gives Retry its own enable function and restores the value from before the attempt; tests assert no setSetting('autoSyncSaves', false) — *evidence:* `IntegrationRows.tsx` `enableAutoSync`; `installTabRows.test.tsx:2076` | closed |
+| T-100-64 | D | Repeated clicks starting n lookups or opening n windows (WR-13) | low | mitigate | The open action is inert while busy; the in-flight map still joins lookups; the three-press test counts openFolder — *evidence:* `CloudSavesSync.tsx:283` busy button, `cloudSync.ts` `inFlight`; `openFolder` counted once (`installTabRows.test.tsx:1736`) | closed |
+| T-100-65 | I | The raw lookup error in the row's text | low | mitigate | Fixed translated text only; the error goes to reportRowActionFailure, that is, the log — *evidence:* `cloudSync.ts:163` logs the error; the row shows `lookupFailed` | closed |
+| T-100-66 | R | The row claims the shortcut is gone while Steam keeps it (WR-15) | medium | mitigate | The boolean goes from the crate to the row; tests tie it to the notification and to isAddedToSteam over a real file — *evidence:* `steam_remove` returns bool (`steam/mod.rs:463`); `shortcuts_native.rs` tests tie it to `isAddedToSteam` | closed |
+| T-100-67 | T | A removal that starts deleting the user's own same-titled entry to be able to answer true | high | mitigate | proven_entry still picks the only entry touched; the refused and two-entry tests assert the other entry survives — *evidence:* `steam/mod.rs:505` still targets `proven_entry` only; the kept and two-entry tests compare the file | closed |
+| T-100-68 | D | An uninstall that stops halfway because the removal answered false | medium | mitigate | Both uninstall callers map any Ok to (); Task 2 pins the sideload one, and the gamelib-app and gamelib-sideload suites stay green — *evidence:* `uninstall_native.rs:763` maps any Ok to `()`; the app and sideload suites pass | closed |
+| T-100-69 | I | Paths from shortcuts.vdf errors reaching the row | low | mitigate | The answer is a bare boolean; the row shows its fixed text; details stay in the log — *evidence:* the reply is a bare boolean (`shortcuts_native.rs`) | closed |
+| T-100-70 | T | A failed lookup in settings overwriting a folder the user already set with a blank | high | mitigate | gog.tsx no longer clears the list before a Retry and writes nothing on a rejection while any location is set; legendary.tsx leaves savesPath alone. Tests for opening the section and for Retry assert the setters are not called — *evidence:* `failedLookup.test.tsx` asserts the setters are not called | closed |
+| T-100-71 | D | A rejection leaving ⚙ → Cloud Saves Sync searching for ever | medium | mitigate | Both sections end the loading state on every path; the tests assert the searching text is gone — *evidence:* `failedLookup.test.tsx` asserts the searching text ends | closed |
+| T-100-72 | I | A path or server text in the new errors or log lines | low | mitigate | Each op answers its fixed word; the new log line names the title only; no_save_log_line_carries_a_path stays green — *evidence:* `golden_saves.rs:1638` `no_save_log_line_carries_a_path` passes | closed |
+| T-100-73 | T | A GOG library refresh dropping cloud_save_enabled differently because the shared helper changed | medium | mitigate | refresh.rs and install_info.rs map the new Err to "no locations"; golden_library and golden_install stay green with no edit — *evidence:* `golden_library` and `golden_install` pass in the gamelib-gog run | closed |
+| T-100-74 | T | DLC files deleted or written while the game runs, or is being verified, moved or uninstalled (WR-09) | high | mitigate | Task 1's gate covers switch, Retry and `change` itself; one test per status asserts that no update is dispatched — *evidence:* `OptInDlcRows.tsx` checks `gate.disabled` in the switch, the Retry, `change` and `recheck` | closed |
+| T-100-75 | T | A DLC deleted because its install could not be checked and the kept list still says "not installed" | high | mitigate | Task 2 builds the set from the wanted state of every unconfirmed entry, and an entry stays until a read answers, also after a rejected dispatch; the tests assert the id is in the dispatched list — *evidence:* `OptInDlcRows.tsx` `change` uses the wanted state of every unconfirmed entry. A list gone stale after a remount is T-100-82 | closed |
+| T-100-76 | D | Every row held busy by a throwing log call or a status that never comes (WR-11) | medium | mitigate | reportRowActionFailure cannot throw; a 10-second fallback leads to a re-read; tests cover both — *evidence:* `reportRowActionFailure` in place of `logError`; `UNSEEN_CHANGE_MS` | closed |
+| T-100-77 | T | The shell accepting a DLC update for a game being moved | low | accept | Not reachable while bridge copies cannot be moved. Task 3 records the guard for Phase 101 — *evidence:* accepted (see log); todo `2026-12-28-refuse-an-optional-content-update-while-a-bridge-game-moves.md` | closed |
+| T-100-78 | I | A raw error in the row's text | low | mitigate | Fixed translated text; the error goes to the log — *evidence:* fixed text `optInDlc.unconfirmed` / `failed`; the error is logged | closed |
+| T-100-79 | R | A UAT item authored or edited as passed | low | mitigate | New items are pending; the check fails if an existing result, reported or severity line changed — *evidence:* 100-HUMAN-UAT.md items 22 to 24 are pending; no earlier result line changed | closed |
+| T-100-80 | R | A check the operator cannot carry out, or a network left off while they need it to report | low | mitigate | Item 23 turns the network off for one click and back on before reporting; items 23 and 24 say how to provoke the failure — *evidence:* item 23 turns the network off for one click and on again before reporting | closed |
+| T-100-81 | T | A sync chosen while allowed that starts after the game starts or a move begins: during the folder lookup, or from an open menu or forced-sync dialog (CR-04) | high | mitigate | Check the current gate right before the sync starts, and in the menu — *evidence:* none yet; `CloudSavesSync.tsx` `runSync` reads no gate, and neither does the backend | open |
+| T-100-82 | T | Optional content list read before a change finishes and never re-read after a remount, so the next switch deletes the DLC just added (WR-18) | medium | mitigate | Re-read before each dispatch and when the game goes idle — *evidence:* none yet; `OptInDlcRows.tsx` reads on `[appName, applies]` only | open |
 | T-100-SC | T | npm/pip/cargo installs (all plans) | low | accept | this plan installs no package; no legitimacy checkpoint needed — *evidence:* accepted (see log) | closed |
 
 *Status: open · closed · open — below high threshold (non-blocking)*
@@ -114,6 +135,7 @@ Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older co
 | AR-05 | T-100-29 | A wedged handler on these channels becomes a never-settling promise instead of a 60 s rejection: the trade the list already accepts for install, repair and uninstall. A crashed sidecar still drains ev | plan author (plan-time register) | 2026-11-21 |
 | AR-06 | T-100-35 | The path is the user's own install path from GameInfo, opened in the OS file manager; no new input crosses; it restores what the deleted ⋮ Browse Files already did | plan author (plan-time register) | 2026-11-21 |
 | AR-07 | T-100-SC | this plan installs no package; no legitimacy checkpoint needed | plan author (plan-time register) | 2026-11-21 |
+| AR-08 | T-100-77 | Not reachable while bridge copies cannot be moved; the guard is a todo for Phase 101 | plan author (plan-time register) | 2026-12-28 |
 
 *Accepted risks do not resurface in future audit runs.*
 
@@ -125,6 +147,7 @@ Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older co
 |------------|---------------|--------|------|--------|
 | 2026-11-22 | 41 | 41 | 0 | /gsd-secure-phase (orchestrator, L1 short-circuit) |
 | 2026-12-28 | 62 | 62 | 0 | /gsd-execute-phase verify:post (orchestrator, L1 short-circuit; gap plans 15–21) |
+| 2026-12-29 | 83 | 81 | 2 (1 high) | /gsd-execute-phase verify:post (orchestrator, L1; gap plans 22–26, and two threats from code review round 5) |
 
 ---
 
@@ -132,7 +155,7 @@ Out of scope, noted for the record: `components/CompatibilityInfo.tsx` (older co
 
 - [x] All threats have a disposition (mitigate / accept / transfer)
 - [x] Accepted risks documented in Accepted Risks Log
-- [x] `threats_open: 0` confirmed
-- [x] `status: verified` set in frontmatter
+- [ ] `threats_open: 0` confirmed (T-100-81 is open)
+- [ ] `status: verified` set in frontmatter
 
-**Approval:** verified 2026-11-22; plans 15–21 verified 2026-12-28
+**Approval:** verified 2026-11-22; plans 15–21 verified 2026-12-28; plans 22–26: every planned threat closed 2026-12-29, sign-off withheld for T-100-81
