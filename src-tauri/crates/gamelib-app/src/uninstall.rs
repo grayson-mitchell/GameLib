@@ -109,6 +109,8 @@ pub struct UninstallRequest {
     pub runner: Runner,
     pub should_remove_prefix: bool,
     pub should_remove_setting: bool,
+    /// The user accepted GameLib's own uninstall box. Only the Steam route reads it.
+    pub confirmed: bool,
 }
 
 /// Another installed game, which no removal may overlap.

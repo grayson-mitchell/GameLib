@@ -8,6 +8,8 @@ files:
 severity: minor
 platform: macos
 ready: live-gate
+resolved: 2026-12-29
+resolution: "Quick 261228-ue7. The recorded case was already fixed by 41f68fc03c; the gap with two games running is closed. Live checks: 2026-12-29-live-checks-of-the-steam-uninstall-fixes.md"
 ---
 
 ## Problem

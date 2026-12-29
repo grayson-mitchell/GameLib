@@ -3080,6 +3080,12 @@
         {
           "name": "shouldRemoveSetting",
           "type": "boolean"
+        },
+        {
+          "name": "confirmed",
+          "type": "boolean",
+          "optional": true,
+          "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
         }
       ],
       "returns": "void"

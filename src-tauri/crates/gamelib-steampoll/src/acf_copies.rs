@@ -5,7 +5,9 @@
 //! root passes [`guard_install_root`] (and only that guard, which exists only in Rust) before any
 //! `remove_dir_all`. Bottle lifecycle stays TS: a bridge removal only reports which per-game
 //! bottle the caller should hand to `removePerGameBridgeBottle`; this module never removes a
-//! bottle. Logging: appId, source and outcome only (T-80-14).
+//! bottle. Logging: appId, source and outcome only (T-80-14). The one exception is the warning for
+//! a folder that could not be removed, which also gives a count and at most 20 of the leftover
+//! names, relative to that folder and escaped, never an absolute path.
 //!
 //! Known deltas from the TS, all in the refusing direction: a symlinked install root or common dir
 //! is refused (TS removed the link only), and an `installdir` that is absolute, drive-prefixed or
@@ -19,6 +21,7 @@
 //! under-reports.
 
 use std::path::{Component, Path, PathBuf};
+use std::time::{Duration, SystemTime};
 
 use gamelib_safety::safe_path::fold_key;
 use gamelib_steamfiles::library::scan_acfs;
@@ -35,6 +38,13 @@ pub const UNKNOWN_CONFLICT: &str = "<unknown>";
 const BRIDGE_BOTTLE_PREFIX: &str = "GameLibSteamBridge-";
 
 const ALL_ACF_SOURCES: [AcfSource; 3] = [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge];
+
+/// How long [`remove_copy`] waits before its one retry of a failed folder removal.
+const REMOVE_RETRY_WAIT: Duration = Duration::from_secs(1);
+/// At most this many leftover names go into the warning.
+const MAX_LEFTOVER_NAMES: usize = 20;
+/// The walk for the leftovers stops after this many entries.
+const MAX_LEFTOVER_ENTRIES: usize = 100_000;
 
 fn is_numeric_app_id(app_id: &str) -> bool {
     !app_id.is_empty() && app_id.bytes().all(|b| b.is_ascii_digit())
@@ -438,32 +448,188 @@ fn remove_manifest(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// The answer of a removal that took the folder and the manifest.
+fn removed_in_full(app_id: &str, source: AcfSource) -> RemoveCopyResult {
+    RemoveCopyResult::Removed {
+        source,
+        manifest_only: false,
+        bridge_bottle: (source == AcfSource::Bridge)
+            .then(|| format!("{BRIDGE_BOTTLE_PREFIX}{app_id}")),
+    }
+}
+
+/// What a removal does to the world besides reading manifests. `remove_copy` passes the real
+/// ones; the tests in this module script them.
+struct Removal<'a> {
+    remove_dir: &'a dyn Fn(&Path) -> std::io::Result<()>,
+    wait: &'a dyn Fn(Duration),
+    exiting: &'a dyn Fn() -> bool,
+    warn: &'a dyn Fn(&str),
+}
+
 /// Deletes ONE root's install copy for `app_id` (acfState.ts `removeSteamInstallCopy`), branch for
 /// branch. Never panics. A refusal with `delete_failed` false leaves the disk untouched. With it
 /// true, a delete errored and files may already be gone: the game folder is deleted first and the
-/// manifest last, so the manifest is still there and a second call finishes the job.
+/// manifest last, so the manifest is still there and a later call finishes the job. A folder that
+/// could not be removed gets one more try here before that answer: the whole pass again, guards
+/// included, after [`REMOVE_RETRY_WAIT`] (skipped while the app is exiting).
 pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> RemoveCopyResult {
+    let run = Removal {
+        remove_dir: &|folder| std::fs::remove_dir_all(folder),
+        wait: &std::thread::sleep,
+        exiting: &|| gamelib_core::shutdown::global().token().is_cancelled(),
+        warn: &|line| log::warn!("{line}"),
+    };
+    remove_copy_with(roots, app_id, source, &run)
+}
+
+fn remove_copy_with(
+    roots: &PollRoots,
+    app_id: &str,
+    source: AcfSource,
+    run: &Removal,
+) -> RemoveCopyResult {
+    let (first, left) = remove_copy_pass(roots, app_id, source, run.remove_dir);
+    let Some((folder, kind)) = left else {
+        return first;
+    };
+    let warn_left = |attempt: u8, folder: &Path, kind: std::io::ErrorKind| {
+        (run.warn)(&format!(
+            "gamelib-steampoll: remove_copy appId {app_id} source {}: try {attempt} failed ({kind:?}), {}",
+            source_name(source),
+            leftover_names(folder, MAX_LEFTOVER_ENTRIES)
+        ));
+    };
+    warn_left(1, &folder, kind);
+    if (run.exiting)() {
+        return first;
+    }
+    (run.wait)(REMOVE_RETRY_WAIT);
+    if (run.exiting)() {
+        return first;
+    }
+    // Nothing of the first pass is handed on: the second one reads the manifest and checks the
+    // disk again, because either may have changed during the wait.
+    let (second, still_left) = remove_copy_pass(roots, app_id, source, run.remove_dir);
+    let answer = match second {
+        RemoveCopyResult::Removed { .. } => second,
+        // Both the manifest and the folder are gone: that is what was asked for. The steamapps
+        // folder must still be there, or the whole library went away with the game on it.
+        RemoveCopyResult::Absent { .. }
+            if std::fs::symlink_metadata(&folder)
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+                && folder.ancestors().nth(2).is_some_and(Path::is_dir) =>
+        {
+            removed_in_full(app_id, source)
+        }
+        _ => {
+            if let Some((folder, kind)) = still_left {
+                warn_left(2, &folder, kind);
+            }
+            return first;
+        }
+    };
+    let done = match answer {
+        RemoveCopyResult::Removed {
+            manifest_only: true,
+            ..
+        } => "removed the manifest only, the folder is shared",
+        _ => "removed it",
+    };
+    (run.warn)(&format!(
+        "gamelib-steampoll: remove_copy appId {app_id} source {}: the second try {done}",
+        source_name(source)
+    ));
+    answer
+}
+
+/// What is left in `folder`, for the warning: how many files, links and empty folders there are,
+/// and the names of the newest (a file written while the removal ran sorts to the top). Names are
+/// relative to `folder`, joined with `/`, and escaped, so that a line break in a name stays inside
+/// the log line. No link or reparse point is entered, the folder itself included, and what cannot
+/// be read is skipped. The walk stops after `max_entries`.
+fn leftover_names(folder: &Path, max_entries: usize) -> String {
+    let is_folder = |p: &Path, m: &std::fs::Metadata| m.is_dir() && !is_reparse_point(p);
+    let mut found: Vec<(Option<SystemTime>, String)> = Vec::new();
+    let mut pending = Vec::new();
+    if std::fs::symlink_metadata(folder).is_ok_and(|m| is_folder(folder, &m)) {
+        pending.push((folder.to_path_buf(), String::new()));
+    }
+    let mut visited = 0usize;
+    let mut cut_short = false;
+    'walk: while let Some((dir, prefix)) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut empty = true;
+        for entry in entries.flatten() {
+            empty = false;
+            if visited == max_entries {
+                cut_short = true;
+                break 'walk;
+            }
+            visited += 1;
+            let path = entry.path();
+            let Ok(meta) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if is_folder(&path, &meta) {
+                pending.push((path, format!("{name}/")));
+            } else {
+                found.push((meta.modified().ok(), name));
+            }
+        }
+        // An empty folder is what is left of it, under its own name; its `prefix` ends in `/`.
+        if empty && !prefix.is_empty() {
+            let modified = std::fs::symlink_metadata(&dir).and_then(|m| m.modified());
+            found.push((modified.ok(), prefix));
+        }
+    }
+    found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    let at_least = if cut_short { "at least " } else { "" };
+    let mut line = format!("{at_least}{} files left", found.len());
+    let names: Vec<String> = found
+        .iter()
+        .take(MAX_LEFTOVER_NAMES)
+        .map(|(_, name)| format!("{name:?}"))
+        .collect();
+    if !names.is_empty() {
+        line.push_str(": ");
+        line.push_str(&names.join(", "));
+    }
+    line
+}
+
+/// One whole pass: read the manifest, check everything, remove. The second value is set only when
+/// the folder removal itself errored: the folder that is left, and the kind of the error.
+fn remove_copy_pass(
+    roots: &PollRoots,
+    app_id: &str,
+    source: AcfSource,
+    remove_dir: &dyn Fn(&Path) -> std::io::Result<()>,
+) -> (RemoveCopyResult, Option<(PathBuf, std::io::ErrorKind)>) {
     let src = source_name(source);
     if !is_numeric_app_id(app_id) {
         eprintln!("gamelib-steampoll: remove_copy rejected non-numeric appId (source {src})");
-        return refused(source, "invalid appId");
+        return (refused(source, "invalid appId"), None);
     }
     let (state, location) = read_acf_state_located(roots, app_id, source);
     match state {
-        AcfState::Absent => return RemoveCopyResult::Absent { source },
-        AcfState::Unknown => return refused(source, "install state unknown"),
+        AcfState::Absent => return (RemoveCopyResult::Absent { source }, None),
+        AcfState::Unknown => return (refused(source, "install state unknown"), None),
         AcfState::Downloading { .. } => {
             eprintln!("gamelib-steampoll: remove_copy refused appId {app_id} source {src}: install in progress");
-            return refused(source, "install in progress");
+            return (refused(source, "install in progress"), None);
         }
         AcfState::Installed { .. } => {}
     }
     let Some(location) = location else {
-        return refused(source, "no install path");
+        return (refused(source, "no install path"), None);
     };
     let installdir = location.installdir.unwrap_or_default();
     if installdir.is_empty() {
-        return refused(source, "no install path");
+        return (refused(source, "no install path"), None);
     }
 
     // The library root is the steamapps dir the manifest was actually read from (one of the
@@ -479,13 +645,13 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
             eprintln!(
                 "gamelib-steampoll: remove_copy refused appId {app_id} source {src}: nested installdir"
             );
-            return refused(source, "installdir is not a single folder");
+            return (refused(source, "installdir is not a single folder"), None);
         }
         InstalldirShape::Escaping => {
             eprintln!(
                 "gamelib-steampoll: remove_copy refused appId {app_id} source {src}: outside common/"
             );
-            return refused(source, "install path outside common/");
+            return (refused(source, "install path outside common/"), None);
         }
     }
     let segment = Path::new(&installdir)
@@ -501,7 +667,7 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
 
     if let Err(reason) = guard_install_root(&steamapps_dir, &install_root) {
         eprintln!("gamelib-steampoll: remove_copy refused appId {app_id} source {src}: {reason}");
-        return refused(source, "install path outside common/");
+        return (refused(source, "install path outside common/"), None);
     }
 
     let conflicting =
@@ -512,42 +678,478 @@ pub fn remove_copy(roots: &PollRoots, app_id: &str, source: AcfSource) -> Remove
             conflicting.join(",")
         );
         if let Err(e) = remove_manifest(&manifest_path) {
-            return manifest_remove_failed(app_id, source, &e);
+            return (manifest_remove_failed(app_id, source, &e), None);
         }
-        return RemoveCopyResult::Removed {
+        let removed = RemoveCopyResult::Removed {
             source,
             manifest_only: true,
             bridge_bottle: None,
         };
+        return (removed, None);
     }
 
-    // guard_install_root above has vetted install_root; remove_dir_all does not follow a
-    // symlink at the top level either.
-    if let Err(e) = std::fs::remove_dir_all(&install_root) {
+    // guard_install_root above has vetted install_root; `remove_dir` is remove_dir_all, which
+    // does not follow a symlink at the top level either.
+    if let Err(e) = remove_dir(&install_root) {
         if e.kind() != std::io::ErrorKind::NotFound {
             eprintln!(
                 "gamelib-steampoll: remove_copy appId {app_id} source {src}: remove failed ({:?})",
                 e.kind()
             );
-            return delete_failed(source, "remove failed");
+            let left = Some((install_root, e.kind()));
+            return (delete_failed(source, "remove failed"), left);
         }
     }
     if let Err(e) = remove_manifest(&manifest_path) {
-        return manifest_remove_failed(app_id, source, &e);
+        return (manifest_remove_failed(app_id, source, &e), None);
     }
     eprintln!("gamelib-steampoll: remove_copy removed appId {app_id} source {src}");
 
-    RemoveCopyResult::Removed {
-        source,
-        manifest_only: false,
-        bridge_bottle: (source == AcfSource::Bridge)
-            .then(|| format!("{BRIDGE_BOTTLE_PREFIX}{app_id}")),
-    }
+    (removed_in_full(app_id, source), None)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::remove_manifest;
+    use std::cell::{Cell, RefCell};
+    use std::io::{Error, ErrorKind};
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, SystemTime};
+
+    use gamelib_steamfiles::acf::{write_app_manifest, AppManifestParams};
+    use tempfile::TempDir;
+
+    use super::{
+        leftover_names, remove_copy_with, remove_manifest, Removal, RemoveCopyResult,
+        MAX_LEFTOVER_ENTRIES,
+    };
+    use crate::acf_state::{AcfSource, PollRoots};
+
+    const APP: &str = "63000";
+    /// Distinctive, so that a log line holding it cannot be an accident.
+    const FOLDER: &str = "HoardInstallDir";
+
+    /// One installed app in a library under a temporary directory. The same steamapps folder is
+    /// the bridge root, so the bridge cases need no second setup.
+    struct World {
+        tmp: TempDir,
+        roots: PollRoots,
+        steamapps: PathBuf,
+        game: PathBuf,
+        manifest: PathBuf,
+    }
+
+    fn put_manifest(steamapps: &Path, app_id: &str) {
+        let params = AppManifestParams {
+            app_id: app_id.to_string(),
+            installdir: FOLDER.to_string(),
+            name: "Game".to_string(),
+            size_on_disk: "9000".to_string(),
+            buildid: Some("1".to_string()),
+            last_owner: None,
+            state_flags: Some("4".to_string()),
+            bytes: None,
+            beta_key: None,
+            installed_depots: Vec::new(),
+        };
+        write_app_manifest(steamapps, &params, 1_700_000_000).unwrap();
+    }
+
+    fn world() -> World {
+        let tmp = TempDir::new().unwrap();
+        let steam = tmp.path().join("steam");
+        let steamapps = steam.join("steamapps");
+        let game = steamapps.join("common").join(FOLDER);
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("game.bin"), b"x").unwrap();
+        let vdf = format!(
+            "\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n}}\n",
+            steam.display()
+        );
+        std::fs::write(steamapps.join("libraryfolders.vdf"), vdf).unwrap();
+        put_manifest(&steamapps, APP);
+        let roots = PollRoots {
+            steam_root: steam.to_string_lossy().into_owned(),
+            bottle_steamapps_root: None,
+            bridge_steamapps_root: Some(steamapps.to_string_lossy().into_owned()),
+        };
+        let manifest = steamapps.join(format!("appmanifest_{APP}.acf"));
+        World {
+            tmp,
+            roots,
+            steamapps,
+            game,
+            manifest,
+        }
+    }
+
+    /// What the scripted pieces saw.
+    struct Seen {
+        result: RemoveCopyResult,
+        removals: usize,
+        waits: Vec<Duration>,
+        lines: Vec<String>,
+    }
+
+    /// Runs `remove_copy` with a folder removal that errors `failures` times and then really
+    /// removes. `exit_at_start` sets the exit flag before the call, and `during_wait` runs inside
+    /// the wait and answers whether the flag is set afterwards.
+    fn run(
+        w: &World,
+        source: AcfSource,
+        failures: usize,
+        exit_at_start: bool,
+        during_wait: &dyn Fn(&World) -> bool,
+    ) -> Seen {
+        let removals = Cell::new(0);
+        let exiting = Cell::new(exit_at_start);
+        let waits = RefCell::new(Vec::new());
+        let lines = RefCell::new(Vec::new());
+        let result = remove_copy_with(
+            &w.roots,
+            APP,
+            source,
+            &Removal {
+                remove_dir: &|folder| {
+                    removals.set(removals.get() + 1);
+                    if removals.get() <= failures {
+                        return Err(Error::other("scripted"));
+                    }
+                    std::fs::remove_dir_all(folder)
+                },
+                wait: &|for_how_long| {
+                    waits.borrow_mut().push(for_how_long);
+                    exiting.set(during_wait(w));
+                },
+                exiting: &|| exiting.get(),
+                warn: &|line| lines.borrow_mut().push(line.to_string()),
+            },
+        );
+        Seen {
+            result,
+            removals: removals.get(),
+            waits: waits.into_inner(),
+            lines: lines.into_inner(),
+        }
+    }
+
+    fn nothing(_: &World) -> bool {
+        false
+    }
+
+    fn removed(manifest_only: bool) -> RemoveCopyResult {
+        RemoveCopyResult::Removed {
+            source: AcfSource::Native,
+            manifest_only,
+            bridge_bottle: None,
+        }
+    }
+
+    fn first_refusal(source: AcfSource) -> RemoveCopyResult {
+        RemoveCopyResult::Refused {
+            source,
+            reason: "remove failed".to_string(),
+            delete_failed: true,
+        }
+    }
+
+    fn no_line_names_a_path(w: &World, lines: &[String]) {
+        let tmp = w.tmp.path().to_string_lossy().into_owned();
+        let tmp_name = w.tmp.path().file_name().unwrap().to_string_lossy();
+        for line in lines {
+            assert!(!line.contains(&tmp), "{line}");
+            assert!(!line.contains(&*tmp_name), "{line}");
+            assert!(!line.contains(FOLDER), "{line}");
+            assert!(!line.contains('\n'), "{line}");
+        }
+    }
+
+    #[test]
+    fn a_removal_that_errors_once_is_tried_again_after_a_second() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 1, false, &nothing);
+        assert_eq!(seen.result, removed(false));
+        assert_eq!(seen.removals, 2);
+        assert_eq!(seen.waits, vec![Duration::from_secs(1)]);
+        assert_eq!(seen.lines.len(), 2, "{:?}", seen.lines);
+        assert!(
+            seen.lines[0].contains("appId 63000 source native: try 1"),
+            "{}",
+            seen.lines[0]
+        );
+        assert!(
+            seen.lines[0].contains("1 files left: \"game.bin\""),
+            "{}",
+            seen.lines[0]
+        );
+        assert!(
+            seen.lines[1].contains("the second try removed it"),
+            "{}",
+            seen.lines[1]
+        );
+        no_line_names_a_path(&w, &seen.lines);
+        assert!(!w.game.exists() && !w.manifest.exists());
+    }
+
+    #[test]
+    fn a_removal_that_errors_twice_answers_the_first_refusal() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 2, false, &nothing);
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.removals, 2);
+        assert_eq!(seen.waits.len(), 1);
+        assert_eq!(seen.lines.len(), 2, "{:?}", seen.lines);
+        assert!(seen.lines[0].contains("try 1") && seen.lines[0].contains("files left"));
+        assert!(seen.lines[1].contains("try 2") && seen.lines[1].contains("files left"));
+        no_line_names_a_path(&w, &seen.lines);
+        assert!(w.manifest.exists(), "the manifest is what a retry needs");
+    }
+
+    #[test]
+    fn a_removal_that_works_at_once_is_neither_repeated_nor_logged() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 0, false, &nothing);
+        assert_eq!(seen.result, removed(false));
+        assert_eq!(seen.removals, 1);
+        assert!(seen.waits.is_empty() && seen.lines.is_empty());
+    }
+
+    #[test]
+    fn a_folder_that_is_not_found_counts_as_removed() {
+        let w = world();
+        let lines = RefCell::new(Vec::new());
+        let result = remove_copy_with(
+            &w.roots,
+            APP,
+            AcfSource::Native,
+            &Removal {
+                remove_dir: &|_| Err(Error::from(ErrorKind::NotFound)),
+                wait: &|_| panic!("no wait"),
+                exiting: &|| false,
+                warn: &|line| lines.borrow_mut().push(line.to_string()),
+            },
+        );
+        assert_eq!(result, removed(false));
+        assert!(lines.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_manifest_that_cannot_be_deleted_is_not_tried_again() {
+        let w = world();
+        let result = remove_copy_with(
+            &w.roots,
+            APP,
+            AcfSource::Native,
+            &Removal {
+                // A directory where the manifest was: `remove_file` refuses it on every system.
+                remove_dir: &|folder| {
+                    std::fs::remove_file(&w.manifest)?;
+                    std::fs::create_dir(&w.manifest)?;
+                    std::fs::remove_dir_all(folder)
+                },
+                wait: &|_| panic!("no wait"),
+                exiting: &|| false,
+                warn: &|line| panic!("no warning: {line}"),
+            },
+        );
+        assert_eq!(
+            result,
+            RemoveCopyResult::Refused {
+                source: AcfSource::Native,
+                reason: "manifest remove failed".to_string(),
+                delete_failed: true
+            }
+        );
+    }
+
+    #[test]
+    fn at_exit_there_is_no_wait_and_no_second_try() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 1, true, &nothing);
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.removals, 1);
+        assert!(seen.waits.is_empty());
+        assert_eq!(seen.lines.len(), 1, "{:?}", seen.lines);
+        assert!(seen.lines[0].contains("try 1"));
+        assert!(w.manifest.exists() && w.game.join("game.bin").exists());
+    }
+
+    #[test]
+    fn an_exit_during_the_wait_stops_the_second_try() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 1, false, &|_| true);
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.removals, 1);
+        assert_eq!(seen.waits.len(), 1);
+        assert!(w.manifest.exists() && w.game.join("game.bin").exists());
+    }
+
+    /// The second pass runs the guard again, so a link planted during the wait is not followed.
+    #[cfg(unix)]
+    #[test]
+    fn a_link_planted_during_the_wait_is_refused_and_its_target_is_untouched() {
+        let w = world();
+        let victim = w.tmp.path().join("victim");
+        std::fs::create_dir(&victim).unwrap();
+        std::fs::write(victim.join("precious.txt"), b"keep").unwrap();
+        let seen = run(&w, AcfSource::Native, 1, false, &|w| {
+            std::fs::remove_dir_all(&w.game).unwrap();
+            std::os::unix::fs::symlink(&victim, &w.game).unwrap();
+            false
+        });
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.removals, 1, "the removal is not called for a link");
+        assert!(victim.join("precious.txt").exists());
+        assert!(w.manifest.exists());
+    }
+
+    /// The second pass scans for shared folders again.
+    #[test]
+    fn a_second_manifest_planted_during_the_wait_keeps_the_folder() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 1, false, &|w| {
+            put_manifest(&w.steamapps, "228980");
+            false
+        });
+        assert_eq!(seen.result, removed(true));
+        assert_eq!(
+            seen.removals, 1,
+            "the removal is not called for a shared folder"
+        );
+        assert!(
+            seen.lines[1].contains("the second try removed the manifest only"),
+            "{:?}",
+            seen.lines
+        );
+        assert!(w.game.join("game.bin").exists());
+        assert!(!w.manifest.exists());
+        assert!(w.steamapps.join("appmanifest_228980.acf").exists());
+    }
+
+    #[test]
+    fn manifest_and_folder_gone_during_the_wait_counts_as_removed() {
+        for source in [AcfSource::Native, AcfSource::Bridge] {
+            let w = world();
+            let seen = run(&w, source, 1, false, &|w| {
+                std::fs::remove_dir_all(&w.game).unwrap();
+                std::fs::remove_file(&w.manifest).unwrap();
+                false
+            });
+            assert_eq!(
+                seen.result,
+                RemoveCopyResult::Removed {
+                    source,
+                    manifest_only: false,
+                    bridge_bottle: (source == AcfSource::Bridge)
+                        .then(|| "GameLibSteamBridge-63000".to_string()),
+                }
+            );
+            assert_eq!(seen.removals, 1);
+        }
+    }
+
+    #[test]
+    fn a_library_gone_during_the_wait_is_not_a_removal() {
+        // An unplugged drive: nothing of it can be read, and the game is still on it.
+        let w = world();
+        let unplugged = w.tmp.path().join("unplugged");
+        let seen = run(&w, AcfSource::Native, 1, false, &|w| {
+            std::fs::rename(&w.steamapps, &unplugged).unwrap();
+            false
+        });
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert!(unplugged.join("common").join(FOLDER).exists());
+    }
+
+    #[test]
+    fn a_manifest_alone_gone_during_the_wait_answers_the_first_refusal() {
+        let w = world();
+        let seen = run(&w, AcfSource::Native, 1, false, &|w| {
+            std::fs::remove_file(&w.manifest).unwrap();
+            false
+        });
+        assert_eq!(seen.result, first_refusal(AcfSource::Native));
+        assert_eq!(seen.removals, 1);
+        assert!(w.game.join("game.bin").exists());
+    }
+
+    fn file_modified_at(path: &Path, seconds: u64) {
+        std::fs::write(path, b"x").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    }
+
+    #[test]
+    fn leftovers_name_at_most_twenty_entries_newest_first() {
+        let tmp = TempDir::new().unwrap();
+        for i in 0..25 {
+            file_modified_at(&tmp.path().join(format!("f{i:02}")), 1_000 + i);
+        }
+        let expected: Vec<String> = (5..25).rev().map(|i| format!("\"f{i:02}\"")).collect();
+        assert_eq!(
+            leftover_names(tmp.path(), MAX_LEFTOVER_ENTRIES),
+            format!("25 files left: {}", expected.join(", "))
+        );
+    }
+
+    #[test]
+    fn leftovers_are_relative_with_slashes_and_end_an_empty_folder_with_one() {
+        let tmp = TempDir::new().unwrap();
+        let sub = tmp.path().join("data").join("saves");
+        std::fs::create_dir_all(&sub).unwrap();
+        file_modified_at(&sub.join("slot.sav"), 1_000);
+        std::fs::create_dir(tmp.path().join("empty")).unwrap();
+        let line = leftover_names(tmp.path(), MAX_LEFTOVER_ENTRIES);
+        // A folder that holds something is not counted itself. The empty one is newer than 1970.
+        assert_eq!(line, "2 files left: \"empty/\", \"data/saves/slot.sav\"");
+    }
+
+    /// Windows allows no line break in a name, and making a link there needs a privilege.
+    #[cfg(unix)]
+    #[test]
+    fn leftovers_escape_a_line_break_and_do_not_follow_a_link() {
+        let tmp = TempDir::new().unwrap();
+        let folder = tmp.path().join("folder");
+        let outside = tmp.path().join("outside");
+        std::fs::create_dir(&folder).unwrap();
+        std::fs::create_dir(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), b"x").unwrap();
+        file_modified_at(&folder.join("a\nb"), 1_000);
+        std::os::unix::fs::symlink(&outside, folder.join("link")).unwrap();
+        let line = leftover_names(&folder, MAX_LEFTOVER_ENTRIES);
+        assert_eq!(line, "2 files left: \"link\", \"a\\nb\"");
+
+        // The folder itself replaced by a link: nothing behind it is named.
+        let link = tmp.path().join("root-link");
+        std::os::unix::fs::symlink(&outside, &link).unwrap();
+        assert_eq!(leftover_names(&link, MAX_LEFTOVER_ENTRIES), "0 files left");
+    }
+
+    #[test]
+    fn leftovers_of_an_empty_or_missing_folder_are_zero() {
+        let tmp = TempDir::new().unwrap();
+        assert_eq!(
+            leftover_names(tmp.path(), MAX_LEFTOVER_ENTRIES),
+            "0 files left"
+        );
+        assert_eq!(
+            leftover_names(&tmp.path().join("gone"), MAX_LEFTOVER_ENTRIES),
+            "0 files left"
+        );
+    }
+
+    #[test]
+    fn leftovers_stop_at_the_entry_limit_and_say_at_least() {
+        let tmp = TempDir::new().unwrap();
+        for i in 0..5 {
+            file_modified_at(&tmp.path().join(format!("f{i}")), 1_000);
+        }
+        assert!(leftover_names(tmp.path(), 3).starts_with("at least 3 files left: "));
+        assert!(leftover_names(tmp.path(), 5).starts_with("5 files left: "));
+    }
 
     /// In-module because `remove_copy` reads the manifest first, so no public call can reach
     /// "already gone" without a race.

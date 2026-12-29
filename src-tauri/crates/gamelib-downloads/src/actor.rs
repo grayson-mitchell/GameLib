@@ -36,7 +36,8 @@
 //! A quit is the handle's quitting flag, not a command: a run the exit ends may settle before
 //! [`Command::MarkQuitting`] is received, and a full channel drops that command altogether. Once the
 //! flag is set no run is started and no settle finishes, records or removes anything, so the head
-//! is still queued for the next process to resume.
+//! is still queued for the next process to resume. The one exception is the history of a cancelled
+//! run: its entry has left the queue already, so its end still records it.
 //!
 //! An app has one run at a time. A resume that arrives before the run a pause aborted has settled
 //! queues its start behind that run, and every start, queued or not, takes the next generation
@@ -48,6 +49,8 @@
 //! cancelled run has ended, the entry in the queue is the new request's: that run's settle records
 //! the history and moves the queue on, and neither removes the entry nor says it is done. An entry a
 //! cancel could not remove does not start while that run unwinds, unless it is asked for again.
+//! The history entry of a cancelled download is written at the end of its run, or by the cancel
+//! itself when no run is left to write it. A download that never started has none.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -666,6 +669,7 @@ impl Actor {
         if self.is_current(&entry) {
             self.current = None;
         }
+        self.record_cancelled(entry.clone());
         self.advance_after_removal(index, &entry).await;
     }
 
@@ -751,6 +755,38 @@ impl Actor {
             &format!("{app} added to download manager finished."),
         );
         self.publish();
+    }
+
+    /// Records `entry`, which a cancel has taken out of the queue, when no run will: it had started,
+    /// and its run was paused and has settled, was superseded, or was of an earlier session. The
+    /// GOG redistributables are not recorded.
+    fn record_cancelled(&mut self, mut entry: Json) {
+        if is_redist(&entry)
+            || element::start_time(&entry).is_none()
+            || self.a_run_will_record(&entry)
+        {
+            return;
+        }
+        element::set_end_time(&mut entry, self.ctx.clock.now_ms());
+        self.add_to_finished(entry, Some(DmStatus::Abort), false);
+        self.emit();
+    }
+
+    /// Whether the end of a run in flight will write the history of `entry`. A run that is merely
+    /// paused records nothing when it ends, and neither does a superseded one.
+    fn a_run_will_record(&self, entry: &Json) -> bool {
+        let app = element::app_name(entry).unwrap_or_default();
+        self.runs.iter().any(|run| {
+            element::same_entry(&run.element, entry)
+                && run.stop != Some(Stop::Paused)
+                && !self.is_superseded(app, run.generation)
+        })
+    }
+
+    /// Whether a later start of `app` has superseded its run of `generation`.
+    fn is_superseded(&self, app: &str, generation: u64) -> bool {
+        let latest = self.latest.get(app);
+        latest.is_some_and(|latest| generation < *latest)
     }
 
     /// The end of a loop: the queue is idle unless it was paused. Nothing is emitted for it.
@@ -1042,27 +1078,39 @@ impl Actor {
         } = self.runs.remove(index);
         let app = element::app_name(&element).unwrap_or_default().to_owned();
         // Ahead of everything else and whatever the outcome: a run the quit ended did not fail and
-        // did not finish (D-02).
+        // did not finish (D-02). A cancelled one's entry has left the queue, so it is only recorded,
+        // unless it is superseded: then the cancel recorded it, or the download was asked for again
+        // and its new run is recorded.
         if self.is_quitting() {
-            self.log(
-                Level::Info,
-                &format!("The app is quitting; {app} stays in the download queue"),
-            );
+            if stop != Some(Stop::Cancelled) {
+                self.log(
+                    Level::Info,
+                    &format!("The app is quitting; {app} stays in the download queue"),
+                );
+            } else if !self.is_superseded(&app, generation) {
+                element::set_end_time(&mut element, self.ctx.clock.now_ms());
+                self.record_run(element, stop, &outcome);
+            }
             return;
         }
-        match self.latest.get(&app) {
-            Some(latest) if generation < *latest => return self.superseded(&app).await,
-            _ => {}
+        if self.is_superseded(&app, generation) {
+            return self.superseded(&app).await;
         }
         if !self.in_flight(&app) {
             self.latest.remove(&app);
         }
         if self.ctx.shutdown.token().is_cancelled() && outcome.status != DmStatus::Done {
-            // The exit cancelled it. Settling it would take the download out of the queue.
-            self.log(
-                Level::Info,
-                &format!("The app is exiting; {app} stays in the download queue"),
-            );
+            // The exit cancelled it. Settling it would take the download out of the queue, which
+            // a cancelled one has left already.
+            if stop == Some(Stop::Cancelled) {
+                element::set_end_time(&mut element, self.ctx.clock.now_ms());
+                self.record_run(element, stop, &outcome);
+            } else {
+                self.log(
+                    Level::Info,
+                    &format!("The app is exiting; {app} stays in the download queue"),
+                );
+            }
             return self.end_loop();
         }
         element::set_end_time(&mut element, self.ctx.clock.now_ms());
@@ -1084,11 +1132,7 @@ impl Actor {
             self.current = None;
         }
         let runner = element::runner(&element).map(str::to_owned);
-        // A run deferred to a guided setup installed nothing, so it is not history.
-        if !outcome.deferred_to_setup {
-            let status = (!outcome.unreported).then_some(outcome.status);
-            self.add_to_finished(element, status, done && outcome.unconfirmed);
-        }
+        self.record_run(element, stop, &outcome);
         match requeued {
             Some(asked) => self.keep_queued_again(&asked),
             None => {
@@ -1098,6 +1142,25 @@ impl Actor {
             }
         }
         self.advance(Pass::Next).await;
+    }
+
+    /// Records how the run of `element` ended. A cancelled one that did not finish is recorded as
+    /// cancelled, whatever it answered, and the GOG redistributables then not at all.
+    fn record_run(&mut self, element: Json, stop: Option<Stop>, outcome: &RunOutcome) {
+        // A run deferred to a guided setup installed nothing, so it is not history.
+        if outcome.deferred_to_setup {
+            return;
+        }
+        let done = outcome.status == DmStatus::Done && !outcome.unreported;
+        let status = if stop == Some(Stop::Cancelled) && !done {
+            if is_redist(&element) {
+                return;
+            }
+            Some(DmStatus::Abort)
+        } else {
+            (!outcome.unreported).then_some(outcome.status)
+        };
+        self.add_to_finished(element, status, done && outcome.unconfirmed);
     }
 
     /// Notes on every cancelled run of `element`'s entry that the download was asked for again.
@@ -1330,7 +1393,15 @@ impl Actor {
         let started = current.is_some() || element::start_time(&queued).is_some();
         let target = current.clone().unwrap_or(queued);
         for dlc in element::install_dlcs(&target) {
-            self.remove_from_queue(dlc, Some(runner), true);
+            let mut queued = self.queue.iter();
+            let entry = queued
+                .find(|e| element::app_name(e) == Some(dlc) && element::runner(e) == Some(runner))
+                .cloned();
+            if self.remove_from_queue(dlc, Some(runner), true) {
+                if let Some(entry) = entry {
+                    self.record_cancelled(entry);
+                }
+            }
         }
         let running = self
             .runs
@@ -1347,6 +1418,7 @@ impl Actor {
         }
         // Read only now: the DLC entries that left above may have been ahead of it.
         let index = self.queue.iter().position(&named);
+        let entry = index.map(|index| self.queue[index].clone());
         // Forced: a cancelled Steam download never gets a `done` from Steam's poller.
         let removed = self.remove_from_queue(app, Some(runner), true);
         if current.is_some() {
@@ -1356,7 +1428,8 @@ impl Actor {
             self.delete_cancelled(target.clone());
         }
         // An entry that could not be removed is still queued, and nobody asked for it to run.
-        if let (true, Some(index)) = (removed, index) {
+        if let (true, Some(index), Some(entry)) = (removed, index, entry) {
+            self.record_cancelled(entry);
             self.advance_after_removal(index, &target).await;
         }
     }

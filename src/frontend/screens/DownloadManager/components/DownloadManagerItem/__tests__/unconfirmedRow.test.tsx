@@ -11,7 +11,7 @@ import 'frontend/testUtils/jsdomNoticeEnv'
 import { use as registerI18nPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import DownloadManagerItem from '../index'
 import useLibraryState from 'frontend/state/libraryState'
 import { resetAllStores } from 'frontend/state/storeKit'
@@ -31,6 +31,7 @@ const gameInfo = {
 } as GameInfo
 
 const getGameInfo = jest.fn()
+const removeFromDMQueue = jest.fn()
 
 beforeEach(() => {
   getGameInfo.mockResolvedValue(null)
@@ -39,7 +40,8 @@ beforeEach(() => {
       storeNew: () => undefined,
       storeGet: (_name: string, _key: string, dflt?: unknown) => dflt,
       storeSet: () => undefined,
-      getGameInfo
+      getGameInfo,
+      removeFromDMQueue
     }
   })
   useLibraryState.setState({ gogLibrary: [gameInfo] })
@@ -122,6 +124,29 @@ describe('a finished row GameLib could not confirm', () => {
         text: `${PLAIN} (Canceled)`,
         color: FAILED_COLOUR
       })
+    }
+  )
+})
+
+describe('the button of a canceled row in the finished list', () => {
+  it.each<DMStatus>(['error', 'abort'])(
+    'with status %s clears the row and leaves a new download of the game alone',
+    async (status) => {
+      const clear = jest.fn()
+      const view = render(
+        <MemoryRouter>
+          <DownloadManagerItem
+            element={element(status)}
+            current={false}
+            handleClearItem={clear}
+          />
+        </MemoryRouter>
+      )
+      await act(async () => Promise.resolve())
+      fireEvent.click(view.container.querySelector('.installIcon')!)
+
+      expect(clear.mock.calls).toEqual([['g1', 'gog']])
+      expect(removeFromDMQueue).not.toHaveBeenCalled()
     }
   )
 })

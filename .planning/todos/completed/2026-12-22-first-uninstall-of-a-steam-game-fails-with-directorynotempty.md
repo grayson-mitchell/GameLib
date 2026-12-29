@@ -7,6 +7,8 @@ platform: macos
 ready: live-gate
 files:
   - src-tauri/crates/gamelib-steaminstall/src/delete.rs
+resolved: 2026-12-29
+resolution: "Quick 261228-ue7. The cause was never found: the removal is tried once more after a second, and the log now names what was left. Live checks: 2026-12-29-live-checks-of-the-steam-uninstall-fixes.md"
 ---
 
 ## Problem

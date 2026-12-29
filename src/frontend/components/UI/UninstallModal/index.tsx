@@ -55,6 +55,11 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   // quick 261106-s3n: GameLib deletes this Steam game itself (setting ON)
   const [gamelibDelete, setGamelibDelete] = useState(false)
   const [installSize, setInstallSize] = useState('')
+  // For a Steam game the box says who deletes the files only once the route has
+  // answered, so Yes waits for that.
+  const [factsRead, setFactsRead] = useState(
+    !hasCapability(runner, 'installHandOffToClient')
+  )
 
   const isGameRunning = libraryStatus.find(
     (st) =>
@@ -136,7 +141,7 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   }
 
   useEffect(() => {
-    checkIfIsNative()
+    void checkIfIsNative().finally(() => setFactsRead(true))
   }, [])
 
   const storage: Storage = window.localStorage
@@ -148,7 +153,9 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
         appName,
         runner,
         deletePrefixChecked,
-        deleteSettingsChecked && !isDlc
+        deleteSettingsChecked && !isDlc,
+        // The user accepted this box: what lets GameLib delete a Steam game.
+        true
       )
       if (isStore(runner, 'sideload') && location.pathname.match(/gamepage/)) {
         navigate('/#library')
@@ -331,6 +338,7 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
           <DialogFooter>
             <button
               onClick={uninstallGame}
+              disabled={!factsRead}
               className={`button is-secondary outline`}
             >
               {t('box.yes')}

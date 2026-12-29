@@ -207,10 +207,14 @@ pub(crate) fn exec_ok_clearing_adoption() -> Value {
 // The running checks and the decision
 // ---------------------------------------------------------------------------------------------
 
-/// `readRunningAppIdOrThrow`: the strict running read. `Err` is "could not read".
-fn read_running_app_id_strict(ctx: &InstallCtx) -> Result<Value, String> {
-    ctx.poll
-        .op("steampoll_read_running_app_id", json!({ "strict": true }))
+/// `readRunningAppIdOrThrow`: the strict running read. `Err` is "could not read". With `wanted`,
+/// that app is the answer when it is among those running.
+fn read_running_app_id_strict(ctx: &InstallCtx, wanted: Option<&str>) -> Result<Value, String> {
+    let mut args = json!({ "strict": true });
+    if let Some(app_id) = wanted {
+        args["appId"] = json!(app_id);
+    }
+    ctx.poll.op("steampoll_read_running_app_id", args)
 }
 
 /// `normalizeFolder` (posix): absolute, lexically resolved, no trailing separator, not a root.
@@ -289,8 +293,16 @@ pub fn decide_native_delete(
     install_folder: Option<&str>,
 ) -> NativeDeleteDecision {
     let running = (|| -> Result<Option<NativeDeleteDecision>, String> {
-        let id = read_running_app_id_strict(ctx)?;
-        if id.as_f64().is_some() && app_id.parse::<f64>().ok() == id.as_f64() {
+        let is_target =
+            |id: &Value| id.as_f64().is_some() && app_id.parse::<f64>().ok() == id.as_f64();
+        let mut id = read_running_app_id_strict(ctx, None)?;
+        // With two games running, macOS answers the lowest app id, so ask about this one. Linux
+        // needs no second read, because the folder check below sees its full path in the process
+        // table. Windows reads Steam's own value, and there is no process list to look further.
+        if ctx.platform == "darwin" && id.as_f64().is_some_and(|n| n != 0.0) && !is_target(&id) {
+            id = read_running_app_id_strict(ctx, Some(app_id))?;
+        }
+        if is_target(&id) {
             log::info!("SteamGame: delete of appId {app_id} refused: game is running");
             return Ok(Some(NativeDeleteDecision::RefusedRunning));
         }

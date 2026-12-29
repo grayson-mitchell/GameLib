@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasCapability } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
@@ -6,19 +6,16 @@ import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
 import { useRowAction } from './rowAction'
 // The route classifier stays where the ⋮ menu keeps it; plan 09 moves it.
-import {
-  CLOSED_STEAM_DELETE_ROUTE,
-  steamUninstallNeedsConfirm
-} from './steamUninstallConfirm'
+import { uninstallNeedsConfirm } from './steamUninstallConfirm'
 
 /**
  * Phase 100 (D-01, D-11, D-13): the danger zone's Uninstall and Remove all
  * handlers, moved here from the ⋮ menu, which Phase 100 removed.
  *
  * Both keep their confirmations (D-13, T-100-17, T-100-18). A non-Steam game
- * always opens UninstallModal. A Steam game asks `getSteamDeleteRoute` and
- * `steamUninstallNeedsConfirm` decides between UninstallModal and Steam's own
- * dialog; a rejected or malformed route reply fails closed, so the modal opens.
+ * always opens UninstallModal. For a Steam game `uninstallNeedsConfirm` decides
+ * between UninstallModal and Steam's own dialog; a rejected or malformed route
+ * reply fails closed, so the modal opens.
  * Remove all copies asks "Remove all copies?" and is the only path to
  * `steamRemoveAllCopies`.
  *
@@ -45,23 +42,29 @@ export function useUninstallActions(gameInfo: GameInfo) {
   const allCopiesRow = useRowAction('steamRemoveAllCopies', appName)
   const uninstallRow = useRowAction('uninstall', appName)
 
+  // The route query can take seconds (it looks for the Steam client), and the row
+  // is not busy before its answer: a second click must not start a second uninstall.
+  const starting = useRef(false)
+
   async function startUninstall() {
-    if (isSteam) {
-      // D-05 (no GameLib confirm) applies only to the delegated
-      // steam://uninstall route, where Steam shows its own dialog. GameLib
-      // itself deletes bridge, bottle, setting-ON native and unadopted
-      // Mac-native installs, so it must confirm them first (66.3 UAT test 5,
-      // quick 261112-90h).
-      const route = await window.api
-        .getSteamDeleteRoute(appName)
-        .catch(() => CLOSED_STEAM_DELETE_ROUTE)
-      if (steamUninstallNeedsConfirm(route)) {
-        setShowUninstallModal(true)
-      } else {
-        await uninstallRow.run(() =>
-          window.api.uninstall(appName, runner, false, false)
-        )
-      }
+    if (starting.current) return
+    starting.current = true
+    try {
+      await askAndUninstall()
+    } finally {
+      starting.current = false
+    }
+  }
+
+  async function askAndUninstall() {
+    // D-05 (no GameLib confirm) applies only to the delegated steam://uninstall
+    // route, where Steam shows its own dialog. GameLib itself deletes the rest,
+    // so it must confirm them first (66.3 UAT test 5, quick 261112-90h). This
+    // call carries no confirmation: the user gave none.
+    if (isSteam && !(await uninstallNeedsConfirm(appName, runner))) {
+      await uninstallRow.run(() =>
+        window.api.uninstall(appName, runner, false, false)
+      )
     } else {
       setShowUninstallModal(true)
     }

@@ -45,7 +45,7 @@ fn avadon_shape_matches_through_the_acf_installdir() {
         "Avadon.app/Contents/MacOS/Avadon",
     );
     assert_eq!(
-        app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()]),
+        app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()], None),
         112100
     );
 }
@@ -61,11 +61,15 @@ fn bastion_matches_on_the_child_exe_not_the_shell_launcher() {
         "Bastion.app/Contents/MacOS/Bastion.bin.osx",
     );
     assert_eq!(
-        app_id_from_exe_paths(std::slice::from_ref(&launcher), &[lib.path().to_path_buf()]),
+        app_id_from_exe_paths(
+            std::slice::from_ref(&launcher),
+            &[lib.path().to_path_buf()],
+            None
+        ),
         0
     );
     assert_eq!(
-        app_id_from_exe_paths(&[launcher, child], &[lib.path().to_path_buf()]),
+        app_id_from_exe_paths(&[launcher, child], &[lib.path().to_path_buf()], None),
         107100
     );
 }
@@ -88,7 +92,7 @@ fn several_running_games_answer_the_lowest_app_id() {
         ),
     ];
     assert_eq!(
-        app_id_from_exe_paths(&exes, &[lib.path().to_path_buf()]),
+        app_id_from_exe_paths(&exes, &[lib.path().to_path_buf()], None),
         107100
     );
 }
@@ -117,7 +121,7 @@ fn near_misses_and_non_game_processes_read_zero() {
     ];
     for exe in cases {
         assert_eq!(
-            app_id_from_exe_paths(std::slice::from_ref(&exe), &libs),
+            app_id_from_exe_paths(std::slice::from_ref(&exe), &libs, None),
             0,
             "{exe:?}"
         );
@@ -134,7 +138,7 @@ fn installdir_matches_case_insensitively() {
         "Bastion.app/Contents/MacOS/Bastion.bin.osx",
     );
     assert_eq!(
-        app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()]),
+        app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()], None),
         107100
     );
 }
@@ -157,7 +161,7 @@ fn installdir_matches_in_another_unicode_form_or_case() {
         write_acf(lib.path(), "107100", installdir);
         let exe = game_exe(lib.path(), folder, "Game.app/Contents/MacOS/Game");
         assert_eq!(
-            app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()]),
+            app_id_from_exe_paths(&[exe], &[lib.path().to_path_buf()], None),
             expected,
             "installdir {installdir:?}, folder {folder:?}"
         );
@@ -178,7 +182,7 @@ fn a_symlinked_library_matches_an_exe_under_its_canonical_target() {
         "Bastion",
         "Bastion.app/Contents/MacOS/Bastion.bin.osx",
     );
-    assert_eq!(app_id_from_exe_paths(&[exe], &[link]), 107100);
+    assert_eq!(app_id_from_exe_paths(&[exe], &[link], None), 107100);
 }
 
 /// A path as VDF text: backslashes are escaped (Windows paths).
@@ -216,7 +220,7 @@ fn scan_finds_a_game_in_a_library_listed_only_in_libraryfolders_vdf() {
     // steam_root None falls back to <home>/Library/Application Support/Steam.
     let lister = move || Ok(vec![exe.clone()]);
     assert_eq!(
-        scan_running_app_id(home.path(), None, false, &lister),
+        scan_running_app_id(home.path(), None, false, &lister, None),
         Ok(4242)
     );
     // An explicit root wins over the home fallback.
@@ -228,7 +232,13 @@ fn scan_finds_a_game_in_a_library_listed_only_in_libraryfolders_vdf() {
     );
     let lister2 = move || Ok(vec![exe2.clone()]);
     assert_eq!(
-        scan_running_app_id(home.path(), Some(&root.to_string_lossy()), true, &lister2),
+        scan_running_app_id(
+            home.path(),
+            Some(&root.to_string_lossy()),
+            true,
+            &lister2,
+            None
+        ),
         Ok(4242)
     );
     assert_eq!(
@@ -236,7 +246,8 @@ fn scan_finds_a_game_in_a_library_listed_only_in_libraryfolders_vdf() {
             home.path(),
             Some(&elsewhere.path().to_string_lossy()),
             false,
-            &lister2
+            &lister2,
+            None
         ),
         Ok(0)
     );
@@ -252,10 +263,13 @@ fn scan_with_no_steam_directory_is_zero_and_never_lists_processes() {
         Ok(Vec::new())
     };
     assert_eq!(
-        scan_running_app_id(home.path(), None, false, &lister),
+        scan_running_app_id(home.path(), None, false, &lister, None),
         Ok(0)
     );
-    assert_eq!(scan_running_app_id(home.path(), None, true, &lister), Ok(0));
+    assert_eq!(
+        scan_running_app_id(home.path(), None, true, &lister, None),
+        Ok(0)
+    );
     assert!(!called.load(Ordering::SeqCst));
 }
 
@@ -265,10 +279,10 @@ fn a_lister_failure_is_zero_non_strict_and_an_error_strict() {
     std::fs::create_dir_all(steam_root_of(home.path()).join("steamapps")).unwrap();
     let lister = || Err("denied".to_string());
     assert_eq!(
-        scan_running_app_id(home.path(), None, false, &lister),
+        scan_running_app_id(home.path(), None, false, &lister, None),
         Ok(0)
     );
-    let err = scan_running_app_id(home.path(), None, true, &lister).unwrap_err();
+    let err = scan_running_app_id(home.path(), None, true, &lister, None).unwrap_err();
     assert!(err.contains("process list failed"), "{err}");
 }
 
@@ -313,6 +327,7 @@ async fn darwin_registry_value_wins_and_the_lister_is_never_called() {
         &runner,
         false,
         &lister,
+        None,
     )
     .await;
     assert_eq!(v, Ok(7000));
@@ -334,6 +349,7 @@ async fn darwin_with_no_registry_value_takes_the_scanned_app_id() {
             &runner,
             strict,
             &lister,
+            None,
         )
         .await;
         assert_eq!(v, Ok(4242));
@@ -353,6 +369,7 @@ async fn strict_darwin_with_no_profile_home_errors_before_any_scan() {
         &runner,
         true,
         &lister,
+        None,
     )
     .await;
     assert!(v.is_err());
@@ -381,6 +398,7 @@ async fn linux_never_calls_the_lister() {
         &runner,
         false,
         &lister,
+        None,
     )
     .await;
     assert_eq!(v, Ok(431960));
@@ -403,6 +421,7 @@ async fn linux_never_calls_the_lister() {
         &runner,
         false,
         &lister,
+        None,
     )
     .await;
     assert_eq!(v, Ok(0));
@@ -423,7 +442,139 @@ async fn win32_never_calls_the_lister() {
         &runner,
         false,
         &lister,
+        None,
     )
     .await;
+    assert!(!called.load(Ordering::SeqCst));
+}
+
+/// Two libraries, games 100 and 500 in the first and 900 in the second, and one process of each.
+fn three_games(a: &Path, b: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+    let mut exes = Vec::new();
+    for (lib, app_id, folder) in [(a, "100", "Low"), (a, "500", "Middle"), (b, "900", "High")] {
+        write_acf(lib, app_id, folder);
+        exes.push(game_exe(lib, folder, "Game.app/Contents/MacOS/game"));
+    }
+    (exes, vec![a.to_path_buf(), b.to_path_buf()])
+}
+
+#[test]
+fn the_asked_for_app_is_answered_when_it_is_among_those_running() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let (exes, libs) = three_games(a.path(), b.path());
+    for wanted in [100, 500, 900] {
+        assert_eq!(app_id_from_exe_paths(&exes, &libs, Some(wanted)), wanted);
+    }
+    // Not running, or nothing asked for: the lowest, as before.
+    assert_eq!(app_id_from_exe_paths(&exes, &libs, Some(700)), 100);
+    assert_eq!(app_id_from_exe_paths(&exes, &libs, None), 100);
+    assert_eq!(app_id_from_exe_paths(&[], &libs, Some(500)), 0);
+}
+
+/// Steam for Mac writes no `RunningAppID` today. These are the cases for the day it does.
+#[tokio::test]
+async fn darwin_registry_value_equal_to_the_asked_for_app_lists_no_process() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = mac_fixture(home.path());
+    std::fs::write(
+        steam_root_of(home.path()).join("registry.vdf"),
+        reg_vdf("7000"),
+    )
+    .unwrap();
+    let called = Arc::new(AtomicBool::new(false));
+    let lister = counting_lister(paths, &called);
+    let runner = ScriptedRunner::default();
+    for wanted in [Some(7000), None] {
+        let v = read_running_app_id_or_process_scan(
+            Platform::Darwin,
+            home.path(),
+            None,
+            &runner,
+            true,
+            &lister,
+            wanted,
+        )
+        .await;
+        assert_eq!(v, Ok(7000), "{wanted:?}");
+    }
+    assert!(!called.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn darwin_registry_value_of_another_app_still_looks_for_the_asked_for_one() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = mac_fixture(home.path());
+    std::fs::write(
+        steam_root_of(home.path()).join("registry.vdf"),
+        reg_vdf("7000"),
+    )
+    .unwrap();
+    let called = Arc::new(AtomicBool::new(false));
+    let lister = counting_lister(paths, &called);
+    let runner = ScriptedRunner::default();
+    // 4242 is found by the scan. 9999 is not running, so the registry's value stands.
+    for (wanted, expected) in [(4242, 4242), (9999, 7000)] {
+        let v = read_running_app_id_or_process_scan(
+            Platform::Darwin,
+            home.path(),
+            None,
+            &runner,
+            true,
+            &lister,
+            Some(wanted),
+        )
+        .await;
+        assert_eq!(v, Ok(expected), "{wanted}");
+    }
+    assert!(called.load(Ordering::SeqCst));
+
+    let failing = || Err("denied".to_string());
+    for (strict, expected) in [(false, Some(7000)), (true, None)] {
+        let v = read_running_app_id_or_process_scan(
+            Platform::Darwin,
+            home.path(),
+            None,
+            &runner,
+            strict,
+            &failing,
+            Some(4242),
+        )
+        .await;
+        assert_eq!(v.ok(), expected, "strict {strict}");
+    }
+}
+
+#[tokio::test]
+async fn off_darwin_the_asked_for_app_changes_nothing() {
+    let home = tempfile::tempdir().unwrap();
+    let paths = mac_fixture(home.path());
+    std::fs::create_dir_all(home.path().join(".steam")).unwrap();
+    std::fs::write(
+        home.path().join(".steam").join("registry.vdf"),
+        reg_vdf("431960"),
+    )
+    .unwrap();
+    let called = Arc::new(AtomicBool::new(false));
+    let lister = counting_lister(paths, &called);
+    let runner = ScriptedRunner::default();
+    for platform in [Platform::Linux, Platform::Win32] {
+        let mut answers = Vec::new();
+        for wanted in [None, Some(4242)] {
+            answers.push(
+                read_running_app_id_or_process_scan(
+                    platform,
+                    home.path(),
+                    None,
+                    &runner,
+                    false,
+                    &lister,
+                    wanted,
+                )
+                .await,
+            );
+        }
+        assert_eq!(answers[0], answers[1], "{platform:?}");
+    }
     assert!(!called.load(Ordering::SeqCst));
 }

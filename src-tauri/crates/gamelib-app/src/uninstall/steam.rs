@@ -57,6 +57,9 @@ pub struct RemovalFacts {
 pub struct SteamRouteRequest {
     pub app_id: String,
     pub facts: RemovalFacts,
+    /// The user accepted GameLib's own uninstall box. Left out when `false`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
 }
 
 /// What the bridge bottle's guard decides on (`removalFactsFor`).
@@ -192,6 +195,7 @@ pub(super) fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P
         .route_steam(&SteamRouteRequest {
             app_id: request.app_name.clone(),
             facts,
+            confirmed: request.confirmed,
         })
         .ok()
         .as_ref()

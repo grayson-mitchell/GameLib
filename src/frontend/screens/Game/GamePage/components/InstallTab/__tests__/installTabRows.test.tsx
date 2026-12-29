@@ -954,6 +954,21 @@ describe('Danger zone (WR-05)', () => {
       ).toContain('uninstall failed for 1234')
     })
 
+    it('sends one uninstall for two clicks while the route is asked', async () => {
+      const game = makeGame('steam')
+      let answer: (route: unknown) => void = () => undefined
+      mockApi.getSteamDeleteRoute.mockReturnValue(
+        new Promise((resolve) => (answer = resolve))
+      )
+      await clickUninstall(game)
+      await clickUninstall(game)
+      answer(DELEGATED)
+      await flush()
+
+      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
+      expect(mockApi.uninstall).toHaveBeenCalledTimes(1)
+    })
+
     it('Retry asks the route again, so the confirmation decision is asked again (D-13)', async () => {
       const game = makeGame('steam')
       mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)

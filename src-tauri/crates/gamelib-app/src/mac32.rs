@@ -205,11 +205,13 @@ fn reinstall<P: Mac32Ports + ?Sized>(offer: &Offer, ports: &P) -> Result<(), Str
         return Ok(());
     };
 
+    // The user accepted the reinstall offer's own question, which says that the copy is removed.
     ports.uninstall(&UninstallRequest {
         app_name: app.clone(),
         runner: offer.runner,
         should_remove_prefix: false,
         should_remove_setting: false,
+        confirmed: true,
     })?;
 
     let after = ports.game_info(true)?.unwrap_or(Value::Null);

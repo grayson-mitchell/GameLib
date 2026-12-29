@@ -2429,6 +2429,7 @@ dependencies = [
  "gamelib-steampoll",
  "gamelib-testutil",
  "libc",
+ "log",
  "serde",
  "serde_json",
  "tempfile",
