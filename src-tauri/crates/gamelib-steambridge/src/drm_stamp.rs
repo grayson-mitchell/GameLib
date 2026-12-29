@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::ports::BridgeCtx;
+use crate::ports::{BridgeCtx, PeScans};
 use crate::verdict::ScanArch;
 use crate::walk::{find_unreal_layout, lexical_resolve, read_file_effective_arch};
 
@@ -69,8 +69,12 @@ enum NotContained {
 
 /// `containedUnder`: the real path of `path` when it resolves inside `root_dir`. A transport failure is
 /// treated as not contained.
-fn contained_under(ctx: &BridgeCtx, root_dir: &Path, path: &Path) -> Result<PathBuf, NotContained> {
-    let Ok(reply) = ctx.scans.contained_real(path, root_dir) else {
+fn contained_under(
+    scans: &dyn PeScans,
+    root_dir: &Path,
+    path: &Path,
+) -> Result<PathBuf, NotContained> {
+    let Ok(reply) = scans.contained_real(path, root_dir) else {
         log::warn!("steambridge: a containment check failed; treating the exe as not contained");
         return Err(NotContained::Other);
     };
@@ -86,13 +90,18 @@ fn contained_under(ctx: &BridgeCtx, root_dir: &Path, path: &Path) -> Result<Path
 /// `containedGameExeReal`: the real path of `exe` when it resolves inside `realpath(dirname(exe))`, else
 /// `None`. Only this path is ever opened.
 pub fn contained_game_exe_real(ctx: &BridgeCtx, exe: &Path) -> Option<PathBuf> {
-    contained_under(ctx, exe.parent()?, exe).ok()
+    contained_under(ctx.scans.as_ref(), exe.parent()?, exe).ok()
 }
 
 /// `detectDrmWrapper`: true SteamStub detection from the section table. `None` when the exe could not be
 /// read (a failed scan or a read error), never a failure.
 pub fn detect_drm_wrapper(ctx: &BridgeCtx, exe: &Path) -> Option<Wrapper> {
-    let Ok(reply) = ctx.scans.steamstub_section(exe) else {
+    detect_drm_wrapper_with(ctx.scans.as_ref(), exe)
+}
+
+/// [`detect_drm_wrapper`] over the scans alone, for a caller with no bridge (quick 261229-vij).
+pub fn detect_drm_wrapper_with(scans: &dyn PeScans, exe: &Path) -> Option<Wrapper> {
+    let Ok(reply) = scans.steamstub_section(exe) else {
         log::warn!("steambridge: the SteamStub section scan failed");
         return None;
     };
@@ -114,8 +123,18 @@ pub fn detect_launch_drm_wrapper(
     bottle_dir: &Path,
     exe: &Path,
 ) -> LaunchDrmWrapper {
+    detect_launch_drm_wrapper_with(ctx.scans.as_ref(), bottle_dir, exe)
+}
+
+/// [`detect_launch_drm_wrapper`] over the scans alone. `container` is the folder the game's layout must stay
+/// inside: a bridge bottle, or the install folder of a game with no bottle (quick 261229-vij).
+pub fn detect_launch_drm_wrapper_with(
+    scans: &dyn PeScans,
+    container: &Path,
+    exe: &Path,
+) -> LaunchDrmWrapper {
     let game_dir = exe.parent().unwrap_or_else(|| Path::new(""));
-    let launch_result = match contained_under(ctx, game_dir, exe) {
+    let launch_result = match contained_under(scans, game_dir, exe) {
         Err(NotContained::RootUnresolvable) => {
             return LaunchDrmWrapper {
                 drm_wrapper: None,
@@ -123,7 +142,7 @@ pub fn detect_launch_drm_wrapper(
             };
         }
         Err(NotContained::Other) => None,
-        Ok(real) => detect_drm_wrapper(ctx, &real),
+        Ok(real) => detect_drm_wrapper_with(scans, &real),
     };
     let own = LaunchDrmWrapper {
         drm_wrapper: launch_result,
@@ -132,7 +151,7 @@ pub fn detect_launch_drm_wrapper(
     if launch_result == Some(Wrapper::Steamstub) {
         return own;
     }
-    let Some(layout) = find_unreal_layout(bottle_dir, game_dir) else {
+    let Some(layout) = find_unreal_layout(container, game_dir) else {
         return own;
     };
     let mut candidates = layout.shipping_exes;
@@ -141,10 +160,10 @@ pub fn detect_launch_drm_wrapper(
         if !candidate.to_string_lossy().to_lowercase().ends_with(".exe") {
             continue;
         }
-        let Ok(real) = contained_under(ctx, game_dir, &candidate) else {
+        let Ok(real) = contained_under(scans, game_dir, &candidate) else {
             continue;
         };
-        if detect_drm_wrapper(ctx, &real) == Some(Wrapper::Steamstub) {
+        if detect_drm_wrapper_with(scans, &real) == Some(Wrapper::Steamstub) {
             return LaunchDrmWrapper {
                 drm_wrapper: Some(Wrapper::Steamstub),
                 drm_exe: lexical_resolve(&candidate),
@@ -157,7 +176,12 @@ pub fn detect_launch_drm_wrapper(
 /// `detectExeSteamDrm`: the CEG markers of an exe, by a ranged PE resource scan. [`DrmSignal::Absent`] when
 /// the PE did not read or parse (treated as not CEG), [`DrmSignal::Clean`] when it parsed and has no marker.
 pub fn detect_exe_steam_drm(ctx: &BridgeCtx, exe: &Path) -> DrmSignal {
-    let Ok(reply) = ctx.scans.steam_drm(exe) else {
+    detect_exe_steam_drm_with(ctx.scans.as_ref(), exe)
+}
+
+/// [`detect_exe_steam_drm`] over the scans alone (quick 261229-vij).
+pub fn detect_exe_steam_drm_with(scans: &dyn PeScans, exe: &Path) -> DrmSignal {
+    let Ok(reply) = scans.steam_drm(exe) else {
         log::warn!("steambridge: the Steam DRM scan failed; treating the exe as not CEG");
         return DrmSignal::Absent;
     };

@@ -1,7 +1,9 @@
-//! The Mac-native direct-launch verdict, its v4 cache, the launch without Steam and its early-exit report
-//! (90.2-12, STM-02, ruling 6).
+//! The direct-launch verdict, its v4 cache, the launch without Steam and its early-exit report (90.2-12,
+//! STM-02, ruling 6). The Mac-native arm is here; the arms for a game installed on Windows or Linux (the
+//! Windows exe, a native Linux build, a Windows game under Proton) are in [`crate::installed`] and share the
+//! cache, the statuses, the follow, the notices and the scripts (quick 261229-vij).
 //!
-//! Ported line for line from the TypeScript it replaces:
+//! The Mac arms are ported line for line from the TypeScript they replace:
 //!
 //! | TypeScript | Rust |
 //! | --- | --- |
@@ -33,11 +35,12 @@
 //!
 //! Recorded TS behaviours kept (D-18): a cached `steam-drm` verdict is honoured and every other cached "no"
 //! is recomputed (so is a cached applies verdict whose binary is gone, 90.5-07); an `unknown` warning and an
-//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped when
+//! empty buildid are never cached, except that the Windows and Linux arms keep an `unknown` about a script
+//! (quick 261229-vij), which no check can read and which must still start offline. A cached record's members other than the verdict's own are dropped when
 //! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
 //! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
-//! The early-exit notice (90.5-10, D-07, D-08, D-12). A Mac-native game that ends inside
+//! The early-exit notice (90.5-10, D-07, D-08, D-12). A game GameLib started itself that ends inside
 //! [`DIRECT_LAUNCH_EARLY_EXIT_MS`] by an exit GameLib did not cause pushes [`NOTICE_EXIT_OFFER_PLAY`] when
 //! nothing took the launch over and Steam never attached to the launched process (90.5-20: an attach means
 //! the launch worked, so a quit the user made gets no offer), and
@@ -68,6 +71,7 @@ use gamelib_launch::game::end::{wait_end, Ended, GameEnd};
 use gamelib_launch::game::registry::RunIds;
 use gamelib_launch::game::spawn::GameSpawn as FunnelGameSpawn;
 use gamelib_launch::CancellationToken;
+use gamelib_steambridge::ports::PeScans;
 use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steaminstall::bridge_facts::{
     bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
@@ -75,10 +79,11 @@ use gamelib_steaminstall::bridge_facts::{
 use gamelib_steaminstall::location::{sanitize_installdir_from, InstalldirSource};
 use serde_json::{json, Map, Value};
 
+use crate::installed;
 use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
 use crate::steam_log;
-use crate::stop::{GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
+use crate::stop::{SteamLibraries, GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
 use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOptions, WatchStatus};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
@@ -105,14 +110,14 @@ pub const NEXT_NOTICE_SEQ: &str = "steampoll_next_notice_seq";
 pub const ACF_READ_UPDATE: &str = "steampoll_acf_read_update";
 /// The notice a start failure pushes.
 pub const NOTICE_FAILED: &str = "direct-launch-failed";
-/// The notice a Mac-native early exit pushes when nothing took the launch over (90.5-10, D-07): the
-/// frontend offers to play the game with Steam, and GameLib's main window is brought to the front with it
-/// (90.5-17, D-12 case (b)). Only the Mac-native direct launch sends it; the bridge keeps its own
+/// The notice an early exit pushes when nothing took the launch over (90.5-10, D-07): the frontend offers
+/// to play the game with Steam, and GameLib's main window is brought to the front with it (90.5-17, D-12
+/// case (b)). Only a game GameLib started itself sends it; the bridge keeps its own
 /// `direct-launch-needs-steam` toast (D-08).
 pub const NOTICE_EXIT_OFFER_PLAY: &str = "direct-launch-exit-offer-play";
 /// The notice a Steam claim pushes after an early exit while Launch without Steam is still on for the game
 /// (90.5-17, D-12 case (a)): Steam started the game itself. It is not a dialog: the frontend closes a shown
-/// offer for the game, turns the setting off for this game and shows a notice with Undo. Mac-native only
+/// offer for the game, turns the setting off for this game and shows a notice with Undo. Never the bridge's
 /// (D-08). The Rust writes no setting: per-game settings are the sidecar's to write.
 pub const NOTICE_EXIT_STEAM_TOOK_OVER: &str = "direct-launch-exit-steam-took-over";
 /// The notice that withdraws an offer already shown (90.5-12, D-07 case (c), kept by D-12): another process
@@ -133,6 +138,12 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub enum DirectLaunchKind {
     MacNative,
     Bridge,
+    /// The Windows game's exe, on Windows.
+    Windows,
+    /// The native build, on Linux.
+    LinuxNative,
+    /// The Windows game on Linux, in the prefix Steam made for it.
+    Proton,
 }
 
 impl DirectLaunchKind {
@@ -140,6 +151,9 @@ impl DirectLaunchKind {
         match self {
             DirectLaunchKind::MacNative => "mac-native",
             DirectLaunchKind::Bridge => "bridge",
+            DirectLaunchKind::Windows => "windows",
+            DirectLaunchKind::LinuxNative => "linux-native",
+            DirectLaunchKind::Proton => "proton",
         }
     }
 }
@@ -281,7 +295,7 @@ impl BridgeInstall {
 /// What [`direct_launch_verdict`] answers.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DirectLaunchVerdict {
-    /// The verdict, answered here (every host, route and install reason, and the whole Mac-native arm).
+    /// The verdict, answered here (every host, route and install reason, and every arm but the bridge's).
     Answered(Verdict),
 }
 
@@ -368,9 +382,14 @@ pub trait SteamBottle: Send + Sync + 'static {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectRun {
     pub app_id: String,
-    /// `argv[0]` is the binary.
+    /// `argv[0]` is the program: the game's binary, or what runs it.
     pub argv: Vec<String>,
     pub cwd: PathBuf,
+    /// `None` is the shell's environment as it is. `Some` drops the inherited Steam ids and compatibility
+    /// variables, then adds these ([`child_env`]).
+    pub env: Option<Vec<(String, String)>>,
+    /// When the run is over.
+    pub end: GameEnd,
 }
 
 /// How a started direct run ended.
@@ -384,7 +403,8 @@ pub struct DirectExit {
 /// Called once when a started run's leader has exited.
 pub type OnDirectExit = Box<dyn FnOnce(DirectExit) + Send + 'static>;
 
-/// The launch funnel's tracked game run (`runner.run(binary, args, { track: { runner: 'steam-direct',
+/// The run of every game GameLib starts itself without Steam but a bridged one (Mac-native, Windows, native
+/// Linux, Proton): the launch funnel's tracked game run (`runner.run(binary, args, { track: { runner: 'steam-direct',
 /// key: appId }, timeout: { none }, resolveOn: 'exit' })`).
 pub trait DirectGames: Send + Sync + 'static {
     /// Starts `run` as [`DIRECT_SPAWN_CLASS`], tracked under [`STEAM_DIRECT_TRACK_RUNNER`] keyed by its
@@ -452,14 +472,19 @@ pub struct DirectHost {
     /// The bridge verdict (97.3-08): the verdict of a bridge install, computed in process. `None` answers a
     /// bridge install `route-unsupported` with a warn line (a host the shell did not wire; never production).
     pub bridge: Option<Arc<dyn BridgeVerdicts>>,
-    /// The game's before and after scripts (quick 261229-txd): run here for a Mac-native launch, by the bridge
-    /// session for a bridge install.
+    /// The game's before and after scripts (quick 261229-txd): run here for a launch GameLib starts itself (on
+    /// macOS, Windows or Linux), by the bridge session for a bridge install.
     pub scripts: Arc<dyn GameScripts>,
+    /// The PE scans a Windows build is judged with (quick 261229-vij). Production: `InProcessScans`.
+    pub pe_scans: Arc<dyn PeScans>,
+    /// The Steam libraries, the instance Stop reads: where a compatibility tool may be installed.
+    pub libraries: Arc<dyn SteamLibraries>,
 }
 
 /// Runs the before script from the plain thread a launch runs on, and waits for it. `false` ends the launch.
-fn run_before_script(host: &DirectHost, app_id: &str) -> bool {
-    let run = host.scripts.before(app_id, None);
+/// `prefix` is the Wine prefix the game runs in, when it runs in one.
+fn run_before_script(host: &DirectHost, app_id: &str, prefix: Option<PathBuf>) -> bool {
+    let run = host.scripts.before(app_id, prefix);
     match tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -490,7 +515,7 @@ pub struct FollowHost {
 // The input (`resolveInput`)
 // ---------------------------------------------------------------------------------------------
 
-fn truthy(v: Option<&Value>) -> bool {
+pub(crate) fn truthy(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => false,
         Some(Value::Bool(b)) => *b,
@@ -504,7 +529,7 @@ fn is_digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
 }
 
-fn path_text(path: &Path) -> String {
+pub(crate) fn path_text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
@@ -533,7 +558,12 @@ fn steam_bottle_name(host: &DirectHost) -> String {
 
 /// `readAcfUpdateState(appId, source)`'s buildid: `""` for a non-numeric appId, no `defaultSteamPath`,
 /// an absent manifest or a failed read.
-fn acf_buildid(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, source: &str) -> String {
+pub(crate) fn acf_buildid(
+    ctx: &LaunchCtx,
+    host: &DirectHost,
+    app_id: &str,
+    source: &str,
+) -> String {
     if !is_digits(app_id) {
         return String::new();
     }
@@ -609,11 +639,14 @@ pub fn resolve_input(ctx: &LaunchCtx, host: &DirectHost, app_id: &str) -> Direct
             }
         }
     }
-    let buildid = match kind {
-        Some(DirectLaunchKind::Bridge) => acf_buildid(ctx, host, app_id, "bridge"),
-        Some(DirectLaunchKind::MacNative) => acf_buildid(ctx, host, app_id, "native"),
-        None => String::new(),
-    };
+    let buildid = kind.map_or_else(String::new, |kind| {
+        let source = if kind == DirectLaunchKind::Bridge {
+            "bridge"
+        } else {
+            "native"
+        };
+        acf_buildid(ctx, host, app_id, source)
+    });
     DirectLaunchInput {
         app_id: app_id.to_string(),
         host: ctx.platform.to_string(),
@@ -669,23 +702,28 @@ pub fn pick_launch_entry(appinfo: &Value, os: &str) -> Option<LaunchEntry> {
             (!exe.is_empty()).then_some((e, exe))
         })
         .collect();
-    let tags = |e: &Value| -> Vec<String> {
-        match e.pointer("/config/oslist").and_then(Value::as_str) {
-            Some(list) if !list.is_empty() => {
-                list.split(',').map(|t| t.trim().to_string()).collect()
-            }
-            _ => Vec::new(),
-        }
-    };
     let (picked, executable) = entries
         .iter()
-        .find(|(e, _)| tags(e).iter().any(|t| t == os))
+        .find(|(e, _)| os_tags(e).iter().any(|t| t == os))
         .or_else(|| {
-            entries
-                .iter()
-                .find(|(e, exe)| tags(e).is_empty() && (os == "windows" || exe.ends_with(".app")))
+            entries.iter().find(|(e, exe)| {
+                os_tags(e).is_empty() && (os == "windows" || exe.ends_with(".app"))
+            })
         })?;
-    Some(LaunchEntry {
+    Some(launch_entry_of(picked, executable))
+}
+
+/// The systems a launch entry is tagged for (`config.oslist`, split on commas), none when it has no tag.
+pub(crate) fn os_tags(entry: &Value) -> Vec<String> {
+    match entry.pointer("/config/oslist").and_then(Value::as_str) {
+        Some(list) if !list.is_empty() => list.split(',').map(|t| t.trim().to_string()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The picked PICS entry as GameLib reads it.
+pub(crate) fn launch_entry_of(picked: &Value, executable: &str) -> LaunchEntry {
+    LaunchEntry {
         executable: executable.to_string(),
         arguments: picked
             .get("arguments")
@@ -697,7 +735,7 @@ pub fn pick_launch_entry(appinfo: &Value, os: &str) -> Option<LaunchEntry> {
             .and_then(Value::as_str)
             .filter(|w| !w.is_empty())
             .map(str::to_string),
-    })
+    }
 }
 
 /// `isPublicOnlyEntry`: an entry PICS answered without the app's access token.
@@ -738,6 +776,17 @@ pub fn read_launch_entry(
     app_id: &str,
     os: &str,
 ) -> Option<LaunchEntry> {
+    pick_launch_entry(&read_launch_appinfo(pics, offline, app_id)?, os)
+}
+
+/// The one bounded PICS read behind [`read_launch_entry`], for a caller that asks it for more than one system:
+/// the app's `appinfo` (`Null` when the reply has none), `None` offline, with no anonymous client, for no or a
+/// public-only entry, or when the read failed (logged).
+pub(crate) fn read_launch_appinfo(
+    pics: &dyn LaunchPics,
+    offline: bool,
+    app_id: &str,
+) -> Option<Value> {
     if offline {
         return None;
     }
@@ -756,7 +805,7 @@ pub fn read_launch_entry(
     if is_public_only(entry) {
         return None;
     }
-    pick_launch_entry(entry.get("appinfo").unwrap_or(&Value::Null), os)
+    Some(entry.get("appinfo").cloned().unwrap_or(Value::Null))
 }
 
 /// `knownFixSaysCeg`: a read failure is "no" (logged).
@@ -862,7 +911,8 @@ fn compute_mac_native(
 // ---------------------------------------------------------------------------------------------
 
 /// A cached verdict as the TS validated it: an `applies` one only with a `none` or `steam-api` warning,
-/// this kind and a well-formed launch plan; a "no" only for `steam-drm`.
+/// this kind and a well-formed launch plan; a "no" only for `steam-drm`. The Windows and Linux kinds also
+/// answer `unknown`, which [`log_and_store`] keeps only for a script.
 fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
     let v = v.as_object()?;
     match v.get("applies")? {
@@ -870,6 +920,16 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
             let warning = match v.get("warning")?.as_str()? {
                 "none" => Warning::None,
                 "steam-api" => Warning::SteamApi,
+                "unknown"
+                    if matches!(
+                        kind,
+                        DirectLaunchKind::Windows
+                            | DirectLaunchKind::LinuxNative
+                            | DirectLaunchKind::Proton
+                    ) =>
+                {
+                    Warning::Unknown
+                }
                 _ => return None,
             };
             if v.get("kind")?.as_str()? != kind.as_str() {
@@ -909,10 +969,10 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
 }
 
 /// `readCached`: the record for this appId when it is version 4 and was computed for this kind, install
-/// folder and buildid. One reader for both arms (T-97-12): a record is answered only for the same kind,
-/// install path and buildid, and only a `steam-drm` "no" is honoured. It does not look at the disk: the
-/// Mac-native caller recomputes a hit whose binary is gone ([`cached_binary_is_gone`]).
-fn read_cached(
+/// folder and buildid. One reader for every arm (T-97-12): a record is answered only for the same kind,
+/// install path and buildid, and only a `steam-drm` "no" is honoured. It does not look at the disk: a caller
+/// that launches the binary itself recomputes a hit whose binary is gone ([`cached_binary_is_gone`]).
+pub(crate) fn read_cached(
     ctx: &LaunchCtx,
     app_id: &str,
     buildid: &str,
@@ -935,10 +995,27 @@ fn read_cached(
     verdict_from_cache(rec.get("verdict")?, kind)
 }
 
-/// The log line and the store rule both arms share (`getDirectLaunchVerdict`'s tail): the recompute is
-/// logged, and a verdict is stored only when the buildid is known and the verdict is not an `unknown`
-/// warning. A store failure is logged and never fails the verdict.
-fn log_and_store(
+/// Whether `binary` is positively a script of a Windows or Linux game: a `#!` file natively, a batch file for
+/// Windows or Proton. An exe that cannot be read or is no PE is not one. Never for the Mac or bridge arm.
+fn is_script(ctx: &LaunchCtx, kind: DirectLaunchKind, binary: &str) -> bool {
+    match kind {
+        DirectLaunchKind::LinuxNative => ctx
+            .files
+            .read_range(Path::new(binary), 0, 2)
+            .is_ok_and(|head| head == b"#!"),
+        DirectLaunchKind::Windows | DirectLaunchKind::Proton => {
+            let lower = binary.to_ascii_lowercase();
+            lower.ends_with(".bat") || lower.ends_with(".cmd")
+        }
+        DirectLaunchKind::MacNative | DirectLaunchKind::Bridge => false,
+    }
+}
+
+/// The log line and the store rule every arm shares (`getDirectLaunchVerdict`'s tail): the recompute is
+/// logged, and a verdict is stored only when the buildid is known and the verdict is neither an `unknown`
+/// warning (unless it is about a script, [`is_script`]) nor `route-unsupported`, nor on Linux `steam-drm`. A store failure is logged and never fails the
+/// verdict.
+pub(crate) fn log_and_store(
     ctx: &LaunchCtx,
     app_id: &str,
     kind: DirectLaunchKind,
@@ -960,13 +1037,22 @@ fn log_and_store(
         "direct-launch verdict for appId {app_id} recomputed ({}, buildid {known}): {shown}",
         kind.as_str()
     );
-    let cacheable = !matches!(
-        verdict,
+    let cacheable = match verdict {
         Verdict::Applies {
+            kind,
             warning: Warning::Unknown,
-            ..
-        }
-    );
+            launch,
+        } => launch
+            .binary_path
+            .as_deref()
+            .is_some_and(|binary| is_script(ctx, *kind, binary)),
+        Verdict::Applies { .. } => true,
+        Verdict::No(Reason::RouteUnsupported) => false,
+        // On Linux the record names no file, and Steam keeps the buildid when a game is switched between its
+        // Linux and Windows build, so a stored "no" could outlive the build it was about.
+        Verdict::No(Reason::SteamDrm) => ctx.platform != "linux",
+        Verdict::No(_) => true,
+    };
     if !buildid.is_empty() && cacheable {
         let record = json!({
             "v": CACHE_VERSION,
@@ -985,9 +1071,9 @@ fn log_and_store(
     }
 }
 
-/// Whether a cached Mac-native applies verdict names a launch binary that no longer stats (90.5-07). A
-/// verdict without a binary path, and every "no", has nothing to check.
-fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
+/// Whether a cached applies verdict names a launch binary that no longer stats (90.5-07). A verdict without a
+/// binary path, and every "no", has nothing to check.
+pub(crate) fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
     let Verdict::Applies { launch, .. } = cached else {
         return false;
     };
@@ -999,15 +1085,18 @@ fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
 
 /// The verdict and the input it was computed from.
 ///
-/// The host check is first because it needs no install read: off macOS the answer is `host-unsupported`
-/// without resolving the install or reading its ACF. `launch_without_steam` reads the input's
-/// `install_path` only on an applies verdict, which is impossible off macOS, so the bare input is enough.
+/// The host check is first: Windows and Linux have their own arm ([`crate::installed`]), and a host that is
+/// none of those nor macOS answers `host-unsupported` with a bare input, without resolving the install or
+/// reading its ACF.
 fn verdict_and_input(
     ctx: &LaunchCtx,
     host: &DirectHost,
     app_id: &str,
 ) -> (DirectLaunchInput, DirectLaunchVerdict) {
     let answered = |reason| DirectLaunchVerdict::Answered(Verdict::No(reason));
+    if ctx.platform == "win32" || ctx.platform == "linux" {
+        return installed::verdict(ctx, host, app_id);
+    }
     if ctx.platform != "darwin" {
         let input = DirectLaunchInput {
             app_id: app_id.to_string(),
@@ -1073,10 +1162,10 @@ fn verdict_and_input(
 // The bridge arm (`computeBridge`, `getBridgeDirectLaunchVerdict`)
 // ---------------------------------------------------------------------------------------------
 
-/// `computeBridge`: the known-fix CEG flag, the Windows launch entry's arguments, the launch exe, its Steam
-/// DRM, its Steam API imports and the runtime-loaded Steam API files. Steam DRM is the only result that makes
-/// the setting not apply; an exe or PE the probes could not read applies with the `unknown` warning. `running` names the
-/// probe being asked, for the caller's line about one that panicked.
+/// `computeBridge`: the known-fix CEG flag, the Windows launch entry's arguments, the launch exe, then what
+/// the exe says ([`judge_exe`]). Steam DRM is the only result that makes the setting not apply; an exe or PE
+/// the probes could not read applies with the `unknown` warning. `running` names the probe being asked, for
+/// the caller's line about one that panicked.
 fn compute_bridge(probes: &dyn BridgeProbes, running: &Cell<&'static str>) -> Verdict {
     running.set("known_fix_ceg");
     if probes.known_fix_ceg() {
@@ -1098,23 +1187,36 @@ fn compute_bridge(probes: &dyn BridgeProbes, running: &Cell<&'static str>) -> Ve
     let Some(exe) = probes.resolve_bridge_exe() else {
         return yes(Warning::Unknown);
     };
+    match judge_exe(probes, &exe, running) {
+        None => Verdict::No(Reason::SteamDrm),
+        Some(warning) => yes(warning),
+    }
+}
+
+/// What a Windows exe and its folder say, the same rules on every host (D-05): its Steam DRM, its Steam API
+/// imports and the runtime-loaded Steam API files. `None` is Steam DRM, else the warning.
+pub(crate) fn judge_exe(
+    probes: &dyn BridgeProbes,
+    exe: &Path,
+    running: &Cell<&'static str>,
+) -> Option<Warning> {
     running.set("pe_drm");
-    match probes.pe_drm(&exe) {
-        None => return yes(Warning::Unknown),
-        Some(PeDrm::Steamstub | PeDrm::Ceg) => return Verdict::No(Reason::SteamDrm),
+    match probes.pe_drm(exe) {
+        None => return Some(Warning::Unknown),
+        Some(PeDrm::Steamstub | PeDrm::Ceg) => return None,
         Some(PeDrm::None) => {}
     }
     running.set("pe_imports");
-    match probes.pe_imports(&exe) {
-        PeImports::Error => return yes(Warning::Unknown),
-        PeImports::SteamApi => return yes(Warning::SteamApi),
+    match probes.pe_imports(exe) {
+        PeImports::Error => return Some(Warning::Unknown),
+        PeImports::SteamApi => return Some(Warning::SteamApi),
         PeImports::None => {}
     }
     running.set("pe_steam_api_dlls");
-    if probes.pe_steam_api_dlls(&exe) > 0 {
-        return yes(Warning::SteamApi);
+    if probes.pe_steam_api_dlls(exe) > 0 {
+        return Some(Warning::SteamApi);
     }
-    yes(Warning::None)
+    Some(Warning::None)
 }
 
 /// What a caught panic said: its message, or a fixed word for a payload that is not text.
@@ -1124,6 +1226,30 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
         .copied()
         .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
         .unwrap_or("no message")
+}
+
+/// Runs `compute`, which names each probe in `running` before it asks it. A probe that panics is a defect, so
+/// the line names it and the message (97 WR-05), and the answer is `applies` with the `unknown` warning and an
+/// empty plan, which is never stored: the Play still gets an answer.
+pub(crate) fn guarded(
+    app_id: &str,
+    kind: DirectLaunchKind,
+    compute: impl FnOnce(&Cell<&'static str>) -> Verdict,
+) -> Verdict {
+    let running = Cell::new("");
+    let computed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compute(&running)));
+    computed.unwrap_or_else(|payload| {
+        log::warn!(
+            "direct-launch verdict for appId {app_id} failed: the probe {} panicked: {:?}",
+            running.get(),
+            panic_message(payload.as_ref())
+        );
+        Verdict::Applies {
+            kind,
+            warning: Warning::Unknown,
+            launch: LaunchPlan::default(),
+        }
+    })
 }
 
 /// The bridge verdict over `install` (`getBridgeDirectLaunchVerdict`): the host and install gates, the v4
@@ -1153,23 +1279,8 @@ pub fn bridge_direct_launch_verdict(
     ) {
         return cached;
     }
-    // A panic here is a defect, so the line names the probe and the message (97 WR-05); the Play still gets an answer.
-    let running = Cell::new("");
-    let computed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        compute_bridge(probes, &running)
-    }));
-    let verdict = computed.unwrap_or_else(|payload| {
-        log::warn!(
-            "direct-launch verdict for appId {} failed: the probe {} panicked: {:?}",
-            install.app_id,
-            running.get(),
-            panic_message(payload.as_ref())
-        );
-        Verdict::Applies {
-            kind,
-            warning: Warning::Unknown,
-            launch: LaunchPlan::default(),
-        }
+    let verdict = guarded(&install.app_id, kind, |running| {
+        compute_bridge(probes, running)
     });
     log_and_store(
         ctx,
@@ -1222,7 +1333,7 @@ fn send_status(ctx: &LaunchCtx, app_id: &str, status: &str) {
 
 /// `isInside`: `candidate` is strictly below `root`. A relative candidate is never inside (the TS resolved
 /// it against the sidecar's cwd).
-fn is_inside(root: &Path, candidate: &str) -> bool {
+pub(crate) fn is_inside(root: &Path, candidate: &str) -> bool {
     let candidate = Path::new(candidate);
     candidate.is_absolute()
         && macho::relative_inside(root, candidate).is_some_and(|rel| !rel.as_os_str().is_empty())
@@ -1346,15 +1457,22 @@ fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot
     })
 }
 
-/// `reportDirectLaunchEarlyExit` for the Mac-native route: the line, the offer to play, and GameLib's
+/// `reportDirectLaunchEarlyExit` for a game GameLib started itself: the line, the offer to play, and GameLib's
 /// window brought to the front so the dialog is seen (90.5-17, D-12 case (b)). This is the at-once path
 /// (no follow host, or a follow that did not start); a follow pushes the same notice later through
 /// [`EarlyExitHooks::offer_play`], and a declared launcher's window end goes through it too (D-10). The
 /// raise comes after the push, so the dialog's frame is already sent when the window comes forward, and
 /// is skipped once exit work has begun.
-pub fn report_early_exit(ctx: &LaunchCtx, host: &DirectHost, app_id: &str, elapsed_ms: u64) {
+pub fn report_early_exit(
+    ctx: &LaunchCtx,
+    host: &DirectHost,
+    app_id: &str,
+    kind: DirectLaunchKind,
+    elapsed_ms: u64,
+) {
     log::info!(
-        "launch without Steam: appId {app_id} (kind mac-native) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; offering to play with Steam"
+        "launch without Steam: appId {app_id} (kind {}) ended {elapsed_ms} ms after start, under the {DIRECT_LAUNCH_EARLY_EXIT_MS} ms early-exit window; offering to play with Steam",
+        kind.as_str()
     );
     push_notice(ctx, host, app_id, NOTICE_EXIT_OFFER_PLAY);
     if !ctx.shutting_down() {
@@ -1383,6 +1501,7 @@ pub fn early_exit_hooks(
     ctx: &LaunchCtx,
     host: &Arc<DirectHost>,
     app_id: &str,
+    kind: DirectLaunchKind,
     elapsed_ms: u64,
 ) -> EarlyExitHooks {
     // Set when the offer to play went out and cleared when it is retracted, so a retract goes out only for
@@ -1392,7 +1511,7 @@ pub fn early_exit_hooks(
         let (ctx, host, app_id) = (ctx.clone(), Arc::clone(host), app_id.to_string());
         let offered = Arc::clone(&offered);
         Box::new(move || {
-            report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+            report_early_exit(&ctx, &host, &app_id, kind, elapsed_ms);
             offered.store(true, Ordering::SeqCst);
         })
     };
@@ -1498,8 +1617,33 @@ pub fn launch_mac_native_without_steam(
         app_id: app_id.to_string(),
         argv,
         cwd,
+        env: None,
+        end: GameEnd::Exit,
     };
+    start_direct(
+        ctx,
+        host,
+        DirectLaunchKind::MacNative,
+        install_path,
+        binary,
+        run,
+    )
+    .is_ok()
+}
 
+/// The start every launch GameLib makes itself shares, after its caller built the run: the statuses, the
+/// exit report, the follow, the notices and the after script. `binary` is the game's binary, for the line.
+/// `Err` is what the port answered for a failed start.
+pub(crate) fn start_direct(
+    ctx: &LaunchCtx,
+    host: &Arc<DirectHost>,
+    kind: DirectLaunchKind,
+    install_path: &str,
+    binary: &str,
+    run: DirectRun,
+) -> Result<(), String> {
+    let app_id = run.app_id.clone();
+    let app_id = app_id.as_str();
     // `playing` goes out before the exit's `done`: the exit waits for this gate, which is held until the
     // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
     let gate = Arc::new(Mutex::new(()));
@@ -1544,7 +1688,7 @@ pub fn launch_mac_native_without_steam(
             let Some(follow) = follow else {
                 send_status(&ctx, &app_id, "done");
                 if early {
-                    report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
+                    report_early_exit(&ctx, &host, &app_id, kind, stopped_at - spawned_at);
                 }
                 host.scripts.after(&app_id);
                 return;
@@ -1583,12 +1727,12 @@ pub fn launch_mac_native_without_steam(
                 log::info!(
                     "launch without Steam: appId {app_id}: the offer to play waits for the follow"
                 );
-                let hooks = early_exit_hooks(&ctx, &host, &app_id, elapsed_ms);
+                let hooks = early_exit_hooks(&ctx, &host, &app_id, kind, elapsed_ms);
                 handoff.on_no_successor = Some(hooks.offer_play);
                 handoff.on_claim = Some(hooks.on_claim);
                 handoff.on_other_successor = Some(hooks.on_other_successor);
             }
-            let kind = if early {
+            let look = if early {
                 FollowKind::Early
             } else {
                 FollowKind::Late
@@ -1598,14 +1742,14 @@ pub fn launch_mac_native_without_steam(
                 &follow.watch,
                 &app_id,
                 &install_path,
-                kind,
+                look,
                 follow.options,
                 handoff,
             );
             if started.status != WatchStatus::Started {
                 send_status(&ctx, &app_id, "done");
                 if defer_notice {
-                    report_early_exit(&ctx, &host, &app_id, elapsed_ms);
+                    report_early_exit(&ctx, &host, &app_id, kind, elapsed_ms);
                 }
                 host.scripts.after(&app_id);
             }
@@ -1614,17 +1758,21 @@ pub fn launch_mac_native_without_steam(
     match host.games.start(ctx, run, on_exit) {
         Ok(started) => {
             log::info!(
-                "launch without Steam started for appId {app_id}: kind mac-native, binary {binary}"
+                "launch without Steam started for appId {app_id}: kind {}, binary {binary}",
+                kind.as_str()
             );
             *locked(&leader) = Some(started);
             send_status(ctx, app_id, "playing");
             drop(announced);
-            true
+            Ok(())
         }
         Err(e) => {
             drop(announced);
-            log::warn!("direct launch of appId {app_id} failed: {e}");
-            false
+            // A game that needs administrator rights is not a failure: the caller hands it to Steam.
+            if e != ELEVATION_REQUIRED {
+                log::warn!("direct launch of appId {app_id} failed: {e}");
+            }
+            Err(e)
         }
     }
 }
@@ -1651,13 +1799,15 @@ pub fn launch_without_steam(
         }
     };
     let (input, verdict) = verdict_and_input(ctx, host, app_id);
-    let (warning, launch) = match verdict {
+    let (kind, warning, launch) = match verdict {
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             return via_steam(reason.as_str(), reason == Reason::SteamDrm)
         }
         DirectLaunchVerdict::Answered(Verdict::Applies {
-            warning, launch, ..
-        }) => (warning, launch),
+            kind,
+            warning,
+            launch,
+        }) => (kind, warning, launch),
     };
     if warning != Warning::None {
         log::info!(
@@ -1673,18 +1823,41 @@ pub fn launch_without_steam(
     if install_path.is_empty() || launch.binary_path.is_none() {
         return via_steam("no launch binary", true);
     }
-    if !run_before_script(host, app_id) {
+    // The prefix and Proton are asked again at the click; nothing runs when they are gone.
+    let proton = if kind == DirectLaunchKind::Proton {
+        match installed::proton_run(ctx, host, app_id, &install_path) {
+            Some(run) => Some(run),
+            None => return via_steam(Reason::RouteUnsupported.as_str(), false),
+        }
+    } else {
+        None
+    };
+    let prefix = proton.as_ref().map(|run| run.prefix.clone());
+    if !run_before_script(host, app_id, prefix) {
         log::warn!(
             "launch without Steam: appId {app_id} was not launched: its before script could not be started"
         );
         return DirectLaunchOutcome::NotStarted;
     }
-    if launch_mac_native_without_steam(ctx, host, app_id, &install_path, &launch) {
-        DirectLaunchOutcome::Started
+    let started = if kind == DirectLaunchKind::MacNative {
+        launch_mac_native_without_steam(ctx, host, app_id, &install_path, &launch)
+            .then_some(())
+            .ok_or_else(String::new)
     } else {
-        host.scripts.after(app_id);
-        push_notice(ctx, host, app_id, NOTICE_FAILED);
-        DirectLaunchOutcome::NotStarted
+        installed::launch(ctx, host, app_id, kind, &install_path, &launch, proton)
+    };
+    match started {
+        Ok(()) => DirectLaunchOutcome::Started,
+        Err(e) if e == ELEVATION_REQUIRED => {
+            host.scripts.after(app_id);
+            // GameLib never asks for elevation itself (T-261229vij-08): Steam does.
+            via_steam("the game needs administrator rights", true)
+        }
+        Err(_) => {
+            host.scripts.after(app_id);
+            push_notice(ctx, host, app_id, NOTICE_FAILED);
+            DirectLaunchOutcome::NotStarted
+        }
     }
 }
 
@@ -1694,6 +1867,50 @@ pub fn launch_without_steam(
 
 /// The `Err` a production port answers when its worker thread could not be started.
 pub const WORKER_FAILED: &str = "steamlaunch:direct-worker";
+/// The start error of a Windows exe that must run as administrator (`ERROR_ELEVATION_REQUIRED`).
+pub const ELEVATION_REQUIRED: &str = "steamlaunch:elevation-required";
+/// The OS code [`ELEVATION_REQUIRED`] stands for.
+const ELEVATION_OS_ERROR: i32 = 740;
+/// The variables of another Steam launch that a game GameLib starts itself must not inherit (GameLib may
+/// itself have been started from Steam). None is ever added back (D-04).
+const INHERITED_STEAM_IDS: [&str; 3] = ["SteamAppId", "SteamGameId", "SteamOverlayGameId"];
+/// The prefix of Steam's compatibility-tool variables.
+const STEAM_COMPAT_PREFIX: &str = "STEAM_COMPAT_";
+
+/// What a failed start is reported as: one fixed word for an exe that needs elevation, else the error.
+pub fn spawn_error_text(error: &std::io::Error) -> String {
+    if error.raw_os_error() == Some(ELEVATION_OS_ERROR) {
+        ELEVATION_REQUIRED.to_string()
+    } else {
+        error.to_string()
+    }
+}
+
+/// The environment a run starts with, from the shell's `inherited` one and the run's `set`
+/// ([`DirectRun::env`]). Names are compared without case, as Windows reads them.
+pub fn child_env(
+    inherited: Vec<(String, String)>,
+    set: Option<&[(String, String)]>,
+) -> Vec<(String, String)> {
+    let Some(set) = set else {
+        return inherited;
+    };
+    let dropped = |name: &str| {
+        INHERITED_STEAM_IDS
+            .iter()
+            .any(|id| name.eq_ignore_ascii_case(id))
+            || name
+                .get(..STEAM_COMPAT_PREFIX.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(STEAM_COMPAT_PREFIX))
+    };
+    let mut env: Vec<(String, String)> = inherited
+        .into_iter()
+        .filter(|(name, _)| !dropped(name))
+        .collect();
+    env.extend(set.iter().cloned());
+    env
+}
+
 /// The `Err` [`SteamcmLaunchPics`] answers past its bound.
 pub const PICS_TIMEOUT: &str = "steamlaunch:pics-timeout";
 
@@ -1775,11 +1992,11 @@ impl SteamBottle for SettingsSteamBottle {
 /// spawner (`gamelib_proc::spawn_game_tracked`, [`SpawnClass::Game`]: its own session, never in the
 /// helper set, so it outlives GameLib), registered in the funnel's tracked table under
 /// [`STEAM_DIRECT_TRACK_RUNNER`] keyed by its appId (so `launch_tracked_kill` and the quit's kill-all
-/// reach it and mark it killed), and waited on by a thread of its own until its leader exits
-/// ([`GameEnd::Exit`]) or GameLib's shutdown token fires. The wait holds no registrant: exit never waits on
+/// reach it and mark it killed), and waited on by a thread of its own until the run is over
+/// ([`DirectRun::end`]) or GameLib's shutdown token fires. The wait holds no registrant: exit never waits on
 /// a game, and a run dropped by the shutdown reports nothing. Both streams go to a 0600 capture file under
 /// `launches/`, removed when the game is over. The environment is the one the shell hands in (this crate
-/// reads none of its own).
+/// reads none of its own), as [`child_env`] leaves it.
 pub struct FunnelDirectGames {
     funnel: Arc<gamelib_launch::ctx::LaunchCtx>,
     env: Box<dyn Fn() -> Vec<(String, String)> + Send + Sync>,
@@ -1815,7 +2032,7 @@ impl DirectGames for FunnelDirectGames {
             &run.app_id,
         );
         create_capture(&capture).map_err(|e| format!("steamlaunch:capture ({})", e.kind()))?;
-        let env = (self.env)();
+        let env = child_env((self.env)(), run.env.as_deref());
         let cwd = path_text(&run.cwd);
         let spec = FunnelGameSpawn {
             program,
@@ -1830,7 +2047,7 @@ impl DirectGames for FunnelDirectGames {
             Ok(handle) => handle,
             Err(e) => {
                 let _ = remove_capture(&capture);
-                return Err(e.to_string());
+                return Err(spawn_error_text(&e));
             }
         };
         let started = GameStarted {
@@ -1848,6 +2065,7 @@ impl DirectGames for FunnelDirectGames {
         let id = registry.register_game(ids, ctx.clock.now_ms(), CancellationToken::new(), handle);
         let shutdown = self.funnel.engine.shutdown.token();
         let capture_if_no_waiter = capture.clone();
+        let end = run.end;
         let waiter = {
             let registry = Arc::clone(&registry);
             move || {
@@ -1858,7 +2076,7 @@ impl DirectGames for FunnelDirectGames {
                     .enable_all()
                     .build()
                 {
-                    Ok(rt) => rt.block_on(wait_end(&entry, GameEnd::Exit, &shutdown)),
+                    Ok(rt) => rt.block_on(wait_end(&entry, end, &shutdown)),
                     Err(_) => Ended::Shutdown,
                 };
                 let killed_by_us = entry.was_killed();
@@ -2125,5 +2343,34 @@ mod tests {
             &json!({ "appinfo": { "public_only": "0" } })
         ));
         assert!(!is_public_only(&json!({ "appinfo": {} })));
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_record_is_answered_only_for_the_new_kinds() {
+        for (kind, answered) in [
+            (DirectLaunchKind::MacNative, false),
+            (DirectLaunchKind::Bridge, false),
+            (DirectLaunchKind::Windows, true),
+            (DirectLaunchKind::LinuxNative, true),
+            (DirectLaunchKind::Proton, true),
+        ] {
+            let record = json!({
+                "applies": true,
+                "kind": kind.as_str(),
+                "warning": "unknown",
+                "launch": { "binaryPath": "/x", "args": [] },
+            });
+            assert_eq!(
+                verdict_from_cache(&record, kind).is_some(),
+                answered,
+                "{}",
+                kind.as_str()
+            );
+        }
     }
 }

@@ -914,7 +914,11 @@ impl Watch {
             // posix takes no claim and decides at once.
             self.decide_launching();
         }
-        let folder = stop::resolve_install_folder(&self.ctx, &self.host.stop, &self.app_id);
+        let folder = stop::resolve_install_folder(
+            &self.ctx,
+            self.host.stop.libraries.as_ref(),
+            &self.app_id,
+        );
         if let Some(ticket) = ticket {
             // win32 decides as soon as the claim lands, folder or not; a claim that lands after the
             // run has ended sends nothing.
@@ -2775,6 +2779,8 @@ mod tests {
                     follow: None,
                     bridge: None,
                     scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
+                    pe_scans: Arc::new(gamelib_steambridge::prod::InProcessScans),
+                    libraries: host(fake).stop.libraries,
                 },
                 route: RouteHost {
                     known_fix_drm: stubs.clone(),

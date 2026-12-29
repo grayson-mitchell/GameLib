@@ -55,10 +55,16 @@ pub mod adoption;
 pub mod ctx;
 // The Mac-native direct launch and its v4 cache (90.2-12).
 pub mod direct;
+// The needed libraries of a native Linux binary (quick 261229-vij).
+pub mod elf;
+// Steam's own prefix and Proton for a Windows game on Linux (quick 261229-vij).
+pub mod proton;
 // Metadata and platform capture (90.2-09).
 pub mod enrich;
 // The install route (90.2-18).
 pub mod install_route;
+// Launch without Steam for a game installed on Windows or Linux (quick 261229-vij).
+pub mod installed;
 // Why a watched launch ended with no game, and its notice (quick 261227-hqg).
 pub mod launch_miss;
 // The Mach-O probes (90.2-12).

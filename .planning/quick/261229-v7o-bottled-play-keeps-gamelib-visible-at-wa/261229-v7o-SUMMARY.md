@@ -28,4 +28,5 @@ the loop, so it no longer hides GameLib either.
 ## Verified
 
 1855 `gamelib-steambridge` tests and 11 `steambridge_bottled` shell tests pass; clippy and `cargo fmt --check` are clean;
-the three AppleScripts compile. Not checked live: the todo stays pending for that.
+the three AppleScripts compile. Live check passed 2026-12-30 (XCOM): GameLib stayed
+visible through "Waiting for Steam". Raising a Steam window was not exercised live.

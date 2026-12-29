@@ -59,3 +59,16 @@ Built in 261229-txd: the card follows the backend verdict. Each new direct launc
 
 On Windows and on Linux (one native and one Windows game), a game without Steam DRM starts with Steam fully closed, Stop ends it, and
 GameLib sees it end. A Steam DRM game shows the toggle disabled. macOS behaves as before.
+
+## Resolution
+
+Built in quick 261229-vij. **It has not run on Windows or Linux.** Both are tested on this Mac with stand-ins only, and the live checks
+are in `.planning/todos/pending/2026-12-29-live-checks-of-launch-without-steam-on-windows-and-linux.md`.
+
+- **Windows:** the game's own exe is started, judged by the SteamStub, CEG and Steam API checks the bridge uses. An exe that needs
+  administrator rights goes to Steam.
+- **Linux, native game:** the game's binary is started with the system's own libraries, not Steam's runtime.
+- **Linux, Windows game:** started in the prefix Steam made for it, under the Proton and runtime that made it. With no prefix, Play goes
+  to Steam and the toggle appears after the first run through Steam.
+- **macOS:** unchanged.
+- **Settings:** the Steam card shows for every Steam game and the backend verdict decides what is in it.

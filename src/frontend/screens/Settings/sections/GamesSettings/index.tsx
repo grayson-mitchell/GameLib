@@ -92,6 +92,8 @@ export default function GamesSettings({
   // Shared gate (was D-14's): per-game Steam titles on macOS, never Default.
   const isMacSteamTitle =
     !isDefault && isMac && hasCapability(gameInfo?.runner, 'usesBottleRuntime')
+  // quick 261229-vij: per-game Steam titles on every system, never Default.
+  const isSteamTitle = !isDefault && isStore(gameInfo?.runner, 'steam')
   const showWineTab = !(isWin || isNative || isBrowserGame)
   // Phase 61 D-10: on macOS every Windows game (any store) picks its engine
   // through one Engine control instead of the which-Wine selectors.
@@ -313,11 +315,13 @@ export default function GamesSettings({
           <GameMode />
           <NvidiaPrime />
         </SettingsCard>
-        {/* quick 261117-q1t: per-game launch without the Steam app. macOS scope is
-            isMacSteamTitle; route scope comes from the backend verdict.
+        {/* quick 261117-q1t: per-game launch without the Steam app, on every
+            system (quick 261229-vij); route scope comes from the backend verdict.
             Phase 60 D-02: per-game overlay off switch; eligibility comes from
-            the backend and includes DRM-mode titles. */}
-        {isMacSteamTitle && (
+            the backend and includes DRM-mode titles.
+            Both controls return nothing when they do not apply, and index.scss
+            hides a card that holds only its title, so no empty card shows. */}
+        {isSteamTitle && (
           <SettingsCard title={t('gamelib:settings.cards.steam', 'Steam')}>
             <LaunchWithoutSteam />
             <SteamOverlayOverride />

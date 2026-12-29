@@ -153,7 +153,11 @@ fn view_of(reply: Value) -> Option<Value> {
         {
             return None;
         }
-        let kind = word(verdict, "kind", &["mac-native", "bridge"])?;
+        let kind = word(
+            verdict,
+            "kind",
+            &["mac-native", "bridge", "windows", "linux-native", "proton"],
+        )?;
         let warning = word(verdict, "warning", &["none", "steam-api", "unknown"])?;
         return Some(json!({ "applies": true, "kind": kind, "warning": warning }));
     }
@@ -172,4 +176,30 @@ fn view_of(reply: Value) -> Option<Value> {
         ],
     )?;
     Some(json!({ "applies": false, "reason": reason }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reply(kind: &str) -> Value {
+        json!({
+            "kind": "answered",
+            "verdict": { "applies": true, "kind": kind, "warning": "none", "launch": { "args": [] } },
+        })
+    }
+
+    #[test]
+    fn every_direct_launch_kind_reaches_the_renderer_and_no_other_word_does() {
+        for kind in ["mac-native", "bridge", "windows", "linux-native", "proton"] {
+            assert_eq!(
+                view_of(reply(kind)),
+                Some(json!({ "applies": true, "kind": kind, "warning": "none" })),
+                "{kind}"
+            );
+        }
+        for kind in ["linux", "Windows", ""] {
+            assert_eq!(view_of(reply(kind)), None, "{kind}");
+        }
+    }
 }

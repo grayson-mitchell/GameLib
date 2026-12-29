@@ -386,9 +386,9 @@ export interface GameSettings {
    */
   steamOverlayOverride?: 'automatic' | 'on' | 'off'
   /**
-   * quick 261117-q1t: macOS Mac-native/bridge Steam games launch without the Steam app on
-   * Play. Distinct from offlineMode, which launcher.ts also forces on when the network is
-   * down. Undefined means off.
+   * quick 261117-q1t: a Steam game launches without the Steam app on Play, on every system
+   * where the backend verdict applies (quick 261229-vij). Distinct from offlineMode, which
+   * launcher.ts also forces on when the network is down. Undefined means off.
    */
   launchWithoutSteam?: boolean
   winePrefix: string

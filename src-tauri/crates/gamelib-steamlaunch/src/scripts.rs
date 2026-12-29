@@ -2,7 +2,7 @@
 //!
 //! Operator rule, 2026-12-27: the scripts run when GameLib launches the Steam game (Launch without Steam, or a bridged
 //! game) and not when the launch is handed to Steam. [`SteamScripts`] is the one [`GameScripts`] both routes share: the
-//! Mac-native direct launch ([`crate::direct`]) and the bridge session (`gamelib_steambridge::session`). The script run
+//! direct launch, on macOS, Windows and Linux ([`crate::direct`], [`crate::installed`]) and the bridge session (`gamelib_steambridge::session`). The script run
 //! itself is the launch funnel's ([`run_steam_script`]).
 //!
 //! **One after script per run.** A before script that ran (or none being set) makes an after script owed; the first

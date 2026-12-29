@@ -8,7 +8,7 @@
 //! | `cpuTypesRunnable` | [`cpu_types_runnable`] |
 //! | `machORunnableHere` | [`runnable_here`] |
 //! | `machOLinksSteamApi` | [`links_steam_api`] |
-//! | `findMacSteamApiFiles` | [`find_mac_steam_api_files`] |
+//! | `findMacSteamApiFiles` | [`find_mac_steam_api_files`] (the Linux arm's [`find_linux_steam_api_files`]) |
 //! | `locateMachOBinary` (`utils/macArch.ts`) | [`locate_macho_binary`] |
 //!
 //! The bytes are third-party and possibly hostile (T-90.2-25). Every read goes through
@@ -266,9 +266,10 @@ fn is_steam_api_name(lower: &str) -> bool {
     matches!(rest, ".dylib" | ".bundle" | ".framework")
 }
 
-/// The walk's state: what it found and how many entries it has looked at.
+/// The walk's state: which lowercased names it keeps, what it found and how many entries it has looked at.
 struct Walk<'a> {
     files: &'a dyn Files,
+    wanted: fn(&str) -> bool,
     found: Vec<PathBuf>,
     seen: usize,
 }
@@ -299,7 +300,7 @@ impl Walk<'_> {
             if kind.is_symlink() {
                 continue;
             }
-            if (kind.is_dir() || kind.is_file()) && is_steam_api_name(&name.to_lowercase()) {
+            if (kind.is_dir() || kind.is_file()) && (self.wanted)(&name.to_lowercase()) {
                 self.found.push(full);
                 continue;
             }
@@ -314,8 +315,19 @@ impl Walk<'_> {
 /// `root`, walked in name order, never through a link, at most [`WALK_MAX_DEPTH`] folders deep and
 /// [`WALK_MAX_ENTRIES`] entries in all.
 pub fn find_mac_steam_api_files(files: &dyn Files, root: &Path) -> Vec<PathBuf> {
+    find_shipped(files, root, is_steam_api_name)
+}
+
+/// The shipped Linux Steam API libraries (`libsteam_api.so`, versioned or not) under `root`, by the walk and
+/// the bounds of [`find_mac_steam_api_files`] (quick 261229-vij).
+pub fn find_linux_steam_api_files(files: &dyn Files, root: &Path) -> Vec<PathBuf> {
+    find_shipped(files, root, |lower| lower.starts_with("libsteam_api.so"))
+}
+
+fn find_shipped(files: &dyn Files, root: &Path, wanted: fn(&str) -> bool) -> Vec<PathBuf> {
     let mut walk = Walk {
         files,
+        wanted,
         found: Vec::new(),
         seen: 0,
     };

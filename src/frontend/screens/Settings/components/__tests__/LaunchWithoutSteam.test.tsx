@@ -119,6 +119,19 @@ describe('describeLaunchWithoutSteamControl', () => {
   })
 })
 
+describe('the launches on Windows and Linux (261229-vij)', () => {
+  test.each(['windows', 'linux-native', 'proton'] as const)(
+    'a %s view shows the toggle and warns while it is on',
+    async (kind) => {
+      verdict.mockResolvedValue({ applies: true, kind, warning: 'steam-api' })
+      const { container } = await mount(ctx(false, '570', true))
+      expect(checkbox(container)?.checked).toBe(true)
+      expect(checkbox(container)?.disabled).toBe(false)
+      expect(container.querySelectorAll('.settingsWarning')).toHaveLength(1)
+    }
+  )
+})
+
 describe('LaunchWithoutSteam', () => {
   test('the default settings context renders nothing and never asks the backend', async () => {
     const { container } = await mount(ctx(true, 'default', false))

@@ -41,3 +41,9 @@ raised in front. Checked live on this Mac.
 Fixed in code; only the live check is left. The hide was the raise loop's ~18 s give-up, next to the 20 s start of
 "Waiting for Steam". The loop no longer hides GameLib. Restart `pnpm tauri:dev`, exit bottled Steam, press Play on XCOM
 (200510): GameLib stays visible through "Waiting for Steam", then the game comes to the front.
+
+## Closed 2026-12-30: live check passed
+
+The operator played XCOM (200510) through bottled Steam and answered "pass". The log of that run: launcher started
+06:47:03, `[bottle-waiting] cause=self-update` 06:47:23, game started 06:47:25, `raised (XCOMLauncher.exe)` 06:47:27, and no
+app hide. The late raise of a Steam window was not exercised: the game started first.

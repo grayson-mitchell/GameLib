@@ -106,9 +106,9 @@ describe('Run + Advanced settings tabs (quick 261104-unp)', () => {
     }
   })
 
-  test('the Steam card is gated by isMacSteamTitle and holds both Steam controls', () => {
+  test('the Steam card is gated by the store and holds both Steam controls', () => {
     const run = slice("index={'run'}>")
-    const gate = run.indexOf('{isMacSteamTitle && (')
+    const gate = run.indexOf('{isSteamTitle && (')
     expect(gate).toBeGreaterThan(-1)
     const steam = run.slice(gate)
     expect(steam).toContain("'gamelib:settings.cards.steam'")
@@ -118,6 +118,17 @@ describe('Run + Advanced settings tabs (quick 261104-unp)', () => {
     )
     // The inner components carry no gate of their own any more.
     expect(run).not.toContain('isMacSteamTitle && <')
+    expect(run).not.toContain('isSteamTitle && <')
+  })
+
+  test('the Steam card shows on every system and never as an empty card', () => {
+    expect(source).toContain(
+      "const isSteamTitle = !isDefault && isStore(gameInfo?.runner, 'steam')"
+    )
+    const scss = readFileSync(join(__dirname, '..', 'index.scss'), 'utf8')
+    expect(scss).toContain(
+      '&:not(:has(> :not(.settingsCard__title))) {\n      display: none;'
+    )
   })
 
   test('Run panel keeps its gates', () => {
