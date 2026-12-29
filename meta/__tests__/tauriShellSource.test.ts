@@ -2251,16 +2251,16 @@ describe('Phase 34.4.2 Plan 14 — single-flight guard on visible login windows 
 
   // CLEAR-ON-EVERY-PATH. Negative-lookbehind excludes the `fn clear_pending_visible_login_window(`
   // definition itself -- counts CALL sites only, mirroring Plan 08 Test 1's identical idiom.
-  // Six call sites (quick-261029-o1w: 3 -> 6, DELIBERATELY UPDATED). The humble_login_open arm
-  // has three: sheet presentation confirmed, the visible-fallback
-  // (`window.show()`/`window.set_focus()`), and `WindowEvent::Destroyed`. `open_pristine_login_sheet`
+  // Seven call sites (quick-261029-o1w: 3 -> 6, quick-261229-rcr: 6 -> 7, DELIBERATELY UPDATED).
+  // The humble_login_open arm has four: the window-build Err path, sheet presentation confirmed,
+  // the visible-fallback (`window.show()`/`window.set_focus()`), and `WindowEvent::Destroyed`. `open_pristine_login_sheet`
   // (renamed from `open_gog_login_sheet`, quick-261029-utr; shared by Epic and GOG) has three more: the pristine-build Err path, its own Destroyed hook, and the single
   // resolution call after presentation/fallback.
-  test('Test 3 (CLEAR-ON-EVERY-PATH): clear_pending_visible_login_window( is CALLED exactly six times in comment-stripped production source, three of them inside open_pristine_login_sheet (updated quick-261029-utr)', () => {
+  test('Test 3 (CLEAR-ON-EVERY-PATH): clear_pending_visible_login_window( is CALLED exactly seven times in comment-stripped production source, three of them inside open_pristine_login_sheet (updated quick-261229-rcr)', () => {
     const code = loadMainRsCode()
     const callSites =
       code.match(/(?<!fn )clear_pending_visible_login_window\(/g) ?? []
-    expect(callSites.length).toBe(6)
+    expect(callSites.length).toBe(7)
 
     const gogStart = code.indexOf('fn open_pristine_login_sheet(')
     expect(gogStart).toBeGreaterThan(-1)
