@@ -23,6 +23,7 @@
 | `GET https://content-system.gog.com/products/{id}/os/{os}/builds?generation=2&_version=2[&password=]` | 92-09 | 92-19 (`library/branches.rs`, `updates.rs`) | synthetic (the branch password is the one secret here, never logged) | `builds_request` |
 | `GET` the build meta URL from builds `urls[]` (If-None-Match; generation 1 and 2 deflated); the host is whatever the builds reply names (`gog-cdn.gcdn.co`, `gog-cdn-fastly.gog.com`; the cases' synthetic `cdn.gog.invalid`) | 92-09 | 92-19 (`library/manifest.rs`, `offline_installer.rs`) | synthetic | `meta_request` |
 | `GET https://api.gog.com/products/{id}?locale=...[&expand=downloads|changelog]` | 92-09 | 92-19 (`library/reads.rs`) | synthetic | `product_request` |
+| `GET https://embed.gog.com/user/data/games` | none (added 2026-12-29, no TS call) | `game/linux_update_check.rs`, before a native Linux update | none (faked in `tests/install_stub.rs`) | `owned_products_request` |
 | `GET https://api.gog.com/v2/games/{id}?locale=en-US` | 92-09 | 92-19 (`library/reads.rs`) | synthetic | `games_v2_request` |
 | `GET https://content-system.gog.com/dependencies/repository?generation=2` (redist check) | 92-09 | 92-20 (`boot/init.rs`, via `redist::*`) | synthetic | `redist_repository_request` |
 | `POST` and `DELETE https://presence.gog.com/users/{userId}/status` | 92-12 (`golden/presence_playtime`) | 92-20 (`presence.rs`) | scripted | `presence_post_request`, `presence_delete_request` |

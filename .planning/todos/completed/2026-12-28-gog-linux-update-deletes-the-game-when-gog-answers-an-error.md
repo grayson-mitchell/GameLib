@@ -8,8 +8,6 @@ ready: code
 files:
   - src-tauri/crates/gamelib-gog/src/game/update.rs
   - src-tauri/crates/gamelib-gog/src/runner.rs
-resolved: 2026-12-29
-resolution: "GameLib asks GOG for the same data with the same token right before it starts gogdl, and does not start it without a Linux installer in the answer. Cause proven by running the real gogdl 1.3.0 manager against an API that answers nothing: it deleted the game file. Left: an answer lost in the moment between the two requests. Not run on Linux."
 ---
 
 ## Problem
@@ -30,3 +28,17 @@ the two requests. Moving `.gogdl-linux-manifest` aside for the run closes it (go
 but removed files would stay after a real update, so weigh the two. Also report it upstream.
 
 Found by the research of quick 261228-8i2.
+
+## Closed (2026-12-29)
+
+Reproduced with the code of gogdl v1.3.0, a throwaway folder and a local server: a 500 or 401 for the product deleted every file of the
+manifest, and an empty owned list deleted the DLC's files.
+
+- `3e6ed59c2b`: before a native Linux update GameLib makes the same two requests with the same token. Without an answer gogdl is not
+  started. The owned list is asked only when the update includes DLC.
+- `e94b83d611`: hard links to the manifest's files (`.gamelib-update-keep` in the install folder) until the first progress line. A run that
+  fails or leaves an empty manifest gets its missing files and manifest back. Leftovers are settled at the next update.
+
+Moving the manifest aside was not used: gogdl then downloads the whole game again.
+
+Limits: a file system without hard links has only the check. Not run with a real update of a real game. Not reported to gogdl yet.

@@ -10,7 +10,7 @@ use crate::ctx::GogCtx;
 use crate::library::manifest::manifest_path;
 
 /// The manifest gogdl keeps in the install folder of a native Linux build.
-const LINUX_MANIFEST: &str = ".gogdl-linux-manifest";
+pub(crate) const LINUX_MANIFEST: &str = ".gogdl-linux-manifest";
 
 /// What tells one write of a file from another: its modification time and length.
 type Stamp = (SystemTime, u64);
