@@ -3410,7 +3410,7 @@ Plans:
 **Goal:** The game page has no ⋮ menu: every action sits next to what it changes. The left card is the game (store link, Edit details, Favourite heart by the title, category chips, Hide); the Install tab is the hub for your copy (Location → Open/Move, Size → Modify, Version → Verify/Check for updates, integration switch rows, red Uninstall last behind a confirmation); the ⚙ dialog owns how the game runs; the footer holds only tier-one actions. Requirements and the left-card play-time block are removed as duplicates; pending and error states live inside each row. Design source: sketch 012 (folds in 010, 011) — `.claude/skills/sketch-findings-gamelib/references/game-page.md`.
 **Requirements**: TBD
 **Depends on:** Nothing (frontend-only; independent of the v0.11 port phases)
-**Plans:** 21/21 plans executed
+**Plans:** 21/26 plans executed
 
 Plans:
 **Wave 1**
@@ -3467,6 +3467,17 @@ Plans:
 
 **Wave 17** *(UAT gap closure, blocked on Wave 16 completion)*
 - [x] 100-21-PLAN.md — D-24 in the design record and UAT, full gate run
+
+**Wave 18** *(verification gap closure, blocked on Wave 17 completion; wave 1 of the 100-22 to 100-26 round)*
+- [ ] 100-22-PLAN.md — Cloud saves and Auto-sync: gated sync Retry that always repeats the sync, a lookup error told apart from "no folder", one open per click (CR-03, WR-12, WR-13, WR-14)
+- [ ] 100-23-PLAN.md — removeFromSteam answers whether the game is gone from Steam, and the switch follows it (WR-15)
+- [ ] 100-24-PLAN.md — A saves-folder lookup that fails is an error from GOG and legendary, and ⚙ → Cloud Saves Sync survives it (WR-14, backend half)
+
+**Wave 19** *(verification gap closure, blocked on 100-22)*
+- [ ] 100-25-PLAN.md — Optional content rows follow a gate, and a change that cannot be checked stays in its row (WR-09, WR-10, WR-11, IN-13)
+
+**Wave 20** *(verification gap closure, blocked on Wave 19 completion)*
+- [ ] 100-26-PLAN.md — UAT items 22 to 24, two rules in the design record, full gate run
 
 ### Phase 101: Steam Verify & Move install
 

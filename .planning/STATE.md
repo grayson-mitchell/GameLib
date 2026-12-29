@@ -5,10 +5,10 @@ milestone_name: Node Sidecar Retirement
 current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 100 all 21 plans executed; verification gaps_found 16/18 (2026-12-28); next /gsd-plan-phase 100 --gaps
+stopped_at: Phase 100 gap plans 100-22..26 planned; executing
 last_updated: "2026-12-28T11:36:37.436Z"
-last_activity: 2026-12-28
-last_activity_desc: Phase 100 re-verified, four gaps left
+last_activity: 2026-12-29
+last_activity_desc: Phase 100 verification gap round started
 state_head: fee140e1d72fcf7668e8479ded31be36b132cd9a
 progress:
   total_phases: 48
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
-Plan: 21 of 21
+Plan: 22 of 26
 Status: Executing Phase 100
 Last activity: 2026-12-29 — Completed quick batch 261229-c3d: seven items, 18 todos
 
