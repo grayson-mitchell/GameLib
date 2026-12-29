@@ -265,24 +265,41 @@ async fn manifest_without_a_code_asks_node_up_front() {
     assert_eq!(host.code_calls.lock().unwrap().len(), 1);
 }
 
+const HOUR_MS: u64 = 3_600_000;
+
+/// Fetches from `addr`, a host that fails every attempt, with an hour's backoff, and cancels during
+/// the first wait: only the cancel can end it.
+async fn assert_a_cancel_ends_the_wait_after_a_failure(addr: &str) {
+    let f = Arc::new(
+        fetcher(
+            Arc::new(FakeHost::new()),
+            vec![host_ref(addr, "SteamCache", false)],
+        )
+        .with_backoff(HOUR_MS, HOUR_MS),
+    );
+    let cancel = CancellationToken::new();
+    let (f2, c2) = (f.clone(), cancel.clone());
+    let task = tokio::spawn(async move { f2.fetch_chunk("10", "abc", 0, 0, &c2).await });
+    // The fetcher records the failed attempt and goes into the wait without yielding in between, and
+    // a `#[tokio::test]` runtime has one thread: once the failure shows here, the fetch is waiting.
+    while f.host_stats(addr).unwrap().consecutive_failures == 0 {
+        assert!(!task.is_finished(), "the fetch ended before its wait");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    cancel.cancel();
+    // The guard only limits how long a broken cancel takes to fail.
+    let answer = tokio::time::timeout(Duration::from_secs(60), task)
+        .await
+        .expect("the cancel did not end the wait");
+    assert!(matches!(answer.unwrap(), Err(FetchError::Cancelled)));
+    assert_eq!(f.host_stats(addr).unwrap().attempts, 1);
+}
+
 #[tokio::test]
 async fn cancel_wakes_backoff() {
     let cdn = FakeCdn::start().await;
     cdn.script("/depot/10/chunk/abc", vec![Reply::Status(500, vec![])]);
-    let f = Arc::new(fetcher(
-        Arc::new(FakeHost::new()),
-        vec![host_ref(&cdn.host(), "SteamCache", false)],
-    ));
-    let cancel = CancellationToken::new();
-    let (f2, c2) = (f.clone(), cancel.clone());
-    let task = tokio::spawn(async move { f2.fetch_chunk("10", "abc", 0, 0, &c2).await });
-    // Attempt 1 fails fast; the 200 ms backoff is running by now.
-    tokio::time::sleep(Duration::from_millis(80)).await;
-    let t = std::time::Instant::now();
-    cancel.cancel();
-    let r = task.await.unwrap();
-    assert!(matches!(r, Err(FetchError::Cancelled)));
-    assert!(t.elapsed() < Duration::from_millis(50), "{:?}", t.elapsed());
+    assert_a_cancel_ends_the_wait_after_a_failure(&cdn.host()).await;
 }
 
 #[tokio::test]
@@ -484,29 +501,8 @@ async fn connect_errors_outlast_the_attempt_budget_then_succeed() {
 }
 
 #[tokio::test]
-async fn cancel_during_an_outage_wait_returns_promptly() {
-    let addr = dead_addr().await;
-    let f = Arc::new(
-        fetcher(
-            Arc::new(FakeHost::new()),
-            vec![host_ref(&addr, "SteamCache", false)],
-        )
-        // Default 8 s outage backoff would be the wait; a long budget keeps it retrying.
-        .with_transient_budget(Duration::from_secs(300)),
-    );
-    let cancel = CancellationToken::new();
-    let (f2, c2) = (f.clone(), cancel.clone());
-    let task = tokio::spawn(async move { f2.fetch_chunk("10", "abc", 0, 0, &c2).await });
-    // Past the 8 attempts' worth of 3 s waits is too slow; 300 ms is mid-wait on a long backoff.
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    let t = std::time::Instant::now();
-    cancel.cancel();
-    assert!(matches!(task.await.unwrap(), Err(FetchError::Cancelled)));
-    assert!(
-        t.elapsed() < Duration::from_millis(100),
-        "{:?}",
-        t.elapsed()
-    );
+async fn cancel_ends_an_outage_wait() {
+    assert_a_cancel_ends_the_wait_after_a_failure(&dropping_addr().await).await;
 }
 
 #[tokio::test]

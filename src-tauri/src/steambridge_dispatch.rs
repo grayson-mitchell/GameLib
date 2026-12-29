@@ -4766,9 +4766,9 @@ mod session_tests {
 
     /// 96.4-16: a wineserver that has not ended is abandoned at the bound, and the call answers what ended. The short
     /// call came back while the same stand-in was still waiting under a longer bound, so the bound it was handed ended
-    /// it, not the child's own end. The long call's 1 also shows that the short call's 0 is not a failed start. How
-    /// tightly a call keeps to its bound is measured where the deadline is enforced, by
-    /// `an_overrunning_exit_helper_is_ended_with_its_group_inside_the_bound` in gamelib-proc.
+    /// it, not the child's own end. The long call's 1 also shows that the short call's 0 is not a failed start. That the
+    /// whole group is ended with it is proved where the deadline is enforced, by
+    /// `an_overrunning_exit_helper_is_ended_with_its_group_at_its_bound` in gamelib-proc.
     #[cfg(unix)]
     #[test]
     fn steambridge_quit_wineserver_stays_inside_its_bound() {

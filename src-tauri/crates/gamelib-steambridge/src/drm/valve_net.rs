@@ -442,9 +442,11 @@ mod tests {
         while server.accepted.load(Ordering::SeqCst) == 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        // The registry names the download while it runs; draining cancels the token as a quit does.
-        let held = shutdown.drain(Duration::ZERO);
-        assert_eq!(held, ["steambridge-drm"]);
+        // The registry names the download while it runs: the server stalls, so only the cancel ends it.
+        assert_eq!(shutdown.held(), ["steambridge-drm"]);
+        // Draining cancels the token as a quit does. Its answer is not read: the download may let go of its name
+        // between the cancel and the drain's own look at the registry.
+        let _ = shutdown.drain(Duration::ZERO);
         assert_eq!(
             running.await.expect("joined"),
             Err(NetCode::Cancelled),
