@@ -605,6 +605,31 @@ mod tests {
         assert!(!ctx.registry.has_live());
     }
 
+    /// The part of the next test that needs no file on disk, so it runs on Windows too.
+    #[test]
+    fn a_wineserver_command_line_resolves_to_its_engine() {
+        let clone = wineserver_bin("/my runners/CrossOver/lib/wine/../../bin/wineserver").unwrap();
+        assert_eq!(clone, Path::new("/my runners/CrossOver/bin/wineserver"));
+        assert_eq!(
+            cx_bin_dir(&clone),
+            Some(Path::new("/my runners/CrossOver/bin"))
+        );
+        let staging = wineserver_bin("/wine-staging/wine/bin/wineserver -f").unwrap();
+        assert_eq!(cx_bin_dir(&staging), None);
+        assert_eq!(wineserver_bin("bin/wineserver"), None);
+        assert_eq!(wineserver_bin("/wine/bin/wineserver64"), None);
+        // A server that names no file on disk changes nothing.
+        let report = ReapReport {
+            found: vec![json!({ "pid": 9, "name": "wineserver" })],
+            ..ReapReport::default()
+        };
+        let mut facts = BottleFacts::default();
+        name_wineserver(&mut facts, &report, "9 /gone/bin/wineserver");
+        assert_eq!(facts, BottleFacts::default());
+    }
+
+    /// Unix only: the listing is `ps` output, whose paths start with `/`, and a Windows temp path does not.
+    #[cfg(unix)]
     #[test]
     fn the_running_wineserver_names_the_engine_a_stop_uses() {
         let home = tempfile::tempdir().unwrap();
@@ -631,10 +656,6 @@ mod tests {
             staging.registered_wineserver_bin.as_deref(),
             bin.join("wineserver").to_str()
         );
-        // A server that names no file on disk changes nothing.
-        let mut facts = BottleFacts::default();
-        name_wineserver(&mut facts, &report, "9 /gone/bin/wineserver");
-        assert_eq!(facts, BottleFacts::default());
     }
 
     #[test]
