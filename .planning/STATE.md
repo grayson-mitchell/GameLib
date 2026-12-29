@@ -5,10 +5,10 @@ milestone_name: Node Sidecar Retirement
 current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 100 all 26 plans executed; verifying
+stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
 last_updated: "2026-12-29T04:03:38.533Z"
 last_activity: 2026-12-29
-last_activity_desc: Phase 100 verification gap round started
+last_activity_desc: Phase 100 re-verified, one gap left
 state_head: e0239ff458da32c5a4a7f87109d60d87c4ee4d77
 progress:
   total_phases: 48

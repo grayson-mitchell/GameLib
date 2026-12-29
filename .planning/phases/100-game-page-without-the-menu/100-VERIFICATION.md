@@ -1,8 +1,8 @@
 ---
 phase: 100-game-page-without-the-menu
-verified: 2026-12-27T11:20:23Z
+verified: 2026-12-29T04:28:08Z
 status: gaps_found
-score: 16/18 must-haves verified
+score: 21/23 must-haves verified
 covered_files:
   - ".claude/skills/sketch-findings-gamelib/references/game-page.md"
   - ".planning/phases/100-game-page-without-the-menu/100-01-PLAN.md"
@@ -47,12 +47,42 @@ covered_files:
   - ".planning/phases/100-game-page-without-the-menu/100-20-SUMMARY.md"
   - ".planning/phases/100-game-page-without-the-menu/100-21-PLAN.md"
   - ".planning/phases/100-game-page-without-the-menu/100-21-SUMMARY.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-22-PLAN.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-22-SUMMARY.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-23-PLAN.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-23-SUMMARY.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-24-PLAN.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-24-SUMMARY.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-25-PLAN.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-25-SUMMARY.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-26-PLAN.md"
+  - ".planning/phases/100-game-page-without-the-menu/100-26-SUMMARY.md"
   - "meta/__tests__/dialogOptionForwarding.test.ts"
   - "meta/__tests__/packagingConfig.test.ts"
+  - "meta/i18nCatalogPresenceBaseline.json"
+  - "public/locales/en/gamelib.json"
   - "src-tauri/Info.plist"
+  - "src-tauri/crates/gamelib-gog/src/library/gamesdb.rs"
+  - "src-tauri/crates/gamelib-gog/src/library/install_info.rs"
+  - "src-tauri/crates/gamelib-gog/src/library/refresh.rs"
+  - "src-tauri/crates/gamelib-gog/src/saves/save_path.rs"
+  - "src-tauri/crates/gamelib-gog/tests/fixtures/golden/saves/deltas.json"
+  - "src-tauri/crates/gamelib-gog/tests/golden_saves.rs"
+  - "src-tauri/crates/gamelib-legendary/src/game/save_path.rs"
+  - "src-tauri/crates/gamelib-legendary/tests/fixtures/golden/flows/deltas.json"
+  - "src-tauri/crates/gamelib-legendary/tests/golden_flows_other.rs"
+  - "src-tauri/crates/gamelib-shortcuts/src/lib.rs"
   - "src-tauri/crates/gamelib-shortcuts/src/remove.rs"
+  - "src-tauri/crates/gamelib-shortcuts/src/steam/mod.rs"
+  - "src-tauri/crates/gamelib-shortcuts/tests/golden_steam.rs"
   - "src-tauri/crates/gamelib-shortcuts/tests/remove.rs"
   - "src-tauri/src/dialogs.rs"
+  - "src-tauri/src/shortcuts_dispatch.rs"
+  - "src-tauri/src/shortcuts_native.rs"
+  - "src-tauri/src/sideload_dispatch.rs"
+  - "src/common/types/ipc/ipcSchemaSnapshot.json"
+  - "src/common/types/ipc/native.ts"
+  - "src/common/types/ipc/nativeChannels.json"
   - "src/frontend/components/UI/NavShell/__tests__/themeTokens.test.ts"
   - "src/frontend/components/UI/UninstallModal/index.tsx"
   - "src/frontend/screens/Game/GamePage/__tests__/gamePageActionDock.test.ts"
@@ -81,118 +111,103 @@ covered_files:
   - "src/frontend/screens/Game/GamePage/components/RunsForMeToggle.tsx"
   - "src/frontend/screens/Game/GamePage/index.css"
   - "src/frontend/screens/Game/GamePage/index.tsx"
-covered_digest: "v4:sha256:abd4901392a0c3b8dc0643fddddab2f2e26422cab7ad0cd2460803d2c048f514"
+  - "src/frontend/screens/Settings/sections/SyncSaves/__tests__/failedLookup.test.tsx"
+  - "src/frontend/screens/Settings/sections/SyncSaves/gog.tsx"
+  - "src/frontend/screens/Settings/sections/SyncSaves/legendary.tsx"
+covered_digest: "v4:sha256:86f55fa7a0d47691eb0dffd3ba88de50c9d5a9c90a80d2d2f3f6f0e93fa3c21c"
 behavior_unverified: 1
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 9/10
-  gaps_closed: []
-  gaps_remaining:
-    - "Opt-in DLC switch rows are not gated while a conflicting action runs (D-11)"
-    - "A null re-read after a DLC change removes the group and its failure (D-12)"
+  previous_score: 16/18
+  gaps_closed:
+    - "Opt-in DLC switch rows are gated while a conflicting action runs (D-11)"
+    - "A null re-read after a DLC change keeps the group and shows the failure (D-12)"
+    - "The Retry under a failed save sync follows the Sync now gate (CR-03)"
+    - "Open saves folder no longer breaks the sync failure's Retry (WR-12)"
+  gaps_remaining: []
   regressions: []
 gaps:
-  - truth: "Conflicting Install-tab actions are disabled with a reason while a long action runs (D-11, truth 5): the opt-in DLC switch rows stay live"
+  - truth: "Pending and error states live inside each row, and a switch shows what is installed (truth 5): an Optional content change left behind by a tab switch or page change loses its pending state, stays stale after the update ends, and the next switch deletes the DLC just added (WR-18)"
     status: failed
-    reason: "Carried from the previous report; OptInDlcRows.tsx has not changed since it (last commit 93e6d145e0) and no gap plan targeted it. Its busy test is still is.updating || is.queued || is.installing. A probe render (run once, file deleted) gave disabled=false for is.moving, is.reparing, is.uninstalling, is.playing, is.syncing and is.launching."
+    reason: "OptInDlcRows reads the installed set on mount and after a change that the mounted instance itself started. A remount during the download reads the old set and never reads again. A probe render (run once, file deleted) turned DLC 1 on, unmounted, remounted while updating, then went idle: row 1 not busy, unchecked while updating and still unchecked when idle, 2 reads in total; turning DLC 2 on then sent steamOptInDlc ['2']. The planner retires every installed opt-in DLC absent from that list (gamelib-steaminstall plan.rs:891-905)."
     artifacts:
       - path: "src/frontend/screens/Game/GamePage/components/InstallTab/OptInDlcRows.tsx"
-        issue: "no gates input; disabled = steamManaged || (otherBusy && !isPending)"
-      - path: "src/frontend/screens/Game/GamePage/components/InstallTab/index.tsx"
-        issue: "mounts <OptInDlcRows gameInfo={gameInfo} /> without the gates every other row gets"
-      - path: "src/frontend/screens/Game/GamePage/actions/installActionGates.ts"
-        issue: "no gate id for the opt-in DLC rows"
+        issue: "the read effect depends on [appName, applies] only; change() builds the keep-list from that snapshot"
     missing:
-      - "An optInDlc gate in installActionGates, passed into OptInDlcRows, with disabled and disabledReason (and Retry) derived from it"
-      - "Tests per reason: moving, verifying, uninstalling, playing"
-  - truth: "Error states live inside each row (D-12, truth 5): a null re-read after a DLC change removes the whole group with its failure"
-    status: failed
-    reason: "Carried, unchanged. The effect calls setInfo(answer) unconditionally and the render returns null when info is null. The Rust handler answers null on any failed read (gamelib-steaminstall opt_in.rs, get_opt_in_dlc unwrap_or_else). Probe: after a change and a null re-read, rendered=false, failures=0."
-    artifacts:
-      - path: "src/frontend/screens/Game/GamePage/components/InstallTab/OptInDlcRows.tsx"
-        issue: "a null answer overwrites the last good info, hiding the failure it just set"
-    missing:
-      - "Keep the last good info, treat a null re-read as unconfirmed and fail the row; test that the group stays with one failure"
-  - truth: "Conflicting actions are disabled with a reason (D-11, truth 5): the Retry under a failed save sync starts a sync while the game is running or being moved (CR-03)"
-    status: failed
-    reason: "The sync-failure branch of CloudSavesSync passes no retryDisabled, unlike the no-folder branch above it. Probe: after a rejected sync with is.playing true, retryDisabled=undefined and pressing Retry called syncGOGSaves once. 100-18-SUMMARY states a sync Retry is inert when Sync now is gated; that holds only for the no-folder branch."
-    artifacts:
-      - path: "src/frontend/screens/Game/GamePage/components/CloudSavesSync.tsx"
-        issue: "failure object for syncRow.phase === 'failed' has no retryDisabled / retryDisabledReason"
-    missing:
-      - "retryDisabled: gates.syncNow.disabled and its reason on that branch"
-      - "Test: sync rejects, is.playing becomes true, Retry is aria-disabled and calls nothing"
-  - truth: "Error states live inside each row with a working Retry (D-12, truth 5): Open saves folder turns the sync failure's Retry into a button that does nothing (WR-12)"
-    status: failed
-    reason: "One state, lastAttempt, records both syncs and folder opens. After a failed sync, clicking Open saves folder sets it to 'open'; the sync failure stays on screen and its onRetry returns without acting. Probe: same failure message, syncGOGSaves calls after Retry = 0."
-    artifacts:
-      - path: "src/frontend/screens/Game/GamePage/components/CloudSavesSync.tsx"
-        issue: "onRetry is gated on retriesSync, which Open saves folder turns false"
-    missing:
-      - "Keep the last sync direction in its own state for the sync-failure Retry"
-      - "Test: sync rejects, Open saves folder, Retry still syncs"
+      - "Re-read with getSteamOptInDlc immediately before each dispatch and build the list from that answer; queue nothing if the read gives no answer (this also closes IN-12)"
+      - "Re-read whenever the game goes from busy to idle, also when this instance did not start the change"
+      - "Test: turn DLC A on, remount while busy, go idle, A reads on; turning B on sends both"
 behavior_unverified_items:
   - truth: "A file or folder picker opens attached to GameLib's visible main window, which is shown first if hidden or minimised, and gamelib.log records it (G-100-20)"
     test: "Run UAT item 20 (and item 6): Move on an installed Epic game after an Epic sign-in, then check gamelib.log"
     expected: "The picker appears on the main window; the log has the presenting line and the return line, naming no path"
-    why_human: "The only test is a source gate over dialogs.rs; no picker has been opened in a running app since the change"
+    why_human: "The only test is a source gate over dialogs.rs, and UAT item 20 still carries the result from before the fix"
 deferred: []
 advisory:
-  - finding: "WR-13: Open saves folder has no busy state during the lookup, and n clicks open the folder n times"
+  - finding: "CR-04: a sync started from an already-open Sync menu or forced-sync dialog, or after a slow folder lookup, is not checked against the sync gate; Move and Uninstall also stay live during a manual sync"
     category: other
-    reason: "Closest call against 'pending states live inside each row'; D-10 names the long-running row actions and this is not one; recorded as a known limit in 100-18-SUMMARY. Fix with the CR-03/WR-12 change."
+    reason: "Real and reproduced, with save loss possible. Does not fail D-11 as written (reasoning below). Needs a developer decision; recommended for the same gap round. T-100-81 (high) is open and holds the security gate."
+    evidence_status: "probe render: menu item enabled while Sync now is disabled, syncGOGSaves called once; sync still ran after is.playing turned true during the lookup; move and uninstall gates open while the row reads Syncing"
+  - finding: "WR-19: a GOG saves folder picked in settings after a failed lookup is stored without a name and later replaced by the default"
+    category: other
+    reason: "Settings page behaviour older than the phase; plan 100-24's two must-haves hold as worded. File a todo."
+    evidence_status: "code read (gog.tsx, save_path.rs)"
+  - finding: "WR-20: the settings dialog's Sync button runs while the game is running or being moved, and forced syncs there ask nothing"
+    category: other
+    reason: "D-11 covers Install-tab actions; this page predates the phase and was not one of the D-02 changes. File a todo, or close with CR-04 by refusing in the backend."
     evidence_status: "code read"
-  - finding: "WR-14: a lookup that errors shows the same 'couldn't find the folder' text, and can leave Auto-sync disabled while on"
-    category: other
-    reason: "Plan 100-18 specifies the same state for 'finds no folder (or fails)'; the error is in the row with Retry. The locked switch needs Auto-sync already on with no saved folder."
-    evidence_status: "code read"
-  - finding: "WR-15: removing the Steam shortcut reads off even when Steam kept the entry"
-    category: other
-    reason: "D-18 leaves backend failures to their notification, and steam_remove raises one. Pre-existing backend contract; the channel answers null."
-    evidence_status: "code read (useSteamShortcut.ts, shortcuts_native.rs, gamelib-shortcuts steam/mod.rs)"
-  - finding: "WR-16: leaving the Install tab drops switch and sync pending and failed state"
+  - finding: "WR-16: leaving the Install tab drops pending and failed state for the switches and the manual sync"
     category: architectural
-    reason: "TabPanel unmounts inactive content; pre-existing shape. Verify and Move busy states come from the game status and survive."
+    reason: "TabPanel unmounts inactive content, older than the phase. These calls are short and a repeat is harmless or nearly so. The Optional content case, which is long and destructive, is the gap above."
     evidence_status: "code read"
-  - finding: "WR-17: the three switches carry invoke-timeout branches nothing can trigger"
+  - finding: "WR-17, IN-17: unreachable invoke-timeout branches and executeCloudSync fallbacks"
     category: other
-    reason: "Dead code only; the plans record it as a rule kept for a bound that may return"
-    evidence_status: "no producer of the timeout string in src-tauri/src"
-  - finding: "IN-14, IN-15, IN-16, IN-17: ungated lookup from Open saves folder and Auto-sync; Auto-sync persisted before the lookup; a slow lookup can overwrite a user-chosen folder; dead fallbacks in executeCloudSync"
-    category: other
-    reason: "D-11 names switch rows and folder opens as staying live; the other three are narrow windows or dead code"
+    reason: "Dead code; behaviour is unchanged by it"
     evidence_status: "code read"
-  - finding: "WR-11, IN-12, IN-13 (OptInDlcRows style, snapshot-based desired set, missing tests)"
+  - finding: "IN-12: the keep-list comes from the mount-time snapshot"
     category: other
-    reason: "Carried; WR-11 and IN-13 close with the two DLC gaps"
-    evidence_status: "code read; file unchanged"
-  - finding: "WR-06, WR-07, WR-08 (carried older rows)"
+    reason: "Closed by the WR-18 fix"
+    evidence_status: "code read"
+  - finding: "IN-14, IN-15, IN-16, IN-18: ungated lookup from Open saves folder and Auto-sync; Auto-sync persisted before the lookup; a slow lookup can overwrite a chosen folder; a rejected sync leaves the settings button on Syncing"
     category: other
-    reason: "Not restated by round 4; WR-06 was written against the deleted Node sidecar and I did not re-trace it against the Rust move handler"
-    evidence_status: "none re-run"
+    reason: "D-11 names folder opens and switch rows as staying live; the other three are narrow windows or a settings-page defect that closing the dialog clears"
+    evidence_status: "code read"
+  - finding: "WR-08 (carried): Uninstall stays live while Remove all copies runs"
+    category: other
+    reason: "Not one of the D-10 long actions; unchanged since the previous pass"
+    evidence_status: "code read (DangerZone.tsx)"
 human_verification:
-  - test: "UAT item 1 (midnight left card; result was issue, card order changed by D-23)"
+  - test: "UAT item 1 (midnight left card; result issue, card order changed by D-23)"
     expected: "See item 1's expected: line in 100-HUMAN-UAT.md"
     why_human: "Visual layout and theme legibility"
-  - test: "UAT item 8 (Epic or GOG Cloud saves; result was issue, G-100-8)"
-    expected: "See item 8; run it after the CR-03/WR-12 fix"
-    why_human: "Real gogdl/legendary lookup on a real install"
-  - test: "UAT item 9 (sideloaded game; result was issue, G-100-9)"
+  - test: "UAT item 8 (Epic or GOG Cloud saves; result issue, G-100-8)"
+    expected: "See item 8"
+    why_human: "Real gogdl or legendary lookup on a real install"
+  - test: "UAT item 9 (sideloaded game; result issue, G-100-9)"
     expected: "See item 9"
     why_human: "Layout can only be seen in the running app"
-  - test: "UAT item 11 (switch rows; result was issue, G-100-11 and G-100-11b)"
+  - test: "UAT item 11 (switch rows; result issue, G-100-11 and G-100-11b)"
     expected: "See item 11 and launch recipe step 5"
     why_human: "Knob movement, pulse and the macOS Desktop prompt"
-  - test: "UAT item 12 (categories; result was issue, G-100-12)"
+  - test: "UAT item 12 (categories; result issue, G-100-12)"
     expected: "See item 12"
     why_human: "Theme legibility"
-  - test: "UAT item 20 (Move over 60 s; result was issue, G-100-20)"
+  - test: "UAT item 20 (Move over 60 s; result issue, G-100-20)"
     expected: "See item 20"
     why_human: "Native picker and a real long copy"
   - test: "UAT item 21 (nord light and GameLib Light; pending)"
     expected: "See item 21"
     why_human: "Theme legibility"
+  - test: "UAT item 22 (Optional content waits for other work; pending)"
+    expected: "See item 22"
+    why_human: "Real bridge install with optional DLC"
+  - test: "UAT item 23 (a saves-folder lookup that fails; pending)"
+    expected: "See item 23"
+    why_human: "Real network loss and a real CLI run"
+  - test: "UAT item 24 (Show in Steam off when Steam keeps an entry; pending)"
+    expected: "See item 24"
+    why_human: "Real Steam shortcuts file and notification"
   - test: "UAT item 16 (Wine prefix folder button; skipped)"
     expected: "See item 16"
     why_human: "Needs Linux or a Wine-Staging-fallback game"
@@ -207,115 +222,124 @@ human_verification:
 # Phase 100: Game page without the ⋮ menu Verification Report
 
 **Phase Goal:** The game page has no ⋮ menu: every action sits next to what it changes. The left card is the game (store link, Edit details, Favourite heart by the title, category chips, Hide); the Install tab is the hub for your copy (Location -> Open/Move, Size -> Modify, Version -> Verify/Check for updates, integration switch rows, red Uninstall last behind a confirmation); the ⚙ dialog owns how the game runs; the footer holds only tier-one actions. Requirements and the left-card play-time block are removed as duplicates; pending and error states live inside each row.
-**Verified:** 2026-12-27T11:20:23Z
+**Verified:** 2026-12-29T04:28:08Z
 **Status:** gaps_found
-**Re-verification:** Yes, after gap-closure plans 100-15 to 100-21
+**Re-verification:** Yes, after gap-closure plans 100-22 to 100-26
 
 ## Summary
 
-The seven gap-closure plans did what they set out to do in code. They targeted the operator's UAT gaps, not the previous report's two gaps, so both of those are still open: `OptInDlcRows.tsx` has not changed. The round also leaves two defects in the Cloud saves row's sync-failure Retry (CR-03, WR-12). All four fail truth 5 and were reproduced with a throwaway probe render. Nothing else in the phase regressed.
+All four gaps from the previous report are closed, and the must-haves of plans 100-22 to 100-26 hold in the code. No regression was found.
 
-Two files need changes: `OptInDlcRows.tsx` (with a gate in `installActionGates.ts`) and `CloudSavesSync.tsx`.
+One gap remains, in the Optional content rows (WR-18, round 5 review). It is not a regression from this round: the read-on-mount behaviour came with quick 261122-rgi and earlier passes did not catch it. An ordinary sequence (turn a DLC on, go to Downloads or another tab, come back, later turn a second one on) deletes the first DLC's files.
+
+CR-04 is real and I recommend fixing it in the same round, but I do not count it as a goal blocker. See "Round 5 review findings".
 
 ## Observable Truths
 
 | # | Truth | Status | Evidence |
 |---|-------|--------|----------|
 | 1 | No ⋮ menu on the game page | VERIFIED | No `DotsMenu`, `GameSubMenu` or `TimeContainer` file under `src` |
-| 2 | Left card is the game: store link, Edit details, heart, chips, Hide | VERIFIED | Order in `GamePage/index.tsx` is title row, LibraryRow, meta (D-23); Game suites pass |
-| 3 | Install tab is the hub, Uninstall last behind confirmation | VERIFIED | `InstallTab/index.tsx` composition; DangerZone last |
-| 4 | Every old ⋮ action has a home (D-14) | VERIFIED | `installActionGates.ts` unchanged; the row channels are registered in `native_router.rs` |
-| 5 | Pending and error states live in each row; conflicting actions gated with a reason (D-10, D-11, D-12, D-18) | FAILED | Four gaps in frontmatter |
-| 6 | ⚙ dialog owns how the game runs | VERIFIED | Unchanged; GamesSettings suites pass |
-| 7 | Footer holds only tier-one actions | VERIFIED | Unchanged; suites pass |
+| 2 | Left card is the game: store link, Edit details, heart, chips, Hide | VERIFIED | Title row, LibraryRow, meta in `GamePage/index.tsx` (D-23); Game suites pass |
+| 3 | Install tab is the hub, Uninstall last behind confirmation | VERIFIED | `InstallTab/index.tsx`; DangerZone last |
+| 4 | Every old ⋮ action has a home (D-14) | VERIFIED | `installActionGates.ts` adds `optInDlc` and removes nothing; Game suites pass |
+| 5 | Pending and error states live in each row; conflicting actions gated with a reason (D-10, D-11, D-12, D-18) | FAILED | WR-18, gap in frontmatter |
+| 6 | ⚙ dialog owns how the game runs | VERIFIED | GamesSettings suites pass |
+| 7 | Footer holds only tier-one actions | VERIFIED | Game suites pass |
 | 8 | Requirements item and left-card play time removed | VERIFIED | As truth 1 |
-| 9 | Tabs Install, Achievements, Ratings, Requirements | VERIFIED | Unchanged |
+| 9 | Tabs Install, Achievements, Ratings, Requirements | VERIFIED | `GamePage/index.tsx` unchanged since the previous pass |
 | 10 | Theme tokens and `--fav` contrast | VERIFIED | `themeTokens` passes |
-| 11 | Sideload badge is 28px and the 3fr 2fr split holds (G-100-9) | VERIFIED | `index.css` `& > img` rule and `min-width: 0`; `gamePageActionDock` specs pass. Live check: UAT 9 |
-| 12 | Title row leads the left card; reference and UAT item 1 say so (D-23) | VERIFIED | `index.tsx` diff; order spec passes |
-| 13 | + Category popover readable in every theme (G-100-12) | VERIFIED | `var(--modal-background)`; per-theme contrast cases pass; UAT item 21 added |
-| 14 | Pickers are parented to the shown main window and logged (G-100-20) | PRESENT_BEHAVIOR_UNVERIFIED | `dialogs.rs` `parent_to_main_window` uses `get_window`, unminimizes and shows before `set_parent`; only a source gate tests it. Move's busy look (`moveBusy`) is covered by a render test |
-| 15 | Saves folder is looked up on click; the three controls disable only when nothing is found (G-100-8) | VERIFIED | `useCloudSavePaths().ensure()` is called from click handlers only; "Cloud saves (G-100-8)" tests pass. See IN-15 below |
-| 16 | Desktop items are deleted only with proof; failed delete logged apart; honest label; usage description (G-100-11) | VERIFIED | `cargo test -p gamelib-shortcuts --test remove` 26 passed; `macDesktopLabel`; `src-tauri/Info.plist` |
-| 17 | The three switches move at once and snap back on failure (D-24) | VERIFIED | `optimisticChecked` wired in all three; "Switch rows (D-24)" and `shortcutsToggle` tests pass. See WR-15 |
-| 18 | D-24 and the Desktop-prompt rule are recorded; gates green on the final tree | VERIFIED | UAT item 11, sketch reference, 100-RESEARCH, SwitchRow header; gate logs below |
+| 11 | Sideload badge 28px and the 3fr 2fr split (G-100-9) | VERIFIED | `gamePageActionDock` passes. Live check: UAT 9 |
+| 12 | Title row leads the left card (D-23) | VERIFIED | As truth 2 |
+| 13 | + Category popover readable in every theme (G-100-12) | VERIFIED | Contrast cases in `themeTokens` pass |
+| 14 | Pickers parented to the shown main window and logged (G-100-20) | PRESENT_BEHAVIOR_UNVERIFIED | `dialogs.rs` `parent_to_main_window`, unchanged; source gate only |
+| 15 | Saves folder looked up on click; controls disable only when nothing is found (G-100-8, WR-14) | VERIFIED | `cloudSync.ts`: only `miss === 'none'` disables; "Cloud saves" tests pass |
+| 16 | Desktop items deleted only with proof; honest label; usage description (G-100-11) | VERIFIED | `cargo test -p gamelib-shortcuts --test remove` 26 passed |
+| 17 | The three switches move at once and snap back on failure (D-24) | VERIFIED | `optimisticChecked` in all three; Game suites pass |
+| 18 | D-24 and the Desktop-prompt rule recorded | VERIFIED | UAT item 11, sketch reference, SwitchRow header |
+| 19 | 100-22: sync Retry gated and repeats the same sync; Open saves folder shows busy and opens once; a lookup error reads differently from "none"; Auto-sync can always be switched off | VERIFIED | `CloudSavesSync.tsx` (`lastSync`, `retryDisabled`, `openRow`), `IntegrationRows.tsx` (`enableAutoSync`, `autoSyncNeedsFolder`); tests pass |
+| 20 | 100-23: `removeFromSteam` answers whether the game left Steam, and the row fails on false (WR-15) | VERIFIED | `steam/mod.rs` `steam_remove -> bool`, `shortcuts_native.rs`, `useSteamShortcut.ts`; `golden_steam` 18 passed |
+| 21 | 100-24: an unreachable GOG or failed legendary run is an error; settings pages survive it and write nothing over a set folder | VERIFIED | Fixed failure words in both `save_path.rs`; `golden_saves`, `golden_install`, `golden_library`, `golden_flows_other` pass; `failedLookup` passes |
+| 22 | 100-25: Optional content switches and Retry gated; unchecked changes kept and re-checked; no row stuck busy (WR-09, WR-10, WR-11) | VERIFIED | `gates.optInDlc` in `OptInDlcRows.tsx`, `couldNotCheck`, `UNSEEN_CHANGE_MS`; tests pass. Move-guard todo exists with `ready: blocked` |
+| 23 | 100-26: UAT items 22 to 24 pending, design record updated | VERIFIED | `100-HUMAN-UAT.md`, sketch reference section 4 |
 
-**Score:** 16/18 (1 failed, 1 present but behaviour unverified).
-
-Truth 15, exception: Auto-sync is persisted as on before the lookup returns (IN-15), so "launch never auto-syncs an empty folder list" holds only once the lookup has settled. I did not trace what a launch in that window does with an empty GOG list.
+**Score:** 21/23 (1 failed, 1 present but behaviour unverified).
 
 ## Previous gaps
 
-| Gap | Now | Note |
-|-----|-----|------|
-| DLC rows not gated (D-11, WR-09) | Still open | File unchanged; reproduced |
-| Null re-read wipes group and failure (D-12, WR-10) | Still open | File unchanged; reproduced |
+| Gap | Now | Evidence |
+|-----|-----|----------|
+| Opt-in DLC rows not gated (D-11) | Closed | Gate on switch, Retry, `change` and `recheck` |
+| Null re-read wipes group and failure (D-12) | Closed | `info` is kept; the DLC is marked unconfirmed |
+| Sync-failure Retry ungated (CR-03) | Closed | `retryDisabled: gates.syncNow.disabled` |
+| Open saves folder breaks sync Retry (WR-12) | Closed | Separate `lastSync` state |
 
-One correction to the previous report on the first gap. The Rust bridge does guard more than it said: `update.rs` refuses an update while the game is running, and `orchestrate/maintenance.rs` gives each title one run, so an update during a verify joins it and one during an uninstall is answered busy (read from code, not exercised). I found no such guard for a move. So the likely cost is a confusing "Couldn't change" message, with a real file risk left for the move case. The D-11 contract (disabled with a reason) is unmet either way.
-
-## Round 4 review findings
+## Round 5 review findings
 
 | Finding | Blocks goal | Why |
 |---------|-------------|-----|
-| CR-03 | Yes | D-11: Retry starts a sync the Sync now gate forbids. Reproduced. The two force commands still ask first; download and upload run at once. I found no backend running-game guard, but did not trace both sync paths fully |
-| WR-12 | Yes | D-12: the failure's Retry is visible and does nothing. Reproduced. A likely next step after a failed sync |
-| WR-13 | No | Open saves folder is not one of D-10's long-running actions. This is the closest call |
-| WR-14 | No | Matches plan 100-18's "finds no folder (or fails)"; error is in the row with Retry |
-| WR-15 | No | D-18: the backend notifies the failure. The switch can read wrong until the tab remounts |
-| WR-16 | No | Pre-existing tab unmounting; long actions tracked by game status are unaffected |
-| WR-17 | No | Dead branches; behaviour is unchanged by them |
+| CR-04 | No (warning, decision needed) | See below |
+| WR-16 | No | Older tab unmounting; the affected calls are short and a repeat does little harm |
+| WR-17 | No | Unreachable branches |
+| WR-18 | **Yes** | The row loses its pending state and shows a stale position, and the next switch deletes files. Reproduced |
+| WR-19 | No | Older settings-page behaviour; D-12 and D-18 concern failures in the Install-tab rows |
+| WR-20 | No | D-11 covers Install-tab actions; older page |
+| IN-12 | No on its own | Closed by the WR-18 fix |
 | IN-14 | No | D-11 keeps folder opens and switch rows live |
-| IN-15 | No | Transient window; see truth 15 |
-| IN-16 | No | Needs the user to set a folder while the lookup runs |
+| IN-15 | No | Short window |
+| IN-16 | No | Needs a folder picked while the lookup runs |
 | IN-17 | No | Unreachable fallback |
+| IN-18 | No | Settings button only; closing the dialog clears it. Older than the phase |
 
-The disposition ledger still has all of these as `open`.
+### CR-04: why it is not counted as a blocker
+
+Reproduced three ways: an open menu item stays enabled and syncs while Sync now is greyed; a sync still runs if the game starts during the folder lookup; Move and Uninstall stay live during a manual sync.
+
+- D-11 names the long actions it covers (Verify, Move, Set folder, Check for updates, Modify) and says gating mirrors `MainButton`'s `is.*` checks. A manual sync has never published a status, before the phase or after, so neither `MainButton` nor the gates see it. Before the phase the sync commands had no game-state gating at all.
+- The menu and dialog routes need the game's status to change from outside while a modal overlay is open. The Move and Uninstall confirmations on this tab do not re-check at confirm time either. CR-03 differed: its Retry stayed on screen, enabled, for as long as the game ran.
+- The lookup-window route is newer (plan 100-18 made it reachable), but pressing Play while a sync was running was always possible.
+
+This is a judgement. The open menu item is a literal miss of D-11 and save files can be lost. The fix is small: disable the menu items with `gates.syncNow.disabled`, and read the current gate again in `runSync` before and after `paths.ensure()`. `100-SECURITY.md` has T-100-81 open at high, so the security gate stays unsigned until it is fixed or accepted.
+
+## Older ledger rows
+
+WR-06 (a rejected Move leaves the game stuck on "moving") no longer applies as written: `gamelib-app` `move_game.rs` sends `done` after a rejected path, a failed move and an abort. The ledger still shows it open. WR-07 is the same matter as WR-17. WR-08 is in the advisory list.
 
 ## Required Artifacts and Key Links
 
-`verify.artifacts` over all 21 plans reports three failures, all superseded by Phases 98 and 99 rather than regressions: `main.rs` no longer has the `moveInstall` long-running exemption, and `longRunningChannels.test.ts` and `meta/backendDiCeilings/frontend-screens-game.json` are deleted. No invoke bound exists now (nothing in `src-tauri/src` produces the timeout string), so a long Move cannot be reported as timed out.
-
-`verify.key-links` reports many "Target not referenced in source" results because it matches full paths against relative imports and CSS class links. I checked the 100-15 to 100-20 links by reading the code.
-
-| Artifact | Status | Details |
-|----------|--------|---------|
-| `InstallTab/OptInDlcRows.tsx` | Wired, contract unmet | Data flows from `getSteamOptInDlc`; no gates, loses failure |
-| `components/CloudSavesSync.tsx` | Wired, contract unmet | Sync-failure Retry |
-| `actions/cloudSync.ts`, `rowAction.ts`, `shortcutsToggle.ts`, `useSteamShortcut.ts` | VERIFIED | Imported and used by the rows |
-| `dialogs.rs`, `remove.rs`, `Info.plist` | VERIFIED | As truths 14 and 16 |
+The round's artifacts exist, are substantive and are wired: `InstallTab/index.tsx` passes `gates` to `OptInDlcRows`; the sync-failure branch passes `gates.syncNow`; `IntegrationRows` calls `ensure()` through `enableAutoSync`; `removeFromSteam` returns `Promise<boolean>` end to end; both settings pages catch the rejected lookup.
 
 ## Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 |----------|---------|--------|--------|
-| Game, GamesSettings, UninstallModal, themeTokens, dialog and packaging gates | `npx jest` (targeted paths) | 74 suites, 1573 tests passed | PASS |
-| Shortcut removal | `cargo test -p gamelib-shortcuts --test remove` | 26 passed | PASS |
-| Planning gates, dead code, mock ceiling | `pnpm planning-gates`, `find-deadcode`, `jest-mock-ceiling` | all exit 0 | PASS |
-| Whole suite, Rust shell tests, type check | orchestrator logs in `$TMPDIR/gate4` (read, not re-run) | every rc 0; jest 4687 Meta and 8863 other | PASS |
-| WR-09, WR-10, CR-03, WR-12 | probe copy of `installTabRows.test.tsx`, `jest -t PROBE`, deleted afterwards | all four defects shown | FAIL |
+| Game, GamesSettings, SyncSaves, themeTokens, dialog and packaging gates | `npx jest` (targeted paths) | 71 suites, 1623 tests passed | PASS |
+| Steam shortcut removal | `cargo test -p gamelib-shortcuts --test golden_steam --test remove` | 18 and 26 passed | PASS |
+| GOG saves, install, library | `cargo test -p gamelib-gog --test golden_saves --test golden_install --test golden_library` | 11, 26 and 16 passed | PASS |
+| Epic saves lookup | `cargo test -p gamelib-legendary --test golden_flows_other` | 24 passed | PASS |
+| WR-18 | probe copy of `installTabRows.test.tsx`, deleted afterwards | DLC 1 dropped from the dispatched list | FAIL |
+| CR-04 | same probe | three routes shown | recorded |
 
-`pnpm lint` and the clippy ratchet were not re-run. No probe scripts are declared by the phase.
+Full suites, the `gamelib-shell` tests, clippy, lint, codecheck and the planning gates were not re-run; the orchestrator reports them green. No probe scripts are declared by the phase.
+
+Another session committed `261229-o4a` (Steam bridge) during this pass. It touches no covered file.
 
 ## Requirements Coverage
 
-No requirement IDs are mapped. D-01 to D-24 are each claimed by at least one plan. D-11 and D-12 are not honoured for the DLC rows and the sync Retry; D-15 and D-16 await the live walk.
+No requirement IDs are mapped. D-01 to D-24 are each claimed by at least one plan. D-15 and D-16 await the live walk.
 
 ## Anti-Patterns
 
-No `TBD`, `FIXME` or `XXX` markers in the files changed since the previous pass or in `OptInDlcRows.tsx`. The blockers are the four gaps above.
+No `TBD`, `FIXME` or `XXX` markers in the files changed by plans 100-22 to 100-26.
 
 ## Human Verification Required
 
-Ten UAT items are still owed: 1, 8, 9, 11, 12 and 20 (result `issue`), 21 (pending), and 16, 18 and 19 (skipped). They are listed in the frontmatter. None was marked here and `100-HUMAN-UAT.md` was not edited. It has no item for the DLC rows; add one when the gaps close.
-
-Plan 100-17 deferred a related observation, outside this goal: other `get_webview_window` lookups may return nothing after a store visit (`deferred-items.md`).
+Thirteen UAT items are still owed: 1, 8, 9, 11, 12 and 20 (result `issue`), 21 to 24 (pending), and 16, 18 and 19 (skipped). None was marked here and `100-HUMAN-UAT.md` was not edited. It has no item for the WR-18 sequence; add one when the gap closes.
 
 ## Gaps Summary
 
-1. **Opt-in DLC rows** (both carried): add an `optInDlc` gate, pass `gates` in, and keep the last good answer on a null re-read.
-2. **Cloud saves sync-failure Retry** (new): gate it like Sync now and remember the last sync direction separately from folder opens. WR-13 can be fixed in the same change.
+One change in one component. `OptInDlcRows.tsx` must build the keep-list from a read taken just before dispatch, and must read again when the game goes idle. Fixing CR-04 in `CloudSavesSync.tsx` in the same round is recommended and needs your yes or no.
 
 ---
 
-_Verified: 2026-12-27T11:20:23Z_
+_Verified: 2026-12-29T04:28:08Z_
 _Verifier: Claude (gsd-verifier)_
