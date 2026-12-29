@@ -35,6 +35,23 @@ pub(crate) fn relay_channel_verdict(channel: &str) -> Result<(), String> {
     }
 }
 
+/// Only the main page may call the relay commands. Tauri checks a page's address, not which webview
+/// it is in, and the `main` capability covers every webview of that window, so a page the store embed
+/// had moved onto one of the app's own addresses would otherwise be let through.
+pub(crate) fn relay_caller_verdict(webview_label: &str) -> Result<(), String> {
+    if webview_label == MAIN_WINDOW_LABEL {
+        return Ok(());
+    }
+    shell_eprintln!(
+        "[shell] relay refused a call from webview '{}'",
+        echo_channel(webview_label)
+    );
+    Err(format!(
+        "{IPC_INVALID_CHANNEL_MARKER} caller not allowed: {}",
+        echo_channel(webview_label)
+    ))
+}
+
 /// The refusal both relay commands return for an allow-listed channel no native handler owns. There
 /// is nothing to fall back to and nothing is queued (T-98.5-01), so the renderer classifies it as it
 /// does a channel that is not allowed.
@@ -52,10 +69,12 @@ pub(crate) fn no_native_handler(channel: &str) -> String {
 /// refined by research F3.
 #[tauri::command]
 pub(crate) async fn sidecar_invoke(
+    webview: tauri::Webview,
     channel: String,
     args: Vec<Value>,
     router: State<'_, NativeRouter>,
 ) -> Result<Value, String> {
+    relay_caller_verdict(webview.label())?;
     relay_channel_verdict(&channel)?;
     match router.invoke_handler(&channel) {
         // Awaited, not parked on the blocking pool (Phase 84): a handler that waits on a file or
@@ -75,10 +94,12 @@ pub(crate) async fn sidecar_invoke(
 /// T-28-04: a refusal logs the channel NAME only, never `args`.
 #[tauri::command]
 pub(crate) fn sidecar_send(
+    webview: tauri::Webview,
     channel: String,
     args: Vec<Value>,
     router: State<'_, NativeRouter>,
 ) -> Result<(), String> {
+    relay_caller_verdict(webview.label())?;
     if let Err(e) = relay_channel_verdict(&channel) {
         shell_eprintln!("[shell] relay rejected send: {}", echo_channel(&channel));
         return Err(e);
@@ -153,8 +174,10 @@ pub(crate) fn open_external(url: String, app: AppHandle) -> Result<(), String> {
 /// (`store_native::snapshot_blocking`).
 #[tauri::command]
 pub(crate) async fn sidecar_store_snapshot(
+    webview: tauri::Webview,
     router: State<'_, NativeRouter>,
 ) -> Result<Value, String> {
+    relay_caller_verdict(webview.label())?;
     let ctx = router.ctx();
     tauri::async_runtime::spawn_blocking(move || {
         crate::store_native::snapshot_blocking(&ctx.store_host, &ctx.store_reads)
@@ -166,6 +189,15 @@ pub(crate) async fn sidecar_store_snapshot(
 #[cfg(test)]
 mod relay_allow_list_tests {
     use super::*;
+
+    #[test]
+    fn relay_answers_only_the_main_page() {
+        assert!(relay_caller_verdict("main").is_ok());
+        for label in ["store-embed", "store-embed-link-popup", "loginwin-1-a", ""] {
+            let e = relay_caller_verdict(label).unwrap_err();
+            assert!(e.starts_with(IPC_INVALID_CHANNEL_MARKER), "{label}");
+        }
+    }
 
     #[test]
     fn ipc_contract_relay_allows_renderer_channel() {
