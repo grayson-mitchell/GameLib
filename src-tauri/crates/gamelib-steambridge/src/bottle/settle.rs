@@ -16,7 +16,14 @@
 //! - A pending settle holds no `Registrant`, and never fires once shutdown has begun.
 //! - A running reap holds one `steambridge-bottle-settle` Registrant for exactly its own duration, bounded by the
 //!   reap's grace (`DEFAULT_GRACE_MS` 2 s, inside the 3.5 s drain budget).
-//! - Nothing exists until the first [`schedule`]: the timer's runtime and driver are built then, never at boot.
+//! - Nothing exists until the first [`schedule`]: the timer's runtime and driver are built then. At boot that is only when
+//!   [`schedule_boot_sweep`] finds a per-game bottle.
+//!
+//! # The boot sweep
+//!
+//! A crash or a Force Quit of GameLib leaves a bridged game running, by design (96.2 D-07 as amended 2026-12-29: the player
+//! can still save), and with it a bottle no session looks after. [`schedule_boot_sweep`] settles every per-game bottle once
+//! at the next start: what is only Wine plumbing is ended, and a bottle whose game is still open is left alone.
 //!
 //! # Timers
 //!
@@ -29,6 +36,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::future::Future;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::task::Poll;
@@ -41,7 +49,9 @@ use tokio_util::sync::CancellationToken;
 use super::reap::{reap, ReapScope};
 use super::BottleCtx;
 use crate::helper::runtime::runtime;
-use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
+use gamelib_steaminstall::bridge_facts::{
+    bottle_dir, bridge_bottle_name_for, DEFAULT_BRIDGE_BOTTLE_NAME,
+};
 
 /// Past Wine's own orderly shutdown (measured 3 to 4 s after the last user process, CrossOver 26.3).
 pub const SETTLE_DELAY_MS: u64 = 6_000;
@@ -158,6 +168,43 @@ pub fn schedule(ctx: &BottleCtx, app_id: &str, bottle_name: &str, delay_ms: Opti
         .pending
         .insert(app_id.to_string(), Pending { generation, handle });
     true
+}
+
+/// The app ids of the per-game bottles on disk under `user_home`, in numeric order. Only a directory named exactly
+/// `GameLibSteamBridge-<digits>` counts, never a link. A Bottles directory that is missing or unreadable holds none.
+fn per_game_bottles(user_home: &Path) -> Vec<String> {
+    let prefix = format!("{DEFAULT_BRIDGE_BOTTLE_NAME}-");
+    // The empty name is the Bottles directory itself.
+    let Ok(entries) = std::fs::read_dir(bottle_dir(user_home, "")) else {
+        return Vec::new();
+    };
+    let mut ids: Vec<String> = entries
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| {
+            let name = entry.file_name().into_string().ok()?;
+            let id = name.strip_prefix(&prefix)?;
+            (bridge_bottle_name_for(id)? == name).then(|| id.to_string())
+        })
+        .collect();
+    ids.sort_by(|a, b| (a.len(), a).cmp(&(b.len(), b)));
+    ids
+}
+
+/// Settles every per-game bottle on disk at once: what a GameLib that crashed or was force-quit left behind (96.2 D-07 as
+/// amended). Each is an ordinary settle without the delay, so it is `IdleOnly` (a game still open keeps its whole bottle),
+/// a launch of the app id calls it off or waits for it ([`cancel`]), and an exit drops the ones not yet run.
+///
+/// Call it once at boot, before anything can launch a game: a sweep scheduled after a launch's [`cancel`] could end the
+/// services of the bottle that launch is starting. It lists one directory and queues; the reaps run one after another on
+/// the settle's own thread. Answers how many were scheduled.
+pub fn schedule_boot_sweep(ctx: &BottleCtx) -> usize {
+    per_game_bottles(&ctx.user_home)
+        .into_iter()
+        .filter(|id| {
+            bridge_bottle_name_for(id).is_some_and(|name| schedule(ctx, id, &name, Some(0)))
+        })
+        .count()
 }
 
 /// What a due settle does.
@@ -734,6 +781,75 @@ mod tests {
         timer.run_all();
         assert!(engine.calls().is_empty());
         assert!(shutdown.drain(Duration::from_millis(1)).is_empty());
+    }
+
+    /// A home whose Bottles directory holds a directory for each of `names`.
+    fn home_with_bottles(names: &[&str]) -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        for name in names {
+            std::fs::create_dir_all(bottle_dir(home.path(), name)).unwrap();
+        }
+        home
+    }
+
+    #[test]
+    fn the_boot_sweep_settles_every_per_game_bottle_idle_only_and_no_other() {
+        let home = home_with_bottles(&[
+            OTHER,
+            BOTTLE,
+            "GameLibSteam",
+            "GameLibSteamBridge",
+            "GameLibSteamBridge-",
+            "GameLibSteamBridge-20x",
+            "GameLibSteamBridge-206060 copy",
+            "My Bottle",
+        ]);
+        std::fs::write(bottle_dir(home.path(), "GameLibSteamBridge-7"), "a file").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(
+            bottle_dir(home.path(), "My Bottle"),
+            bottle_dir(home.path(), "GameLibSteamBridge-8"),
+        )
+        .unwrap();
+        let engine = Engine::plain();
+        let timer = Arc::new(Manual::default());
+        let ctx = BottleCtx::new(engine.clone(), home.path().to_path_buf(), Shutdown::new())
+            .with_settle_timer(timer.clone());
+        assert_eq!(schedule_boot_sweep(&ctx), 2);
+        assert_eq!(timer.delays(), vec![0, 0]);
+        timer.run_all();
+        assert_eq!(
+            engine.calls(),
+            vec![
+                json!({ "bottleName": BOTTLE, "scope": "idle-only" }),
+                json!({ "bottleName": OTHER, "scope": "idle-only" }),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_launch_calls_its_own_bottles_boot_sweep_off() {
+        let home = home_with_bottles(&[BOTTLE, OTHER]);
+        let engine = Engine::plain();
+        let timer = Arc::new(Manual::default());
+        let ctx = BottleCtx::new(engine.clone(), home.path().to_path_buf(), Shutdown::new())
+            .with_settle_timer(timer.clone());
+        assert_eq!(schedule_boot_sweep(&ctx), 2);
+        assert!(cancel(&ctx, "206060"));
+        timer.run_all();
+        let calls = engine.calls();
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0]["bottleName"], json!(OTHER));
+    }
+
+    #[test]
+    fn the_boot_sweep_without_a_bottles_directory_schedules_nothing() {
+        let home = tempfile::tempdir().unwrap();
+        let timer = Arc::new(Manual::default());
+        let ctx = BottleCtx::new(Engine::plain(), home.path().to_path_buf(), Shutdown::new())
+            .with_settle_timer(timer.clone());
+        assert_eq!(schedule_boot_sweep(&ctx), 0);
+        assert!(timer.delays().is_empty());
     }
 
     // The runtime timer. These use the crate's real runtime, so the delays are tens of milliseconds.

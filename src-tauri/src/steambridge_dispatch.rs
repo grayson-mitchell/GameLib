@@ -2282,6 +2282,20 @@ fn head_ctx_over(
     })
 }
 
+/// The boot sweep of the per-game bridge bottles (96.2 D-07 as amended 2026-12-29): ends the Wine processes a crashed or
+/// force-quit GameLib left behind and leaves a bottle whose game is still open alone. Called once from setup, on the setup
+/// thread and before a game can be launched: it lists one directory and queues, and the probes and signals run on the
+/// settle's own thread, bounded and ended by an exit. A no-op before [`install_steambridge`].
+pub(crate) fn start_steambridge_boot_sweep() {
+    let Some(ctx) = gamelib_steambridge::bottle::current() else {
+        return;
+    };
+    let queued = gamelib_steambridge::bottle::settle::schedule_boot_sweep(&ctx);
+    shell_log(&format!(
+        "steambridge boot: {queued} per-game bottle(s) queued for the leftover check"
+    ));
+}
+
 /// Boot (95-01): builds the one bridge context, and from 95.1-03 the one redist context, over the production
 /// ports and installs them. Bounded: no file is read or written, no process starts and nothing waits. Call
 /// once, beside `install_steamlaunch`. `false` when the bridge context could not be built (the channels then
@@ -2341,7 +2355,8 @@ pub(crate) fn install_steambridge(app: &AppHandle, user_data: &Path) -> bool {
         }
     );
     // 96.1-06: the bottle lifecycle's context over the engine's in-process ops and the app-wide shutdown. Pure: no file is
-    // read, no task starts and no runtime is built (the settle's runtime is built on its first schedule, never at boot).
+    // read, no task starts and no runtime is built (the settle's runtime is built on its first schedule: the boot sweep's, when
+    // there is a per-game bottle).
     let bottle = gamelib_steambridge::bottle::install(Arc::new(bottle_ctx(Path::new(&home))));
     shell_eprintln!(
         "[shell] steambridge bottle: {}",

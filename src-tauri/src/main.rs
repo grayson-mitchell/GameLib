@@ -1798,6 +1798,9 @@ fn run_setup(
             app.handle(),
             std::path::Path::new(&paths.user_data),
         );
+        // What a crashed or force-quit GameLib left in the bridge bottles. One directory listing here; the work runs on the
+        // settle's own thread and never on a bottle whose game is still open.
+        steambridge_dispatch::start_steambridge_boot_sweep();
         // Phase 93 (93-17, D-10, D-15): the download queue, over the launch context and the runners' contexts above, with
         // the process's one install observer. One store open and one task; no download starts before `frontendReady` + 5 s.
         downloads_dispatch::install(app.handle(), std::path::Path::new(&paths.user_data));
