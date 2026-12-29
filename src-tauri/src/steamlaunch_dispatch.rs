@@ -383,6 +383,10 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
 /// The before and after scripts of a Steam game GameLib starts itself (quick 261229-txd): the one instance the direct
 /// launch and the bridge session share. Reads nothing until a script runs.
 pub(crate) fn steam_scripts() -> Arc<dyn gamelib_steambridge::session::ports::GameScripts> {
+    the_steam_scripts()
+}
+
+fn the_steam_scripts() -> Arc<gamelib_steamlaunch::scripts::SteamScripts> {
     use gamelib_steamlaunch::ports::LaunchOwner;
     use gamelib_steamlaunch::scripts::{ScriptReaders, SteamScripts};
     static SCRIPTS: std::sync::OnceLock<Arc<SteamScripts>> = std::sync::OnceLock::new();
@@ -397,9 +401,48 @@ pub(crate) fn steam_scripts() -> Arc<dyn gamelib_steambridge::session::ports::Ga
                 game_info: Box::new(|app_id| {
                     gamelib_steamlaunch::prod::SteamlibOwner.entry(app_id)
                 }),
+                quitting: Box::new(|| {
+                    global().token().is_cancelled() || crate::downloads_dispatch::is_quitting()
+                }),
             }))
         })
         .clone()
+}
+
+/// What the registry calls the run that waits for the games of [`settle_left_over_scripts`].
+const LEFT_OVER_OP: &str = "steamlaunch_owed_scripts";
+
+/// Runs the after scripts that an earlier start of GameLib left owed, each once its game is gone. What is owed is read here, on
+/// the setup thread and before a game can be launched (one small directory listing). The wait is a thread of its own, tracked as
+/// an op is, so an exit ends it at once; there is none when nothing is owed.
+pub(crate) fn settle_left_over_scripts() {
+    use gamelib_steamlaunch::scripts::{game_is_gone, settle_left_over};
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    let scripts = the_steam_scripts();
+    let left = scripts.left_over();
+    if left.is_empty() {
+        return;
+    }
+    shell_log(&format!(
+        "steamlaunch boot: {} after script(s) owed from an earlier run",
+        left.len()
+    ));
+    let spawned = std::thread::Builder::new()
+        .name("steamlaunch-owed".into())
+        .spawn(move || {
+            let Ok(tracked) = registry().begin(LEFT_OVER_OP) else {
+                return;
+            };
+            let ctx = installed.bind(tracked.session());
+            settle_left_over(&scripts, left, ctx.clock.as_ref(), &|one| {
+                game_is_gone(&ctx, &installed.hosts.stop, one)
+            });
+        });
+    if spawned.is_err() {
+        shell_log("steamlaunch boot: the owed after scripts wait for the next start");
+    }
 }
 
 /// The one bounded boot pass (D-19, D-12): re-watches the stored pending adoptions on a thread of its own,

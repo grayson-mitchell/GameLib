@@ -84,7 +84,8 @@ pub trait PlaySessions: Send + Sync + 'static {
 }
 
 /// The launch scripts of a Steam game GameLib starts itself (quick 261229-txd): the "Before launch" and "After exit"
-/// settings. One run of a game owes at most one after script: `before` and `owe` note it, the first `after` runs it.
+/// settings. One run of a game owes at most one after script: `before` and `owe` note it, the first `after` runs it. What is
+/// owed when GameLib quits is settled at the next start.
 pub trait GameScripts: Send + Sync + 'static {
     /// Runs `app_id`'s before script to its exit, waiting first (bounded) for a previous run's after script. `prefix` is
     /// the bottle a bridged game runs in. `true` when the launch goes on: the after script is then owed. `false` when
@@ -92,6 +93,9 @@ pub trait GameScripts: Send + Sync + 'static {
     fn before(&self, app_id: &str, prefix: Option<PathBuf>) -> BoxFuture<bool>;
     /// Notes the after script of a game that was started before this GameLib was (a session picked up at boot).
     fn owe(&self, app_id: &str, prefix: Option<PathBuf>);
+    /// The game GameLib started itself runs as process `pid` (`stamp`: its start time) from `install_path`, by which the next
+    /// start knows whether it is still open. Not called for a bridged game: its bottle answers that.
+    fn started(&self, _app_id: &str, _pid: u32, _stamp: Option<u64>, _install_path: &str) {}
     /// The game is over, or never started: runs the owed after script in the background. A no-op when none is owed.
     fn after(&self, app_id: &str);
 }

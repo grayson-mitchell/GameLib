@@ -128,7 +128,7 @@ pub fn start_bounded(
     let deadline = Instant::now() + bound;
     let mut report = ReadoptReport::default();
     let app_folder = ctx.engine.paths.app_folder.clone();
-    let names = record_names(&app_folder.join("launches"));
+    let names = record_names(&app_folder.join("launches"), ".json");
     let mut read = 0;
     for name in &names {
         if read >= cap || Instant::now() >= deadline {
@@ -154,9 +154,9 @@ pub fn start_bounded(
     report
 }
 
-/// The `.json` file names of the launches folder, sorted, at most [`ENUMERATE_LIMIT`]. A folder that is missing,
+/// The file names of the launches folder that end in `suffix`, sorted, at most [`ENUMERATE_LIMIT`]. A folder that is missing,
 /// or a symlink or another non-directory, has none (nothing follows a link out of the app folder).
-fn record_names(dir: &Path) -> Vec<String> {
+pub(super) fn record_names(dir: &Path, suffix: &str) -> Vec<String> {
     match std::fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => {}
         _ => return Vec::new(),
@@ -168,7 +168,7 @@ fn record_names(dir: &Path) -> Vec<String> {
         .flatten()
         .take(ENUMERATE_LIMIT)
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".json"))
+        .filter(|name| name.ends_with(suffix))
         .collect();
     names.sort_unstable();
     names
