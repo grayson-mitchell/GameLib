@@ -7,7 +7,10 @@
 //! 0. a build installed for Linux answers `[]` with one fixed Info line, before anything is asked (quirk (c) fixed: Galaxy has no
 //!    Linux client, and the TS read the Windows locations for it);
 //! 1. the title's save locations come from [`get_save_sync_location`] (the remote-config GET, which happens before the install
-//!    folder is checked); no answer, or no install folder, logs one error line (what is missing, never a value) and answers `[]`;
+//!    folder is checked). A remote config that could not be read (a failed request, a body that is not JSON) is the op's failure,
+//!    [`FAILED`], with the request's own line and nothing more (WR-14, the `golden/saves` delta
+//!    `gog-save-path-unread-remote-config-is-an-error`): the TS answered `[]`, which read as "this title has no saves folder". One
+//!    that lists no locations, or no install folder, logs one error line (what is missing, never a value) and answers `[]`;
 //! 2. a title whose remote config lists no location gets the `__default` one (Galaxy's own storage folder for its client id);
 //! 3. the variable map: `<?INSTALL?>` is the install folder, the Windows-style variables stay `%NAME%` text for the expansion
 //!    below, `<?DOCUMENTS?>` is `%USERPROFILE%\Documents` for a title run through Wine and, for a native one, the folder the
@@ -507,8 +510,9 @@ fn locations_of(list: &Json) -> Option<Vec<SaveLocation>> {
         .collect()
 }
 
-/// `getDefaultGogSavePaths(deps, appName, alreadyDefinedGogSaves)`. `Err` is where the TS rejected: a remote config whose
-/// locations are not a list of names and paths (the op's fixed text).
+/// `getDefaultGogSavePaths(deps, appName, alreadyDefinedGogSaves)`. `Err` is the op's fixed text: a remote config that could not
+/// be read (WR-14), or one whose locations are not a list of names and paths (where the TS rejected). An empty list is an answer:
+/// there is no folder to give.
 pub async fn default_gog_save_paths(
     ctx: &GogCtx,
     host: &RunnerHost,
@@ -527,7 +531,10 @@ pub async fn default_gog_save_paths(
         log(ctx, Prefix::Gog, Level::Info, &linux_line(app_name));
         return Ok(Vec::new());
     }
-    let remote = get_save_sync_location(ctx, app_name, &install).await;
+    // The request has already logged why it could not be read.
+    let remote = get_save_sync_location(ctx, app_name, &install)
+        .await
+        .map_err(|_| FAILED.to_string())?;
     let install_path = install
         .get("install_path")
         .and_then(Json::as_str)
