@@ -445,6 +445,52 @@ pub(crate) fn settle_left_over_scripts() {
     }
 }
 
+/// What the registry calls the looks at a game's play time after it ended.
+const PLAY_TIME_OP: &str = "steamlaunch_play_time";
+
+/// Hears every frame to the renderer. When it says that a Steam game ended, its play time is read again from the Steam client's
+/// own file and shown (`play_time`). The looks are a thread of their own, tracked as an op is, so an exit ends them at once.
+pub(crate) fn note_game_status(channel: &str, args: &[Value]) {
+    use gamelib_steamlaunch::play_time::{local_config, read_after_end, GameEnds};
+    static ENDS: std::sync::LazyLock<GameEnds> = std::sync::LazyLock::new(GameEnds::default);
+    let Some(end) = ENDS.note(channel, args) else {
+        return;
+    };
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("steamlaunch-playtime".into())
+        .spawn(move || {
+            let Ok(tracked) = registry().begin(PLAY_TIME_OP) else {
+                return;
+            };
+            let ctx = installed.bind(tracked.session());
+            let own_id = gamelib_steamlaunch::prod::persisted_steam_id64();
+            let Some(file) = local_config(&ctx, own_id) else {
+                return;
+            };
+            read_after_end(
+                ctx.clock.as_ref(),
+                &file,
+                end.app_id,
+                &|| ENDS.is_latest(end),
+                &|time| {
+                    if let Some(owner) = gamelib_steamlib::dispatch::facade::current() {
+                        owner.play_time_set(
+                            &end.app_id.to_string(),
+                            time.playtime_minutes,
+                            time.last_played,
+                        );
+                    }
+                },
+            );
+        });
+    if spawned.is_err() {
+        shell_log("steamlaunch: the play time after a game's end is not read");
+    }
+}
+
 /// The one bounded boot pass (D-19, D-12): re-watches the stored pending adoptions on a thread of its own,
 /// so boot never waits on it. The pass never waits on Steam, holds a registrant while it runs and logs a
 /// count only. A no-op before [`install_steamlaunch`].

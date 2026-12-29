@@ -145,6 +145,8 @@ pub(crate) struct TauriFrontendEmitter(pub(crate) AppHandle);
 
 impl gamelib_core::emitter::FrontendEmitter for TauriFrontendEmitter {
     fn emit(&self, channel: &str, args: Vec<Value>) {
+        // Every status of a Steam game passes here, whoever sends it.
+        crate::steamlaunch_dispatch::note_game_status(channel, &args);
         // Same payload the sidecar relay emits, so the frontend is unchanged (D-04).
         let app = self.0.clone();
         let payload = FrontendMessagePayload {
