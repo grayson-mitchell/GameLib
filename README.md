@@ -205,9 +205,11 @@ will be signed through SignPath and the attribution SignPath Foundation requires
 this section at that time.
 
 **What gets signed:** only binaries built from this repository's source by the release workflow
-(`.github/workflows/release-tauri.yml`): the GameLib application executable and the installer. Third-party open-source tools bundled with GameLib on Windows (legendary, gogdl,
-nile and comet, plus small helper executables) ship as built by their upstream projects and are not
-signed by GameLib.
+(`.github/workflows/release-tauri.yml`): the GameLib application executable and the installer. Third-party open-source tools bundled with GameLib on Windows are not signed by GameLib:
+legendary, gogdl and comet, plus small helper executables, ship as built by their upstream
+projects. nile ships as built by its upstream project, or, once a patched build is pinned in
+`meta/nile/release.json`, as built by this repository's `build-patched-nile.yml` from upstream's
+source plus the patch in `meta/nile`.
 
 **Update packages:** these are also signed with GameLib's own updater key, a separate mechanism from
 operating-system code signing. The public key is committed in `src-tauri/tauri.conf.json`, and the
