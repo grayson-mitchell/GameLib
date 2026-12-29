@@ -77,6 +77,8 @@ pub mod prod;
 pub mod route;
 // Steam's own game log: a Steam launch on macOS (90.5-15).
 pub mod steam_log;
+// The before and after scripts of a game GameLib starts itself (quick 261229-txd).
+pub mod scripts;
 // Stop for Steam-launched games (90.2-11).
 pub mod stop;
 // The uninstall route (90.2-18).

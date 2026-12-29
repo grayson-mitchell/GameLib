@@ -744,6 +744,9 @@ pub struct LauncherRoot {
     pub root: String,
 }
 
+/// The longest a stopped follow waits for the game's processes to be gone before it calls [`Handoff::on_end`].
+const STOPPED_WAIT: Duration = Duration::from_secs(15);
+
 /// What a direct launch hands the follow besides the install folder (quick 261206-shw). The default means
 /// no launcher, no start stamp and no owed notice, which is the follow as 90.2-34 built it.
 #[derive(Default)]
@@ -770,6 +773,9 @@ pub struct Handoff {
     /// the attach too (Steam attaching to the pid GameLib spawned): evidence the launch ran, never a claim
     /// (90.5-20).
     pub claim_log: Option<SteamLaunchLog>,
+    /// Called once when the follow is over and the game with it, a Stop included (quick 261229-txd: the after
+    /// script). Not called when GameLib is quitting, nor by a follow that never started.
+    pub on_end: Option<Box<dyn FnOnce() + Send + 'static>>,
 }
 
 /// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
@@ -1304,6 +1310,7 @@ impl Watch {
                 self.app_id
             );
         }
+        let on_end = handoff.on_end;
         let hooks = FollowHooks {
             on_no_successor: handoff.on_no_successor,
             on_claim: handoff.on_claim,
@@ -1332,7 +1339,27 @@ impl Watch {
             self.send_follow_done();
         }
         self.finish(None);
+        if let Some(on_end) = on_end {
+            if end == FollowEnd::Cancelled {
+                self.wait_until_stopped(folder);
+            }
+            if !self.ctx.shutting_down() {
+                on_end();
+            }
+        }
         drop(registrant);
+    }
+
+    /// Waits, at most [`STOPPED_WAIT`], until a Stop has ended every process under `folder`.
+    fn wait_until_stopped(&self, folder: &str) {
+        let deadline = self.ctx.clock.now_ms() + STOPPED_WAIT.as_millis() as u64;
+        while self.ctx.clock.now_ms() < deadline {
+            if self.scan(folder).is_ok_and(|found| found.is_empty())
+                || !self.ctx.clock.sleep(CANCEL_SLICE)
+            {
+                return;
+            }
+        }
     }
 
     /// The follow's one `done`, never after a cancel (Stop owns the terminal frame then) or a second time.
@@ -2747,6 +2774,7 @@ mod tests {
                     notice_seq: Arc::new(NoticeSeq::new()),
                     follow: None,
                     bridge: None,
+                    scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
                 },
                 route: RouteHost {
                     known_fix_drm: stubs.clone(),

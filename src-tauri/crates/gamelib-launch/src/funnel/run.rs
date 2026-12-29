@@ -276,7 +276,7 @@ fn narrow_engine_step(reply: &SelectReply) -> Result<EngineStep, &'static str> {
 
 /// The arguments of a game's launch script of `stage`, or `None` for a game with no script of that stage. Pure:
 /// it writes nothing, so the launch record can carry the after-script's arguments before the game runs.
-fn launch_script_args(
+pub(super) fn launch_script_args(
     stage: ScriptStage,
     runner: RunnerName,
     app_name: &str,
@@ -375,7 +375,7 @@ async fn run_launch_script(
 
 /// The one dialog a missing before-launch script gets: the game, the path, and where to fix it. A context with no
 /// dialog source answers a dismissal at once, so the CLI never blocks (D-07).
-async fn tell_script_missing(ctx: &LaunchCtx, title: &str, path: &str) {
+pub(super) async fn tell_script_missing(ctx: &LaunchCtx, title: &str, path: &str) {
     let i18n = &ctx.engine.i18n;
     let none = Map::<String, Value>::new();
     let mut params = Map::new();

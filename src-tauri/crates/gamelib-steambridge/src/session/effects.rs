@@ -328,6 +328,9 @@ pub async fn on_deadline(
         json!({ "appName": app_id, "runner": "steam", "status": "done" }),
     );
 
+    // The before script ran for this launch, so its after script does too.
+    ctx.scripts.after(app_id);
+
     // 8. The dialog, with the game's title and the 180 s.
     let mut params = Map::<String, Value>::new();
     params.insert(
@@ -539,6 +542,15 @@ pub fn on_game_stopped<'a>(
             return;
         }
 
+        // The after script. A monitor that gave up listing processes does not know that the game is over.
+        if reason == StopReason::PsUnavailable {
+            log::info!(
+                "Steam {app_id}: the game's end cannot be seen, so its after script is not run"
+            );
+        } else {
+            ctx.scripts.after(app_id);
+        }
+
         // 7. The bridge-running flag, last (the record's own clear synced it after everything else): only when this stop
         //    ended a record that still held the launch.
         if ended.launch_held {
@@ -644,6 +656,7 @@ pub(super) async fn end_unmonitored(ctx: &SessionCtx, app_id: &str, generation: 
     if ended.launch_held {
         ctx.library.set_running(app_id, false);
     }
+    ctx.scripts.after(app_id);
 }
 
 /// Routes the wine child's end (the TypeScript wine promise's two arms). A session that is no longer current changes
@@ -1296,6 +1309,28 @@ mod tests {
             ctx.shutdown.drain(Duration::ZERO).is_empty(),
             "no registrant is left"
         );
+    }
+
+    #[tokio::test]
+    async fn the_after_script_runs_when_the_game_is_over_and_not_when_its_end_cannot_be_seen() {
+        let scripts = Arc::new(crate::session::ports::RecordingScripts::default());
+        let ctx = Arc::new(
+            (*ctx_over(&Probe::new()))
+                .clone()
+                .with_scripts(scripts.clone()),
+        );
+        let generation = begin(&ctx, BottleFacts::default());
+        on_game_stopped(&ctx, "206060", generation, StopReason::PsUnavailable).await;
+        assert!(scripts.calls().is_empty());
+
+        let generation = begin(&ctx, BottleFacts::default());
+        on_game_stopped(&ctx, "206060", generation, StopReason::GameGone).await;
+        assert_eq!(scripts.calls(), ["after 206060"]);
+
+        // The before script ran, so a launch that the deadline ended gets its after script too.
+        let generation = begin(&ctx, BottleFacts::default());
+        on_deadline(&ctx, "206060", generation, None).await;
+        assert_eq!(scripts.calls().len(), 2);
     }
 
     #[tokio::test]

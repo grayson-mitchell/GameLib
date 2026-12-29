@@ -334,6 +334,7 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
             funnel: Arc::clone(funnel),
             info: Arc::clone(info),
             known_fix,
+            scripts: steam_scripts(),
             store_host: Arc::clone(store_boot::host()),
             metadata,
         },
@@ -377,6 +378,28 @@ pub(crate) fn install_steamlaunch(app: &AppHandle, user_data: &Path) -> bool {
         }
     );
     done
+}
+
+/// The before and after scripts of a Steam game GameLib starts itself (quick 261229-txd): the one instance the direct
+/// launch and the bridge session share. Reads nothing until a script runs.
+pub(crate) fn steam_scripts() -> Arc<dyn gamelib_steambridge::session::ports::GameScripts> {
+    use gamelib_steamlaunch::ports::LaunchOwner;
+    use gamelib_steamlaunch::scripts::{ScriptReaders, SteamScripts};
+    static SCRIPTS: std::sync::OnceLock<Arc<SteamScripts>> = std::sync::OnceLock::new();
+    SCRIPTS
+        .get_or_init(|| {
+            Arc::new(SteamScripts::new(ScriptReaders {
+                funnel: Box::new(|| crate::launch_dispatch::launch_ctx().cloned()),
+                host: Box::new(|| {
+                    serde_json::from_value(crate::launch_dispatch::runner_host())
+                        .unwrap_or_default()
+                }),
+                game_info: Box::new(|app_id| {
+                    gamelib_steamlaunch::prod::SteamlibOwner.entry(app_id)
+                }),
+            }))
+        })
+        .clone()
 }
 
 /// The one bounded boot pass (D-19, D-12): re-watches the stored pending adoptions on a thread of its own,
@@ -1847,6 +1870,7 @@ mod tests {
                 notice_seq: Arc::new(NoticeSeq::new()),
                 follow: None,
                 bridge: None,
+                scripts: Arc::new(gamelib_steambridge::session::ports::NoGameScripts),
             },
             route: RouteHost {
                 known_fix_drm: fake.clone(),

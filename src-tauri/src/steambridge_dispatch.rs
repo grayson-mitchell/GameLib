@@ -1889,6 +1889,7 @@ fn session_ctx_over(
         .with_plays(Arc::new(ShellPlaySessions {
             launch: Box::new(|| launch_dispatch::launch_ctx().cloned()),
         }))
+        .with_scripts(crate::steamlaunch_dispatch::steam_scripts())
         .with_lister(Arc::new(ShellProcessLister {
             engine: Box::new(|| engine_dispatch::engine_ctx().cloned()),
         }))

@@ -29,6 +29,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_info::ctx::InfoCtx;
 use gamelib_knownfix::ctx::KnownFixCtx;
+use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steaminstall::update::UpdateSettings;
 use gamelib_store::host::{Store, StoreHost};
 use serde_json::Value;
@@ -208,6 +209,8 @@ pub struct ShellContexts {
     pub funnel: Arc<gamelib_launch::ctx::LaunchCtx>,
     pub info: Arc<InfoCtx>,
     pub known_fix: KnownFixCtx,
+    /// The scripts of a game GameLib starts itself, shared with the bridge session.
+    pub scripts: Arc<dyn GameScripts>,
     pub store_host: Arc<StoreHost>,
     /// The `store_cache/steam_metadata` store, opened on the host.
     pub metadata: Arc<Store>,
@@ -319,6 +322,7 @@ pub fn production(p: Production) -> Installed {
             known_fix_drm.clone(),
             Arc::new(SteamcmLaunchPics),
         ))),
+        scripts: contexts.scripts,
     };
     let route = RouteHost {
         known_fix_drm,

@@ -22,6 +22,7 @@ pub mod playtime;
 pub mod run;
 pub mod session;
 pub mod shell;
+pub mod steam_scripts;
 pub mod steps;
 
 use gamelib_wine::wine_cmd::WineHost;

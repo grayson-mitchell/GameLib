@@ -83,6 +83,19 @@ pub trait PlaySessions: Send + Sync + 'static {
     fn record(&self, app_id: &str, duration_ms: u64);
 }
 
+/// The launch scripts of a Steam game GameLib starts itself (quick 261229-txd): the "Before launch" and "After exit"
+/// settings. One run of a game owes at most one after script: `before` and `owe` note it, the first `after` runs it.
+pub trait GameScripts: Send + Sync + 'static {
+    /// Runs `app_id`'s before script to its exit, waiting first (bounded) for a previous run's after script. `prefix` is
+    /// the bottle a bridged game runs in. `true` when the launch goes on: the after script is then owed. `false` when
+    /// the script could not be started: nothing is owed, and the user has been told when the script is missing.
+    fn before(&self, app_id: &str, prefix: Option<PathBuf>) -> BoxFuture<bool>;
+    /// Notes the after script of a game that was started before this GameLib was (a session picked up at boot).
+    fn owe(&self, app_id: &str, prefix: Option<PathBuf>);
+    /// The game is over, or never started: runs the owed after script in the background. A no-op when none is owed.
+    fn after(&self, app_id: &str);
+}
+
 /// The engine's launch deadline timer, as a session arms and cancels it (96.2-05). One deadline per appId (the engine
 /// key): arming again supersedes the earlier one.
 pub trait SessionDeadline: Send + Sync + 'static {
@@ -458,6 +471,47 @@ impl RedistRun for NoRedistRun {
 
 /// The wine launcher of a context nobody filled: refused by name, so nothing is ever started.
 pub(crate) struct NoWineLaunch;
+
+/// A [`GameScripts`] that records what a session asks of it.
+#[cfg(test)]
+#[derive(Default)]
+pub(crate) struct RecordingScripts(pub std::sync::Mutex<Vec<String>>);
+
+#[cfg(test)]
+impl RecordingScripts {
+    fn note(&self, line: String) {
+        self.0.lock().unwrap().push(line);
+    }
+    pub(crate) fn calls(&self) -> Vec<String> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[cfg(test)]
+impl GameScripts for RecordingScripts {
+    fn before(&self, app_id: &str, _prefix: Option<PathBuf>) -> BoxFuture<bool> {
+        self.note(format!("before {app_id}"));
+        Box::pin(async { true })
+    }
+    fn owe(&self, app_id: &str, prefix: Option<PathBuf>) {
+        let bottle = prefix.and_then(|p| Some(p.file_name()?.to_string_lossy().into_owned()));
+        self.note(format!("owe {app_id} {}", bottle.unwrap_or_default()));
+    }
+    fn after(&self, app_id: &str) {
+        self.note(format!("after {app_id}"));
+    }
+}
+
+/// [`GameScripts`] of a context nobody filled: no script, and every launch goes on.
+pub struct NoGameScripts;
+
+impl GameScripts for NoGameScripts {
+    fn before(&self, _app_id: &str, _prefix: Option<PathBuf>) -> BoxFuture<bool> {
+        Box::pin(async { true })
+    }
+    fn owe(&self, _app_id: &str, _prefix: Option<PathBuf>) {}
+    fn after(&self, _app_id: &str) {}
+}
 
 impl WineLaunch for NoWineLaunch {
     fn spawn(&self, _spec: WineLaunchSpec) -> Result<WineChild, String> {

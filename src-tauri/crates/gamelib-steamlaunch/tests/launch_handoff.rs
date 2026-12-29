@@ -727,7 +727,34 @@ fn quick() -> WatchOptions {
     }
 }
 
+/// The after scripts asked for, each with the status frames sent by then.
+struct AfterScripts {
+    world: Arc<World>,
+    seen: Mutex<Vec<Vec<String>>>,
+}
+
+impl gamelib_steambridge::session::ports::GameScripts for AfterScripts {
+    fn before(
+        &self,
+        _app_id: &str,
+        _prefix: Option<PathBuf>,
+    ) -> gamelib_core::process::BoxFuture<bool> {
+        Box::pin(async { true })
+    }
+    fn owe(&self, _app_id: &str, _prefix: Option<PathBuf>) {}
+    fn after(&self, _app_id: &str) {
+        let statuses = self
+            .world
+            .statuses()
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        locked(&self.seen).push(statuses);
+    }
+}
+
 struct Rig {
+    scripts: Arc<AfterScripts>,
     world: Arc<World>,
     ctx: LaunchCtx,
     host: Arc<DirectHost>,
@@ -743,6 +770,10 @@ fn rig_with(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>, options: Watc
     let world = World::new(app_id, scans, claims);
     let ctx = ctx(&world);
     let watch = watch_host(&world);
+    let scripts = Arc::new(AfterScripts {
+        world: world.clone(),
+        seen: Mutex::new(Vec::new()),
+    });
     let host = Arc::new(DirectHost {
         pics: world.clone(),
         known_fix: world.clone(),
@@ -754,12 +785,14 @@ fn rig_with(app_id: &str, scans: Vec<Vec<u32>>, claims: Vec<bool>, options: Watc
             options,
         }),
         bridge: None,
+        scripts: scripts.clone(),
     });
     Rig {
         world,
         ctx,
         host,
         watch,
+        scripts,
     }
 }
 
@@ -807,6 +840,16 @@ impl Rig {
             );
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    /// Waits for an after script, then long enough for one too many to show.
+    fn wait_after_scripts(&self) {
+        let start = Instant::now();
+        while locked(&self.scripts.seen).is_empty() {
+            assert!(start.elapsed() < LIMIT, "no after script ran");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        std::thread::sleep(Duration::from_millis(50));
     }
 
     fn wait_scans(&self, at_least: u64) {
@@ -872,6 +915,52 @@ impl Rig {
 // ---------------------------------------------------------------------------------------------
 // The hand-off tests
 // ---------------------------------------------------------------------------------------------
+
+/// The after script waits for the game that took the launch over, not for the launch process (quick 261229-txd).
+#[test]
+fn the_after_script_runs_once_when_the_followed_game_is_gone() {
+    let rig = rig(
+        "910060",
+        vec![vec![], vec![77], vec![77], vec![]],
+        vec![false],
+    );
+    rig.launch("910060");
+    rig.leader_exits(3_000, false);
+    rig.wait_after_scripts();
+    assert_eq!(*locked(&rig.scripts.seen), [["playing", "done"]]);
+}
+
+/// A game that Stop ended is followed by nothing, and gets its after script at once.
+#[test]
+fn the_after_script_runs_once_when_stop_ends_the_game() {
+    let rig = rig("910061", vec![vec![]], vec![false]);
+    rig.launch("910061");
+    rig.leader_exits(60_000, true);
+    assert_eq!(*locked(&rig.scripts.seen), [["playing", "done"]]);
+}
+
+/// A Stop during the follow still gives the game its one after script.
+#[test]
+fn the_after_script_runs_once_when_stop_ends_the_follow() {
+    let rig = rig_with(
+        "910062",
+        vec![vec![]],
+        vec![false],
+        with_grace(60_000, 30_000),
+    );
+    rig.launch("910062");
+    rig.leader_exits(1_000, false);
+    rig.wait_scans(2);
+    stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        "910062",
+        StopPhase::AfterBridge,
+    );
+    rig.wait_after_scripts();
+    assert_eq!(locked(&rig.scripts.seen).len(), 1);
+}
 
 /// WazHack: the leader re-executes through Steam and exits at 3 s. A stamped game pid shows under the
 /// folder, then is gone for two scans: playing until then and one done after, with no offer to play (the

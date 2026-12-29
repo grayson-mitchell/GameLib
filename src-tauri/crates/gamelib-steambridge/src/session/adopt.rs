@@ -289,6 +289,9 @@ async fn adopt_one(
         return false;
     };
     ctx.registry.attach_monitor(app_id, generation, handle);
+    // The launch that a crash cut short still owes its after script.
+    ctx.scripts
+        .owe(app_id, Some(bottle_dir(&ctx.user_home, &bottle)));
     log::info!(
         "Steam {app_id}: boot: the game was still open and is picked up again, without its Steam link"
     );
@@ -510,6 +513,19 @@ mod tests {
         let ended = ctx.registry.take(APP).expect("the record");
         assert!(ended.quit_kill.is_some(), "the quit can end its bottle");
         super::super::monitor::stop_all_monitors(&ctx);
+    }
+
+    #[tokio::test]
+    async fn a_picked_up_game_owes_its_after_script() {
+        let (_home, _fake, ctx) = rig(game_line(), own_game());
+        let scripts = Arc::new(crate::session::ports::RecordingScripts::default());
+        let ctx = Arc::new((*ctx).clone().with_scripts(scripts.clone()));
+        assert_eq!(adopt_open_games(&ctx, BottleFacts::default()).await, 1);
+        assert!(stop_session(&ctx, APP).await.stopped);
+        assert_eq!(
+            scripts.calls(),
+            [format!("owe {APP} {BOTTLE}"), format!("after {APP}")]
+        );
     }
 
     #[tokio::test]

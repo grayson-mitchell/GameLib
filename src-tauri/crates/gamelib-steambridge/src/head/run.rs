@@ -1222,6 +1222,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         }
     };
     let bridge_settings = with_user_game_env(settings_in, &user_env);
+    let bottle = bridge_settings.wine_crossover_bottle.clone();
 
     // The install root decides whether the op arms a launch deadline and starts a process monitor at all.
     let install_root = resolve_bridge_game_install_root(
@@ -1351,8 +1352,17 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         wine_log,
         drm_trace,
     };
+    // The last step before the op, so every refusal above costs the user no script run.
+    if !ctx.ops.before_script(app_id, &bottle).await {
+        notices.warn(&format!(
+            "SteamGame: appId {app_id} was not launched: its before script could not be started"
+        ));
+        send_launch_done(notices, app_id);
+        return HeadOutcome::NotStarted;
+    }
     let answer = ctx.ops.launch(parts).await;
     if !answer.started {
+        ctx.ops.after_script(app_id);
         return HeadOutcome::NotStarted;
     }
 

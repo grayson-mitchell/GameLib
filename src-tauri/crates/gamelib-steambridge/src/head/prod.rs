@@ -1055,6 +1055,15 @@ impl HeadOps for ProdHeadOps {
         self.fixes.report_ceg(app_id);
     }
 
+    fn before_script(&self, app_id: &str, bottle: &str) -> BoxFuture<bool> {
+        let prefix = bottle_dir(&self.session.user_home, bottle);
+        self.session.scripts.before(app_id, Some(prefix))
+    }
+
+    fn after_script(&self, app_id: &str) {
+        self.session.scripts.after(app_id);
+    }
+
     fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer> {
         let session = self.session.clone();
         Box::pin(async move {

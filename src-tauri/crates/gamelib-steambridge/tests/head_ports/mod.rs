@@ -751,6 +751,10 @@ pub struct ReplayHeadOps {
     /// The `drm_trace` each launch input carried (head-internal: it is not on the wire).
     drm_traces: Mutex<Vec<Option<PathBuf>>>,
     problems: Mutex<Vec<String>>,
+    /// The script calls in order, with how many launch ops had been made by then.
+    pub scripts: Mutex<Vec<(&'static str, usize)>>,
+    /// The before script cannot be started.
+    pub before_fails: std::sync::atomic::AtomicBool,
 }
 
 impl ReplayHeadOps {
@@ -773,6 +777,8 @@ impl ReplayHeadOps {
             launched: Mutex::new(Vec::new()),
             drm_traces: Mutex::new(Vec::new()),
             problems: Mutex::new(Vec::new()),
+            scripts: Mutex::new(Vec::new()),
+            before_fails: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -793,6 +799,18 @@ impl ReplayHeadOps {
 }
 
 impl HeadOps for ReplayHeadOps {
+    fn before_script(&self, _app_id: &str, _bottle: &str) -> BoxFuture<bool> {
+        let launches = locked(&self.launched).len();
+        locked(&self.scripts).push(("before", launches));
+        let works = !self.before_fails.load(Ordering::SeqCst);
+        Box::pin(async move { works })
+    }
+
+    fn after_script(&self, _app_id: &str) {
+        let launches = locked(&self.launched).len();
+        locked(&self.scripts).push(("after", launches));
+    }
+
     fn settle_cancel(&self, app_id: &str) -> BoxFuture<()> {
         let hold = self.switches.yield_in_settle.swap(false, Ordering::SeqCst);
         let reply = self.scripted.take(

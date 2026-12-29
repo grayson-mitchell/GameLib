@@ -47,8 +47,7 @@ const runTags = [
 
 const advancedTags = [
   '<AlternativeExe />',
-  '<BeforeLaunchScriptPath />',
-  '<AfterLaunchScriptPath />',
+  '<ScriptsCard />',
   '<WrappersTable />',
   '<EnvVariablesTable />',
   '<VerboseLogs />',

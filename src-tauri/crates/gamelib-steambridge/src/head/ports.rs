@@ -421,6 +421,14 @@ pub trait HeadOps: Send + Sync {
     /// The known-fix report for a detected CEG title (`reportDetectedFix`), fire and forget.
     fn report_ceg(&self, app_id: &str);
 
+    /// Runs the game's before script (quick 261229-txd), `bottle` being the one it runs in. `false` ends the launch.
+    fn before_script(&self, _app_id: &str, _bottle: &str) -> BoxFuture<bool> {
+        Box::pin(async { true })
+    }
+
+    /// The launch did not start after its before script ran: its after script is due.
+    fn after_script(&self, _app_id: &str) {}
+
     /// The launch op (`steambridge_launch`): builds the strictly decoded input from `parts` and runs it in process. A refused
     /// input or a refused launch answers `started: false`.
     fn launch(&self, parts: LaunchParts) -> BoxFuture<LaunchAnswer>;

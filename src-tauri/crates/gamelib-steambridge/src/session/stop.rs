@@ -162,6 +162,11 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
                     return StopOutcome { stopped: true };
                 }
                 ledger_mark(ctx, LEDGER_STOPPED_OP, &ended.bottle_name, app_id).await;
+                if quitting(ctx) {
+                    return StopOutcome { stopped: true };
+                }
+                // A refused stop leaves the game running, so its after script is not due.
+                ctx.scripts.after(app_id);
             }
         } else {
             log::warn!(
@@ -570,6 +575,19 @@ mod tests {
             ctx.shutdown.drain(Duration::ZERO).is_empty(),
             "a finished stop holds nothing"
         );
+    }
+
+    #[tokio::test]
+    async fn a_stop_that_ended_the_game_runs_its_after_script() {
+        let scripts = Arc::new(crate::session::ports::RecordingScripts::default());
+        let ctx = Arc::new(
+            (*ctx_over(&Probe::new()))
+                .clone()
+                .with_scripts(scripts.clone()),
+        );
+        begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
+        assert!(stop_session(&ctx, "206060").await.stopped);
+        assert_eq!(scripts.calls(), ["after 206060"]);
     }
 
     #[tokio::test]

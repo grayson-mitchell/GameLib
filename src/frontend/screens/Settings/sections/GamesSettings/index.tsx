@@ -34,8 +34,6 @@ import {
   EnableDXVKFpsLimit,
   IgnoreGameUpdates,
   Gamescope,
-  BeforeLaunchScriptPath,
-  AfterLaunchScriptPath,
   NvidiaPrime,
   EngineOverride,
   SteamOverlayOverride,
@@ -51,6 +49,7 @@ import useSetting from 'frontend/hooks/useSetting'
 import { defaultWineVersion } from '../..'
 import SyncSaves from '../SyncSaves'
 import { Tabs, Tab } from '@mui/material'
+import ScriptsCard from './ScriptsCard'
 import SettingsCard from './SettingsCard'
 import {
   getStartingTab,
@@ -334,10 +333,7 @@ export default function GamesSettings({
             <AlternativeExe />
           </SettingsCard>
         )}
-        <SettingsCard title={t('gamelib:settings.cards.scripts', 'Scripts')}>
-          <BeforeLaunchScriptPath />
-          <AfterLaunchScriptPath />
-        </SettingsCard>
+        <ScriptsCard />
         <SettingsCard
           title={t(
             'gamelib:settings.cards.wrappersEnvironment',

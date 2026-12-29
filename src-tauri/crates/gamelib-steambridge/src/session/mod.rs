@@ -75,6 +75,8 @@ pub struct SessionCtx {
     pub raiser: Arc<dyn ports::WindowRaiser>,
     /// The runs-for-me record of a long session.
     pub plays: Arc<dyn ports::PlaySessions>,
+    /// The game's before and after scripts (quick 261229-txd).
+    pub scripts: Arc<dyn ports::GameScripts>,
     /// The runtime a monitor's tasks run on instead of [`runtime::runtime`]: `None` in production, a test's own (a
     /// current-thread runtime on a paused clock).
     pub task_handle: Option<Handle>,
@@ -127,6 +129,7 @@ impl SessionCtx {
             lister: Arc::new(ports::NoLister),
             raiser: Arc::new(ports::NoRaiser),
             plays: Arc::new(ports::NoPlaySessions),
+            scripts: Arc::new(ports::NoGameScripts),
             task_handle: None,
             monitors: Arc::new(monitor::ActiveMonitors::default()),
             deadline: Arc::new(ports::NoDeadline),
@@ -182,6 +185,12 @@ impl SessionCtx {
     /// The `plays` record.
     pub fn with_plays(mut self, plays: Arc<dyn ports::PlaySessions>) -> SessionCtx {
         self.plays = plays;
+        self
+    }
+
+    /// The game's before and after `scripts`.
+    pub fn with_scripts(mut self, scripts: Arc<dyn ports::GameScripts>) -> SessionCtx {
+        self.scripts = scripts;
         self
     }
 

@@ -68,6 +68,7 @@ use gamelib_launch::game::end::{wait_end, Ended, GameEnd};
 use gamelib_launch::game::registry::RunIds;
 use gamelib_launch::game::spawn::GameSpawn as FunnelGameSpawn;
 use gamelib_launch::CancellationToken;
+use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steaminstall::bridge_facts::{
     bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle, sanitize_bottle_name,
 };
@@ -451,6 +452,24 @@ pub struct DirectHost {
     /// The bridge verdict (97.3-08): the verdict of a bridge install, computed in process. `None` answers a
     /// bridge install `route-unsupported` with a warn line (a host the shell did not wire; never production).
     pub bridge: Option<Arc<dyn BridgeVerdicts>>,
+    /// The game's before and after scripts (quick 261229-txd): run here for a Mac-native launch, by the bridge
+    /// session for a bridge install.
+    pub scripts: Arc<dyn GameScripts>,
+}
+
+/// Runs the before script from the plain thread a launch runs on, and waits for it. `false` ends the launch.
+fn run_before_script(host: &DirectHost, app_id: &str) -> bool {
+    let run = host.scripts.before(app_id, None);
+    match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt.block_on(run),
+        Err(_) => {
+            log::warn!("launch without Steam: appId {app_id}: no runtime for the before script");
+            false
+        }
+    }
 }
 
 /// The bridge arm's verdict over one install (97.3-08, D-13): [`bridge_direct_launch_verdict`] over the
@@ -1527,6 +1546,7 @@ pub fn launch_mac_native_without_steam(
                 if early {
                     report_early_exit(&ctx, &host, &app_id, stopped_at - spawned_at);
                 }
+                host.scripts.after(&app_id);
                 return;
             };
             let elapsed_ms = stopped_at - spawned_at;
@@ -1549,6 +1569,10 @@ pub fn launch_mac_native_without_steam(
             }
             let mut handoff = Handoff {
                 claim_log,
+                on_end: Some({
+                    let (scripts, app_id) = (Arc::clone(&host.scripts), app_id.clone());
+                    Box::new(move || scripts.after(&app_id))
+                }),
                 ..Handoff::default()
             };
             if let Some(found) = launcher {
@@ -1583,6 +1607,7 @@ pub fn launch_mac_native_without_steam(
                 if defer_notice {
                     report_early_exit(&ctx, &host, &app_id, elapsed_ms);
                 }
+                host.scripts.after(&app_id);
             }
         })
     };
@@ -1648,9 +1673,16 @@ pub fn launch_without_steam(
     if install_path.is_empty() || launch.binary_path.is_none() {
         return via_steam("no launch binary", true);
     }
+    if !run_before_script(host, app_id) {
+        log::warn!(
+            "launch without Steam: appId {app_id} was not launched: its before script could not be started"
+        );
+        return DirectLaunchOutcome::NotStarted;
+    }
     if launch_mac_native_without_steam(ctx, host, app_id, &install_path, &launch) {
         DirectLaunchOutcome::Started
     } else {
+        host.scripts.after(app_id);
         push_notice(ctx, host, app_id, NOTICE_FAILED);
         DirectLaunchOutcome::NotStarted
     }
