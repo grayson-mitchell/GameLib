@@ -9,6 +9,8 @@ files:
 severity: minor
 platform: any
 ready: code
+resolved: 2026-12-29
+resolution: "Already fixed by plan 93-03 (b290799c79, 7ec9be59ed, 2599493078): gamelib-i18n has Catalog::t_count with integer CLDR categories for every shipped locale, and errors.rs calls it. Checked 2026-12-29: categories match Intl.PluralRules for counts 0 to 30 in pl, ru, cs and ar, and the fixture is fresh."
 ---
 
 ## Problem
