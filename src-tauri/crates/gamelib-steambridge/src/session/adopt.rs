@@ -298,6 +298,30 @@ async fn adopt_one(
     true
 }
 
+/// Whether a bridged game of `app_id` is open: it has a session, or a process of the listing carries its path. The path is the
+/// same in every bottle, so a bottled copy counts too. `None` when the processes could not be listed.
+pub async fn is_open(ctx: &SessionCtx, app_id: &str) -> Option<bool> {
+    if ctx.registry.generation_of(app_id).is_some() {
+        return Some(true);
+    }
+    let prefixes = match bridge_bottle_name_for(app_id) {
+        Some(bottle) if ctx.platform == "darwin" => {
+            let dir = bottle_dir(&ctx.user_home, &bottle);
+            let mut prefixes = Vec::new();
+            for game in installed_games(&ctx.user_home, app_id) {
+                prefixes.extend(derive_prefixes(&dir, &game).unwrap_or_default());
+            }
+            prefixes
+        }
+        _ => Vec::new(),
+    };
+    if prefixes.is_empty() {
+        return Some(false);
+    }
+    let listing = ctx.lister.list().await.ok()?;
+    Some(!matched_processes(&listing, &prefixes).is_empty())
+}
+
 /// The `candidates` that the engine reports as the bottle's own processes.
 fn own_processes(candidates: Vec<Matched>, report: &ReapReport) -> Vec<Matched> {
     let own: Vec<String> = report
@@ -489,6 +513,19 @@ mod tests {
             .with_raiser(fake.clone())
             .with_task_handle(tokio::runtime::Handle::current());
         (home, fake, Arc::new(ctx))
+    }
+
+    #[tokio::test]
+    async fn a_game_is_open_while_the_listing_shows_it_or_it_has_a_session() {
+        let (_home, fake, ctx) = rig(game_line(), own_game());
+        assert_eq!(is_open(&ctx, APP).await, Some(true));
+        assert_eq!(is_open(&ctx, "206060").await, Some(false));
+        assert_eq!(is_open(&ctx, "1").await, Some(false));
+        adopt_open_games(&ctx, BottleFacts::default()).await;
+        fake.listing.lock().unwrap().clear();
+        assert_eq!(is_open(&ctx, APP).await, Some(true));
+        ctx.registry.take(APP);
+        assert_eq!(is_open(&ctx, APP).await, Some(false));
     }
 
     #[tokio::test]

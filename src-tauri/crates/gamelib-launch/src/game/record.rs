@@ -235,6 +235,11 @@ static TEMP_SERIAL: AtomicU64 = AtomicU64::new(0);
 /// Writes `record` to `path`: a `create_new` temp sibling (0600), written, synced, renamed over the target.
 /// Refuses a symlink (or any non-regular file) at the target, and a record over [`RECORD_MAX_BYTES`].
 pub fn write_atomic(path: &Path, record: &LaunchRecord) -> Result<(), RecordError> {
+    write_json(path, record)
+}
+
+/// The write behind [`write_atomic`], for any record kept in the `launches` folder.
+pub(super) fn write_json(path: &Path, record: &impl Serialize) -> Result<(), RecordError> {
     let bytes = serde_json::to_vec(record).map_err(|_| RecordError::Decode)?;
     if bytes.len() as u64 > RECORD_MAX_BYTES {
         return Err(RecordError::TooLarge);
@@ -281,6 +286,30 @@ pub fn write_atomic(path: &Path, record: &LaunchRecord) -> Result<(), RecordErro
 /// [`RECORD_MAX_BYTES`], on unix mode 0600 (nothing for group or other) and owned by the current user, decoded
 /// strictly, of a `version` from [`OLDEST_RECORD_VERSION`] to [`RECORD_VERSION`] (older ones normalized).
 pub fn read_record(path: &Path) -> Result<LaunchRecord, RecordError> {
+    let bytes = read_checked(path)?;
+    // The version is read first, so a record of another version is `Version` and not a decode failure of the
+    // fields that version may have changed.
+    let value: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|_| RecordError::Decode)?;
+    let version = value.get("version").and_then(serde_json::Value::as_u64);
+    if !version.is_some_and(|v| {
+        (u64::from(OLDEST_RECORD_VERSION)..=u64::from(RECORD_VERSION)).contains(&v)
+    }) {
+        return Err(RecordError::Version);
+    }
+    let mut record: LaunchRecord =
+        serde_json::from_value(value).map_err(|_| RecordError::Decode)?;
+    if record.version < RECORD_VERSION {
+        // A version-1 record never measured an offset: it is a clean version-2 one with none, so a later
+        // rewrite of it is too.
+        record.version = RECORD_VERSION;
+        record.capture_offset = None;
+    }
+    Ok(record)
+}
+
+/// The file checks behind [`read_record`], for any record kept in the `launches` folder.
+pub(super) fn read_checked(path: &Path) -> Result<Vec<u8>, RecordError> {
     let meta = std::fs::symlink_metadata(path).map_err(io_error)?;
     if !meta.file_type().is_file() {
         return Err(RecordError::NotRegular);
@@ -317,25 +346,7 @@ pub fn read_record(path: &Path) -> Result<LaunchRecord, RecordError> {
     if bytes.len() as u64 > RECORD_MAX_BYTES {
         return Err(RecordError::TooLarge);
     }
-    // The version is read first, so a record of another version is `Version` and not a decode failure of the
-    // fields that version may have changed.
-    let value: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|_| RecordError::Decode)?;
-    let version = value.get("version").and_then(serde_json::Value::as_u64);
-    if !version.is_some_and(|v| {
-        (u64::from(OLDEST_RECORD_VERSION)..=u64::from(RECORD_VERSION)).contains(&v)
-    }) {
-        return Err(RecordError::Version);
-    }
-    let mut record: LaunchRecord =
-        serde_json::from_value(value).map_err(|_| RecordError::Decode)?;
-    if record.version < RECORD_VERSION {
-        // A version-1 record never measured an offset: it is a clean version-2 one with none, so a later
-        // rewrite of it is too.
-        record.version = RECORD_VERSION;
-        record.capture_offset = None;
-    }
-    Ok(record)
+    Ok(bytes)
 }
 
 /// Whether `path` is a regular file (never followed through a symlink) that the current user owns: the only kind

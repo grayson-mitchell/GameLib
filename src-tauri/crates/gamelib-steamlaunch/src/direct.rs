@@ -1449,7 +1449,7 @@ fn declared_launcher_from(
 }
 
 /// The launcher the install folder declares, if any. A marker that cannot be read is no declaration.
-fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot> {
+pub(crate) fn declared_launcher(ctx: &LaunchCtx, install_path: &str) -> Option<LauncherRoot> {
     declared_launcher_from(ctx.platform, &ctx.paths.home, |marker| {
         ctx.files
             .read(&Path::new(install_path).join(marker), LAUNCHER_MARKER_MAX)
@@ -1762,6 +1762,8 @@ pub(crate) fn start_direct(
                 kind.as_str()
             );
             *locked(&leader) = Some(started);
+            host.scripts
+                .started(app_id, started.pid, started.stamp, install_path);
             send_status(ctx, app_id, "playing");
             drop(announced);
             Ok(())

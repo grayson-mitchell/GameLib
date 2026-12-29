@@ -212,6 +212,11 @@ pub(crate) fn mark_quitting() {
     mark_quitting_in(&HANDLE);
 }
 
+/// Whether [`mark_quitting`] was called. A quit marks it before it ends any game.
+pub(crate) fn is_quitting() -> bool {
+    HANDLE.get().is_some_and(|handle| handle.is_quitting())
+}
+
 /// The install observer over the queue (D-05, D-17): every progress update and wait on the user becomes a command for the
 /// actor. It is called inline from runner output loops and from a `Drop`, so it only hands off: a command the channel has no
 /// room for is dropped, and the first drop is logged.

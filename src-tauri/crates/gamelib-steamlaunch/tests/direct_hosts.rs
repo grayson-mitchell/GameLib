@@ -156,6 +156,8 @@ struct World {
     notices: Mutex<Vec<String>>,
     /// `before <prefix>` and `after`, in order.
     scripts: Mutex<Vec<String>>,
+    /// The pid and the folder of each game that was started.
+    started: Mutex<Vec<(u32, String)>>,
     now: AtomicU64,
     shutdown: Shutdown,
 }
@@ -403,6 +405,9 @@ impl GameScripts for World {
         Box::pin(async { true })
     }
     fn owe(&self, _: &str, _: Option<PathBuf>) {}
+    fn started(&self, _: &str, pid: u32, _: Option<u64>, install_path: &str) {
+        locked(&self.started).push((pid, install_path.to_string()));
+    }
     fn after(&self, _: &str) {
         locked(&self.scripts).push("after".to_string());
     }
@@ -472,6 +477,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
         statuses: Mutex::new(Vec::new()),
         notices: Mutex::new(Vec::new()),
         scripts: Mutex::new(Vec::new()),
+        started: Mutex::new(Vec::new()),
         now: AtomicU64::new(1_800_000_000_000),
         shutdown: Shutdown::new(),
     });
@@ -705,6 +711,9 @@ fn a_clean_windows_game_applies_launches_its_exe_and_is_cached() {
     assert_eq!(run.end, GameEnd::Exit);
     assert_eq!(rig.statuses(), ["playing"]);
     assert_eq!(rig.scripts(), ["before no prefix"]);
+    // What the next start finds the game by.
+    let folder = rig.install.to_string_lossy().into_owned();
+    assert_eq!(*locked(&rig.world.started), [(4_000, folder)]);
 
     rig.leader_exits(60_000, false);
     rig.wait_follow_over();
