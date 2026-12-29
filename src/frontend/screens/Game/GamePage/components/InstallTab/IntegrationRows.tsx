@@ -28,8 +28,11 @@ interface Props {
  * raw error only reaches the log.
  *
  * Turning Auto-sync on moves the switch at once, then looks the saves folder up
- * if none is saved, and snaps back off when none is found (G-100-8), so launch
- * never auto-syncs an empty folder list.
+ * if none is saved (G-100-8). A miss puts the switch back where it was before the
+ * attempt, so launch never auto-syncs an empty folder list and a Retry never
+ * turns off a setting that was already on. Only a lookup that finished and found
+ * nothing greys the switch, and only while it is off, so it can always be
+ * switched off (WR-14).
  */
 const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const { t } = useTranslation('gamelib')
@@ -40,9 +43,9 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
   const [autoSyncSaves, setAutoSyncSaves] = useSetting('autoSyncSaves', false)
   const paths = useCloudSavePaths(appName, runner)
   const [autoSyncBusy, setAutoSyncBusy] = useState(false)
-  // Set when this switch's own lookup found nothing: the failure and its Retry
-  // belong to the row that asked.
-  const [autoSyncNotFound, setAutoSyncNotFound] = useState(false)
+  // Set when this switch's own lookup missed: the failure and its Retry belong
+  // to the row that asked.
+  const [autoSyncAsked, setAutoSyncAsked] = useState(false)
 
   const [hasShortcuts, setHasShortcuts] = useState(false)
   const [shortcutsBusy, setShortcutsBusy] = useState(false)
@@ -111,22 +114,28 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
       setPending: setShortcutsPending
     })
 
-  const toggleAutoSync = async () => {
-    if (autoSyncSaves) {
-      setAutoSyncSaves(false)
-      return
-    }
+  const enableAutoSync = async () => {
+    const previous = autoSyncSaves
     setAutoSyncSaves(true)
-    setAutoSyncNotFound(false)
+    setAutoSyncAsked(false)
     setAutoSyncBusy(true)
     try {
       if (!(await paths.ensure()).found) {
-        setAutoSyncSaves(false)
-        setAutoSyncNotFound(true)
+        setAutoSyncSaves(previous)
+        setAutoSyncAsked(true)
       }
     } finally {
       setAutoSyncBusy(false)
     }
+  }
+
+  const toggleAutoSync = async () => {
+    if (autoSyncSaves) {
+      setAutoSyncSaves(false)
+      setAutoSyncAsked(false)
+      return
+    }
+    await enableAutoSync()
   }
 
   // What `addShortcut(appName, runner, true)` writes per OS: one .app in
@@ -156,7 +165,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     hasCapability(runner, 'supportsCloudSaves') &&
     Boolean(gameInfo.cloud_save_enabled) &&
     !is.linuxNative
-  const autoSyncNeedsFolder = paths.missing
+  const autoSyncNeedsFolder = paths.missing && !autoSyncSaves
 
   // From the confirmed value, not the shown one: the shown value is already the
   // target while the call runs, so it would read "Adding…" while turning off.
@@ -225,14 +234,20 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
               : undefined
           }
           failure={
-            autoSyncNeedsFolder && autoSyncNotFound && !autoSyncBusy
+            autoSyncAsked && paths.miss && !autoSyncBusy
               ? {
-                  message: t(
-                    'gamepage.installTab.cloudSaves.noFolder',
-                    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
-                  ),
+                  message:
+                    paths.miss === 'none'
+                      ? t(
+                          'gamepage.installTab.cloudSaves.noFolder',
+                          "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+                        )
+                      : t(
+                          'gamepage.installTab.cloudSaves.lookupFailed',
+                          "Looking for this game's saves folder failed. Details are in the log."
+                        ),
                   retryLabel: t('gamepage.installTab.retry', 'Retry'),
-                  onRetry: toggleAutoSync
+                  onRetry: enableAutoSync
                 }
               : undefined
           }

@@ -1236,6 +1236,11 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
   })
 })
 
+const NOT_FOUND_TEXT =
+  "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+const LOOKUP_FAILED_TEXT =
+  "Looking for this game's saves folder failed. Details are in the log."
+
 describe('Cloud saves (G-100-8)', () => {
   const NEEDS_FOLDER = 'Set a saves folder in ⚙ → Cloud Saves Sync first.'
   const OPEN = 'Open saves folder'
@@ -1328,8 +1333,7 @@ describe('Cloud saves (G-100-8)', () => {
     expect(setSetting).not.toHaveBeenCalled()
   })
 
-  const LOOKUP_FAILED =
-    "Looking for this game's saves folder failed. Details are in the log."
+  const LOOKUP_FAILED = LOOKUP_FAILED_TEXT
 
   const expectBothUsable = () => {
     for (const label of [SYNC_NOW, OPEN]) {
@@ -1430,8 +1434,7 @@ describe('Cloud saves (G-100-8)', () => {
     expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
   })
 
-  const NOT_FOUND =
-    "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync."
+  const NOT_FOUND = NOT_FOUND_TEXT
   const DOWNLOAD = 'setting.manualsync.download'
   const FORCE_UPLOAD = 'setting.manualsync.forceupload'
 
@@ -1728,6 +1731,88 @@ describe('Cloud saves (G-100-8)', () => {
     it('turns off with no lookup', async () => {
       settings.autoSyncSaves = true
 
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
+      expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    const turnedOff = () =>
+      setSetting.mock.calls.filter(
+        ([key, value]) => key === 'autoSyncSaves' && value === false
+      )
+
+    it('goes back off after a lookup that errored, without greying the switch (WR-14)', async () => {
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+      await toggle()
+
+      expect(setSetting.mock.calls).toEqual([
+        ['autoSyncSaves', true],
+        ['autoSyncSaves', false]
+      ])
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(rowFailure()?.message).toBe(LOOKUP_FAILED)
+
+      harness.__resetMount()
+      expect(cloudFailure()).toBeUndefined()
+    })
+
+    it('Retry after a lookup that errored turns it on once the folder is found', async () => {
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+      await toggle()
+      mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+      rowFailure()?.onRetry()
+      await settle()
+
+      expect(autoSyncRow().props.checked).toBe(true)
+      expect(setSetting).toHaveBeenCalledWith('gogSaves', FOUND)
+      expect(rowFailure()).toBeUndefined()
+    })
+
+    it.each<[string, () => void, string]>([
+      [
+        'errors',
+        () =>
+          mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline')),
+        LOOKUP_FAILED_TEXT
+      ],
+      [
+        'finds nothing',
+        () => mockApi.getDefaultSavePath.mockResolvedValue([]),
+        NOT_FOUND_TEXT
+      ]
+    ])(
+      'Retry never turns off a setting switched on elsewhere, when the lookup %s (WR-14)',
+      async (_name, answer, message) => {
+        mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+        await toggle()
+        settings.autoSyncSaves = true
+        setSetting.mockClear()
+        mockApi.getDefaultSavePath.mockClear()
+        answer()
+
+        rowFailure()?.onRetry()
+        await settle()
+
+        expect(mockApi.getDefaultSavePath).toHaveBeenCalledTimes(1)
+        expect(turnedOff()).toEqual([])
+        expect(autoSyncRow().props.checked).toBe(true)
+        expect(autoSyncRow().props.disabled).toBeFalsy()
+        expect(rowFailure()?.message).toBe(message)
+      }
+    )
+
+    it('can always be switched off, even after a lookup found nothing (WR-14)', async () => {
+      settings.autoSyncSaves = true
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+      await click(cloudAction(OPEN))
+      harness.__resetMount()
+      mockApi.getDefaultSavePath.mockClear()
+
+      expect(autoSyncRow().props.disabled).toBeFalsy()
+      expect(autoSyncRow().props.disabledReason).toBeUndefined()
       await toggle()
 
       expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
