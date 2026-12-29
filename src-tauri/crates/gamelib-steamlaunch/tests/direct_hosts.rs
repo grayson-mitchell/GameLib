@@ -28,10 +28,10 @@ use gamelib_steamlaunch::direct::{
 use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::play;
 use gamelib_steamlaunch::ports::{
-    AuthTrigger, Clock, EngineOps, FlightBegin, Flights, Frontend, GameSpawn, GameStarted,
-    InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName, NetworkState,
-    Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled, SpawnOutput,
-    SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
+    AuthTrigger, Clock, EngineOps, FileStat, Files, FlightBegin, Flights, Frontend, GameSpawn,
+    GameStarted, InstallOps, LaunchCtx, LaunchOwner, LaunchPaths, LaunchStore, LaunchStoreName,
+    NetworkState, Notifier, OnGameExit, Opener, PollOps, ProcSpawn, Recent, Signal, Signalled,
+    SpawnOutput, SpawnRequest, StampedKill, SteamWindow, StoreEnrich,
 };
 use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::prod::StdFiles;
@@ -981,4 +981,202 @@ fn a_host_that_is_none_of_the_three_is_unsupported() {
     let rig = rig("freebsd", "920026");
     rig.windows_game(&clean_exe());
     assert_eq!(rig.verdict(), Verdict::No(Reason::HostUnsupported));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Linux
+// ---------------------------------------------------------------------------------------------
+
+/// A minimal static 64-bit ELF: a header and one loadable segment, no dynamic segment.
+#[cfg(unix)]
+fn static_elf() -> Vec<u8> {
+    let mut bytes = vec![0u8; 64 + 56];
+    bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+    bytes[32] = 64; // e_phoff
+    bytes[54] = 56; // e_phentsize
+    bytes[56] = 1; // e_phnum
+    bytes[64] = 1; // PT_LOAD
+    bytes
+}
+
+/// The production files as a Linux disk reads names: under `root`, a path is there only as it is spelled.
+#[cfg(unix)]
+struct CaseExact {
+    root: PathBuf,
+}
+
+#[cfg(unix)]
+impl CaseExact {
+    fn spelled(&self, path: &Path) -> bool {
+        if path == self.root || !path.starts_with(&self.root) {
+            return true;
+        }
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return true;
+        };
+        let listed = fs::read_dir(parent)
+            .is_ok_and(|mut entries| entries.any(|e| e.is_ok_and(|e| e.file_name() == name)));
+        listed && self.spelled(parent)
+    }
+}
+
+#[cfg(unix)]
+impl Files for CaseExact {
+    fn stat(&self, path: &Path) -> Option<FileStat> {
+        self.spelled(path).then(|| StdFiles.stat(path)).flatten()
+    }
+    fn read(&self, path: &Path, max_len: u64) -> Result<Vec<u8>, String> {
+        StdFiles.read(path, max_len)
+    }
+    fn read_range(&self, path: &Path, offset: u64, len: u64) -> Result<Vec<u8>, String> {
+        StdFiles.read_range(path, offset, len)
+    }
+    fn list_dir(&self, path: &Path, max_entries: usize) -> Result<Vec<String>, String> {
+        StdFiles.list_dir(path, max_entries)
+    }
+}
+
+/// A Linux rig whose files tell names apart by case.
+#[cfg(unix)]
+fn linux_rig(app_id: &str) -> Rig {
+    let mut rig = rig("linux", app_id);
+    rig.ctx.files = Arc::new(CaseExact {
+        root: rig.install.clone(),
+    });
+    rig
+}
+
+#[cfg(unix)]
+#[test]
+fn a_native_linux_game_starts_its_own_binary() {
+    let rig = linux_rig("930001");
+    rig.entries(&[entry("windows", "Game.exe"), entry("linux", "Game.x86_64")]);
+    rig.put("Game.exe", &clean_exe());
+    let binary = rig.put("Game.x86_64", &static_elf());
+
+    assert_eq!(
+        rig.applies(),
+        (
+            DirectLaunchKind::LinuxNative,
+            Warning::None,
+            Some(binary.clone())
+        ),
+        "both builds are on disk: native"
+    );
+    assert_eq!(rig.cached().expect("cached")["kind"], json!("linux-native"));
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    let run = rig.run();
+    assert_eq!(run.argv[0], binary.to_string_lossy());
+    assert_eq!(run.argv[1..], ["-windowed", "-name", "two words"]);
+    assert_eq!(run.cwd, rig.install);
+    assert_eq!(run.env, Some(Vec::new()));
+    assert_eq!(run.end, GameEnd::Exit);
+    rig.leader_exits(60_000, false);
+    rig.wait_follow_over();
+    assert_eq!(rig.statuses(), ["playing", "done"]);
+    assert_eq!(rig.scripts(), ["before no prefix", "after"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_shipped_libsteam_api_warns_and_a_script_is_unknown_and_still_starts() {
+    let shipped = linux_rig("930002");
+    shipped.entries(&[entry("linux", "Game.x86_64")]);
+    shipped.put("Game.x86_64", &static_elf());
+    shipped.put("Game_Data/Plugins/libsteam_api.so", b"a library");
+    assert_eq!(shipped.applies().1, Warning::SteamApi);
+
+    let script = linux_rig("930003");
+    script.entries(&[entry("linux", "start.sh")]);
+    script.put("start.sh", b"#!/bin/sh\nexec ./game\n");
+    assert_eq!(script.applies().1, Warning::Unknown);
+    assert_eq!(script.cached(), None);
+    assert_eq!(script.launch(), DirectLaunchOutcome::Started);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linux_build_that_is_not_on_disk_is_not_native() {
+    let rig = linux_rig("930004");
+    rig.entries(&[entry("linux", "Game.x86_64"), entry("windows", "Game.exe")]);
+    rig.put("Game.exe", &clean_exe());
+    assert_eq!(rig.verdict(), Verdict::No(Reason::RouteUnsupported));
+    assert_eq!(rig.cached(), None);
+    assert!(matches!(rig.launch(), DirectLaunchOutcome::ViaSteam { .. }));
+}
+
+#[cfg(unix)]
+#[test]
+fn an_untagged_entry_is_linux_unless_its_name_is_a_windows_one() {
+    for (app_id, name, native) in [
+        ("930005", "game.x86_64", true),
+        ("930006", "start.sh", true),
+        ("930007", "Game.EXE", false),
+        ("930008", "run.bat", false),
+    ] {
+        let rig = linux_rig(app_id);
+        rig.entries(&[json!({ "executable": name })]);
+        let binary = rig.put(name, &static_elf());
+        if native {
+            assert_eq!(rig.applies().2, Some(binary), "{name}");
+        } else {
+            let verdict = rig.verdict();
+            assert!(
+                !matches!(
+                    verdict,
+                    Verdict::Applies {
+                        kind: DirectLaunchKind::LinuxNative,
+                        ..
+                    }
+                ),
+                "{name}: {verdict:?}"
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn only_a_windows_entry_is_matched_without_case() {
+    let windows = linux_rig("930009");
+    windows.entries(&[entry("windows", "Bin\\game.exe")]);
+    windows.put("bin/Game.exe", &clean_exe());
+    // Found: a Windows game, which has no prefix here.
+    assert_eq!(windows.verdict(), Verdict::No(Reason::RouteUnsupported));
+
+    let native = linux_rig("930010");
+    native.entries(&[entry("linux", "Game.x86_64")]);
+    native.put("game.x86_64", &static_elf());
+    assert_eq!(
+        native.applies(),
+        (DirectLaunchKind::LinuxNative, Warning::Unknown, None)
+    );
+    assert!(matches!(
+        native.launch(),
+        DirectLaunchOutcome::ViaSteam { .. }
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cached_native_verdict_whose_binary_is_gone_is_computed_again() {
+    let rig = linux_rig("930011");
+    rig.entries(&[entry("linux", "Game.x86_64")]);
+    let binary = rig.put("Game.x86_64", &static_elf());
+    assert_eq!(rig.applies().1, Warning::None);
+    assert_eq!(rig.pics_reads(), 1);
+    fs::remove_file(binary).expect("remove the binary");
+    assert_eq!(rig.applies().2, None);
+    assert_eq!(rig.pics_reads(), 2);
+}
+
+#[cfg(unix)]
+#[test]
+fn on_linux_steam_drm_is_answered_again_each_time() {
+    let known = linux_rig("930013");
+    known.windows_game(&clean_exe());
+    known.world.known_ceg.store(true, Ordering::SeqCst);
+    assert_eq!(known.verdict(), Verdict::No(Reason::SteamDrm));
+    assert_eq!(known.pics_reads(), 0);
+    assert_eq!(known.cached(), None);
 }

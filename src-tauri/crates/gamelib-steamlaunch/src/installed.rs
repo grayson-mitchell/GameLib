@@ -1,6 +1,14 @@
 //! Launch without Steam for a game Steam installed on Windows or Linux (quick 261229-vij): the launch entry,
 //! the exe under the install folder, the probes over that folder, the verdict and the launch.
 //!
+//! **Linux** (D-07). The install type is what is on disk, never appinfo alone (Steam Play can be forced on a
+//! game that has a Linux build): the Linux entry's file exists, a native game; else the Windows entry's exe
+//! exists, a Windows game; else there is no binary and Play uses Steam. A native game is judged by a known fix
+//! that says CEG, a shipped `libsteam_api.so` and the libraries its binary needs ([`crate::elf`]). It runs with
+//! the system's own libraries, not in Steam's runtime: one that misses a library ends at once and gets the
+//! offer to play with Steam. A Windows game's paths are matched without case where the exact name is not
+//! there, as Windows would read them.
+//!
 //! On Windows the game's own exe is started, judged by the same rules as a bridge install (D-05): a known fix
 //! that says CEG, then the exe's SteamStub section and CEG markers, its Steam API imports and the
 //! `steam_api(64).dll` files the folder ships. The cache, the statuses, the follow, the notices and the
@@ -30,6 +38,8 @@ use crate::direct::{
     DirectLaunchKind, DirectLaunchVerdict, DirectRun, KnownFixDrm, LaunchEntry, LaunchPlan, PeDrm,
     PeImports, Reason, Verdict, Warning,
 };
+use crate::elf;
+use crate::macho::{self, Links};
 use crate::ports::{Files, LaunchCtx};
 use crate::prod::{pe_drm_in, pe_imports_of, steam_api_dlls_in};
 
@@ -62,11 +72,19 @@ fn installed_entry(appinfo: &Value, os: &str) -> Option<LaunchEntry> {
         .iter()
         .find(|e| os_tags(e).iter().any(|tag| tag == os))
         .or_else(|| {
-            entries
-                .iter()
-                .find(|e| os_tags(e).is_empty() && os == "windows")
+            entries.iter().find(|e| {
+                os_tags(e).is_empty() && executable(e).is_some_and(|exe| fits_untagged(os, &exe))
+            })
         })?;
     Some(launch_entry_of(chosen, &executable(chosen)?))
+}
+
+/// Whether an untagged entry can be `os`'s: any for `windows`; for Linux, one whose name does not end in a
+/// Windows type or a Mac bundle's.
+fn fits_untagged(os: &str, executable: &str) -> bool {
+    const NOT_LINUX: [&str; 6] = [".exe", ".bat", ".cmd", ".com", ".msi", ".app"];
+    let lower = executable.to_lowercase();
+    os == "windows" || !NOT_LINUX.iter().any(|end| lower.ends_with(end))
 }
 
 /// What a PICS path must be under the install folder.
@@ -77,12 +95,29 @@ enum Want {
 }
 
 /// `spelled` under `root`, segment by segment (either separator): `None` when it is empty, holds a `..`, a
-/// drive or a colon, or a segment is not there as what it has to be (T-261229vij-01).
-fn find_under(files: &dyn Files, root: &Path, spelled: &str, want: Want) -> Option<PathBuf> {
+/// drive or a colon, or a segment is not there as what it has to be (T-261229vij-01). With `fold_case` a
+/// segment not there by its exact name is looked for without case in one bounded listing.
+fn find_under(
+    files: &dyn Files,
+    root: &Path,
+    spelled: &str,
+    want: Want,
+    fold_case: bool,
+) -> Option<PathBuf> {
     let segments = executable_segments(spelled)?;
     let mut at = root.to_path_buf();
     for (i, segment) in segments.iter().enumerate() {
-        at.push(segment);
+        let mut next = at.join(segment);
+        if fold_case && files.stat(&next).is_none() {
+            let wanted = segment.to_lowercase();
+            let name = files
+                .list_dir(&at, macho::MAX_LOCATE_ENTRIES)
+                .ok()?
+                .into_iter()
+                .find(|name| name.to_lowercase() == wanted)?;
+            next = at.join(name);
+        }
+        at = next;
         let stat = files.stat(&at)?;
         let fits = match want {
             Want::File if i + 1 == segments.len() => stat.is_file,
@@ -97,9 +132,14 @@ fn find_under(files: &dyn Files, root: &Path, spelled: &str, want: Want) -> Opti
 
 /// The folder a game runs in: the entry's `workingdir` when it is a folder inside the install, else the
 /// install folder, which is what Steam does.
-fn working_folder(files: &dyn Files, root: &Path, workingdir: Option<&str>) -> PathBuf {
+fn working_folder(
+    files: &dyn Files,
+    root: &Path,
+    workingdir: Option<&str>,
+    fold_case: bool,
+) -> PathBuf {
     workingdir
-        .and_then(|dir| find_under(files, root, dir, Want::Folder))
+        .and_then(|dir| find_under(files, root, dir, Want::Folder, fold_case))
         .unwrap_or_else(|| root.to_path_buf())
 }
 
@@ -116,6 +156,8 @@ struct InstalledProbes {
     files: Arc<dyn Files>,
     scans: Arc<dyn PeScans>,
     entry: Option<LaunchEntry>,
+    /// A Windows game on a disk that tells `Game.exe` from `game.exe`.
+    fold_case: bool,
 }
 
 impl BridgeProbes for InstalledProbes {
@@ -134,6 +176,7 @@ impl BridgeProbes for InstalledProbes {
             &self.install,
             &entry.executable,
             Want::File,
+            self.fold_case,
         )
     }
 
@@ -185,30 +228,45 @@ fn cached(
     Some(cached)
 }
 
-/// The verdict of a Windows build installed at `install_path`, computed now.
-fn compute_windows_build(
+/// The verdict of a native Linux build, `None` when the Linux entry names no file that is there.
+fn native_build(
     ctx: &LaunchCtx,
-    host: &DirectHost,
-    app_id: &str,
-    install_path: &str,
+    install: &Path,
+    entry: Option<&LaunchEntry>,
+    running: &Cell<&'static str>,
+) -> Option<Verdict> {
+    let entry = entry?;
+    let files = ctx.files.as_ref();
+    let binary = find_under(files, install, &entry.executable, Want::File, false)?;
+    running.set("linux_steam_api");
+    let warning = if !macho::find_linux_steam_api_files(files, install).is_empty() {
+        Warning::SteamApi
+    } else {
+        match elf::links_steam_api(files, &binary) {
+            Links::Links => Warning::SteamApi,
+            Links::Unreadable => Warning::Unknown,
+            Links::Clean => Warning::None,
+        }
+    };
+    let working_dir = working_folder(files, install, entry.workingdir.as_deref(), false);
+    Some(Verdict::Applies {
+        kind: DirectLaunchKind::LinuxNative,
+        warning,
+        launch: LaunchPlan {
+            binary_path: Some(path_text(&binary)),
+            args: split_launch_arguments(&entry.arguments),
+            working_dir: Some(path_text(&working_dir)),
+        },
+    })
+}
+
+/// The verdict of a Windows build, from the probes over its Windows launch entry: no exe applies with the
+/// `unknown` warning and no binary, under `kind`.
+fn windows_build(
+    probes: &InstalledProbes,
     kind: DirectLaunchKind,
     running: &Cell<&'static str>,
 ) -> Verdict {
-    let mut probes = InstalledProbes {
-        app_id: app_id.to_string(),
-        install: PathBuf::from(install_path),
-        known_fix: Arc::clone(&host.known_fix),
-        files: Arc::clone(&ctx.files),
-        scans: Arc::clone(&host.pe_scans),
-        entry: None,
-    };
-    running.set("known_fix_ceg");
-    if probes.known_fix_ceg() {
-        return Verdict::No(Reason::SteamDrm);
-    }
-    running.set("read_launch_entry");
-    probes.entry = read_launch_appinfo(host.pics.as_ref(), ctx.network.offline(), app_id)
-        .and_then(|appinfo| installed_entry(&appinfo, "windows"));
     let entry = probes.read_launch_entry("windows");
     running.set("resolve_bridge_exe");
     let exe = probes.resolve_bridge_exe();
@@ -220,12 +278,13 @@ fn compute_windows_build(
                 probes.files.as_ref(),
                 &probes.install,
                 entry.as_ref().and_then(|e| e.workingdir.as_deref()),
+                probes.fold_case,
             ))
         }),
     };
     let warning = match &exe {
         None => Warning::Unknown,
-        Some(exe) => match judge_exe(&probes, exe, running) {
+        Some(exe) => match judge_exe(probes, exe, running) {
             None => return Verdict::No(Reason::SteamDrm),
             Some(warning) => warning,
         },
@@ -237,7 +296,55 @@ fn compute_windows_build(
     }
 }
 
-/// The verdict of a game installed on this Windows host, and the input it was computed from.
+/// The verdict of the game installed at `install_path`, computed now: the known fix first, then one PICS
+/// read, then the build that is on disk.
+fn compute(
+    ctx: &LaunchCtx,
+    host: &DirectHost,
+    app_id: &str,
+    install_path: &str,
+    running: &Cell<&'static str>,
+) -> Verdict {
+    let linux = ctx.platform == "linux";
+    let mut probes = InstalledProbes {
+        app_id: app_id.to_string(),
+        install: PathBuf::from(install_path),
+        known_fix: Arc::clone(&host.known_fix),
+        files: Arc::clone(&ctx.files),
+        scans: Arc::clone(&host.pe_scans),
+        entry: None,
+        fold_case: linux,
+    };
+    running.set("known_fix_ceg");
+    if probes.known_fix_ceg() {
+        return Verdict::No(Reason::SteamDrm);
+    }
+    running.set("read_launch_entry");
+    let appinfo = read_launch_appinfo(host.pics.as_ref(), ctx.network.offline(), app_id);
+    let entry = |os| appinfo.as_ref().and_then(|a| installed_entry(a, os));
+    probes.entry = entry("windows");
+    if !linux {
+        return windows_build(&probes, DirectLaunchKind::Windows, running);
+    }
+    let native = entry("linux");
+    if let Some(verdict) = native_build(ctx, &probes.install, native.as_ref(), running) {
+        return verdict;
+    }
+    if probes.resolve_bridge_exe().is_some() {
+        return Verdict::No(Reason::RouteUnsupported);
+    }
+    Verdict::Applies {
+        kind: DirectLaunchKind::LinuxNative,
+        warning: Warning::Unknown,
+        launch: LaunchPlan {
+            binary_path: None,
+            args: split_launch_arguments(native.as_ref().map_or("", |e| e.arguments.as_str())),
+            working_dir: None,
+        },
+    }
+}
+
+/// The verdict of a game installed on this Windows or Linux host, and the input it was computed from.
 pub(crate) fn verdict(
     ctx: &LaunchCtx,
     host: &DirectHost,
@@ -254,14 +361,26 @@ pub(crate) fn verdict(
         let no = Verdict::No(Reason::RouteUnsupported);
         return (input, DirectLaunchVerdict::Answered(no));
     };
-    let kind = DirectLaunchKind::Windows;
+    // The kinds a record may be of, the one a computation starts from first.
+    let kinds: &[DirectLaunchKind] = if ctx.platform == "linux" {
+        &[DirectLaunchKind::LinuxNative, DirectLaunchKind::Proton]
+    } else {
+        &[DirectLaunchKind::Windows]
+    };
     input.buildid = acf_buildid(ctx, host, app_id, "native");
-    input.kind = Some(kind);
     input.install_path = Some(install_path.clone());
-    let verdict = cached(ctx, app_id, &input.buildid, &install_path, kind).unwrap_or_else(|| {
-        let verdict = guarded(app_id, kind, |running| {
-            compute_windows_build(ctx, host, app_id, &install_path, kind, running)
+    let held = kinds.iter().find_map(|&kind| {
+        cached(ctx, app_id, &input.buildid, &install_path, kind).map(|verdict| (kind, verdict))
+    });
+    let (kind, verdict) = held.unwrap_or_else(|| {
+        let first = kinds[0];
+        let verdict = guarded(app_id, first, |running| {
+            compute(ctx, host, app_id, &install_path, running)
         });
+        let kind = match &verdict {
+            Verdict::Applies { kind, .. } => *kind,
+            Verdict::No(_) => first,
+        };
         log_and_store(
             ctx,
             app_id,
@@ -271,8 +390,9 @@ pub(crate) fn verdict(
             &verdict,
             i64::try_from(ctx.clock.now_ms()).unwrap_or(i64::MAX),
         );
-        verdict
+        (kind, verdict)
     });
+    input.kind = Some(kind);
     (input, DirectLaunchVerdict::Answered(verdict))
 }
 

@@ -980,8 +980,9 @@ pub(crate) fn read_cached(
 }
 
 /// The log line and the store rule every arm shares (`getDirectLaunchVerdict`'s tail): the recompute is
-/// logged, and a verdict is stored only when the buildid is known and the verdict is not an `unknown`
-/// warning. A store failure is logged and never fails the verdict.
+/// logged, and a verdict is stored only when the buildid is known and the verdict is neither an `unknown`
+/// warning nor `route-unsupported`, nor on Linux `steam-drm`. A store failure is logged and never fails the
+/// verdict.
 pub(crate) fn log_and_store(
     ctx: &LaunchCtx,
     app_id: &str,
@@ -1004,13 +1005,14 @@ pub(crate) fn log_and_store(
         "direct-launch verdict for appId {app_id} recomputed ({}, buildid {known}): {shown}",
         kind.as_str()
     );
-    let cacheable = !matches!(
-        verdict,
-        Verdict::Applies {
-            warning: Warning::Unknown,
-            ..
-        }
-    );
+    let cacheable = match verdict {
+        Verdict::Applies { warning, .. } => *warning != Warning::Unknown,
+        Verdict::No(Reason::RouteUnsupported) => false,
+        // On Linux the record names no file, and Steam keeps the buildid when a game is switched between its
+        // Linux and Windows build, so a stored "no" could outlive the build it was about.
+        Verdict::No(Reason::SteamDrm) => ctx.platform != "linux",
+        Verdict::No(_) => true,
+    };
     if !buildid.is_empty() && cacheable {
         let record = json!({
             "v": CACHE_VERSION,
@@ -1043,15 +1045,16 @@ pub(crate) fn cached_binary_is_gone(ctx: &LaunchCtx, cached: &Verdict) -> bool {
 
 /// The verdict and the input it was computed from.
 ///
-/// The host check is first: Windows has its own arm ([`crate::installed`]), and a host that is neither it nor
-/// macOS answers `host-unsupported` with a bare input, without resolving the install or reading its ACF.
+/// The host check is first: Windows and Linux have their own arm ([`crate::installed`]), and a host that is
+/// none of those nor macOS answers `host-unsupported` with a bare input, without resolving the install or
+/// reading its ACF.
 fn verdict_and_input(
     ctx: &LaunchCtx,
     host: &DirectHost,
     app_id: &str,
 ) -> (DirectLaunchInput, DirectLaunchVerdict) {
     let answered = |reason| DirectLaunchVerdict::Answered(Verdict::No(reason));
-    if ctx.platform == "win32" {
+    if ctx.platform == "win32" || ctx.platform == "linux" {
         return installed::verdict(ctx, host, app_id);
     }
     if ctx.platform != "darwin" {
