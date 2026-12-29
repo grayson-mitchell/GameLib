@@ -17,6 +17,7 @@
 pub mod import;
 pub mod install;
 pub mod keep_saves;
+mod linux_update_check;
 pub mod move_install;
 pub mod own_folder;
 mod proof;

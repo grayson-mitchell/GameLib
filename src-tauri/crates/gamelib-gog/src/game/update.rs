@@ -9,6 +9,9 @@
 //! `gog-update-abort-answers-abort`: the TS answered `done`). The `gog-redist` entry is not a game: its update downloads the required
 //! redistributables through [`crate::redist::update_redist`] with its own progress sink.
 //!
+//! **A native Linux game** is updated only when GOG answers its data first ([`super::linux_update_check`]): gogdl deletes the
+//! game otherwise.
+//!
 //! **DLC removal** reads the install folder for `unins[0-9]{3}\.ini` files (unanchored, as the TS pattern was; scanned in name
 //! order, [`uninstaller_product_ids`]), takes each one's `[InstallSettings]` `productID`, and runs the uninstaller of a
 //! product the caller removed: elevated through [`crate::elevation::run_elevated_steps`] (with the DLC removal notice and its
@@ -27,6 +30,7 @@ use regex::Regex;
 use serde_json::Value;
 
 use super::install::{failed_run, log};
+use super::linux_update_check::gog_answers;
 use super::proof::ManifestBefore;
 use super::setup_retry::settle_setup_mark;
 use super::{
@@ -34,7 +38,7 @@ use super::{
     UpdateOverwrites,
 };
 use crate::auth::credentials;
-use crate::command::{GogdlCommand, UpdateArgs};
+use crate::command::{GogdlCommand, Secret, UpdateArgs};
 use crate::ctx::{GogCtx, Platform};
 use crate::elevation::{gog_uninstaller_switches, run_elevated_steps, ElevatedStep};
 use crate::library::branches::password_of;
@@ -202,7 +206,7 @@ async fn update_claimed(
     let install_path = text_of(install.and_then(|i| i.get("install_path")));
     let password = password_of(ctx, app);
     let credentials = credentials::get(ctx, host).await;
-    let (Some(platform), Some(_credentials)) = (platform, credentials) else {
+    let (Some(platform), Some(credentials)) = (platform, credentials) else {
         return Ok(Status::error(None));
     };
     let Some(install_path) = install_path else {
@@ -295,6 +299,21 @@ async fn update_claimed(
     // The branch the update is for: the one the caller named, else the one the game is installed on
     // (`gog-update-keeps-the-installed-branch`).
     let effective_branch = overwritten_branch.clone().or(stored_branch);
+    // gogdl deletes the files of a native Linux game when GOG answers it an error, so ask GOG first and do not start it then.
+    if platform == "linux" {
+        let token = credentials.access_token().map(Secret::new);
+        if let Err(reason) = gog_answers(ctx, app, token.as_ref(), dlc_switch).await {
+            log(
+                ctx,
+                Level::Error,
+                &format!(
+                    "Failed to update {app}: {reason}; the installed files are left as they are"
+                ),
+            );
+            send_game_status(ctx, app, "done");
+            return Ok(Status::error(None));
+        }
+    }
     let command = GogdlCommand::Update(UpdateArgs {
         app: app.to_string(),
         platform: platform.clone(),

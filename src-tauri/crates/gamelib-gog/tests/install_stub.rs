@@ -34,7 +34,7 @@ use gamelib_gog::progress_sink::progress_for;
 use gamelib_gog::runner::{CallRunnerSeam, GogRunner, SeamFuture};
 use gamelib_gog::stores::{cache, store, GogCache, GogStore};
 use gamelib_info::ctx::{InfoCtx, InfoPaths, Platform as InfoPlatform};
-use gamelib_info::http::{Http, HttpError, HttpFuture, Request};
+use gamelib_info::http::{Http, HttpError, HttpFuture, Request, Response};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::runner::call_runner::{
@@ -691,5 +691,118 @@ async fn a_native_linux_install_is_confirmed_by_the_manifest_in_its_folder() {
 
         assert_eq!(answer, Ok(expected), "writes: {writes}");
         assert_eq!(installed_values(&w)[0]["platform"], "linux");
+    }
+}
+
+/// GOG as an update of a native Linux game sees it: the product answer and the owned products, both only for a signed-in
+/// request, as gogdl's are.
+struct Gog {
+    product: Option<(u16, Value)>,
+    owned: Value,
+}
+
+impl Http for Gog {
+    fn send(&self, request: Request) -> HttpFuture<'_> {
+        let signed_in = request
+            .headers
+            .iter()
+            .any(|(name, value)| name == "Authorization" && value.starts_with("Bearer "));
+        let answer = if request.url.starts_with("https://api.gog.com/products/") {
+            self.product.clone()
+        } else if request.url == "https://embed.gog.com/user/data/games" && signed_in {
+            Some((200, json!({ "owned": self.owned })))
+        } else {
+            None
+        };
+        Box::pin(async move {
+            let (status, body) = answer.ok_or(HttpError::Network("no answer".to_string()))?;
+            Ok(Response {
+                status,
+                headers: Vec::new(),
+                body: body.to_string().into_bytes(),
+            })
+        })
+    }
+}
+
+/// gogdl deletes the files of a native Linux game when GOG answers it an error, so it is started only once GOG answers
+/// the game data, and the owned products when the game has DLC.
+#[tokio::test]
+async fn a_linux_update_does_not_start_gogdl_unless_gog_answers() {
+    let product = json!({ "downloads": { "installers": [{ "os": "linux", "language": "en", "version": "2" }] } });
+    let windows_only =
+        json!({ "downloads": { "installers": [{ "os": "windows", "version": "2" }] } });
+    let ok = Some((200, product));
+    let cases = [
+        ("answered", ok.clone(), json!([1]), true, true),
+        ("no DLC, so not asked", ok.clone(), json!([]), false, true),
+        ("nothing owned", ok.clone(), json!([]), true, false),
+        ("no owned list", ok, Value::Null, true, false),
+        (
+            "server error",
+            Some((500, json!({}))),
+            json!([1]),
+            false,
+            false,
+        ),
+        (
+            "signed out",
+            Some((401, json!({}))),
+            json!([1]),
+            false,
+            false,
+        ),
+        ("no connection", None, json!([1]), false, false),
+        (
+            "no Linux build",
+            Some((200, windows_only)),
+            json!([1]),
+            false,
+            false,
+        ),
+        (
+            "not JSON data",
+            Some((200, json!("oops"))),
+            json!([1]),
+            false,
+            false,
+        ),
+    ];
+    for (name, product, owned, dlc, starts) in cases {
+        let mut w = world(Shutdown::new());
+        seed(&w);
+        seed_installed(&w);
+        let mut record = installed_values(&w)[0].clone();
+        record["platform"] = json!("linux");
+        record["installedWithDLCs"] = json!(dlc);
+        store(&w.rig.ctx, GogStore::Installed)
+            .unwrap()
+            .set("installed", Json::Arr(vec![Json::from(record)]))
+            .unwrap();
+        refresh_installed(&w.rig.ctx);
+        w.rig.ctx = w
+            .rig
+            .ctx
+            .clone()
+            .with_http(Arc::new(Gog { product, owned }));
+        let before = installed_values(&w);
+        let case = scripted_case(w.rig.tmp.path(), "linux", "", "[LINUX] INFO: done\n", 0);
+        let args = [json!(APP), Value::Null, w.rig.host(&case)];
+
+        let answer = dispatch("gog_update", &args, &w.rig.ctx).await.unwrap();
+
+        if starts {
+            assert_eq!(answer["status"], "done", "{name}");
+            assert_eq!(w.rig.spawn_count(), 1, "{name}");
+            assert_eq!(installed_values(&w)[0]["version"], "2", "{name}");
+        } else {
+            assert_eq!(answer, json!({ "status": "error" }), "{name}");
+            assert_eq!(w.rig.spawn_count(), 0, "{name}: gogdl was not started");
+            assert_eq!(installed_values(&w), before, "{name}");
+            assert!(
+                w.log.all().join("\n").contains("are left as they are"),
+                "{name}"
+            );
+        }
     }
 }

@@ -347,6 +347,15 @@ pub fn product_request(
     request
 }
 
+/// The products the signed-in user owns: `GET embed.gog.com/user/data/games`, the request gogdl's `does_user_own` makes.
+pub fn owned_products_request(ctx: &GogCtx, access_token: Option<&str>) -> Request {
+    let mut request = client_get(ctx, "https://embed.gog.com/user/data/games".to_string());
+    if let Some(token) = access_token.filter(|t| !t.is_empty()) {
+        request = request.header("Authorization", &bearer(token));
+    }
+    request
+}
+
 /// `getGamesData` (library.ts 1401): `GET api.gog.com/v2/games/<id>?locale=<lang or en-US>`. The locale is encoded as
 /// a search-param value. `axiosClient`.
 pub fn games_v2_request(ctx: &GogCtx, app_name: &str, lang: Option<&str>) -> Request {
