@@ -13,7 +13,7 @@ use super::branches::get_builds;
 use super::info_file::is_truthy;
 use super::overlay::overlay_entry;
 use super::reads::{installers_of, product_api};
-use super::{is_online, log, write_installed};
+use super::{installed_edit, is_online, log, write_installed};
 use crate::auth::{credentials, user};
 use crate::command::Secret;
 use crate::ctx::GogCtx;
@@ -202,6 +202,7 @@ pub async fn list_updateable(
 /// pushes the game to the renderer. A game the library or the installed list does not hold changes nothing.
 pub fn change_pinned_status(ctx: &GogCtx, app_name: &str, status: bool) {
     let pushed = {
+        let _edit = installed_edit();
         let mut state = ctx.library().lock();
         if !state.library.contains_key(app_name) {
             return;

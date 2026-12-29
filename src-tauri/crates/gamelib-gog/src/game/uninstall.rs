@@ -39,7 +39,7 @@ use crate::elevation::{gog_uninstall_step, gog_uninstaller_switches, run_elevate
 use crate::library::manifest::manifest_path;
 use crate::library::overlay::refresh_installed;
 use crate::library::reads::game_info_or_stub;
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 use crate::saves::sync_saves::forget_timestamps;
 use crate::saves::SaveLocation;
 use crate::setup::{announce_uninstall_elevation, wait_for_permission_notice, WineCommand};
@@ -305,6 +305,17 @@ pub(crate) fn installed_list(ctx: &GogCtx) -> Vec<Json> {
     }
 }
 
+/// Takes `app` out of `installed.json` as it stands now: the removal before this may have taken minutes, and another game may
+/// have been installed or removed meanwhile.
+fn drop_record(ctx: &GogCtx, app: &str) {
+    let _edit = installed_edit();
+    let remaining: Vec<Json> = installed_list(ctx)
+        .into_iter()
+        .filter(|record| !is_app(record, app))
+        .collect();
+    write_installed(ctx, remaining);
+}
+
 pub(crate) fn is_app(record: &Json, app: &str) -> bool {
     record.get("appName").and_then(Json::as_str) == Some(app)
 }
@@ -395,11 +406,11 @@ async fn uninstall_claimed(
 ) -> Result<Value, String> {
     // The record first: nothing is joined to a path before the app is known to be installed.
     let installed = installed_list(ctx);
-    let index = installed
+    let record = installed
         .iter()
-        .position(|record| is_app(record, app))
+        .find(|record| is_app(record, app))
         .ok_or_else(|| FAILED.to_string())?;
-    let install_path = match installed[index].get("install_path") {
+    let install_path = match record.get("install_path") {
         Some(Json::Str(path)) if !path.is_empty() => path.clone(),
         _ => return Err(FAILED.to_string()),
     };
@@ -487,9 +498,7 @@ async fn uninstall_claimed(
             let _ = std::fs::remove_file(&manifest);
         }
     }
-    let mut remaining = installed;
-    remaining.remove(index);
-    write_installed(ctx, remaining);
+    drop_record(ctx, app);
     refresh_installed(ctx);
     let mut game = game_info_or_stub(ctx, app).to_value();
     game["is_installed"] = json!(false);
@@ -575,11 +584,7 @@ async fn run_uninstaller(
 /// `GOGGame.forceUninstall`: the entry leaves `installed.json` and nothing is deleted from disk. The library refreshes and the
 /// renderer is told (the game as the library now holds it). `Err` is a store that cannot be written.
 pub async fn force_uninstall(ctx: &GogCtx, app: &str) -> Result<(), String> {
-    let remaining: Vec<Json> = installed_list(ctx)
-        .into_iter()
-        .filter(|record| !is_app(record, app))
-        .collect();
-    write_installed(ctx, remaining);
+    drop_record(ctx, app);
     refresh_installed(ctx);
     let game = game_info_or_stub(ctx, app).to_value();
     ctx.emitter().emit("pushGameToLibrary", vec![game]);

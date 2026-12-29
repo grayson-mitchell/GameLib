@@ -293,14 +293,22 @@ pub(crate) async fn load_local(ctx: &GogCtx, host: &RunnerHost, changed: &mut bo
         }
         ctx.library().lock().set_game(changed, &name, game);
     }
-    let installed: Vec<Json> = ctx
-        .library()
-        .lock()
-        .installed_games
-        .values()
-        .cloned()
-        .collect();
+    let _edit = installed_edit();
+    // An install or uninstall may have finished during the checks above, or be between its write and its own refresh.
+    let installed: Vec<Json> = {
+        let mut state = ctx.library().lock();
+        overlay::refresh_installed_inner(ctx, &mut state, changed);
+        state.installed_games.values().cloned().collect()
+    };
     write_installed(ctx, installed);
+}
+
+/// Held from the read of `installed.json` to its write, so two games' operations never write over each other's record. Never
+/// held across an await, and taken before the library's own lock.
+static INSTALLED_EDIT: Mutex<()> = Mutex::new(());
+
+pub(crate) fn installed_edit() -> MutexGuard<'static, ()> {
+    INSTALLED_EDIT.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// `installedGamesStore.set('installed', ..)`, answering whether `installed.json` holds the list. A store that refuses the

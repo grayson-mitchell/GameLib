@@ -46,7 +46,7 @@ use super::{InstallPorts, Status};
 use crate::ctx::{GogCtx, Platform};
 use crate::library::overlay::{game_info, refresh_installed};
 use crate::library::reads::game_info_or_stub;
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 use crate::setup::{setup, SetupError, SetupGameInfo, SetupInstall, SetupRequest};
 
 /// The fixed text of an rsync, mv or robocopy that could not be started (the TS rejected with the OS's text).
@@ -177,6 +177,7 @@ pub fn record_install_path(
     app: &str,
     new_install_path: &str,
 ) -> Result<(), RecordFailure> {
+    let _edit = installed_edit();
     let Placement {
         path,
         mut installed,

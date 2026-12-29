@@ -20,7 +20,7 @@ use super::{log_gog, show_error_dialog};
 use crate::ctx::{GogCtx, Platform};
 use crate::game::uninstall::{installed_list, is_app};
 use crate::library::overlay::{game_info, refresh_installed};
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 
 /// Cyberpunk 2077's product id.
 pub const CYBERPUNK: &str = super::argv::CYBERPUNK_APP;
@@ -58,6 +58,7 @@ pub fn set_cyberpunk_mod_config(ctx: &GogCtx, enabled: bool, mods_to_load: &[Str
     if game_info(ctx, CYBERPUNK).is_none() {
         return;
     }
+    let edit = installed_edit();
     let mut list = installed_list(ctx);
     let Some(at) = list.iter().position(|record| is_app(record, CYBERPUNK)) else {
         return;
@@ -69,6 +70,7 @@ pub fn set_cyberpunk_mod_config(ctx: &GogCtx, enabled: bool, mods_to_load: &[Str
         );
     }
     write_installed(ctx, list);
+    drop(edit);
     refresh_installed(ctx);
     if let Some(game) = game_info(ctx, CYBERPUNK) {
         ctx.emitter()
