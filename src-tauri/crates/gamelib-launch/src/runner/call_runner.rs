@@ -435,73 +435,25 @@ pub fn powershell_command(full_runner_path: &str, parts: &[String]) -> Vec<Strin
     command
 }
 
-/// Whether a helper may leave a program of its own running when it ends, one the call has to wait for too. Only
-/// `legendary uninstall` does: it runs the game's own uninstaller, and one that goes on in a copy of itself outlives the
-/// process legendary waits for. The installs GameLib asks for are `-y`, which starts no prerequisites installer, and gogdl
-/// and nile start programs only for `launch`, which is a game run.
-fn may_leave_a_program_running(runner: RunnerName, parts: &[String]) -> bool {
-    runner == RunnerName::Legendary && parts.first().is_some_and(|word| word == "uninstall")
-}
-
-/// A helper's [`powershell_command`], which ends with the exit code of the program it ran. `Start-Process -Wait` alone ends
-/// with 0 whatever that code was (measured 2026-12-29), so a helper that failed read as one that ended well.
+/// A [`powershell_command`] that ends with the exit code of the program it ran. `Start-Process -Wait` alone ends with 0
+/// whatever that code was (measured 2026-12-29), so a helper that failed read as one that ended well. The words become
+/// `-NoProfile exit (Start-Process ... -PassThru -ErrorAction Stop ).ExitCode`. The code is read once the command is over:
+/// piped on, the process object arrives before the program has ended and has no code yet. `Stop` keeps a program that
+/// cannot be started at exit code 1; without it the missing object's code would read as 0.
 ///
-/// `-Wait` also waits for every program the helper started, and takes about a second longer than the helper itself
-/// (measured 2026-12-29: 1.23 s against 0.23 s). So a helper is waited for through its process object, unless
-/// `wait_for_descendants`:
-///
-/// - `$p = Start-Process ... -PassThru -ErrorAction Stop ; if ($p) { $null = $p.Handle ; $p.WaitForExit() } ; if ($null -eq
-///   $p.ExitCode) { exit 1 } ; exit $p.ExitCode`. Reading `Handle` keeps the code readable after the end. A program that
-///   cannot be started leaves no `$p`, and `exit` with no code would be 0.
-/// - `exit (Start-Process ... -Wait -PassThru -ErrorAction Stop ).ExitCode`. The code is read once the command is over:
-///   piped on, the process object arrives before the program has ended and has no code yet. `Stop` keeps a program that
-///   cannot be started at exit code 1; without it the missing object's code would read as 0.
-///
-/// Only a helper's spawn gets it. A game's exit code is its own business (many end with another code than 0), the game is
-/// often a program the store's launcher started, and the logged command line stays the plain form.
-fn passing_the_exit_code(command: Vec<String>, wait_for_descendants: bool) -> Vec<String> {
-    let (before, after): (&[&str], &[&str]) = if wait_for_descendants {
-        (&["exit", "(Start-Process"], &[").ExitCode"])
-    } else {
-        (
-            &["$p", "=", "Start-Process"],
-            &[
-                ";",
-                "if",
-                "($p)",
-                "{",
-                "$null",
-                "=",
-                "$p.Handle",
-                ";",
-                "$p.WaitForExit()",
-                "}",
-                ";",
-                "if",
-                "($null",
-                "-eq",
-                "$p.ExitCode)",
-                "{",
-                "exit",
-                "1",
-                "}",
-                ";",
-                "exit",
-                "$p.ExitCode",
-            ],
-        )
-    };
-    let mut out = Vec::with_capacity(command.len() + before.len() + after.len() + 3);
+/// Only a helper's spawn gets it. A game's exit code is its own business (many end with another code than 0), and the
+/// logged command line stays the plain form.
+fn passing_the_exit_code(command: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(command.len() + 5);
     for word in command {
         if word == "Start-Process" && out.len() == 1 {
-            out.extend(before.iter().map(|w| (*w).to_string()));
-        } else if wait_for_descendants || word != "-Wait" {
-            // An argument that reads `-Wait` is a quoted literal, so only the switch is dropped.
+            out.push("exit".to_string());
+            out.push("(Start-Process".to_string());
+        } else {
             out.push(word);
         }
     }
-    out.extend(["-PassThru", "-ErrorAction", "Stop"].map(str::to_string));
-    out.extend(after.iter().map(|w| (*w).to_string()));
+    out.extend(["-PassThru", "-ErrorAction", "Stop", ").ExitCode"].map(str::to_string));
     out
 }
 
@@ -1249,7 +1201,7 @@ async fn run_call(
     }
 
     // On Windows, `Start-Process -Wait` waits for the process and its children, provided PowerShell is
-    // available. A helper is waited for alone (`passing_the_exit_code`).
+    // available.
     let use_powershell = *ctx
         .runner
         .powershell
@@ -1350,7 +1302,7 @@ async fn run_call(
     };
 
     let argv = if use_powershell && args.spawn_class != SpawnClassArg::Game {
-        passing_the_exit_code(parts, may_leave_a_program_running(runner, &general_parts))
+        passing_the_exit_code(parts)
     } else {
         parts
     };
@@ -1814,25 +1766,12 @@ mod tests {
     }
 
     #[test]
-    fn a_helper_command_waits_for_the_helper_alone_and_passes_the_exit_code_on() {
-        let command = powershell_command("r.exe", &parts(&["Start-Process", "-Wait"]));
+    fn a_helper_command_passes_the_exit_code_on() {
+        let command = powershell_command("r.exe", &parts(&["Start-Process", "a b"]));
         assert_eq!(
-            passing_the_exit_code(command.clone(), false).join(" "),
-            r#"-NoProfile $p = Start-Process '"r.exe"' -NoNewWindow -ArgumentList '"Start-Process"','"-Wait"' -PassThru -ErrorAction Stop ; if ($p) { $null = $p.Handle ; $p.WaitForExit() } ; if ($null -eq $p.ExitCode) { exit 1 } ; exit $p.ExitCode"#
+            passing_the_exit_code(command).join(" "),
+            r#"-NoProfile exit (Start-Process '"r.exe"' -Wait -NoNewWindow -ArgumentList '"Start-Process"','"a b"' -PassThru -ErrorAction Stop ).ExitCode"#
         );
-        assert_eq!(
-            passing_the_exit_code(command, true).join(" "),
-            r#"-NoProfile exit (Start-Process '"r.exe"' -Wait -NoNewWindow -ArgumentList '"Start-Process"','"-Wait"' -PassThru -ErrorAction Stop ).ExitCode"#
-        );
-    }
-
-    #[test]
-    fn only_a_legendary_uninstall_is_waited_for_with_what_it_started() {
-        let leaves = |runner, words: &[&str]| may_leave_a_program_running(runner, &parts(words));
-        assert!(leaves(RunnerName::Legendary, &["uninstall", "App", "-y"]));
-        assert!(!leaves(RunnerName::Legendary, &["install", "App", "-y"]));
-        assert!(!leaves(RunnerName::Legendary, &["info", "uninstall"]));
-        assert!(!leaves(RunnerName::Nile, &["uninstall", "App"]));
     }
 
     #[test]

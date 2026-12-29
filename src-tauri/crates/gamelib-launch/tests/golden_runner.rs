@@ -1191,8 +1191,7 @@ fn replay(case: &Case, rig: &Rig) -> Result<(), String> {
             Some(Some(path)) => json!(path),
             _ => want["program"].clone(),
         };
-        // `powershell-helper-passes-the-exit-code`: the TS form ended with 0 whatever the helper's exit code was, and
-        // waited for every program the helper started.
+        // `powershell-helper-passes-the-exit-code`: the TS form ended with 0 whatever the helper's exit code was.
         let want_argv = if want["program"] == json!("powershell") && !is_game {
             passing_the_exit_code(&want["argv"])
         } else {
@@ -1500,21 +1499,14 @@ fn rewrite_strings(value: &mut Value, in_line: bool) {
 }
 
 /// The `powershell-helper-passes-the-exit-code` delta on the WANT side (quick 261229): the argv of a helper's PowerShell
-/// form, restated here from the recorded words. No recorded helper is a `legendary uninstall`, which keeps `-Wait`.
+/// form, restated here from the recorded words.
 fn passing_the_exit_code(argv: &Value) -> Value {
     let words = argv.as_array().expect("a recorded argv");
     assert_eq!(words[..2], [json!("-NoProfile"), json!("Start-Process")]);
-    let mut out = vec!["-NoProfile", "$p", "=", "Start-Process"];
-    out.extend(
-        words[2..]
-            .iter()
-            .map(|word| word.as_str().expect("a recorded word"))
-            .filter(|word| *word != "-Wait"),
-    );
-    out.extend(["-PassThru", "-ErrorAction", "Stop"]);
-    let wait = "; if ($p) { $null = $p.Handle ; $p.WaitForExit() } ; if ($null -eq $p.ExitCode) { exit 1 } ; exit $p.ExitCode";
-    out.extend(wait.split(' '));
-    json!(out)
+    let mut out = vec![json!("-NoProfile"), json!("exit"), json!("(Start-Process")];
+    out.extend_from_slice(&words[2..]);
+    out.extend(["-PassThru", "-ErrorAction", "Stop", ").ExitCode"].map(|word| json!(word)));
+    Value::Array(out)
 }
 
 /// `spawns.json`: each spawn's argv elements.
