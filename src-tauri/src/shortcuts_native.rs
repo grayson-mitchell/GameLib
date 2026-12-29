@@ -991,7 +991,7 @@ mod tests {
     }
 
     /// The `LaunchOptions` GameLib writes for the [`OnDisk`] game.
-    const GAMELIB_LAUNCH: &str = "gamelib://launch?appName=App&runner=legendary";
+    const OWN_LAUNCH_URL: &str = "gamelib://launch?appName=App&runner=legendary";
 
     /// WR-15: a same-titled entry that does not carry GameLib's launch URL stays, so the removal answers `false`
     /// and the next read still finds the game in Steam.
@@ -1017,7 +1017,7 @@ mod tests {
     fn a_removal_of_gamelibs_own_entry_answers_true() {
         let home = FakeHome::new("gamelib-shortcuts-removed-");
         let world = on_disk(home.root());
-        steam_shortcuts(home.root(), &[GAMELIB_LAUNCH]);
+        steam_shortcuts(home.root(), &[OWN_LAUNCH_URL]);
         let args = [json!("App"), json!("legendary")];
         assert_eq!(
             tauri::async_runtime::block_on(remove_from_steam_with(&world, &args)),
@@ -1041,11 +1041,11 @@ mod tests {
     fn a_second_entry_with_the_title_counts_as_still_in_steam_and_is_left_alone() {
         let home = FakeHome::new("gamelib-shortcuts-twins-");
         let world = on_disk(home.root());
-        let file = steam_shortcuts(home.root(), &[GAMELIB_LAUNCH, "users-own-entry"]);
+        let file = steam_shortcuts(home.root(), &[OWN_LAUNCH_URL, "users-own-entry"]);
         let args = [json!("App"), json!("legendary")];
         let remove = || tauri::async_runtime::block_on(remove_from_steam_with(&world, &args));
         assert_eq!(remove(), Ok(json!(false)));
-        assert!(!holds(&file, GAMELIB_LAUNCH));
+        assert!(!holds(&file, OWN_LAUNCH_URL));
         assert!(holds(&file, "users-own-entry"));
         assert_eq!(
             tauri::async_runtime::block_on(is_added_to_steam_with(&world, &args)),
@@ -1060,13 +1060,13 @@ mod tests {
     fn two_entries_gamelib_wrote_go_one_removal_at_a_time() {
         let home = FakeHome::new("gamelib-shortcuts-doubled-");
         let world = on_disk(home.root());
-        let file = steam_shortcuts(home.root(), &[GAMELIB_LAUNCH, GAMELIB_LAUNCH]);
+        let file = steam_shortcuts(home.root(), &[OWN_LAUNCH_URL, OWN_LAUNCH_URL]);
         let args = [json!("App"), json!("legendary")];
         let remove = || tauri::async_runtime::block_on(remove_from_steam_with(&world, &args));
         assert_eq!(remove(), Ok(json!(false)));
-        assert!(holds(&file, GAMELIB_LAUNCH));
+        assert!(holds(&file, OWN_LAUNCH_URL));
         assert_eq!(remove(), Ok(json!(true)));
-        assert!(!holds(&file, GAMELIB_LAUNCH));
+        assert!(!holds(&file, OWN_LAUNCH_URL));
     }
 
     /// RET-01's prohibition: `shortcutsExists` and `isAddedToSteam` create, change and remove nothing, over a profile
