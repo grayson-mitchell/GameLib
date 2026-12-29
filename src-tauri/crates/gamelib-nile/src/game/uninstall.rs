@@ -23,6 +23,7 @@ use gamelib_log::Level;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
+use super::before::show_not_installed;
 use super::install::failed_run;
 use crate::command::NileCommand;
 use crate::ctx::NileCtx;
@@ -70,9 +71,11 @@ async fn uninstall_claimed(ctx: &NileCtx, host: &RunnerHost, app: &str) -> Resul
     serde_json::to_value(&res).map_err(|_| "nile_uninstall:failed".to_string())
 }
 
-/// `NileGame.forceUninstall`: the game is dropped from nile's `installed.json` and the library's installed map. No process runs
-/// and nothing is sent to the renderer; the answer is `null` (the TS returned nothing).
+/// `NileGame.forceUninstall`: the game is dropped from nile's `installed.json` and shown as not installed. No process runs; the
+/// answer is `null` (the TS returned nothing). Dropping the record empties the whole installed map, so the map is read again
+/// here: without that every other Amazon game would look not installed until the next refresh.
 pub fn force_uninstall(ctx: &NileCtx, app: &str) -> Value {
     remove_from_installed_config(ctx, app);
+    show_not_installed(ctx, app);
     Value::Null
 }

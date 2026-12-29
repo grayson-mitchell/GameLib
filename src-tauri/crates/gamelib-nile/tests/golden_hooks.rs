@@ -33,7 +33,8 @@ const CASE_FLOOR: usize = 26;
 const TRACER: &str = "launch--linux--launched";
 
 /// The differences `deltas.json` names; the file holds exactly these.
-const DELTAS: [&str; 3] = [
+const DELTAS: [&str; 4] = [
+    "nile-force-uninstall-shows-the-game-as-gone",
     "nile-launch-facts-refuse-an-unknown-game",
     "nile-launch-refuses-an-unknown-or-unplain-app",
     "nile-launch-failure-says-the-game-did-not-start",
@@ -43,6 +44,14 @@ const DELTAS: [&str; 3] = [
 fn apply_deltas(id: &str, expected: &mut Value) {
     delta_unknown_game(id, expected);
     delta_did_not_start(id, expected);
+    delta_shown_as_gone(id, expected);
+}
+
+/// `nile-force-uninstall-shows-the-game-as-gone`: the renderer is told to reload, which the TS did not do.
+fn delta_shown_as_gone(id: &str, expected: &mut Value) {
+    if id == "force_uninstall--darwin--installed" {
+        expected["bus"] = json!([{ "channel": "refreshLibrary", "args": ["nile"] }]);
+    }
 }
 
 /// `nile-launch-failure-says-the-game-did-not-start` (G-92.2-2): the launch that threw says in one dialog that the game
@@ -249,7 +258,11 @@ async fn force_uninstall_drops_the_game_from_installed_json() {
 /// Each named difference is applied to the case it names, and to no other: the rewrite changes the golden.
 #[test]
 fn every_delta_changes_the_case_it_names_and_only_that_one() {
-    const DELTA_CASES: [&str; 2] = ["launch_facts--darwin--unknown-game", "launch--linux--threw"];
+    const DELTA_CASES: [&str; 3] = [
+        "launch_facts--darwin--unknown-game",
+        "launch--linux--threw",
+        "force_uninstall--darwin--installed",
+    ];
     for (id, golden) in golden_cases(FAMILY) {
         let mut expected = golden.clone();
         apply_deltas(&id, &mut expected);
