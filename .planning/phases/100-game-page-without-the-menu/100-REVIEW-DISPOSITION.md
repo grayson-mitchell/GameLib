@@ -3,26 +3,10 @@ phase: 100
 review: 100-REVIEW.md
 titles: json
 findings:
-  - id: CR-03
+  - id: CR-04
     severity: critical
     disposition: open
-    title: "Retry on a failed save sync ignores the sync gate, so a sync can run while the game is running or being moved"
-  - id: WR-12
-    severity: warning
-    disposition: open
-    title: "\"Open saves folder\" turns the sync failure's Retry into a button that does nothing"
-  - id: WR-13
-    severity: warning
-    disposition: open
-    title: "\"Open saves folder\" shows nothing while it looks the folder up, and each extra click opens the folder again"
-  - id: WR-14
-    severity: warning
-    disposition: open
-    title: "A lookup that errors is recorded as \"no saves folder\", which can lock Auto-sync on and make its Retry switch it off"
-  - id: WR-15
-    severity: warning
-    disposition: open
-    title: "Removing the Steam shortcut shows success even when the backend could not remove it"
+    title: "A sync chosen before the game starts or a move begins still runs, because the gate is never checked when the sync starts"
   - id: WR-16
     severity: warning
     disposition: open
@@ -31,6 +15,22 @@ findings:
     severity: warning
     disposition: open
     title: "Impossible-state guard — the three switches add invoke-timeout branches that cannot run"
+  - id: WR-18
+    severity: warning
+    disposition: open
+    title: "Leaving the Install tab during an Optional content change leaves a stale list, and the next switch removes the DLC just added"
+  - id: WR-19
+    severity: warning
+    disposition: open
+    title: "A GOG saves folder picked by hand after a failed lookup is stored without a name and later replaced by the default"
+  - id: WR-20
+    severity: warning
+    disposition: open
+    title: "The settings dialog's Sync button runs while the game is running or being moved, and forced syncs there ask nothing"
+  - id: IN-12
+    severity: info
+    disposition: open
+    title: "`desired` is computed from the `info` snapshot taken at mount, and the update treats it as the complete set to keep"
   - id: IN-14
     severity: info
     disposition: open
@@ -47,25 +47,45 @@ findings:
     severity: info
     disposition: open
     title: "Already-defended-elsewhere — `executeCloudSync` still looks up missing folders"
+  - id: IN-18
+    severity: info
+    disposition: open
+    title: "A rejected sync leaves the settings page's button stuck on \"Syncing\""
+  - id: CR-03
+    severity: critical
+    disposition: fixed
+    title: "Retry on a failed save sync ignores the sync gate, so a sync can run while the game is running or being moved"
+  - id: WR-12
+    severity: warning
+    disposition: fixed
+    title: "\"Open saves folder\" turns the sync failure's Retry into a button that does nothing"
+  - id: WR-13
+    severity: warning
+    disposition: fixed
+    title: "\"Open saves folder\" shows nothing while it looks the folder up, and each extra click opens the folder again"
+  - id: WR-14
+    severity: warning
+    disposition: fixed
+    title: "A lookup that errors is recorded as \"no saves folder\", which can lock Auto-sync on and make its Retry switch it off"
+  - id: WR-15
+    severity: warning
+    disposition: fixed
+    title: "Removing the Steam shortcut shows success even when the backend could not remove it"
   - id: WR-09
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Opt-in DLC switches ignore `installActionGates`, so they stay live during a move, verify, uninstall, folder change, sync, launch, and while the game is running"
   - id: WR-10
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "A failed or unavailable re-read replaces `info` with `null`, which removes the whole group together with the failure message it just set"
   - id: WR-11
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "Pending/failure handling is hand-rolled instead of `useRowAction` / `reportRowActionFailure`; an unguarded `logError` in a catch can leave every row stuck busy"
-  - id: IN-12
-    severity: info
-    disposition: open
-    title: "`desired` is computed from the `info` snapshot taken at mount, and the update treats it as the complete set to keep"
   - id: IN-13
     severity: info
-    disposition: open
+    disposition: fixed
     title: "Test coverage for the new rows skips the cases that carry the findings above"
   - id: WR-06
     severity: warning
@@ -151,31 +171,36 @@ findings:
     severity: info
     disposition: open
     title: "The footer play-time suffix appears for states that are not idle in practice"
-open: 32
-total: 37
-recorded: 2026-12-27T11:10:52.353Z
+open: 28
+total: 42
+recorded: 2026-12-29T04:18:02.412Z
 ---
 
 # Phase 100: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-03 | critical | open | - |
-| WR-12 | warning | open | - |
-| WR-13 | warning | open | - |
-| WR-14 | warning | open | - |
-| WR-15 | warning | open | - |
+| CR-04 | critical | open | - |
 | WR-16 | warning | open | - |
 | WR-17 | warning | open | - |
+| WR-18 | warning | open | - |
+| WR-19 | warning | open | - |
+| WR-20 | warning | open | - |
+| IN-12 | info | open | - |
 | IN-14 | info | open | - |
 | IN-15 | info | open | - |
 | IN-16 | info | open | - |
 | IN-17 | info | open | - |
-| WR-09 | warning | open | - (not in the current review) |
-| WR-10 | warning | open | - (not in the current review) |
-| WR-11 | warning | open | - (not in the current review) |
-| IN-12 | info | open | - (not in the current review) |
-| IN-13 | info | open | - (not in the current review) |
+| IN-18 | info | open | - |
+| CR-03 | critical | fixed | 100-22-SUMMARY.md (not in the current review) |
+| WR-12 | warning | fixed | 100-22-SUMMARY.md (not in the current review) |
+| WR-13 | warning | fixed | 100-22-SUMMARY.md (not in the current review) |
+| WR-14 | warning | fixed | 100-22-SUMMARY.md and 100-24-SUMMARY.md (not in the current review) |
+| WR-15 | warning | fixed | 100-23-SUMMARY.md (not in the current review) |
+| WR-09 | warning | fixed | 100-25-SUMMARY.md (not in the current review) |
+| WR-10 | warning | fixed | 100-25-SUMMARY.md (not in the current review) |
+| WR-11 | warning | fixed | 100-25-SUMMARY.md (not in the current review) |
+| IN-13 | info | fixed | 100-25-SUMMARY.md (not in the current review) |
 | WR-06 | warning | open | - (not in the current review) |
 | WR-07 | warning | open | - (not in the current review) |
 | WR-08 | warning | open | - (not in the current review) |
