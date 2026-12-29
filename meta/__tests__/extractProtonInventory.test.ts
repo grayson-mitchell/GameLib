@@ -221,6 +221,42 @@ describe('applyWirePolicy', () => {
 })
 
 describe('applyWirePolicy 58-06 passthrough', () => {
+  it('copies elemSize, and takes a repack struct size from the measured layout of its own type', () => {
+    const struct = (type: string) =>
+      applyWirePolicy(
+        [
+          {
+            slot: 0,
+            name: 'Get',
+            returns: 'bool',
+            returnKind: 'int32',
+            stackBytes: 8,
+            params: [
+              { name: 'out', type },
+              { name: 'ids', type: 'uint64*' }
+            ]
+          }
+        ],
+        'AbiFamily',
+        {
+          AbiFamily: {
+            Get: {
+              helperFlat: 'SteamAPI_IAbiFamily_Get',
+              params: {
+                out: { kind: 'out-struct', repack: true },
+                ids: { kind: 'out-buffer', sizeParam: 'n', elemSize: 8 }
+              }
+            }
+          }
+        }
+      )[0]?.params
+    expect(struct('w_SteamUGCDetails_t_128x*')?.[0]?.structSize).toBe(9776)
+    const newer = struct('w_SteamUGCDetails_t_160*')
+    expect(newer?.[0]?.structSize).toBe(9784)
+    expect(newer?.[1]?.elemSize).toBe(8)
+    expect(() => struct('w_Unmeasured_t*')).toThrow(/no measured layout/)
+  })
+
   it('copies structSize, capBytes, shimLocal and helperCustom into the manifest methods', () => {
     const methods = parseProtonThunks(fixtureText, 'AbiFamily', 'AbiFamily002')
     const policy: WirePolicy = {

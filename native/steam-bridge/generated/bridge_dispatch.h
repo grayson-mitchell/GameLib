@@ -5,7 +5,7 @@
  * native/steam-bridge/generated/steam_api_shim.c marshals the shim side
  * of. #include'd from native/steam-bridge/helper/bridge_helper.c.
  *
- * Interfaces covered: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, SteamMatchMaking009, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, SteamNetworking006, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, SteamUtils009, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, SteamUser020.
+ * Interfaces covered: SteamUser023, SteamFriends018, SteamUser016, SteamFriends011, SteamUtils005, STEAMAPPS_INTERFACE_VERSION004, STEAMUSERSTATS_INTERFACE_VERSION010, SteamFriends013, STEAMAPPS_INTERFACE_VERSION005, STEAMUSERSTATS_INTERFACE_VERSION011, SteamMatchMaking009, SteamUser019, SteamFriends015, SteamUtils008, STEAMAPPS_INTERFACE_VERSION008, SteamNetworking006, SteamUser021, SteamFriends017, SteamUtils010, STEAMUSERSTATS_INTERFACE_VERSION012, STEAMUSERSTATS_INTERFACE_VERSION013, STEAMUGC_INTERFACE_VERSION016, STEAMUGC_INTERFACE_VERSION017, STEAMUGC_INTERFACE_VERSION020, SteamUtils009, SteamUser018, SteamUtils007, STEAMAPPS_INTERFACE_VERSION007, SteamMatchMakingServers003, SteamNetworkingSockets013, SteamNetworkingUtils004, SteamNetworkingMessages002, SteamNetworkingSockets012, SteamUser020.
  */
 #ifndef GAMELIB_BRIDGE_DISPATCH_H
 #define GAMELIB_BRIDGE_DISPATCH_H
@@ -83,13 +83,22 @@ Request blob:
   - kind 'out-buffer' with capBytes: the same [u32 capacity], capped at the
     param's capBytes (up to WIRE_LARGE_MAX_BYTES) instead of
     WIRE_OUT_BUFFER_MAX_BYTES.
+  - elemSize on an in-buffer or out-buffer: the game's count is in elements;
+    len and capacity on the wire are still bytes (count * elemSize).
+  - kind 'in-string-array' (a SteamParamStringArray_t*): [u32 len][len bytes],
+    the strings back to back, each with its NUL. A NULL array or string, more
+    than WIRE_IN_STRING_ARRAY_MAX_COUNT strings, or more than
+    WIRE_IN_STRING_ARRAY_MAX_BYTES bytes packs [u32 WIRE_IN_STRING_ARRAY_MAX_BYTES
+    + 1] and no bytes, which the helper refuses.
 
 Response blob:
   - an 'out-value' with valueType 'uint16' (58-12) is 2 bytes on the wire and
     is written as a uint16_t into the game pointer.
   - then, for every 'out-struct' param in declaration order, after the
     out-buffers: [u8 present][structSize bytes]. The shim copies the bytes into
-    the game pointer only when that pointer is non-NULL and present is 1.
+    the game pointer only when that pointer is non-NULL and present is 1. The
+    bytes are always the x64 layout: a 'repack' param is copied field by field
+    from the mac layout, and is present only when the call returned true.
 
 Messages (58-15):
   - kind 'out-messages': nothing is sent (the sibling countParam is an
@@ -123,7 +132,7 @@ Method modes:
 // tuples BRIDGE_SHIM_TABLE_HASH (steam_api_shim.c) embeds -- a drift
 // between the two means the shim and this dispatch table disagree about
 // what is on the wire.
-#define BRIDGE_DISPATCH_TABLE_HASH "7d3be0e970e3"
+#define BRIDGE_DISPATCH_TABLE_HASH "130535e2795f"
 
 // Response scratch -- bridge_dispatch() never writes past respCap, which
 // the caller (bridge_helper.c) sizes to this constant.
@@ -278,6 +287,15 @@ static void *g_bd_self_steamuserstats_interface_version012;
 #define BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 31
 static BDAccessorFn_t g_bd_accessor_steamuserstats_interface_version013;
 static void *g_bd_self_steamuserstats_interface_version013;
+#define BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 49
+static BDAccessorFn_t g_bd_accessor_steamugc_interface_version016;
+static void *g_bd_self_steamugc_interface_version016;
+#define BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 50
+static BDAccessorFn_t g_bd_accessor_steamugc_interface_version017;
+static void *g_bd_self_steamugc_interface_version017;
+#define BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 51
+static BDAccessorFn_t g_bd_accessor_steamugc_interface_version020;
+static void *g_bd_self_steamugc_interface_version020;
 #define BD_ORDINAL_SteamUtils009 54
 static BDAccessorFn_t g_bd_accessor_steamutils009;
 static void *g_bd_self_steamutils009;
@@ -951,6 +969,372 @@ static BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName_t g_bd_fl
 #define BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats 20
 typedef int (*BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats_t)(void *, int);
 static BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats_t g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest 0
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2 1
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest 2
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest 3
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_t)(void *, const void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest 4
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult 5
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult_t)(void *, uint64_t, uint32_t, void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags 6
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag 7
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName 8
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL 9
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata 10
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren 11
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_t)(void *, uint64_t, uint32_t, void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic 12
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic_t)(void *, uint64_t, uint32_t, uint32_t, uint64_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews 13
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview 14
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t, uint32_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags 15
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2 16
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_t)(void *, uint64_t, uint32_t, const char *, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag 17
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest 18
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag 19
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup 20
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_t)(void *, uint64_t, const void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag 21
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs 22
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags 23
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription 24
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata 25
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren 26
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews 27
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly 28
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats 29
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetLanguage 30
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetLanguage_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetLanguage_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse 31
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter 32
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag 33
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetSearchText 34
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetSearchText_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetSearchText_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays 35
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange 36
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange 37
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag 38
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_t)(void *, uint64_t, const char *, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest 0
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2 1
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest 2
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest 3
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_t)(void *, const void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest 4
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult 5
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult_t)(void *, uint64_t, uint32_t, void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags 6
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag 7
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName 8
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL 9
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata 10
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren 11
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_t)(void *, uint64_t, uint32_t, void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic 12
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic_t)(void *, uint64_t, uint32_t, uint32_t, uint64_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews 13
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview 14
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t, uint32_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags 15
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2 16
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_t)(void *, uint64_t, uint32_t, const char *, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag 17
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors 18
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_t)(void *, uint64_t, uint32_t, void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest 19
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag 20
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup 21
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_t)(void *, uint64_t, const void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag 22
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs 23
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags 24
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription 25
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata 26
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren 27
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews 28
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly 29
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats 30
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetLanguage 31
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetLanguage_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetLanguage_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse 32
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter 33
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag 34
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetSearchText 35
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetSearchText_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetSearchText_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays 36
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange 37
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange 38
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag 39
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_t)(void *, uint64_t, const char *, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest 0
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2 1
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest 2
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_t)(void *, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest 3
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_t)(void *, const void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest 4
+typedef uint64_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult 5
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult_t)(void *, uint64_t, uint32_t, void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags 6
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag 7
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName 8
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL 9
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata 10
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_t)(void *, uint64_t, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren 11
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_t)(void *, uint64_t, uint32_t, void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic 12
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic_t)(void *, uint64_t, uint32_t, uint32_t, uint64_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews 13
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview 14
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t, uint32_t *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags 15
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2 16
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_t)(void *, uint64_t, uint32_t, const char *, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag 17
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_t)(void *, uint64_t, uint32_t, uint32_t, char *, uint32_t, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions 18
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData 19
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_t)(void *, uint64_t, uint32_t, uint32_t, char *, char *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors 20
+typedef uint32_t (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_t)(void *, uint64_t, uint32_t, void *, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest 21
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest_t)(void *, uint64_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag 22
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup 23
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_t)(void *, uint64_t, const void *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag 24
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs 25
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags 26
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription 27
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata 28
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren 29
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews 30
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly 31
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats 32
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetLanguage 33
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetLanguage_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetLanguage_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse 34
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery 35
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter 36
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag 37
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag_t)(void *, uint64_t, int);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetSearchText 38
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetSearchText_t)(void *, uint64_t, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetSearchText_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays 39
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays_t)(void *, uint64_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange 40
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange 41
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange_t)(void *, uint64_t, uint32_t, uint32_t);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange;
+#define BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag 42
+typedef int (*BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_t)(void *, uint64_t, const char *, const char *);
+static BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag;
 #define BD_SLOT_SteamUtils009_GetSecondsSinceAppActive 0
 typedef uint32_t (*BDFlatFn_SteamUtils009_GetSecondsSinceAppActive_t)(void *);
 static BDFlatFn_SteamUtils009_GetSecondsSinceAppActive_t g_bd_flat_SteamUtils009_GetSecondsSinceAppActive;
@@ -1683,6 +2067,134 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION013_GetNumAchievements = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_GetNumAchievements_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_GetNumAchievements");
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_GetAchievementName");
   g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats = (BDFlatFn_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats_t)dlsym(dylibHandle, "SteamAPI_ISteamUserStats_ResetAllStats");
+  g_bd_accessor_steamugc_interface_version016 = bd_probe_accessor(dylibHandle, log, "SteamAPI_SteamUGC_v", "SteamUGC", 36, 16);
+  g_bd_self_steamugc_interface_version016 = g_bd_accessor_steamugc_interface_version016 ? g_bd_accessor_steamugc_interface_version016() : NULL;
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUserUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestCursor");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SendQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCResult");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTagDisplayName");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCPreviewURL");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCStatistic");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryFirstUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_ReleaseQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTagGroup");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddExcludedTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnOnlyIDs");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnLongDescription");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnTotalOnly");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnPlaytimeStats");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetLanguage_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetLanguage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetAllowCachedResponse");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetCloudFileNameFilter");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetMatchAnyTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetSearchText_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetSearchText");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetRankedByTrendDays");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeCreatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeUpdatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredKeyValueTag");
+  g_bd_accessor_steamugc_interface_version017 = g_bd_accessor_steamugc_interface_version016;
+  g_bd_self_steamugc_interface_version017 = g_bd_accessor_steamugc_interface_version017 ? g_bd_accessor_steamugc_interface_version017() : NULL;
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUserUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestCursor");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SendQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCResult");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTagDisplayName");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCPreviewURL");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCStatistic");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryFirstUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCContentDescriptors");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_ReleaseQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTagGroup");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddExcludedTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnOnlyIDs");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnLongDescription");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnTotalOnly");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnPlaytimeStats");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetLanguage_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetLanguage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetAllowCachedResponse");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetCloudFileNameFilter");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetMatchAnyTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetSearchText_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetSearchText");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetRankedByTrendDays");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeCreatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeUpdatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredKeyValueTag");
+  g_bd_accessor_steamugc_interface_version020 = g_bd_accessor_steamugc_interface_version016;
+  g_bd_self_steamugc_interface_version020 = g_bd_accessor_steamugc_interface_version020 ? g_bd_accessor_steamugc_interface_version020() : NULL;
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUserUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestCursor");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SendQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCResult");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCTagDisplayName");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCPreviewURL");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCStatistic");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCNumKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2 = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryFirstUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCKeyValueTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetNumSupportedGameVersions");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetSupportedGameVersionData");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_GetQueryUGCContentDescriptors");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_ReleaseQueryUGCRequest");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredTagGroup");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddExcludedTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnOnlyIDs");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnKeyValueTags");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnLongDescription");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnMetadata");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnChildren");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnTotalOnly");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetReturnPlaytimeStats");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetLanguage_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetLanguage");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetAllowCachedResponse");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetAdminQuery");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetCloudFileNameFilter");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetMatchAnyTag");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetSearchText_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetSearchText");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetRankedByTrendDays");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeCreatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_SetTimeUpdatedDateRange");
+  g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag = (BDFlatFn_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_t)dlsym(dylibHandle, "SteamAPI_ISteamUGC_AddRequiredKeyValueTag");
   g_bd_accessor_steamutils009 = g_bd_accessor_steamutils005;
   g_bd_self_steamutils009 = g_bd_accessor_steamutils009 ? g_bd_accessor_steamutils009() : NULL;
   g_bd_flat_SteamUtils009_GetSecondsSinceAppActive = (BDFlatFn_SteamUtils009_GetSecondsSinceAppActive_t)dlsym(dylibHandle, "SteamAPI_ISteamUtils_GetSecondsSinceAppActive");
@@ -1851,7 +2363,7 @@ int bridge_dispatch_init(void *dylibHandle, void (*log)(const char *cat, const c
 
 // 53-06 (D-53-13): game-originated call trace tables. Not a wire tuple,
 // so BRIDGE_DISPATCH_TABLE_HASH is unaffected.
-#define BD_CALL_COUNT 357
+#define BD_CALL_COUNT 479
 static int bd_call_index(uint16_t ordinal, uint16_t slot) {
   switch (((uint32_t)ordinal << 16) | (uint32_t)slot) {
     case (((uint32_t)BD_ORDINAL_SteamUser023 << 16) | (uint32_t)BD_SLOT_SteamUser023_GetHSteamUser): return 0;
@@ -2068,149 +2580,271 @@ static int bd_call_index(uint16_t ordinal, uint16_t slot) {
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetNumAchievements): return 211;
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_GetAchievementName): return 212;
     case (((uint32_t)BD_ORDINAL_STEAMUSERSTATS_INTERFACE_VERSION013 << 16) | (uint32_t)BD_SLOT_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats): return 213;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceAppActive): return 214;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceComputerActive): return 215;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetConnectedUniverse): return 216;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetServerRealTime): return 217;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetIPCountry): return 218;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetCurrentBatteryPower): return 219;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetAppID): return 220;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsOverlayEnabled): return 221;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSteamUILanguage): return 222;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamRunningInVR): return 223;
-    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamInBigPictureMode): return 224;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetHSteamUser): return 225;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_BLoggedOn): return 226;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetSteamID): return 227;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetAuthSessionTicket): return 228;
-    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_CancelAuthTicket): return 229;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceAppActive): return 230;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceComputerActive): return 231;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetConnectedUniverse): return 232;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetServerRealTime): return 233;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetIPCountry): return 234;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetCurrentBatteryPower): return 235;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetAppID): return 236;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsOverlayEnabled): return 237;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSteamUILanguage): return 238;
-    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsSteamRunningInVR): return 239;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribed): return 240;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsLowViolence): return 241;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsCybercafe): return 242;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsVACBanned): return 243;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetCurrentGameLanguage): return 244;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAvailableGameLanguages): return 245;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedApp): return 246;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsDlcInstalled): return 247;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetEarliestPurchaseUnixTime): return 248;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedFromFreeWeekend): return 249;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetDLCCount): return 250;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled): return 251;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner): return 252;
-    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId): return 253;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestInternetServerList): return 254;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestLANServerList): return 255;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFriendsServerList): return 256;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFavoritesServerList): return 257;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestHistoryServerList): return 258;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestSpectatorServerList): return 259;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ReleaseRequest): return 260;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerDetails): return 261;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelQuery): return 262;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshQuery): return 263;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_IsRefreshing): return 264;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerCount): return 265;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshServer): return 266;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PingServer): return 267;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PlayerDetails): return 268;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerRules): return 269;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerFriends): return 270;
-    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelServerQuery): return 271;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketIP): return 272;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectByIPAddress): return 273;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketP2P): return 274;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectP2P): return 275;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_AcceptConnection): return 276;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseConnection): return 277;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseListenSocket): return 278;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionUserData): return 279;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionUserData): return 280;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionName): return 281;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionName): return 282;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SendMessageToConnection): return 283;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_FlushMessagesOnConnection): return 284;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnConnection): return 285;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionInfo): return 286;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionRealTimeStatus): return 287;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetDetailedConnectionStatus): return 288;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetListenSocketAddress): return 289;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateSocketPair): return 290;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConfigureConnectionLanes): return 291;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetIdentity): return 292;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_InitAuthentication): return 293;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetAuthenticationStatus): return 294;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreatePollGroup): return 295;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_DestroyPollGroup): return 296;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionPollGroup): return 297;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnPollGroup): return 298;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ResetIdentity): return 299;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRelayNetworkStatus): return 300;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalPingLocation): return 301;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeBetweenTwoLocations): return 302;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeFromLocalHost): return 303;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ConvertPingLocationToString): return 304;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ParsePingLocationString): return 305;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_CheckPingDataUpToDate): return 306;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPingToDataCenter): return 307;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetDirectPingToPOP): return 308;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPCount): return 309;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPList): return 310;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalTimestamp): return 311;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetIPv4FakeIPType): return 312;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRealIdentityForFakeIP): return 313;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_SetConfigValue): return 314;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValue): return 315;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValueInfo): return 316;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_IterateGenericEditableConfigValues): return 317;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_SendMessageToUser): return 318;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_ReceiveMessagesOnChannel): return 319;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_AcceptSessionWithUser): return 320;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseSessionWithUser): return 321;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseChannelWithUser): return 322;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_GetSessionConnectionInfo): return 323;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketIP): return 324;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectByIPAddress): return 325;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketP2P): return 326;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectP2P): return 327;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_AcceptConnection): return 328;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseConnection): return 329;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseListenSocket): return 330;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionUserData): return 331;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionUserData): return 332;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionName): return 333;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionName): return 334;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SendMessageToConnection): return 335;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_FlushMessagesOnConnection): return 336;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnConnection): return 337;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionInfo): return 338;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionRealTimeStatus): return 339;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetDetailedConnectionStatus): return 340;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetListenSocketAddress): return 341;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateSocketPair): return 342;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConfigureConnectionLanes): return 343;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetIdentity): return 344;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_InitAuthentication): return 345;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetAuthenticationStatus): return 346;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreatePollGroup): return 347;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_DestroyPollGroup): return 348;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionPollGroup): return 349;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup): return 350;
-    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ResetIdentity): return 351;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetHSteamUser): return 352;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_BLoggedOn): return 353;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetSteamID): return 354;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetAuthSessionTicket): return 355;
-    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_CancelAuthTicket): return 356;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest): return 214;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2): return 215;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest): return 216;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest): return 217;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest): return 218;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult): return 219;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags): return 220;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag): return 221;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName): return 222;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL): return 223;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata): return 224;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren): return 225;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic): return 226;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews): return 227;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview): return 228;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags): return 229;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2): return 230;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag): return 231;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest): return 232;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag): return 233;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup): return 234;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag): return 235;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs): return 236;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags): return 237;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription): return 238;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata): return 239;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren): return 240;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews): return 241;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly): return 242;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats): return 243;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetLanguage): return 244;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse): return 245;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter): return 246;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag): return 247;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetSearchText): return 248;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays): return 249;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange): return 250;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange): return 251;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION016 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag): return 252;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest): return 253;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2): return 254;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest): return 255;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest): return 256;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest): return 257;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult): return 258;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags): return 259;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag): return 260;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName): return 261;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL): return 262;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata): return 263;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren): return 264;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic): return 265;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews): return 266;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview): return 267;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags): return 268;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2): return 269;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag): return 270;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors): return 271;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest): return 272;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag): return 273;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup): return 274;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag): return 275;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs): return 276;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags): return 277;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription): return 278;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata): return 279;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren): return 280;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews): return 281;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly): return 282;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats): return 283;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetLanguage): return 284;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse): return 285;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter): return 286;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag): return 287;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetSearchText): return 288;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays): return 289;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange): return 290;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange): return 291;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION017 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag): return 292;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest): return 293;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2): return 294;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest): return 295;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest): return 296;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest): return 297;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult): return 298;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags): return 299;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag): return 300;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName): return 301;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL): return 302;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata): return 303;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren): return 304;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic): return 305;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews): return 306;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview): return 307;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags): return 308;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2): return 309;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag): return 310;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions): return 311;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData): return 312;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors): return 313;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest): return 314;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag): return 315;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup): return 316;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag): return 317;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs): return 318;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags): return 319;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription): return 320;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata): return 321;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren): return 322;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews): return 323;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly): return 324;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats): return 325;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetLanguage): return 326;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse): return 327;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery): return 328;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter): return 329;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag): return 330;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetSearchText): return 331;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays): return 332;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange): return 333;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange): return 334;
+    case (((uint32_t)BD_ORDINAL_STEAMUGC_INTERFACE_VERSION020 << 16) | (uint32_t)BD_SLOT_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag): return 335;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceAppActive): return 336;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSecondsSinceComputerActive): return 337;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetConnectedUniverse): return 338;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetServerRealTime): return 339;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetIPCountry): return 340;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetCurrentBatteryPower): return 341;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetAppID): return 342;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsOverlayEnabled): return 343;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_GetSteamUILanguage): return 344;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamRunningInVR): return 345;
+    case (((uint32_t)BD_ORDINAL_SteamUtils009 << 16) | (uint32_t)BD_SLOT_SteamUtils009_IsSteamInBigPictureMode): return 346;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetHSteamUser): return 347;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_BLoggedOn): return 348;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetSteamID): return 349;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_GetAuthSessionTicket): return 350;
+    case (((uint32_t)BD_ORDINAL_SteamUser018 << 16) | (uint32_t)BD_SLOT_SteamUser018_CancelAuthTicket): return 351;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceAppActive): return 352;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSecondsSinceComputerActive): return 353;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetConnectedUniverse): return 354;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetServerRealTime): return 355;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetIPCountry): return 356;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetCurrentBatteryPower): return 357;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetAppID): return 358;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsOverlayEnabled): return 359;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_GetSteamUILanguage): return 360;
+    case (((uint32_t)BD_ORDINAL_SteamUtils007 << 16) | (uint32_t)BD_SLOT_SteamUtils007_IsSteamRunningInVR): return 361;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribed): return 362;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsLowViolence): return 363;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsCybercafe): return 364;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsVACBanned): return 365;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetCurrentGameLanguage): return 366;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAvailableGameLanguages): return 367;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedApp): return 368;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsDlcInstalled): return 369;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetEarliestPurchaseUnixTime): return 370;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsSubscribedFromFreeWeekend): return 371;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetDLCCount): return 372;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_BIsAppInstalled): return 373;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppOwner): return 374;
+    case (((uint32_t)BD_ORDINAL_STEAMAPPS_INTERFACE_VERSION007 << 16) | (uint32_t)BD_SLOT_STEAMAPPS_INTERFACE_VERSION007_GetAppBuildId): return 375;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestInternetServerList): return 376;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestLANServerList): return 377;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFriendsServerList): return 378;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestFavoritesServerList): return 379;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestHistoryServerList): return 380;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RequestSpectatorServerList): return 381;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ReleaseRequest): return 382;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerDetails): return 383;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelQuery): return 384;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshQuery): return 385;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_IsRefreshing): return 386;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_GetServerCount): return 387;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_RefreshServer): return 388;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PingServer): return 389;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_PlayerDetails): return 390;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerRules): return 391;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_ServerFriends): return 392;
+    case (((uint32_t)BD_ORDINAL_SteamMatchMakingServers003 << 16) | (uint32_t)BD_SLOT_SteamMatchMakingServers003_CancelServerQuery): return 393;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketIP): return 394;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectByIPAddress): return 395;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateListenSocketP2P): return 396;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConnectP2P): return 397;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_AcceptConnection): return 398;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseConnection): return 399;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CloseListenSocket): return 400;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionUserData): return 401;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionUserData): return 402;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionName): return 403;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionName): return 404;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SendMessageToConnection): return 405;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_FlushMessagesOnConnection): return 406;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnConnection): return 407;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionInfo): return 408;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetConnectionRealTimeStatus): return 409;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetDetailedConnectionStatus): return 410;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetListenSocketAddress): return 411;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreateSocketPair): return 412;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ConfigureConnectionLanes): return 413;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetIdentity): return 414;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_InitAuthentication): return 415;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_GetAuthenticationStatus): return 416;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_CreatePollGroup): return 417;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_DestroyPollGroup): return 418;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_SetConnectionPollGroup): return 419;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ReceiveMessagesOnPollGroup): return 420;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets013 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets013_ResetIdentity): return 421;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRelayNetworkStatus): return 422;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalPingLocation): return 423;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeBetweenTwoLocations): return 424;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_EstimatePingTimeFromLocalHost): return 425;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ConvertPingLocationToString): return 426;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_ParsePingLocationString): return 427;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_CheckPingDataUpToDate): return 428;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPingToDataCenter): return 429;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetDirectPingToPOP): return 430;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPCount): return 431;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetPOPList): return 432;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetLocalTimestamp): return 433;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetIPv4FakeIPType): return 434;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetRealIdentityForFakeIP): return 435;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_SetConfigValue): return 436;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValue): return 437;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_GetConfigValueInfo): return 438;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingUtils004 << 16) | (uint32_t)BD_SLOT_SteamNetworkingUtils004_IterateGenericEditableConfigValues): return 439;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_SendMessageToUser): return 440;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_ReceiveMessagesOnChannel): return 441;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_AcceptSessionWithUser): return 442;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseSessionWithUser): return 443;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_CloseChannelWithUser): return 444;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingMessages002 << 16) | (uint32_t)BD_SLOT_SteamNetworkingMessages002_GetSessionConnectionInfo): return 445;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketIP): return 446;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectByIPAddress): return 447;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateListenSocketP2P): return 448;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConnectP2P): return 449;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_AcceptConnection): return 450;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseConnection): return 451;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CloseListenSocket): return 452;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionUserData): return 453;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionUserData): return 454;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionName): return 455;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionName): return 456;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SendMessageToConnection): return 457;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_FlushMessagesOnConnection): return 458;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnConnection): return 459;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionInfo): return 460;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetConnectionRealTimeStatus): return 461;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetDetailedConnectionStatus): return 462;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetListenSocketAddress): return 463;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreateSocketPair): return 464;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ConfigureConnectionLanes): return 465;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetIdentity): return 466;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_InitAuthentication): return 467;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_GetAuthenticationStatus): return 468;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_CreatePollGroup): return 469;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_DestroyPollGroup): return 470;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_SetConnectionPollGroup): return 471;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ReceiveMessagesOnPollGroup): return 472;
+    case (((uint32_t)BD_ORDINAL_SteamNetworkingSockets012 << 16) | (uint32_t)BD_SLOT_SteamNetworkingSockets012_ResetIdentity): return 473;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetHSteamUser): return 474;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_BLoggedOn): return 475;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetSteamID): return 476;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_GetAuthSessionTicket): return 477;
+    case (((uint32_t)BD_ORDINAL_SteamUser020 << 16) | (uint32_t)BD_SLOT_SteamUser020_CancelAuthTicket): return 478;
     default: return -1;
   }
 }
@@ -2430,149 +3064,271 @@ static const char *bd_call_name(int idx) {
     case 211: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetNumAchievements";
     case 212: return "STEAMUSERSTATS_INTERFACE_VERSION013.GetAchievementName";
     case 213: return "STEAMUSERSTATS_INTERFACE_VERSION013.ResetAllStats";
-    case 214: return "SteamUtils009.GetSecondsSinceAppActive";
-    case 215: return "SteamUtils009.GetSecondsSinceComputerActive";
-    case 216: return "SteamUtils009.GetConnectedUniverse";
-    case 217: return "SteamUtils009.GetServerRealTime";
-    case 218: return "SteamUtils009.GetIPCountry";
-    case 219: return "SteamUtils009.GetCurrentBatteryPower";
-    case 220: return "SteamUtils009.GetAppID";
-    case 221: return "SteamUtils009.IsOverlayEnabled";
-    case 222: return "SteamUtils009.GetSteamUILanguage";
-    case 223: return "SteamUtils009.IsSteamRunningInVR";
-    case 224: return "SteamUtils009.IsSteamInBigPictureMode";
-    case 225: return "SteamUser018.GetHSteamUser";
-    case 226: return "SteamUser018.BLoggedOn";
-    case 227: return "SteamUser018.GetSteamID";
-    case 228: return "SteamUser018.GetAuthSessionTicket";
-    case 229: return "SteamUser018.CancelAuthTicket";
-    case 230: return "SteamUtils007.GetSecondsSinceAppActive";
-    case 231: return "SteamUtils007.GetSecondsSinceComputerActive";
-    case 232: return "SteamUtils007.GetConnectedUniverse";
-    case 233: return "SteamUtils007.GetServerRealTime";
-    case 234: return "SteamUtils007.GetIPCountry";
-    case 235: return "SteamUtils007.GetCurrentBatteryPower";
-    case 236: return "SteamUtils007.GetAppID";
-    case 237: return "SteamUtils007.IsOverlayEnabled";
-    case 238: return "SteamUtils007.GetSteamUILanguage";
-    case 239: return "SteamUtils007.IsSteamRunningInVR";
-    case 240: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribed";
-    case 241: return "STEAMAPPS_INTERFACE_VERSION007.BIsLowViolence";
-    case 242: return "STEAMAPPS_INTERFACE_VERSION007.BIsCybercafe";
-    case 243: return "STEAMAPPS_INTERFACE_VERSION007.BIsVACBanned";
-    case 244: return "STEAMAPPS_INTERFACE_VERSION007.GetCurrentGameLanguage";
-    case 245: return "STEAMAPPS_INTERFACE_VERSION007.GetAvailableGameLanguages";
-    case 246: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedApp";
-    case 247: return "STEAMAPPS_INTERFACE_VERSION007.BIsDlcInstalled";
-    case 248: return "STEAMAPPS_INTERFACE_VERSION007.GetEarliestPurchaseUnixTime";
-    case 249: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedFromFreeWeekend";
-    case 250: return "STEAMAPPS_INTERFACE_VERSION007.GetDLCCount";
-    case 251: return "STEAMAPPS_INTERFACE_VERSION007.BIsAppInstalled";
-    case 252: return "STEAMAPPS_INTERFACE_VERSION007.GetAppOwner";
-    case 253: return "STEAMAPPS_INTERFACE_VERSION007.GetAppBuildId";
-    case 254: return "SteamMatchMakingServers003.RequestInternetServerList";
-    case 255: return "SteamMatchMakingServers003.RequestLANServerList";
-    case 256: return "SteamMatchMakingServers003.RequestFriendsServerList";
-    case 257: return "SteamMatchMakingServers003.RequestFavoritesServerList";
-    case 258: return "SteamMatchMakingServers003.RequestHistoryServerList";
-    case 259: return "SteamMatchMakingServers003.RequestSpectatorServerList";
-    case 260: return "SteamMatchMakingServers003.ReleaseRequest";
-    case 261: return "SteamMatchMakingServers003.GetServerDetails";
-    case 262: return "SteamMatchMakingServers003.CancelQuery";
-    case 263: return "SteamMatchMakingServers003.RefreshQuery";
-    case 264: return "SteamMatchMakingServers003.IsRefreshing";
-    case 265: return "SteamMatchMakingServers003.GetServerCount";
-    case 266: return "SteamMatchMakingServers003.RefreshServer";
-    case 267: return "SteamMatchMakingServers003.PingServer";
-    case 268: return "SteamMatchMakingServers003.PlayerDetails";
-    case 269: return "SteamMatchMakingServers003.ServerRules";
-    case 270: return "SteamMatchMakingServers003.ServerFriends";
-    case 271: return "SteamMatchMakingServers003.CancelServerQuery";
-    case 272: return "SteamNetworkingSockets013.CreateListenSocketIP";
-    case 273: return "SteamNetworkingSockets013.ConnectByIPAddress";
-    case 274: return "SteamNetworkingSockets013.CreateListenSocketP2P";
-    case 275: return "SteamNetworkingSockets013.ConnectP2P";
-    case 276: return "SteamNetworkingSockets013.AcceptConnection";
-    case 277: return "SteamNetworkingSockets013.CloseConnection";
-    case 278: return "SteamNetworkingSockets013.CloseListenSocket";
-    case 279: return "SteamNetworkingSockets013.SetConnectionUserData";
-    case 280: return "SteamNetworkingSockets013.GetConnectionUserData";
-    case 281: return "SteamNetworkingSockets013.SetConnectionName";
-    case 282: return "SteamNetworkingSockets013.GetConnectionName";
-    case 283: return "SteamNetworkingSockets013.SendMessageToConnection";
-    case 284: return "SteamNetworkingSockets013.FlushMessagesOnConnection";
-    case 285: return "SteamNetworkingSockets013.ReceiveMessagesOnConnection";
-    case 286: return "SteamNetworkingSockets013.GetConnectionInfo";
-    case 287: return "SteamNetworkingSockets013.GetConnectionRealTimeStatus";
-    case 288: return "SteamNetworkingSockets013.GetDetailedConnectionStatus";
-    case 289: return "SteamNetworkingSockets013.GetListenSocketAddress";
-    case 290: return "SteamNetworkingSockets013.CreateSocketPair";
-    case 291: return "SteamNetworkingSockets013.ConfigureConnectionLanes";
-    case 292: return "SteamNetworkingSockets013.GetIdentity";
-    case 293: return "SteamNetworkingSockets013.InitAuthentication";
-    case 294: return "SteamNetworkingSockets013.GetAuthenticationStatus";
-    case 295: return "SteamNetworkingSockets013.CreatePollGroup";
-    case 296: return "SteamNetworkingSockets013.DestroyPollGroup";
-    case 297: return "SteamNetworkingSockets013.SetConnectionPollGroup";
-    case 298: return "SteamNetworkingSockets013.ReceiveMessagesOnPollGroup";
-    case 299: return "SteamNetworkingSockets013.ResetIdentity";
-    case 300: return "SteamNetworkingUtils004.GetRelayNetworkStatus";
-    case 301: return "SteamNetworkingUtils004.GetLocalPingLocation";
-    case 302: return "SteamNetworkingUtils004.EstimatePingTimeBetweenTwoLocations";
-    case 303: return "SteamNetworkingUtils004.EstimatePingTimeFromLocalHost";
-    case 304: return "SteamNetworkingUtils004.ConvertPingLocationToString";
-    case 305: return "SteamNetworkingUtils004.ParsePingLocationString";
-    case 306: return "SteamNetworkingUtils004.CheckPingDataUpToDate";
-    case 307: return "SteamNetworkingUtils004.GetPingToDataCenter";
-    case 308: return "SteamNetworkingUtils004.GetDirectPingToPOP";
-    case 309: return "SteamNetworkingUtils004.GetPOPCount";
-    case 310: return "SteamNetworkingUtils004.GetPOPList";
-    case 311: return "SteamNetworkingUtils004.GetLocalTimestamp";
-    case 312: return "SteamNetworkingUtils004.GetIPv4FakeIPType";
-    case 313: return "SteamNetworkingUtils004.GetRealIdentityForFakeIP";
-    case 314: return "SteamNetworkingUtils004.SetConfigValue";
-    case 315: return "SteamNetworkingUtils004.GetConfigValue";
-    case 316: return "SteamNetworkingUtils004.GetConfigValueInfo";
-    case 317: return "SteamNetworkingUtils004.IterateGenericEditableConfigValues";
-    case 318: return "SteamNetworkingMessages002.SendMessageToUser";
-    case 319: return "SteamNetworkingMessages002.ReceiveMessagesOnChannel";
-    case 320: return "SteamNetworkingMessages002.AcceptSessionWithUser";
-    case 321: return "SteamNetworkingMessages002.CloseSessionWithUser";
-    case 322: return "SteamNetworkingMessages002.CloseChannelWithUser";
-    case 323: return "SteamNetworkingMessages002.GetSessionConnectionInfo";
-    case 324: return "SteamNetworkingSockets012.CreateListenSocketIP";
-    case 325: return "SteamNetworkingSockets012.ConnectByIPAddress";
-    case 326: return "SteamNetworkingSockets012.CreateListenSocketP2P";
-    case 327: return "SteamNetworkingSockets012.ConnectP2P";
-    case 328: return "SteamNetworkingSockets012.AcceptConnection";
-    case 329: return "SteamNetworkingSockets012.CloseConnection";
-    case 330: return "SteamNetworkingSockets012.CloseListenSocket";
-    case 331: return "SteamNetworkingSockets012.SetConnectionUserData";
-    case 332: return "SteamNetworkingSockets012.GetConnectionUserData";
-    case 333: return "SteamNetworkingSockets012.SetConnectionName";
-    case 334: return "SteamNetworkingSockets012.GetConnectionName";
-    case 335: return "SteamNetworkingSockets012.SendMessageToConnection";
-    case 336: return "SteamNetworkingSockets012.FlushMessagesOnConnection";
-    case 337: return "SteamNetworkingSockets012.ReceiveMessagesOnConnection";
-    case 338: return "SteamNetworkingSockets012.GetConnectionInfo";
-    case 339: return "SteamNetworkingSockets012.GetConnectionRealTimeStatus";
-    case 340: return "SteamNetworkingSockets012.GetDetailedConnectionStatus";
-    case 341: return "SteamNetworkingSockets012.GetListenSocketAddress";
-    case 342: return "SteamNetworkingSockets012.CreateSocketPair";
-    case 343: return "SteamNetworkingSockets012.ConfigureConnectionLanes";
-    case 344: return "SteamNetworkingSockets012.GetIdentity";
-    case 345: return "SteamNetworkingSockets012.InitAuthentication";
-    case 346: return "SteamNetworkingSockets012.GetAuthenticationStatus";
-    case 347: return "SteamNetworkingSockets012.CreatePollGroup";
-    case 348: return "SteamNetworkingSockets012.DestroyPollGroup";
-    case 349: return "SteamNetworkingSockets012.SetConnectionPollGroup";
-    case 350: return "SteamNetworkingSockets012.ReceiveMessagesOnPollGroup";
-    case 351: return "SteamNetworkingSockets012.ResetIdentity";
-    case 352: return "SteamUser020.GetHSteamUser";
-    case 353: return "SteamUser020.BLoggedOn";
-    case 354: return "SteamUser020.GetSteamID";
-    case 355: return "SteamUser020.GetAuthSessionTicket";
-    case 356: return "SteamUser020.CancelAuthTicket";
+    case 214: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUserUGCRequest";
+    case 215: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest_2";
+    case 216: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest";
+    case 217: return "STEAMUGC_INTERFACE_VERSION016.CreateQueryUGCDetailsRequest";
+    case 218: return "STEAMUGC_INTERFACE_VERSION016.SendQueryUGCRequest";
+    case 219: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCResult";
+    case 220: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumTags";
+    case 221: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTag";
+    case 222: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTagDisplayName";
+    case 223: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCPreviewURL";
+    case 224: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCMetadata";
+    case 225: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCChildren";
+    case 226: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCStatistic";
+    case 227: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumAdditionalPreviews";
+    case 228: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCAdditionalPreview";
+    case 229: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumKeyValueTags";
+    case 230: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag_2";
+    case 231: return "STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag";
+    case 232: return "STEAMUGC_INTERFACE_VERSION016.ReleaseQueryUGCRequest";
+    case 233: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTag";
+    case 234: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredTagGroup";
+    case 235: return "STEAMUGC_INTERFACE_VERSION016.AddExcludedTag";
+    case 236: return "STEAMUGC_INTERFACE_VERSION016.SetReturnOnlyIDs";
+    case 237: return "STEAMUGC_INTERFACE_VERSION016.SetReturnKeyValueTags";
+    case 238: return "STEAMUGC_INTERFACE_VERSION016.SetReturnLongDescription";
+    case 239: return "STEAMUGC_INTERFACE_VERSION016.SetReturnMetadata";
+    case 240: return "STEAMUGC_INTERFACE_VERSION016.SetReturnChildren";
+    case 241: return "STEAMUGC_INTERFACE_VERSION016.SetReturnAdditionalPreviews";
+    case 242: return "STEAMUGC_INTERFACE_VERSION016.SetReturnTotalOnly";
+    case 243: return "STEAMUGC_INTERFACE_VERSION016.SetReturnPlaytimeStats";
+    case 244: return "STEAMUGC_INTERFACE_VERSION016.SetLanguage";
+    case 245: return "STEAMUGC_INTERFACE_VERSION016.SetAllowCachedResponse";
+    case 246: return "STEAMUGC_INTERFACE_VERSION016.SetCloudFileNameFilter";
+    case 247: return "STEAMUGC_INTERFACE_VERSION016.SetMatchAnyTag";
+    case 248: return "STEAMUGC_INTERFACE_VERSION016.SetSearchText";
+    case 249: return "STEAMUGC_INTERFACE_VERSION016.SetRankedByTrendDays";
+    case 250: return "STEAMUGC_INTERFACE_VERSION016.SetTimeCreatedDateRange";
+    case 251: return "STEAMUGC_INTERFACE_VERSION016.SetTimeUpdatedDateRange";
+    case 252: return "STEAMUGC_INTERFACE_VERSION016.AddRequiredKeyValueTag";
+    case 253: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUserUGCRequest";
+    case 254: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest_2";
+    case 255: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest";
+    case 256: return "STEAMUGC_INTERFACE_VERSION017.CreateQueryUGCDetailsRequest";
+    case 257: return "STEAMUGC_INTERFACE_VERSION017.SendQueryUGCRequest";
+    case 258: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCResult";
+    case 259: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumTags";
+    case 260: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTag";
+    case 261: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTagDisplayName";
+    case 262: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCPreviewURL";
+    case 263: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCMetadata";
+    case 264: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCChildren";
+    case 265: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCStatistic";
+    case 266: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumAdditionalPreviews";
+    case 267: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCAdditionalPreview";
+    case 268: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumKeyValueTags";
+    case 269: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag_2";
+    case 270: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag";
+    case 271: return "STEAMUGC_INTERFACE_VERSION017.GetQueryUGCContentDescriptors";
+    case 272: return "STEAMUGC_INTERFACE_VERSION017.ReleaseQueryUGCRequest";
+    case 273: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTag";
+    case 274: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredTagGroup";
+    case 275: return "STEAMUGC_INTERFACE_VERSION017.AddExcludedTag";
+    case 276: return "STEAMUGC_INTERFACE_VERSION017.SetReturnOnlyIDs";
+    case 277: return "STEAMUGC_INTERFACE_VERSION017.SetReturnKeyValueTags";
+    case 278: return "STEAMUGC_INTERFACE_VERSION017.SetReturnLongDescription";
+    case 279: return "STEAMUGC_INTERFACE_VERSION017.SetReturnMetadata";
+    case 280: return "STEAMUGC_INTERFACE_VERSION017.SetReturnChildren";
+    case 281: return "STEAMUGC_INTERFACE_VERSION017.SetReturnAdditionalPreviews";
+    case 282: return "STEAMUGC_INTERFACE_VERSION017.SetReturnTotalOnly";
+    case 283: return "STEAMUGC_INTERFACE_VERSION017.SetReturnPlaytimeStats";
+    case 284: return "STEAMUGC_INTERFACE_VERSION017.SetLanguage";
+    case 285: return "STEAMUGC_INTERFACE_VERSION017.SetAllowCachedResponse";
+    case 286: return "STEAMUGC_INTERFACE_VERSION017.SetCloudFileNameFilter";
+    case 287: return "STEAMUGC_INTERFACE_VERSION017.SetMatchAnyTag";
+    case 288: return "STEAMUGC_INTERFACE_VERSION017.SetSearchText";
+    case 289: return "STEAMUGC_INTERFACE_VERSION017.SetRankedByTrendDays";
+    case 290: return "STEAMUGC_INTERFACE_VERSION017.SetTimeCreatedDateRange";
+    case 291: return "STEAMUGC_INTERFACE_VERSION017.SetTimeUpdatedDateRange";
+    case 292: return "STEAMUGC_INTERFACE_VERSION017.AddRequiredKeyValueTag";
+    case 293: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUserUGCRequest";
+    case 294: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest_2";
+    case 295: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest";
+    case 296: return "STEAMUGC_INTERFACE_VERSION020.CreateQueryUGCDetailsRequest";
+    case 297: return "STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest";
+    case 298: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCResult";
+    case 299: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumTags";
+    case 300: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTag";
+    case 301: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTagDisplayName";
+    case 302: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCPreviewURL";
+    case 303: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCMetadata";
+    case 304: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCChildren";
+    case 305: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCStatistic";
+    case 306: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumAdditionalPreviews";
+    case 307: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCAdditionalPreview";
+    case 308: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumKeyValueTags";
+    case 309: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag_2";
+    case 310: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag";
+    case 311: return "STEAMUGC_INTERFACE_VERSION020.GetNumSupportedGameVersions";
+    case 312: return "STEAMUGC_INTERFACE_VERSION020.GetSupportedGameVersionData";
+    case 313: return "STEAMUGC_INTERFACE_VERSION020.GetQueryUGCContentDescriptors";
+    case 314: return "STEAMUGC_INTERFACE_VERSION020.ReleaseQueryUGCRequest";
+    case 315: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTag";
+    case 316: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredTagGroup";
+    case 317: return "STEAMUGC_INTERFACE_VERSION020.AddExcludedTag";
+    case 318: return "STEAMUGC_INTERFACE_VERSION020.SetReturnOnlyIDs";
+    case 319: return "STEAMUGC_INTERFACE_VERSION020.SetReturnKeyValueTags";
+    case 320: return "STEAMUGC_INTERFACE_VERSION020.SetReturnLongDescription";
+    case 321: return "STEAMUGC_INTERFACE_VERSION020.SetReturnMetadata";
+    case 322: return "STEAMUGC_INTERFACE_VERSION020.SetReturnChildren";
+    case 323: return "STEAMUGC_INTERFACE_VERSION020.SetReturnAdditionalPreviews";
+    case 324: return "STEAMUGC_INTERFACE_VERSION020.SetReturnTotalOnly";
+    case 325: return "STEAMUGC_INTERFACE_VERSION020.SetReturnPlaytimeStats";
+    case 326: return "STEAMUGC_INTERFACE_VERSION020.SetLanguage";
+    case 327: return "STEAMUGC_INTERFACE_VERSION020.SetAllowCachedResponse";
+    case 328: return "STEAMUGC_INTERFACE_VERSION020.SetAdminQuery";
+    case 329: return "STEAMUGC_INTERFACE_VERSION020.SetCloudFileNameFilter";
+    case 330: return "STEAMUGC_INTERFACE_VERSION020.SetMatchAnyTag";
+    case 331: return "STEAMUGC_INTERFACE_VERSION020.SetSearchText";
+    case 332: return "STEAMUGC_INTERFACE_VERSION020.SetRankedByTrendDays";
+    case 333: return "STEAMUGC_INTERFACE_VERSION020.SetTimeCreatedDateRange";
+    case 334: return "STEAMUGC_INTERFACE_VERSION020.SetTimeUpdatedDateRange";
+    case 335: return "STEAMUGC_INTERFACE_VERSION020.AddRequiredKeyValueTag";
+    case 336: return "SteamUtils009.GetSecondsSinceAppActive";
+    case 337: return "SteamUtils009.GetSecondsSinceComputerActive";
+    case 338: return "SteamUtils009.GetConnectedUniverse";
+    case 339: return "SteamUtils009.GetServerRealTime";
+    case 340: return "SteamUtils009.GetIPCountry";
+    case 341: return "SteamUtils009.GetCurrentBatteryPower";
+    case 342: return "SteamUtils009.GetAppID";
+    case 343: return "SteamUtils009.IsOverlayEnabled";
+    case 344: return "SteamUtils009.GetSteamUILanguage";
+    case 345: return "SteamUtils009.IsSteamRunningInVR";
+    case 346: return "SteamUtils009.IsSteamInBigPictureMode";
+    case 347: return "SteamUser018.GetHSteamUser";
+    case 348: return "SteamUser018.BLoggedOn";
+    case 349: return "SteamUser018.GetSteamID";
+    case 350: return "SteamUser018.GetAuthSessionTicket";
+    case 351: return "SteamUser018.CancelAuthTicket";
+    case 352: return "SteamUtils007.GetSecondsSinceAppActive";
+    case 353: return "SteamUtils007.GetSecondsSinceComputerActive";
+    case 354: return "SteamUtils007.GetConnectedUniverse";
+    case 355: return "SteamUtils007.GetServerRealTime";
+    case 356: return "SteamUtils007.GetIPCountry";
+    case 357: return "SteamUtils007.GetCurrentBatteryPower";
+    case 358: return "SteamUtils007.GetAppID";
+    case 359: return "SteamUtils007.IsOverlayEnabled";
+    case 360: return "SteamUtils007.GetSteamUILanguage";
+    case 361: return "SteamUtils007.IsSteamRunningInVR";
+    case 362: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribed";
+    case 363: return "STEAMAPPS_INTERFACE_VERSION007.BIsLowViolence";
+    case 364: return "STEAMAPPS_INTERFACE_VERSION007.BIsCybercafe";
+    case 365: return "STEAMAPPS_INTERFACE_VERSION007.BIsVACBanned";
+    case 366: return "STEAMAPPS_INTERFACE_VERSION007.GetCurrentGameLanguage";
+    case 367: return "STEAMAPPS_INTERFACE_VERSION007.GetAvailableGameLanguages";
+    case 368: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedApp";
+    case 369: return "STEAMAPPS_INTERFACE_VERSION007.BIsDlcInstalled";
+    case 370: return "STEAMAPPS_INTERFACE_VERSION007.GetEarliestPurchaseUnixTime";
+    case 371: return "STEAMAPPS_INTERFACE_VERSION007.BIsSubscribedFromFreeWeekend";
+    case 372: return "STEAMAPPS_INTERFACE_VERSION007.GetDLCCount";
+    case 373: return "STEAMAPPS_INTERFACE_VERSION007.BIsAppInstalled";
+    case 374: return "STEAMAPPS_INTERFACE_VERSION007.GetAppOwner";
+    case 375: return "STEAMAPPS_INTERFACE_VERSION007.GetAppBuildId";
+    case 376: return "SteamMatchMakingServers003.RequestInternetServerList";
+    case 377: return "SteamMatchMakingServers003.RequestLANServerList";
+    case 378: return "SteamMatchMakingServers003.RequestFriendsServerList";
+    case 379: return "SteamMatchMakingServers003.RequestFavoritesServerList";
+    case 380: return "SteamMatchMakingServers003.RequestHistoryServerList";
+    case 381: return "SteamMatchMakingServers003.RequestSpectatorServerList";
+    case 382: return "SteamMatchMakingServers003.ReleaseRequest";
+    case 383: return "SteamMatchMakingServers003.GetServerDetails";
+    case 384: return "SteamMatchMakingServers003.CancelQuery";
+    case 385: return "SteamMatchMakingServers003.RefreshQuery";
+    case 386: return "SteamMatchMakingServers003.IsRefreshing";
+    case 387: return "SteamMatchMakingServers003.GetServerCount";
+    case 388: return "SteamMatchMakingServers003.RefreshServer";
+    case 389: return "SteamMatchMakingServers003.PingServer";
+    case 390: return "SteamMatchMakingServers003.PlayerDetails";
+    case 391: return "SteamMatchMakingServers003.ServerRules";
+    case 392: return "SteamMatchMakingServers003.ServerFriends";
+    case 393: return "SteamMatchMakingServers003.CancelServerQuery";
+    case 394: return "SteamNetworkingSockets013.CreateListenSocketIP";
+    case 395: return "SteamNetworkingSockets013.ConnectByIPAddress";
+    case 396: return "SteamNetworkingSockets013.CreateListenSocketP2P";
+    case 397: return "SteamNetworkingSockets013.ConnectP2P";
+    case 398: return "SteamNetworkingSockets013.AcceptConnection";
+    case 399: return "SteamNetworkingSockets013.CloseConnection";
+    case 400: return "SteamNetworkingSockets013.CloseListenSocket";
+    case 401: return "SteamNetworkingSockets013.SetConnectionUserData";
+    case 402: return "SteamNetworkingSockets013.GetConnectionUserData";
+    case 403: return "SteamNetworkingSockets013.SetConnectionName";
+    case 404: return "SteamNetworkingSockets013.GetConnectionName";
+    case 405: return "SteamNetworkingSockets013.SendMessageToConnection";
+    case 406: return "SteamNetworkingSockets013.FlushMessagesOnConnection";
+    case 407: return "SteamNetworkingSockets013.ReceiveMessagesOnConnection";
+    case 408: return "SteamNetworkingSockets013.GetConnectionInfo";
+    case 409: return "SteamNetworkingSockets013.GetConnectionRealTimeStatus";
+    case 410: return "SteamNetworkingSockets013.GetDetailedConnectionStatus";
+    case 411: return "SteamNetworkingSockets013.GetListenSocketAddress";
+    case 412: return "SteamNetworkingSockets013.CreateSocketPair";
+    case 413: return "SteamNetworkingSockets013.ConfigureConnectionLanes";
+    case 414: return "SteamNetworkingSockets013.GetIdentity";
+    case 415: return "SteamNetworkingSockets013.InitAuthentication";
+    case 416: return "SteamNetworkingSockets013.GetAuthenticationStatus";
+    case 417: return "SteamNetworkingSockets013.CreatePollGroup";
+    case 418: return "SteamNetworkingSockets013.DestroyPollGroup";
+    case 419: return "SteamNetworkingSockets013.SetConnectionPollGroup";
+    case 420: return "SteamNetworkingSockets013.ReceiveMessagesOnPollGroup";
+    case 421: return "SteamNetworkingSockets013.ResetIdentity";
+    case 422: return "SteamNetworkingUtils004.GetRelayNetworkStatus";
+    case 423: return "SteamNetworkingUtils004.GetLocalPingLocation";
+    case 424: return "SteamNetworkingUtils004.EstimatePingTimeBetweenTwoLocations";
+    case 425: return "SteamNetworkingUtils004.EstimatePingTimeFromLocalHost";
+    case 426: return "SteamNetworkingUtils004.ConvertPingLocationToString";
+    case 427: return "SteamNetworkingUtils004.ParsePingLocationString";
+    case 428: return "SteamNetworkingUtils004.CheckPingDataUpToDate";
+    case 429: return "SteamNetworkingUtils004.GetPingToDataCenter";
+    case 430: return "SteamNetworkingUtils004.GetDirectPingToPOP";
+    case 431: return "SteamNetworkingUtils004.GetPOPCount";
+    case 432: return "SteamNetworkingUtils004.GetPOPList";
+    case 433: return "SteamNetworkingUtils004.GetLocalTimestamp";
+    case 434: return "SteamNetworkingUtils004.GetIPv4FakeIPType";
+    case 435: return "SteamNetworkingUtils004.GetRealIdentityForFakeIP";
+    case 436: return "SteamNetworkingUtils004.SetConfigValue";
+    case 437: return "SteamNetworkingUtils004.GetConfigValue";
+    case 438: return "SteamNetworkingUtils004.GetConfigValueInfo";
+    case 439: return "SteamNetworkingUtils004.IterateGenericEditableConfigValues";
+    case 440: return "SteamNetworkingMessages002.SendMessageToUser";
+    case 441: return "SteamNetworkingMessages002.ReceiveMessagesOnChannel";
+    case 442: return "SteamNetworkingMessages002.AcceptSessionWithUser";
+    case 443: return "SteamNetworkingMessages002.CloseSessionWithUser";
+    case 444: return "SteamNetworkingMessages002.CloseChannelWithUser";
+    case 445: return "SteamNetworkingMessages002.GetSessionConnectionInfo";
+    case 446: return "SteamNetworkingSockets012.CreateListenSocketIP";
+    case 447: return "SteamNetworkingSockets012.ConnectByIPAddress";
+    case 448: return "SteamNetworkingSockets012.CreateListenSocketP2P";
+    case 449: return "SteamNetworkingSockets012.ConnectP2P";
+    case 450: return "SteamNetworkingSockets012.AcceptConnection";
+    case 451: return "SteamNetworkingSockets012.CloseConnection";
+    case 452: return "SteamNetworkingSockets012.CloseListenSocket";
+    case 453: return "SteamNetworkingSockets012.SetConnectionUserData";
+    case 454: return "SteamNetworkingSockets012.GetConnectionUserData";
+    case 455: return "SteamNetworkingSockets012.SetConnectionName";
+    case 456: return "SteamNetworkingSockets012.GetConnectionName";
+    case 457: return "SteamNetworkingSockets012.SendMessageToConnection";
+    case 458: return "SteamNetworkingSockets012.FlushMessagesOnConnection";
+    case 459: return "SteamNetworkingSockets012.ReceiveMessagesOnConnection";
+    case 460: return "SteamNetworkingSockets012.GetConnectionInfo";
+    case 461: return "SteamNetworkingSockets012.GetConnectionRealTimeStatus";
+    case 462: return "SteamNetworkingSockets012.GetDetailedConnectionStatus";
+    case 463: return "SteamNetworkingSockets012.GetListenSocketAddress";
+    case 464: return "SteamNetworkingSockets012.CreateSocketPair";
+    case 465: return "SteamNetworkingSockets012.ConfigureConnectionLanes";
+    case 466: return "SteamNetworkingSockets012.GetIdentity";
+    case 467: return "SteamNetworkingSockets012.InitAuthentication";
+    case 468: return "SteamNetworkingSockets012.GetAuthenticationStatus";
+    case 469: return "SteamNetworkingSockets012.CreatePollGroup";
+    case 470: return "SteamNetworkingSockets012.DestroyPollGroup";
+    case 471: return "SteamNetworkingSockets012.SetConnectionPollGroup";
+    case 472: return "SteamNetworkingSockets012.ReceiveMessagesOnPollGroup";
+    case 473: return "SteamNetworkingSockets012.ResetIdentity";
+    case 474: return "SteamUser020.GetHSteamUser";
+    case 475: return "SteamUser020.BLoggedOn";
+    case 476: return "SteamUser020.GetSteamID";
+    case 477: return "SteamUser020.GetAuthSessionTicket";
+    case 478: return "SteamUser020.CancelAuthTicket";
     default: return "";
   }
 }
@@ -5710,6 +6466,2679 @@ uint8_t bridge_dispatch(uint16_t ordinal, uint16_t slot, const uint8_t *arg, uin
       if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
       int arg_bAchievementsToo; memcpy(&arg_bAchievementsToo, arg + 0u, 4);
       int __ret = g_bd_flat_STEAMUSERSTATS_INTERFACE_VERSION013_ResetAllStats(g_bd_self_steamuserstats_interface_version013, arg_bAchievementsToo);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 0u): { // STEAMUGC_INTERFACE_VERSION016.CreateQueryUserUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unAccountID; memcpy(&arg_unAccountID, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eListType; memcpy(&arg_eListType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingUGCType; memcpy(&arg_eMatchingUGCType, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eSortOrder; memcpy(&arg_eSortOrder, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (argLen < (((((0u + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((((0u + 4) + 4) + 4) + 4) + 4), 4);
+      if (argLen < ((((((0u + 4) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((((0u + 4) + 4) + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest(g_bd_self_steamugc_interface_version016, arg_unAccountID, arg_eListType, arg_eMatchingUGCType, arg_eSortOrder, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 1u): { // STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2 == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_pchCursor_buf[4096 + 1];
+      const char *arg_pchCursor = NULL;
+      uint32_t arg_pchCursor_len = 0;
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchCursor_len, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (arg_pchCursor_len != 0xFFFFFFFFu) {
+        if (arg_pchCursor_len > 4096 || argLen < ((((0u + 4) + 4) + 4) + 4) + 4 + arg_pchCursor_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_pchCursor_buf, arg + ((((0u + 4) + 4) + 4) + 4) + 4, arg_pchCursor_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_pchCursor_buf[arg_pchCursor_len] = '\0';
+        arg_pchCursor = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2_pchCursor_buf;
+      } else {
+        arg_pchCursor_len = 0;
+      }
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2(g_bd_self_steamugc_interface_version016, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_pchCursor);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 2u): { // STEAMUGC_INTERFACE_VERSION016.CreateQueryAllUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest(g_bd_self_steamugc_interface_version016, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 3u): { // STEAMUGC_INTERFACE_VERSION016.CreateQueryUGCDetailsRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf[61440];
+      uint32_t arg_pvecPublishedFileID_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pvecPublishedFileID_len, arg + 0u, 4);
+      if (arg_pvecPublishedFileID_len > 61440 || (uint64_t)argLen < (uint64_t)(0u) + 4u + arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // in-buffer past cap or argLen -- T-58-16
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf, arg + 0u + 4, arg_pvecPublishedFileID_len);
+      const void *arg_pvecPublishedFileID = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf;
+      if (argLen < (0u + 4 + arg_pvecPublishedFileID_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unNumPublishedFileIDs; memcpy(&arg_unNumPublishedFileIDs, arg + (0u + 4 + arg_pvecPublishedFileID_len), 4);
+      if ((int64_t)arg_unNumPublishedFileIDs * 8 != (int64_t)arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // lenParam must equal the bytes sent -- T-58-16
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest(g_bd_self_steamugc_interface_version016, arg_pvecPublishedFileID, arg_unNumPublishedFileIDs);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 4u): { // STEAMUGC_INTERFACE_VERSION016.SendQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest(g_bd_self_steamugc_interface_version016, arg_handle);
+      if (__ret != 0) gl_helper_cr_track((uint64_t)__ret, 3401);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 5u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCResult
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      _Alignas(8) uint8_t arg_pDetails_buf[10788];
+      memset(arg_pDetails_buf, 0, 10788);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_pDetails_buf);
+      if (respCap < 9781) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t respEnd = 4;
+      resp[respEnd] = (__ret & 0xff) != 0;
+      memset(resp + respEnd + 1, 0, 9776);
+      memcpy(resp + respEnd + 1 + 0, arg_pDetails_buf + 0, 8);
+      memcpy(resp + respEnd + 1 + 8, arg_pDetails_buf + 8, 4);
+      memcpy(resp + respEnd + 1 + 12, arg_pDetails_buf + 12, 4);
+      memcpy(resp + respEnd + 1 + 16, arg_pDetails_buf + 16, 4);
+      memcpy(resp + respEnd + 1 + 20, arg_pDetails_buf + 20, 4);
+      memcpy(resp + respEnd + 1 + 24, arg_pDetails_buf + 24, 129);
+      memcpy(resp + respEnd + 1 + 153, arg_pDetails_buf + 153, 8003);
+      memcpy(resp + respEnd + 1 + 8160, arg_pDetails_buf + 8156, 8);
+      memcpy(resp + respEnd + 1 + 8168, arg_pDetails_buf + 8164, 4);
+      memcpy(resp + respEnd + 1 + 8172, arg_pDetails_buf + 8168, 4);
+      memcpy(resp + respEnd + 1 + 8176, arg_pDetails_buf + 8172, 4);
+      memcpy(resp + respEnd + 1 + 8180, arg_pDetails_buf + 8176, 4);
+      memcpy(resp + respEnd + 1 + 8184, arg_pDetails_buf + 8180, 1);
+      memcpy(resp + respEnd + 1 + 8185, arg_pDetails_buf + 8181, 1);
+      memcpy(resp + respEnd + 1 + 8186, arg_pDetails_buf + 8182, 1);
+      memcpy(resp + respEnd + 1 + 8187, arg_pDetails_buf + 8183, 1025);
+      memcpy(resp + respEnd + 1 + 9216, arg_pDetails_buf + 9208, 8);
+      memcpy(resp + respEnd + 1 + 9224, arg_pDetails_buf + 9216, 8);
+      memcpy(resp + respEnd + 1 + 9232, arg_pDetails_buf + 9224, 260);
+      memcpy(resp + respEnd + 1 + 9492, arg_pDetails_buf + 9484, 4);
+      memcpy(resp + respEnd + 1 + 9496, arg_pDetails_buf + 9488, 4);
+      memcpy(resp + respEnd + 1 + 9500, arg_pDetails_buf + 9492, 256);
+      memcpy(resp + respEnd + 1 + 9756, arg_pDetails_buf + 9748, 4);
+      memcpy(resp + respEnd + 1 + 9760, arg_pDetails_buf + 9752, 4);
+      memcpy(resp + respEnd + 1 + 9764, arg_pDetails_buf + 9756, 4);
+      memcpy(resp + respEnd + 1 + 9768, arg_pDetails_buf + 9760, 4);
+      respEnd += 1 + 9776;
+      *respLen = respEnd;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 6u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags(g_bd_self_steamugc_interface_version016, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 7u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 8u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCTagDisplayName
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 9u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCPreviewURL
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_pchURL_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchURL = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURL, arg + ((0u + 8) + 4), 4);
+      if (cap_pchURL > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchURL > respCap - 8) cap_pchURL = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_pchURL_buf, 0, cap_pchURL); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURL) arg_cchURLSize = (uint32_t)cap_pchURL;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_pchURL_buf, arg_cchURLSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchURL = cap_pchURL;
+      memcpy(resp + 4, &outLen_pchURL, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL_pchURL_buf, outLen_pchURL);
+      *respLen = 4 + 4 + outLen_pchURL;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 10u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_pchMetadata_buf[8192];
+      uint32_t cap_pchMetadata = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchMetadata, arg + ((0u + 8) + 4), 4);
+      if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchMetadata > respCap - 8) cap_pchMetadata = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_pchMetadata_buf, 0, cap_pchMetadata); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchMetadatasize; memcpy(&arg_cchMetadatasize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchMetadatasize < 0 || (int64_t)arg_cchMetadatasize > (int64_t)cap_pchMetadata) arg_cchMetadatasize = (uint32_t)cap_pchMetadata;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_pchMetadata_buf, arg_cchMetadatasize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchMetadata = cap_pchMetadata;
+      memcpy(resp + 4, &outLen_pchMetadata, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata_pchMetadata_buf, outLen_pchMetadata);
+      *respLen = 4 + 4 + outLen_pchMetadata;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 11u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_pvecPublishedFileID_buf[61440];
+      uint32_t cap_pvecPublishedFileID = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pvecPublishedFileID, arg + ((0u + 8) + 4), 4);
+      if (cap_pvecPublishedFileID > 61440) cap_pvecPublishedFileID = 61440;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pvecPublishedFileID > respCap - 8) cap_pvecPublishedFileID = (uint32_t)(respCap - 8); // response must fit the scratch
+      cap_pvecPublishedFileID -= cap_pvecPublishedFileID % 8; // whole elements
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_pvecPublishedFileID_buf, 0, cap_pvecPublishedFileID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cMaxEntries; memcpy(&arg_cMaxEntries, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cMaxEntries < 0 || (int64_t)arg_cMaxEntries > (int64_t)(cap_pvecPublishedFileID / 8)) arg_cMaxEntries = (uint32_t)(cap_pvecPublishedFileID / 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_pvecPublishedFileID_buf, arg_cMaxEntries);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pvecPublishedFileID = cap_pvecPublishedFileID;
+      memcpy(resp + 4, &outLen_pvecPublishedFileID, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren_pvecPublishedFileID_buf, outLen_pvecPublishedFileID);
+      *respLen = 4 + 4 + outLen_pvecPublishedFileID;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 12u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCStatistic
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eStatType; memcpy(&arg_eStatType, arg + ((0u + 8) + 4), 4);
+      uint64_t arg_pStatValue = 0;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_eStatType, &arg_pStatValue);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pStatValue, 8);
+      *respLen = 12;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 13u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews(g_bd_self_steamugc_interface_version016, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 14u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCAdditionalPreview
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_previewIndex; memcpy(&arg_previewIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf[4096];
+      uint32_t cap_pchURLOrVideoID = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURLOrVideoID, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchURLOrVideoID > respCap - 16) cap_pchURLOrVideoID = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, 0, cap_pchURLOrVideoID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf[4096];
+      uint32_t cap_pchOriginalFileName = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchOriginalFileName, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchOriginalFileName > respCap - 16) cap_pchOriginalFileName = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, 0, cap_pchOriginalFileName); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchOriginalFileNameSize; memcpy(&arg_cchOriginalFileNameSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      uint32_t arg_pPreviewType = 0;
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURLOrVideoID) arg_cchURLSize = (uint32_t)cap_pchURLOrVideoID;
+      if ((int64_t)arg_cchOriginalFileNameSize < 0 || (int64_t)arg_cchOriginalFileNameSize > (int64_t)cap_pchOriginalFileName) arg_cchOriginalFileNameSize = (uint32_t)cap_pchOriginalFileName;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_previewIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, arg_cchURLSize, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, arg_cchOriginalFileNameSize, &arg_pPreviewType);
+      if (respCap < 16) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pPreviewType, 4);
+      uint32_t bufOff = 8;
+      uint32_t outLen_pchURLOrVideoID = cap_pchURLOrVideoID;
+      if (respCap < bufOff + 4 + outLen_pchURLOrVideoID) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchURLOrVideoID, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, outLen_pchURLOrVideoID);
+      bufOff += 4 + outLen_pchURLOrVideoID;
+      uint32_t outLen_pchOriginalFileName = cap_pchOriginalFileName;
+      if (respCap < bufOff + 4 + outLen_pchOriginalFileName) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchOriginalFileName, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, outLen_pchOriginalFileName);
+      bufOff += 4 + outLen_pchOriginalFileName;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 15u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCNumKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags(g_bd_self_steamugc_interface_version016, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 16u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2 == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchKey_buf[4096 + 1];
+      const char *arg_pchKey = NULL;
+      uint32_t arg_pchKey_len = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchKey_len, arg + ((0u + 8) + 4), 4);
+      if (arg_pchKey_len != 0xFFFFFFFFu) {
+        if (arg_pchKey_len > 4096 || argLen < ((0u + 8) + 4) + 4 + arg_pchKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchKey_buf, arg + ((0u + 8) + 4) + 4, arg_pchKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchKey_buf[arg_pchKey_len] = '\0';
+        arg_pchKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchKey_buf;
+      } else {
+        arg_pchKey_len = 0;
+      }
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4 + arg_pchKey_len), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_pchKey, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 17u): { // STEAMUGC_INTERFACE_VERSION016.GetQueryUGCKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_keyValueTagIndex; memcpy(&arg_keyValueTagIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchKey_buf[4096];
+      uint32_t cap_pchKey = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchKey, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchKey > 4096) cap_pchKey = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchKey > respCap - 12) cap_pchKey = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchKey_buf, 0, cap_pchKey); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchKeySize; memcpy(&arg_cchKeySize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchValue_buf[4096];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchValue > 4096) cap_pchValue = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 12) cap_pchValue = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchKeySize < 0 || (int64_t)arg_cchKeySize > (int64_t)cap_pchKey) arg_cchKeySize = (uint32_t)cap_pchKey;
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_index, arg_keyValueTagIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchKey_buf, arg_cchKeySize, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t bufOff = 4;
+      uint32_t outLen_pchKey = cap_pchKey;
+      if (respCap < bufOff + 4 + outLen_pchKey) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchKey, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchKey_buf, outLen_pchKey);
+      bufOff += 4 + outLen_pchKey;
+      uint32_t outLen_pchValue = cap_pchValue;
+      if (respCap < bufOff + 4 + outLen_pchValue) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchValue, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_pchValue_buf, outLen_pchValue);
+      bufOff += 4 + outLen_pchValue;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 18u): { // STEAMUGC_INTERFACE_VERSION016.ReleaseQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest(g_bd_self_steamugc_interface_version016, arg_handle);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 19u): { // STEAMUGC_INTERFACE_VERSION016.AddRequiredTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 20u): { // STEAMUGC_INTERFACE_VERSION016.AddRequiredTagGroup
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf[4096];
+      static const char *g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf_ptrs[256];
+      struct { const char **strs; int32_t count; } arg_pTagGroups_native = { g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf_ptrs, 0 };
+      const void *arg_pTagGroups = &arg_pTagGroups_native;
+      uint32_t arg_pTagGroups_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagGroups_len, arg + (0u + 8), 4);
+      if (arg_pTagGroups_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagGroups_len) { *respLen = 0; return 1; }
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf, arg + (0u + 8) + 4, arg_pTagGroups_len);
+      if (arg_pTagGroups_len > 0 && g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf[arg_pTagGroups_len - 1] != '\0') { *respLen = 0; return 1; }
+      for (uint32_t so = 0; so < arg_pTagGroups_len; so += (uint32_t)strlen(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf + so) + 1) {
+        if (arg_pTagGroups_native.count >= 256) { *respLen = 0; return 1; }
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf_ptrs[arg_pTagGroups_native.count++] = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup_pTagGroups_buf + so;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup(g_bd_self_steamugc_interface_version016, arg_handle, arg_pTagGroups);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 21u): { // STEAMUGC_INTERFACE_VERSION016.AddExcludedTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 22u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnOnlyIDs
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnOnlyIDs; memcpy(&arg_bReturnOnlyIDs, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnOnlyIDs);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 23u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnKeyValueTags; memcpy(&arg_bReturnKeyValueTags, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnKeyValueTags);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 24u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnLongDescription
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnLongDescription; memcpy(&arg_bReturnLongDescription, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnLongDescription);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 25u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnMetadata; memcpy(&arg_bReturnMetadata, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnMetadata);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 26u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnChildren; memcpy(&arg_bReturnChildren, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnChildren);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 27u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnAdditionalPreviews; memcpy(&arg_bReturnAdditionalPreviews, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnAdditionalPreviews);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 28u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnTotalOnly
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnTotalOnly; memcpy(&arg_bReturnTotalOnly, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly(g_bd_self_steamugc_interface_version016, arg_handle, arg_bReturnTotalOnly);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 29u): { // STEAMUGC_INTERFACE_VERSION016.SetReturnPlaytimeStats
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats(g_bd_self_steamugc_interface_version016, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 30u): { // STEAMUGC_INTERFACE_VERSION016.SetLanguage
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage_pchLanguage_buf[4096 + 1];
+      const char *arg_pchLanguage = NULL;
+      uint32_t arg_pchLanguage_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchLanguage_len, arg + (0u + 8), 4);
+      if (arg_pchLanguage_len != 0xFFFFFFFFu) {
+        if (arg_pchLanguage_len > 4096 || argLen < (0u + 8) + 4 + arg_pchLanguage_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage_pchLanguage_buf, arg + (0u + 8) + 4, arg_pchLanguage_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage_pchLanguage_buf[arg_pchLanguage_len] = '\0';
+        arg_pchLanguage = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage_pchLanguage_buf;
+      } else {
+        arg_pchLanguage_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetLanguage(g_bd_self_steamugc_interface_version016, arg_handle, arg_pchLanguage);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 31u): { // STEAMUGC_INTERFACE_VERSION016.SetAllowCachedResponse
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unMaxAgeSeconds; memcpy(&arg_unMaxAgeSeconds, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse(g_bd_self_steamugc_interface_version016, arg_handle, arg_unMaxAgeSeconds);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 32u): { // STEAMUGC_INTERFACE_VERSION016.SetCloudFileNameFilter
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_pMatchCloudFileName_buf[4096 + 1];
+      const char *arg_pMatchCloudFileName = NULL;
+      uint32_t arg_pMatchCloudFileName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pMatchCloudFileName_len, arg + (0u + 8), 4);
+      if (arg_pMatchCloudFileName_len != 0xFFFFFFFFu) {
+        if (arg_pMatchCloudFileName_len > 4096 || argLen < (0u + 8) + 4 + arg_pMatchCloudFileName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_pMatchCloudFileName_buf, arg + (0u + 8) + 4, arg_pMatchCloudFileName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_pMatchCloudFileName_buf[arg_pMatchCloudFileName_len] = '\0';
+        arg_pMatchCloudFileName = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter_pMatchCloudFileName_buf;
+      } else {
+        arg_pMatchCloudFileName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter(g_bd_self_steamugc_interface_version016, arg_handle, arg_pMatchCloudFileName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 33u): { // STEAMUGC_INTERFACE_VERSION016.SetMatchAnyTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bMatchAnyTag; memcpy(&arg_bMatchAnyTag, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_bMatchAnyTag);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 34u): { // STEAMUGC_INTERFACE_VERSION016.SetSearchText
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText_pSearchText_buf[4096 + 1];
+      const char *arg_pSearchText = NULL;
+      uint32_t arg_pSearchText_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pSearchText_len, arg + (0u + 8), 4);
+      if (arg_pSearchText_len != 0xFFFFFFFFu) {
+        if (arg_pSearchText_len > 4096 || argLen < (0u + 8) + 4 + arg_pSearchText_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText_pSearchText_buf, arg + (0u + 8) + 4, arg_pSearchText_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText_pSearchText_buf[arg_pSearchText_len] = '\0';
+        arg_pSearchText = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText_pSearchText_buf;
+      } else {
+        arg_pSearchText_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetSearchText(g_bd_self_steamugc_interface_version016, arg_handle, arg_pSearchText);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 35u): { // STEAMUGC_INTERFACE_VERSION016.SetRankedByTrendDays
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays(g_bd_self_steamugc_interface_version016, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 36u): { // STEAMUGC_INTERFACE_VERSION016.SetTimeCreatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange(g_bd_self_steamugc_interface_version016, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 37u): { // STEAMUGC_INTERFACE_VERSION016.SetTimeUpdatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange(g_bd_self_steamugc_interface_version016, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)49) << 16 | 38u): { // STEAMUGC_INTERFACE_VERSION016.AddRequiredKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag == NULL || g_bd_self_steamugc_interface_version016 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pKey_buf[4096 + 1];
+      const char *arg_pKey = NULL;
+      uint32_t arg_pKey_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pKey_len, arg + (0u + 8), 4);
+      if (arg_pKey_len != 0xFFFFFFFFu) {
+        if (arg_pKey_len > 4096 || argLen < (0u + 8) + 4 + arg_pKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pKey_buf, arg + (0u + 8) + 4, arg_pKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pKey_buf[arg_pKey_len] = '\0';
+        arg_pKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pKey_buf;
+      } else {
+        arg_pKey_len = 0;
+      }
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pValue_buf[4096 + 1];
+      const char *arg_pValue = NULL;
+      uint32_t arg_pValue_len = 0;
+      if (argLen < ((0u + 8) + 4 + arg_pKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pValue_len, arg + ((0u + 8) + 4 + arg_pKey_len), 4);
+      if (arg_pValue_len != 0xFFFFFFFFu) {
+        if (arg_pValue_len > 4096 || argLen < ((0u + 8) + 4 + arg_pKey_len) + 4 + arg_pValue_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pValue_buf, arg + ((0u + 8) + 4 + arg_pKey_len) + 4, arg_pValue_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pValue_buf[arg_pValue_len] = '\0';
+        arg_pValue = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag_pValue_buf;
+      } else {
+        arg_pValue_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag(g_bd_self_steamugc_interface_version016, arg_handle, arg_pKey, arg_pValue);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 0u): { // STEAMUGC_INTERFACE_VERSION017.CreateQueryUserUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unAccountID; memcpy(&arg_unAccountID, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eListType; memcpy(&arg_eListType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingUGCType; memcpy(&arg_eMatchingUGCType, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eSortOrder; memcpy(&arg_eSortOrder, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (argLen < (((((0u + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((((0u + 4) + 4) + 4) + 4) + 4), 4);
+      if (argLen < ((((((0u + 4) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((((0u + 4) + 4) + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest(g_bd_self_steamugc_interface_version017, arg_unAccountID, arg_eListType, arg_eMatchingUGCType, arg_eSortOrder, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 1u): { // STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2 == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_pchCursor_buf[4096 + 1];
+      const char *arg_pchCursor = NULL;
+      uint32_t arg_pchCursor_len = 0;
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchCursor_len, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (arg_pchCursor_len != 0xFFFFFFFFu) {
+        if (arg_pchCursor_len > 4096 || argLen < ((((0u + 4) + 4) + 4) + 4) + 4 + arg_pchCursor_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_pchCursor_buf, arg + ((((0u + 4) + 4) + 4) + 4) + 4, arg_pchCursor_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_pchCursor_buf[arg_pchCursor_len] = '\0';
+        arg_pchCursor = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2_pchCursor_buf;
+      } else {
+        arg_pchCursor_len = 0;
+      }
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2(g_bd_self_steamugc_interface_version017, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_pchCursor);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 2u): { // STEAMUGC_INTERFACE_VERSION017.CreateQueryAllUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest(g_bd_self_steamugc_interface_version017, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 3u): { // STEAMUGC_INTERFACE_VERSION017.CreateQueryUGCDetailsRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf[61440];
+      uint32_t arg_pvecPublishedFileID_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pvecPublishedFileID_len, arg + 0u, 4);
+      if (arg_pvecPublishedFileID_len > 61440 || (uint64_t)argLen < (uint64_t)(0u) + 4u + arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // in-buffer past cap or argLen -- T-58-16
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf, arg + 0u + 4, arg_pvecPublishedFileID_len);
+      const void *arg_pvecPublishedFileID = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf;
+      if (argLen < (0u + 4 + arg_pvecPublishedFileID_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unNumPublishedFileIDs; memcpy(&arg_unNumPublishedFileIDs, arg + (0u + 4 + arg_pvecPublishedFileID_len), 4);
+      if ((int64_t)arg_unNumPublishedFileIDs * 8 != (int64_t)arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // lenParam must equal the bytes sent -- T-58-16
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest(g_bd_self_steamugc_interface_version017, arg_pvecPublishedFileID, arg_unNumPublishedFileIDs);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 4u): { // STEAMUGC_INTERFACE_VERSION017.SendQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest(g_bd_self_steamugc_interface_version017, arg_handle);
+      if (__ret != 0) gl_helper_cr_track((uint64_t)__ret, 3401);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 5u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCResult
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      _Alignas(8) uint8_t arg_pDetails_buf[10788];
+      memset(arg_pDetails_buf, 0, 10788);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_pDetails_buf);
+      if (respCap < 9781) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t respEnd = 4;
+      resp[respEnd] = (__ret & 0xff) != 0;
+      memset(resp + respEnd + 1, 0, 9776);
+      memcpy(resp + respEnd + 1 + 0, arg_pDetails_buf + 0, 8);
+      memcpy(resp + respEnd + 1 + 8, arg_pDetails_buf + 8, 4);
+      memcpy(resp + respEnd + 1 + 12, arg_pDetails_buf + 12, 4);
+      memcpy(resp + respEnd + 1 + 16, arg_pDetails_buf + 16, 4);
+      memcpy(resp + respEnd + 1 + 20, arg_pDetails_buf + 20, 4);
+      memcpy(resp + respEnd + 1 + 24, arg_pDetails_buf + 24, 129);
+      memcpy(resp + respEnd + 1 + 153, arg_pDetails_buf + 153, 8003);
+      memcpy(resp + respEnd + 1 + 8160, arg_pDetails_buf + 8156, 8);
+      memcpy(resp + respEnd + 1 + 8168, arg_pDetails_buf + 8164, 4);
+      memcpy(resp + respEnd + 1 + 8172, arg_pDetails_buf + 8168, 4);
+      memcpy(resp + respEnd + 1 + 8176, arg_pDetails_buf + 8172, 4);
+      memcpy(resp + respEnd + 1 + 8180, arg_pDetails_buf + 8176, 4);
+      memcpy(resp + respEnd + 1 + 8184, arg_pDetails_buf + 8180, 1);
+      memcpy(resp + respEnd + 1 + 8185, arg_pDetails_buf + 8181, 1);
+      memcpy(resp + respEnd + 1 + 8186, arg_pDetails_buf + 8182, 1);
+      memcpy(resp + respEnd + 1 + 8187, arg_pDetails_buf + 8183, 1025);
+      memcpy(resp + respEnd + 1 + 9216, arg_pDetails_buf + 9208, 8);
+      memcpy(resp + respEnd + 1 + 9224, arg_pDetails_buf + 9216, 8);
+      memcpy(resp + respEnd + 1 + 9232, arg_pDetails_buf + 9224, 260);
+      memcpy(resp + respEnd + 1 + 9492, arg_pDetails_buf + 9484, 4);
+      memcpy(resp + respEnd + 1 + 9496, arg_pDetails_buf + 9488, 4);
+      memcpy(resp + respEnd + 1 + 9500, arg_pDetails_buf + 9492, 256);
+      memcpy(resp + respEnd + 1 + 9756, arg_pDetails_buf + 9748, 4);
+      memcpy(resp + respEnd + 1 + 9760, arg_pDetails_buf + 9752, 4);
+      memcpy(resp + respEnd + 1 + 9764, arg_pDetails_buf + 9756, 4);
+      memcpy(resp + respEnd + 1 + 9768, arg_pDetails_buf + 9760, 4);
+      respEnd += 1 + 9776;
+      *respLen = respEnd;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 6u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags(g_bd_self_steamugc_interface_version017, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 7u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 8u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCTagDisplayName
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 9u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCPreviewURL
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_pchURL_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchURL = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURL, arg + ((0u + 8) + 4), 4);
+      if (cap_pchURL > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchURL > respCap - 8) cap_pchURL = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_pchURL_buf, 0, cap_pchURL); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURL) arg_cchURLSize = (uint32_t)cap_pchURL;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_pchURL_buf, arg_cchURLSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchURL = cap_pchURL;
+      memcpy(resp + 4, &outLen_pchURL, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL_pchURL_buf, outLen_pchURL);
+      *respLen = 4 + 4 + outLen_pchURL;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 10u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_pchMetadata_buf[8192];
+      uint32_t cap_pchMetadata = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchMetadata, arg + ((0u + 8) + 4), 4);
+      if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchMetadata > respCap - 8) cap_pchMetadata = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_pchMetadata_buf, 0, cap_pchMetadata); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchMetadatasize; memcpy(&arg_cchMetadatasize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchMetadatasize < 0 || (int64_t)arg_cchMetadatasize > (int64_t)cap_pchMetadata) arg_cchMetadatasize = (uint32_t)cap_pchMetadata;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_pchMetadata_buf, arg_cchMetadatasize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchMetadata = cap_pchMetadata;
+      memcpy(resp + 4, &outLen_pchMetadata, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata_pchMetadata_buf, outLen_pchMetadata);
+      *respLen = 4 + 4 + outLen_pchMetadata;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 11u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_pvecPublishedFileID_buf[61440];
+      uint32_t cap_pvecPublishedFileID = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pvecPublishedFileID, arg + ((0u + 8) + 4), 4);
+      if (cap_pvecPublishedFileID > 61440) cap_pvecPublishedFileID = 61440;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pvecPublishedFileID > respCap - 8) cap_pvecPublishedFileID = (uint32_t)(respCap - 8); // response must fit the scratch
+      cap_pvecPublishedFileID -= cap_pvecPublishedFileID % 8; // whole elements
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_pvecPublishedFileID_buf, 0, cap_pvecPublishedFileID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cMaxEntries; memcpy(&arg_cMaxEntries, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cMaxEntries < 0 || (int64_t)arg_cMaxEntries > (int64_t)(cap_pvecPublishedFileID / 8)) arg_cMaxEntries = (uint32_t)(cap_pvecPublishedFileID / 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_pvecPublishedFileID_buf, arg_cMaxEntries);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pvecPublishedFileID = cap_pvecPublishedFileID;
+      memcpy(resp + 4, &outLen_pvecPublishedFileID, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren_pvecPublishedFileID_buf, outLen_pvecPublishedFileID);
+      *respLen = 4 + 4 + outLen_pvecPublishedFileID;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 12u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCStatistic
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eStatType; memcpy(&arg_eStatType, arg + ((0u + 8) + 4), 4);
+      uint64_t arg_pStatValue = 0;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_eStatType, &arg_pStatValue);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pStatValue, 8);
+      *respLen = 12;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 13u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews(g_bd_self_steamugc_interface_version017, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 14u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCAdditionalPreview
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_previewIndex; memcpy(&arg_previewIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf[4096];
+      uint32_t cap_pchURLOrVideoID = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURLOrVideoID, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchURLOrVideoID > respCap - 16) cap_pchURLOrVideoID = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, 0, cap_pchURLOrVideoID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf[4096];
+      uint32_t cap_pchOriginalFileName = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchOriginalFileName, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchOriginalFileName > respCap - 16) cap_pchOriginalFileName = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, 0, cap_pchOriginalFileName); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchOriginalFileNameSize; memcpy(&arg_cchOriginalFileNameSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      uint32_t arg_pPreviewType = 0;
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURLOrVideoID) arg_cchURLSize = (uint32_t)cap_pchURLOrVideoID;
+      if ((int64_t)arg_cchOriginalFileNameSize < 0 || (int64_t)arg_cchOriginalFileNameSize > (int64_t)cap_pchOriginalFileName) arg_cchOriginalFileNameSize = (uint32_t)cap_pchOriginalFileName;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_previewIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, arg_cchURLSize, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, arg_cchOriginalFileNameSize, &arg_pPreviewType);
+      if (respCap < 16) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pPreviewType, 4);
+      uint32_t bufOff = 8;
+      uint32_t outLen_pchURLOrVideoID = cap_pchURLOrVideoID;
+      if (respCap < bufOff + 4 + outLen_pchURLOrVideoID) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchURLOrVideoID, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, outLen_pchURLOrVideoID);
+      bufOff += 4 + outLen_pchURLOrVideoID;
+      uint32_t outLen_pchOriginalFileName = cap_pchOriginalFileName;
+      if (respCap < bufOff + 4 + outLen_pchOriginalFileName) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchOriginalFileName, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, outLen_pchOriginalFileName);
+      bufOff += 4 + outLen_pchOriginalFileName;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 15u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCNumKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags(g_bd_self_steamugc_interface_version017, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 16u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2 == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchKey_buf[4096 + 1];
+      const char *arg_pchKey = NULL;
+      uint32_t arg_pchKey_len = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchKey_len, arg + ((0u + 8) + 4), 4);
+      if (arg_pchKey_len != 0xFFFFFFFFu) {
+        if (arg_pchKey_len > 4096 || argLen < ((0u + 8) + 4) + 4 + arg_pchKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchKey_buf, arg + ((0u + 8) + 4) + 4, arg_pchKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchKey_buf[arg_pchKey_len] = '\0';
+        arg_pchKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchKey_buf;
+      } else {
+        arg_pchKey_len = 0;
+      }
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4 + arg_pchKey_len), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_pchKey, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 17u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_keyValueTagIndex; memcpy(&arg_keyValueTagIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchKey_buf[4096];
+      uint32_t cap_pchKey = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchKey, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchKey > 4096) cap_pchKey = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchKey > respCap - 12) cap_pchKey = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchKey_buf, 0, cap_pchKey); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchKeySize; memcpy(&arg_cchKeySize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchValue_buf[4096];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchValue > 4096) cap_pchValue = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 12) cap_pchValue = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchKeySize < 0 || (int64_t)arg_cchKeySize > (int64_t)cap_pchKey) arg_cchKeySize = (uint32_t)cap_pchKey;
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, arg_keyValueTagIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchKey_buf, arg_cchKeySize, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t bufOff = 4;
+      uint32_t outLen_pchKey = cap_pchKey;
+      if (respCap < bufOff + 4 + outLen_pchKey) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchKey, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchKey_buf, outLen_pchKey);
+      bufOff += 4 + outLen_pchKey;
+      uint32_t outLen_pchValue = cap_pchValue;
+      if (respCap < bufOff + 4 + outLen_pchValue) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchValue, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_pchValue_buf, outLen_pchValue);
+      bufOff += 4 + outLen_pchValue;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 18u): { // STEAMUGC_INTERFACE_VERSION017.GetQueryUGCContentDescriptors
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_pvecDescriptors_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pvecDescriptors = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pvecDescriptors, arg + ((0u + 8) + 4), 4);
+      if (cap_pvecDescriptors > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pvecDescriptors = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pvecDescriptors > respCap - 8) cap_pvecDescriptors = (uint32_t)(respCap - 8); // response must fit the scratch
+      cap_pvecDescriptors -= cap_pvecDescriptors % 4; // whole elements
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_pvecDescriptors_buf, 0, cap_pvecDescriptors); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cMaxEntries; memcpy(&arg_cMaxEntries, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cMaxEntries < 0 || (int64_t)arg_cMaxEntries > (int64_t)(cap_pvecDescriptors / 4)) arg_cMaxEntries = (uint32_t)(cap_pvecDescriptors / 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors(g_bd_self_steamugc_interface_version017, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_pvecDescriptors_buf, arg_cMaxEntries);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pvecDescriptors = cap_pvecDescriptors;
+      memcpy(resp + 4, &outLen_pvecDescriptors, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors_pvecDescriptors_buf, outLen_pvecDescriptors);
+      *respLen = 4 + 4 + outLen_pvecDescriptors;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 19u): { // STEAMUGC_INTERFACE_VERSION017.ReleaseQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest(g_bd_self_steamugc_interface_version017, arg_handle);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 20u): { // STEAMUGC_INTERFACE_VERSION017.AddRequiredTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 21u): { // STEAMUGC_INTERFACE_VERSION017.AddRequiredTagGroup
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf[4096];
+      static const char *g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf_ptrs[256];
+      struct { const char **strs; int32_t count; } arg_pTagGroups_native = { g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf_ptrs, 0 };
+      const void *arg_pTagGroups = &arg_pTagGroups_native;
+      uint32_t arg_pTagGroups_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagGroups_len, arg + (0u + 8), 4);
+      if (arg_pTagGroups_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagGroups_len) { *respLen = 0; return 1; }
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf, arg + (0u + 8) + 4, arg_pTagGroups_len);
+      if (arg_pTagGroups_len > 0 && g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf[arg_pTagGroups_len - 1] != '\0') { *respLen = 0; return 1; }
+      for (uint32_t so = 0; so < arg_pTagGroups_len; so += (uint32_t)strlen(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf + so) + 1) {
+        if (arg_pTagGroups_native.count >= 256) { *respLen = 0; return 1; }
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf_ptrs[arg_pTagGroups_native.count++] = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup_pTagGroups_buf + so;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup(g_bd_self_steamugc_interface_version017, arg_handle, arg_pTagGroups);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 22u): { // STEAMUGC_INTERFACE_VERSION017.AddExcludedTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 23u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnOnlyIDs
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnOnlyIDs; memcpy(&arg_bReturnOnlyIDs, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnOnlyIDs);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 24u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnKeyValueTags; memcpy(&arg_bReturnKeyValueTags, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnKeyValueTags);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 25u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnLongDescription
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnLongDescription; memcpy(&arg_bReturnLongDescription, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnLongDescription);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 26u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnMetadata; memcpy(&arg_bReturnMetadata, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnMetadata);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 27u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnChildren; memcpy(&arg_bReturnChildren, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnChildren);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 28u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnAdditionalPreviews; memcpy(&arg_bReturnAdditionalPreviews, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnAdditionalPreviews);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 29u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnTotalOnly
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnTotalOnly; memcpy(&arg_bReturnTotalOnly, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly(g_bd_self_steamugc_interface_version017, arg_handle, arg_bReturnTotalOnly);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 30u): { // STEAMUGC_INTERFACE_VERSION017.SetReturnPlaytimeStats
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats(g_bd_self_steamugc_interface_version017, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 31u): { // STEAMUGC_INTERFACE_VERSION017.SetLanguage
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage_pchLanguage_buf[4096 + 1];
+      const char *arg_pchLanguage = NULL;
+      uint32_t arg_pchLanguage_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchLanguage_len, arg + (0u + 8), 4);
+      if (arg_pchLanguage_len != 0xFFFFFFFFu) {
+        if (arg_pchLanguage_len > 4096 || argLen < (0u + 8) + 4 + arg_pchLanguage_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage_pchLanguage_buf, arg + (0u + 8) + 4, arg_pchLanguage_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage_pchLanguage_buf[arg_pchLanguage_len] = '\0';
+        arg_pchLanguage = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage_pchLanguage_buf;
+      } else {
+        arg_pchLanguage_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetLanguage(g_bd_self_steamugc_interface_version017, arg_handle, arg_pchLanguage);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 32u): { // STEAMUGC_INTERFACE_VERSION017.SetAllowCachedResponse
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unMaxAgeSeconds; memcpy(&arg_unMaxAgeSeconds, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse(g_bd_self_steamugc_interface_version017, arg_handle, arg_unMaxAgeSeconds);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 33u): { // STEAMUGC_INTERFACE_VERSION017.SetCloudFileNameFilter
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_pMatchCloudFileName_buf[4096 + 1];
+      const char *arg_pMatchCloudFileName = NULL;
+      uint32_t arg_pMatchCloudFileName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pMatchCloudFileName_len, arg + (0u + 8), 4);
+      if (arg_pMatchCloudFileName_len != 0xFFFFFFFFu) {
+        if (arg_pMatchCloudFileName_len > 4096 || argLen < (0u + 8) + 4 + arg_pMatchCloudFileName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_pMatchCloudFileName_buf, arg + (0u + 8) + 4, arg_pMatchCloudFileName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_pMatchCloudFileName_buf[arg_pMatchCloudFileName_len] = '\0';
+        arg_pMatchCloudFileName = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter_pMatchCloudFileName_buf;
+      } else {
+        arg_pMatchCloudFileName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter(g_bd_self_steamugc_interface_version017, arg_handle, arg_pMatchCloudFileName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 34u): { // STEAMUGC_INTERFACE_VERSION017.SetMatchAnyTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bMatchAnyTag; memcpy(&arg_bMatchAnyTag, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_bMatchAnyTag);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 35u): { // STEAMUGC_INTERFACE_VERSION017.SetSearchText
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText_pSearchText_buf[4096 + 1];
+      const char *arg_pSearchText = NULL;
+      uint32_t arg_pSearchText_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pSearchText_len, arg + (0u + 8), 4);
+      if (arg_pSearchText_len != 0xFFFFFFFFu) {
+        if (arg_pSearchText_len > 4096 || argLen < (0u + 8) + 4 + arg_pSearchText_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText_pSearchText_buf, arg + (0u + 8) + 4, arg_pSearchText_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText_pSearchText_buf[arg_pSearchText_len] = '\0';
+        arg_pSearchText = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText_pSearchText_buf;
+      } else {
+        arg_pSearchText_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetSearchText(g_bd_self_steamugc_interface_version017, arg_handle, arg_pSearchText);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 36u): { // STEAMUGC_INTERFACE_VERSION017.SetRankedByTrendDays
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays(g_bd_self_steamugc_interface_version017, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 37u): { // STEAMUGC_INTERFACE_VERSION017.SetTimeCreatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange(g_bd_self_steamugc_interface_version017, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 38u): { // STEAMUGC_INTERFACE_VERSION017.SetTimeUpdatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange(g_bd_self_steamugc_interface_version017, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)50) << 16 | 39u): { // STEAMUGC_INTERFACE_VERSION017.AddRequiredKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag == NULL || g_bd_self_steamugc_interface_version017 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pKey_buf[4096 + 1];
+      const char *arg_pKey = NULL;
+      uint32_t arg_pKey_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pKey_len, arg + (0u + 8), 4);
+      if (arg_pKey_len != 0xFFFFFFFFu) {
+        if (arg_pKey_len > 4096 || argLen < (0u + 8) + 4 + arg_pKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pKey_buf, arg + (0u + 8) + 4, arg_pKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pKey_buf[arg_pKey_len] = '\0';
+        arg_pKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pKey_buf;
+      } else {
+        arg_pKey_len = 0;
+      }
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pValue_buf[4096 + 1];
+      const char *arg_pValue = NULL;
+      uint32_t arg_pValue_len = 0;
+      if (argLen < ((0u + 8) + 4 + arg_pKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pValue_len, arg + ((0u + 8) + 4 + arg_pKey_len), 4);
+      if (arg_pValue_len != 0xFFFFFFFFu) {
+        if (arg_pValue_len > 4096 || argLen < ((0u + 8) + 4 + arg_pKey_len) + 4 + arg_pValue_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pValue_buf, arg + ((0u + 8) + 4 + arg_pKey_len) + 4, arg_pValue_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pValue_buf[arg_pValue_len] = '\0';
+        arg_pValue = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag_pValue_buf;
+      } else {
+        arg_pValue_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag(g_bd_self_steamugc_interface_version017, arg_handle, arg_pKey, arg_pValue);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 0u): { // STEAMUGC_INTERFACE_VERSION020.CreateQueryUserUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unAccountID; memcpy(&arg_unAccountID, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eListType; memcpy(&arg_eListType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingUGCType; memcpy(&arg_eMatchingUGCType, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eSortOrder; memcpy(&arg_eSortOrder, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (argLen < (((((0u + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((((0u + 4) + 4) + 4) + 4) + 4), 4);
+      if (argLen < ((((((0u + 4) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((((0u + 4) + 4) + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest(g_bd_self_steamugc_interface_version020, arg_unAccountID, arg_eListType, arg_eMatchingUGCType, arg_eSortOrder, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 1u): { // STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2 == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_pchCursor_buf[4096 + 1];
+      const char *arg_pchCursor = NULL;
+      uint32_t arg_pchCursor_len = 0;
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchCursor_len, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      if (arg_pchCursor_len != 0xFFFFFFFFu) {
+        if (arg_pchCursor_len > 4096 || argLen < ((((0u + 4) + 4) + 4) + 4) + 4 + arg_pchCursor_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_pchCursor_buf, arg + ((((0u + 4) + 4) + 4) + 4) + 4, arg_pchCursor_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_pchCursor_buf[arg_pchCursor_len] = '\0';
+        arg_pchCursor = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2_pchCursor_buf;
+      } else {
+        arg_pchCursor_len = 0;
+      }
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2(g_bd_self_steamugc_interface_version020, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_pchCursor);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 2u): { // STEAMUGC_INTERFACE_VERSION020.CreateQueryAllUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eQueryType; memcpy(&arg_eQueryType, arg + 0u, 4);
+      if (argLen < (0u + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eMatchingeMatchingUGCTypeFileType; memcpy(&arg_eMatchingeMatchingUGCTypeFileType, arg + (0u + 4), 4);
+      if (argLen < ((0u + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nCreatorAppID; memcpy(&arg_nCreatorAppID, arg + ((0u + 4) + 4), 4);
+      if (argLen < (((0u + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_nConsumerAppID; memcpy(&arg_nConsumerAppID, arg + (((0u + 4) + 4) + 4), 4);
+      if (argLen < ((((0u + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unPage; memcpy(&arg_unPage, arg + ((((0u + 4) + 4) + 4) + 4), 4);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest(g_bd_self_steamugc_interface_version020, arg_eQueryType, arg_eMatchingeMatchingUGCTypeFileType, arg_nCreatorAppID, arg_nConsumerAppID, arg_unPage);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 3u): { // STEAMUGC_INTERFACE_VERSION020.CreateQueryUGCDetailsRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf[61440];
+      uint32_t arg_pvecPublishedFileID_len = 0;
+      if (argLen < 0u + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pvecPublishedFileID_len, arg + 0u, 4);
+      if (arg_pvecPublishedFileID_len > 61440 || (uint64_t)argLen < (uint64_t)(0u) + 4u + arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // in-buffer past cap or argLen -- T-58-16
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf, arg + 0u + 4, arg_pvecPublishedFileID_len);
+      const void *arg_pvecPublishedFileID = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest_pvecPublishedFileID_buf;
+      if (argLen < (0u + 4 + arg_pvecPublishedFileID_len) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unNumPublishedFileIDs; memcpy(&arg_unNumPublishedFileIDs, arg + (0u + 4 + arg_pvecPublishedFileID_len), 4);
+      if ((int64_t)arg_unNumPublishedFileIDs * 8 != (int64_t)arg_pvecPublishedFileID_len) { *respLen = 0; return 1; } // lenParam must equal the bytes sent -- T-58-16
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest(g_bd_self_steamugc_interface_version020, arg_pvecPublishedFileID, arg_unNumPublishedFileIDs);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 4u): { // STEAMUGC_INTERFACE_VERSION020.SendQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      uint64_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest(g_bd_self_steamugc_interface_version020, arg_handle);
+      if (__ret != 0) gl_helper_cr_track((uint64_t)__ret, 3401);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 8);
+      *respLen = 8;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 5u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCResult
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      _Alignas(8) uint8_t arg_pDetails_buf[10796];
+      memset(arg_pDetails_buf, 0, 10796);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_pDetails_buf);
+      if (respCap < 9789) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t respEnd = 4;
+      resp[respEnd] = (__ret & 0xff) != 0;
+      memset(resp + respEnd + 1, 0, 9784);
+      memcpy(resp + respEnd + 1 + 0, arg_pDetails_buf + 0, 8);
+      memcpy(resp + respEnd + 1 + 8, arg_pDetails_buf + 8, 4);
+      memcpy(resp + respEnd + 1 + 12, arg_pDetails_buf + 12, 4);
+      memcpy(resp + respEnd + 1 + 16, arg_pDetails_buf + 16, 4);
+      memcpy(resp + respEnd + 1 + 20, arg_pDetails_buf + 20, 4);
+      memcpy(resp + respEnd + 1 + 24, arg_pDetails_buf + 24, 129);
+      memcpy(resp + respEnd + 1 + 153, arg_pDetails_buf + 153, 8003);
+      memcpy(resp + respEnd + 1 + 8160, arg_pDetails_buf + 8156, 8);
+      memcpy(resp + respEnd + 1 + 8168, arg_pDetails_buf + 8164, 4);
+      memcpy(resp + respEnd + 1 + 8172, arg_pDetails_buf + 8168, 4);
+      memcpy(resp + respEnd + 1 + 8176, arg_pDetails_buf + 8172, 4);
+      memcpy(resp + respEnd + 1 + 8180, arg_pDetails_buf + 8176, 4);
+      memcpy(resp + respEnd + 1 + 8184, arg_pDetails_buf + 8180, 1);
+      memcpy(resp + respEnd + 1 + 8185, arg_pDetails_buf + 8181, 1);
+      memcpy(resp + respEnd + 1 + 8186, arg_pDetails_buf + 8182, 1);
+      memcpy(resp + respEnd + 1 + 8187, arg_pDetails_buf + 8183, 1025);
+      memcpy(resp + respEnd + 1 + 9216, arg_pDetails_buf + 9208, 8);
+      memcpy(resp + respEnd + 1 + 9224, arg_pDetails_buf + 9216, 8);
+      memcpy(resp + respEnd + 1 + 9232, arg_pDetails_buf + 9224, 260);
+      memcpy(resp + respEnd + 1 + 9492, arg_pDetails_buf + 9484, 4);
+      memcpy(resp + respEnd + 1 + 9496, arg_pDetails_buf + 9488, 4);
+      memcpy(resp + respEnd + 1 + 9500, arg_pDetails_buf + 9492, 256);
+      memcpy(resp + respEnd + 1 + 9756, arg_pDetails_buf + 9748, 4);
+      memcpy(resp + respEnd + 1 + 9760, arg_pDetails_buf + 9752, 4);
+      memcpy(resp + respEnd + 1 + 9764, arg_pDetails_buf + 9756, 4);
+      memcpy(resp + respEnd + 1 + 9768, arg_pDetails_buf + 9760, 4);
+      memcpy(resp + respEnd + 1 + 9776, arg_pDetails_buf + 9764, 8);
+      respEnd += 1 + 9784;
+      *respLen = respEnd;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 6u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags(g_bd_self_steamugc_interface_version020, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 7u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 8u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCTagDisplayName
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_indexTag; memcpy(&arg_indexTag, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_indexTag, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 9u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCPreviewURL
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_pchURL_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchURL = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURL, arg + ((0u + 8) + 4), 4);
+      if (cap_pchURL > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchURL > respCap - 8) cap_pchURL = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_pchURL_buf, 0, cap_pchURL); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURL) arg_cchURLSize = (uint32_t)cap_pchURL;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_pchURL_buf, arg_cchURLSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchURL = cap_pchURL;
+      memcpy(resp + 4, &outLen_pchURL, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL_pchURL_buf, outLen_pchURL);
+      *respLen = 4 + 4 + outLen_pchURL;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 10u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_pchMetadata_buf[8192];
+      uint32_t cap_pchMetadata = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchMetadata, arg + ((0u + 8) + 4), 4);
+      if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchMetadata > respCap - 8) cap_pchMetadata = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_pchMetadata_buf, 0, cap_pchMetadata); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchMetadatasize; memcpy(&arg_cchMetadatasize, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cchMetadatasize < 0 || (int64_t)arg_cchMetadatasize > (int64_t)cap_pchMetadata) arg_cchMetadatasize = (uint32_t)cap_pchMetadata;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_pchMetadata_buf, arg_cchMetadatasize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchMetadata = cap_pchMetadata;
+      memcpy(resp + 4, &outLen_pchMetadata, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata_pchMetadata_buf, outLen_pchMetadata);
+      *respLen = 4 + 4 + outLen_pchMetadata;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 11u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_pvecPublishedFileID_buf[61440];
+      uint32_t cap_pvecPublishedFileID = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pvecPublishedFileID, arg + ((0u + 8) + 4), 4);
+      if (cap_pvecPublishedFileID > 61440) cap_pvecPublishedFileID = 61440;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pvecPublishedFileID > respCap - 8) cap_pvecPublishedFileID = (uint32_t)(respCap - 8); // response must fit the scratch
+      cap_pvecPublishedFileID -= cap_pvecPublishedFileID % 8; // whole elements
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_pvecPublishedFileID_buf, 0, cap_pvecPublishedFileID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cMaxEntries; memcpy(&arg_cMaxEntries, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cMaxEntries < 0 || (int64_t)arg_cMaxEntries > (int64_t)(cap_pvecPublishedFileID / 8)) arg_cMaxEntries = (uint32_t)(cap_pvecPublishedFileID / 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_pvecPublishedFileID_buf, arg_cMaxEntries);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pvecPublishedFileID = cap_pvecPublishedFileID;
+      memcpy(resp + 4, &outLen_pvecPublishedFileID, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren_pvecPublishedFileID_buf, outLen_pvecPublishedFileID);
+      *respLen = 4 + 4 + outLen_pvecPublishedFileID;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 12u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCStatistic
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_eStatType; memcpy(&arg_eStatType, arg + ((0u + 8) + 4), 4);
+      uint64_t arg_pStatValue = 0;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_eStatType, &arg_pStatValue);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pStatValue, 8);
+      *respLen = 12;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 13u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews(g_bd_self_steamugc_interface_version020, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 14u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCAdditionalPreview
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_previewIndex; memcpy(&arg_previewIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf[4096];
+      uint32_t cap_pchURLOrVideoID = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchURLOrVideoID, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchURLOrVideoID > respCap - 16) cap_pchURLOrVideoID = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, 0, cap_pchURLOrVideoID); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchURLSize; memcpy(&arg_cchURLSize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf[4096];
+      uint32_t cap_pchOriginalFileName = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchOriginalFileName, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+      if (respCap < 16) { *respLen = 0; return 1; }
+      if (cap_pchOriginalFileName > respCap - 16) cap_pchOriginalFileName = (uint32_t)(respCap - 16); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, 0, cap_pchOriginalFileName); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchOriginalFileNameSize; memcpy(&arg_cchOriginalFileNameSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      uint32_t arg_pPreviewType = 0;
+      if ((int64_t)arg_cchURLSize < 0 || (int64_t)arg_cchURLSize > (int64_t)cap_pchURLOrVideoID) arg_cchURLSize = (uint32_t)cap_pchURLOrVideoID;
+      if ((int64_t)arg_cchOriginalFileNameSize < 0 || (int64_t)arg_cchOriginalFileNameSize > (int64_t)cap_pchOriginalFileName) arg_cchOriginalFileNameSize = (uint32_t)cap_pchOriginalFileName;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_previewIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, arg_cchURLSize, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, arg_cchOriginalFileNameSize, &arg_pPreviewType);
+      if (respCap < 16) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      memcpy(resp + 4, &arg_pPreviewType, 4);
+      uint32_t bufOff = 8;
+      uint32_t outLen_pchURLOrVideoID = cap_pchURLOrVideoID;
+      if (respCap < bufOff + 4 + outLen_pchURLOrVideoID) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchURLOrVideoID, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchURLOrVideoID_buf, outLen_pchURLOrVideoID);
+      bufOff += 4 + outLen_pchURLOrVideoID;
+      uint32_t outLen_pchOriginalFileName = cap_pchOriginalFileName;
+      if (respCap < bufOff + 4 + outLen_pchOriginalFileName) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchOriginalFileName, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview_pchOriginalFileName_buf, outLen_pchOriginalFileName);
+      bufOff += 4 + outLen_pchOriginalFileName;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 15u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCNumKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags(g_bd_self_steamugc_interface_version020, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 16u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag_2
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2 == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchKey_buf[4096 + 1];
+      const char *arg_pchKey = NULL;
+      uint32_t arg_pchKey_len = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchKey_len, arg + ((0u + 8) + 4), 4);
+      if (arg_pchKey_len != 0xFFFFFFFFu) {
+        if (arg_pchKey_len > 4096 || argLen < ((0u + 8) + 4) + 4 + arg_pchKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchKey_buf, arg + ((0u + 8) + 4) + 4, arg_pchKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchKey_buf[arg_pchKey_len] = '\0';
+        arg_pchKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchKey_buf;
+      } else {
+        arg_pchKey_len = 0;
+      }
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchValue_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((0u + 8) + 4) + 4 + arg_pchKey_len), 4);
+      if (cap_pchValue > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 8) cap_pchValue = (uint32_t)(respCap - 8); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((0u + 8) + 4) + 4 + arg_pchKey_len) + 4), 4);
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_pchKey, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchValue_buf, arg_cchValueSize);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pchValue = cap_pchValue;
+      memcpy(resp + 4, &outLen_pchValue, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2_pchValue_buf, outLen_pchValue);
+      *respLen = 4 + 4 + outLen_pchValue;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 17u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_keyValueTagIndex; memcpy(&arg_keyValueTagIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchKey_buf[4096];
+      uint32_t cap_pchKey = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchKey, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchKey > 4096) cap_pchKey = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchKey > respCap - 12) cap_pchKey = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchKey_buf, 0, cap_pchKey); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchKeySize; memcpy(&arg_cchKeySize, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchValue_buf[4096];
+      uint32_t cap_pchValue = 0;
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchValue, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if (cap_pchValue > 4096) cap_pchValue = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchValue > respCap - 12) cap_pchValue = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchValue_buf, 0, cap_pchValue); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < ((((((0u + 8) + 4) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchValueSize; memcpy(&arg_cchValueSize, arg + ((((((0u + 8) + 4) + 4) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchKeySize < 0 || (int64_t)arg_cchKeySize > (int64_t)cap_pchKey) arg_cchKeySize = (uint32_t)cap_pchKey;
+      if ((int64_t)arg_cchValueSize < 0 || (int64_t)arg_cchValueSize > (int64_t)cap_pchValue) arg_cchValueSize = (uint32_t)cap_pchValue;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_keyValueTagIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchKey_buf, arg_cchKeySize, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchValue_buf, arg_cchValueSize);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t bufOff = 4;
+      uint32_t outLen_pchKey = cap_pchKey;
+      if (respCap < bufOff + 4 + outLen_pchKey) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchKey, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchKey_buf, outLen_pchKey);
+      bufOff += 4 + outLen_pchKey;
+      uint32_t outLen_pchValue = cap_pchValue;
+      if (respCap < bufOff + 4 + outLen_pchValue) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchValue, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_pchValue_buf, outLen_pchValue);
+      bufOff += 4 + outLen_pchValue;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 18u): { // STEAMUGC_INTERFACE_VERSION020.GetNumSupportedGameVersions
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions(g_bd_self_steamugc_interface_version020, arg_handle, arg_index);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 19u): { // STEAMUGC_INTERFACE_VERSION020.GetSupportedGameVersionData
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_versionIndex; memcpy(&arg_versionIndex, arg + ((0u + 8) + 4), 4);
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMin_buf[4096];
+      uint32_t cap_pchGameBranchMin = 0;
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchGameBranchMin, arg + (((0u + 8) + 4) + 4), 4);
+      if (cap_pchGameBranchMin > 4096) cap_pchGameBranchMin = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchGameBranchMin > respCap - 12) cap_pchGameBranchMin = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMin_buf, 0, cap_pchGameBranchMin); // no earlier call's bytes cross into the game (53-17 WR-04)
+      static uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMax_buf[4096];
+      uint32_t cap_pchGameBranchMax = 0;
+      if (argLen < ((((0u + 8) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pchGameBranchMax, arg + ((((0u + 8) + 4) + 4) + 4), 4);
+      if (cap_pchGameBranchMax > 4096) cap_pchGameBranchMax = 4096;
+      if (respCap < 12) { *respLen = 0; return 1; }
+      if (cap_pchGameBranchMax > respCap - 12) cap_pchGameBranchMax = (uint32_t)(respCap - 12); // response must fit the scratch
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMax_buf, 0, cap_pchGameBranchMax); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((((0u + 8) + 4) + 4) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cchGameBranchSize; memcpy(&arg_cchGameBranchSize, arg + (((((0u + 8) + 4) + 4) + 4) + 4), 4);
+      if ((int64_t)arg_cchGameBranchSize < 0 || (int64_t)arg_cchGameBranchSize > (int64_t)cap_pchGameBranchMin) arg_cchGameBranchSize = (uint32_t)cap_pchGameBranchMin;
+      if ((int64_t)arg_cchGameBranchSize < 0 || (int64_t)arg_cchGameBranchSize > (int64_t)cap_pchGameBranchMax) arg_cchGameBranchSize = (uint32_t)cap_pchGameBranchMax;
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, arg_versionIndex, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMin_buf, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMax_buf, arg_cchGameBranchSize);
+      if (respCap < 12) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t bufOff = 4;
+      uint32_t outLen_pchGameBranchMin = cap_pchGameBranchMin;
+      if (respCap < bufOff + 4 + outLen_pchGameBranchMin) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchGameBranchMin, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMin_buf, outLen_pchGameBranchMin);
+      bufOff += 4 + outLen_pchGameBranchMin;
+      uint32_t outLen_pchGameBranchMax = cap_pchGameBranchMax;
+      if (respCap < bufOff + 4 + outLen_pchGameBranchMax) { *respLen = 0; return 1; }
+      memcpy(resp + bufOff, &outLen_pchGameBranchMax, 4);
+      memcpy(resp + bufOff + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData_pchGameBranchMax_buf, outLen_pchGameBranchMax);
+      bufOff += 4 + outLen_pchGameBranchMax;
+      *respLen = bufOff;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 20u): { // STEAMUGC_INTERFACE_VERSION020.GetQueryUGCContentDescriptors
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_index; memcpy(&arg_index, arg + (0u + 8), 4);
+      static _Alignas(8) uint8_t g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_pvecDescriptors_buf[BD_WIRE_OUT_BUFFER_MAX_BYTES];
+      uint32_t cap_pvecDescriptors = 0;
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; }
+      memcpy(&cap_pvecDescriptors, arg + ((0u + 8) + 4), 4);
+      if (cap_pvecDescriptors > BD_WIRE_OUT_BUFFER_MAX_BYTES) cap_pvecDescriptors = BD_WIRE_OUT_BUFFER_MAX_BYTES;
+      if (respCap < 8) { *respLen = 0; return 1; }
+      if (cap_pvecDescriptors > respCap - 8) cap_pvecDescriptors = (uint32_t)(respCap - 8); // response must fit the scratch
+      cap_pvecDescriptors -= cap_pvecDescriptors % 4; // whole elements
+      memset(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_pvecDescriptors_buf, 0, cap_pvecDescriptors); // no earlier call's bytes cross into the game (53-17 WR-04)
+      if (argLen < (((0u + 8) + 4) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_cMaxEntries; memcpy(&arg_cMaxEntries, arg + (((0u + 8) + 4) + 4), 4);
+      if ((int64_t)arg_cMaxEntries < 0 || (int64_t)arg_cMaxEntries > (int64_t)(cap_pvecDescriptors / 4)) arg_cMaxEntries = (uint32_t)(cap_pvecDescriptors / 4);
+      uint32_t __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors(g_bd_self_steamugc_interface_version020, arg_handle, arg_index, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_pvecDescriptors_buf, arg_cMaxEntries);
+      if (respCap < 8) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      uint32_t outLen_pvecDescriptors = cap_pvecDescriptors;
+      memcpy(resp + 4, &outLen_pvecDescriptors, 4);
+      memcpy(resp + 4 + 4, g_bd_flat_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors_pvecDescriptors_buf, outLen_pvecDescriptors);
+      *respLen = 4 + 4 + outLen_pvecDescriptors;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 21u): { // STEAMUGC_INTERFACE_VERSION020.ReleaseQueryUGCRequest
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest(g_bd_self_steamugc_interface_version020, arg_handle);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 22u): { // STEAMUGC_INTERFACE_VERSION020.AddRequiredTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 23u): { // STEAMUGC_INTERFACE_VERSION020.AddRequiredTagGroup
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf[4096];
+      static const char *g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf_ptrs[256];
+      struct { const char **strs; int32_t count; } arg_pTagGroups_native = { g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf_ptrs, 0 };
+      const void *arg_pTagGroups = &arg_pTagGroups_native;
+      uint32_t arg_pTagGroups_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagGroups_len, arg + (0u + 8), 4);
+      if (arg_pTagGroups_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagGroups_len) { *respLen = 0; return 1; }
+      memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf, arg + (0u + 8) + 4, arg_pTagGroups_len);
+      if (arg_pTagGroups_len > 0 && g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf[arg_pTagGroups_len - 1] != '\0') { *respLen = 0; return 1; }
+      for (uint32_t so = 0; so < arg_pTagGroups_len; so += (uint32_t)strlen(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf + so) + 1) {
+        if (arg_pTagGroups_native.count >= 256) { *respLen = 0; return 1; }
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf_ptrs[arg_pTagGroups_native.count++] = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup_pTagGroups_buf + so;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup(g_bd_self_steamugc_interface_version020, arg_handle, arg_pTagGroups);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 24u): { // STEAMUGC_INTERFACE_VERSION020.AddExcludedTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_pTagName_buf[4096 + 1];
+      const char *arg_pTagName = NULL;
+      uint32_t arg_pTagName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pTagName_len, arg + (0u + 8), 4);
+      if (arg_pTagName_len != 0xFFFFFFFFu) {
+        if (arg_pTagName_len > 4096 || argLen < (0u + 8) + 4 + arg_pTagName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_pTagName_buf, arg + (0u + 8) + 4, arg_pTagName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_pTagName_buf[arg_pTagName_len] = '\0';
+        arg_pTagName = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag_pTagName_buf;
+      } else {
+        arg_pTagName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_pTagName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 25u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnOnlyIDs
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnOnlyIDs; memcpy(&arg_bReturnOnlyIDs, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnOnlyIDs);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 26u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnKeyValueTags
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnKeyValueTags; memcpy(&arg_bReturnKeyValueTags, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnKeyValueTags);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 27u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnLongDescription
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnLongDescription; memcpy(&arg_bReturnLongDescription, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnLongDescription);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 28u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnMetadata
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnMetadata; memcpy(&arg_bReturnMetadata, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnMetadata);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 29u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnChildren
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnChildren; memcpy(&arg_bReturnChildren, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnChildren);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 30u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnAdditionalPreviews
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnAdditionalPreviews; memcpy(&arg_bReturnAdditionalPreviews, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnAdditionalPreviews);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 31u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnTotalOnly
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bReturnTotalOnly; memcpy(&arg_bReturnTotalOnly, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly(g_bd_self_steamugc_interface_version020, arg_handle, arg_bReturnTotalOnly);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 32u): { // STEAMUGC_INTERFACE_VERSION020.SetReturnPlaytimeStats
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats(g_bd_self_steamugc_interface_version020, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 33u): { // STEAMUGC_INTERFACE_VERSION020.SetLanguage
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage_pchLanguage_buf[4096 + 1];
+      const char *arg_pchLanguage = NULL;
+      uint32_t arg_pchLanguage_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pchLanguage_len, arg + (0u + 8), 4);
+      if (arg_pchLanguage_len != 0xFFFFFFFFu) {
+        if (arg_pchLanguage_len > 4096 || argLen < (0u + 8) + 4 + arg_pchLanguage_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage_pchLanguage_buf, arg + (0u + 8) + 4, arg_pchLanguage_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage_pchLanguage_buf[arg_pchLanguage_len] = '\0';
+        arg_pchLanguage = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage_pchLanguage_buf;
+      } else {
+        arg_pchLanguage_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetLanguage(g_bd_self_steamugc_interface_version020, arg_handle, arg_pchLanguage);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 34u): { // STEAMUGC_INTERFACE_VERSION020.SetAllowCachedResponse
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unMaxAgeSeconds; memcpy(&arg_unMaxAgeSeconds, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse(g_bd_self_steamugc_interface_version020, arg_handle, arg_unMaxAgeSeconds);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 35u): { // STEAMUGC_INTERFACE_VERSION020.SetAdminQuery
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bAdminQuery; memcpy(&arg_bAdminQuery, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery(g_bd_self_steamugc_interface_version020, arg_handle, arg_bAdminQuery);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 36u): { // STEAMUGC_INTERFACE_VERSION020.SetCloudFileNameFilter
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_pMatchCloudFileName_buf[4096 + 1];
+      const char *arg_pMatchCloudFileName = NULL;
+      uint32_t arg_pMatchCloudFileName_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pMatchCloudFileName_len, arg + (0u + 8), 4);
+      if (arg_pMatchCloudFileName_len != 0xFFFFFFFFu) {
+        if (arg_pMatchCloudFileName_len > 4096 || argLen < (0u + 8) + 4 + arg_pMatchCloudFileName_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_pMatchCloudFileName_buf, arg + (0u + 8) + 4, arg_pMatchCloudFileName_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_pMatchCloudFileName_buf[arg_pMatchCloudFileName_len] = '\0';
+        arg_pMatchCloudFileName = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter_pMatchCloudFileName_buf;
+      } else {
+        arg_pMatchCloudFileName_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter(g_bd_self_steamugc_interface_version020, arg_handle, arg_pMatchCloudFileName);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 37u): { // STEAMUGC_INTERFACE_VERSION020.SetMatchAnyTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      int arg_bMatchAnyTag; memcpy(&arg_bMatchAnyTag, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_bMatchAnyTag);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 38u): { // STEAMUGC_INTERFACE_VERSION020.SetSearchText
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText_pSearchText_buf[4096 + 1];
+      const char *arg_pSearchText = NULL;
+      uint32_t arg_pSearchText_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pSearchText_len, arg + (0u + 8), 4);
+      if (arg_pSearchText_len != 0xFFFFFFFFu) {
+        if (arg_pSearchText_len > 4096 || argLen < (0u + 8) + 4 + arg_pSearchText_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText_pSearchText_buf, arg + (0u + 8) + 4, arg_pSearchText_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText_pSearchText_buf[arg_pSearchText_len] = '\0';
+        arg_pSearchText = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText_pSearchText_buf;
+      } else {
+        arg_pSearchText_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetSearchText(g_bd_self_steamugc_interface_version020, arg_handle, arg_pSearchText);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 39u): { // STEAMUGC_INTERFACE_VERSION020.SetRankedByTrendDays
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_unDays; memcpy(&arg_unDays, arg + (0u + 8), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays(g_bd_self_steamugc_interface_version020, arg_handle, arg_unDays);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 40u): { // STEAMUGC_INTERFACE_VERSION020.SetTimeCreatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange(g_bd_self_steamugc_interface_version020, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 41u): { // STEAMUGC_INTERFACE_VERSION020.SetTimeUpdatedDateRange
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtStart; memcpy(&arg_rtStart, arg + (0u + 8), 4);
+      if (argLen < ((0u + 8) + 4) + 4) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint32_t arg_rtEnd; memcpy(&arg_rtEnd, arg + ((0u + 8) + 4), 4);
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange(g_bd_self_steamugc_interface_version020, arg_handle, arg_rtStart, arg_rtEnd);
+      if (respCap < 4) { *respLen = 0; return 1; }
+      memcpy(resp, &__ret, 4);
+      *respLen = 4;
+      return 0;
+    }
+    case (((uint32_t)51) << 16 | 42u): { // STEAMUGC_INTERFACE_VERSION020.AddRequiredKeyValueTag
+      if (g_bd_identity_only) { *respLen = 0; return 1; } // T-51-25: SteamUGC is app-scoped -- refused in identity-only mode
+      if (g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag == NULL || g_bd_self_steamugc_interface_version020 == NULL) { *respLen = 0; return 1; } // T-51-23: unresolved symbol, never called
+      if (argLen < 0u + 8) { *respLen = 0; return 1; } // argLen shorter than this method's fixed part -- T-51-23
+      uint64_t arg_handle; memcpy(&arg_handle, arg + 0u, 8);
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pKey_buf[4096 + 1];
+      const char *arg_pKey = NULL;
+      uint32_t arg_pKey_len = 0;
+      if (argLen < (0u + 8) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pKey_len, arg + (0u + 8), 4);
+      if (arg_pKey_len != 0xFFFFFFFFu) {
+        if (arg_pKey_len > 4096 || argLen < (0u + 8) + 4 + arg_pKey_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pKey_buf, arg + (0u + 8) + 4, arg_pKey_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pKey_buf[arg_pKey_len] = '\0';
+        arg_pKey = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pKey_buf;
+      } else {
+        arg_pKey_len = 0;
+      }
+      static char g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pValue_buf[4096 + 1];
+      const char *arg_pValue = NULL;
+      uint32_t arg_pValue_len = 0;
+      if (argLen < ((0u + 8) + 4 + arg_pKey_len) + 4) { *respLen = 0; return 1; }
+      memcpy(&arg_pValue_len, arg + ((0u + 8) + 4 + arg_pKey_len), 4);
+      if (arg_pValue_len != 0xFFFFFFFFu) {
+        if (arg_pValue_len > 4096 || argLen < ((0u + 8) + 4 + arg_pKey_len) + 4 + arg_pValue_len) { *respLen = 0; return 1; } // in-string length past argLen -- T-51-24
+        memcpy(g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pValue_buf, arg + ((0u + 8) + 4 + arg_pKey_len) + 4, arg_pValue_len);
+        g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pValue_buf[arg_pValue_len] = '\0';
+        arg_pValue = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag_pValue_buf;
+      } else {
+        arg_pValue_len = 0;
+      }
+      int __ret = g_bd_flat_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag(g_bd_self_steamugc_interface_version020, arg_handle, arg_pKey, arg_pValue);
       if (respCap < 4) { *respLen = 0; return 1; }
       memcpy(resp, &__ret, 4);
       *respLen = 4;

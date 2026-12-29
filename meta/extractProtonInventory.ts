@@ -45,6 +45,7 @@ import { spawn } from 'node:child_process'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { CALLBACK_LAYOUTS } from './msvcCallbackLayout'
 import {
   OLDER_VERSION_CHECKED_FAMILIES,
   paramListsEqual
@@ -107,6 +108,11 @@ export interface WirePolicyParamOverride {
   capBytes?: number
   /** 58-15: out-messages -- the sibling integer param holding the max count. */
   countParam?: string
+  /** in-buffer/out-buffer whose sibling count is in elements of this size. */
+  elemSize?: 4 | 8
+  /** out-struct whose mac layout differs; structSize then comes from the
+   * measured layout of this version's own struct type. */
+  repack?: boolean
 }
 
 export interface WirePolicyMethodEntry {
@@ -628,6 +634,26 @@ export function parseProtonThunks(
 // Wire-policy application (GameLib-authored overlay, never Proton content)
 // ---------------------------------------------------------------------------
 
+/** Families whose policy applies only to some interface versions; the other
+ * versions stay fully stubbed. */
+export const WIRED_VERSIONS: Readonly<Record<string, readonly string[]>> = {
+  SteamUGC: [
+    'STEAMUGC_INTERFACE_VERSION016',
+    'STEAMUGC_INTERFACE_VERSION017',
+    'STEAMUGC_INTERFACE_VERSION020'
+  ]
+}
+
+/** Measured x64 size of a struct param type (`w_SteamUGCDetails_t_160*`). */
+function measuredStructSize(type: string): number {
+  const name = type.replace(/^const /, '').replace(/^w_|\*$/g, '')
+  const layout = Object.entries(CALLBACK_LAYOUTS).find(([n]) => n === name)
+  if (layout === undefined) {
+    throw new Error(`applyWirePolicy: struct "${name}" has no measured layout`)
+  }
+  return layout[1].x64.size
+}
+
 /**
  * Returns a NEW methods array with every method named in
  * `policy[family]` marked `mode: 'wire'` (helperFlat/helperFallback
@@ -665,6 +691,11 @@ export function applyWirePolicy(
       if (override.capBytes !== undefined) merged.capBytes = override.capBytes
       if (override.countParam !== undefined)
         merged.countParam = override.countParam
+      if (override.elemSize !== undefined) merged.elemSize = override.elemSize
+      if (override.repack) {
+        merged.repack = true
+        merged.structSize = measuredStructSize(p.type)
+      }
       return merged
     })
 
@@ -1026,7 +1057,10 @@ export async function main(): Promise<void> {
     const text = await sourceCache.get(family)!
 
     const rawMethods = parseProtonThunks(text, family, version)
-    const wiredMethods = applyWirePolicy(rawMethods, family, wirePolicy)
+    const wiredMethods =
+      WIRED_VERSIONS[family]?.includes(version) === false
+        ? rawMethods
+        : applyWirePolicy(rawMethods, family, wirePolicy)
     const methods = demoteSignatureMismatches(
       wiredMethods,
       rawMethods,

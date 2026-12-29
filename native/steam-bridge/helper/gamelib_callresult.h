@@ -27,13 +27,22 @@
 
 #define GL_CR_ID_LOBBY_MATCH_LIST 510
 #define GL_CR_ID_LOBBY_CREATED 513
+#define GL_CR_ID_UGC_QUERY_COMPLETED 3401
+/* SteamUGCQueryCompleted_t: 277 bytes of fields at the same offsets on mac and
+ * x64, padded to 280 on both (CALLBACK_LAYOUTS; pinned by cbqueue.test.ts). */
+#define GL_CR_UGCQUERYCOMPLETED_SIZE 280
+/* The largest mac struct the pump fetches with GetAPICallResult. */
+#define GL_CR_MAX_MAC_SIZE GL_CR_UGCQUERYCOMPLETED_SIZE
 
 static const gl_cbq_field_map gl_cr_map_510[] = {{0, 0, GL_CBQ_LOBBYMATCHLIST_MAC_SIZE}};
+static const gl_cbq_field_map gl_cr_map_3401[] = {{0, 0, GL_CR_UGCQUERYCOMPLETED_SIZE}};
 
 /* Rows: winSize, macSize, field map. 504 and 513 share the broadcast row. */
 static const gl_cbq_allow_row gl_cr_rows[] = {
     GL_CBQ_ROW(GL_CR_ID_LOBBY_MATCH_LIST, GL_CBQ_LOBBYMATCHLIST_WIN_SIZE,
                GL_CBQ_LOBBYMATCHLIST_MAC_SIZE, gl_cr_map_510),
+    GL_CBQ_ROW(GL_CR_ID_UGC_QUERY_COMPLETED, GL_CR_UGCQUERYCOMPLETED_SIZE,
+               GL_CR_UGCQUERYCOMPLETED_SIZE, gl_cr_map_3401),
 };
 
 /* Row for a call-result id (504 and 513 resolve to the broadcast row), or NULL. */

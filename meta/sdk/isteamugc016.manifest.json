@@ -6,6 +6,7 @@
   "arches": ["x64"],
   "mode": "stub",
   "complete": true,
+  "helperInterface": "SteamAPI_SteamUGC_v020",
   "flatAccessor": "SteamAPI_SteamUGC_v016",
   "source": {
     "kind": "proton-lsteamclient",
@@ -48,7 +49,9 @@
           "name": "unPage",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryUserUGCRequest"
     },
     {
       "slot": 1,
@@ -75,9 +78,12 @@
         },
         {
           "name": "pchCursor",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestCursor"
     },
     {
       "slot": 2,
@@ -106,7 +112,9 @@
           "name": "unPage",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage"
     },
     {
       "slot": 3,
@@ -117,13 +125,18 @@
       "params": [
         {
           "name": "pvecPublishedFileID",
-          "type": "uint64*"
+          "type": "uint64*",
+          "kind": "in-buffer",
+          "lenParam": "unNumPublishedFileIDs",
+          "elemSize": 8
         },
         {
           "name": "unNumPublishedFileIDs",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest"
     },
     {
       "slot": 4,
@@ -136,7 +149,10 @@
           "name": "handle",
           "type": "uint64"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SendQueryUGCRequest",
+      "callResult": 3401
     },
     {
       "slot": 5,
@@ -155,9 +171,14 @@
         },
         {
           "name": "pDetails",
-          "type": "w_SteamUGCDetails_t_128x*"
+          "type": "w_SteamUGCDetails_t_128x*",
+          "kind": "out-struct",
+          "repack": true,
+          "structSize": 9776
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCResult"
     },
     {
       "slot": 6,
@@ -174,7 +195,9 @@
           "name": "index",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumTags"
     },
     {
       "slot": 7,
@@ -197,13 +220,17 @@
         },
         {
           "name": "pchValue",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
         },
         {
           "name": "cchValueSize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCTag"
     },
     {
       "slot": 8,
@@ -226,13 +253,17 @@
         },
         {
           "name": "pchValue",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
         },
         {
           "name": "cchValueSize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCTagDisplayName"
     },
     {
       "slot": 9,
@@ -251,13 +282,17 @@
         },
         {
           "name": "pchURL",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchURLSize"
         },
         {
           "name": "cchURLSize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCPreviewURL"
     },
     {
       "slot": 10,
@@ -276,13 +311,18 @@
         },
         {
           "name": "pchMetadata",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchMetadatasize",
+          "capBytes": 8192
         },
         {
           "name": "cchMetadatasize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCMetadata"
     },
     {
       "slot": 11,
@@ -301,13 +341,19 @@
         },
         {
           "name": "pvecPublishedFileID",
-          "type": "uint64*"
+          "type": "uint64*",
+          "kind": "out-buffer",
+          "sizeParam": "cMaxEntries",
+          "capBytes": 61440,
+          "elemSize": 8
         },
         {
           "name": "cMaxEntries",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCChildren"
     },
     {
       "slot": 12,
@@ -330,9 +376,13 @@
         },
         {
           "name": "pStatValue",
-          "type": "uint64*"
+          "type": "uint64*",
+          "kind": "out-value",
+          "valueType": "uint64"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCStatistic"
     },
     {
       "slot": 13,
@@ -349,7 +399,9 @@
           "name": "index",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews"
     },
     {
       "slot": 14,
@@ -372,7 +424,10 @@
         },
         {
           "name": "pchURLOrVideoID",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchURLSize",
+          "capBytes": 4096
         },
         {
           "name": "cchURLSize",
@@ -380,7 +435,10 @@
         },
         {
           "name": "pchOriginalFileName",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchOriginalFileNameSize",
+          "capBytes": 4096
         },
         {
           "name": "cchOriginalFileNameSize",
@@ -388,9 +446,13 @@
         },
         {
           "name": "pPreviewType",
-          "type": "uint32*"
+          "type": "uint32*",
+          "kind": "out-value",
+          "valueType": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview"
     },
     {
       "slot": 15,
@@ -407,7 +469,9 @@
           "name": "index",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumKeyValueTags"
     },
     {
       "slot": 16,
@@ -426,17 +490,22 @@
         },
         {
           "name": "pchKey",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         },
         {
           "name": "pchValue",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
         },
         {
           "name": "cchValueSize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryFirstUGCKeyValueTag"
     },
     {
       "slot": 17,
@@ -459,7 +528,10 @@
         },
         {
           "name": "pchKey",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchKeySize",
+          "capBytes": 4096
         },
         {
           "name": "cchKeySize",
@@ -467,13 +539,18 @@
         },
         {
           "name": "pchValue",
-          "type": "char*"
+          "type": "char*",
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize",
+          "capBytes": 4096
         },
         {
           "name": "cchValueSize",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCKeyValueTag"
     },
     {
       "slot": 18,
@@ -486,7 +563,9 @@
           "name": "handle",
           "type": "uint64"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_ReleaseQueryUGCRequest"
     },
     {
       "slot": 19,
@@ -501,9 +580,12 @@
         },
         {
           "name": "pTagName",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredTag"
     },
     {
       "slot": 20,
@@ -518,9 +600,12 @@
         },
         {
           "name": "pTagGroups",
-          "type": "const w_SteamParamStringArray_t*"
+          "type": "const w_SteamParamStringArray_t*",
+          "kind": "in-string-array"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredTagGroup"
     },
     {
       "slot": 21,
@@ -535,9 +620,12 @@
         },
         {
           "name": "pTagName",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_AddExcludedTag"
     },
     {
       "slot": 22,
@@ -554,7 +642,9 @@
           "name": "bReturnOnlyIDs",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnOnlyIDs"
     },
     {
       "slot": 23,
@@ -571,7 +661,9 @@
           "name": "bReturnKeyValueTags",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnKeyValueTags"
     },
     {
       "slot": 24,
@@ -588,7 +680,9 @@
           "name": "bReturnLongDescription",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnLongDescription"
     },
     {
       "slot": 25,
@@ -605,7 +699,9 @@
           "name": "bReturnMetadata",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnMetadata"
     },
     {
       "slot": 26,
@@ -622,7 +718,9 @@
           "name": "bReturnChildren",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnChildren"
     },
     {
       "slot": 27,
@@ -639,7 +737,9 @@
           "name": "bReturnAdditionalPreviews",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews"
     },
     {
       "slot": 28,
@@ -656,7 +756,9 @@
           "name": "bReturnTotalOnly",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnTotalOnly"
     },
     {
       "slot": 29,
@@ -673,7 +775,9 @@
           "name": "unDays",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnPlaytimeStats"
     },
     {
       "slot": 30,
@@ -688,9 +792,12 @@
         },
         {
           "name": "pchLanguage",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetLanguage"
     },
     {
       "slot": 31,
@@ -707,7 +814,9 @@
           "name": "unMaxAgeSeconds",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetAllowCachedResponse"
     },
     {
       "slot": 32,
@@ -722,9 +831,12 @@
         },
         {
           "name": "pMatchCloudFileName",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetCloudFileNameFilter"
     },
     {
       "slot": 33,
@@ -741,7 +853,9 @@
           "name": "bMatchAnyTag",
           "type": "bool"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetMatchAnyTag"
     },
     {
       "slot": 34,
@@ -756,9 +870,12 @@
         },
         {
           "name": "pSearchText",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetSearchText"
     },
     {
       "slot": 35,
@@ -775,7 +892,9 @@
           "name": "unDays",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetRankedByTrendDays"
     },
     {
       "slot": 36,
@@ -796,7 +915,9 @@
           "name": "rtEnd",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetTimeCreatedDateRange"
     },
     {
       "slot": 37,
@@ -817,7 +938,9 @@
           "name": "rtEnd",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_SetTimeUpdatedDateRange"
     },
     {
       "slot": 38,
@@ -832,13 +955,17 @@
         },
         {
           "name": "pKey",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         },
         {
           "name": "pValue",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredKeyValueTag"
     },
     {
       "slot": 39,

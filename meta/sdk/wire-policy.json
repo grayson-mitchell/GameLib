@@ -1460,5 +1460,288 @@
       "shimLocal": true,
       "helperCustom": "gl_mms_server_friends"
     }
+  },
+  "SteamUGC": {
+    "CreateQueryUserUGCRequest": {
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryUserUGCRequest"
+    },
+    "CreateQueryAllUGCRequest_2": {
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestCursor",
+      "params": {
+        "pchCursor": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "CreateQueryAllUGCRequest": {
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryAllUGCRequestPage"
+    },
+    "CreateQueryUGCDetailsRequest": {
+      "helperFlat": "SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest",
+      "params": {
+        "pvecPublishedFileID": {
+          "kind": "in-buffer",
+          "lenParam": "unNumPublishedFileIDs",
+          "elemSize": 8
+        }
+      }
+    },
+    "SendQueryUGCRequest": {
+      "helperFlat": "SteamAPI_ISteamUGC_SendQueryUGCRequest",
+      "callResult": 3401
+    },
+    "GetQueryUGCResult": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCResult",
+      "params": {
+        "pDetails": {
+          "kind": "out-struct",
+          "repack": true
+        }
+      }
+    },
+    "GetQueryUGCNumTags": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumTags"
+    },
+    "GetQueryUGCTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCTag",
+      "params": {
+        "pchValue": {
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
+        }
+      }
+    },
+    "GetQueryUGCTagDisplayName": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCTagDisplayName",
+      "params": {
+        "pchValue": {
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
+        }
+      }
+    },
+    "GetQueryUGCPreviewURL": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCPreviewURL",
+      "params": {
+        "pchURL": {
+          "kind": "out-buffer",
+          "sizeParam": "cchURLSize"
+        }
+      }
+    },
+    "GetQueryUGCMetadata": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCMetadata",
+      "params": {
+        "pchMetadata": {
+          "kind": "out-buffer",
+          "sizeParam": "cchMetadatasize",
+          "capBytes": 8192
+        }
+      }
+    },
+    "GetQueryUGCChildren": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCChildren",
+      "params": {
+        "pvecPublishedFileID": {
+          "kind": "out-buffer",
+          "sizeParam": "cMaxEntries",
+          "elemSize": 8,
+          "capBytes": 61440
+        }
+      }
+    },
+    "GetQueryUGCStatistic": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCStatistic",
+      "params": {
+        "pStatValue": {
+          "kind": "out-value",
+          "valueType": "uint64"
+        }
+      }
+    },
+    "GetQueryUGCNumAdditionalPreviews": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumAdditionalPreviews"
+    },
+    "GetQueryUGCAdditionalPreview": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCAdditionalPreview",
+      "params": {
+        "pchURLOrVideoID": {
+          "kind": "out-buffer",
+          "sizeParam": "cchURLSize",
+          "capBytes": 4096
+        },
+        "pchOriginalFileName": {
+          "kind": "out-buffer",
+          "sizeParam": "cchOriginalFileNameSize",
+          "capBytes": 4096
+        },
+        "pPreviewType": {
+          "kind": "out-value",
+          "valueType": "uint32"
+        }
+      }
+    },
+    "GetQueryUGCNumKeyValueTags": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCNumKeyValueTags"
+    },
+    "GetQueryUGCKeyValueTag_2": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryFirstUGCKeyValueTag",
+      "params": {
+        "pchKey": {
+          "kind": "in-string"
+        },
+        "pchValue": {
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize"
+        }
+      }
+    },
+    "GetQueryUGCKeyValueTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCKeyValueTag",
+      "params": {
+        "pchKey": {
+          "kind": "out-buffer",
+          "sizeParam": "cchKeySize",
+          "capBytes": 4096
+        },
+        "pchValue": {
+          "kind": "out-buffer",
+          "sizeParam": "cchValueSize",
+          "capBytes": 4096
+        }
+      }
+    },
+    "GetNumSupportedGameVersions": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetNumSupportedGameVersions"
+    },
+    "GetSupportedGameVersionData": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetSupportedGameVersionData",
+      "params": {
+        "pchGameBranchMin": {
+          "kind": "out-buffer",
+          "sizeParam": "cchGameBranchSize",
+          "capBytes": 4096
+        },
+        "pchGameBranchMax": {
+          "kind": "out-buffer",
+          "sizeParam": "cchGameBranchSize",
+          "capBytes": 4096
+        }
+      }
+    },
+    "GetQueryUGCContentDescriptors": {
+      "helperFlat": "SteamAPI_ISteamUGC_GetQueryUGCContentDescriptors",
+      "params": {
+        "pvecDescriptors": {
+          "kind": "out-buffer",
+          "sizeParam": "cMaxEntries",
+          "elemSize": 4
+        }
+      }
+    },
+    "ReleaseQueryUGCRequest": {
+      "helperFlat": "SteamAPI_ISteamUGC_ReleaseQueryUGCRequest"
+    },
+    "AddRequiredTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredTag",
+      "params": {
+        "pTagName": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "AddRequiredTagGroup": {
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredTagGroup",
+      "params": {
+        "pTagGroups": {
+          "kind": "in-string-array"
+        }
+      }
+    },
+    "AddExcludedTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_AddExcludedTag",
+      "params": {
+        "pTagName": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "SetReturnOnlyIDs": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnOnlyIDs"
+    },
+    "SetReturnKeyValueTags": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnKeyValueTags"
+    },
+    "SetReturnLongDescription": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnLongDescription"
+    },
+    "SetReturnMetadata": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnMetadata"
+    },
+    "SetReturnChildren": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnChildren"
+    },
+    "SetReturnAdditionalPreviews": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnAdditionalPreviews"
+    },
+    "SetReturnTotalOnly": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnTotalOnly"
+    },
+    "SetReturnPlaytimeStats": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetReturnPlaytimeStats"
+    },
+    "SetLanguage": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetLanguage",
+      "params": {
+        "pchLanguage": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "SetAllowCachedResponse": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetAllowCachedResponse"
+    },
+    "SetAdminQuery": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetAdminQuery"
+    },
+    "SetCloudFileNameFilter": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetCloudFileNameFilter",
+      "params": {
+        "pMatchCloudFileName": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "SetMatchAnyTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetMatchAnyTag"
+    },
+    "SetSearchText": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetSearchText",
+      "params": {
+        "pSearchText": {
+          "kind": "in-string"
+        }
+      }
+    },
+    "SetRankedByTrendDays": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetRankedByTrendDays"
+    },
+    "SetTimeCreatedDateRange": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetTimeCreatedDateRange"
+    },
+    "SetTimeUpdatedDateRange": {
+      "helperFlat": "SteamAPI_ISteamUGC_SetTimeUpdatedDateRange"
+    },
+    "AddRequiredKeyValueTag": {
+      "helperFlat": "SteamAPI_ISteamUGC_AddRequiredKeyValueTag",
+      "params": {
+        "pKey": {
+          "kind": "in-string"
+        },
+        "pValue": {
+          "kind": "in-string"
+        }
+      }
+    }
   }
 }
