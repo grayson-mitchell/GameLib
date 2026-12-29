@@ -228,6 +228,10 @@ impl ReadyHost for DispatchReadyHost {
         crate::downloads_dispatch::on_frontend_ready();
         // 99-06: after the queue's call, the held update check, which waits longer than the queue does.
         crate::app_update_native::on_frontend_ready();
+        // The interrupted Steam installs the queue does not hold. Not when GameLib only starts a game.
+        if !self.cli_no_gui() {
+            crate::steam_reconcile::on_frontend_ready();
+        }
         // 98.4-07: the renderer can now be pushed to, so a link's held pushes are released and a later link is not a cold one.
         mark_ready();
     }
