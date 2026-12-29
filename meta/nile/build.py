@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Tests the patched nile, the same way locally and in CI.
+"""Tests and builds the patched nile, the same way locally and in CI.
+
+test      runs test_resume.py on the patched source
+build     runs those tests, then builds this platform's asset
+manifest  writes the digests of the four assets of one CI run
+pin       copies a published run's digests into release.json
 
 The source is upstream's commit in release.json plus resume-downloads.patch.
 Everything is made in .build-tools/nile/ and made anew on each run. Standard
@@ -7,13 +12,18 @@ library only, because it runs before anything is installed.
 """
 
 import argparse
+import hashlib
 import json
 import os
+import platform
+import re
 import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
+import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -26,6 +36,19 @@ TEST_FILE = HERE / "test_resume.py"
 
 # The Python the requirements are locked for. PyInstaller 6.20.0 refuses 3.15.
 PYTHON = (3, 12)
+
+# Where the patched builds are published. A constant on purpose: a source URL
+# that an argument or a variable could change would let another one be pinned.
+REPOSITORY = "grayson-mitchell/GameLib"
+
+# (platform.system(), platform.machine()) of each host that builds, and its asset
+HOSTS = {
+    ("Linux", "x86_64"): "nile_linux_x86_64",
+    ("Linux", "aarch64"): "nile_linux_arm64",
+    ("Windows", "AMD64"): "nile_windows_x86_64.exe",
+    ("Darwin", "arm64"): "nile_macOS_arm64_onedir.tar.gz",
+}
+ASSETS = tuple(HOSTS.values())
 
 
 def run(args, **kwargs):
@@ -145,6 +168,166 @@ def test(unpatched):
     return run_tests(python, source)
 
 
+def sha256_of(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def pyinstaller(python, source, system):
+    """Builds as upstream's build.yaml does, but --onedir on macOS (as
+    meta/buildRunnersOnedir.ts does). Returns the built executable."""
+    if system == "Darwin":
+        options = ["--onedir"]
+    elif system == "Linux":
+        options = ["--onefile", "--strip"]
+    else:
+        options = ["--onefile"]
+    env = dict(
+        os.environ,
+        PYTHONOPTIMIZE="1",
+        PYINSTALLER_CONFIG_DIR=str(WORK / "pyinstaller"),
+    )
+    run(
+        [python, "-m", "PyInstaller", *options, "--name", "nile", "nile/cli.py"],
+        cwd=source,
+        env=env,
+    )
+    dist = source / "dist"
+    if system == "Darwin":
+        return dist / "nile" / "nile"
+    return dist / ("nile.exe" if system == "Windows" else "nile")
+
+
+def check_version(binary):
+    """The built binary must report the patched version: that is how a user's
+    nile says which one it is."""
+    expected = load_release()["version"].removeprefix("v")
+    with tempfile.TemporaryDirectory() as profile:
+        result = run(
+            [binary, "--version"],
+            env=fresh_profile_env(profile),
+            capture_output=True,
+            text=True,
+        )
+    print(result.stdout.strip())
+    if result.stdout.split()[:1] != [expected]:
+        sys.exit(f"The built nile does not report {expected}")
+
+
+def build():
+    system = platform.system()
+    asset = HOSTS.get((system, platform.machine()))
+    if asset is None:
+        sys.exit(f"No asset is built on {system} {platform.machine()}")
+
+    source = get_source(patched=True)
+    python = make_venv()
+    status = run_tests(python, source)
+    if status != 0:
+        return status
+    binary = pyinstaller(python, source, system)
+    check_version(binary)
+
+    out = WORK / "out"
+    remove_tree(out)
+    out.mkdir(parents=True)
+    if system == "Darwin":
+        # every entry under nile/, symlinks kept: what downloadOnedirAsset takes
+        with tarfile.open(out / asset, "w:gz") as archive:
+            archive.add(binary.parent, arcname="nile")
+    else:
+        shutil.copy2(binary, out / asset)
+    print(f"{sha256_of(out / asset)}  {out / asset}")
+    return 0
+
+
+def write_manifest(folder, env):
+    """Writes SHA256SUMS and BUILD-MANIFEST.json beside the four assets."""
+    folder = Path(folder)
+    found = sorted(path.name for path in folder.iterdir())
+    if found != sorted(ASSETS):
+        raise ValueError(
+            f"{folder} must hold exactly {', '.join(sorted(ASSETS))}, "
+            f"not {', '.join(found) or 'nothing'}"
+        )
+    release = load_release()
+    sums = "".join(f"{sha256_of(folder / name)}  {name}\n" for name in ASSETS)
+    manifest = {
+        "version": release["version"],
+        "upstreamCommit": release["upstream"]["commit"],
+        "patchSha256": sha256_of(PATCH_FILE),
+        "runId": env.get("GITHUB_RUN_ID"),
+    }
+    (folder / "SHA256SUMS").write_bytes(sums.encode())
+    (folder / "BUILD-MANIFEST.json").write_bytes(
+        (json.dumps(manifest, indent=2) + "\n").encode()
+    )
+
+
+def pinned_release(release, sums_text, manifest_text, patch_sha256):
+    """release.json with the digests and run id of a published build. Raises
+    ValueError when that build is not of this checkout, or is not whole."""
+    digests = {}
+    for line in sums_text.rstrip("\n").split("\n"):
+        match = re.fullmatch(r"([0-9a-f]{64})  (\S+)", line)
+        if not match:
+            raise ValueError(f'Malformed SHA256SUMS line: "{line}"')
+        digest, name = match.groups()
+        if name not in ASSETS:
+            raise ValueError(f"Unknown asset in SHA256SUMS: {name}")
+        if name in digests:
+            raise ValueError(f"Asset twice in SHA256SUMS: {name}")
+        digests[name] = digest
+    missing = [name for name in ASSETS if name not in digests]
+    if missing:
+        raise ValueError(f"Missing from SHA256SUMS: {', '.join(missing)}")
+
+    manifest = json.loads(manifest_text)
+    expected = {
+        "version": release["version"],
+        "upstreamCommit": release["upstream"]["commit"],
+        "patchSha256": patch_sha256,
+    }
+    for key, value in expected.items():
+        if manifest.get(key) != value:
+            raise ValueError(
+                f"The published {key} is {manifest.get(key)}, but this "
+                f"checkout has {value}"
+            )
+    if not manifest.get("runId"):
+        raise ValueError("The published manifest has no runId: not a CI build")
+
+    return dict(
+        release,
+        runId=manifest["runId"],
+        digests={name: digests[name] for name in release["digests"]},
+    )
+
+
+def pin():
+    release = load_release()
+    base = (
+        f"https://github.com/{REPOSITORY}/releases/download/"
+        f"nile-{release['version']}"
+    )
+
+    def fetch(name):
+        request = urllib.request.Request(
+            f"{base}/{name}", headers={"User-Agent": "HeroicBinaryUpdater/1.0"}
+        )
+        with urllib.request.urlopen(request) as response:
+            return response.read().decode()
+
+    pinned = pinned_release(
+        release,
+        fetch("SHA256SUMS"),
+        fetch("BUILD-MANIFEST.json"),
+        sha256_of(PATCH_FILE),
+    )
+    text = json.dumps(pinned, indent=2, ensure_ascii=False) + "\n"
+    RELEASE_FILE.write_bytes(text.encode())
+    print(f"Pinned {release['version']} from run {pinned['runId']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -154,8 +337,24 @@ def main():
         action="store_true",
         help="test upstream's source, where the resume tests must fail",
     )
+    commands.add_parser("build", help="test, then build this platform's asset")
+    manifest_command = commands.add_parser("manifest", help="digests of four assets")
+    manifest_command.add_argument("folder", type=Path)
+    commands.add_parser("pin", help="copy the published digests into release.json")
     arguments = parser.parse_args()
-    return test(arguments.unpatched)
+
+    if arguments.command == "test":
+        return test(arguments.unpatched)
+    if arguments.command == "build":
+        return build()
+    try:
+        if arguments.command == "manifest":
+            write_manifest(arguments.folder, os.environ)
+        else:
+            pin()
+    except (ValueError, OSError) as error:
+        sys.exit(str(error))
+    return 0
 
 
 if __name__ == "__main__":
