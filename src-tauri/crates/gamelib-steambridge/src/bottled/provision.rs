@@ -40,6 +40,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use gamelib_core::plain_thread::on_plain_thread;
 #[cfg(unix)]
 use gamelib_steaminstall::bridge_facts;
 use gamelib_steaminstall::bridge_facts::{sanitize_bottle_name, DEFAULT_BRIDGE_BOTTLE_NAME};
@@ -144,27 +145,6 @@ impl ProvisionAnswer {
         }
         out
     }
-}
-
-/// Runs `work` on a plain OS thread and awaits its answer. An engine op answers `wrong-thread` on a runtime worker or in
-/// `spawn_blocking`, and a locator or an engine listing may block, so neither runs on a runtime thread: a blocking-pool
-/// task waits for a thread of its own, which is in no runtime context, and joins it. The wait is bounded by whatever
-/// bounds `work` (the engine's create cap, a locator's lookup). `None` when the thread could not start or panicked.
-async fn on_plain_thread<T: Send + 'static>(
-    name: &'static str,
-    work: impl FnOnce() -> T + Send + 'static,
-) -> Option<T> {
-    tokio::task::spawn_blocking(move || {
-        std::thread::Builder::new()
-            .name(name.to_string())
-            .spawn(move || std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)))
-            .ok()?
-            .join()
-            .ok()?
-            .ok()
-    })
-    .await
-    .ok()?
 }
 
 /// A name the setup refuses on top of the TypeScript's guards (PD-10): a per-game bridge bottle (`GameLibSteamBridge-<digits>`)
@@ -381,6 +361,7 @@ async fn run(
     let locator = bottled.crossover.clone();
     let located = on_plain_thread("steambridge-cx-locate", move || locator.wine(&hints))
         .await
+        .ok()
         .flatten();
     let bin_dir: Option<String> = located
         .as_ref()
@@ -552,7 +533,7 @@ async fn create_bottle(
     .await;
     let failed_text = format!("Failed to create CrossOver bottle \"{bottle_name}\"");
     match reply {
-        Some(Ok(reply)) if reply["status"] == "done" => {
+        Ok(Ok(reply)) if reply["status"] == "done" => {
             if facts::is_provisioned(&bottled.user_home, bottle_name) {
                 None
             } else {
@@ -560,7 +541,7 @@ async fn create_bottle(
                 Some(ProvisionAnswer::failed(failed_text))
             }
         }
-        Some(Ok(reply)) => {
+        Ok(Ok(reply)) => {
             log::error!("Steam bottled: setup: the CrossOver create failed");
             let text = reply["error"].as_str().map_or(failed_text, str::to_string);
             // The TypeScript answered a failed create with no code; only the cap and a cancel are new reasons worth one.
@@ -571,11 +552,11 @@ async fn create_bottle(
                 _ => ProvisionAnswer::failed(text),
             })
         }
-        Some(Err(word)) => {
+        Ok(Err(word)) => {
             log::error!("Steam bottled: setup: the CrossOver create was refused ({word})");
             Some(ProvisionAnswer::failed(format!("{failed_text}: {word}")))
         }
-        None => {
+        Err(_) => {
             log::error!("Steam bottled: setup: the CrossOver create could not run");
             Some(ProvisionAnswer::failed(format!(
                 "{failed_text}: create-unavailable"

@@ -553,6 +553,17 @@ impl Rig {
     }
 }
 
+/// Keeps the paused clock still until it is dropped, so only an `advance` step moves it. The setup awaits its port calls on
+/// plain OS threads, which tokio's paused clock does not see: with every task idle it would jump to the next timer (the
+/// raise loop's) while such a thread still works. A blocking-pool task that has not finished is what holds it.
+struct HeldClock(#[allow(dead_code)] std::sync::mpsc::Sender<()>);
+
+fn hold_clock() -> HeldClock {
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    drop(tokio::task::spawn_blocking(move || rx.recv()));
+    HeldClock(tx)
+}
+
 /// Lets the tasks run: a few yields, no clock move.
 async fn settle() {
     for _ in 0..8 {
@@ -794,6 +805,7 @@ fn replay_case(case: &Case) -> Result<Vec<String>, Vec<String>> {
         .build()
         .expect("build the paused runtime");
     runtime.block_on(async {
+        let _clock = hold_clock();
         let mut rig = Rig::new(case);
         let mut ops = Vec::new();
         let mut found = Vec::new();
@@ -910,6 +922,7 @@ fn a_stale_win32_bottle_is_treated_like_any_ready_bottle_pd03() {
         .build()
         .expect("build the paused runtime");
     runtime.block_on(async {
+        let _clock = hold_clock();
         let rig = Rig::new(&case);
         let step = &case.steps()[0];
         script_step(&rig, step, &recorded_files(step.files_created()));

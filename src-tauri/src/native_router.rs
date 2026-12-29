@@ -63,6 +63,7 @@ use crate::updates_native;
 use crate::wine_dispatch;
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::paths::{LogTarget, Platform};
+use gamelib_core::plain_thread::{self, PlainThreadError};
 use gamelib_core::shutdown::{Registrant, Shutdown};
 use gamelib_log::sanitize::RendererMessage;
 use gamelib_log::Level;
@@ -73,8 +74,7 @@ use std::future::Future;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::pin::Pin;
 use std::sync::mpsc::{channel as mpsc_channel, Sender};
-use std::sync::{Arc, Mutex};
-use std::task::{Poll, Waker};
+use std::sync::Arc;
 use std::thread;
 use tauri::AppHandle;
 
@@ -167,7 +167,8 @@ pub(crate) type NativeFuture = Pin<Box<dyn Future<Output = Result<Value, String>
 /// `spawn_blocking` for any other blocking work.
 pub(crate) type InvokeHandler = fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture;
 
-/// Runs `work` on one named plain `std` thread and awaits its answer.
+/// Runs `work` on one named plain `std` thread and awaits its answer: [`plain_thread::on_plain_thread`] with the shell's
+/// error texts.
 ///
 /// Crate ports (the steamlaunch `ProcSpawner` and `FunnelFlights::wait`, the steampoll and steamlib
 /// dispatch ops) drive their futures with a runtime of their own and refuse when a tokio runtime
@@ -176,70 +177,18 @@ pub(crate) type InvokeHandler = fn(Arc<NativeCtx>, Vec<Value>) -> NativeFuture;
 /// holds no registrant of its own: the caller's `work` holds the op registry's registrant for
 /// exactly as long as it runs (D-19), so exit cancels or waits for it within the one budget.
 ///
-/// A thread that cannot start, a panic and a dropped answer are each an `Err` naming `name`.
+/// A thread that cannot start and a panic are each an `Err` naming `name`.
 pub(crate) async fn on_plain_thread<T, F>(name: &'static str, work: F) -> Result<T, String>
 where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    let slot = Arc::new(Mutex::new(AnswerSlot {
-        answer: None,
-        waker: None,
-        sender_gone: false,
-    }));
-    let sender = AnswerSender(Arc::clone(&slot));
-    let spawned = thread::Builder::new()
-        .name(name.to_string())
-        .spawn(move || {
-            let answer = catch_unwind(AssertUnwindSafe(work)).map_err(|_| format!("{name}: panic"));
-            sender.send(answer);
-        });
-    if spawned.is_err() {
-        return Err(format!("{name}: could not start a thread"));
-    }
-    std::future::poll_fn(move |cx| {
-        let mut slot = slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(answer) = slot.answer.take() {
-            return Poll::Ready(answer);
-        }
-        if slot.sender_gone {
-            return Poll::Ready(Err(format!("{name}: the read did not finish")));
-        }
-        slot.waker = Some(cx.waker().clone());
-        Poll::Pending
-    })
-    .await
-}
-
-/// The one-shot answer cell between [`on_plain_thread`]'s thread and its awaiting future (the shell has no
-/// direct async-runtime dependency to take a oneshot channel from).
-struct AnswerSlot<T> {
-    answer: Option<Result<T, String>>,
-    waker: Option<Waker>,
-    sender_gone: bool,
-}
-
-/// The thread's half of the cell: sends once, and wakes the awaiting future when it is dropped, answered
-/// or not, so a thread that dies without answering never leaves the future parked.
-struct AnswerSender<T>(Arc<Mutex<AnswerSlot<T>>>);
-
-impl<T> AnswerSender<T> {
-    fn send(&self, answer: Result<T, String>) {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).answer = Some(answer);
-    }
-}
-
-impl<T> Drop for AnswerSender<T> {
-    fn drop(&mut self) {
-        let waker = {
-            let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            slot.sender_gone = true;
-            slot.waker.take()
-        };
-        if let Some(waker) = waker {
-            waker.wake();
-        }
-    }
+    plain_thread::on_plain_thread(name, work)
+        .await
+        .map_err(|error| match error {
+            PlainThreadError::NotStarted => format!("{name}: could not start a thread"),
+            PlainThreadError::Panicked => format!("{name}: panic"),
+        })
 }
 
 /// A validated native send, decoded on the caller's thread and carried to its slice worker.
@@ -1943,6 +1892,7 @@ mod tests {
     use crate::ipc_contract::{NATIVE_INVOKE_CHANNELS, NATIVE_SEND_CHANNELS};
     use crate::relay_commands::relay_channel_verdict;
     use std::sync::mpsc::Receiver;
+    use std::sync::Mutex;
     use std::time::Duration;
 
     const MANIFEST: &str = include_str!("../../src/common/types/ipc/nativeChannels.json");

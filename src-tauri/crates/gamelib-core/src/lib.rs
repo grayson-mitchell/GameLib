@@ -11,5 +11,6 @@ pub mod emitter;
 pub mod helper_output;
 pub mod login_window;
 pub mod paths;
+pub mod plain_thread;
 pub mod process;
 pub mod shutdown;

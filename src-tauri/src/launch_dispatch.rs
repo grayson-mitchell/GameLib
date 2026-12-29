@@ -83,82 +83,13 @@ impl LaunchDialogs for ShellDialogs {
 }
 
 /// Runs `show` (the native box, which waits for the user) on a thread named [`DIALOG_THREAD_NAME`] and answers
-/// what it answers through a one-shot slot, so the caller is never parked. A thread that would not start, and one
+/// what it answers, so the caller is never parked. A thread that would not start, and one
 /// that ended without answering (a panic), answer `None`: a failed dialog is never read as "Yes".
 fn ask_on_own_thread(
     show: impl FnOnce() -> Option<usize> + Send + 'static,
 ) -> gamelib_core::process::BoxFuture<Option<usize>> {
-    let (tx, rx) = answer_slot::<Option<usize>>();
-    let spawned = thread::Builder::new()
-        .name(DIALOG_THREAD_NAME.into())
-        .spawn(move || tx.send(show()));
-    if spawned.is_err() {
-        return Box::pin(std::future::ready(None));
-    }
-    Box::pin(async move { rx.await.flatten() })
-}
-
-/// The slot a dialog's thread answers into and the future reads: a value, the waker of whoever awaits it, and
-/// whether the thread ended without answering.
-struct AnswerSlot<T> {
-    value: Option<T>,
-    waker: Option<std::task::Waker>,
-    closed: bool,
-}
-
-/// The sending half. Dropping it without sending (a panicking thread) closes the slot, so the future
-/// answers `None` instead of waiting forever.
-struct AnswerSender<T>(Arc<Mutex<AnswerSlot<T>>>);
-
-impl<T> AnswerSender<T> {
-    fn send(self, value: T) {
-        let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        slot.value = Some(value);
-        if let Some(waker) = slot.waker.take() {
-            waker.wake();
-        }
-    }
-}
-
-impl<T> Drop for AnswerSender<T> {
-    fn drop(&mut self) {
-        let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        slot.closed = true;
-        if let Some(waker) = slot.waker.take() {
-            waker.wake();
-        }
-    }
-}
-
-/// The receiving half: ready with the thread's answer, or with `None` if the thread ended without one.
-struct AnswerReceiver<T>(Arc<Mutex<AnswerSlot<T>>>);
-
-impl<T> std::future::Future for AnswerReceiver<T> {
-    type Output = Option<T>;
-
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Option<T>> {
-        let mut slot = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(value) = slot.value.take() {
-            return std::task::Poll::Ready(Some(value));
-        }
-        if slot.closed {
-            return std::task::Poll::Ready(None);
-        }
-        slot.waker = Some(cx.waker().clone());
-        std::task::Poll::Pending
-    }
-}
-
-fn answer_slot<T>() -> (AnswerSender<T>, AnswerReceiver<T>) {
-    let slot = Arc::new(Mutex::new(AnswerSlot {
-        value: None,
-        waker: None,
-        closed: false,
-    }));
-    (AnswerSender(Arc::clone(&slot)), AnswerReceiver(slot))
+    let answer = gamelib_core::plain_thread::on_plain_thread(DIALOG_THREAD_NAME, show);
+    Box::pin(async move { answer.await.ok().flatten() })
 }
 
 /// The funnel's window and power work over the shell's own functions (88.3-06, D-26): the main window, the

@@ -237,16 +237,8 @@ pub(crate) struct SourceCalls {
 fn on_plain_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> BoxFuture<'static, Result<T, SourceError>> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    let started = std::thread::Builder::new()
-        .name("signin-source".to_string())
-        .spawn(move || {
-            drop(tx.send(work()));
-        });
-    Box::pin(async move {
-        started.map_err(|_| SourceError)?;
-        rx.await.map_err(|_| SourceError)
-    })
+    let answer = gamelib_core::plain_thread::on_plain_thread("signin-source", work);
+    Box::pin(async move { answer.await.map_err(|_| SourceError) })
 }
 
 fn logged_in_future(calls: &SourceCalls) -> BoxFuture<'static, Result<bool, SourceError>> {

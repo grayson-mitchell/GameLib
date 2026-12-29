@@ -18,6 +18,7 @@ use super::*;
 use crate::inprocess_args::{
     SteambridgeBridgeBottleSettingsArgs, SteambridgeRemoveAllCopiesArgs, SteambridgeUninstallArgs,
 };
+use gamelib_core::plain_thread::{on_plain_thread, PlainThreadError};
 use gamelib_core::process::{ProcSpec, SpecRunner};
 use gamelib_core::shutdown::global;
 use gamelib_engine::launch::deadline::CancelReason;
@@ -1410,30 +1411,6 @@ use gamelib_steambridge::bottled::ScriptRaiser;
 /// What the shell does to hide GameLib (its app hide, macOS only).
 type HideApp = Arc<dyn Fn() + Send + Sync>;
 
-/// The one answer of a plain OS thread to an async caller: set once, read once, woken on set.
-struct ThreadAnswer {
-    slot: Arc<AnswerSlot>,
-}
-
-/// The answer and the waker of the task that is waiting for it.
-type AnswerSlot = Mutex<(Option<Result<String, String>>, Option<std::task::Waker>)>;
-
-impl std::future::Future for ThreadAnswer {
-    type Output = Result<String, String>;
-
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Self::Output> {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(answer) = slot.0.take() {
-            return std::task::Poll::Ready(answer);
-        }
-        slot.1 = Some(cx.waker().clone());
-        std::task::Poll::Pending
-    }
-}
-
 /// [`gamelib_steambridge::bottled::ScriptRaiser`] (96.3-04): `osascript -e <script>` through `Command::output()` on a plain
 /// OS thread (a short probe, Rust shutdown contract rule 1; the raise loop races the shutdown token, so a run that is
 /// still waiting on the Automation consent prompt never holds the exit), stdout as the answer. The app hide is the
@@ -1457,35 +1434,28 @@ impl ScriptRaiser for ShellScriptRaiser {
     fn run(&self, script: &str) -> gamelib_core::process::BoxFuture<Result<String, String>> {
         let program = self.program.clone();
         let script = script.to_string();
-        let slot: Arc<AnswerSlot> = Arc::new(Mutex::new((None, None)));
-        let answer = Arc::clone(&slot);
-        let started = std::thread::Builder::new()
-            .name("steambridge-osascript".to_string())
-            .spawn(move || {
-                let result = std::panic::catch_unwind(|| {
-                    match std::process::Command::new(&program)
-                        .arg("-e")
-                        .arg(&script)
-                        .output()
-                    {
-                        Ok(out) if out.status.success() => {
-                            Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-                        }
-                        Ok(_) => Err("osascript-failed".to_string()),
-                        Err(_) => Err("osascript-not-started".to_string()),
-                    }
-                })
-                .unwrap_or_else(|_| Err("osascript-panicked".to_string()));
-                let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
-                slot.0 = Some(result);
-                if let Some(waker) = slot.1.take() {
-                    waker.wake();
+        let answer = on_plain_thread("steambridge-osascript", move || {
+            let ran = std::process::Command::new(&program)
+                .arg("-e")
+                .arg(&script)
+                .output();
+            match ran {
+                Ok(out) if out.status.success() => {
+                    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
                 }
-            });
-        if started.is_err() {
-            return Box::pin(async { Err("osascript-thread-not-started".to_string()) });
-        }
-        Box::pin(ThreadAnswer { slot })
+                Ok(_) => Err("osascript-failed".to_string()),
+                Err(_) => Err("osascript-not-started".to_string()),
+            }
+        });
+        Box::pin(async move {
+            answer.await.unwrap_or_else(|error| {
+                Err(match error {
+                    PlainThreadError::NotStarted => "osascript-thread-not-started",
+                    PlainThreadError::Panicked => "osascript-panicked",
+                }
+                .to_string())
+            })
+        })
     }
 
     fn hide_app(&self) {
@@ -1551,37 +1521,21 @@ impl gamelib_steambridge::session::ports::GameKiller for ProcGameKiller {
         let registrant = self.shutdown.register("steambridge-game-kill");
         let token = self.shutdown.token().clone();
         let grace = self.grace;
-        let slot: Arc<CountSlot> = Arc::new(Mutex::new((None, None)));
-        let answer = Arc::clone(&slot);
-        let started = std::thread::Builder::new()
-            .name("steambridge-game-kill".to_string())
-            .spawn(move || {
-                let outcomes =
-                    gamelib_proc::kill_tree::terminate_stamped_pids(&pids, grace, &|| {
-                        token.is_cancelled()
-                    });
-                let signalled = outcomes
-                    .iter()
-                    .filter(|(_, outcome)| {
-                        matches!(
-                            outcome,
-                            gamelib_proc::kill_tree::StampedOutcome::Terminated
-                                | gamelib_proc::kill_tree::StampedOutcome::Killed
-                        )
-                    })
-                    .count();
-                // The registrant goes before the answer, so a caller that has the answer sees no registrant of this call.
-                drop(registrant);
-                let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
-                slot.0 = Some(signalled);
-                if let Some(waker) = slot.1.take() {
-                    waker.wake();
-                }
-            });
-        if started.is_err() {
-            return Box::pin(async { 0 });
-        }
-        Box::pin(ThreadCount { slot })
+        let signalled = on_plain_thread("steambridge-game-kill", move || {
+            // Moved in, so it goes before the answer: a caller that has the answer sees no registrant of this call.
+            let _registrant = registrant;
+            gamelib_proc::kill_tree::terminate_stamped_pids(&pids, grace, &|| token.is_cancelled())
+                .iter()
+                .filter(|(_, outcome)| {
+                    matches!(
+                        outcome,
+                        gamelib_proc::kill_tree::StampedOutcome::Terminated
+                            | gamelib_proc::kill_tree::StampedOutcome::Killed
+                    )
+                })
+                .count()
+        });
+        Box::pin(async move { signalled.await.unwrap_or(0) })
     }
 }
 
@@ -1623,81 +1577,6 @@ impl gamelib_steambridge::session::ports::QuitWineserver for ShellQuitWineserver
             .filter(|run| matches!(run.end, gamelib_proc::spawn::ExitHelperEnd::Exited(_)))
             .count()
     }
-}
-
-/// The count and the waker of the task waiting for a plain OS thread's count.
-type CountSlot = Mutex<(Option<usize>, Option<std::task::Waker>)>;
-
-/// The one count a plain OS thread answers an async caller: set once, read once, woken on set.
-struct ThreadCount {
-    slot: Arc<CountSlot>,
-}
-
-impl std::future::Future for ThreadCount {
-    type Output = usize;
-
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Self::Output> {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(count) = slot.0.take() {
-            return std::task::Poll::Ready(count);
-        }
-        slot.1 = Some(cx.waker().clone());
-        std::task::Poll::Pending
-    }
-}
-
-/// The answer and the waker of the task that is waiting for it (a `None` answer: the work panicked).
-type ThreadSlot<T> = Mutex<(Option<Option<T>>, Option<std::task::Waker>)>;
-
-/// The one answer of a plain OS thread to an async caller (a generic [`ThreadAnswer`]): set once, read once, woken on set.
-/// `None` when the work panicked.
-struct ThreadResult<T> {
-    slot: Arc<ThreadSlot<T>>,
-}
-
-impl<T> std::future::Future for ThreadResult<T> {
-    type Output = Option<T>;
-
-    fn poll(
-        self: std::pin::Pin<&mut Self>,
-        cx: &mut std::task::Context<'_>,
-    ) -> std::task::Poll<Self::Output> {
-        let mut slot = self.slot.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(answer) = slot.0.take() {
-            return std::task::Poll::Ready(answer);
-        }
-        slot.1 = Some(cx.waker().clone());
-        std::task::Poll::Pending
-    }
-}
-
-/// Runs `work` on a plain OS thread of its own and answers a future of its result (`None` when it panicked or the thread
-/// did not start). The setup's two blocking port calls (the Wine check and the engine listing) run through it: both reach
-/// ops that build or block on a runtime of their own, which is illegal on a runtime thread. The work is bounded by what
-/// bounds the op (the check's dialog and download hold their own registrants and end on the shutdown token).
-fn on_own_thread<T: Send + 'static>(
-    name: &str,
-    work: impl FnOnce() -> T + Send + 'static,
-) -> gamelib_core::process::BoxFuture<Option<T>> {
-    let slot: Arc<ThreadSlot<T>> = Arc::new(Mutex::new((None, None)));
-    let answer = Arc::clone(&slot);
-    let started = std::thread::Builder::new()
-        .name(name.to_string())
-        .spawn(move || {
-            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).ok();
-            let mut slot = answer.lock().unwrap_or_else(|e| e.into_inner());
-            slot.0 = Some(result);
-            if let Some(waker) = slot.1.take() {
-                waker.wake();
-            }
-        });
-    if started.is_err() {
-        return Box::pin(std::future::ready(None));
-    }
-    Box::pin(ThreadResult { slot })
 }
 
 /// The download half of the services' spawn port, for the bottled setup's installer fetch (96.3-08): the same https-only,
@@ -1785,12 +1664,12 @@ impl gamelib_steambridge::bottled::BottleWineCheck for ShellBottleWineCheck {
             "disableLogs": flag("disableLogs"),
         });
         let given = settings.get("wineVersion").cloned();
-        let reply = on_own_thread("steambridge-wine-check", move || {
+        let reply = on_plain_thread("steambridge-wine-check", move || {
             launch_dispatch::rpc_launch_check_wine_before_launch(&[args])
         });
         Box::pin(async move {
             match reply.await {
-                Some(Ok(reply)) => Ok(gamelib_steambridge::bottled::WineCheckAnswer {
+                Ok(Ok(reply)) => Ok(gamelib_steambridge::bottled::WineCheckAnswer {
                     ok: reply["ok"].as_bool().unwrap_or(false),
                     wine_version: reply
                         .get("wineVersion")
@@ -1798,8 +1677,8 @@ impl gamelib_steambridge::bottled::BottleWineCheck for ShellBottleWineCheck {
                         .cloned()
                         .or(given),
                 }),
-                Some(Err(word)) => Err(word),
-                None => Err("wine-check-unavailable".to_string()),
+                Ok(Err(word)) => Err(word),
+                Err(_) => Err("wine-check-unavailable".to_string()),
             }
         })
     }
@@ -5438,31 +5317,6 @@ mod session_tests {
         if wine_dispatch::wine_ctx().is_none() {
             assert!(ShellDetectedEngines.detected().is_empty());
         }
-    }
-
-    /// The runtime-thread rule: the setup's own-thread helper answers from a thread of its own, named for its work, never
-    /// the runtime worker that awaits it.
-    #[test]
-    fn steambridge_bottled_own_thread_work_runs_on_a_thread_of_its_own() {
-        let caller = std::thread::current().id();
-        let ran_on = gamelib_steambridge::session::runtime::runtime()
-            .expect("the session runtime builds")
-            .block_on(async {
-                on_own_thread("steambridge-test-thread", || {
-                    let me = std::thread::current();
-                    (me.id(), me.name().map(str::to_string))
-                })
-                .await
-            })
-            .expect("the work ran");
-        assert_ne!(ran_on.0, caller);
-        assert_eq!(ran_on.1.as_deref(), Some("steambridge-test-thread"));
-        let panicked = gamelib_steambridge::session::runtime::runtime()
-            .expect("the session runtime builds")
-            .block_on(on_own_thread("steambridge-test-panic", || -> u32 {
-                panic!("work that fails")
-            }));
-        assert_eq!(panicked, None);
     }
 
     #[test]
