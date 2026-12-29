@@ -151,7 +151,7 @@
     "@types/plist": "^3.0.5",
     "@types/react": "^18.3.20",
     "@types/react-dom": "^18.3.7",
-    "@types/sanitize-html": "^2.15.0",
+    "@types/sanitize-html": "^2.16.2",
     "@types/source-map-support": "^0.5.10",
     "@vitejs/plugin-react-swc": "^3.9.0",
     "cross-env": "^7.0.3",
@@ -201,7 +201,8 @@
       "diff@^5": "^5.2.2",
       "yaml@^1": "^1.10.3",
       "axios@^1": "^1.21.0",
-      "domutils@^4": "^4.1.0"
+      "domutils@^4": "^4.1.0",
+      "http-cache-semantics@^4": "^4.3.0"
     }
   }
 }
