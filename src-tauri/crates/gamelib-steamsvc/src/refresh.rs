@@ -267,8 +267,9 @@ enum CmCall {
     Stopped,
 }
 
-/// Which reconcile runs: the two a Refresh takes, and the shell's window-focus pass (98.2-17).
+/// Which reconcile runs: the two a Refresh takes, and the shell's window-focus (98.2-17) and boot passes.
 pub enum ReconcileKind {
+    Boot,
     Focus,
     RestoreLocal,
     AfterRefresh(Vec<String>),
@@ -740,6 +741,7 @@ pub fn reconcile_inputs(
         ReconcileKind::AfterRefresh(ids) => (true, ids, None),
         ReconcileKind::RestoreLocal => (false, library_ids(), Some(ReconcileMode::RestoreLocal)),
         ReconcileKind::Focus => (false, library_ids(), Some(ReconcileMode::Focus)),
+        ReconcileKind::Boot => (false, library_ids(), Some(ReconcileMode::Boot)),
     };
     let targets = listed
         .into_iter()
@@ -881,6 +883,21 @@ mod tests {
         assert_eq!(inputs[0].mode, ReconcileMode::Focus);
         assert_eq!(inputs[0].only, None);
         assert!(!inputs[0].bridge_allowlist.is_empty());
+    }
+
+    /// The boot pass runs its resume surface once, whatever the number of bridge bottles.
+    #[test]
+    fn a_boot_pass_carries_the_boot_mode_on_one_call() {
+        for bridge in [false, true] {
+            let queued = ["10".to_string()];
+            let inputs = reconcile_inputs(ReconcileKind::Boot, &roots(bridge), &queued, ids, true);
+            let boots: Vec<_> = inputs
+                .iter()
+                .filter(|input| input.mode == ReconcileMode::Boot)
+                .collect();
+            assert_eq!(boots.len(), 1);
+            assert_eq!(boots[0].in_flight, queued);
+        }
     }
 
     /// A bridge title is decided against its own bottle alone: the first group keeps the focus mode, scoped, and the

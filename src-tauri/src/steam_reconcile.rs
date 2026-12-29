@@ -11,8 +11,15 @@
 //!
 //! Exit contract: between passes the run waits on the focus's own thread, on a child of the shutdown token that a newer
 //! focus or exit cancels, for no longer than the schedule runs. No registrant is held while it waits, so exit waits for
-//! nothing. No task, and nothing at boot: the only timer is that wait, and only a focus starts one. Logging: fixed
-//! words, counts and appIds, never a path or title.
+//! nothing. No task: the only timer is that wait, and only a focus starts one. Logging: fixed words, counts and appIds,
+//! never a path or title.
+//!
+//! Boot makes one pass of its own ([`on_frontend_ready`]), on its own thread after the renderer is ready: the owner's
+//! `Boot` reconcile. It marks and announces an install interrupted before the last exit that the download queue does not
+//! hold (a failed or cancelled one leaves the queue and keeps its files), and clears a resume marker nothing on disk
+//! backs, which no other pass does. It never resumes one
+//! (`.planning/debug/resolved/steam-startup-resume-crash.md`). It holds a `steam-boot-reconcile` registrant while it
+//! runs and has the focus pass's bounds.
 
 use super::*;
 
@@ -35,22 +42,29 @@ use tokio::time::Instant;
 /// The registrant one focus pass holds.
 const REGISTRANT: &str = "steam-focus-reconcile";
 
+/// The registrant and thread name of the boot pass.
+const BOOT_REGISTRANT: &str = "steam-boot-reconcile";
+
+/// Whether the boot pass has been started.
+static BOOT_STARTED: AtomicBool = AtomicBool::new(false);
+
 /// Whether a focus pass is running.
 static FOCUS_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
 /// The wake token of the newest focus's run.
 static CURRENT_RUN: Mutex<Option<CancellationToken>> = Mutex::new(None);
 
-/// The owner's part of one pass over `roots`: the appIds whose native install it found on a Mac, and what it saw.
+/// The owner's part of one pass of `kind` over `roots`: the appIds whose native install it found on a Mac, and what it saw.
 /// Blocks on the owner's runtime, so call it from a plain thread.
 fn reconcile_owner(
     owner: &Owner,
+    kind: ReconcileKind,
     roots: &RefreshRoots,
     in_flight: &[String],
 ) -> (Vec<String>, PassSeen) {
     let mut titles = 0;
     let inputs = reconcile_inputs(
-        ReconcileKind::Focus,
+        kind,
         roots,
         in_flight,
         || {
@@ -73,7 +87,7 @@ fn reconcile_owner(
         let reply = handle.block_on(owner.reconcile(input));
         seen.changed += reply.upserts.len();
         seen.complete &= reply.complete && !reply.skipped;
-        // A focus reconcile is cut short only by its time bound, or by exit, which ends the run too.
+        // A reconcile is cut short only by its time bound, or by exit, which ends the run too.
         seen.stalled |= !reply.complete;
         seen.uninstalling.extend(reply.uninstalling);
         flipped.extend(reply.flipped_native);
@@ -84,6 +98,8 @@ fn reconcile_owner(
 /// The pass's ports over the shell's own bodies: the library owner, the steampoll ops and the `steamlib_mac_arch` op.
 #[derive(Default)]
 struct ProdPorts {
+    /// Whether this is the boot pass, not a focus one.
+    boot: bool,
     /// What the owner's part saw; `None` when it did not run.
     seen: RefCell<Option<PassSeen>>,
 }
@@ -96,8 +112,12 @@ impl InstallReconcilePort for ProdPorts {
         }
         let owner = facade::current().ok_or_else(|| "steamlib_reconcile:no-owner".to_string())?;
         let roots = steam_refresh_facts::refresh_roots_now()?;
-        let (flipped, seen) =
-            reconcile_owner(&owner, &roots, &steam_refresh_facts::in_flight_now());
+        let (kind, in_flight) = if self.boot {
+            (ReconcileKind::Boot, boot_in_flight()?)
+        } else {
+            (ReconcileKind::Focus, steam_refresh_facts::in_flight_now())
+        };
+        let (flipped, seen) = reconcile_owner(&owner, kind, &roots, &in_flight);
         *self.seen.borrow_mut() = Some(seen);
         Ok(flipped)
     }
@@ -158,6 +178,54 @@ impl InstallReconcilePort for ProdPorts {
             None => line.message.clone(),
         };
         gamelib_log::log(Prefix::Steam, level, &text);
+    }
+}
+
+/// The apps the boot pass must not announce: the ones in flight, which include every queued one, and the ones the Mac
+/// Steam client is taking over. `Err` when there is no queue to ask: a queued install would be announced as well.
+fn boot_in_flight() -> Result<Vec<String>, String> {
+    if downloads_dispatch::handle().is_none() {
+        return Err("steamlib_reconcile:no-queue".to_string());
+    }
+    let mut apps = steam_refresh_facts::in_flight_now();
+    if let Some(launch) = gamelib_steamlaunch::ctx::current() {
+        apps.extend(
+            launch
+                .base
+                .store
+                .keys(gamelib_steamlaunch::ports::LaunchStoreName::PendingAdoption),
+        );
+    }
+    Ok(apps)
+}
+
+/// Runs `run` as the process's one boot pass, holding the registrant. Nothing runs once exit has begun.
+fn boot_with(shutdown: &Shutdown, run: impl FnOnce()) {
+    let _registrant = shutdown.register(BOOT_REGISTRANT);
+    if !shutdown.token().is_cancelled() {
+        run();
+    }
+}
+
+/// The renderer is ready: the first call in this process starts the boot pass on a thread of its own and returns at once;
+/// a later one does nothing.
+pub(crate) fn on_frontend_ready() {
+    if BOOT_STARTED.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let spawned = thread::Builder::new()
+        .name(BOOT_REGISTRANT.to_string())
+        .spawn(|| {
+            boot_with(global(), || {
+                let ports = ProdPorts {
+                    boot: true,
+                    ..ProdPorts::default()
+                };
+                refresh_install_state(cfg!(target_os = "macos"), &ports);
+            });
+        });
+    if spawned.is_err() {
+        shell_log("steam boot reconcile: the pass did not start");
     }
 }
 
@@ -362,9 +430,25 @@ mod tests {
         assert!(shutdown.drain(Duration::ZERO).is_empty());
     }
 
-    /// Records each push an owner makes to the renderer: the channel and the appId it carries.
+    /// The boot pass holds its registrant until it returns, and does not run once exit has begun.
+    #[test]
+    fn the_boot_pass_holds_its_registrant_and_does_not_outlive_exit() {
+        let shutdown = Shutdown::new();
+        let mut held = Vec::new();
+        boot_with(&shutdown, || held = shutdown.held());
+        assert_eq!(held, vec![BOOT_REGISTRANT]);
+        assert!(shutdown.held().is_empty());
+
+        shutdown.token().cancel();
+        let mut ran = false;
+        boot_with(&shutdown, || ran = true);
+        assert!(!ran);
+    }
+
+    /// Records what an owner tells the user: each push to the renderer as its channel and the appId it carries, and the
+    /// title of each notification.
     #[derive(Default)]
-    struct Pushes(Mutex<Vec<(String, String)>>);
+    struct Pushes(Mutex<Vec<(String, String)>>, Mutex<Vec<String>>);
 
     impl OwnerHost for Pushes {
         fn emit_frontend(&self, channel: &str, args: Vec<Value>) {
@@ -377,7 +461,11 @@ mod tests {
                 .unwrap()
                 .push((channel.to_string(), app_id.to_string()));
         }
-        fn notify(&self, _n: gamelib_steampoll::host::Notification) {}
+        fn notify(&self, n: gamelib_steampoll::host::Notification) {
+            if let gamelib_steampoll::host::NotifyText::Literal(title) = n.title {
+                self.1.lock().unwrap().push(title);
+            }
+        }
         fn send_frame(&self, _channel: &str, _args: Vec<Value>) {}
         fn report_known_fix(&self, _report: KnownFixReport) {}
         fn log(&self, _line: &str) {}
@@ -451,7 +539,7 @@ mod tests {
             vec![gamelib_store::json::parse(entry.as_bytes()).expect("entry")],
             PersistClass::Skip,
         );
-        reconcile_owner(&owner, &roots, &[]);
+        reconcile_owner(&owner, ReconcileKind::Focus, &roots, &[]);
         assert!(installed(&owner));
         pushes.0.lock().unwrap().clear();
 
@@ -466,7 +554,7 @@ mod tests {
             &shutdown,
             || {
                 assert_eq!(shutdown.held(), vec![REGISTRANT]);
-                let (_, seen) = reconcile_owner(&owner, &roots, &[]);
+                let (_, seen) = reconcile_owner(&owner, ReconcileKind::Focus, &roots, &[]);
                 changes.borrow_mut().push(seen.changed);
                 Some(seen)
             },
@@ -488,6 +576,60 @@ mod tests {
             *pushes.0.lock().unwrap(),
             vec![("pushGameToLibrary".to_string(), APP.to_string())]
         );
+    }
+
+    /// The boot pass announces an interrupted install the queue does not hold, leaves a queued one to the queue, and
+    /// clears a marker with no manifest behind it. It starts no install.
+    #[test]
+    fn the_boot_pass_announces_only_what_the_queue_does_not_hold() {
+        let home = FakeHome::new("gamelib-boot-reconcile-");
+        let (roots, manifest) = installed_library(home.root());
+        let partial = std::fs::read_to_string(&manifest)
+            .expect("manifest")
+            .replace("\"4\"", "\"1026\"");
+        assert!(partial.contains("\"1026\""));
+        std::fs::write(&manifest, &partial).expect("interrupted");
+        let queued = manifest.with_file_name("appmanifest_570.acf");
+        std::fs::write(&queued, partial.replace(APP, "570")).expect("queued");
+        let pushes = Arc::new(Pushes::default());
+        let owner = Owner::open_with_shutdown(
+            Arc::new(StoreHost::new()),
+            &home.root().join("userData"),
+            Arc::new(SystemClock),
+            pushes.clone(),
+            gamelib_steampoll::runtime::handle(),
+            Shutdown::new(),
+        )
+        .expect("a steam owner over the fake home");
+        let entry = |id: &str, install: &str| {
+            let text = format!(
+                r#"{{"runner":"steam","app_name":"{id}","title":"Game {id}","art_cover":"","art_square":"","is_installed":false,"install":{install},"canRunOffline":false}}"#
+            );
+            gamelib_store::json::parse(text.as_bytes()).expect("entry")
+        };
+        owner.replace_entries(
+            vec![
+                entry(APP, "{}"),
+                entry("570", "{}"),
+                entry("620", r#"{"steamResumePending":true}"#),
+            ],
+            PersistClass::Skip,
+        );
+
+        reconcile_owner(&owner, ReconcileKind::Boot, &roots, &["570".to_string()]);
+
+        assert_eq!(*pushes.1.lock().unwrap(), vec![format!("Game {APP}")]);
+        let marker = |id: &str| {
+            let install = owner.get(id)?.get("install").cloned()?;
+            install.get("steamResumePending").cloned()
+        };
+        assert_eq!(marker(APP), Some(Json::Bool(true)));
+        assert_eq!(marker("570"), None);
+        assert_eq!(marker("620"), Some(Json::Bool(false)));
+        let sent = pushes.0.lock().unwrap();
+        assert!(sent
+            .iter()
+            .all(|(channel, _)| channel == "pushGameToLibrary"));
     }
 
     /// A wait nothing interrupts comes due after exactly its time.
