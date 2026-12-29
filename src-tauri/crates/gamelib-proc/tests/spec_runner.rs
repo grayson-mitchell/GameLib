@@ -340,6 +340,25 @@ async fn a_missing_program_is_a_spawn_error_not_a_flag() {
     assert!(!global().labels().contains(&"spec-test-missing"));
 }
 
+/// The shell exits at once and leaves a child of its own holding the pipe: the run is still going when
+/// the timeout ends it, and what the shell left goes too.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_timeout_kills_what_an_exited_child_left_holding_the_pipe() {
+    let mut spec = ProcSpec::new("spec-test-left-behind", "/bin/sh");
+    spec.argv = vec!["-c".into(), "sleep 30 & echo $!".into()];
+    spec.post_exit = gamelib_core::process::PostExit::UntilClosed;
+    spec.timeout = Some(Duration::from_millis(700));
+    let out = SpecProcRunner.run(spec, None).await;
+    assert!(out.timed_out, "{out:?}");
+    let left: u32 = out.stdout.trim().parse().expect("the pid the shell wrote");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while gamelib_proc::probe::is_alive(left) {
+        assert!(Instant::now() < deadline, "{left} outlived the timeout");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// The timeout reaches what the child started, not only the child (a winetricks run that hangs in
 /// a wine process). The child backgrounds a sleeper and prints its pid.
 #[cfg(unix)]
