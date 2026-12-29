@@ -67,11 +67,13 @@ impl LaunchLogSink for Lines {
     fn submit(&self, _batches: Vec<TargetBatch>) {}
 
     fn general(&self, prefix: Prefix, level: Level, msg: &str) {
-        let hook = self
-            .1
-            .lock()
-            .unwrap()
-            .take_if(|(text, _)| msg.contains(*text));
+        let hook = {
+            let mut armed = self.1.lock().unwrap();
+            match armed.as_ref() {
+                Some((text, _)) if msg.contains(*text) => armed.take(),
+                _ => None,
+            }
+        };
         if let Some((_, run)) = hook {
             run();
         }
