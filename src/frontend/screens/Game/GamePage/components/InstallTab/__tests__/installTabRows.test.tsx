@@ -1547,6 +1547,98 @@ describe('Cloud saves (G-100-8)', () => {
     )
   })
 
+  const SYNC_FAILED = 'Syncing saves failed. Details are in the log.'
+
+  /** A saved folder, and a Download that reached gogdl and failed there. */
+  async function failedDownload() {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+    mockApi.syncGOGSaves.mockRejectedValue(new Error('gogdl failed'))
+    await choose(DOWNLOAD)
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+  }
+
+  /** The real button the failure's RowFailure renders. */
+  const retryButton = (failure: Failure) =>
+    walk(
+      RowFailure(
+        failure as unknown as Parameters<typeof RowFailure>[0]
+      ) as ReactElement<Props>
+    ).find((el) => el.type === 'button') as ReactElement<Props>
+
+  it.each<[string, RenderOptions['is'], string]>([
+    ['the game runs', { playing: true }, 'Quit the game first'],
+    ['a move runs', { moving: true }, 'Wait for the move to finish']
+  ])(
+    'makes the Retry of a failed sync inert while %s (CR-03)',
+    async (_name, is, reason) => {
+      await failedDownload()
+
+      const failure = cloudFailure(is) as Failure
+      expect(failure.retryDisabled).toBe(true)
+      expect(failure.retryDisabledReason).toBe(reason)
+
+      const button = retryButton(failure)
+      expect(button.props['aria-disabled']).toBe(true)
+      ;(button.props.onClick as () => void)()
+      await settle()
+      expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it('keeps the Retry of a failed sync live once nothing conflicts', async () => {
+    await failedDownload()
+    cloudFailure({ playing: true })
+
+    const button = retryButton(cloudFailure() as Failure)
+    expect(button.props['aria-disabled']).toBeUndefined()
+    ;(button.props.onClick as () => void)()
+    await settle()
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+  })
+
+  it('still repeats the failed sync after the saves folder was opened (WR-12)', async () => {
+    await failedDownload()
+
+    const opening = click(cloudAction(OPEN))
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+    await opening
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/k')
+
+    expect(cloudFailure()?.message).toBe(SYNC_FAILED)
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+    expect(mockApi.syncGOGSaves).toHaveBeenLastCalledWith(
+      [{ name: 'saves', location: '/k' }],
+      '1234',
+      '--skip-upload'
+    )
+  })
+
+  it('asks again before retrying a forced upload that failed (T-100-14)', async () => {
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+    mockApi.syncGOGSaves.mockRejectedValue(new Error('gogdl failed'))
+    const showDialogModal = useUiState.getState()
+      .showDialogModal as unknown as jest.Mock
+    const confirm = async () => {
+      const [dialog] = showDialogModal.mock.lastCall as [
+        { buttons: Array<{ onClick: () => unknown }> }
+      ]
+      await dialog.buttons[0]!.onClick()
+    }
+    await choose(FORCE_UPLOAD)
+    await confirm()
+
+    cloudFailure()?.onRetry()
+
+    expect(showDialogModal).toHaveBeenCalledTimes(2)
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(1)
+    await confirm()
+    expect(mockApi.syncGOGSaves).toHaveBeenCalledTimes(2)
+  })
+
   it('runs one lookup at a time for a game, however often it is asked', async () => {
     let answer: (value: unknown) => void = () => undefined
     mockApi.getDefaultSavePath.mockReturnValue(
