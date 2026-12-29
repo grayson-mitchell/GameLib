@@ -455,17 +455,21 @@ pub async fn steam_add(
 /// entry's grid art. A same-titled entry that does not prove it is left in place with its art and the outcome
 /// is the "could not be removed" notice, never the success one. A missing userdata folder is silent (the user
 /// may have moved Steam; the game is then taken as gone). Raises the outcome's notification.
-pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &ShortcutSettings) {
+///
+/// Answers whether the game is gone from Steam (WR-15): `true` means Steam holds no entry for the game that
+/// GameLib knows of, whether one was removed or there was none to remove. `false` is answered exactly where the
+/// "could not be removed" notice is raised, and when no `shortcuts.vdf` seam is installed.
+pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &ShortcutSettings) -> bool {
     let Some(files) = ctx.steam_files.clone() else {
         ctx.note("shortcuts steam: no shortcuts.vdf seam installed");
-        return;
+        return false;
     };
     let userdata = userdata_dir(settings);
     let folders = match check_userdata_dir(userdata.as_deref()) {
         Ok(folders) => folders,
         Err(_) => {
             ctx.note("shortcuts steam: no usable Steam userdata folder, nothing to remove");
-            return;
+            return true;
         }
     };
     let userdata = userdata.unwrap_or_default();
@@ -525,7 +529,7 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
     if errors.is_empty() && refused == 0 {
         // The game was on no Steam shortcut list: nothing to say.
         if !removed {
-            return;
+            return true;
         }
         notify_frontend(
             ctx,
@@ -534,6 +538,7 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
             &game.title,
             false,
         );
+        true
     } else {
         ctx.note("shortcuts steam: the game could not be removed from all Steam users");
         notify_frontend(
@@ -543,6 +548,7 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
             &game.title,
             false,
         );
+        false
     }
 }
 

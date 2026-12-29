@@ -114,7 +114,7 @@ let rectSpy: jest.SpyInstance
 beforeEach(() => {
   api.isAddedToSteam.mockResolvedValue(true)
   api.shortcutsExists.mockResolvedValue(false)
-  api.removeFromSteam.mockResolvedValue(undefined)
+  api.removeFromSteam.mockResolvedValue(true)
   api.addToSteam.mockResolvedValue(true)
   api.uninstall.mockResolvedValue(undefined)
   api.getGameInfo.mockResolvedValue(gameInfo)
@@ -372,5 +372,36 @@ describe('RF3 hardening: provenance logging and the two activation guards', () =
     fireEvent.click(steamRow())
     await waitFor(() => expect(api.removeFromSteam).toHaveBeenCalledTimes(1))
     await settle()
+  })
+})
+
+describe('WR-15: a removal Steam kept is a failure in the row', () => {
+  const failureText =
+    "Couldn't update the Steam shortcut. Details are in the log."
+
+  it('puts the switch back on, says so with Retry, and Retry removes it', async () => {
+    const user = userEvent.setup()
+    const consoleSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
+    api.removeFromSteam.mockResolvedValue(false)
+    await renderPageWithShortcutOn()
+
+    await user.click(steamRow())
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain(failureText)
+    expect(steamRow().getAttribute('aria-checked')).toBe('true')
+    expect(api.removeFromSteam).toHaveBeenCalledTimes(1)
+    expect(api.addToSteam).not.toHaveBeenCalled()
+    expect(api.logError).toHaveBeenCalledWith(
+      expect.stringContaining('removeFromSteam answered false')
+    )
+
+    api.removeFromSteam.mockResolvedValue(true)
+    await user.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() =>
+      expect(steamRow().getAttribute('aria-checked')).toBe('false')
+    )
+    expect(api.removeFromSteam).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+    consoleSpy.mockRestore()
   })
 })

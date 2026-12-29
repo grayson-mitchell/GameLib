@@ -148,8 +148,11 @@ async fn route(op: &str, args: &[Value], ctx: &ShortcutsCtx) -> Result<Value, St
         "shortcuts_steam_remove" => {
             let args = steam_args(op, args)?;
             require_steam(op, ctx)?;
-            steam::steam_remove(ctx, &args.game, &args.settings);
-            Ok(Value::Null)
+            Ok(Value::Bool(steam::steam_remove(
+                ctx,
+                &args.game,
+                &args.settings,
+            )))
         }
         "shortcuts_steam_is_added" => {
             let args = steam_args(op, args)?;

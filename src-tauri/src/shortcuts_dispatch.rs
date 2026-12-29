@@ -930,7 +930,7 @@ mod tests {
             .collect();
         assert_eq!(logos.len(), 1);
         assert!(logos[0].ends_with("_logo.jpg"));
-        assert_eq!(ask("shortcuts_steam_remove"), Ok(Value::Null));
+        assert_eq!(ask("shortcuts_steam_remove"), Ok(json!(true)));
         assert_eq!(ask("shortcuts_steam_is_added"), Ok(json!(false)));
         assert!(ShellSteamShortcutsFile
             .read(&config.join("shortcuts.vdf"))

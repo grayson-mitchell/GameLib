@@ -290,12 +290,13 @@ async fn add_to_steam_with(reads: &dyn ShortcutReads, args: &[Value]) -> Result<
     Ok(Value::Bool(answer == Value::Bool(true)))
 }
 
-/// `removeFromSteam` over its reads: answers nothing.
+/// `removeFromSteam` over its reads: whether the game is gone from Steam. `false` when an entry is still there
+/// or a file could not be read or written.
 async fn remove_from_steam_with(
     reads: &dyn ShortcutReads,
     args: &[Value],
 ) -> Result<Value, String> {
-    steam_op_with(
+    let answer = steam_op_with(
         reads,
         "removeFromSteam",
         args,
@@ -303,7 +304,7 @@ async fn remove_from_steam_with(
         CrateOp::SteamRemove,
     )
     .await?;
-    Ok(Value::Null)
+    Ok(Value::Bool(answer == Value::Bool(true)))
 }
 
 /// `isAddedToSteam` over its reads: whether the game is already a non-Steam shortcut in Steam.
@@ -757,6 +758,20 @@ mod tests {
             &'a [Value],
         ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + 'a>>,
     {
+        replay_expecting(channel, reply_of, serve);
+    }
+
+    /// [`replay`] with the reply each golden is held to given by `expected_reply`.
+    fn replay_expecting<F>(
+        channel: &str,
+        expected_reply: fn(&Value) -> Result<Value, String>,
+        serve: F,
+    ) where
+        F: for<'a> Fn(
+            &'a World,
+            &'a [Value],
+        ) -> Pin<Box<dyn Future<Output = Result<Value, String>> + 'a>>,
+    {
         for (id, golden) in goldens(channel) {
             let world = World::new(&golden);
             let args = golden["args"].as_array().unwrap().clone();
@@ -771,7 +786,7 @@ mod tests {
                 );
             }
             assert_eq!(world.effects(), expected, "{channel}/{id}");
-            assert_eq!(reply, reply_of(&golden), "{channel}/{id}");
+            assert_eq!(reply, expected_reply(&golden), "{channel}/{id}");
             assert_eq!(
                 *world.logs.lock().unwrap(),
                 expected_lines(&golden),
@@ -827,9 +842,19 @@ mod tests {
         });
     }
 
+    /// The recordings hold what the TypeScript answered, which was nothing. The channel now answers whether the
+    /// game is gone from Steam (WR-15): a rejection is unchanged, and every other reply is a boolean, `true` only
+    /// where the golden scripts the op's answer as `true`.
+    fn removal_reply_of(golden: &Value) -> Result<Value, String> {
+        reply_of(golden).map(|_| {
+            let scripted = &golden["scenario"]["rust"]["shortcuts_steam_remove"]["answer"];
+            Value::Bool(scripted == &Value::Bool(true))
+        })
+    }
+
     #[test]
     fn every_remove_from_steam_golden_replays() {
-        replay("removeFromSteam", |world, args| {
+        replay_expecting("removeFromSteam", removal_reply_of, |world, args| {
             Box::pin(remove_from_steam_with(world, args))
         });
     }
@@ -923,19 +948,15 @@ mod tests {
         out
     }
 
-    /// RET-01's prohibition: `shortcutsExists` and `isAddedToSteam` create, change and remove nothing, over a profile
-    /// that holds both kinds of shortcut (both answer `true`, so both really looked).
-    #[test]
-    fn a_shortcut_read_leaves_every_file_as_it_was() {
-        let home = FakeHome::new("gamelib-shortcuts-read-only-");
-        let root = home.root().to_path_buf();
+    /// An [`OnDisk`] over the fake home `root`, with the real crate and the real `shortcuts.vdf` seam.
+    fn on_disk(root: &Path) -> OnDisk {
         let paths = gamelib_shortcuts::ctx::ShortcutPaths {
-            user_home: root.clone(),
+            user_home: root.to_path_buf(),
             app_data: Some(root.join("appData")),
             desktop_dir: None,
             icon_folder: root.join("icons"),
             shell_exe: root.join("shell-exe"),
-            cwd: root.clone(),
+            cwd: root.to_path_buf(),
         };
         let ctx = crate::shortcuts_dispatch::build_ctx(
             Arc::new(StoreHost::new()),
@@ -945,6 +966,76 @@ mod tests {
             Shutdown::new(),
         )
         .with_steam_files(Arc::new(crate::shortcuts_dispatch::ShellSteamShortcutsFile));
+        OnDisk {
+            root: root.to_path_buf(),
+            ctx,
+        }
+    }
+
+    /// One Steam user's `shortcuts.vdf` under `root`, holding one entry titled like the game for each of
+    /// `launch_options`.
+    fn steam_shortcuts(root: &Path, launch_options: &[&str]) -> PathBuf {
+        let config = root.join("steam/userdata/123/config");
+        std::fs::create_dir_all(&config).unwrap();
+        let mut bytes = b"\x00shortcuts\x00".to_vec();
+        for (index, options) in launch_options.iter().enumerate() {
+            bytes.extend_from_slice(
+                format!("\x00{index}\x00\x01AppName\x00Plain Game\x00\x01Exe\x00x\x00\x01LaunchOptions\x00{options}\x00\x08")
+                    .as_bytes(),
+            );
+        }
+        bytes.extend_from_slice(b"\x08\x08");
+        let file = config.join("shortcuts.vdf");
+        std::fs::write(&file, bytes).unwrap();
+        file
+    }
+
+    /// The `LaunchOptions` GameLib writes for the [`OnDisk`] game.
+    const GAMELIB_LAUNCH: &str = "gamelib://launch?appName=App&runner=legendary";
+
+    /// WR-15: a same-titled entry that does not carry GameLib's launch URL stays, so the removal answers `false`
+    /// and the next read still finds the game in Steam.
+    #[test]
+    fn a_removal_steam_kept_answers_false_and_leaves_the_file_as_it_was() {
+        let home = FakeHome::new("gamelib-shortcuts-kept-");
+        let world = on_disk(home.root());
+        let file = steam_shortcuts(home.root(), &["x"]);
+        let before = std::fs::read(&file).unwrap();
+        let args = [json!("App"), json!("legendary")];
+        assert_eq!(
+            tauri::async_runtime::block_on(remove_from_steam_with(&world, &args)),
+            Ok(json!(false))
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(is_added_to_steam_with(&world, &args)),
+            Ok(json!(true))
+        );
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn a_removal_of_gamelibs_own_entry_answers_true() {
+        let home = FakeHome::new("gamelib-shortcuts-removed-");
+        let world = on_disk(home.root());
+        steam_shortcuts(home.root(), &[GAMELIB_LAUNCH]);
+        let args = [json!("App"), json!("legendary")];
+        assert_eq!(
+            tauri::async_runtime::block_on(remove_from_steam_with(&world, &args)),
+            Ok(json!(true))
+        );
+        assert_eq!(
+            tauri::async_runtime::block_on(is_added_to_steam_with(&world, &args)),
+            Ok(json!(false))
+        );
+    }
+
+    /// RET-01's prohibition: `shortcutsExists` and `isAddedToSteam` create, change and remove nothing, over a profile
+    /// that holds both kinds of shortcut (both answer `true`, so both really looked).
+    #[test]
+    fn a_shortcut_read_leaves_every_file_as_it_was() {
+        let home = FakeHome::new("gamelib-shortcuts-read-only-");
+        let root = home.root().to_path_buf();
+        let world = on_disk(&root);
         let add = json!({
             "game": {
                 "appName": "App", "runner": "legendary", "title": "Plain Game", "isDlc": false,
@@ -955,22 +1046,13 @@ mod tests {
             },
             "notify": false
         });
-        let added = gamelib_shortcuts::dispatch_sync("shortcuts_add", &[add], &ctx).expect("added");
+        let added =
+            gamelib_shortcuts::dispatch_sync("shortcuts_add", &[add], &world.ctx).expect("added");
         assert_eq!(added["failed"], json!([]));
-        let config = root.join("steam/userdata/123/config");
-        std::fs::create_dir_all(&config).unwrap();
-        std::fs::write(
-            config.join("shortcuts.vdf"),
-            b"\x00shortcuts\x00\x000\x00\x01AppName\x00Plain Game\x00\x01Exe\x00x\x00\x01LaunchOptions\x00x\x00\x08\x08\x08",
-        )
-        .unwrap();
+        steam_shortcuts(&root, &["x"]);
 
         let before = tree(&root);
         assert!(before.keys().any(|path| path.ends_with("Plain Game.app")));
-        let world = OnDisk {
-            root: root.clone(),
-            ctx,
-        };
         let args = [json!("App"), json!("legendary")];
         assert_eq!(
             tauri::async_runtime::block_on(shortcuts_exists_with(&world, &args)),

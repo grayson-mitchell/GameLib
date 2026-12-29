@@ -14,9 +14,9 @@ import { logShowInSteamActivation, type RowActivation } from './rowActivation'
  * D-24: the switch (`steamChecked`) moves at once and shows the requested
  * position while the call runs. `addedToSteam` itself is set only from the
  * backend's answer, so clearing the pending position reverts it. A rejection,
- * or an add that answers false (which contradicts the request), marks the row
- * failed so it shows fixed text with Retry instead of an error dialog; the raw
- * error reaches only the log (T-100-19). An invoke timeout is not a failure
+ * or an add or a removal that answers false (which contradicts the request),
+ * marks the row failed so it shows fixed text with Retry instead of an error
+ * dialog; the raw error reaches only the log (T-100-19). An invoke timeout is not a failure
  * (CR-02): the state is re-read with `isAddedToSteam`. `handleAddToSteam` never
  * rethrows and always clears `steamRefresh`.
  *
@@ -63,9 +63,19 @@ export function useSteamShortcut(
     setSteamPending(!addedToSteam)
     try {
       if (addedToSteam) {
-        await window.api
-          .removeFromSteam(appName, runner)
-          .then(() => setAddedToSteam(false))
+        await window.api.removeFromSteam(appName, runner).then((removed) => {
+          if (removed) {
+            setAddedToSteam(false)
+            return
+          }
+          // WR-15: Steam still lists the game, so the switch stays on.
+          reportRowActionFailure({
+            action: 'removeFromSteam',
+            appName,
+            error: new Error('removeFromSteam answered false')
+          })
+          setSteamFailed(true)
+        })
       } else {
         await window.api.addToSteam(appName, runner).then((added) => {
           setAddedToSteam(added)

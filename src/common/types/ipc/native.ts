@@ -195,6 +195,7 @@ export interface NativeAsync {
   // Phase 98.1 (98.1-15): the shortcut buttons, answered by the Rust `shortcuts` slice, which builds the game and the shortcut
   // settings itself. `addShortcut` resolves whether a shortcut GameLib wrote is on disk once the add has settled, never before;
   // Rust raises the result notification.
+  // `removeFromSteam` resolves false when Steam may still list the game: an entry titled like it was left, or a file could not be read or written.
   addShortcut: (
     appName: string,
     runner: Runner,
@@ -204,7 +205,7 @@ export interface NativeAsync {
   shortcutsExists: (appName: string, runner: Runner) => boolean
   removeShortcut: (appName: string, runner: Runner) => Promise<boolean>
   addToSteam: (appName: string, runner: Runner) => Promise<boolean>
-  removeFromSteam: (appName: string, runner: Runner) => Promise<void>
+  removeFromSteam: (appName: string, runner: Runner) => Promise<boolean>
   isAddedToSteam: (appName: string, runner: Runner) => Promise<boolean>
   getHeroicVersion: () => string
   // Phase 98 (98-01): the OS clipboard's text, read by the Rust `app-shell` slice through the app host on the blocking pool. It answers
