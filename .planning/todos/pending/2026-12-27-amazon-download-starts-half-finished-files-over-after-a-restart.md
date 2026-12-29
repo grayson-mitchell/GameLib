@@ -4,9 +4,10 @@ title: An Amazon download that is stopped starts its half-finished files over, s
 area: downloads
 severity: minor
 platform: any
-ready: code
+ready: human
 files:
-  - src-tauri/crates/gamelib-nile/src
+  - meta/nile/
+  - .github/workflows/build-patched-nile.yml
 ---
 
 ## Problem
@@ -22,5 +23,19 @@ A game with files of many GB can lose much more. The jump back to 0% also looks 
 
 ## Next
 
-Not confirmed in nile's source (v1.2.0): whether it can continue a `*.patch` file, and whether it can say what is already there. If not,
-decide between a change in nile and only correcting the progress GameLib shows.
+**Confirmed in nile v1.2.0:** it deletes every `*.patch` file and fetches from byte 0, and it never counts files that are already there. Upstream's main does
+the same. The user chose to patch nile ourselves. The patch, its tests, the build for four platforms and the switch are in `meta/nile/` (quick 261229-nkb).
+GameLib still ships upstream's nile, so no user has the fix yet.
+
+**What is left**
+
+1. Push main, then start "Build patched nile" on GitHub (Actions, branch main). It builds nile for Linux x64, Linux arm64, Windows x64 and macOS and
+   publishes the pre-release `nile-v1.2.0-gamelib.1`. The Linux and Windows builds have never run.
+2. `python3 meta/nile/build.py pin`, then `pnpm download-helper-binaries`, then commit `meta/nile/release.json`. That is the switch.
+3. Live check, signed in to Amazon: install a game of a few GB, close GameLib in the middle of a large file, start it again. Right: the percentage is
+   near where it was within seconds (longer for a large game, because nile first checks the finished files), the half-finished file keeps growing from its
+   size, the install ends at 100% and Verify finds no damage.
+4. **Not known yet:** whether Amazon's server continues a file at all (HTTP Range). If it does not, half-finished files still start over and only
+   the progress is better. A `*.patch` file that shrinks to 0 after the restart shows that.
+
+Not changed: nile asks for free space for the whole game also when most of it is on disk, so a resume on a nearly full disk can be refused.

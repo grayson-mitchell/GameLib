@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-29T04:03:38.533Z"
+last_updated: "2026-12-29T04:31:46.759Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: e0239ff458da32c5a4a7f87109d60d87c4ee4d77
+state_head: c1f7d906c299e8f37b439b34a5a2bd1db4c35f70
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-o4a: a bridged game left open by a crash is picked up at the next start
+Last activity: 2026-12-29 — Completed quick task 261229-nkb: a patched nile that resumes stopped Amazon downloads, not published yet
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2972,6 +2972,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-nlu | After a crash a bridged Steam game stays open (96.2 D-07 amended); the next GameLib start ends the Wine processes left in bottles whose game is closed | 2026-12-29 | fe3b254d97 | Not run live | [261229-nlu-clean-up-leftover-bridge-bottles-at-star](./quick/261229-nlu-clean-up-leftover-bridge-bottles-at-star/) |
 | 261229-o4a | A bridged Steam game left open by a crash is picked up at the next GameLib start: it shows as playing, and Stop and a quit end it | 2026-12-29 | b25d8126ea | Pick-up seen live; Stop, quit and Play on it not yet | [261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr](./quick/261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr/) |
 | fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
+| 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | c1f7d906c2 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
 
 ## Deferred Items
 
