@@ -21,11 +21,6 @@ The fixes pass automated tests on Linux. None has run in the app or against a re
 - [ ] With two Steam games running, Update, Verify and Move of either one are refused
 - [ ] Set an After exit script on a bridged game, quit GameLib while it runs, start GameLib: the script runs once
 
-## Windows
-
-- [ ] Library refreshes and installs of Epic, GOG and Amazon still work, and are quicker
-- [ ] Uninstalling an Epic game that has its own uninstaller waits for it
-
 ## Any system
 
 - [ ] Uninstall a Steam game through Steam with the settings box ticked: Cancel keeps the settings, confirming removes them

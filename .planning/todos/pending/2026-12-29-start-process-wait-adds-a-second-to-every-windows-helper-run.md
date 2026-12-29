@@ -21,6 +21,9 @@ Start helpers without PowerShell, or wait with `$p = Start-Process ... -PassThru
 Check first: `-Wait` also waits for the programs the helper started, and the PowerShell form runs a batch file set as an alternative
 binary, which the direct path refuses.
 
-## Closed 2026-12-30 (quick 261230-tdo)
+## Tried and taken back 2026-12-30 (quick 261230-tdo)
 
-Fixed in `6d838dda47` with `-PassThru` and `WaitForExit()`. `-Wait` stays for game launches and `legendary uninstall`, which starts the game's own uninstaller. The time saved was not measured again. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.
+The `-PassThru`, `$p.Handle`, `WaitForExit()` form is **not safe** on Windows PowerShell. It opens the process only after the start, so a helper
+that ends at once leaves no exit code, and a good run read as "Process exited with code 1" on the Windows CI (`6d838dda47`, reverted).
+What is left: `[Diagnostics.Process]::Start`, which holds the handle from the start, or no PowerShell at all. Either needs work on a Windows
+machine. `legendary uninstall` must keep `-Wait`, because it starts the game's own uninstaller.
