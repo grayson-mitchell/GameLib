@@ -1,10 +1,10 @@
 ---
 status: diagnosed
 phase: 100-game-page-without-the-menu
-source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-19 D-20 D-21 D-23 D-24]
+source: [100-CONTEXT.md D-01 D-02 D-03 D-04 D-07 D-08 D-09 D-10 D-11 D-12 D-13 D-14 D-15 D-16 D-17 D-18 D-19 D-20 D-21 D-23 D-24]
 authored_by: 100-10
 started: 2026-11-22
-updated: 2026-12-27T10:45:01.618Z
+updated: 2026-12-29T04:13:21Z
 ---
 
 This is the live contract for Phase 100: the game page with the ⋮ menu deleted, every action now sitting next to the
@@ -22,18 +22,20 @@ below.
 
 Items 19 and 20 were added by gap-closure plan 100-14 for the two gaps in 100-VERIFICATION.md (CR-01 and CR-02). Item 21
 was added by gap-closure plan 100-16 for G-100-12 (the gap was reported in nord light, and the original walk had no light
-theme); it covers GameLib Light too, the other light theme.
+theme); it covers GameLib Light too, the other light theme. Items 22 to 24 were added by gap-closure plan 100-26 for the
+gaps in the second 100-VERIFICATION.md and for WR-13 to WR-15.
 
 ## Launch recipe
 
 1. Launch only with `pnpm tauri:dev`, never `tauri:dev:run` (it skips the dev-vault flag, so Keychain prompts every
    launch).
 2. Gap-closure plans 100-11 (`src-tauri/src/main.rs`) and 100-17 (`src-tauri/src/dialogs.rs`) changed the Rust shell, so
-   quit any running `pnpm tauri:dev` and start it fresh after pulling (the shell rebuilds on start).
+   quit any running `pnpm tauri:dev` and start it fresh after pulling (the shell rebuilds on start). Plans 100-23 (the
+   Steam shortcut removal) and 100-24 (the saves-folder lookup) changed the shell too, so the same restart is needed.
 3. Switch themes in the app's theme settings (midnight is midnightMirage, dracula, gruvbox is gruvbox_dark,
    nord light is nord-light, GameLib Light is gamelib-light). Items 1 to 3 and 21 are run once per theme they name; the
    other items can run in any one theme.
-4. The network stays on. Nothing here needs it off.
+4. The network stays on, except for one click in item 23, which says when to turn it off and back on.
 5. On macOS the shortcut switch (item 11) manages a Desktop link only while Settings → "Add desktop shortcuts
    automatically" is on. With it on, macOS may ask once for Desktop folder access the first time GameLib adds or removes
    that link; that is expected, not a failure. In a packaged build the prompt gives GameLib's reason. Under
@@ -54,6 +56,10 @@ theme); it covers GameLib Light too, the other light theme.
 6. Linux is optional, for the EOS overlay item (18). On macOS mark item 18 `skipped`.
 7. An installed Steam game with no version (a bridge install on macOS, or a Steam build id of 0).
 8. An Epic or GOG game large enough that copying it takes over a minute, plus a destination folder with room for it.
+9. A Steam game GameLib installed through CrossOver that has optional content (macOS), for item 22.
+10. An Epic, GOG or Amazon game with Show in Steam, for item 24.
+11. Optional, for the last sentence of item 22: a Steam game with optional content that Steam itself installed. Without
+    one, leave that sentence out and still judge the rest of the item.
 
 ## Current Test
 
@@ -92,7 +98,7 @@ expected: Verify starts with no yes/no dialog and reads "Verifying…"; Update a
 result: pass — Verify run on a GOG and an Epic game
 
 ### 8. Epic or GOG Cloud saves
-expected: Cloud saves reads Auto-sync on or Manual; Sync now ▾ opens its menu anchored under the button with four commands; force commands ask before running; a provoked sync failure shows red text with Retry and a forced Retry asks again; Open saves folder works; Auto-sync saves is a switch under Library & integration; ⚙ → Cloud Saves Sync no longer has the quick-sync-menu toggle (D-03, D-21)
+expected: Cloud saves reads Auto-sync on or Manual; Sync now ▾ opens its menu anchored under the button with four commands; force commands ask before running; a provoked sync failure shows red text with Retry and a forced Retry asks again; Open saves folder works; Auto-sync saves is a switch under Library & integration; ⚙ → Cloud Saves Sync no longer has the quick-sync-menu toggle; Open saves folder reads "Finding saves folder…" while it looks and opens one window however often it is clicked (a GOG game with several save folders opens one window for each, once); after a failed sync, opening the folder leaves Retry working; while the game runs that Retry is greyed with "Quit the game first" (D-03, D-11, D-12, D-21)
 result: issue
 reported: "fail: Balrum sync now and open save folder visible, but greyed out"
 severity: major
@@ -160,12 +166,24 @@ severity: major
 expected: In nord light, and again in GameLib Light, the + Category popover shows a light surface with dark labels, a readable "New category…" input outline and a readable hint, the duplicate-name message is readable, and the left card heart, outlined chips, Hide, Edit details and the store link stay readable (D-15)
 result: pending
 
+### 22. Optional content waits for other work
+expected: On the CrossOver game, a row under Optional content can be switched while the game is idle: it pulses with "Adding…" or "Removing…" and settles when the update ends. While Verify runs every row is greyed with "Wait for the verify to finish" on hover, and while the game runs with "Quit the game first"; clicking then does nothing, and the rows are live again afterwards. If you also have a game with optional content that Steam itself installed: its rows are greyed and the hover text points at the game's Properties → DLC in Steam (D-10, D-11)
+result: pending
+
+### 23. A saves-folder lookup that fails
+expected: On a GOG game, empty the folder field in ⚙ → Cloud Saves Sync (the backspace button beside it, on each field if there are several) and close the dialog; turn the network off, click Open saves folder once, wait for the red text, then turn the network back on. The button reads "Finding saves folder…" while it looks (this can be very brief). The row then says "Looking for this game's saves folder failed. Details are in the log." with Retry, and Sync now, Open saves folder and Auto-sync saves are not greyed. With the network back, Retry opens the folder in one window (one for each save folder, if the game has several) and the text goes away (D-03, D-12, D-18)
+result: pending
+
+### 24. Show in Steam off, when Steam keeps an entry
+expected: For a game whose Show in Steam is off, add any app to Steam as a non-Steam game, rename it to exactly the game's title, and quit Steam. Reopen the game page: Show in Steam reads on. Turn it off: the switch goes back on, the row says "Couldn't update the Steam shortcut. Details are in the log." with Retry, a notification says the game could not be removed (under `pnpm tauri:dev` it is posted as the terminal's, so look in Notification Center), and the entry is still in Steam. Staying on the game page, rename or remove the entry in Steam, quit Steam and press Retry: the switch goes off and the text is gone (D-12, D-18, D-24)
+result: pending
+
 ## Summary
 
-total: 21
+total: 24
 passed: 11
 issues: 6
-pending: 1
+pending: 4
 skipped: 3
 blocked: 0
 
