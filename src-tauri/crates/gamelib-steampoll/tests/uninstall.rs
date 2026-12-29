@@ -690,3 +690,94 @@ async fn active_uninstalling_disarms_the_loop_give_up() {
     assert!(!labels(&r.host).contains(&"fe:steamRequestNotice".to_string()));
     stop_uninstall(&r.reg, APP);
 }
+
+// ---- the end the host is told ----
+
+fn steamapps_of(r: &Rig) -> std::path::PathBuf {
+    std::path::Path::new(&r.roots.steam_root).join("steamapps")
+}
+
+async fn ticks(n: u64) {
+    tokio::time::sleep(Duration::from_millis(3000 * n + 100)).await;
+    settle().await;
+}
+
+/// The one end the host was told of.
+fn ended(r: &Rig) -> bool {
+    let ended = r.host.uninstalls_ended();
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert_eq!(ended[0].0, APP);
+    ended[0].1
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_host_is_told_of_a_game_seen_gone() {
+    let r = rig().await;
+    write_app_manifest(&steamapps_of(&r), &manifest("4"), 1).unwrap();
+    start(&r, AcfSource::Native).unwrap();
+    ticks(1).await;
+    assert!(r.host.uninstalls_ended().is_empty());
+    std::fs::remove_file(steamapps_of(&r).join(format!("appmanifest_{APP}.acf"))).unwrap();
+    ticks(1).await;
+    assert!(ended(&r));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancel_in_steam_and_a_stop_do_not_read_as_gone() {
+    let r = rig().await;
+    write_app_manifest(&steamapps_of(&r), &manifest("4"), 1).unwrap();
+    start(&r, AcfSource::Native).unwrap();
+    ticks(STEAM_REQUEST_NO_ACTIVITY_TICKS as u64).await;
+    assert!(!ended(&r));
+
+    let r = rig().await;
+    start(&r, AcfSource::Native).unwrap();
+    settle().await;
+    stop_uninstall(&r.reg, APP);
+    settle().await;
+    assert!(!ended(&r));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_surviving_copy_and_a_new_install_do_not_read_as_gone() {
+    let r = rig().await;
+    write_app_manifest(&r.bottle, &manifest("4"), 1).unwrap();
+    start(&r, AcfSource::Native).unwrap();
+    ticks(1).await;
+    assert!(!ended(&r));
+
+    let r = rig().await;
+    r.sink.set_native_in_flight(APP, true);
+    start(&r, AcfSource::Native).unwrap();
+    ticks(1).await;
+    assert!(!ended(&r));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unplugged_library_and_an_unreadable_manifest_do_not_read_as_gone() {
+    let r = rig().await;
+    let drive = r._tmp.path().join("drive");
+    let on_drive = drive.join("steamapps");
+    std::fs::create_dir_all(&on_drive).unwrap();
+    std::fs::write(
+        steamapps_of(&r).join("libraryfolders.vdf"),
+        format!(
+            "\"libraryfolders\"\n{{\n\"0\"\n{{\n\"path\" \"{}\"\n}}\n\"1\"\n{{\n\"path\" \"{}\"\n}}\n}}\n",
+            r.roots.steam_root,
+            drive.display()
+        ),
+    )
+    .unwrap();
+    write_app_manifest(&on_drive, &manifest("4"), 1).unwrap();
+    start(&r, AcfSource::Native).unwrap();
+    ticks(1).await;
+    std::fs::rename(&drive, r._tmp.path().join("unplugged")).unwrap();
+    ticks(1).await;
+    assert!(!ended(&r));
+
+    let r = rig().await;
+    std::fs::write(steamapps_of(&r).join(format!("appmanifest_{APP}.acf")), b"").unwrap();
+    start(&r, AcfSource::Native).unwrap();
+    ticks(1).await;
+    assert!(!ended(&r));
+}

@@ -34,6 +34,7 @@ fn push(log: &Log, r: StreamRecord) {
 #[derive(Default)]
 pub struct RecordingHost {
     records: Log,
+    uninstalls_ended: Mutex<Vec<(String, bool)>>,
 }
 
 fn text(t: &NotifyText) -> String {
@@ -53,12 +54,25 @@ impl RecordingHost {
             .unwrap_or_else(|e| e.into_inner())
             .clone()
     }
+    /// Every `uninstall_ended` call so far.
+    pub fn uninstalls_ended(&self) -> Vec<(String, bool)> {
+        self.uninstalls_ended
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
     fn push(&self, r: StreamRecord) {
         push(&self.records, r);
     }
 }
 
 impl PollHost for RecordingHost {
+    fn uninstall_ended(&self, app_id: &str, gone: bool) {
+        self.uninstalls_ended
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push((app_id.to_string(), gone));
+    }
     fn emit_frontend(&self, channel: &str, args: Vec<Value>) {
         self.push(StreamRecord::Frontend {
             channel: channel.to_string(),
