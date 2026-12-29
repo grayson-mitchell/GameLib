@@ -5,6 +5,7 @@ area: testing
 severity: minor
 platform: any
 ready: code
+status: "RESOLVED 2026-12-29 by quick task 261229-uhq (7955448b74)."
 files:
   - src-tauri/crates/gamelib-proc/tests/exit_run.rs
   - src-tauri/crates/gamelib-depot/tests/fetch.rs
