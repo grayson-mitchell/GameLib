@@ -49,8 +49,7 @@
         "cancel": "Cancel"
     },
     "button": {
-        "close": "Zatvoriť",
-        "paste": "Vložiť"
+        "close": "Zatvoriť"
     },
     "consoleMode": {
         "installNext": "Ďalej",

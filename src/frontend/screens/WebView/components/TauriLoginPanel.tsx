@@ -68,7 +68,8 @@ const displayNameFor = (runner?: string): string | undefined => {
  *    the shape the OAuth runners below already produce -- so those two phases fall through to
  *    the SAME generic error/timeout branches, complete with a Retry button, instead of leaving
  *    the static "a sign-in window has opened" copy lying on screen indefinitely after the watch
- *    has already given up.
+ *    has already given up. `{ phase: 'refused' }` (Humble answered the sign-in page with a 403)
+ *    has its own heading and body, with the same Retry button.
  *
  *  - any other runner (`legendary`/`gog`/`nile`), or no runner at all: the OAuth surface,
  *    now driven by `state` (plan 34.4.1-09):
@@ -109,7 +110,12 @@ const TauriLoginPanel = ({ runner, state, onRetry }: Props) => {
     ? `\`${channel}\``
     : tGamelib('webview.login.oauth.genericChannel', 'the sign-in channel')
 
-  if (isStore(runner, 'humble') && phase !== 'error' && phase !== 'timeout') {
+  if (
+    isStore(runner, 'humble') &&
+    phase !== 'error' &&
+    phase !== 'timeout' &&
+    phase !== 'refused'
+  ) {
     const heading = tGamelib(
       'webview.login.humble.heading',
       'Signing in to Humble Bundle'
@@ -145,6 +151,24 @@ const TauriLoginPanel = ({ runner, state, onRetry }: Props) => {
       {tGamelib('webview.login.oauth.retry', 'Retry')}
     </button>
   )
+
+  if (phase === 'refused') {
+    const heading = tGamelib(
+      'webview.login.humble.refused.heading',
+      'Humble Bundle refused the sign-in page'
+    )
+    const body = tGamelib(
+      'webview.login.humble.refused.body',
+      "Humble Bundle's website answered with an error (403) instead of its sign-in page. Wait a while, then try again. If your Humble account shows as expired, Logout on its tile also clears the saved web session."
+    )
+    return (
+      <div className="WebView__unavailablePanel">
+        <h2 className="WebView__unavailablePanel-heading">{heading}</h2>
+        <p className="WebView__unavailablePanel-body">{body}</p>
+        {retryButton}
+      </div>
+    )
+  }
 
   if (state && phase === 'preparing') {
     // Quick task 260806-teb: covers the wait BEFORE a sign-in window exists at all -- currently

@@ -6,12 +6,15 @@ import { MenuItem } from '@mui/material'
 interface BuildSelectorProps {
   gameBuilds: BuildItem[]
   selectedBuild?: string
+  /** The switch, where it can be on with no build to name (a GOG Linux build). */
+  keep?: boolean
   setSelectedBuild: (build?: string) => void
 }
 
 export default function BuildSelector({
   gameBuilds,
   selectedBuild,
+  keep = !!selectedBuild,
   setSelectedBuild
 }: BuildSelectorProps) {
   const { t } = useTranslation('gamepage')
@@ -29,15 +32,10 @@ export default function BuildSelector({
             'Keep the game at specific version'
           )}`}
           htmlId="buildsSelectorToggle"
-          value={!!selectedBuild}
-          handleChange={() => {
-            if (selectedBuild) {
-              setSelectedBuild(undefined)
-            } else {
-              const firstBuild = gameBuilds[0]
-              if (firstBuild) setSelectedBuild(firstBuild.build_id)
-            }
-          }}
+          value={keep}
+          handleChange={() =>
+            setSelectedBuild(keep ? undefined : gameBuilds[0]?.build_id)
+          }
         />
       </label>
 

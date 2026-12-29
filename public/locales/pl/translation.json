@@ -439,7 +439,6 @@
         "website": "Wczytywanie strony"
     },
     "login": {
-        "alternative_method": "Alternatywna metoda logowania",
         "epic": "Zaloguj do Epic Games",
         "gog": "Zaloguj do GOG",
         "message": "Zaloguj się swoim kontem. Możesz być zalogowany do więcej niż jednej platformy w tym samym czasie.",

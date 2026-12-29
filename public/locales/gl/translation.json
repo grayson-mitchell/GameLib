@@ -439,7 +439,6 @@
         "website": "Cargando sitio web"
     },
     "login": {
-        "alternative_method": "Método Alternativo de Inicio de Sesión",
         "epic": "Iniciar sesión en Epic Games",
         "gog": "Iniciar sesión en GOG",
         "message": "Inicia sesión. Podes ter a sesión iniciada en máis de unha plataforma ao mesmo tempo.",

@@ -432,7 +432,6 @@
         "website": "Memuat Situs Web"
     },
     "login": {
-        "alternative_method": "Metode Masuk Akun Alternatif",
         "epic": "Masuk ke Epic Games",
         "gog": "Masuk ke GOG",
         "message": "Masuk dengan platform akun anda. Anda dapat masuk ke lebih dari satu platform akun secara bersamaan.",

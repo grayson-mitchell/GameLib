@@ -439,7 +439,6 @@
         "website": "Laster inn nettsted"
     },
     "login": {
-        "alternative_method": "Alternativ innloggingsmetode",
         "epic": "Epic Games-innlogging",
         "gog": "GOG-innlogging",
         "message": "Logg inn med plattformen din. Du kan være innlogget i flere plattformer samtidig.",

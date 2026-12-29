@@ -952,6 +952,7 @@ pub(crate) mod tests {
 
         fn route_steam(&self, args: &[Value]) -> Result<Value, String> {
             self.record("route", args[0].clone());
+            *self.held_during_store_op.lock().unwrap() = self.shutdown.held();
             Ok(self.route_reply.lock().unwrap().clone())
         }
 
@@ -1392,6 +1393,18 @@ pub(crate) mod tests {
             [REGISTRANT]
         );
         assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    /// The native delete and the bottle removals run inside this op, so a quit asks about them too.
+    #[test]
+    fn uninstall_native_a_steam_uninstall_holds_the_registrant_during_its_route() {
+        let rig = Rig::new();
+        rig.run(Runner::Steam, "440", false, false);
+        assert_eq!(rig.shell.called("route").len(), 1);
+        assert_eq!(
+            *rig.shell.held_during_store_op.lock().unwrap(),
+            [REGISTRANT]
+        );
     }
 
     #[test]

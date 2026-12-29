@@ -67,6 +67,8 @@ pub enum LoginOutcome {
     Error,
     /// The user closed the sign-in window: the deliberate way to back out, never a failure.
     Cancelled,
+    /// Humble answered the sign-in page with a refusal (403): the window closes and the user is told.
+    Refused,
 }
 
 impl LoginOutcome {
@@ -76,6 +78,7 @@ impl LoginOutcome {
             LoginOutcome::Waiting => "waiting",
             LoginOutcome::Error => "error",
             LoginOutcome::Cancelled => "cancelled",
+            LoginOutcome::Refused => "refused",
         }
     }
 
@@ -312,6 +315,11 @@ impl Watch {
                         "Humble login window closed before login completed - cancelling watch",
                     );
                     return Err(Finish(LoginOutcome::Cancelled));
+                }
+                if events.contains(&NavEvent::Refused) {
+                    self.ctx
+                        .warn("Humble login page was refused by Humble - ending watch");
+                    return Err(Finish(LoginOutcome::Refused));
                 }
                 if events.contains(&NavEvent::Finished) {
                     self.arm_deadline();

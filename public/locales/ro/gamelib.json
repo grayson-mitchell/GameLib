@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "Închide",
-        "paste": "Lipește"
+        "close": "Închide"
     },
     "consoleMode": {
         "installNext": "Următorul",

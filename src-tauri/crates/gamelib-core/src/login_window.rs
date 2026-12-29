@@ -42,6 +42,8 @@ pub enum NavEvent {
     Finished,
     /// The window was destroyed (the user closing it is the ordinary way to back out of a sign-in).
     Closed,
+    /// The site answered the sign-in page with its own refusal instead of a page to sign in on.
+    Refused,
 }
 
 /// What one web-storage category reports: a count, or that the engine cannot clear it.

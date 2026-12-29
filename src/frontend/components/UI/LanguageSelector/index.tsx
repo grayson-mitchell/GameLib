@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { configStore } from 'frontend/helpers/stores'
 import useSettingsState from 'frontend/state/settingsState'
+import useUiState from 'frontend/state/uiState'
 import { SelectField } from '..'
 import { MenuItem } from '@mui/material'
 import { toI18nextCode, type SupportedLanguage } from 'common/languages'
@@ -129,6 +130,9 @@ export default function LanguageSelector({
     'setLanguage'
   )
   const currentLanguage = language || i18n.language || 'en'
+  // Windows has no flag emoji: a flag shows there as its two region letters.
+  const platform = useUiState((s) => s.platform)
+  const flagPlace = platform === 'win32' ? FlagPosition.NONE : flagPossition
 
   const handleChangeLanguage = (newLanguage: string) => {
     window.api.changeLanguage(newLanguage)
@@ -162,8 +166,8 @@ export default function LanguageSelector({
   const renderOption = (lang: SupportedLanguage) => {
     const flag = languageFlags[lang]
     let label = languageLabels[lang]
-    if (flagPossition === FlagPosition.PREPEND) label = `${flag} ${label}`
-    if (flagPossition === FlagPosition.APPEND) label = `${label} ${flag}`
+    if (flagPlace === FlagPosition.PREPEND) label = `${flag} ${label}`
+    if (flagPlace === FlagPosition.APPEND) label = `${label} ${flag}`
 
     return (
       <MenuItem key={lang} value={lang}>

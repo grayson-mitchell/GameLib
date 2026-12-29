@@ -11,6 +11,7 @@ import { AppNoticeStack } from 'frontend/components/UI/NoticeStack'
 import { StoreEmbedSuppressionProvider } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import { PHASE_FALLBACK_MS } from 'frontend/components/UI/NoticeStack/noticeSlot'
 import { useHumbleRefreshFailedNotice } from 'frontend/state/HumbleRefreshFailedNotice'
+import useAuthState from 'frontend/state/authState'
 
 void i18next.use(initReactI18next).init({
   lng: 'en',
@@ -19,8 +20,12 @@ void i18next.use(initReactI18next).init({
   interpolation: { escapeValue: false }
 })
 
+const refreshedAt = (syncedAt?: number | null) =>
+  useAuthState.setState({ humble: { syncedAt } })
+
 afterEach(() => {
   cleanup()
+  refreshedAt(null)
   useHumbleRefreshFailedNotice.setState({ visible: false, seq: 0 })
   jest.useRealTimers()
 })
@@ -37,9 +42,11 @@ const mountStack = () =>
 const TITLE = "Couldn't refresh your Humble library"
 const BODY =
   'Showing the data from your last successful refresh. Try again in a moment.'
+const BODY_NO_DATA = 'No refresh has succeeded yet. Try again in a moment.'
 
 describe('HumbleRefreshFailedNotice', () => {
   it('shows its text and a dismiss button in the one notice region', () => {
+    refreshedAt(Date.now())
     const { container } = mountStack()
     expect(container.querySelector('.humbleRefreshFailedNotice')).toBeNull()
     act(() => useHumbleRefreshFailedNotice.getState().show())
@@ -50,6 +57,22 @@ describe('HumbleRefreshFailedNotice', () => {
     expect(toast?.getAttribute('role')).toBe('status')
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy()
   })
+
+  it.each([
+    ['is null', null],
+    ['is missing', undefined]
+  ])(
+    'speaks of no older data when the last successful refresh %s',
+    (_name, syncedAt) => {
+      refreshedAt(syncedAt)
+      const { container } = mountStack()
+      act(() => useHumbleRefreshFailedNotice.getState().show())
+
+      expect(
+        container.querySelector('.humbleRefreshFailedNotice')?.textContent
+      ).toBe(`${TITLE}${BODY_NO_DATA}`)
+    }
+  )
 
   it('stays with no timer, then leaves after a dismiss and the exit phases', () => {
     jest.useFakeTimers()

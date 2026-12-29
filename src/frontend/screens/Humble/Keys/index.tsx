@@ -680,11 +680,16 @@ export default function HumbleKeys() {
                 'gamelib:humbleKeys.syncErrorPartial',
                 "Couldn't finish refresh — showing the latest data available"
               )
-            : tGamelib(
-                'gamelib:humbleKeys.syncError',
-                "Couldn't refresh — showing data from {{time}} ago",
-                { time: relativeTime ?? '' }
-              )}
+            : relativeTime === null
+              ? tGamelib(
+                  'gamelib:humbleKeys.syncErrorNoData',
+                  "Couldn't refresh — no refresh has succeeded yet"
+                )
+              : tGamelib(
+                  'gamelib:humbleKeys.syncError',
+                  "Couldn't refresh — showing data from {{time}} ago",
+                  { time: relativeTime }
+                )}
         </WarningMessage>
       )}
 

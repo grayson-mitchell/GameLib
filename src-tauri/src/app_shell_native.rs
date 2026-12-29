@@ -44,10 +44,8 @@ const GET_LATEST_RELEASES_NOTE: &str = "getLatestReleases answered on the native
 
 /// Whether each channel has logged its note line in this process.
 static CLIPBOARD_READ_TEXT_NOTED: AtomicBool = AtomicBool::new(false);
-static OPEN_LOGIN_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_KOFI_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_WINE_PREFIX_FAQ_NOTED: AtomicBool = AtomicBool::new(false);
-static OPEN_SID_INFO_PAGE_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_MAX_CPUS_NOTED: AtomicBool = AtomicBool::new(false);
 static GET_APP_MANAGEMENT_STATUS_NOTED: AtomicBool = AtomicBool::new(false);
 static OPEN_DIALOG_NOTED: AtomicBool = AtomicBool::new(false);
@@ -64,16 +62,11 @@ pub(crate) const CLIPBOARD_WRITE_TEXT_MAX_UTF16: usize = 1_000_000;
 pub(crate) const APP_MANAGEMENT_SETTINGS_URL: &str =
     "x-apple.systempreferences:com.apple.preference.security?Privacy_AppBundles";
 
-/// The four fixed pages (`constants/urls.ts`, deleted with the TS handlers in 98-05). The renderer supplies no part of any of them.
-/// `openLoginPage`: the Epic sign-in page.
-pub(crate) const EPIC_LOGIN_URL: &str = "https://legendary.gl/epiclogin";
+/// The two fixed pages (`constants/urls.ts`, deleted with the TS handlers in 98-05). The renderer supplies no part of either.
 /// `openKofiPage`.
 pub(crate) const KOFI_PAGE_URL: &str = "https://ko-fi.com/gamelib";
 /// `openWinePrefixFAQ`.
 pub(crate) const WINEPREFIX_FAQ_URL: &str = "https://wiki.winehq.org/FAQ#Wineprefixes";
-/// `openSidInfoPage`: intentionally the Heroic wiki's Epic alternative-login how-to (GameLib has no page of its own for it).
-pub(crate) const SID_INFO_URL: &str =
-    "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login";
 
 /// The longest `notify` title and body, in UTF-16 code units (the sidecar's zod `.max(512)` and `.max(8192)` counted string length).
 pub(crate) const NOTIFY_TITLE_MAX_UTF16: usize = 512;
@@ -128,7 +121,7 @@ fn log_backend(level: Level, line: &str) {
 }
 
 /// What `clipboardReadText` answers for the host's reply: the text, or `""` for a read that failed
-/// and for any answer that is not a string. The renderer consumes the value directly (the sign-in
+/// and for any answer that is not a string. The renderer consumes the value directly (the Edit Game
 /// dialog's paste), so a failure must never reject.
 fn clipboard_text_of(read: Result<Result<Value, String>, String>) -> String {
     match read {
@@ -202,41 +195,31 @@ pub(crate) fn parse_open_app_management_settings(
 /// The fixed pages the renderer opens by name (98-05): each channel takes no argument, so no URL ever comes from the renderer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FixedPage {
-    /// `openLoginPage`.
-    EpicLogin,
     /// `openKofiPage`.
     Kofi,
     /// `openWinePrefixFAQ`.
     WinePrefixFaq,
-    /// `openSidInfoPage`.
-    SidInfo,
 }
 
 impl FixedPage {
     fn url(self) -> &'static str {
         match self {
-            FixedPage::EpicLogin => EPIC_LOGIN_URL,
             FixedPage::Kofi => KOFI_PAGE_URL,
             FixedPage::WinePrefixFaq => WINEPREFIX_FAQ_URL,
-            FixedPage::SidInfo => SID_INFO_URL,
         }
     }
 
     fn channel(self) -> &'static str {
         match self {
-            FixedPage::EpicLogin => "openLoginPage",
             FixedPage::Kofi => "openKofiPage",
             FixedPage::WinePrefixFaq => "openWinePrefixFAQ",
-            FixedPage::SidInfo => "openSidInfoPage",
         }
     }
 
     fn noted(self) -> &'static AtomicBool {
         match self {
-            FixedPage::EpicLogin => &OPEN_LOGIN_PAGE_NOTED,
             FixedPage::Kofi => &OPEN_KOFI_PAGE_NOTED,
             FixedPage::WinePrefixFaq => &OPEN_WINE_PREFIX_FAQ_NOTED,
-            FixedPage::SidInfo => &OPEN_SID_INFO_PAGE_NOTED,
         }
     }
 }
@@ -250,11 +233,6 @@ fn parse_fixed_page(page: FixedPage, args: &[Value]) -> Result<SendPayload, &'st
     }
 }
 
-/// Validate the args of an `openLoginPage` send: none.
-pub(crate) fn parse_open_login_page(args: &[Value]) -> Result<SendPayload, &'static str> {
-    parse_fixed_page(FixedPage::EpicLogin, args)
-}
-
 /// Validate the args of an `openKofiPage` send: none.
 pub(crate) fn parse_open_kofi_page(args: &[Value]) -> Result<SendPayload, &'static str> {
     parse_fixed_page(FixedPage::Kofi, args)
@@ -263,11 +241,6 @@ pub(crate) fn parse_open_kofi_page(args: &[Value]) -> Result<SendPayload, &'stat
 /// Validate the args of an `openWinePrefixFAQ` send: none.
 pub(crate) fn parse_open_wine_prefix_faq(args: &[Value]) -> Result<SendPayload, &'static str> {
     parse_fixed_page(FixedPage::WinePrefixFaq, args)
-}
-
-/// Validate the args of an `openSidInfoPage` send: none.
-pub(crate) fn parse_open_sid_info_page(args: &[Value]) -> Result<SendPayload, &'static str> {
-    parse_fixed_page(FixedPage::SidInfo, args)
 }
 
 /// A fixed-page send (send job, slice `app-shell`): hands the page's URL to the host's opener on its own short-lived thread, as
@@ -466,17 +439,15 @@ pub(crate) fn parse_unlock(args: &[Value]) -> Result<SendPayload, &'static str> 
 /// `prevent-display-sleep` lock, each only when none of its kind is held, so repeated calls never hold a second lock of a kind (T-98-12).
 fn lock_over<S>(held: &Mutex<HeldWakeLocks>, playing: bool, mut start: S) -> Result<(), String>
 where
-    S: FnMut(&'static str) -> Result<Option<u32>, String>,
+    S: FnMut(&'static str) -> Result<u32, String>,
 {
     let mut held = held.lock().unwrap_or_else(|e| e.into_inner());
-    // A `None` answer means another owner (the launch funnel) already holds that kind, so this slot stays empty and
-    // a later call asks again.
     if playing {
         if held.display.is_none() {
-            held.display = start(WAKE_LOCK_KIND_DISPLAY)?;
+            held.display = Some(start(WAKE_LOCK_KIND_DISPLAY)?);
         }
     } else if held.power.is_none() {
-        held.power = start(WAKE_LOCK_KIND_SYSTEM)?;
+        held.power = Some(start(WAKE_LOCK_KIND_SYSTEM)?);
     }
     Ok(())
 }
@@ -1801,28 +1772,17 @@ mod tests {
 
     // ---- the fixed pages ----
 
-    const FIXED_PAGES: [(FixedPage, &str, &str); 4] = [
-        (
-            FixedPage::EpicLogin,
-            "openLoginPage",
-            "https://legendary.gl/epiclogin",
-        ),
+    const FIXED_PAGES: [(FixedPage, &str, &str); 2] = [
         (FixedPage::Kofi, "openKofiPage", "https://ko-fi.com/gamelib"),
         (
             FixedPage::WinePrefixFaq,
             "openWinePrefixFAQ",
             "https://wiki.winehq.org/FAQ#Wineprefixes",
         ),
-        (
-            FixedPage::SidInfo,
-            "openSidInfoPage",
-            "https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher/wiki/How-To:-Epic-Alternative-Login",
-        ),
     ];
 
     #[test]
     fn each_fixed_page_is_the_exact_url_the_ts_constant_named() {
-        assert_eq!(EPIC_LOGIN_URL, "https://legendary.gl/epiclogin");
         assert_eq!(KOFI_PAGE_URL, "https://ko-fi.com/gamelib");
         assert_eq!(
             WINEPREFIX_FAQ_URL,
@@ -1848,11 +1808,9 @@ mod tests {
     #[test]
     fn each_fixed_page_channel_takes_no_argument() {
         type Validator = fn(&[Value]) -> Result<SendPayload, &'static str>;
-        let validators: [(FixedPage, Validator); 4] = [
-            (FixedPage::EpicLogin, parse_open_login_page),
+        let validators: [(FixedPage, Validator); 2] = [
             (FixedPage::Kofi, parse_open_kofi_page),
             (FixedPage::WinePrefixFaq, parse_open_wine_prefix_faq),
-            (FixedPage::SidInfo, parse_open_sid_info_page),
         ];
         for (page, validate) in validators {
             assert_eq!(validate(&[]), Ok(SendPayload::OpenFixedPage(page)));
@@ -2142,10 +2100,10 @@ mod tests {
     /// A starter that hands out ids 1, 2, ... and records each kind it was asked for.
     fn starter<'a>(
         asked: &'a mut Vec<&'static str>,
-    ) -> impl FnMut(&'static str) -> Result<Option<u32>, String> + 'a {
+    ) -> impl FnMut(&'static str) -> Result<u32, String> + 'a {
         move |kind| {
             asked.push(kind);
-            Ok(Some(asked.len() as u32))
+            Ok(asked.len() as u32)
         }
     }
 
@@ -2199,26 +2157,35 @@ mod tests {
     }
 
     #[test]
-    fn a_kind_another_owner_holds_leaves_the_slot_empty_and_is_asked_again() {
-        // The launch funnel already holds the display for this game: the starter answers `None`, so lock(true) takes
-        // no second assertion (98.5-UAT #10) and records nothing to release.
+    fn a_kind_another_owner_holds_is_held_for_the_renderer_too_and_only_its_own_id_goes() {
+        // The launch funnel already holds the display for this game: lock(true) takes a hold of its own and no second
+        // assertion (98.5-UAT #10), so the funnel's end cannot take it away.
+        use crate::wake_lock::{wake_lock_kind, WakeLockKind, WakeLockRegistry};
+        let registry = std::cell::RefCell::new(WakeLockRegistry::default());
+        let funnel = registry
+            .borrow_mut()
+            .hold_with(WakeLockKind::Display, |_| Ok(()))
+            .unwrap();
         let held = held();
-        let mut asked = 0;
-        for _ in 0..2 {
-            let res = lock_over(&held, true, |_| {
-                asked += 1;
-                Ok(None)
-            });
-            assert_eq!(res, Ok(()));
-        }
-        assert_eq!(asked, 2);
-        assert_eq!(
-            *held.lock().unwrap(),
-            HeldWakeLocks {
-                power: None,
-                display: None
-            }
-        );
+        lock_over(&held, true, |kind| {
+            registry.borrow_mut().hold_with(wake_lock_kind(kind)?, |_| {
+                panic!("a second assertion was started")
+            })
+        })
+        .unwrap();
+        let own = held.lock().unwrap().display.expect("the renderer's own id");
+        assert_ne!(own, funnel);
+
+        let mut released = Vec::new();
+        unlock_over(&held, |id| {
+            released.push(id);
+            registry
+                .borrow_mut()
+                .release_with(id, |_, _| panic!("the funnel still holds the display"))
+        })
+        .unwrap();
+        assert_eq!(released, [own]);
+        assert!(registry.borrow().holds(WakeLockKind::Display));
     }
 
     #[test]
@@ -2307,7 +2274,7 @@ mod tests {
                     lock_over(&held, *call == "lock(true)", |kind| {
                         next.set(next.get() + 1);
                         log.borrow_mut().push(format!("+{kind}#{}", next.get()));
-                        Ok(Some(next.get()))
+                        Ok(next.get())
                     })
                     .unwrap();
                 }

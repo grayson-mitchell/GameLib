@@ -146,6 +146,9 @@ pub trait OutputSink: Send + Sync {
     /// [`OutputSink::spawned`]: a sink that follows a game's pid must not hear of a helper command, so only a sink that asks
     /// for a helper's pid (the bridge's wine launcher) overrides this.
     fn helper_spawned(&self, _pid: u32) {}
+    /// A line the run writes about itself (its command line, how it ended), in `gamelib.log`'s form. Never a
+    /// child's output. Only the runner log sink ([`super::runner_log`]) takes it.
+    fn log_line(&self, _level: Level, _line: &str) {}
 }
 
 /// Drops everything: a caller that does not watch the stream.

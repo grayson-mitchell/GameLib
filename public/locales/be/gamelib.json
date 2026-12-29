@@ -49,8 +49,7 @@
         }
     },
     "button": {
-        "close": "Закрыць",
-        "paste": "Уставіць"
+        "close": "Закрыць"
     },
     "consoleMode": {
         "installNext": "Далей",

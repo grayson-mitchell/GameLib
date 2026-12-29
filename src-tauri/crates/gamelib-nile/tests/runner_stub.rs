@@ -10,12 +10,12 @@
 #[allow(dead_code)]
 mod common;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use common::*;
 use gamelib_core::process::Pipe;
 use gamelib_launch::runner::call_runner::RunnerHost;
-use gamelib_launch::runner::stream::{LogHandOff, NullSink};
+use gamelib_launch::runner::stream::{NullSink, OutputSink};
 use gamelib_nile::command::{NileCommand, Secret};
 use gamelib_nile::dispatch;
 use gamelib_nile::runner::{run_nile, RunError, RunOptions};
@@ -134,9 +134,25 @@ async fn nile_version_of_a_failing_run_answers_invalid() {
     assert_eq!(rig.spawn_count(), 1, "the run did start");
 }
 
+/// Keeps what a run's caller is handed.
+#[derive(Default)]
+struct Printed {
+    text: Mutex<String>,
+}
+
+impl OutputSink for Printed {
+    fn chunk(&self, _pipe: Pipe, text: &str) {
+        self.text
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push_str(text);
+    }
+}
+
 /// T-92.2-31: a failed `auth` run that printed its PKCE login data and a `register` run whose code, verifier, serial
-/// and client id are on the argv put none of those literals in a log line or the result's `error`. The sanitizer and
-/// the argv redaction follow the command, so the caller passes neither.
+/// and client id are on the argv, and which printed Amazon's reply, put none of those literals in a log line or the
+/// result's `error`. The argv redaction follows the command, and the seam's runner log takes no output at all
+/// (quick 261229-c3i), so the caller passes neither.
 #[tokio::test]
 async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
     let (rig, log) = Rig::logged();
@@ -148,27 +164,27 @@ async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
         "",
         1,
     );
-    // The runner's own log writer, as the golden records it, so the child's stdout does reach a log.
-    let runner_log: LogHandOff = serde_json::from_value(
-        json!({ "target": { "kind": "runner", "runner": "nile" }, "disabled": false, "rotate": true }),
-    )
-    .unwrap();
-    let options = RunOptions {
-        log_targets: vec![runner_log],
-        ..RunOptions::default()
-    };
+    let printed_auth = Arc::new(Printed::default());
     let auth = run_nile(
         &rig.ctx,
         &NileCommand::LoginData,
-        options.clone(),
+        RunOptions::default(),
         &runner_host(&rig, &login_data),
-        Arc::new(NullSink),
+        printed_auth.clone(),
     )
     .await
     .expect("the run started");
     assert!(auth.error.is_some(), "the stub exited 1");
 
-    let register_script = scripted(rig.tmp.path(), "register", "", "invalid grant\n", 1);
+    let register_script = scripted(
+        rig.tmp.path(),
+        "register",
+        "",
+        "[API] ERROR: {'access_token': 'Atna|PLANTED-8', 'customer_info': {'user_id': \
+         'amzn1.account.PLANTED-9', 'given_name': 'PLANTED-name'}}\n",
+        1,
+    );
+    let printed_register = Arc::new(Printed::default());
     let registered = run_nile(
         &rig.ctx,
         &NileCommand::Register {
@@ -177,9 +193,9 @@ async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
             serial: Secret::new("serial-PLANTED-6"),
             client_id: Secret::new("client-PLANTED-7"),
         },
-        options,
+        RunOptions::default(),
         &runner_host(&rig, &register_script),
-        Arc::new(NullSink),
+        printed_register.clone(),
     )
     .await
     .expect("the run started");
@@ -195,15 +211,29 @@ async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
         assert!(argv.contains(planted), "{planted} never reached the child");
     }
 
+    // Each stub run did print its planted text, so the check below is not vacuous.
+    for (printed, planted) in [
+        (&printed_auth, "verifier-PLANTED-2"),
+        (&printed_register, "Atna|PLANTED-8"),
+    ] {
+        let text = printed.text.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(text.contains(planted), "{planted} was not printed: {text}");
+    }
+    // The runner log holds each run's command line, and how each run ended.
     let lines = log.all().join("\n");
-    assert!(
-        lines.contains("Running command"),
-        "the run was logged at all: {lines}"
-    );
-    // The printed login data reached the runner's log (so the check below is not vacuous), its values sanitized.
-    assert!(
-        lines.contains("code_verifier"),
-        "the stdout was not logged: {lines}"
+    let runner: Vec<String> = log
+        .all()
+        .into_iter()
+        .filter(|line| line.contains("target: Runner(Nile)"))
+        .collect();
+    let runner = runner.join("\n");
+    for expected in ["auth --login", "register --code <redacted>"] {
+        assert!(runner.contains(expected), "{expected} missing: {runner}");
+    }
+    assert_eq!(
+        runner.matches("Process exited with code 1").count(),
+        2,
+        "{runner}"
     );
     for planted in [
         "PLANTED-url",
@@ -214,6 +244,9 @@ async fn a_failed_auth_run_leaks_no_login_data_and_no_register_values() {
         "verifier-PLANTED-5",
         "serial-PLANTED-6",
         "client-PLANTED-7",
+        "PLANTED-8",
+        "PLANTED-9",
+        "PLANTED-name",
     ] {
         assert!(!lines.contains(planted), "{planted} reached a log: {lines}");
         for result in [&auth, &registered] {

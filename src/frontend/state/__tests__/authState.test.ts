@@ -285,10 +285,6 @@ describe('authState login/logout actions', () => {
       cfg[`${name}|${key}`] ?? fallback,
     setSetting: () => undefined,
     logError: () => undefined,
-    login: async (sid: string) => {
-      order.push(`login:${sid}`)
-      return { status: 'done', data: { displayName: 'epicName' } }
-    },
     logoutLegendary: () => {
       order.push('logoutLegendary')
       return logoutLegendaryImpl()
@@ -361,38 +357,6 @@ describe('authState login/logout actions', () => {
   afterEach(() => {
     resetAllStores()
     jest.useRealTimers()
-  })
-
-  it('epicLogin sets the identity, resets the library and refreshes via handleSuccessfulLogin', async () => {
-    await expect(useAuthState.getState().epicLogin('sid')).resolves.toBe('done')
-    expect(useAuthState.getState().epicUsername).toBe('epicName')
-    expect(order).toEqual(['login:sid', 'storage:category=all'])
-    expect(libraryCalls).toEqual([
-      ['reset', 'legendary'],
-      [
-        'refresh',
-        {
-          runInBackground: false,
-          library: 'legendary',
-          origin: 'login-success',
-          rerunIfBusy: true
-        }
-      ]
-    ])
-  })
-
-  it('epicLogin leaves everything alone on a non-done status', async () => {
-    const original = api.login
-    api.login = async () => ({ status: 'error', data: undefined }) as never
-    try {
-      await expect(useAuthState.getState().epicLogin('x')).resolves.toBe(
-        'error'
-      )
-    } finally {
-      api.login = original
-    }
-    expect(useAuthState.getState().epicUsername).toBeUndefined()
-    expect(libraryCalls).toEqual([])
   })
 
   it('epicLogout toggles refreshing around the call, clears identity and keeps the installed games', async () => {

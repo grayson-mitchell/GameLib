@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "Zatvori",
-        "paste": "Zalijepi"
+        "close": "Zatvori"
     },
     "consoleMode": {
         "installNext": "Sljedeće",

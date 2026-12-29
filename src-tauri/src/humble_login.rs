@@ -100,7 +100,7 @@ pub(crate) fn parse_read(value: &Value) -> Option<CookieRead> {
     Some(CookieRead { total, matched })
 }
 
-/// The drained navigation events: `[{ event: "started" | "finished" | "closed", url }]`. An event word
+/// The drained navigation events: `[{ event: "started" | "finished" | "closed" | "refused", url }]`. An event word
 /// this layer does not know is skipped (a page-title event, say), never an error.
 pub(crate) fn parse_events(value: &Value) -> Option<Vec<NavEvent>> {
     Some(
@@ -111,6 +111,7 @@ pub(crate) fn parse_events(value: &Value) -> Option<Vec<NavEvent>> {
                 "started" => Some(NavEvent::Started),
                 "finished" => Some(NavEvent::Finished),
                 "closed" => Some(NavEvent::Closed),
+                "refused" => Some(NavEvent::Refused),
                 _ => None,
             })
             .collect(),
@@ -274,11 +275,17 @@ mod tests {
             { "event": "title", "url": "" },
             { "event": "finished", "url": "https://b" },
             { "event": "closed", "url": "" },
+            { "event": "refused", "url": "" },
         ]))
         .expect("events");
         assert_eq!(
             events,
-            vec![NavEvent::Started, NavEvent::Finished, NavEvent::Closed]
+            vec![
+                NavEvent::Started,
+                NavEvent::Finished,
+                NavEvent::Closed,
+                NavEvent::Refused
+            ]
         );
         assert_eq!(parse_events(&json!([])).expect("none"), vec![]);
         assert!(parse_events(&json!("nope")).is_none());

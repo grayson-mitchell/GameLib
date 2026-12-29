@@ -72,6 +72,7 @@ const DELTAS: &[&str] = &[
     "nile-logout-error-fixed-words",
     "nile-logout-removes-a-leftover-account-file",
     "nile-probe-undecryptable-token-is-expired",
+    "nile-probe-missing-token-is-expired",
     "nile-register-error-line-fails-the-sign-in",
     "nile-register-refusal-log-redacts-register-values",
     "nile-probe-answers-only",

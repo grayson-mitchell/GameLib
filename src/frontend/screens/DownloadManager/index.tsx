@@ -77,6 +77,14 @@ export default React.memo(function DownloadManager(): JSX.Element | null {
       })) ||
     []
 
+  const queued = [currentElement, ...plannendElements]
+  const inQueue = ({ params }: DMQueueElement) =>
+    queued.some(
+      (el) =>
+        el?.params.appName === params.appName &&
+        el.params.runner === params.runner
+    )
+
   /*
     Other Keys:
     t('queue.label.empty', 'Nothing to download')
@@ -165,6 +173,7 @@ export default React.memo(function DownloadManager(): JSX.Element | null {
                 element={el}
                 current={false}
                 handleClearItem={clearFinishedItem}
+                inQueue={inQueue(el)}
               />
             ))}
           </div>

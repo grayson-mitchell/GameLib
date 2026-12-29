@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "დახურვა",
-        "paste": "ჩასმა"
+        "close": "დახურვა"
     },
     "consoleMode": {
         "installNext": "შემდეგი",

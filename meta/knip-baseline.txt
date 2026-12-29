@@ -61,8 +61,6 @@ exports	src/preload/api/helpers.ts	Helpers.isNative
 exports	src/preload/api/helpers.ts	Helpers.kill
 exports	src/preload/api/helpers.ts	Helpers.notify
 exports	src/preload/api/helpers.ts	Helpers.onConnectivityChanged
-exports	src/preload/api/helpers.ts	Helpers.openLoginPage
-exports	src/preload/api/helpers.ts	Helpers.openSidInfoPage
 exports	src/preload/api/helpers.ts	Helpers.openWinePrefixFAQ
 exports	src/preload/api/helpers.ts	Helpers.quit
 exports	src/preload/api/helpers.ts	Helpers.readConfig

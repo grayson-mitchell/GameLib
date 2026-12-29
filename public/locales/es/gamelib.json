@@ -48,8 +48,7 @@
         }
     },
     "button": {
-        "close": "Cerrar",
-        "paste": "Pegar"
+        "close": "Cerrar"
     },
     "consoleMode": {
         "installNext": "Siguiente",

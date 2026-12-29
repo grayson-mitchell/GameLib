@@ -18,7 +18,9 @@
 //!   log (`gamelib.log`, which is uploadable) gets the general-log form instead: the runner and deep
 //!   absolute arguments by file name, the env as names only (`general_log_command`, quick 261127-u6h). A
 //!   game-class run (a launch) gets the launch form: the runner by file name, `args=<redacted N>` and the env
-//!   names, no argument text at all (`launch_log_command`, quick 261129-21r and its todo).
+//!   names, no argument text at all (`launch_log_command`, quick 261129-21r and its todo). Each line a run writes
+//!   to the general log about itself also goes to [`OutputSink::log_line`], with one more for a clean end, which
+//!   the runner log of a store CLI is built from ([`super::runner_log`], quick 261229-c3i).
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -37,7 +39,7 @@ use tokio_util::sync::CancellationToken;
 use super::error_handler::HandlerVerdict;
 use super::redact::{
     changed_env_names, file_name_of, get_runner_call_without_credentials, quote_if_necessary,
-    redact_parts, reduce_in_text, reduce_part,
+    redact_parts, reduce_in_text, reduce_part_in_home,
 };
 use super::sanitize::{LogSanitizer, SanitizedStream};
 use super::stream::{ByteWindow, LaunchLogSink, LogHandOff, LogTargets, OutputSink};
@@ -140,7 +142,8 @@ pub struct RunnerCallArgs {
     /// The first word of the `Running command:` line; `Running command` when absent.
     #[serde(default)]
     pub log_message_prefix: Option<String>,
-    /// The caller's log writers, the runner's own last (the order the TS writes in).
+    /// The caller's log writers. The runner's own log is not one of them: legendary's and nile's get the run's own
+    /// lines through [`OutputSink::log_line`] ([`super::runner_log`]), never a chunk.
     #[serde(default)]
     pub log_targets: Vec<LogHandOff>,
     /// The named sanitizer the text written to the log writers goes through (the TS `logSanitizer`);
@@ -447,10 +450,11 @@ fn general_log_command(
     powershell: bool,
     env: &[(String, String)],
     own_env: &BTreeMap<String, String>,
+    home: &str,
 ) -> String {
     let reduced: Vec<String> = redact_parts(parts)
         .iter()
-        .map(|part| reduce_part(part))
+        .map(|part| reduce_part_in_home(part, home))
         .collect();
     let runner = file_name_of(runner_path);
     let mut words: Vec<String> = if powershell {
@@ -759,11 +763,17 @@ impl Run {
         )
     }
 
+    /// A line this run writes about itself: to the general log, and to the sink that keeps the runner's log
+    /// ([`OutputSink::log_line`]). Never a chunk, a window or a result's text.
+    fn report(&self, level: Level, line: &str) {
+        self.ctx.log_sink.general(self.log_prefix, level, line);
+        self.output.log_line(level, line);
+    }
+
     /// `classifyFailure`.
     fn classify_failure(&self, message: &str, intended: bool) -> ExecResult {
         if intended || self.abort.is_cancelled() {
-            self.ctx.log_sink.general(
-                self.log_prefix,
+            self.report(
                 Level::Info,
                 &format!("Abort command \"{}\"", self.general_command),
             );
@@ -776,8 +786,7 @@ impl Run {
             };
         }
         self.error_handler(message);
-        self.ctx.log_sink.general(
-            self.log_prefix,
+        self.report(
             Level::Error,
             &format!(
                 "Error running command \"{}\": {}",
@@ -816,9 +825,7 @@ impl Run {
                 self.ctx.log_sink.submit(batches);
             }
         }
-        self.ctx
-            .log_sink
-            .general(self.log_prefix, Level::Error, &explanation);
+        self.report(Level::Error, &explanation);
         self.classify_failure(BATCH_REFUSAL, false)
     }
 
@@ -876,6 +883,16 @@ impl Run {
                 return self.classify_failure(&format!("Process exited with code {code}"), false);
             }
         }
+        // For the runner's log only: `gamelib.log` writes no line for a run that ended well, and the runner goldens
+        // pin its lines. A game's run can end with no status, so no exit code is claimed then.
+        let ended = match code {
+            Some(code) => format!("Command ended with exit code {code}"),
+            None => "Command ended with no exit code".to_string(),
+        };
+        self.output.log_line(
+            Level::Info,
+            &format!("{ended} \"{}\"", self.general_command),
+        );
         ExecResult {
             stdout: lock(&self.stdout).trimmed_text(),
             stderr: lock(&self.stderr).trimmed_text(),
@@ -1191,6 +1208,7 @@ async fn run_call(
             use_powershell,
             &args.env.0,
             &host.env,
+            &ctx.engine.paths.user_home.to_string_lossy(),
         )
     };
 
@@ -1200,11 +1218,9 @@ async fn run_call(
             .as_deref()
             .unwrap_or("Running command")
     );
-    ctx.log_sink.general(
-        log_prefix,
-        Level::Info,
-        &format!("{prefix} {general_command}"),
-    );
+    let running = format!("{prefix} {general_command}");
+    ctx.log_sink.general(log_prefix, Level::Info, &running);
+    sink.log_line(Level::Info, &running);
 
     // The command line (and `Game Output:`) to each of the caller's writers, one writer after the other.
     let targets = Arc::new(Mutex::new(LogTargets::resolve(args.log_targets.clone())));
@@ -1693,6 +1709,7 @@ mod tests {
             false,
             &caller_env(),
             &own_env(),
+            "",
         );
         assert_eq!(
             got,
@@ -1729,6 +1746,7 @@ mod tests {
             true,
             &[],
             &own_env(),
+            "",
         );
         let wrapped = powershell_command(
             "legendary",
@@ -1747,9 +1765,9 @@ mod tests {
     #[test]
     fn every_occurrence_of_a_repeated_flag_is_redacted_in_both_general_log_forms() {
         let argv = ["auth", "--code", "first-synth", "--code", "second-synth"];
-        let plain = general_log_command(&parts(&argv), RUNNER, false, &[], &own_env());
+        let plain = general_log_command(&parts(&argv), RUNNER, false, &[], &own_env(), "");
         assert_eq!(plain, "legendary auth --code <redacted> --code <redacted>");
-        let got = general_log_command(&parts(&argv), RUNNER, true, &[], &own_env());
+        let got = general_log_command(&parts(&argv), RUNNER, true, &[], &own_env(), "");
         let wrapped = powershell_command(
             "legendary",
             &parts(&["auth", "--code", "<redacted>", "--code", "<redacted>"]),
@@ -1814,6 +1832,7 @@ mod tests {
             false,
             &[],
             &own_env(),
+            "",
         );
         assert_eq!(got, "powershell login --password <redacted>");
     }
@@ -2403,5 +2422,141 @@ mod tests {
             serde_json::to_value(ok).unwrap(),
             serde_json::json!({"stdout":"o","stderr":"e","fullCommand":"c"})
         );
+    }
+
+    /// A made-up Epic account id: 32 hex digits.
+    const PLANTED_ID: &str = "0123456789abcdef0123456789abcdef";
+
+    #[test]
+    fn a_save_path_is_in_neither_general_log_form_nor_the_full_form() {
+        let saves = [
+            format!("C:\\Users\\Planted\\Saved Games\\{PLANTED_ID}"),
+            format!("/home/planted/saves/{PLANTED_ID}/"),
+            format!("C:/Users/Planted/Saves/{PLANTED_ID}/slot1"),
+        ];
+        for save in &saves {
+            let spaced = [
+                "sync-saves",
+                "App",
+                "--skip-upload",
+                "--save-path",
+                save,
+                "-y",
+            ];
+            let equals = format!("--save-path={save}");
+            let joined = ["sync-saves", "App", "--skip-upload", &equals, "-y"];
+            for (argv, want) in [
+                (&spaced[..], "--save-path <redacted>"),
+                (&joined[..], "--save-path=<redacted>"),
+            ] {
+                let plain = general_log_command(
+                    &parts(argv),
+                    RUNNER,
+                    false,
+                    &[],
+                    &own_env(),
+                    "/home/planted",
+                );
+                assert_eq!(
+                    plain,
+                    format!("legendary sync-saves App --skip-upload {want} -y")
+                );
+                let wrapped = general_log_command(
+                    &parts(argv),
+                    RUNNER,
+                    true,
+                    &[],
+                    &own_env(),
+                    "/home/planted",
+                );
+                let command = powershell_command("C:\\Tools\\legendary.exe", &parts(argv));
+                let full =
+                    get_runner_call_without_credentials(&command, &[], &own_env(), "powershell");
+                let plain_full =
+                    get_runner_call_without_credentials(&parts(argv), &[], &own_env(), RUNNER);
+                for got in [&wrapped, &full, &plain_full] {
+                    assert!(got.contains("<redacted>"), "{got}");
+                    for kept in ["sync-saves", "App", "--skip-upload", "--save-path", "-y"] {
+                        assert!(got.contains(kept), "{kept} missing: {got}");
+                    }
+                }
+                for got in [plain, wrapped, full, plain_full] {
+                    assert!(!got.contains(PLANTED_ID), "{got}");
+                    assert!(!got.contains("slot1"), "{got}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_home_folder_is_written_as_a_tilde_in_every_separator_and_case() {
+        let windows = [
+            "C:\\Users\\Planted",
+            "C:/Users/Planted",
+            "C:\\Users/Planted\\",
+            "C:\\\\Users\\\\Planted",
+            "c:\\USERS\\PLANTED",
+        ];
+        let posix = [
+            "/Users/planted",
+            "/Users/planted/",
+            "//Users//planted",
+            "/USERS/PLANTED",
+        ];
+        for (home, forms) in [
+            ("C:\\Users\\Planted", &windows[..]),
+            ("/Users/planted", &posix[..]),
+        ] {
+            for form in forms {
+                let keyed = format!("--key={form}");
+                let argv = ["install", "App", "--base-path", form, &keyed];
+                for powershell in [false, true] {
+                    let got = general_log_command(
+                        &parts(&argv),
+                        RUNNER,
+                        powershell,
+                        &[],
+                        &own_env(),
+                        home,
+                    );
+                    assert!(
+                        !got.to_lowercase().contains("planted"),
+                        "{form} ({powershell}): {got}"
+                    );
+                    assert!(got.contains("--key=~"), "{form} ({powershell}): {got}");
+                }
+                assert_eq!(
+                    general_log_command(&parts(&argv), RUNNER, false, &[], &own_env(), home),
+                    "legendary install App --base-path ~ --key=~",
+                    "{form}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_folder_below_the_home_and_a_word_that_is_no_path_stay() {
+        let home = "C:\\Users\\Planted";
+        let got = general_log_command(
+            &parts(&["install", "C:/Users/Planted/Games/App", "/S", "Planted"]),
+            RUNNER,
+            false,
+            &[],
+            &own_env(),
+            home,
+        );
+        assert_eq!(got, "legendary install App /S Planted");
+        // A home with fewer than two segments names no folder to hide.
+        for home in ["", "/", "/planted"] {
+            let got = general_log_command(
+                &parts(&["install", "/Users/planted"]),
+                RUNNER,
+                false,
+                &[],
+                &own_env(),
+                home,
+            );
+            assert_eq!(got, "legendary install planted", "home {home:?}");
+        }
     }
 }

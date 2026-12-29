@@ -440,7 +440,6 @@
         "website": "Carregando site"
     },
     "login": {
-        "alternative_method": "Método de login alternativo",
         "epic": "Login da Epic Games",
         "gog": "Login da GOG",
         "message": "Faça login com sua plataforma. Você pode acessar mais de uma plataforma ao mesmo tempo.",

@@ -15,6 +15,8 @@
 //! - [`game`]: the game page's `getGameInfo` reply shaping (98-10), called by the shell's native handlers; 98-11 and 98-12 add the other game channels.
 //! - [`install_reconcile`]: the focus reconcile and its macOS 32-bit check over ports (98.2-17); the shell adapts it in
 //!   `steam_reconcile.rs`.
+//! - [`install_follow_up`]: the bounded passes that follow a focus reconcile, over a port; the shell adapts it in
+//!   `steam_reconcile.rs`.
 //! - [`import`]: the import orchestration over ports (98.2-12); the shell adapts it in `import_native.rs`.
 //! - [`kill`]: Stop for every store over ports (98.3-09), and the Steam cascade the download queue shares.
 //! - [`links`]: the `gamelib://` link decisions over ports (98.4-03); the shell adapts it in 98.4-07.
@@ -42,6 +44,7 @@ pub mod exe_path;
 pub mod files;
 pub mod game;
 pub mod import;
+pub mod install_follow_up;
 pub mod install_reconcile;
 pub mod kill;
 pub mod launch;

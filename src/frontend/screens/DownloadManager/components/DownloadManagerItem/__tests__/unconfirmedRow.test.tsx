@@ -115,13 +115,16 @@ describe('a finished row GameLib could not confirm', () => {
     expect(row).toEqual({ text: PLAIN, color: 'var(--success)' })
   })
 
-  it.each<DMStatus>(['error', 'abort'])(
+  it.each<[DMStatus, string]>([
+    ['error', 'Failed'],
+    ['abort', 'Canceled']
+  ])(
     'changes nothing on a row with status %s that carries the mark',
-    async (status) => {
+    async (status, label) => {
       const row = await finishedRow(element(status, { unconfirmed: true }))
 
       expect(row).toEqual({
-        text: `${PLAIN} (Canceled)`,
+        text: `${PLAIN} (${label})`,
         color: FAILED_COLOUR
       })
     }
@@ -129,7 +132,7 @@ describe('a finished row GameLib could not confirm', () => {
 })
 
 describe('the button of a canceled row in the finished list', () => {
-  it.each<DMStatus>(['error', 'abort'])(
+  it.each<DMStatus>(['abort'])(
     'with status %s clears the row and leaves a new download of the game alone',
     async (status) => {
       const clear = jest.fn()

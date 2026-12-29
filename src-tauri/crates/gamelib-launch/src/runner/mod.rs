@@ -7,6 +7,7 @@
 pub mod call_runner;
 pub mod error_handler;
 pub mod redact;
+pub mod runner_log;
 pub mod sanitize;
 pub mod script;
 pub mod spawn_async;

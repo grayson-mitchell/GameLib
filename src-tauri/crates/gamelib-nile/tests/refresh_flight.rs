@@ -30,6 +30,9 @@ use serde_json::{json, Value};
 const SYNCED: &str =
     "INFO [LIBRARY]:\t Synchronizing library\nINFO [LIBRARY]:\t Successfully synced the library\n";
 
+/// `<md5("synthetic-user")>.enc`, where nile keeps the encrypted token.
+const TOKEN_FILE: &str = "5a2d80ca57ea2ebdfb8b521cbba19dd5.enc";
+
 #[derive(Default)]
 struct Frames {
     sent: Mutex<Vec<Value>>,
@@ -78,6 +81,7 @@ fn signed_in_with_a_library(rig: &Rig) {
         r#"{"user_id":"synthetic-user","name":"Synthetic User"}"#,
     )
     .unwrap();
+    std::fs::write(rig.ctx.paths.nile_config.join(TOKEN_FILE), "never read").unwrap();
     std::fs::write(
         &rig.ctx.paths.library_json,
         json!([{ "id": "app-1", "product": { "id": "app-1", "title": "App One", "productDetail": {
@@ -248,6 +252,40 @@ async fn a_sync_that_cannot_decrypt_the_token_sends_expired_and_any_other_crash_
         let (rig, _log, frames) = observed();
         signed_in_with_a_library(&rig);
         let run = script(&rig, name, "", &stderr, code);
+
+        op(&rig, "nile_refresh", vec![], &run).await.unwrap();
+
+        assert_eq!(
+            frames.verdicts(),
+            vec![json!({ "kind": "verdict", "outcome": outcome })],
+            "{name}"
+        );
+        assert!(
+            !stores::expired(&rig.ctx),
+            "{name}: the crate never writes the latch"
+        );
+        assert_eq!(stores::stored_library(&rig.ctx).len(), 1, "{name}");
+    }
+}
+
+/// Delta `nile-sync-missing-token-is-expired`: with no token file the sync sends `expired`, and the stored list is still
+/// published. A clean sync stays `healthy`.
+#[tokio::test]
+async fn a_sync_with_no_token_file_sends_expired_and_a_clean_one_stays_healthy() {
+    let crash = "Traceback (most recent call last):\n  File \"cli.py\", line 148, in handle_library\n  File \"nile/api/library.py\", line 1, in sync\nAttributeError: 'NoneType' object has no attribute 'get'\n";
+    let error_line = "ERROR [LIBRARY]:\t the sync was refused\n";
+    for (name, stderr, code, with_token, outcome) in [
+        ("missing-crash", crash, 1, false, "expired"),
+        ("present-crash", crash, 1, true, "unknown"),
+        ("missing-error-line", error_line, 0, false, "expired"),
+        ("missing-clean", SYNCED, 0, false, "healthy"),
+    ] {
+        let (rig, _log, frames) = observed();
+        signed_in_with_a_library(&rig);
+        if !with_token {
+            std::fs::remove_file(rig.ctx.paths.nile_config.join(TOKEN_FILE)).unwrap();
+        }
+        let run = script(&rig, name, "", stderr, code);
 
         op(&rig, "nile_refresh", vec![], &run).await.unwrap();
 

@@ -438,7 +438,6 @@
         "website": "Chargement du site internet"
     },
     "login": {
-        "alternative_method": "- Méthode alternative",
         "epic": "Connexion à Epic Games",
         "gog": "Connexion à GOG",
         "message": "Connectez-vous à votre plateforme. Vous pouvez vous identifier avec plus d'une plateforme à la fois.",

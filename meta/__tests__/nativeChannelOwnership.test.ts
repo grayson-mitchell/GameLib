@@ -33,9 +33,10 @@ const GEN_IPC_CONTRACT_TS = join(REPO_ROOT, 'meta', 'genIpcContract.ts')
 /**
  * Lowest renderer-channel count accepted (D-05). Equal to SNAPSHOT_CHANNELS_FLOOR in
  * meta/genIpcContract.ts (a test below pins the equality): measured 237 on 2026-11-20, minus 6, then
- * lowered by the 2 channels the debug/epic-at-boot cleanup deleted (`isLoggedIn`, `getEpicGamesStatus`).
+ * lowered by the 2 channels the debug/epic-at-boot cleanup deleted (`isLoggedIn`, `getEpicGamesStatus`),
+ * then by the 2 link channels of Epic's code sign-in form (quick 261229-c3e).
  */
-const RENDERER_CHANNELS_FLOOR = 229
+const RENDERER_CHANNELS_FLOOR = 227
 
 /** The `RENDERER_CHANNELS` array of ipc_contract.rs: one `    "name",` line per channel. */
 function parseRendererChannels(rustSource: string): string[] {

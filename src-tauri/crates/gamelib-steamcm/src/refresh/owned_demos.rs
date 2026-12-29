@@ -46,6 +46,10 @@ pub struct OwnedAndDemos {
     /// Why the demos stage failed: `timeout`, or the `CmError` variant (never a message body).
     /// `None` when it succeeded.
     pub demos_failure: Option<String>,
+    /// Every appId the account holds: the owned rows and all that the licence packages grant.
+    /// `None`: the answer does not cover all that the account holds (the demos stage failed, there are
+    /// no owned rows or no licences, or a licence package came back without its contents).
+    pub held: Option<BTreeSet<u32>>,
 }
 
 /// The `getUserOwnedApps` options `refresh.ts` passes (steam-user defaults plus
@@ -82,16 +86,21 @@ fn appid_values(appids: &Value) -> Vec<&Value> {
     }
 }
 
+/// A package's `packageinfo.appids`, when it came back with one.
+fn appids_of(packages: &Value, package_id: u32) -> Option<&Value> {
+    packages
+        .get(package_id.to_string())?
+        .get("packageinfo")?
+        .get("appids")
+        .filter(|appids| appids.is_array() || appids.is_object())
+}
+
 /// Deduped (first-seen order) app ids granted by the given packages.
 fn package_app_ids(package_ids: &[u32], packages: &Value) -> Vec<u32> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for pid in package_ids {
-        let Some(appids) = packages
-            .get(pid.to_string())
-            .and_then(|p| p.get("packageinfo"))
-            .and_then(|i| i.get("appids"))
-        else {
+        let Some(appids) = appids_of(packages, *pid) else {
             continue;
         };
         for v in appid_values(appids) {
@@ -165,11 +174,28 @@ fn owned_ids(owned: &Value) -> BTreeSet<u32> {
         .collect()
 }
 
+/// Every app id the packages grant, or `None` when one of them came back without its contents: what it
+/// grants is then not known. The line carries the count alone.
+fn granted_app_ids(package_ids: &[u32], packages: &Value) -> Option<BTreeSet<u32>> {
+    let unresolved = package_ids
+        .iter()
+        .filter(|pid| appids_of(packages, **pid).is_none())
+        .count();
+    if unresolved > 0 {
+        diag(&format!(
+            "Steam licence packages without contents: {unresolved}"
+        ));
+        return None;
+    }
+    Some(package_app_ids(package_ids, packages).into_iter().collect())
+}
+
+/// The licensed demos, and every app id the licence packages grant (`None` when that is not known).
 async fn fetch_demos<C: CmConn>(
     conn: &C,
     owned: &BTreeSet<u32>,
     licences: &[LicenseEntry],
-) -> Result<Vec<DemoEntry>, CmError> {
+) -> Result<(Vec<DemoEntry>, Option<BTreeSet<u32>>), CmError> {
     let mut package_ids: Vec<u32> = Vec::new();
     for l in licences {
         if !package_ids.contains(&l.package_id) {
@@ -177,11 +203,12 @@ async fn fetch_demos<C: CmConn>(
         }
     }
     if package_ids.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     // Tokens-first (CF-05): `product_info` fetches access tokens before the request.
     let pkg_result = pics::product_info(conn, &[], &package_ids, true).await?;
     let packages = pkg_result.get("packages").cloned().unwrap_or(Value::Null);
+    let granted = granted_app_ids(&package_ids, &packages);
     let remainder = licensed_not_owned(owned, &package_ids, &packages);
     let mut apps = Map::new();
     for batch in remainder.chunks(APP_BATCH_SIZE) {
@@ -197,7 +224,7 @@ async fn fetch_demos<C: CmConn>(
         remainder.len(),
         demos.len()
     ));
-    Ok(demos)
+    Ok((demos, granted))
 }
 
 /// Owned games (a failure fails the call, so the caller can fall back to the cached library) plus
@@ -209,10 +236,10 @@ pub async fn collect_owned_and_demos<C: CmConn>(
 ) -> Result<OwnedAndDemos, CmError> {
     let owned = account::owned_apps(conn, steam_id, refresh_owned_opts()).await?;
     let ids = owned_ids(&owned);
-    let (demos, demos_failure) =
+    let (demos, granted, demos_failure) =
         match tokio::time::timeout(LICENSED_DEMOS_TIMEOUT, fetch_demos(conn, &ids, licences)).await
         {
-            Ok(Ok(d)) => (d, None),
+            Ok(Ok((d, granted))) => (d, granted, None),
             Ok(Err(e)) => {
                 // The category only (IN-09): `gamelib.log` is uploaded, and an error's own text
                 // (a peer, a URL) must not reach it. The text still goes to the caller below.
@@ -220,23 +247,30 @@ pub async fn collect_owned_and_demos<C: CmConn>(
                     "Steam licensed demos lookup failed, continuing owned-only: {}",
                     kind_name(&e)
                 ));
-                (Vec::new(), Some(format!("{e:?}")))
+                (Vec::new(), None, Some(format!("{e:?}")))
             }
             Err(_) => {
                 diag("Steam licensed demos timed out, continuing owned-only");
-                (Vec::new(), Some("timeout".to_string()))
+                (Vec::new(), None, Some("timeout".to_string()))
             }
         };
+    // The owned rows alone prove nothing: `GetOwnedGames` leaves out unplayed free-to-play titles, which
+    // a licence still grants.
+    let held = granted.filter(|_| !ids.is_empty()).map(|mut held| {
+        held.extend(&ids);
+        held
+    });
     Ok(OwnedAndDemos {
         owned,
         demos,
         demos_failed: demos_failure.is_some(),
         demos_failure,
+        held,
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::backend::{CmBackend, OwnedGameRaw, PicsAppRaw, PicsPackageRaw, PicsRaw};
     use crate::fake::FakeBackend;
@@ -414,7 +448,7 @@ mod tests {
         b
     }
 
-    fn pkg_raw(pid: u32, appids: &[u32]) -> PicsRaw {
+    pub(in crate::refresh) fn pkg_raw(pid: u32, appids: &[u32]) -> PicsRaw {
         PicsRaw {
             packages: vec![PicsPackageRaw {
                 package_id: pid,
@@ -696,6 +730,92 @@ mod tests {
                 .any(|l| l == "Steam licensed demos timed out, continuing owned-only"),
             "{lines:?}"
         );
+    }
+
+    // ---- what the account holds (quick 261229-c3h) ----
+
+    #[tokio::test]
+    async fn held_is_the_owned_rows_and_every_app_a_package_grants() {
+        let b = FakeBackend::new();
+        b.script(|s| {
+            s.owned.queue.push_back(Ok(owned_rows()));
+            s.pics.queue.push_back(Ok(pkg_raw(1, &[20, 30])));
+            // The app lookup sends nothing for 30.
+            s.pics.queue.push_back(Ok(app_raw(&[20], "Demo")));
+        });
+        let c = conn(&b).await;
+        let out = collect_owned_and_demos(&c, 7, &[lic(1)]).await.unwrap();
+        assert_eq!(out.demos.len(), 1);
+        assert_eq!(out.held, Some(set(&[20, 30, 1000])));
+    }
+
+    #[tokio::test]
+    async fn a_package_without_its_contents_leaves_held_unknown_and_says_how_many() {
+        let b = FakeBackend::new();
+        b.script(|s| {
+            s.owned.queue.push_back(Ok(owned_rows()));
+            // Two licences; package 2 does not come back.
+            s.pics.queue.push_back(Ok(pkg_raw(1, &[20])));
+            s.pics.queue.push_back(Ok(app_raw(&[20], "Demo")));
+        });
+        let c = conn(&b).await;
+        crate::error::test_capture::take();
+        let out = collect_owned_and_demos(&c, 7, &[lic(1), lic(2)])
+            .await
+            .unwrap();
+        assert!(!out.demos_failed);
+        assert_eq!(out.demos.len(), 1, "the demos are listed as before");
+        assert_eq!(out.held, None);
+        let lines = crate::error::test_capture::take();
+        let want = "Steam licence packages without contents: 1";
+        assert_eq!(
+            lines.iter().filter(|l| l.as_str() == want).count(),
+            1,
+            "{lines:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn held_is_unknown_when_the_demos_stage_fails() {
+        let b = FakeBackend::new();
+        b.script(|s| {
+            s.owned.queue.push_back(Ok(owned_rows()));
+            s.pics.queue.push_back(Err(CmError::Timeout));
+        });
+        let c = conn(&b).await;
+        let out = collect_owned_and_demos(&c, 7, &[lic(1)]).await.unwrap();
+        assert!(out.demos_failed);
+        assert_eq!(out.held, None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn held_is_unknown_when_the_demos_stage_times_out() {
+        let b = FakeBackend::new();
+        b.set_delay("pics_product_info", Duration::from_secs(3600));
+        b.script(|s| s.owned.queue.push_back(Ok(owned_rows())));
+        let c = conn(&b).await;
+        let out = collect_owned_and_demos(&c, 7, &[lic(1)]).await.unwrap();
+        assert!(out.demos_failed);
+        assert_eq!(out.held, None);
+    }
+
+    #[tokio::test]
+    async fn held_is_unknown_with_no_licences_or_no_owned_rows() {
+        let b = FakeBackend::new();
+        b.script(|s| s.owned.queue.push_back(Ok(owned_rows())));
+        let c = conn(&b).await;
+        let out = collect_owned_and_demos(&c, 7, &[]).await.unwrap();
+        assert_eq!(out.held, None, "no licences");
+
+        let b = FakeBackend::new();
+        b.script(|s| {
+            s.owned.queue.push_back(Ok(Vec::new()));
+            s.pics.queue.push_back(Ok(pkg_raw(1, &[20])));
+            s.pics.queue.push_back(Ok(app_raw(&[20], "Demo")));
+        });
+        let c = conn(&b).await;
+        let out = collect_owned_and_demos(&c, 7, &[lic(1)]).await.unwrap();
+        assert_eq!(out.held, None, "no owned rows");
     }
 
     #[test]

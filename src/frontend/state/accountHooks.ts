@@ -17,11 +17,10 @@ const name = (value: string | null | undefined) => value as string | undefined
 
 export const composeEpicAccount = (
   lib: Pick<LibraryState, 'epicLibrary'>,
-  auth: Pick<AuthState, 'epicUsername' | 'epicLogin' | 'epicLogout'>
+  auth: Pick<AuthState, 'epicUsername' | 'epicLogout'>
 ): AccountSlices['epic'] => ({
   library: lib.epicLibrary,
   username: name(auth.epicUsername),
-  login: auth.epicLogin,
   logout: auth.epicLogout
 })
 
@@ -121,7 +120,7 @@ export const composeCustomCategories = (
 
 export function useEpicAccount(): AccountSlices['epic'] {
   const lib = useLibraryState.keys('epicLibrary')
-  const auth = useAuthState.keys('epicUsername', 'epicLogin', 'epicLogout')
+  const auth = useAuthState.keys('epicUsername', 'epicLogout')
   return useMemo(() => composeEpicAccount(lib, auth), [lib, auth])
 }
 

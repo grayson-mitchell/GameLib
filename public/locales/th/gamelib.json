@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "ปิด",
-        "paste": "วาง"
+        "close": "ปิด"
     },
     "consoleMode": {
         "installNext": "ถัดไป",

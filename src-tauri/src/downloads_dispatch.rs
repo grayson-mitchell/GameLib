@@ -629,6 +629,37 @@ mod tests {
             .block_on(test);
     }
 
+    /// A Retry in the Downloads list sends the params of the recorded element without `unattended` (quick 261229-c3k).
+    /// What a valid call queued must then be a valid call again, and queue the same download.
+    #[test]
+    fn the_params_of_a_queued_element_are_a_valid_call_that_queues_the_same_again() {
+        const CASES: &str = include_str!("../../src/common/__fixtures__/installArgsCases.json");
+        let cases: Vec<Value> = serde_json::from_str(CASES).expect("the case file");
+        let mut seen = [0, 0];
+        for case in cases.iter().filter(|case| case["valid"] == true) {
+            let (kind, valid): (_, fn(&[Value]) -> bool) = match case["channel"].as_str() {
+                Some("install") => (Enqueueing::Install, downloads_native::valid_install_args),
+                Some("updateGame") => (Enqueueing::Update, downloads_native::valid_update_args),
+                other => panic!("unknown channel {other:?}"),
+            };
+            seen[usize::from(kind == Enqueueing::Update)] += 1;
+            let first = queued_element(kind, case["args"][0].clone(), 1000);
+            let mut recorded = first["params"].clone();
+            recorded["unattended"] = json!(true);
+            assert!(!valid(&[recorded.clone()]), "{}", case["name"]);
+
+            recorded.as_object_mut().unwrap().remove("unattended");
+            assert!(valid(&[recorded.clone()]), "{}", case["name"]);
+            assert_eq!(
+                queued_element(kind, recorded, 1000),
+                first,
+                "{}",
+                case["name"]
+            );
+        }
+        assert!(seen.iter().all(|count| *count > 0), "{seen:?}");
+    }
+
     #[test]
     fn two_frontend_ready_calls_send_one_startup_five_seconds_after_the_first() {
         run_paused(async {

@@ -6,8 +6,9 @@
 //! Lifetime: concurrent reads share one connection and one connect; the connect is bounded at
 //! 15 s; the connection closes 60 s after the last in-flight read finishes, never while one is
 //! running (54-REVIEW WR-09). A failed or timed-out read closes the connection so the next read
-//! reconnects; nothing here retries. The control loop never awaits CM I/O: the connect and every
-//! read run in spawned or caller tasks.
+//! reconnects; a failed read is not retried, but one connect may try several servers (see
+//! `connect.rs`). The control loop never awaits CM I/O: the connect and every read run in spawned
+//! or caller tasks.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -239,7 +240,8 @@ impl<B: CmBackend> Actor<B> {
         tokio::spawn(async move {
             let result =
                 match tokio::time::timeout(ANON_CONNECT_TIMEOUT, backend.connect_anon()).await {
-                    Err(_) => Err(OpFailure::Timeout),
+                    // The connect's own time budget ends first on a stalled network.
+                    Err(_) | Ok(Err(CmError::Timeout)) => Err(OpFailure::Timeout),
                     Ok(Ok(c)) => Ok(c),
                     Ok(Err(e)) => Err(OpFailure::Cm(e)),
                 };
@@ -388,6 +390,26 @@ mod tests {
         b.set_delay("connect_anon", Duration::from_secs(0));
         assert_eq!(h.run_read("t", T, probe).await, Ok(()));
         assert_eq!(b.connect_count(), 2);
+    }
+
+    /// The connect bounds its own network steps and can end with a timeout before the actor's
+    /// does; the read's result and the log word stay the timeout ones.
+    #[tokio::test(start_paused = true)]
+    async fn a_connect_that_ends_with_a_timeout_is_reported_as_one() {
+        let (b, h) = setup();
+        let closed = |cause| format!("CM session closed mode=anonymous cause={cause}");
+        crate::error::test_capture::take();
+
+        b.script(|s| s.anon.push_back(Err(CmError::Timeout)));
+        assert_eq!(h.run_read("t", T, probe).await, Err(OpFailure::Timeout));
+        assert!(crate::error::test_capture::take().contains(&closed("connect-timeout")));
+
+        b.script(|s| s.anon.push_back(Err(CmError::Discovery)));
+        assert_eq!(
+            h.run_read("t", T, probe).await,
+            Err(OpFailure::Cm(CmError::Discovery))
+        );
+        assert!(crate::error::test_capture::take().contains(&closed("connect-failed")));
     }
 
     #[tokio::test(start_paused = true)]

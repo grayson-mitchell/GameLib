@@ -245,11 +245,13 @@ interface SnapshotEntryInput {
  * getHeroicVersion); the floor was that minus 6.
  * A truncated or empty scan fails loudly instead of writing, or passing `--check` against, a
  * snapshot that proves nothing. Raise it when the channel set grows for good; never lower it to
- * make a red run green. Lowered once, by exactly 2 (231 to 229), when the operator-decided cleanup
+ * make a red run green. Lowered first, by exactly 2 (231 to 229), when the operator-decided cleanup
  * deleted the caller-less native `isLoggedIn` and `getEpicGamesStatus` channels (debug/epic-at-boot,
  * 232 to 230 renderer channels, the one-channel margin kept): a deliberate removal, not a broken scan.
+ * Lowered again by exactly 2 (229 to 227) for the same reason when Epic's code sign-in form took its
+ * two fixed-page link channels with it (quick 261229-c3e, 230 to 228).
  */
-export const SNAPSHOT_CHANNELS_FLOOR = 229
+export const SNAPSHOT_CHANNELS_FLOOR = 227
 
 /**
  * The committed IPC schema snapshot (83-05, D-06): one entry per renderer channel with its kind,

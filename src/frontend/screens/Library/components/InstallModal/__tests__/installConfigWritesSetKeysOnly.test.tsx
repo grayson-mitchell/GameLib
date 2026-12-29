@@ -282,6 +282,58 @@ describe.each(dialogs)('$name', ({ mount, button }) => {
   })
 })
 
+describe('DownloadDialog, a GOG version kept for one platform', () => {
+  const dialog = (platform: 'Windows' | 'linux') => (
+    <MemoryRouter>
+      <DownloadDialog
+        appName="game"
+        runner="gog"
+        platformToInstall={platform}
+        availablePlatforms={platforms}
+        winePrefix="/prefixes/game"
+        crossoverBottle="bottle"
+        wineVersion={wine}
+        gameInfo={{ ...gameInfo, runner: 'gog' } as GameInfo}
+        backdropClick={jest.fn()}
+      >
+        {null}
+      </DownloadDialog>
+    </MemoryRouter>
+  )
+
+  test.each([
+    ['Windows', 'b-new'],
+    ['linux', undefined]
+  ] as const)('installing for %s sends build %s', async (platform, build) => {
+    answers.getInstallInfo = () => ({
+      game: { branches: [null], owned_dlc: [] },
+      manifest: {
+        disk_size: 100,
+        download_size: 50,
+        languages: ['en-US'],
+        builds: [
+          {
+            build_id: 'b-new',
+            version_name: '1.1',
+            branch: null,
+            date_published: '2026-06-01T00:00:00Z'
+          }
+        ]
+      }
+    })
+    const view = render(dialog('Windows'))
+    await flush()
+    await press(document.getElementById('buildsSelectorToggle'))
+    view.rerender(dialog(platform))
+    await flush()
+    await press(view.getByText('button.install'))
+
+    expect(argsOf('install')).toHaveLength(1)
+    const [sent] = argsOf('install')[0] as [{ build?: string }]
+    expect(sent.build).toBe(build)
+  })
+})
+
 describe('SideloadDialog', () => {
   test('adding an app with an engine choice saves only the engine keys', async () => {
     const { view } = await mountSideload('automatic')

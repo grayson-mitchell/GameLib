@@ -438,7 +438,6 @@
         "website": "Veebilehe laadimine"
     },
     "login": {
-        "alternative_method": "Alternatiivne sisselogimise meetod",
         "epic": "Epic Gamesi sisselogimine",
         "gog": "GOG-i sisselogimine",
         "message": "Logi sisse oma platvormiga. Võite samaaegselt olla sisse logitud mitmesse platvormi.",

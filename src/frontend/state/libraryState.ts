@@ -23,6 +23,7 @@ import {
 } from 'frontend/helpers/stores'
 import { getLegendaryConfig } from 'frontend/helpers'
 import { attachGameOverrides } from 'frontend/helpers/gameOverrides'
+import { isVersionPinned } from 'common/gameInfoNarrowing'
 import { isStore } from 'common/storeCapabilities'
 import useAuthState from './authState'
 import { bindStoreHooks, registerStoreForReset } from './storeKit'
@@ -745,6 +746,14 @@ const useLibraryStateRaw = create<LibraryState>()(
         let droppedUpdates: string[] = []
         let snapshotStale = false
         set((prev) => {
+          // The check lists the games before it asks the stores, so a game
+          // pinned meanwhile can still be in its answer.
+          const pinned = new Set(
+            (includesGog ? gogLibrary : prev.gogLibrary)
+              .filter(isVersionPinned)
+              .map((game) => game.app_name)
+          )
+          updates = updates.filter((id) => !pinned.has(id))
           droppedUpdates = prev.gameUpdates.filter(
             (id) => !updates.includes(id)
           )

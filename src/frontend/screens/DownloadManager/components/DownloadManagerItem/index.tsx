@@ -17,9 +17,17 @@ import {
   useSteamAccount
 } from 'frontend/state/accountHooks'
 import { useNavigate } from 'react-router-dom'
+import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+import { faRepeat } from '@fortawesome/free-solid-svg-icons'
 import PlayIcon from 'frontend/assets/play-icon.svg?react'
 import PauseIcon from 'frontend/assets/pause-icon.svg?react'
-import { classifyDMItemStatus, classifyWaitingRow } from './status'
+import {
+  classifyDMItemStatus,
+  classifyWaitingRow,
+  offersRetry,
+  retryParams
+} from './status'
+import { isVersionPinned } from 'common/gameInfoNarrowing'
 import { isStore } from 'common/storeCapabilities'
 
 type Props = {
@@ -27,6 +35,8 @@ type Props = {
   current: boolean
   state?: DownloadManagerState
   handleClearItem?: (appName: string, runner: Runner) => void
+  /** The same game of the same store is queued or downloading. */
+  inQueue?: boolean
 }
 
 const options: Intl.DateTimeFormatOptions = {
@@ -48,7 +58,8 @@ const DownloadManagerItem = ({
   element,
   current,
   state,
-  handleClearItem
+  handleClearItem,
+  inQueue = false
 }: Props) => {
   const amazon = useAmazonAccount()
   const epic = useEpicAccount()
@@ -86,6 +97,9 @@ const DownloadManagerItem = ({
     size,
     platformToInstall
   } = params
+  const currentApp = library.find(
+    (val) => val.app_name === appName && val.runner === runner
+  )
 
   const [gameInfo, setGameInfo] = useState(DmGameInfo)
 
@@ -99,20 +113,19 @@ const DownloadManagerItem = ({
     getNewInfo()
   }, [element])
 
-  const {
-    art_cover,
-    art_square,
-    install: { is_dlc }
-  } = gameInfo || {}
+  // A history entry can hold `{}` as its game info.
+  const { art_cover, art_square, install } = gameInfo || {}
+  const is_dlc = install?.is_dlc
 
   const [progress] = hasProgress(appName, runner)
   const { status } = element
-  // D-UAT-06: a genuine Steam install failure is distinct from a cancel —
-  // "isSteamError" gets its own honest label + working Retry affordance,
-  // never lumped into "canceled". gog/epic/amazon are unaffected (see
-  // classifyDMItemStatus).
-  const { finished, isSteamError, canceled, showRemoveAction } =
-    classifyDMItemStatus(status, runner, current)
+  // A failure and a cancel are told apart, for every store.
+  const { finished, failed, canceled } = classifyDMItemStatus(status, current)
+  const retry = offersRetry(element, {
+    inQueue,
+    installed: currentApp?.is_installed === true,
+    pinned: isVersionPinned(currentApp)
+  })
   // Only the rows of the finished list can be cleared.
   const { paused, offersResume, confirmRemove } = classifyWaitingRow(
     element,
@@ -152,6 +165,18 @@ const DownloadManagerItem = ({
     })
   }
 
+  const queueAgain = () => {
+    const request = retryParams(element)
+    const sent =
+      type === 'update'
+        ? window.api.updateGame(request)
+        : window.api.install(request)
+    // The refusal can quote the params, so it is not logged.
+    sent.catch(() =>
+      window.api.logError(`Retry of ${appName} (${runner}) was refused`)
+    )
+  }
+
   // using one element for the different states so it doesn't
   // lose focus from the button when using a game controller
   const handleMainActionClick = () => {
@@ -159,24 +184,16 @@ const DownloadManagerItem = ({
       return goToGamePage()
     }
 
-    // D-UAT-06: a genuine Steam failure gets a real Retry — re-enqueue the
-    // exact same install/update params (matches D-07's own tested guarantee
-    // that re-invoking downloadSteamDepots over a prior partial install is
-    // safe/idempotent). MUST return here: falling through to the
-    // removeFromDMQueue() call below would immediately cancel the retry we
-    // just enqueued (same appName).
-    if (isSteamError) {
-      if (type === 'update') {
-        window.api.updateGame(params)
-      } else {
-        window.api.install(params)
-      }
+    // MUST return: the queue holds one entry per game, so the removeFromDMQueue
+    // below would cancel the download that was just asked for.
+    if (retry) {
+      queueAgain()
       return
     }
 
     // A row of the finished list is only cleared. The queue can hold a new
     // download of the same game, which must go on.
-    if (canceled && handleClearItem) {
+    if (handleClearItem) {
       handleClearItem(appName, params.runner)
       return
     }
@@ -195,11 +212,7 @@ const DownloadManagerItem = ({
     }
   }
 
-  // D-UAT-08: a finished Steam error item's main action is Retry-only (see
-  // handleMainActionClick's isSteamError branch above) — this is the ONLY
-  // way to dismiss it without also re-triggering window.api.install/
-  // updateGame. Never re-enqueues; Retry (the main action) remains the sole
-  // re-enqueue path.
+  // The second button of a row that offers Retry: it dismisses without queuing.
   const handleRemoveClick = () => {
     if (handleClearItem) {
       handleClearItem(appName, params.runner)
@@ -214,7 +227,11 @@ const DownloadManagerItem = ({
       return <PlayIcon className="playIcon" />
     }
 
-    if (canceled || isSteamError) {
+    if (retry) {
+      return <FontAwesomeIcon icon={faRepeat} size="2x" className="retryIcon" />
+    }
+
+    if (canceled) {
       return <StopIcon className="installIcon" />
     }
 
@@ -242,14 +259,11 @@ const DownloadManagerItem = ({
   }
 
   const mainIconTitle = () => {
-    const { status } = element
-    // D-UAT-06: a genuine Steam failure gets its own "Retry" title — never
-    // the (pre-existing, gog/epic/amazon-unchanged) "Open" title below,
-    // which makes no sense for a failed, never-installed item.
-    if (isSteamError) {
+    if (retry) {
       return tGamelib('queue.label.retry', 'Retry')
     }
-    if (status === 'done' || status === 'error') {
+    // "Open" makes no sense for a download that failed.
+    if (finished) {
       return t('Open')
     }
 
@@ -273,16 +287,12 @@ const DownloadManagerItem = ({
       return unconfirmed ? 'var(--status-warning)' : 'var(--success)'
     }
 
-    if (canceled || isSteamError) {
+    if (canceled || failed) {
       return 'var(--cancel-button, var(--danger))'
     }
 
     return current ? 'var(--text-default)' : 'var(--accent)'
   }
-
-  const currentApp = library.find(
-    (val) => val.app_name === appName && val.runner === runner
-  )
 
   if (!currentApp) {
     return null
@@ -318,7 +328,7 @@ const DownloadManagerItem = ({
             {paused
               ? ` (${tGamelib('downloadManager.progressPaused', 'Paused')})`
               : ''}
-            {isSteamError
+            {failed
               ? ` (${tGamelib('queue.label.failed', 'Failed')})`
               : canceled
                 ? ` (${t('queue.label.canceled', 'Canceled')})`
@@ -354,7 +364,7 @@ const DownloadManagerItem = ({
             <PlayIcon className="playIcon" />
           </SvgButton>
         )}
-        {showRemoveAction && handleClearItem && (
+        {retry && handleClearItem && (
           <SvgButton
             onClick={handleRemoveClick}
             title={t('queue.label.remove', 'Remove from Downloads')}

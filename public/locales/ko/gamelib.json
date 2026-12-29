@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "닫기",
-        "paste": "붙여넣기"
+        "close": "닫기"
     },
     "consoleMode": {
         "installNext": "다음",

@@ -57,7 +57,7 @@ Full item map (today's ⋮ → new home):
 | Show Changelog | "What's new" in the update status line and on the Version row |
 | Check Compatibility (ProtonDB) | **Ratings** tab: ProtonDB row links out |
 | Requirements | **Removed** — the Requirements tab already shows it |
-| Modify Installation | Install tab, Size row: **Modify…** |
+| Modify Installation | Install tab, Size row: **Modify…** for language, DLC and REDmod; Version row: **Change version…** for the version and beta channel (GOG; quick 261229-c3f, operator decision 2026-12-27) |
 | Browse Files | Install tab, Location row: **Open** |
 | Browse Wine Prefix | Install tab, Engine row: **Open prefix**; plus a folder button by the ⚙ → Wine prefix field |
 | (TimeContainer on the left card) | Removed — status line already says "Played 12 h 40 m" |
@@ -69,7 +69,7 @@ with "Ratings & compatibility"; the tab bar also gets `overflow-x: auto` as a ba
 **Install tab, installed (top → bottom):**
 1. Location — path (ellipsised, full path in `title`) · `[Open]` `[Move…]` `Wrong folder?` (Move/Set only Epic/GOG)
 2. Size — `48.2 GB · 2 of 3 components` · `[Modify…]` (Epic/GOG)
-3. Version — `1.4.2 · up to date` / `· 1.5.0 available` (warning colour) · `[Verify]` (not sideload) `[Check for updates]` (Epic/GOG) `What's new`
+3. Version — `1.4.2 · up to date` / `· 1.5.0 available` (warning colour) · `[Verify]` (not sideload) `[Check for updates]` (Epic/GOG) `[Change version…]` (GOG, not a Linux build) `What's new`; a pinned GOG game reads `· pinned to this version` / `· pinned to an older version` (plain text colour) and greys Update (quick 261229-c3f, operator decision 2026-12-27)
 4. Engine (Wine platforms, non-Steam) — `CrossOver 25 · bottle "GameLib"` · `[Open prefix]`
 5. Cloud saves — `Synced 3 days ago` · `[Open saves folder]`
 6. **Library & integration** — switch rows: Runs for me (macOS), shortcuts (label per OS:

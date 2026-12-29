@@ -100,6 +100,13 @@ describe('WebView humble login watch error/timeout handling (F-34.4.2-19)', () =
     )
   })
 
+  it('handles status === "refused" by setting a phase: "refused" state and logging it', () => {
+    expect(watchFn).toMatch(
+      /result\.status === 'refused'[\s\S]{0,300}phase:\s*'refused'/
+    )
+    expect(watchFn).toMatch(/logInfo[\s\S]{0,80}phase=refused/)
+  })
+
   it('logs both new terminal outcomes ("logged, never silent")', () => {
     expect(watchFn).toMatch(/logInfo[\s\S]{0,80}phase=error/)
     expect(watchFn).toMatch(/logInfo[\s\S]{0,80}phase=timeout/)

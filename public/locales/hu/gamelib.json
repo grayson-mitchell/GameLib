@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Bezárás",
-        "paste": "Beillesztés"
+        "close": "Bezárás"
     },
     "consoleMode": {
         "installNext": "Következő",

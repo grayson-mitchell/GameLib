@@ -824,7 +824,6 @@
     "login": {
         "amazon": "„Amazon“ prisijungimas",
         "gog": "„GOG“ prisijungimas",
-        "alternative_method": "Alternatyvus prisijungimo būdas",
         "epic": "„Epic Games“ prisijungimas",
         "message": "Prisijunkite su savo platforma. Jūs galite prisijungti prie daugiau nei vieną platformą vienu metu.",
         "old-mac": "Jūsų „macOS“ versija yra – {{version}}. „macOS 12“ ar naujesnė yra reikalinga, norint prisijungti."

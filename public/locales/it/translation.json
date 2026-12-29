@@ -439,7 +439,6 @@
         "website": "Caricamento sito web in corso"
     },
     "login": {
-        "alternative_method": "Metodo di Accesso Alternativo",
         "epic": "Accedi a Epic Games",
         "gog": "Accedi a GOG",
         "message": "Accedi con la tua piattaforma. Puoi effettuare l'accesso a più di una piattaforma contemporaneamente.",

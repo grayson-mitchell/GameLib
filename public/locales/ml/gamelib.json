@@ -47,8 +47,7 @@
         "cancel": "Cancel"
     },
     "button": {
-        "close": "അടയ്ക്കുക",
-        "paste": "പേസ്റ്റ് ചെയ്യുക"
+        "close": "അടയ്ക്കുക"
     },
     "consoleMode": {
         "installNext": "അടുത്തത്",

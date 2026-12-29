@@ -4,7 +4,7 @@
  * Phase 34.8 introduced a fork-owned `gamelib` i18n namespace
  * (`public/locales/en/gamelib.json`). D-06's split-brain design (fork
  * content lives in `gamelib.json`, upstream content stays in
- * `translation.json`/`gamepage.json`/`login.json`) and D-11's
+ * `translation.json`/`gamepage.json`) and D-11's
  * read-permissive translation-memory reads are only safe if a `t()` call
  * that is missing its `gamelib:` namespace prefix cannot silently mutate
  * an upstream-owned catalog. `keepRemoved: true` (D-03) stops the parser

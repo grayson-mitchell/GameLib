@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Sluit",
-        "paste": "Plakken"
+        "close": "Sluit"
     },
     "consoleMode": {
         "installNext": "Volgende",

@@ -5,12 +5,14 @@
 //! (Pitfall 2), leases a CM session through [`SessionPolicy`], emits `steamSyncStatus` in the TypeScript order
 //! (but `syncing` at most once per Refresh: the TypeScript repeated it when a Mac Steam attempt fell back to the CM
 //! path, quick 261206-kqw), asks the CM for the owned library ([`CmPort::refresh`]), applies the answer (the library through [`OwnerPort`],
-//! then the `steam_metadata` entries through [`apply_metadata_updates`]), repairs the bridge launch targets on the CM
+//! then the `steam_metadata` entries through [`apply_metadata_updates`], then [`forget_removed_metadata`] for the apps
+//! the answer proves gone), repairs the bridge launch targets on the CM
 //! path ([`BridgeBackfill`], P-03) and answers `{exec}`. Every ending answers that, with `exec` an object (quick
 //! 261205-402).
 //!
 //! D-17: this module is a caller, never a writer. Every library write goes through [`OwnerPort`] (`apply_refresh`,
-//! `reconcile`) and every `steam_metadata` write through [`apply_metadata_updates`].
+//! `reconcile`) and every `steam_metadata` write through [`apply_metadata_updates`] and
+//! [`forget_removed_metadata`].
 //!
 //! P-03: the bridge launch-target backfill runs here, on the CM path only (95-11, todo
 //! `2026-12-02-steam-bridge-launch-target-backfill-runs-after-refresh-apply`). After the library and metadata apply
@@ -29,6 +31,7 @@
 //!
 //! Logging: counts and fixed words only. No app id, name, path or token is written to a log line.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use gamelib_core::shutdown::Shutdown;
@@ -43,8 +46,9 @@ use serde_json::{json, Value};
 
 use crate::ports::{BridgeBackfill, Clock, CmPort, Emitter, OwnerPort};
 use crate::refresh_inputs::{
-    apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs, snapshot_metadata,
-    InputHost, InputsError, RefreshArgsBody, RefreshRoots,
+    apply_metadata_updates, bridge_allowlist_seed_ids, build_refresh_inputs,
+    forget_removed_metadata, snapshot_metadata, InputHost, InputsError, RefreshArgsBody,
+    RefreshRoots,
 };
 use crate::session::{AcquireRefusal, AcquireReply, LeaseGrant, SessionPolicy};
 use crate::trigger::{AuthTriggerState, RefreshLogonGrant};
@@ -429,7 +433,8 @@ impl Run<'_> {
         }
         let result = &reply["result"];
         log_summary(result);
-        if let Err(err) = self.apply_result(&built.sent, result).await {
+        // Mac Steam's answer covers all that the account holds, family-shared apps too.
+        if let Err(err) = self.apply_result(&built.sent, result, true).await {
             return Ok(self.sync_failed(err));
         }
         log::info!(
@@ -486,7 +491,10 @@ impl Run<'_> {
         }
         let result = &reply["result"];
         log_summary(result);
-        if let Err(err) = self.apply_result(&built.sent, result).await {
+        // Where the Mac Steam path is on, the CM session is its fallback: the answer may lack family-shared
+        // apps that Mac Steam lists, so it proves nothing gone. Elsewhere it is the only source.
+        let may_forget = !(self.svc.host.is_mac && self.svc.host.mac_path_enabled);
+        if let Err(err) = self.apply_result(&built.sent, result, may_forget).await {
             return done(self.sync_failed(err));
         }
         // P-03: the launch targets of the bridge titles this Refresh found without one, after the apply (so the
@@ -589,7 +597,8 @@ impl Run<'_> {
     }
 
     /// The apply (D-10): the library through the owner, then the `steam_metadata` entries under the
-    /// compare-and-set, then one reconcile over the appIds the owner did not hold.
+    /// compare-and-set, then the drop of the metadata of apps that went, then one reconcile over the appIds
+    /// the owner did not hold.
     ///
     /// The library goes first so that a refused apply leaves `steam_metadata` as it was (quick 261204-nnh): the
     /// owner's refusal returns before any metadata entry is written, so one Refresh never leaves new metadata over
@@ -600,9 +609,19 @@ impl Run<'_> {
     /// The metadata goes in before the reconcile because the reconcile reads it: the owner's
     /// `is_bridge_authoritative` looks up each app's `steam_metadata` entry, and it must see this Refresh's.
     ///
+    /// The drop (quick 261229-c3h): an app loses its metadata only when the owner removed it AND the result's
+    /// `goneAppIds` names it, and `may_forget` says this answer's source can prove that. Leaving the library is
+    /// not proof: an incomplete answer leaves apps out too. An app that is installed, being installed or that
+    /// holds a choice of the user's keeps its entry ([`forget_removed_metadata`]).
+    ///
     /// An `Err` is the owner's refusal, or a reply with no games (which would otherwise replace the library with
     /// nothing).
-    async fn apply_result(&self, sent: &Json, result: &Value) -> Result<(), String> {
+    async fn apply_result(
+        &self,
+        sent: &Json,
+        result: &Value,
+        may_forget: bool,
+    ) -> Result<(), String> {
         let Some(games) = result.get("games").and_then(Value::as_array) else {
             return Err("the Refresh reply holds no games".to_string());
         };
@@ -617,6 +636,30 @@ impl Run<'_> {
                 .unwrap_or(Value::Null),
         );
         apply_metadata_updates(&self.svc.metadata, &*self.svc.clock, sent, &updates);
+        let gone: HashSet<&str> = result
+            .get("goneAppIds")
+            .and_then(Value::as_array)
+            .filter(|_| may_forget)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        let forgotten: Vec<String> = reply
+            .removed
+            .iter()
+            .filter(|id| gone.contains(id.as_str()))
+            .cloned()
+            .collect();
+        if !forgotten.is_empty() {
+            let keep = self
+                .call
+                .in_flight
+                .iter()
+                .chain(&reply.removed_in_use)
+                .cloned()
+                .collect();
+            forget_removed_metadata(&self.svc.metadata, sent, &forgotten, &keep);
+        }
         if !reply.needs_reconcile.is_empty() {
             self.reconcile(ReconcileKind::AfterRefresh(reply.needs_reconcile))
                 .await;

@@ -52,7 +52,7 @@
 import { readFileSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-export const UPSTREAM_NAMESPACES = ['translation', 'gamepage', 'login'] as const
+export const UPSTREAM_NAMESPACES = ['translation', 'gamepage'] as const
 export const OLD_NAME = 'Heroic'
 export const NEW_NAME = 'GameLib'
 

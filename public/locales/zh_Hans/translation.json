@@ -439,7 +439,6 @@
         "website": "正在加载网站"
     },
     "login": {
-        "alternative_method": "备选登录方式",
         "epic": "Epic Games 登录",
         "gog": "GOG 登录",
         "message": "登录你的平台。你可以同时登录多个平台。",

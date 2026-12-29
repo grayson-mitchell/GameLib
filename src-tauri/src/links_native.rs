@@ -39,6 +39,7 @@ use gamelib_app::links::{
 };
 use gamelib_app::mac32::Level;
 use gamelib_app::uninstall::Runner;
+use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_legendary::ctx::LegendaryCtx;
 use gamelib_nile::ctx::NileCtx;
@@ -356,6 +357,8 @@ struct ShellLinkPorts {
     /// GameLib was started with `--no-gui`.
     cli_no_gui: bool,
     source: &'static str,
+    /// Where the exit is seen to begin: `global()` in the app.
+    shutdown: Shutdown,
 }
 
 impl ShellLinkPorts {
@@ -484,6 +487,10 @@ impl links::LinkPorts for ShellLinkPorts {
         }
     }
 
+    fn exiting(&self) -> bool {
+        self.shutdown.token().is_cancelled()
+    }
+
     fn exit_app(&self) {
         if let Err(error) = self.ctx.host.app_call(AppOp::ExitApp, Vec::new()) {
             shell_log_detail("WARN: link: the exit request failed", &error);
@@ -542,6 +549,7 @@ pub(crate) struct LinkEnv {
     pub(crate) catalog: CatalogOfTheMoment,
     pub(crate) cli_no_gui: bool,
     pub(crate) count: Arc<AtomicUsize>,
+    pub(crate) shutdown: Shutdown,
 }
 
 /// Starts one link for `source` (for the log) on a thread named `link`, unless [`MAX_LINKS_IN_FLIGHT`] are already running, in
@@ -593,6 +601,7 @@ fn run_link(ctx: &Arc<NativeCtx>, url: &str, source: &'static str, cold: bool, e
         catalog: env.catalog,
         cli_no_gui: env.cli_no_gui,
         source,
+        shutdown: env.shutdown,
     };
     shell_log(&format!("link ({source}): started, cold={cold}"));
     let context = LinkContext {
@@ -622,6 +631,7 @@ pub(crate) fn dispatch(ctx: &Arc<NativeCtx>, url: String, source: &'static str) 
             &std::env::args().skip(1).collect::<Vec<_>>(),
         ),
         count: Arc::clone(in_flight()),
+        shutdown: gamelib_core::shutdown::global().clone(),
     };
     // The thread ends by itself; nothing waits on it.
     let _ = dispatch_over(ctx, url, source, cold, env);
@@ -724,6 +734,8 @@ mod tests {
         fails_with_dialog: Option<&'static str>,
         /// Handing a Steam game to Steam answers `false`.
         steam_refuses: bool,
+        /// The app's exit begins while the launch runs, and the launch it cuts off answers `error`.
+        exit_begins: Option<Shutdown>,
         dialogs: AtomicUsize,
     }
 
@@ -738,6 +750,7 @@ mod tests {
                 refreshed: Mutex::new(Vec::new()),
                 fails_with_dialog: None,
                 steam_refuses: false,
+                exit_begins: None,
                 dialogs: AtomicUsize::new(0),
             })
         }
@@ -767,6 +780,10 @@ mod tests {
         ) -> Result<Option<String>, String> {
             note(&self.log, "launch");
             self.launches.lock().unwrap().push(request.clone());
+            if let Some(shutdown) = &self.exit_begins {
+                shutdown.token().cancel();
+                return Ok(Some("error".to_string()));
+            }
             let Some(kind) = self.fails_with_dialog else {
                 return Ok(Some("done".to_string()));
             };
@@ -850,6 +867,8 @@ mod tests {
             catalog: Arc::new(|| Arc::new(Catalog::default())),
             cli_no_gui,
             count: Arc::new(AtomicUsize::new(0)),
+            // A token of the test's own, never the process's.
+            shutdown: rig.link_host.exit_begins.clone().unwrap_or_default(),
         }
     }
 
@@ -1085,6 +1104,19 @@ mod tests {
     }
 
     #[test]
+    fn sidecar_absent_links_a_launch_the_exit_cut_short_shows_no_box_and_raises_nothing() {
+        let shutdown = Shutdown::new();
+        let rig = rig_with(
+            vec![],
+            vec![game("Alpha", Runner::Legendary, true, Some("/games/Alpha"))],
+            move |host| host.exit_begins = Some(shutdown),
+        );
+        run(&rig, "gamelib://launch/legendary/Alpha", false, false);
+        assert_eq!(lines(&rig.log), vec!["launch"]);
+        assert!(rig.host.boxes.lock().unwrap().is_empty());
+    }
+
+    #[test]
     fn sidecar_absent_links_a_refused_steam_launch_shows_the_error_box() {
         let rig = rig_with(
             vec![],
@@ -1312,6 +1344,7 @@ mod tests {
             catalog: Arc::new(|| Arc::new(Catalog::default())),
             cli_no_gui: true,
             count: Arc::new(AtomicUsize::new(0)),
+            shutdown: Shutdown::new(),
         };
         dispatch_over(&ctx, url.to_string(), "test", true, env)
             .expect("the link thread starts")

@@ -2,8 +2,9 @@
 //! that is ever written to a log (88.2-07, D-02, T-88.2-10). A port of `commandRunner.ts` whose differences are recorded in
 //! `golden/redaction/deltas.json` (quick 261129-21u).
 //!
-//! The ten flags are the eight the TS knew and comet's two account flags, `--user-id` and `--username`: the GOG account
-//! is as private as a token in a log a user sends on (quick 261227-hqf, delta `comet-account-flags-redacted`). They are
+//! The eleven flags are the eight the TS knew, comet's two account flags, `--user-id` and `--username` (the GOG account
+//! is as private as a token in a log a user sends on; quick 261227-hqf, delta `comet-account-flags-redacted`), and
+//! legendary's `--save-path` (quick 261229-c3i, delta `epic-save-path-redacted`). They are
 //! matched by exact array element, never by prefix, so `--code` can never swallow
 //! `--code-verifier` or the other way round. On the PowerShell branch the arguments are not array
 //! members but one string (the member after `-ArgumentList`), each a single-quoted verbatim literal
@@ -27,8 +28,9 @@
 use std::collections::BTreeMap;
 
 /// The runner flags whose value is a credential or names the user's account: the eight in the order the TS loop visits
-/// them, then comet's two account flags.
-pub const SENSITIVE_FLAGS: [&str; 10] = [
+/// them, then comet's two account flags, then `--save-path`: an Epic save folder often ends in the account id, and a
+/// reduced path keeps exactly that last segment, so the whole value is redacted.
+pub const SENSITIVE_FLAGS: [&str; 11] = [
     "--code",
     "--token",
     "--code-verifier",
@@ -39,6 +41,7 @@ pub const SENSITIVE_FLAGS: [&str; 10] = [
     "--refresh-token",
     "--user-id",
     "--username",
+    "--save-path",
 ];
 
 /// The words that mark a caller-added environment variable as holding a credential: the env counterpart of
@@ -232,6 +235,30 @@ pub fn reduce_part(part: &str) -> String {
         }
     }
     part.to_string()
+}
+
+/// [`reduce_part`] for a line that is written to a log: when the file name it would keep is the home folder's own name,
+/// the computer account's name, it answers `~` in its place, for a bare path and for `key=<path>`. Only the last
+/// non-empty segments are compared, split on both separators and ignoring case, so a mixed, doubled or trailing
+/// separator needs no case of its own. A home of fewer than two segments names no folder to hide.
+pub fn reduce_part_in_home(part: &str, home: &str) -> String {
+    let reduced = reduce_part(part);
+    let mut segments = home.rsplit(is_separator).filter(|s| !s.is_empty());
+    let (Some(name), Some(_)) = (segments.next(), segments.next()) else {
+        return reduced;
+    };
+    let name = name.to_lowercase();
+    let is_home = |path: &str| file_name_of(path).to_lowercase() == name;
+    if is_reducible_path(part) {
+        if is_home(part) {
+            return "~".to_string();
+        }
+    } else if let Some((key, value)) = part.split_once('=') {
+        if is_reducible_path(value) && is_home(value) {
+            return format!("{key}=~");
+        }
+    }
+    reduced
 }
 
 /// `text` with every occurrence of `path` replaced by its file name. A no-op when `path` is empty or
@@ -700,6 +727,7 @@ mod tests {
             "sec-refresh",
             "sec-user-id",
             "sec-user-name",
+            "sec-save-path",
             "sec-code-2",
             "sec-eq",
             "hu$$ter 2\\x",
@@ -711,13 +739,13 @@ mod tests {
         }
         parts.extend(argv(&[
             "--code",
-            secrets[10],
+            secrets[11],
             "--client-id=sec-eq",
             "--keep",
         ]));
         parts.extend(argv(&["C:\\games\\my game", "plain"]));
         // A value with a space and a backslash behind a flag.
-        parts.extend(argv(&["--password", secrets[12]]));
+        parts.extend(argv(&["--password", secrets[13]]));
         let command =
             crate::runner::call_runner::powershell_command("C:\\tools\\legendary.exe", &parts);
         let got =
@@ -778,6 +806,18 @@ mod tests {
             redact_parts(&argv(&["login", "--token"])),
             argv(&["login", "--token", "<redacted>"])
         );
+    }
+
+    #[test]
+    fn a_home_folder_is_compared_by_its_last_segment_whatever_the_case() {
+        let home = "C:\\Users\\J\u{fc}rgen";
+        assert_eq!(reduce_part_in_home("C:/Users/J\u{dc}RGEN", home), "~");
+        assert_eq!(
+            reduce_part_in_home("--path=/x/j\u{fc}rgen/", home),
+            "--path=~"
+        );
+        assert_eq!(reduce_part_in_home("/x/j\u{fc}rgen/Games", home), "Games");
+        assert_eq!(reduce_part_in_home("J\u{fc}rgen", home), "J\u{fc}rgen");
     }
 
     /// The `-ArgumentList` member of the production wrapped shape for `parts`.

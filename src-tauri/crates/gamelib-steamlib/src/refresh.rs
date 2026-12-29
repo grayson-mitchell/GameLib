@@ -16,9 +16,10 @@
 //!   today;
 //! - the order of the entries is the order of the result.
 //!
-//! One Refresh is one coalesced `steam_library` write and one `steam_sync` write. The `steam_metadata`
-//! writes and the platform-capture lock stay in the TS `applyRustRefreshResult` until Phase 90, so this
-//! takes the entries and the time of the Refresh only.
+//! One Refresh is one coalesced `steam_library` write and one `steam_sync` write. This takes the entries
+//! and the time of the Refresh only: the `steam_metadata` writes, and the drop of the metadata of apps
+//! that left the library, are `gamelib-steamsvc`'s, next to this apply. [`RefreshReply`] tells it which
+//! entries went and which of them were in use.
 //!
 //! # The enrichment apply
 //!
@@ -69,8 +70,18 @@ pub struct RefreshReply {
     pub upserts: Vec<Json>,
     /// AppIds the owner held that the result no longer lists.
     pub removed: Vec<String>,
+    /// The `removed` appIds whose entry was installed or held an install record (a resume marker or an
+    /// install-start record): what the library knows of a game that is still on the machine.
+    pub removed_in_use: Vec<String>,
     /// AppIds the owner did not hold: their install fields came from a snapshot.
     pub needs_reconcile: Vec<String>,
+}
+
+/// Whether the library knows of something of this game on the machine: it is installed, or `install` holds
+/// anything (a resume marker or an install-start record).
+fn in_use(entry: &Json) -> bool {
+    entry.get("is_installed") == Some(&Json::Bool(true))
+        || matches!(entry.get("install"), Some(Json::Obj(install)) if !install.is_empty())
 }
 
 /// An entry the owner holds, rebuilt from the result: owner_meta keys from `result`, every other key
@@ -182,6 +193,11 @@ impl Owner {
                 .filter(|id| !next.contains_key(*id))
                 .cloned()
                 .collect();
+            let removed_in_use = removed
+                .iter()
+                .filter(|id| st.entries.get(*id).is_some_and(|slot| in_use(&slot.entry)))
+                .cloned()
+                .collect();
             st.entries = next;
             self.inner
                 .mark_library_changed(&mut st, PersistClass::Coalesced);
@@ -191,6 +207,7 @@ impl Owner {
                 rev,
                 upserts,
                 removed,
+                removed_in_use,
                 needs_reconcile,
             }
         };

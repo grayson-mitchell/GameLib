@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Sulje",
-        "paste": "Liitä"
+        "close": "Sulje"
     },
     "consoleMode": {
         "installNext": "Seuraava",

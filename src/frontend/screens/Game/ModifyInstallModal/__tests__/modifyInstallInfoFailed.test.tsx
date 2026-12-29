@@ -125,21 +125,4 @@ describe('Modify dialog with the install details unread', () => {
       expect(screen.queryByRole('alert')).toBeNull()
     }
   )
-
-  it('keeps a loaded form when the read for another branch fails', async () => {
-    mockGetInstallInfo.mockResolvedValue(info)
-    show(info)
-    await settle()
-
-    mockGetInstallInfo.mockResolvedValue(null)
-    await act(async () => {
-      fireEvent.mouseDown(document.getElementById('modify-branches')!)
-    })
-    await press('beta')
-    await settle()
-
-    expect(mockGetInstallInfo).toHaveBeenCalledTimes(2)
-    expect(screen.getByText('Apply')).toBeTruthy()
-    expect(screen.queryByRole('alert')).toBeNull()
-  })
 })

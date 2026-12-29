@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Sulge",
-        "paste": "Kleebi"
+        "close": "Sulge"
     },
     "consoleMode": {
         "installNext": "Järgmine",

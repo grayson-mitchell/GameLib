@@ -47,8 +47,7 @@
         }
     },
     "button": {
-        "close": "Luk",
-        "paste": "Indsæt"
+        "close": "Luk"
     },
     "consoleMode": {
         "installNext": "Næste",

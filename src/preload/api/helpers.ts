@@ -4,8 +4,6 @@ import { SHOW_ABOUT_DIALOG_EVENT } from 'common/aboutDialogEvent'
 
 export const notify = makeListenerCaller('notify')
 export const dialogDisplayed = makeListenerCaller('dialogDisplayed')
-export const openLoginPage = makeListenerCaller('openLoginPage')
-export const openSidInfoPage = makeListenerCaller('openSidInfoPage')
 export const quit = makeListenerCaller('quit')
 export const openWinePrefixFAQ = makeListenerCaller('openWinePrefixFAQ')
 // D-12 (Phase 34.1 Plan 07): createNewWindow opens a genuine Tauri WebviewWindow --

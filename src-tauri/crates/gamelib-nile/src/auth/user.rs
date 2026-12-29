@@ -2,8 +2,9 @@
 //! (92.2-16, T-92.2-36, T-92.2-37).
 //!
 //! The one source is nile's `current_user.json` (nile 1.2.0, a flat object). GameLib never opens nile's encrypted token
-//! file: whether the token still works is the sign-in probe's question, not this reader's. The answer is the two fields
-//! the UI shows, [`NileUser`] (`{ name, user_id }`), and never the rest of the file.
+//! file: whether the token still works is the sign-in probe's question, not this reader's. The probe and the library sync
+//! do ask whether that file is there at all ([`token_file_missing`]), which looks at its metadata only. The answer here is
+//! the two fields the UI shows, [`NileUser`] (`{ name, user_id }`), and never the rest of the file.
 //!
 //! Where Rust differs from the TS (each a named delta in `golden/auth/deltas.json`):
 //!
@@ -24,6 +25,7 @@
 //! covers a read together with the change to the copy that follows from it.
 
 use gamelib_log::{Level, Prefix};
+use md5::{Digest, Md5};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -90,6 +92,21 @@ pub fn read_account(ctx: &NileCtx) -> Account {
             .to_string(),
         user_id: user_id.to_string(),
     })
+}
+
+/// Whether the signed-in account's token file is known to be missing. nile keeps the encrypted token in its config folder
+/// as `<lowercase md5 hex of the user id>.enc`. Only "not found" counts: with no readable account, or a file that cannot
+/// be looked at, the answer is `false`. The file is never opened, and nothing here is logged.
+pub(crate) fn token_file_missing(ctx: &NileCtx) -> bool {
+    let Account::Present(user) = read_account(ctx) else {
+        return false;
+    };
+    let name: String = Md5::digest(user.user_id.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let token = ctx.paths.nile_config.join(format!("{name}.enc"));
+    matches!(std::fs::metadata(token), Err(error) if error.kind() == std::io::ErrorKind::NotFound)
 }
 
 /// Reads the account, logs the reason line for an account that is not there, and drops the stored copy (`userData`) for

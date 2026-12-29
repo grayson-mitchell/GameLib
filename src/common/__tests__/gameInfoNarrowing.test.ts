@@ -1,4 +1,4 @@
-import { asStoreGame, isStoreGame } from '../gameInfoNarrowing'
+import { asStoreGame, isStoreGame, isVersionPinned } from '../gameInfoNarrowing'
 import type { GameInfo, GameInfoByRunner, GameInfoCore, Runner } from '../types'
 import type { SteamGameInfo } from '../types/steam'
 import type { GogGameInfo } from '../types/gog'
@@ -82,5 +82,22 @@ describe('gameInfoNarrowing', () => {
     expect(asStoreGame(null, 'steam')).toBeUndefined()
     expect(asStoreGame(undefined, 'steam')).toBeUndefined()
     expect(asStoreGame({} as GameInfo, 'steam')).toBeUndefined()
+  })
+})
+
+describe('isVersionPinned', () => {
+  it.each(RUNNERS)('%s: only a pinned GOG game is', (runner) => {
+    const pinned = {
+      ...fixtures[runner],
+      install: { pinnedVersion: true }
+    } as GameInfoCore
+
+    expect(isVersionPinned(pinned)).toBe(runner === 'gog')
+    expect(isVersionPinned(fixtures[runner])).toBe(false)
+  })
+
+  it('takes a missing game and one without an install record', () => {
+    expect(isVersionPinned(undefined)).toBe(false)
+    expect(isVersionPinned({ ...gog, install: undefined } as never)).toBe(false)
   })
 })

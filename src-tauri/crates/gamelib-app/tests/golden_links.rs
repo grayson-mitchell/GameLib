@@ -414,6 +414,10 @@ impl LinkPorts for Scripted<'_> {
         );
     }
 
+    fn exiting(&self) -> bool {
+        false
+    }
+
     fn exit_app(&self) {
         let (asked, _) = self.call("window");
         assert_eq!(asked, json!("quit"), "{}", self.name);
