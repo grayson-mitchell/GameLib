@@ -9,6 +9,7 @@
 //!   TS drain grace).
 //! - [`record`]: the per-launch record a funnel launch leaves on disk for a later start to re-adopt the game
 //!   from (88.3-07).
+//! - [`owed`]: the after script a Steam game owes, kept on disk beside those records.
 //! - [`readopt`]: the boot scan of those records, the proof of each game it finds and the exit watch that finishes
 //!   its session (88.3-09).
 //! - [`registry`]: the tracked registry: register and unregister of a run, the running-game read and the
@@ -21,6 +22,7 @@
 pub mod capture;
 pub(crate) mod console;
 pub mod end;
+pub mod owed;
 pub mod readopt;
 pub mod record;
 pub mod registry;

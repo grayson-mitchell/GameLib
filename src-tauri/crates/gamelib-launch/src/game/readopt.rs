@@ -128,7 +128,7 @@ pub fn start_bounded(
     let deadline = Instant::now() + bound;
     let mut report = ReadoptReport::default();
     let app_folder = ctx.engine.paths.app_folder.clone();
-    let names = record_names(&app_folder.join("launches"));
+    let names = record_names(&app_folder.join("launches"), ".json");
     let mut read = 0;
     for name in &names {
         if read >= cap || Instant::now() >= deadline {
@@ -154,9 +154,9 @@ pub fn start_bounded(
     report
 }
 
-/// The `.json` file names of the launches folder, sorted, at most [`ENUMERATE_LIMIT`]. A folder that is missing,
+/// The file names of the launches folder that end in `suffix`, sorted, at most [`ENUMERATE_LIMIT`]. A folder that is missing,
 /// or a symlink or another non-directory, has none (nothing follows a link out of the app folder).
-fn record_names(dir: &Path) -> Vec<String> {
+pub(super) fn record_names(dir: &Path, suffix: &str) -> Vec<String> {
     match std::fs::symlink_metadata(dir) {
         Ok(meta) if meta.file_type().is_dir() => {}
         _ => return Vec::new(),
@@ -168,7 +168,7 @@ fn record_names(dir: &Path) -> Vec<String> {
         .flatten()
         .take(ENUMERATE_LIMIT)
         .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| name.ends_with(".json"))
+        .filter(|name| name.ends_with(suffix))
         .collect();
     names.sort_unstable();
     names
@@ -496,9 +496,10 @@ fn adopt(
     true
 }
 
-/// Sends `gameStatusUpdate { status: 'playing' }` for every adopted game and marks the context frontend-ready, so
-/// a game adopted after this is announced as it is adopted (Pitfall 9). Answers how many it announced. The shell
-/// calls it on every `frontendReady` (88.3-12).
+/// Sends `gameStatusUpdate { status: 'playing' }` for every adopted game and every launch whose game still runs, and
+/// marks the context frontend-ready, so a game adopted after this is announced as it is adopted (Pitfall 9). A
+/// reloaded page has lost its statuses, and its display-sleep hold follows them. Answers how many it announced. The
+/// shell calls it on every `frontendReady` (88.3-12).
 pub fn announce(ctx: &LaunchCtx) -> usize {
     // Marked first: an adoption racing this call either is listed below or sees the mark and announces itself.
     ctx.frontend_ready.store(true, Ordering::SeqCst);
@@ -506,7 +507,17 @@ pub fn announce(ctx: &LaunchCtx) -> usize {
     for entry in &adopted {
         emit_status(ctx, &entry.ids.runner, &entry.ids.key, "playing");
     }
-    adopted.len()
+    // A bridged game's run has no session: its own store announces it.
+    let live: Vec<_> = ctx
+        .sessions
+        .with_entry()
+        .into_iter()
+        .filter(|(_, _, entry)| ctx.registry.entry(*entry).is_some())
+        .collect();
+    for (runner, app_name, _) in &live {
+        emit_status(ctx, runner.as_str(), app_name, "playing");
+    }
+    adopted.len() + live.len()
 }
 
 /// Sleeps `period`; `true` when `token` fired first.

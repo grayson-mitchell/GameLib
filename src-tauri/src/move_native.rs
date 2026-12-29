@@ -67,8 +67,8 @@ pub(crate) trait MoveShell: Send + Sync {
     fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String>;
     /// `steampoll_acf_read_update` of the game's native manifest.
     fn acf_read_update(&self, app_id: &str) -> Result<Value, String>;
-    /// `steampoll_read_running_app_id`.
-    fn running_app_id(&self) -> Result<Value, String>;
+    /// `steampoll_read_running_app_id`, asked about `app_id`: the answer when it is among the games running.
+    fn running_app_id(&self, app_id: &str) -> Result<Value, String>;
     /// `steaminstall_library_targets`.
     fn library_targets(&self) -> Result<Value, String>;
     /// `steaminstall_helper_request`; it blocks until Steam's move settles or the request is cancelled.
@@ -267,7 +267,7 @@ impl SteamMovePorts for ProdPorts<'_> {
     fn running_app_id(&self) -> u64 {
         self.env
             .shell
-            .running_app_id()
+            .running_app_id(&self.request.app_name)
             .ok()
             .and_then(|app_id| app_id.as_u64())
             .unwrap_or(0)
@@ -471,8 +471,10 @@ impl MoveShell for ProdShell {
         ])
     }
 
-    fn running_app_id(&self) -> Result<Value, String> {
-        steampoll_dispatch::rpc_steampoll_read_running_app_id(&[json!({ "strict": false })])
+    fn running_app_id(&self, app_id: &str) -> Result<Value, String> {
+        steampoll_dispatch::rpc_steampoll_read_running_app_id(&[
+            json!({ "strict": false, "appId": app_id }),
+        ])
     }
 
     fn library_targets(&self) -> Result<Value, String> {
@@ -574,6 +576,8 @@ mod tests {
         quit_mid_request: Mutex<bool>,
         cancelled: (mpsc::Sender<()>, Mutex<mpsc::Receiver<()>>),
         held: Mutex<Vec<&'static str>>,
+        /// The app ids of the Steam games running.
+        running: Mutex<Vec<u64>>,
         /// Runs once, first thing in the next store op: a test's way to act while a move is mid-flight.
         mid_op: Mutex<Option<Hook>>,
     }
@@ -661,8 +665,11 @@ mod tests {
             Ok(json!({ "buildid": "100" }))
         }
 
-        fn running_app_id(&self) -> Result<Value, String> {
-            Ok(json!(0))
+        /// As the macOS process scan answers: the asked game when it runs, else the lowest one running.
+        fn running_app_id(&self, app_id: &str) -> Result<Value, String> {
+            let running = self.running.lock().unwrap();
+            let asked = running.iter().find(|id| id.to_string() == app_id);
+            Ok(json!(asked.or(running.iter().min()).unwrap_or(&0)))
         }
 
         fn library_targets(&self) -> Result<Value, String> {
@@ -765,6 +772,7 @@ mod tests {
                 quit_mid_request: Mutex::new(false),
                 cancelled: (sent, Mutex::new(received)),
                 held: Mutex::new(Vec::new()),
+                running: Mutex::new(Vec::new()),
                 mid_op: Mutex::new(None),
             });
             Rig {
@@ -931,11 +939,7 @@ mod tests {
                 rig.census(runner.as_str(), app_name)
             );
             assert_eq!(sent[0][2]["protectedRoots"], rig.roots(), "{op}");
-            // GOG's op names the other installs; Amazon's takes no titles.
-            assert_eq!(
-                sent[0][2].get("knownTitles").is_some(),
-                op.starts_with("gog")
-            );
+            assert!(sent[0][2].get("knownTitles").is_some(), "{op}");
             assert_eq!(rig.statuses(), ["moving", "done"]);
             assert_eq!(rig.shell.called("notify").len(), 2);
             assert!(rig.pushed("showDialog").is_empty());
@@ -1029,6 +1033,20 @@ mod tests {
         // The start's notification only: an aborted move says nothing more.
         assert_eq!(rig.shell.called("notify").len(), 1);
         assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn move_native_a_running_steam_game_is_refused_while_a_lower_app_id_also_runs() {
+        for (running, moves) in [(vec![70, 440], false), (vec![70, 80], true)] {
+            let rig = Rig::new();
+            let library = rig.steam_libraries();
+            *rig.shell.running.lock().unwrap() = running;
+            rig.run(rig.request(Runner::Steam, STEAM_APP, &library))
+                .unwrap();
+            assert_eq!(rig.shell.called("helper").len(), usize::from(moves));
+            assert_eq!(rig.pushed("showDialog").len(), usize::from(!moves));
+        }
     }
 
     #[cfg(unix)]

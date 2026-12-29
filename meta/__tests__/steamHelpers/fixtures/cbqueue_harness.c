@@ -281,6 +281,13 @@ int main(void) {
     uint8_t ml[4] = {1, 2, 3, 4};
     CHECK("cr_complete_510", gl_cr_complete(&cr, 8, ml, 4, 0) == 1);
     gl_cr_pop(&cr, rout, sizeof rout);
+    uint8_t ugc[280], uout[GL_CR_DRAIN_RESP_MAX_BYTES];
+    for (int i = 0; i < 280; i++) ugc[i] = (uint8_t)(i + 1);
+    gl_cr_track(&cr, 10, 3401);
+    CHECK("cr_complete_3401", gl_cr_mac_size(3401) <= GL_CR_MAX_MAC_SIZE &&
+                                  gl_cr_complete(&cr, 10, ugc, 280, 0) == 1 &&
+                                  gl_cr_pop(&cr, uout, sizeof uout) == 24 + 280 &&
+                                  memcmp(uout + 24, ugc, 280) == 0);
     gl_cr_track(&cr, 9, 513);
     CHECK("cr_failed_flag", gl_cr_complete(&cr, 9, NULL, 0, 1) == 1);
     rn = gl_cr_pop(&cr, rout, sizeof rout);

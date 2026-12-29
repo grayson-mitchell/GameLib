@@ -20,6 +20,7 @@
 //! (`known_installs`, `legendary-move-delete-sees-every-store`); a caller that could not read that list sends `None`
 //! and the delete is refused.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gamelib_launch::move_install::{
@@ -124,15 +125,16 @@ async fn run_mover(
 }
 
 /// `LegendaryGame.moveInstall(newInstallPath)`: `new_install_path` is the parent folder the files move into.
-/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them), and
-/// `protected_roots` the folders the caller protects beyond the home and app folders. `Err` is where the TS rejected (a
-/// fixed text); the files may then have moved.
+/// `known_installs` is every store's installs but this title's own (`None`: the caller could not list them),
+/// `known_titles` their titles by key, and `protected_roots` the folders the caller protects beyond the home and app
+/// folders. `Err` is where the TS rejected (a fixed text); the files may then have moved.
 pub async fn move_install(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
     new_install_path: &str,
     known_installs: Option<Vec<Known>>,
+    known_titles: BTreeMap<String, String>,
     protected_roots: Vec<String>,
 ) -> Result<Status, String> {
     let game = game_view(ctx, app_name).map_err(|_| FAILED.to_string())?;
@@ -154,6 +156,7 @@ pub async fn move_install(
         self_key: format!("legendary:{app_name}"),
         same_game: dlc_of(ctx, app_name, game.install_path.as_deref()),
         known_installs: joined_known(ctx, known_installs),
+        known_titles,
         protected_roots: roots,
         trust_root: None,
     };

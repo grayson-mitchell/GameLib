@@ -5489,5 +5489,9 @@ describe('98.4-07 links are handled in Rust from all four sources', () => {
     expect(native.indexOf('on_frontend_ready()', markReady)).toBeGreaterThan(
       markReady
     )
+    // The Steam boot reconcile has this one caller; without it no interrupted install is announced.
+    expect(
+      native.indexOf('crate::steam_reconcile::on_frontend_ready()', markReady)
+    ).toBeGreaterThan(markReady)
   })
 })

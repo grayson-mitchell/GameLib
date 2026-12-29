@@ -79,3 +79,6 @@ src-tauri/crates/gamelib-sideload/tests/fixtures
 src-tauri/crates/gamelib-downloads/tests/fixtures
 # Byte-exact fixtures written by the Phase 98 TS oracles (connectivity goldens for the gamelib-app crate); prettier must never reformat them.
 src-tauri/crates/gamelib-app/tests/fixtures
+
+# Third-party Rust sources, kept byte-identical to upstream (src-tauri/vendor/README.md).
+src-tauri/vendor/*/

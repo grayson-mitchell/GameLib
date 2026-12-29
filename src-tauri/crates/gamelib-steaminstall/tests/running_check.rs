@@ -20,10 +20,14 @@ use gamelib_i18n::Catalog;
 use gamelib_steaminstall::delete::{
     decide_native_delete, is_process_running_from_folder, NativeDeleteDecision,
 };
+use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{
     Acquired, ExplainedOutput, Frontend, HelperFailure, HelperOutput, HelperRun, InstallCm,
     InstallCtx, InstallPaths, JobRunner, LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
+use gamelib_steaminstall::update::UpdateSettings;
+use gamelib_steaminstall::update_native::{update_registered_game, UpdateNativeArgs};
+use gamelib_steaminstall::validate::{validate, ValidateArgs};
 use gamelib_steampoll::running_scan::scan_running_app_id;
 use serde_json::{json, Value};
 
@@ -503,4 +507,37 @@ fn only_macos_asks_a_second_time() {
         );
         assert_eq!(reads(&world), [json!({ "strict": true })], "{platform}");
     }
+}
+
+#[test]
+fn update_and_verify_refuse_a_running_game_while_a_game_with_a_lower_app_id_also_runs() {
+    let world = playing(&[BASTION, WAZHACK]);
+    let ctx = world.ctx();
+    let settings = UpdateSettings {
+        default_steam_path: world.root().join("Steam").to_string_lossy().into_owned(),
+        steam_bottle: None,
+    };
+    let update = |app_id: &str| {
+        let args = UpdateNativeArgs {
+            app_id: app_id.to_string(),
+            experimental_install_app: false,
+        };
+        update_registered_game(&ctx, &settings, &args)["error"].to_string()
+    };
+    let verify = |app_id: &str| {
+        let app_id = app_id.to_string();
+        format!(
+            "{:?}",
+            validate(&ctx, &ValidateArgs { app_id }, &CancelToken::new())
+        )
+    };
+    assert!(update(WAZHACK.0).contains("before updating it"));
+    assert!(verify(WAZHACK.0).contains("before verifying it"));
+    assert_eq!(
+        reads(&world),
+        vec![json!({ "strict": false, "appId": WAZHACK.0 }); 2]
+    );
+    // Neither running game is this one.
+    assert!(!update(THIRD.0).contains("before updating it"));
+    assert!(!verify(THIRD.0).contains("before verifying it"));
 }

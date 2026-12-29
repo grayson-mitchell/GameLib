@@ -59,6 +59,7 @@ const CASES = [
   'cr_wrong_size_ignored',
   'cr_table_bounded',
   'cr_complete_510',
+  'cr_complete_3401',
   'cr_failed_flag',
   'cr_failed_layout',
   'cr_reject_unknown_id',
@@ -164,6 +165,18 @@ describe('header defines cross-pin to CALLBACK_LAYOUTS (58-02)', () => {
     const expected = `{{${l.mac.fields.m_eResult}, ${l.x64.fields.m_eResult}, 4}, {${l.mac.fields.m_ulSteamIDLobby}, ${l.x64.fields.m_ulSteamIDLobby}, 8}}`
     expect(`{${m[1]}}`).toBe(expected)
     expect(expected).toBe('{{0, 0, 4}, {4, 8, 8}}')
+  })
+
+  test('the Workshop query result is one whole-struct copy that fits the pump buffer', () => {
+    const l = CALLBACK_LAYOUTS.SteamUGCQueryCompleted_t
+    const cr = readFileSync(join(HEADER_DIR, 'gamelib_callresult.h'), 'utf8')
+    expect(l.id).toBe(3401)
+    expect(l.mac).toEqual(l.x64)
+    expect(/#define GL_CR_UGCQUERYCOMPLETED_SIZE (\d+)/.exec(cr)?.[1]).toBe(
+      String(l.mac.size)
+    )
+    const helper = readFileSync(join(HEADER_DIR, 'bridge_helper.c'), 'utf8')
+    expect(helper).toContain('uint8_t buf[GL_CR_MAX_MAC_SIZE];')
   })
 
   test('gl_mms_gsi_map rows equal CALLBACK_LAYOUTS.gameserveritem_t offsets (mac to x64) and size (58-20)', () => {

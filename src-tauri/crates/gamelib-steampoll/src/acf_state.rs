@@ -168,6 +168,57 @@ pub fn read_acf_state_located(
     (state, Some(location))
 }
 
+/// Whether a copy last seen in `seen_in` (a steamapps dir) is really gone, for a removal that cannot be undone. An
+/// [`AcfState::Absent`] is weaker: a library on an unplugged drive, a missing library list and a manifest that does not
+/// parse all read absent. Here every listed library is asked for the manifest file, and the one that held it must still
+/// be there; with none seen, all of them.
+pub fn copy_confirmed_gone(
+    roots: &PollRoots,
+    app_id: &str,
+    source: AcfSource,
+    seen_in: Option<&str>,
+) -> bool {
+    if !is_numeric_app_id(app_id) {
+        return false;
+    }
+    let mut dirs: Vec<PathBuf> = match source {
+        AcfSource::Native => {
+            let steamapps = Path::new(&roots.steam_root.replace('\'', "")).join("steamapps");
+            let list = gamelib_steamfiles::library::read_library_folders(
+                &steamapps.join("libraryfolders.vdf"),
+            );
+            if !list.exists || !list.parsed {
+                return false;
+            }
+            list.paths
+                .iter()
+                .map(|library| Path::new(library).join("steamapps"))
+                .chain([steamapps])
+                .collect()
+        }
+        AcfSource::Bottle => roots
+            .bottle_steamapps_root
+            .iter()
+            .map(PathBuf::from)
+            .collect(),
+        AcfSource::Bridge => roots
+            .bridge_steamapps_root
+            .iter()
+            .map(PathBuf::from)
+            .collect(),
+    };
+    let present = match seen_in {
+        Some(dir) => Path::new(dir).is_dir(),
+        None => !dirs.is_empty() && dirs.iter().all(|dir| dir.is_dir()),
+    };
+    dirs.extend(seen_in.map(PathBuf::from));
+    let manifest = format!("appmanifest_{app_id}.acf");
+    present
+        && dirs
+            .iter()
+            .all(|dir| matches!(dir.join(&manifest).try_exists(), Ok(false)))
+}
+
 /// Steam sets StateFlags bit 0x2 (UpdateRequired) while an update is pending.
 const STATE_FLAG_UPDATE_REQUIRED: u32 = 0x2;
 

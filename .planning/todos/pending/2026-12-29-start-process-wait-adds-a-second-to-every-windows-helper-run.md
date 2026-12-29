@@ -20,3 +20,10 @@ takes about a second longer than it needs to. This was so before the exit code f
 Start helpers without PowerShell, or wait with `$p = Start-Process ... -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode`.
 Check first: `-Wait` also waits for the programs the helper started, and the PowerShell form runs a batch file set as an alternative
 binary, which the direct path refuses.
+
+## Tried and taken back 2026-12-30 (quick 261230-tdo)
+
+The `-PassThru`, `$p.Handle`, `WaitForExit()` form is **not safe** on Windows PowerShell. It opens the process only after the start, so a helper
+that ends at once leaves no exit code, and a good run read as "Process exited with code 1" on the Windows CI (`6d838dda47`, reverted).
+What is left: `[Diagnostics.Process]::Start`, which holds the handle from the start, or no PowerShell at all. Either needs work on a Windows
+machine. `legendary uninstall` must keep `-Wait`, because it starts the game's own uninstaller.

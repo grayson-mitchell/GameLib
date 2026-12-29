@@ -41,7 +41,8 @@ enum {
   k_iSteamNetworkingCallbacks = 1200,
   k_iSteamNetworkingSocketsCallbacks = 1220,
   k_iSteamNetworkingMessagesCallbacks = 1250,
-  k_iSteamNetworkingUtilsCallbacks = 1280
+  k_iSteamNetworkingUtilsCallbacks = 1280,
+  k_iSteamUGCCallbacks = 3400
 };
 
 const int k_cchMaxRichPresenceValueLength = 256;
@@ -381,6 +382,89 @@ struct gameserveritem_t {
   int m_nTotalFriendCount;
 };
 
+// ---- Workshop query structs (isteamugc.h, callback pack) -------------------
+// SteamUGCDetails_t grew one field with SDK 160. The suffixes are Proton's: a
+// game built for ISteamUGC 016/017 hands over the _128x form, 020 the _160 one.
+enum EWorkshopFileType { k_EWorkshopFileTypeCommunity = 0 };
+enum ERemoteStoragePublishedFileVisibility { k_ERemoteStoragePublishedFileVisibilityPublic = 0 };
+const int k_cchPublishedDocumentTitleMax = 128 + 1;
+const int k_cchPublishedDocumentDescriptionMax = 8000;
+const int k_cchTagListMax = 1024 + 1;
+const int k_cchFilenameMax = 260;
+const int k_cchPublishedFileURLMax = 256;
+#ifdef GL_SMALLPACK
+#pragma pack(push, 4)
+#else
+#pragma pack(push, 8)
+#endif
+struct SteamUGCDetails_t_128x {
+  uint64 m_nPublishedFileId;
+  EResult m_eResult;
+  EWorkshopFileType m_eFileType;
+  uint32 m_nCreatorAppID;
+  uint32 m_nConsumerAppID;
+  char m_rgchTitle[k_cchPublishedDocumentTitleMax];
+  char m_rgchDescription[k_cchPublishedDocumentDescriptionMax];
+  uint64 m_ulSteamIDOwner;
+  uint32 m_rtimeCreated;
+  uint32 m_rtimeUpdated;
+  uint32 m_rtimeAddedToUserList;
+  ERemoteStoragePublishedFileVisibility m_eVisibility;
+  bool m_bBanned;
+  bool m_bAcceptedForUse;
+  bool m_bTagsTruncated;
+  char m_rgchTags[k_cchTagListMax];
+  uint64 m_hFile;
+  uint64 m_hPreviewFile;
+  char m_pchFileName[k_cchFilenameMax];
+  int32 m_nFileSize;
+  int32 m_nPreviewFileSize;
+  char m_rgchURL[k_cchPublishedFileURLMax];
+  uint32 m_unVotesUp;
+  uint32 m_unVotesDown;
+  float m_flScore;
+  uint32 m_unNumChildren;
+};
+struct SteamUGCDetails_t_160 {
+  uint64 m_nPublishedFileId;
+  EResult m_eResult;
+  EWorkshopFileType m_eFileType;
+  uint32 m_nCreatorAppID;
+  uint32 m_nConsumerAppID;
+  char m_rgchTitle[k_cchPublishedDocumentTitleMax];
+  char m_rgchDescription[k_cchPublishedDocumentDescriptionMax];
+  uint64 m_ulSteamIDOwner;
+  uint32 m_rtimeCreated;
+  uint32 m_rtimeUpdated;
+  uint32 m_rtimeAddedToUserList;
+  ERemoteStoragePublishedFileVisibility m_eVisibility;
+  bool m_bBanned;
+  bool m_bAcceptedForUse;
+  bool m_bTagsTruncated;
+  char m_rgchTags[k_cchTagListMax];
+  uint64 m_hFile;
+  uint64 m_hPreviewFile;
+  char m_pchFileName[k_cchFilenameMax];
+  int32 m_nFileSize;
+  int32 m_nPreviewFileSize;
+  char m_rgchURL[k_cchPublishedFileURLMax];
+  uint32 m_unVotesUp;
+  uint32 m_unVotesDown;
+  float m_flScore;
+  uint32 m_unNumChildren;
+  uint64 m_ulTotalFilesSize;
+};
+struct SteamUGCQueryCompleted_t {
+  enum { k_iCallback = k_iSteamUGCCallbacks + 1 };
+  uint64 m_handle;
+  EResult m_eResult;
+  uint32 m_unNumResultsReturned;
+  uint32 m_unTotalMatchingResults;
+  bool m_bCachedData;
+  char m_rgchNextCursor[k_cchPublishedFileURLMax];
+};
+#pragma pack(pop)
+
 // ---- callback ids: a wrong id fails compilation of this fixture ------------
 static_assert(UserStatsReceived_t::k_iCallback == 1101, "id");
 static_assert(LobbyInvite_t::k_iCallback == 503, "id");
@@ -399,6 +483,7 @@ static_assert(SteamNetworkingMessagesSessionRequest_t::k_iCallback == 1251, "id"
 static_assert(SteamNetworkingMessagesSessionFailed_t::k_iCallback == 1252, "id");
 static_assert(SteamRelayNetworkStatus_t::k_iCallback == 1281, "id");
 static_assert(SteamAPICallCompleted_t::k_iCallback == 703, "id");
+static_assert(SteamUGCQueryCompleted_t::k_iCallback == 3401, "id");
 static_assert(GameLobbyJoinRequested_t::k_iCallback == 333, "id");
 static_assert(GameRichPresenceJoinRequested_t::k_iCallback == 337, "id");
 
@@ -438,3 +523,6 @@ GL_FORCE(SteamNetworkingConfigValue_t);
 GL_FORCE(SteamNetConnectionRealTimeLaneStatus_t);
 GL_FORCE(servernetadr_t);
 GL_FORCE(gameserveritem_t);
+GL_FORCE(SteamUGCDetails_t_128x);
+GL_FORCE(SteamUGCDetails_t_160);
+GL_FORCE(SteamUGCQueryCompleted_t);

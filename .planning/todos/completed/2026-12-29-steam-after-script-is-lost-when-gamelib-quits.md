@@ -21,3 +21,7 @@ A bridged game left open by a crash is not affected: it is picked up at the next
 ## Solution
 
 Keep the owed after script on disk, as the funnel does, and settle it at the next start once the game is gone.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `0f850e7412`. Pressing Play again before the old script has run drops it. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

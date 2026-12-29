@@ -15,7 +15,7 @@
 //! (quick 261204-wqi).
 
 use gamelib_steampoll::update::format_file_size;
-use gamelib_store::json::{Json, Obj};
+use gamelib_store::json::{Json, Num, Obj};
 
 use crate::owner::{Effect, HostPlatform, OpReply, Owner};
 use crate::persist::PersistClass;
@@ -206,7 +206,38 @@ pub(crate) fn write_cleared_resumable(entry: &mut Obj) {
     entry.insert_js("install", Json::Obj(install));
 }
 
+/// Raises `extra`'s number `key` to `value`; `false` when it is not larger than what is there.
+fn raise_number(extra: &mut Obj, key: &str, value: Option<i64>) -> bool {
+    let Some(value) = value.and_then(|value| u64::try_from(value).ok()) else {
+        return false;
+    };
+    let now = extra.get(key).and_then(Json::as_f64).unwrap_or(0.0);
+    if value as f64 <= now {
+        return false;
+    }
+    extra.insert_js(key, Json::Num(Num::U(value)));
+    true
+}
+
 impl Owner {
+    /// The play time the Steam client noted for an entry (minutes, and unix seconds of the last run), read after a game ended
+    /// (quick 261230-tdo). Each only ever grows, so the larger one wins, as in a Refresh over Mac Steam. An entry it does not
+    /// change is not pushed.
+    pub fn play_time_set(
+        &self,
+        app_id: &str,
+        minutes: Option<i64>,
+        last_played: Option<i64>,
+    ) -> OpReply {
+        self.edit_existing_when(app_id, PersistClass::Coalesced, Vec::new(), |entry| {
+            let Some(Json::Obj(extra)) = entry.get_mut("extra") else {
+                return false;
+            };
+            let grew = raise_number(extra, "steamPlaytimeMinutes", minutes);
+            raise_number(extra, "steamLastPlayed", last_played) || grew
+        })
+    }
+
     /// An install poll saw the app fully installed. Existing entries only: the owner never fabricates
     /// one. The reply carries the entry the renderer is pushed.
     pub fn install_set(

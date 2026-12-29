@@ -147,6 +147,18 @@ impl LaunchSessions {
         lock(&self.inner).sessions.get(&id.0).and_then(|s| s.entry)
     }
 
+    /// The runner, app name and registry entry of every session whose game has registered.
+    pub fn with_entry(&self) -> Vec<(RunnerName, String, EntryId)> {
+        lock(&self.inner)
+            .sessions
+            .values()
+            .filter_map(|s| {
+                s.entry
+                    .map(|entry| (s.facts.runner, s.facts.app_name.clone(), entry))
+            })
+            .collect()
+    }
+
     /// Keeps the record as written.
     pub fn set_record(&self, id: SessionId, record: LaunchRecord) {
         if let Some(state) = lock(&self.inner).sessions.get_mut(&id.0) {

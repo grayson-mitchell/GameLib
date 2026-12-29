@@ -43,7 +43,7 @@ use std::time::Duration;
 use common::*;
 use gamelib_steaminstall::bridge_facts::{bottle_steamapps_dir, bridge_bottle_name_for};
 use gamelib_steaminstall::delete::{
-    KnownInstall, PollRoots, RemovalInputs, CLEAR_PENDING_ADOPTION,
+    KnownInstall, PollRoots, RemovalInputs, CLEAR_PENDING_ADOPTION, HANDED_OFF_TO_STEAM,
 };
 use gamelib_steaminstall::location::SYSTEM_STEAM_LIBRARY;
 use gamelib_steaminstall::ports::PollOps;
@@ -231,6 +231,19 @@ fn replay_with_sleeps(case: &Case) -> (Vec<String>, Vec<Duration>) {
         if cleared != had_adoption_push {
             problems.push(format!(
                 "{at}: clearPendingAdoption is {cleared}, the recording's adoption push is {had_adoption_push}"
+            ));
+        }
+        // The TypeScript's answer did not tell a hand-over to Steam, whose poll it had started, from a finished uninstall.
+        let handed_over = reply
+            .as_object_mut()
+            .and_then(|r| r.remove(HANDED_OFF_TO_STEAM))
+            == Some(json!(true));
+        let polled = json!(step.rust())
+            .to_string()
+            .contains("steampoll_uninstall_start");
+        if handed_over != polled {
+            problems.push(format!(
+                "{at}: handedOffToSteam is {handed_over}, the recording's poll start is {polled}"
             ));
         }
         let reply = home.normalise(&reply);

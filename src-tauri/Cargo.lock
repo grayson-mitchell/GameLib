@@ -5656,7 +5656,6 @@ dependencies = [
 [[package]]
 name = "steam-vent"
 version = "0.6.0"
-source = "git+https://codeberg.org/steam-vent/steam-vent?rev=767481ad4eb91dd73f1c70bea6b15f8123a0a040#767481ad4eb91dd73f1c70bea6b15f8123a0a040"
 dependencies = [
  "another-steam-totp",
  "async-stream",
@@ -5698,7 +5697,6 @@ dependencies = [
 [[package]]
 name = "steam-vent-core"
 version = "0.1.0"
-source = "git+https://codeberg.org/steam-vent/steam-vent?rev=767481ad4eb91dd73f1c70bea6b15f8123a0a040#767481ad4eb91dd73f1c70bea6b15f8123a0a040"
 dependencies = [
  "bytes",
  "steam-vent-proto-common",
@@ -5710,7 +5708,6 @@ dependencies = [
 [[package]]
 name = "steam-vent-crypto"
 version = "0.2.1"
-source = "git+https://codeberg.org/steam-vent/steam-vent?rev=767481ad4eb91dd73f1c70bea6b15f8123a0a040#767481ad4eb91dd73f1c70bea6b15f8123a0a040"
 dependencies = [
  "aes 0.8.4",
  "bytes",

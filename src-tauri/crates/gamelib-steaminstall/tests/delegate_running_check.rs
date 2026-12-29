@@ -232,6 +232,7 @@ impl World {
     fn assert_handed_over(&self, answer: &Value, at: &str) {
         assert!(answer.get("refused").is_none(), "{at}: {answer}");
         assert_eq!(answer["clearPendingAdoption"], true, "{at}: {answer}");
+        assert_eq!(answer["handedOffToSteam"], true, "{at}: {answer}");
         assert_eq!(self.calls_to("open"), [json!(URL)], "{at}");
         assert_eq!(self.calls_to("steampoll_uninstall_start").len(), 1, "{at}");
         assert!(self.notices().is_empty(), "{at}");

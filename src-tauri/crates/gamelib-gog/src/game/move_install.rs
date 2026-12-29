@@ -269,6 +269,7 @@ async fn move_claimed(
         self_key: format!("gog:{app}"),
         same_game: Vec::new(),
         known_installs: joined_known(ctx, app, &inputs.known_installs),
+        known_titles: inputs.known_titles.clone(),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,
     };

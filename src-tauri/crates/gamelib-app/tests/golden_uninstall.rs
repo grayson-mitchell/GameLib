@@ -18,8 +18,8 @@ use gamelib_app::uninstall::steam::{
     BridgeRequest, PollSource, SteamRouteRequest, UninstallFailedNotice,
 };
 use gamelib_app::uninstall::{
-    uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall,
-    SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
+    finish_steam_uninstall, uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal,
+    Runner, RunnerCall, SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use serde_json::{json, Value};
 
@@ -400,6 +400,10 @@ impl UninstallPorts for Scripted<'_> {
     fn forget_game_config(&self, app_name: &str) {
         self.next(json!({ "forgetConfig": app_name }));
     }
+
+    fn await_steam(&self, request: &UninstallRequest) {
+        self.next(json!({ "awaitSteam": request.app_name }));
+    }
 }
 
 fn request_of(input: &Value, runner: Runner) -> UninstallRequest {
@@ -528,6 +532,28 @@ fn without_native_roots_the_route_is_never_asked() {
     };
     let expected = [effects[0].clone(), error_notification(), done()];
     run_on(&golden, &expected, host, false);
+}
+
+/// A hand-over removes none of the game's files; the finish removes what a finished uninstall removed at once.
+#[test]
+fn a_hand_over_to_steam_leaves_every_file_to_the_finish() {
+    for name in ["steam--success", "steam--remove-settings"] {
+        let (golden, mut effects) = case(name);
+        let route = effects
+            .iter()
+            .position(|effect| effect["rust"] == "steamlaunch_uninstall")
+            .unwrap();
+        let removals = effects.split_off(route + 1);
+        assert!(!removals.is_empty(), "{name}");
+        effects[route]["reply"]["result"]["handedOffToSteam"] = json!(true);
+        effects.push(json!({ "awaitSteam": golden["input"]["appName"] }));
+        run_on(&golden, &effects, Host::default(), false);
+
+        let removals = Value::Array(removals);
+        let port = Scripted::new(name, &golden["input"], &removals);
+        finish_steam_uninstall(&request_of(&golden["input"], Runner::Steam), &port);
+        assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+    }
 }
 
 #[test]

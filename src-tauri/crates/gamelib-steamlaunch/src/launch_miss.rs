@@ -84,7 +84,7 @@ fn steam_reports(ctx: &LaunchCtx, app_id: &str) -> bool {
 }
 
 /// The Steam root of the `defaultSteamPath` setting.
-fn steam_root(ctx: &LaunchCtx) -> Option<String> {
+pub(crate) fn steam_root(ctx: &LaunchCtx) -> Option<String> {
     ctx.store
         .global_settings()
         .and_then(|s| s.get("defaultSteamPath")?.as_str().map(str::to_string))

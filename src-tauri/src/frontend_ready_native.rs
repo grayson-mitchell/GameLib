@@ -154,7 +154,8 @@ pub(crate) trait ReadyHost: Send + Sync {
     fn claim_first(&self) -> bool;
     /// Marks the renderer ready (releasing the held pushes) and starts the download queue's resume timing.
     fn mark_ready(&self);
-    /// Tells the games layer the renderer listens (it re-sends `Playing` for each game it re-adopted at boot).
+    /// Tells the games layer the renderer listens (it re-sends `Playing` for each game that runs: a reloaded page has lost
+    /// its statuses, and its display-sleep hold follows them).
     fn announce_readopted_games(&self) -> Result<(), String>;
     /// The `showSnapWarning` setting (default true).
     fn show_snap_warning(&self) -> bool;
@@ -200,6 +201,19 @@ fn user_data_dir() -> Option<std::path::PathBuf> {
     crate::engine_dispatch::engine_ctx().map(|engine| engine.paths.user_data.clone())
 }
 
+/// Re-sends `Playing` for each running Steam game a launch watch follows or the RunningAppID poller reports.
+fn announce_steam_games() {
+    if let Some(installed) = gamelib_steamlaunch::ctx::current() {
+        gamelib_steamlaunch::watch::announce_playing(
+            &installed.base,
+            &installed.hosts.stop.watches,
+        );
+    }
+    if let Some(facade) = gamelib_steampoll::dispatch::facade::current() {
+        facade.running.announce();
+    }
+}
+
 impl ReadyHost for DispatchReadyHost {
     fn platform(&self) -> Platform {
         if cfg!(target_os = "macos") {
@@ -228,12 +242,17 @@ impl ReadyHost for DispatchReadyHost {
         crate::downloads_dispatch::on_frontend_ready();
         // 99-06: after the queue's call, the held update check, which waits longer than the queue does.
         crate::app_update_native::on_frontend_ready();
+        // The interrupted Steam installs the queue does not hold. Not when GameLib only starts a game.
+        if !self.cli_no_gui() {
+            crate::steam_reconcile::on_frontend_ready();
+        }
         // 98.4-07: the renderer can now be pushed to, so a link's held pushes are released and a later link is not a cold one.
         mark_ready();
     }
 
     fn announce_readopted_games(&self) -> Result<(), String> {
         crate::steambridge_dispatch::announce_bridged_games();
+        announce_steam_games();
         crate::launch_dispatch::rpc_launch_readopted_announce(&[]).map(|_| ())
     }
 

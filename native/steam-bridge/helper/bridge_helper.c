@@ -1821,12 +1821,16 @@ static void gl_manual_pump_into_ring(void) {
           // Fetch BEFORE the single unconditional free below, with the MAC size
           // of the expected struct (a wrong size makes Steam refuse the fetch).
           uint32_t macSize = gl_cr_mac_size(crId);
-          uint8_t buf[64];
+          uint8_t buf[GL_CR_MAX_MAC_SIZE];
           bool failed = false;
           memset(buf, 0, sizeof buf);
           if (macSize == 0 || macSize > sizeof buf || done.m_iCallback != crId ||
               done.m_cubParam != macSize) {
-            gl_cr_untrack(&g_cr, done.m_hAsyncCall);
+            // A Workshop query completes as a failure instead: the game awaits it
+            // and would otherwise wait forever.
+            if (crId != GL_CR_ID_UGC_QUERY_COMPLETED ||
+                !gl_cr_complete(&g_cr, done.m_hAsyncCall, NULL, 0, 1))
+              gl_cr_untrack(&g_cr, done.m_hAsyncCall);
             if (gl_logbudget_take(&g_cr_done_budget, crId, 1) == 1)
               logts_f("CBQ", "callresult iCallback=%d action=mismatch", (int)crId);
           } else {

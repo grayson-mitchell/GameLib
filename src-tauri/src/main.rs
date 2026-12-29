@@ -1811,6 +1811,8 @@ fn run_setup(
         // What a crashed or force-quit GameLib left in the bridge bottles. One directory listing here; the work runs on the
         // settle's own thread and never on a bottle whose game is still open.
         steambridge_dispatch::start_steambridge_boot_sweep();
+        // The after scripts of Steam games an earlier run left owed, read before a session picked up below can owe one anew.
+        steamlaunch_dispatch::settle_left_over_scripts();
         // A bridged game such a GameLib left open gets its session back, on a thread of its own.
         steambridge_dispatch::start_steambridge_adoption(std::path::Path::new(&paths.user_data));
         // Phase 93 (93-17, D-10, D-15): the download queue, over the launch context and the runners' contexts above, with

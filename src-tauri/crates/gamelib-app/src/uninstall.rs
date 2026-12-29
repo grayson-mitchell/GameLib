@@ -284,6 +284,8 @@ pub trait UninstallPorts {
     fn remove_shortcuts(&self, game: &Self::Game) -> Result<(), String>;
     fn remove_steam_shortcut(&self, game: &Self::Game) -> Result<(), String>;
     fn forget_game_config(&self, app_name: &str);
+    /// Keeps `request` until the uninstall poll ends: [`finish_steam_uninstall`] runs only if it sees the game gone.
+    fn await_steam(&self, request: &UninstallRequest);
 }
 
 /// One uninstall, from the `uninstalling` status to the terminal one.
@@ -321,16 +323,18 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
             send_status(ports, request, DONE);
             return;
         }
+        // The user can still press Cancel in Steam's window, so the game's files stay until the poll sees it gone.
+        RunEnd::HandedToSteam => {
+            ports.await_steam(request);
+            return;
+        }
     }
 
     // The game is uninstalled from here on: a refused or failed removal below is reported and does not undo that.
     if removes_prefix {
         remove_prefix(request, ports, &title);
     }
-    if request.should_remove_setting {
-        remove_settings_and_logs(request, ports);
-    }
-    remove_fix_file(request, ports);
+    remove_own_files(request, ports);
     // The ACF poller confirms a Steam uninstall, so it notifies and settles the tile.
     if !request.runner.client_managed() {
         ports.notify_uninstalled(&title);
@@ -338,9 +342,24 @@ pub fn uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
     }
 }
 
+/// The end of an uninstall handed to Steam, once the game is gone: the files [`uninstall`] left in place.
+pub fn finish_steam_uninstall<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    remove_own_files(request, ports);
+}
+
+/// GameLib's own files of the game: the settings and logs when asked for, and the fix file.
+fn remove_own_files<P: UninstallPorts>(request: &UninstallRequest, ports: &P) {
+    if request.should_remove_setting {
+        remove_settings_and_logs(request, ports);
+    }
+    remove_fix_file(request, ports);
+}
+
 /// How the store's uninstall ended.
 enum RunEnd {
     Uninstalled,
+    /// Steam was asked to uninstall; the game is still there.
+    HandedToSteam,
     /// It declined or failed, and has told the user itself.
     Stopped,
     /// The call did not answer, or answered something unreadable.
@@ -353,6 +372,7 @@ struct StoreReply {
     failed: bool,
     error: bool,
     abort: bool,
+    handed_to_steam: bool,
 }
 
 impl StoreReply {
@@ -367,6 +387,7 @@ impl StoreReply {
             failed: flag("failed"),
             error: error.is_some_and(|text| !text.is_empty()),
             abort: flag("abort"),
+            handed_to_steam: flag("handedOffToSteam"),
         })
     }
 }
@@ -429,6 +450,9 @@ fn settle<P: UninstallPorts>(ports: &P, reply: &StoreReply) -> RunEnd {
     }
     if reply.abort {
         return RunEnd::Stopped;
+    }
+    if reply.handed_to_steam {
+        return RunEnd::HandedToSteam;
     }
     RunEnd::Uninstalled
 }

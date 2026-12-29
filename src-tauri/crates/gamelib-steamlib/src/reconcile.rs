@@ -91,7 +91,7 @@ const STATE_UNINSTALLING: u32 = 2048;
 /// What a reconcile pass is for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReconcileMode {
-    /// The sidecar is ready: the resume surface, then the diff.
+    /// The renderer is ready: the resume surface, then the diff.
     Boot,
     /// The window gained focus: the diff.
     Focus,

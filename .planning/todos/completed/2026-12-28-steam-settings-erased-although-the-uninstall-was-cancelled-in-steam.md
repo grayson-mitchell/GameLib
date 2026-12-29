@@ -21,3 +21,7 @@ The game's downloaded fix file goes the same way, with or without the tick, on e
 ## Solution
 
 Remove the settings, the logs and the fix file only when the uninstall poll sees the game gone.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `fbd4a1fe7e`. The pending removal is held in memory only, so a quit of GameLib before Steam is done keeps the settings. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

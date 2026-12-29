@@ -472,7 +472,7 @@ fn readopted_announce_over(ctx: Option<&Arc<LaunchCtx>>, args: &[Value]) -> Resu
 }
 
 /// The `launch_readopted_announce` `rustInvoke` arm (88.3-12, D-19, Pitfall 9): the sidecar sends it on every `frontendReady`.
-/// It re-sends `gameStatusUpdate { status: 'playing' }` for each game the boot scan adopted, marks the context so a game adopted
+/// It re-sends `gameStatusUpdate { status: 'playing' }` for each game that runs, adopted or launched, marks the context so a game adopted
 /// later announces itself, and answers how many it announced. It takes no argument, so it only re-sends the status of entries
 /// the registry already proved. A registry read and a few pushes, so the sidecar keeps it inside the 60 s
 /// `RUST_INVOKE_TIMEOUT_MS`; before [`install`] the answer is `launch_readopted_announce:not-ready`.

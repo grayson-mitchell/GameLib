@@ -21,7 +21,7 @@
                 "SteamUser": "SteamUser019"
               },
               "stubbedInterfaces": [],
-              "shimExportSetVersion": "0c30c51972b4",
+              "shimExportSetVersion": "0fcaab82ed7d",
               "scannedAt": "2026-11-29T12:00:00.000Z",
               "originalFingerprints": {
                 "steam_api.dll.gamelib-orig": {
@@ -131,7 +131,7 @@
               "SteamUser": "SteamUser019"
             },
             "stubbedInterfaces": [],
-            "shimExportSetVersion": "0c30c51972b4",
+            "shimExportSetVersion": "0fcaab82ed7d",
             "scannedAt": "2026-11-29T12:00:00.000Z",
             "originalFingerprints": {
               "steam_api.dll.gamelib-orig": {

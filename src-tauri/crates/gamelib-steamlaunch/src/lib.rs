@@ -73,6 +73,8 @@ pub mod macho;
 pub mod ops;
 // The Play dispatch (90.2-17).
 pub mod play;
+// The play time, read again after a game ends (quick 261230-tdo).
+pub mod play_time;
 // The ports every op runs against and the `LaunchCtx` that bundles them (90.2-05).
 pub mod ports;
 // The process scan Stop reads (90.2-11).

@@ -2,8 +2,6 @@
 //! app exit. The crate is Tauri-free, so the shell implements [`FunnelShell`] and a context with none (the CLI,
 //! a headless run) skips every one of these: no window to hide, no blocker to hold, no app to exit.
 
-use std::sync::Mutex;
-
 /// The window and power facts of one launch. Every call is fire and forget except the blocker, which answers
 /// the id to stop it with (`None` when none could be started).
 pub trait FunnelShell: Send + Sync {
@@ -15,37 +13,6 @@ pub trait FunnelShell: Send + Sync {
     fn wake_lock_stop(&self, id: u32);
     /// `appState.exit()`: a launch made without a window ends the app with the game.
     fn exit_app(&self);
-}
-
-/// The display-sleep blocker a context holds (the TS launcher's per-instance `PowerState`): one id, held by
-/// the first launch that needs it and given back by the launch that ends while it is held.
-#[derive(Debug, Default)]
-pub struct PowerState {
-    display_id: Mutex<Option<u32>>,
-}
-
-impl PowerState {
-    pub fn new() -> PowerState {
-        PowerState::default()
-    }
-
-    fn slot(&self) -> std::sync::MutexGuard<'_, Option<u32>> {
-        self.display_id.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    /// Whether a blocker is held. An id of 0 counts as not held, as `!deps.power.displayId` did in the TS.
-    pub fn is_held(&self) -> bool {
-        matches!(*self.slot(), Some(id) if id != 0)
-    }
-
-    pub fn set(&self, id: Option<u32>) {
-        *self.slot() = id;
-    }
-
-    /// Takes the held id, leaving none: `None` when nothing is held (a `null` id in the TS).
-    pub fn take(&self) -> Option<u32> {
-        self.slot().take()
-    }
 }
 
 #[cfg(feature = "testing")]
@@ -144,23 +111,5 @@ pub mod testing {
         fn exit_app(&self) {
             self.note(ShellCall::ExitApp, "exit", vec![]);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_zero_id_is_not_a_held_blocker_and_take_gives_the_id_back_once() {
-        let power = PowerState::new();
-        assert!(!power.is_held());
-        power.set(Some(0));
-        assert!(!power.is_held());
-        power.set(Some(7));
-        assert!(power.is_held());
-        assert_eq!(power.take(), Some(7));
-        assert_eq!(power.take(), None);
-        assert!(!power.is_held());
     }
 }

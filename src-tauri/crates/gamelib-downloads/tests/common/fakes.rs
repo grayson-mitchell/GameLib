@@ -638,7 +638,10 @@ impl Host for FakeHost {
         };
         if let Some(hold) = hold {
             let _ = hold.entered.send(());
-            let _ = hold.release.recv_timeout(Duration::from_secs(10));
+            // A task woken from this one can sit in this worker's own slot, which no other worker
+            // takes from, so holding the thread would hold that task too. This hands them on.
+            let _ =
+                tokio::task::block_in_place(|| hold.release.recv_timeout(Duration::from_secs(10)));
         }
     }
 }

@@ -773,12 +773,35 @@ async fn a_move_case_with_one_field_edited_fails_naming_the_case_and_the_field()
     }
 }
 
+/// A destination in another store's install folder moves nothing, and the answer names that game.
+#[tokio::test]
+async fn a_move_into_another_games_install_moves_nothing_and_names_it() {
+    let (name, case) = case_named("move-unix--darwin");
+    let world = world(&name, &case, script_of(&name, &case).unwrap()).unwrap();
+    let mover = mover_of(&case);
+    let new_base = world.roots.expand(NEW_BASE);
+    let inputs: MoveInputs = serde_json::from_value(json!({
+        "knownInstalls": [{ "key": "gog:other", "path": new_base }],
+        "knownTitles": { "gog:other": "Other Game" }
+    }))
+    .unwrap();
+    let answer = nile_move_install(&world.ctx, APP, &new_base, &inputs, &mover)
+        .await
+        .unwrap()
+        .to_value();
+    assert_eq!(
+        answer["error"],
+        gamelib_launch::move_install::destination_inside(Some("Other Game"))
+    );
+    assert!(mover.calls().is_empty(), "no probe, no spawn, no delete");
+}
+
 #[tokio::test]
 async fn a_move_without_a_census_moves_nothing_and_says_so() {
     let (name, case) = case_named("move-unix--darwin");
     let inputs = MoveInputs {
         known_installs: None,
-        protected_roots: Vec::new(),
+        ..MoveInputs::empty()
     };
     let (world, mover, answer, before) = run_move(&name, &case, &inputs).await.expect("an answer");
     assert_eq!(

@@ -146,6 +146,13 @@ fn show_error(ctx: &ShortcutsCtx, game_title: &str, error: &str) {
     ui.show_dialog(&title, &message, "ERROR");
 }
 
+/// Writes each collected reason to the log, which the outcome's notice points at.
+fn note_errors(ctx: &ShortcutsCtx, errors: &[String]) {
+    for error in errors {
+        ctx.note(&format!("shortcuts steam: {error}"));
+    }
+}
+
 /// The result notification (`notifyFrontend`): the `key` text (its English `default`) for `game_title`,
 /// under the added or removed title.
 fn notify_frontend(ctx: &ShortcutsCtx, key: &str, default: &str, game_title: &str, adding: bool) {
@@ -341,6 +348,7 @@ pub async fn steam_add(
         Ok(folders) => folders,
         Err(error) => {
             ctx.note("shortcuts steam: no usable Steam userdata folder");
+            note_errors(ctx, std::slice::from_ref(&error));
             show_error(ctx, &game.title, &error);
             return false;
         }
@@ -422,6 +430,7 @@ pub async fn steam_add(
         added = true;
     }
 
+    note_errors(ctx, &errors);
     if !added {
         ctx.note("shortcuts steam: the game was not added to any Steam user");
         show_error(ctx, &game.title, &errors.join("\n"));
@@ -539,6 +548,7 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
         }
     }
 
+    note_errors(ctx, &errors);
     if errors.is_empty() && refused == 0 {
         // The game was on no Steam shortcut list: nothing to say.
         if !removed {
@@ -971,6 +981,110 @@ mod tests {
         );
         summary.entries.remove(1);
         assert!(proven_entry(&summary, "T", "A").is_none());
+    }
+
+    #[derive(Default)]
+    struct Lines(std::sync::Mutex<Vec<String>>);
+
+    impl crate::ctx::ShortcutsLog for Lines {
+        fn line(&self, text: &str) {
+            self.0.lock().expect("lines").push(text.to_string());
+        }
+    }
+
+    /// User `1001`'s file does not parse; every other user's parses, holds the game, and cannot be written.
+    struct FailingFiles;
+
+    impl SteamShortcutsFile for FailingFiles {
+        fn read(&self, path: &Path) -> Result<ShortcutsSummary, String> {
+            if path.components().any(|part| part.as_os_str() == "1001") {
+                return Err("parse: bad byte".to_string());
+            }
+            Ok(ShortcutsSummary {
+                exists: true,
+                parsed: true,
+                has_shortcuts_root: true,
+                root_is_list: true,
+                entries: vec![EntrySummary {
+                    has_app_name: true,
+                    has_exe: true,
+                    has_launch_options: true,
+                    app_name: Some("Game".to_string()),
+                    launch_options: Some("\"gamelib://launch?appName=app&runner=gog\"".to_string()),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })
+        }
+        fn apply(
+            &self,
+            _path: &Path,
+            _mutation: &ShortcutsMutation,
+        ) -> Result<crate::ctx::ApplyResult, String> {
+            Err("write: disk full".to_string())
+        }
+    }
+
+    /// A context over [`FailingFiles`], its log, and a Steam folder with a `shortcuts.vdf` for each of `users`.
+    fn failing_steam(
+        users: &[&str],
+    ) -> (
+        ShortcutsCtx,
+        std::sync::Arc<Lines>,
+        tempfile::TempDir,
+        ShortcutSettings,
+    ) {
+        let steam = tempfile::tempdir().expect("a temp dir");
+        for user in users {
+            let config = steam.path().join("userdata").join(user).join("config");
+            std::fs::create_dir_all(&config).expect("a config folder");
+            std::fs::write(config.join("shortcuts.vdf"), "x").expect("a file");
+        }
+        let lines = std::sync::Arc::new(Lines::default());
+        let mut ctx = proof_ctx(crate::ctx::Platform::Linux).with_log(lines.clone());
+        ctx.steam_files = Some(std::sync::Arc::new(FailingFiles));
+        let settings = ShortcutSettings {
+            add_desktop_shortcuts: false,
+            add_start_menu_shortcuts: false,
+            add_steam_shortcuts: true,
+            default_steam_path: Some(steam.path().display().to_string()),
+        };
+        (ctx, lines, steam, settings)
+    }
+
+    /// Whether some line holds each of `wanted`.
+    fn assert_logged(lines: &Lines, wanted: &[&str]) {
+        let lines = lines.0.lock().expect("lines");
+        for text in wanted {
+            assert!(
+                lines.iter().any(|line| line.contains(text)),
+                "{text}: {lines:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_removal_logs_why_a_file_was_corrupted_or_not_written() {
+        let (ctx, lines, _steam, settings) = failing_steam(&["1001", "1002"]);
+        assert!(!steam_remove(&ctx, &proof_game("app", "gog"), &settings));
+        assert_logged(
+            &lines,
+            &["is corrupted!", "parse: bad byte", "write: disk full"],
+        );
+    }
+
+    #[tokio::test]
+    async fn an_add_logs_why_a_user_was_left_out() {
+        // The other user already has the game, so the only sign of the bad file is the notice and the log.
+        let (ctx, lines, _steam, settings) = failing_steam(&["1001", "1002"]);
+        assert!(steam_add(&ctx, &proof_game("app", "gog"), &settings).await);
+        assert_logged(&lines, &["is corrupted!", "parse: bad byte"]);
+
+        let (ctx, lines, _steam, settings) = failing_steam(&["1002"]);
+        let mut unlisted = proof_game("other", "gog");
+        unlisted.title = "Unlisted".to_string();
+        assert!(!steam_add(&ctx, &unlisted, &settings).await);
+        assert_logged(&lines, &["write: disk full"]);
     }
 
     #[test]

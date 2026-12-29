@@ -9,7 +9,7 @@
 //! **Every branch of the TS funnel** is here, in the TS order (88.3-04 ported the tracer's path, 88.3-05 the
 //! rest): a missing install folder (the question, `done`, `abort`); the cloud-saves download and upload (the
 //! upload is announced by `syncing-saves` alone, with no `done` before it, quick 261128-dtb); the
-//! hide-window rule; the display-sleep blocker, started once per context and stopped on every end that began
+//! hide-window rule; the display-sleep blocker, held once per launch and given back on every end that began
 //! after its start (87-73 RF2); the per-game log and its two forced warnings (both follow the game settings' `verboseLogs`, quick 261128-dtd); every answer of the engine step
 //! (a refused, a thrown and a `use` whose overlay replaces the settings for everything after, and whose key is
 //! released after the after-script, a failed release logged and never replacing the result); the Wine check,
@@ -199,27 +199,60 @@ fn steps_of(ctx: &LaunchCtx) -> &dyn FunnelSteps {
     ctx.steps.as_deref().unwrap_or(&PRODUCTION)
 }
 
-/// Gives the display-sleep blocker back, once (`releaseDisplaySleepBlock`): every end of a launch that began after
-/// the blocker started goes through here.
-fn release_display_sleep(ctx: &LaunchCtx) {
-    let Some(id) = ctx.power.take() else {
-        return;
-    };
-    ctx.log_sink.general(
-        Prefix::Backend,
-        Level::Info,
-        "Stopping Display Power Saver Blocker",
-    );
-    if let Some(shell) = &ctx.shell {
-        shell.wake_lock_stop(id);
+/// One launch's own hold on the display-sleep blocker. The shell counts the holds, so the display may sleep only when no
+/// running game has one. Given back by [`DisplayHold::release`], or by the drop when a launch ends without reaching it.
+struct DisplayHold<'a> {
+    ctx: &'a LaunchCtx,
+    id: Option<u32>,
+}
+
+impl<'a> DisplayHold<'a> {
+    fn start(ctx: &'a LaunchCtx) -> DisplayHold<'a> {
+        ctx.log_sink.general(
+            Prefix::Backend,
+            Level::Info,
+            "Preventing display from sleep",
+        );
+        let id = ctx
+            .shell
+            .as_ref()
+            .and_then(|shell| shell.wake_lock_start("prevent-display-sleep"));
+        DisplayHold { ctx, id }
+    }
+
+    /// Gives the hold back, once.
+    fn release(&mut self) {
+        let Some(id) = self.id.take() else {
+            return;
+        };
+        self.ctx.log_sink.general(
+            Prefix::Backend,
+            Level::Info,
+            "Stopping Display Power Saver Blocker",
+        );
+        if let Some(shell) = &self.ctx.shell {
+            shell.wake_lock_stop(id);
+        }
+    }
+}
+
+impl Drop for DisplayHold<'_> {
+    fn drop(&mut self) {
+        self.release();
     }
 }
 
 /// The end of a launch that stops after the blocker and the per-game log began and before the game starts: the
 /// blocker is given back, the frontend gets `done` and the log is closed, in the order the engine step's catch
 /// used (87-73 RF2, quick 261128-dt7).
-fn end_before_launch(ctx: &LaunchCtx, app_name: &str, runner: RunnerName, log: &mut LaunchLog) {
-    release_display_sleep(ctx);
+fn end_before_launch(
+    ctx: &LaunchCtx,
+    app_name: &str,
+    runner: RunnerName,
+    display: &mut DisplayHold,
+    log: &mut LaunchLog,
+) {
+    display.release();
     send_status(ctx, app_name, runner, "done");
     log.close();
 }
@@ -498,18 +531,8 @@ async fn lead(
         }
     }
 
-    // Prevent the display from sleeping, once per context.
-    if !ctx.power.is_held() {
-        ctx.log_sink.general(
-            Prefix::Backend,
-            Level::Info,
-            "Preventing display from sleep",
-        );
-        if let Some(shell) = &ctx.shell {
-            ctx.power
-                .set(shell.wake_lock_start("prevent-display-sleep"));
-        }
-    }
+    // Prevent the display from sleeping while this game runs.
+    let mut display = DisplayHold::start(ctx);
 
     // The game's settings own `verboseLogs` (quick 261128-dtd). It decides the per-game log, its two forced warnings,
     // the Wine check's game-log lines and, through `launch_script_args`, the scripts' verbose flag. An engine overlay
@@ -562,7 +585,7 @@ async fn lead(
         Ok(answer) => answer,
         Err(word) => {
             // A launch whose engine step failed ends here: its status and its blocker end with it (87-73, RF2).
-            end_before_launch(ctx, &app_name, runner, &mut log);
+            end_before_launch(ctx, &app_name, runner, &mut display, &mut log);
             return Err(format!("launch:engine-step:{word}"));
         }
     };
@@ -583,7 +606,7 @@ async fn lead(
         }
     }
     if matches!(step, EngineStep::Refused(_)) {
-        end_before_launch(ctx, &app_name, runner, &mut log);
+        end_before_launch(ctx, &app_name, runner, &mut display, &mut log);
         return Ok(LaunchStatus::Abort);
     }
     // Only a `use` is released after the launch; the key outlives the match.
@@ -666,7 +689,7 @@ async fn lead(
         .await;
         match checked {
             Err(text) => {
-                end_before_launch(ctx, &app_name, runner, &mut log);
+                end_before_launch(ctx, &app_name, runner, &mut display, &mut log);
                 return Err(text);
             }
             Ok(false) => {
@@ -678,7 +701,7 @@ async fn lead(
                     Level::Error,
                     &format!("Was not possible to launch using {name}"),
                 );
-                end_before_launch(ctx, &app_name, runner, &mut log);
+                end_before_launch(ctx, &app_name, runner, &mut display, &mut log);
                 return Ok(LaunchStatus::Error);
             }
             Ok(true) => {}
@@ -704,7 +727,7 @@ async fn lead(
     .await
     {
         release_engine(ctx, steps, release_key.as_deref());
-        end_before_launch(ctx, &app_name, runner, &mut log);
+        end_before_launch(ctx, &app_name, runner, &mut display, &mut log);
         if let ScriptFailure::Missing { path } = failure {
             tell_script_missing(ctx, &title, &path).await;
         }
@@ -804,7 +827,7 @@ async fn lead(
         ctx.log_sink.general(Prefix::Backend, Level::Info, &line);
         log.close();
         release_engine(ctx, steps, release_key.as_deref());
-        release_display_sleep(ctx);
+        display.release();
         recent_add(ctx, steps, runner, &app_name, &title);
         send_status(ctx, &app_name, runner, "done");
         return Ok(if launched {
@@ -861,7 +884,7 @@ async fn lead(
         escaped(hooks.clear_presence(runner).await, "clear-presence")?;
     }
     // Stop the display sleep blocker.
-    release_display_sleep(ctx);
+    display.release();
 
     // Update playtime and last played date.
     let finished_ms = ctx.engine.clock.now_ms();

@@ -149,10 +149,14 @@ pub fn update_registered_game(
         return error_result(format!("Invalid Steam appId {app_id}"));
     }
 
-    // `readRunningAppId` (not strict): an unreadable registry reads as nothing running.
+    // `readRunningAppId` (not strict): an unreadable registry reads as nothing running. It asks about this game, since
+    // macOS otherwise answers the lowest of the games running.
     let running = ctx
         .poll
-        .op("steampoll_read_running_app_id", json!({ "strict": false }))
+        .op(
+            "steampoll_read_running_app_id",
+            json!({ "strict": false, "appId": app_id }),
+        )
         .ok()
         .and_then(|v| v.as_f64())
         .unwrap_or(0.0);

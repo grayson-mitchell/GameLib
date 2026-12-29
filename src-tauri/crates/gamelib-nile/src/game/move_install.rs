@@ -17,6 +17,7 @@
 //!
 //! **The census is the caller's** (D-20): the op is CLI-only in 92.2 and 92.3's shell supplies it (92.2-21).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use gamelib_launch::move_install::{
@@ -53,6 +54,9 @@ pub struct MoveInputs {
     pub known_installs: Option<Vec<Known>>,
     #[serde(default)]
     pub protected_roots: Vec<String>,
+    /// The title of each known install by its key, for a refusal that names the other game.
+    #[serde(default)]
+    pub known_titles: BTreeMap<String, String>,
 }
 
 impl MoveInputs {
@@ -61,6 +65,7 @@ impl MoveInputs {
         MoveInputs {
             known_installs: Some(Vec::new()),
             protected_roots: Vec::new(),
+            known_titles: BTreeMap::new(),
         }
     }
 }
@@ -187,6 +192,7 @@ async fn move_claimed(
         self_key: format!("nile:{app}"),
         same_game: Vec::new(),
         known_installs: known_installs(ctx, &inputs.known_installs),
+        known_titles: inputs.known_titles.clone(),
         protected_roots: protected_roots(ctx, &inputs.protected_roots),
         trust_root: None,
     };

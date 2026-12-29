@@ -739,7 +739,13 @@ impl LibOwner for Scripted {
 }
 
 impl PollOps for Scripted {
-    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+    fn op(&self, op: &str, mut args: Value) -> Result<Value, String> {
+        // The recorded TypeScript did not say which app it asked about.
+        if op == "steampoll_read_running_app_id" {
+            if let Some(args) = args.as_object_mut() {
+                args.remove("appId");
+            }
+        }
         self.take(op, wire_args(args))
     }
 }

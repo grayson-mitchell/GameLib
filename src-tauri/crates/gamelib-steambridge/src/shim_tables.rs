@@ -1440,17 +1440,17 @@ pub const SHIM64_SERVED: &[(&str, &str, ServedMode)] = &[
     (
         "STEAMUGC_INTERFACE_VERSION016",
         "SteamUGC",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMUGC_INTERFACE_VERSION017",
         "SteamUGC",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMUGC_INTERFACE_VERSION020",
         "SteamUGC",
-        ServedMode::Stub,
+        ServedMode::Wire,
     ),
     (
         "STEAMUSERSTATS_INTERFACE_VERSION011",

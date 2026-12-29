@@ -33,3 +33,7 @@ Decide first whether the pass is still wanted, now that the download queue offer
   resume (`.planning/debug/resolved/steam-startup-resume-crash.md`).
 - If no, remove `Boot`, `resume_surface` and the `steam.resumeAvailable.notify` string, and check first what else clears a stale
   breadcrumb or resume marker.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `eeb70700d5` with the "yes" option: a failed or cancelled install leaves the queue but keeps its files and marker, and only this pass clears a marker with nothing on disk. The notice comes at every start until the install is resumed or removed. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

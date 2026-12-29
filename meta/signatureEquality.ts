@@ -35,7 +35,8 @@ export function paramListsEqual(
   )
 }
 
-/** Families whose older versions are checked: the Phase 58 multiplayer set.
+/** Families whose older versions are checked: the Phase 58 multiplayer set and
+ * the SteamUGC query path.
  * Earlier phases hand-wired older versions with helper-side argument handling
  * (trailing null args, deprecated slots) and are out of this check's scope. */
 export const OLDER_VERSION_CHECKED_FAMILIES: ReadonlySet<string> = new Set([
@@ -45,5 +46,6 @@ export const OLDER_VERSION_CHECKED_FAMILIES: ReadonlySet<string> = new Set([
   'SteamNetworkingMessages',
   'SteamMatchmaking',
   'SteamMatchmakingServers',
-  'SteamFriends'
+  'SteamFriends',
+  'SteamUGC'
 ])

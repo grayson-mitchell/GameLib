@@ -36,6 +36,9 @@ use crate::ports::{ExplainedOutput, HelperFailure, InstallCtx};
 /// (the TS `clearPendingAdoption` + `pushSteamAdoptionStatus` halves of `clearAndUnwatchPendingAdoption`).
 pub const CLEAR_PENDING_ADOPTION: &str = "clearPendingAdoption";
 
+/// The reply key of an uninstall Steam was asked to do: the game is still there until the uninstall poll sees it gone.
+pub const HANDED_OFF_TO_STEAM: &str = "handedOffToSteam";
+
 /// EAppUpdateError "not installed"; also what a signed-out Steam answers.
 const EAPPUPDATE_NOT_INSTALLED: i64 = 18;
 /// EAppUpdateError "app running" (live gate D, 2026-11-07).
@@ -201,6 +204,13 @@ pub(crate) fn exec_ok_clearing_adoption() -> Value {
     let mut out = exec_ok();
     out.insert(CLEAR_PENDING_ADOPTION.into(), json!(true));
     Value::Object(out)
+}
+
+/// [`exec_ok_clearing_adoption`] for an uninstall Steam now does.
+pub(crate) fn exec_ok_handed_to_steam() -> Value {
+    let mut out = exec_ok_clearing_adoption();
+    out[HANDED_OFF_TO_STEAM] = json!(true);
+    out
 }
 
 // ---------------------------------------------------------------------------------------------

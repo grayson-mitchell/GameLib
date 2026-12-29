@@ -18,11 +18,17 @@
 //! - every tree removal goes through `safety_dispatch`, which runs the `gamelib-safety` guard and
 //!   evicts what it deleted. This file deletes nothing itself.
 //!
+//! An uninstall handed to Steam leaves the game's settings, logs and fix file in place and is kept in [`HandedToSteam`], in
+//! memory only. The uninstall poll's end takes it ([`steam_uninstall_ended`]): the files go when the poll saw the game
+//! gone, and stay after a cancel, a timeout or a quit.
+//!
 //! No log line names a path or a title.
 
 use super::*;
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::PoisonError;
 
 use gamelib_app::game::HostOs;
 use gamelib_app::uninstall::steam::{
@@ -68,6 +74,33 @@ const SHUTTING_DOWN: &str = "uninstall:shutting-down";
 /// text names no path and no title.
 const BUSY: &str = "uninstall:busy";
 
+/// The uninstalls Steam was asked to do and the poll still follows, by app id. A later hand-over of the same game
+/// replaces the earlier one, and with it the choice about the settings.
+#[derive(Clone, Default)]
+pub(crate) struct HandedToSteam(Arc<Mutex<HashMap<String, UninstallRequest>>>);
+
+impl HandedToSteam {
+    /// The running app's one. Tests never use it.
+    fn global() -> HandedToSteam {
+        static GLOBAL: OnceLock<HandedToSteam> = OnceLock::new();
+        GLOBAL.get_or_init(HandedToSteam::default).clone()
+    }
+
+    fn keep(&self, request: &UninstallRequest) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(request.app_name.clone(), request.clone());
+    }
+
+    fn take(&self, app_id: &str) -> Option<UninstallRequest> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .remove(app_id)
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The env
 // ---------------------------------------------------------------------------------------------
@@ -112,6 +145,8 @@ pub(crate) trait UninstallShell: Send + Sync {
     fn protected_bottle_names(&self) -> Vec<String>;
     /// `shortcuts_remove` or `shortcuts_steam_remove`.
     fn shortcut_op(&self, op: CrateOp, request: Value) -> Result<(), String>;
+    /// Whether the uninstall poll of `app_id` runs.
+    fn uninstall_poll_active(&self, app_id: &str) -> bool;
     /// The next Steam notice sequence number.
     fn next_notice_seq(&self) -> u64;
     /// Shows an OS notification.
@@ -142,6 +177,8 @@ pub(crate) struct UninstallEnv {
     pub(crate) shutdown: Shutdown,
     /// The games with a move or uninstall running: `GamesInFlight::global()` in the app, shared with the move.
     pub(crate) in_flight: GamesInFlight,
+    /// The uninstalls Steam does: `HandedToSteam::global()` in the app.
+    pub(crate) handed_to_steam: HandedToSteam,
 }
 
 impl UninstallEnv {
@@ -162,6 +199,7 @@ impl UninstallEnv {
             native,
             shutdown: gamelib_core::shutdown::global().clone(),
             in_flight: GamesInFlight::global(),
+            handed_to_steam: HandedToSteam::global(),
         }
     }
 
@@ -578,6 +616,16 @@ impl UninstallPorts for ProdPorts<'_> {
 
     // The shell holds no per-game settings object: every read goes to the store host, which the eviction cleared.
     fn forget_game_config(&self, _app_name: &str) {}
+
+    fn await_steam(&self, request: &UninstallRequest) {
+        self.env.handed_to_steam.keep(request);
+        // Kept before this read, so a poll that ends in between has taken it; with no poll nothing would.
+        if !self.env.shell.uninstall_poll_active(&request.app_name)
+            && self.env.handed_to_steam.take(&request.app_name).is_some()
+        {
+            shell_log("uninstall: no poll follows the uninstall in Steam; the game's settings and fix file stay");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -618,6 +666,52 @@ pub(crate) async fn uninstall_with(
         );
     })
     .await
+}
+
+/// The rest of an uninstall Steam did, once the game is gone. Same shape as [`uninstall_with`]: the settings barrier, then
+/// a plain thread under a registrant; nothing is removed once exit has begun.
+async fn finish_with(env: UninstallEnv, request: UninstallRequest) -> Result<(), String> {
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    on_plain_thread("uninstall-finish", move || {
+        let _held = registrant;
+        gamelib_app::uninstall::finish_steam_uninstall(
+            &request,
+            &ProdPorts {
+                env: &env,
+                request: &request,
+            },
+        );
+    })
+    .await
+}
+
+/// The kept request of a poll that ended, when there is something left to remove for it. Taken either way.
+fn ended_request(kept: &HandedToSteam, app_id: &str, gone: bool) -> Option<UninstallRequest> {
+    kept.take(app_id).filter(|_| gone)
+}
+
+/// The uninstall poll of `app_id` ended (`PollHost::uninstall_ended`). Returns at once.
+pub(crate) fn steam_uninstall_ended(app_id: &str, gone: bool) {
+    let Some(request) = ended_request(&HandedToSteam::global(), app_id, gone) else {
+        return;
+    };
+    let Some(engine) = engine_dispatch::engine_ctx().cloned() else {
+        return;
+    };
+    let env = UninstallEnv::production(engine, NATIVE.get().cloned());
+    tauri::async_runtime::spawn(async move {
+        if finish_with(env, request).await.is_err() {
+            shell_log(
+                "uninstall: the settings and fix file of a game Steam uninstalled were not removed",
+            );
+        }
+    });
 }
 
 /// The native context the boot built, for a caller that has none of its own.
@@ -790,6 +884,12 @@ impl UninstallShell for ProdShell {
         }
     }
 
+    fn uninstall_poll_active(&self, app_id: &str) -> bool {
+        use gamelib_steampoll::{dispatch::facade, registry::PollKind};
+        facade::current()
+            .is_some_and(|facade| facade.registry.is_active(PollKind::Uninstall, app_id))
+    }
+
     fn next_notice_seq(&self) -> u64 {
         gamelib_steampoll::dispatch("steampoll_next_notice_seq", &[])
             .ok()
@@ -878,6 +978,7 @@ pub(crate) mod tests {
         bottle_reply: Mutex<Value>,
         route_reply: Mutex<Value>,
         bridge_reply: Mutex<Result<Value, String>>,
+        poll_active: Mutex<bool>,
         shutdown: Shutdown,
         held_during_store_op: Mutex<Vec<&'static str>>,
         /// Runs once, first thing in the next store op: a test's way to act while an uninstall is mid-flight.
@@ -994,6 +1095,10 @@ pub(crate) mod tests {
             Ok(())
         }
 
+        fn uninstall_poll_active(&self, _app_id: &str) -> bool {
+            *self.poll_active.lock().unwrap()
+        }
+
         fn next_notice_seq(&self) -> u64 {
             41
         }
@@ -1011,6 +1116,7 @@ pub(crate) mod tests {
         frames: Arc<Frames>,
         hole: bool,
         in_flight: GamesInFlight,
+        handed_to_steam: HandedToSteam,
     }
 
     impl Rig {
@@ -1051,6 +1157,7 @@ pub(crate) mod tests {
                 bottle_reply: Mutex::new(json!({ "outcome": "not-bottle-backed" })),
                 route_reply: Mutex::new(json!({ "result": { "stdout": "", "stderr": "" } })),
                 bridge_reply: Mutex::new(Ok(json!({ "outcome": "removed" }))),
+                poll_active: Mutex::new(true),
                 shutdown: Shutdown::new(),
                 held_during_store_op: Mutex::new(Vec::new()),
                 mid_op: Mutex::new(None),
@@ -1062,6 +1169,7 @@ pub(crate) mod tests {
                 frames: Arc::default(),
                 hole: false,
                 in_flight: GamesInFlight::default(),
+                handed_to_steam: HandedToSteam::default(),
             }
         }
 
@@ -1085,6 +1193,7 @@ pub(crate) mod tests {
                 native: None,
                 shutdown: self.shell.shutdown.clone(),
                 in_flight: self.in_flight.clone(),
+                handed_to_steam: self.handed_to_steam.clone(),
             }
         }
 
@@ -1380,6 +1489,84 @@ pub(crate) mod tests {
         assert!(!fixes.join("l1-epic.json").exists());
         assert!(fixes.join("l1-gog.json").is_file());
         assert_eq!(rig.statuses(), ["uninstalling", "done"]);
+    }
+
+    /// A Steam game with settings, a log and a fix file, whose uninstall Steam was asked to do.
+    fn handed_over(settings: bool) -> (Rig, [PathBuf; 3]) {
+        let rig = Rig::new();
+        *rig.shell.route_reply.lock().unwrap() =
+            json!({ "result": { "stdout": "", "stderr": "", "handedOffToSteam": true } });
+        let config = rig.root().join("GamesConfig");
+        let files = [
+            config.join("440.json"),
+            config.join("440.log"),
+            rig.root().join("fixes/440-steam.json"),
+        ];
+        for file in &files {
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"{}").unwrap();
+        }
+        rig.run(Runner::Steam, "440", false, settings);
+        assert_eq!(files.each_ref().map(|file| file.exists()), [true; 3]);
+        assert!(rig.shell.called("remove").is_empty());
+        (rig, files)
+    }
+
+    /// What `steam_uninstall_ended` does, over the rig.
+    fn end_poll(rig: &Rig, gone: bool) {
+        if let Some(request) = ended_request(&rig.handed_to_steam, "440", gone) {
+            tauri::async_runtime::block_on(finish_with(rig.env(), request)).unwrap();
+        }
+    }
+
+    #[test]
+    fn uninstall_native_a_steam_hand_over_removes_the_files_only_when_the_game_is_gone() {
+        for (settings, left) in [(true, [false; 3]), (false, [true, true, false])] {
+            let (rig, files) = handed_over(settings);
+            end_poll(&rig, true);
+            assert_eq!(files.each_ref().map(|file| file.exists()), left);
+        }
+    }
+
+    #[test]
+    fn uninstall_native_a_cancelled_steam_uninstall_keeps_the_files_for_good() {
+        let (rig, files) = handed_over(true);
+        end_poll(&rig, false);
+        // A later poll does not find the old request.
+        end_poll(&rig, true);
+        assert_eq!(files.each_ref().map(|file| file.exists()), [true; 3]);
+    }
+
+    #[test]
+    fn uninstall_native_a_later_hand_over_replaces_the_choice_about_the_settings() {
+        let (rig, files) = handed_over(true);
+        rig.run(Runner::Steam, "440", false, false);
+        end_poll(&rig, true);
+        assert_eq!(
+            files.each_ref().map(|file| file.exists()),
+            [true, true, false]
+        );
+    }
+
+    #[test]
+    fn uninstall_native_a_hand_over_no_poll_follows_is_not_kept() {
+        let (rig, files) = handed_over(true);
+        *rig.shell.poll_active.lock().unwrap() = false;
+        rig.run(Runner::Steam, "440", false, true);
+        end_poll(&rig, true);
+        assert_eq!(files.each_ref().map(|file| file.exists()), [true; 3]);
+    }
+
+    #[test]
+    fn uninstall_native_a_steam_uninstall_that_ends_at_exit_removes_nothing() {
+        let (rig, files) = handed_over(true);
+        rig.shell.shutdown.drain(Duration::ZERO);
+        let request = ended_request(&rig.handed_to_steam, "440", true).unwrap();
+        assert_eq!(
+            tauri::async_runtime::block_on(finish_with(rig.env(), request)),
+            Err(SHUTTING_DOWN.to_string())
+        );
+        assert_eq!(files.each_ref().map(|file| file.exists()), [true; 3]);
     }
 
     #[test]

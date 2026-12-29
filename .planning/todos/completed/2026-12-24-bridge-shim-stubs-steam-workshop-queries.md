@@ -26,3 +26,7 @@ Forward the read-only query path first (create, configure, send, read results, r
 `SteamUGCQueryCompleted_t` call result, which today completes at once as a failure so games do not wait forever. Keep that
 behaviour for whatever stays stubbed. Subscribed items, downloads and their install paths are a second step: the paths come from Mac
 Steam and need mapping into the bottle. Uploads change the user's Steam account content, so decide on those separately.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+The first step is built in `7bf926468d`: the read-only query path of UGC 016, 017 and 020 goes to Mac Steam. Never run against real Steam. Subscribe, downloads, install paths and uploads stay stubbed and need a new todo if wanted. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.
