@@ -35,3 +35,9 @@ window is raised) until the game's window can be raised.
 
 A bottled Play keeps GameLib visible through "Waiting for Steam" until a game or Steam window is
 raised in front. Checked live on this Mac.
+
+## Update 2026-12-29 (quick 261229-v7o, 3fb4acaf25)
+
+Fixed in code; only the live check is left. The hide was the raise loop's ~18 s give-up, next to the 20 s start of
+"Waiting for Steam". The loop no longer hides GameLib. Restart `pnpm tauri:dev`, exit bottled Steam, press Play on XCOM
+(200510): GameLib stays visible through "Waiting for Steam", then the game comes to the front.
