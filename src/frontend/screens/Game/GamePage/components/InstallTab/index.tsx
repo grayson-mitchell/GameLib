@@ -86,7 +86,7 @@ const InstallTab = ({ gameInfo, platform, handleUpdate, hasUpdate }: Props) => {
         <HumbleOriginInfo gameInfo={gameInfo} />
         <NativePortInfo gameInfo={gameInfo} platform={platform} />
       </div>
-      <OptInDlcRows gameInfo={gameInfo} />
+      <OptInDlcRows gameInfo={gameInfo} gates={gates} />
       <IntegrationRows gameInfo={gameInfo} platform={platform} />
       {gameInfo.is_installed && (
         <DangerZone gameInfo={gameInfo} gates={gates} />

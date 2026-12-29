@@ -10,6 +10,8 @@ import type { GameContextType } from 'frontend/types'
  * D-11: while a long action runs, only the actions that conflict with it are
  * disabled (Verify, Modify, Set folder and Uninstall during a move); the ones
  * that do not (Open, Open prefix, Open saves folder, What's new) stay live.
+ * The Optional content switches (`optInDlc`) are gated too, unlike the other
+ * switch rows: they queue an update that writes the install folder.
  *
  * Open shows for every installed game, as the deleted ⋮ Browse Files did
  * (gated on isInstalled alone, WR-02, D-14). Move, Set folder, Modify and
@@ -33,6 +35,7 @@ export type InstallActionId =
   | 'uninstall'
   | 'removeAllCopies'
   | 'locate'
+  | 'optInDlc'
 
 export type GateReason =
   | 'uninstalling'
@@ -161,6 +164,8 @@ export function installActionGates({
     openSaves: unaffected(isInstalled && cloudSavesAvailable),
     uninstall: conflicting(isInstalled),
     removeAllCopies: conflicting(isInstalled && isSteam),
-    locate
+    locate,
+    // Third-party managed games are not excluded: their rows render too.
+    optInDlc: conflicting(isInstalled && isSteam)
   }
 }

@@ -1,14 +1,19 @@
 import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { isStore } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
 import type { SteamOptInDlcEntry, SteamOptInDlcInfo } from 'common/types/steam'
 import { size, updateGame } from 'frontend/helpers'
 import GameContext from '../../../GameContext'
+import type {
+  InstallActionGate,
+  InstallActionId
+} from '../../actions/installActionGates'
+import { gateReasonText } from './gateReasonText'
 import { SwitchRow } from './SwitchRow'
 
 interface Props {
   gameInfo: GameInfo
+  gates: Record<InstallActionId, InstallActionGate>
 }
 
 /** The one change in flight: which DLC, the state it should reach, and whether the game has shown busy. */
@@ -31,12 +36,15 @@ interface Pending {
  * ownership is unknown is still offered (D-05): the depot ownership gate refuses an unowned DLC
  * and the re-read then shows the failure inline.
  *
+ * A change queues an update that writes the install folder, so a switch and its Retry wait for
+ * whatever else has the install, a running game included, and give that reason (D-11).
+ *
  * The group renders only when a row applies. The raw error reaches the log only.
  */
-const OptInDlcRows = ({ gameInfo }: Props) => {
+const OptInDlcRows = ({ gameInfo, gates }: Props) => {
   const { t } = useTranslation('gamelib')
   const { app_name: appName, runner } = gameInfo
-  const isInstalled = Boolean(gameInfo.is_installed)
+  const gate = gates.optInDlc
   const { is } = useContext(GameContext)
   const gameBusy = Boolean(is.updating || is.queued || is.installing)
 
@@ -46,7 +54,7 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
     null
   )
 
-  const applies = isStore(runner, 'steam') && isInstalled
+  const applies = gates.optInDlc.show
 
   useEffect(() => {
     setInfo(null)
@@ -108,8 +116,9 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
   if (shown.length === 0) return null
 
   const change = (entry: SteamOptInDlcEntry, want: boolean) => {
-    // Defence in depth: the row is inert for a Steam-managed copy, and so is this.
-    if (info.manage !== 'gamelib') return
+    // Defence in depth: the row is inert for a Steam-managed copy or a closed gate, and so is
+    // this.
+    if (info.manage !== 'gamelib' || gate.disabled) return
     const desired = info.entries
       .filter((e) => e.installed && e.appId !== entry.appId)
       .map((e) => e.appId)
@@ -131,7 +140,13 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
   }
 
   const steamManaged = info.manage !== 'gamelib'
-  const otherBusy = pending !== null || gameBusy
+  const busyText = t(
+    'gamepage.installTab.optInDlc.busy',
+    'Wait for the current download or update to finish.'
+  )
+  // Why a row that is not the one being changed is held. `busyText` covers the gap between a
+  // change being sent and its status arriving.
+  const heldReason = gate.reason ? gateReasonText(gate.reason, t) : busyText
 
   return (
     <section className="installGroup">
@@ -148,7 +163,14 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
         const isPending = pending?.appId === entry.appId
         const rowFailed =
           failed?.appId === entry.appId && !isPending ? failed : null
-        const disabled = steamManaged || (otherBusy && !isPending)
+        const disabled =
+          steamManaged || (!isPending && (pending !== null || gate.disabled))
+        const disabledReason = steamManaged
+          ? t(
+              'gamepage.installTab.optInDlc.steamManaged',
+              "Steam manages this copy. Turn optional content on or off in Steam: the game's Properties → DLC."
+            )
+          : heldReason
         return (
           <SwitchRow
             key={entry.appId}
@@ -163,17 +185,7 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
                 : t('gamepage.installTab.switch.removing', 'Removing…')
             }
             disabled={disabled}
-            disabledReason={
-              steamManaged
-                ? t(
-                    'gamepage.installTab.optInDlc.steamManaged',
-                    "Steam manages this copy. Turn optional content on or off in Steam: the game's Properties → DLC."
-                  )
-                : t(
-                    'gamepage.installTab.optInDlc.busy',
-                    'Wait for the current download or update to finish.'
-                  )
-            }
+            disabledReason={disabledReason}
             failure={
               rowFailed
                 ? {
@@ -184,12 +196,7 @@ const OptInDlcRows = ({ gameInfo }: Props) => {
                     ),
                     retryLabel: t('gamepage.installTab.retry', 'Retry'),
                     retryDisabled: disabled,
-                    retryDisabledReason: disabled
-                      ? t(
-                          'gamepage.installTab.optInDlc.busy',
-                          'Wait for the current download or update to finish.'
-                        )
-                      : undefined,
+                    retryDisabledReason: disabled ? disabledReason : undefined,
                     onRetry: () => change(entry, rowFailed.want)
                   }
                 : undefined

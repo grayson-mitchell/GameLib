@@ -1044,7 +1044,10 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
   function render(game: GameInfo, isOverrides: RenderOptions['is'] = {}) {
     harness.__setContext({ is: makeIs(isOverrides), runner: game.runner })
     harness.__beginRender()
-    return OptInDlcRows({ gameInfo: game }) as ReactElement<Props> | null
+    return OptInDlcRows({
+      gameInfo: game,
+      gates: gatesFor(game, makeIs(isOverrides))
+    }) as ReactElement<Props> | null
   }
 
   // First render queues the read; flush runs it; settle lets it resolve; render shows it.
@@ -1233,6 +1236,73 @@ describe('OptInDlcRows (quick 261122-rgi)', () => {
     const row = rowsOf(await mount(makeGame('steam'), { updating: true }))[0]
     expect(row?.props.disabled).toBe(true)
     expect(String(row?.props.disabledReason)).toContain('Wait for')
+  })
+
+  describe('WR-09: the rows wait for whatever else has the install', () => {
+    const oneOff = () =>
+      answer('gamelib', [dlc('1', false, true), dlc('2', true, true)])
+
+    it.each([
+      ['moving', 'Wait for the move to finish'],
+      ['reparing', 'Wait for the verify to finish'],
+      ['uninstalling', 'Wait for the uninstall to finish'],
+      ['syncing', 'Wait for the save sync to finish'],
+      ['launching', 'Wait for the game to start'],
+      ['playing', 'Quit the game first']
+    ] as const)(
+      'is.%s disables every switch and dispatches nothing',
+      async (flag, reason) => {
+        mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+        const rows = rowsOf(await mount(makeGame('steam'), { [flag]: true }))
+        expect(rows).toHaveLength(2)
+        for (const row of rows) {
+          expect(row.props.disabled).toBe(true)
+          expect(row.props.disabledReason).toBe(reason)
+          ;(row.props.onToggle as () => void)()
+        }
+        expect(mockApi.updateGame).not.toHaveBeenCalled()
+      }
+    )
+
+    it('the Retry of a failed change follows the same gate and reason', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+      mockApi.updateGame.mockRejectedValue(new Error('ipc closed'))
+      const tree = await mount(game)
+      ;(rowsOf(tree)[0]?.props.onToggle as () => void)()
+      await settle()
+      mockApi.updateGame.mockClear()
+
+      const failure = failuresOf(render(game, { playing: true }))[0]
+      expect(failure?.props.retryDisabled).toBe(true)
+      expect(failure?.props.retryDisabledReason).toBe('Quit the game first')
+      ;(failure?.props.onRetry as () => void)()
+      expect(mockApi.updateGame).not.toHaveBeenCalled()
+    })
+
+    it('the row being changed stays busy, not disabled, while its own update is queued and runs', async () => {
+      const game = makeGame('steam')
+      mockApi.getSteamOptInDlc.mockResolvedValue(oneOff())
+      const tree = await mount(game)
+      ;(rowsOf(tree)[0]?.props.onToggle as () => void)()
+
+      for (const flag of ['queued', 'updating'] as const) {
+        const rows = rowsOf(await step(game, { [flag]: true }))
+        expect(rows[0]?.props.busy).toBe(true)
+        expect(rows[0]?.props.disabled).toBe(false)
+        expect(rows[1]?.props.disabled).toBe(true)
+        expect(String(rows[1]?.props.disabledReason)).toContain('Wait for')
+      }
+    })
+
+    it('a Steam-managed copy keeps its Steam reason, also while the game is playing', async () => {
+      mockApi.getSteamOptInDlc.mockResolvedValue(
+        answer('steam', [dlc('1', false, true)])
+      )
+      const row = rowsOf(await mount(makeGame('steam'), { playing: true }))[0]
+      expect(row?.props.disabled).toBe(true)
+      expect(String(row?.props.disabledReason)).toContain('Properties')
+    })
   })
 })
 
