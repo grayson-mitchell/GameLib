@@ -9,7 +9,7 @@
 //! reports a caller's result once, in caller order, on the tape: the order the TS recorder wrote them in.
 //!
 //! **Documented differences** (this file's copy of what `deltas.json` of the funnel documents, plus the ones
-//! only this slice meets; `golden/single_flight/deltas.json` holds two, the last two in the list):
+//! only this slice meets; `golden/single_flight/deltas.json` holds three, the last three in the list):
 //! - `events-bus-emit`: the Rust funnel emits the frontend message only; `bus` events are dropped.
 //! - `open-game-log`: the TS driver recorded the moment its log writer was created. The Rust funnel owns the
 //!   writer and has no such call; what the event proved (a joiner opens no second log) is compared through the
@@ -35,6 +35,8 @@
 //!   recorded text as a label.
 //! - `non-steam-join-shows-the-already-starting-notice` (`golden/single_flight/deltas.json`, quick 261128-dtf): the
 //!   launcher replay's context writes its UI calls to the tape, and the joiner's notice follows its WR-03 line.
+//! - `each-launch-holds-the-display-itself` (`golden/single_flight/deltas.json`, quick 261230-tdo): a launch beside a
+//!   running one takes and gives back a display-sleep hold of its own.
 //!
 //! A count floor lives here next to the replay, so editing the JSON alone cannot lower the bar.
 
@@ -51,7 +53,8 @@ use gamelib_engine::sinks::EngineUi;
 use gamelib_engine::testing::{RecordingUi, UiEvent};
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::funnel::flights::{Enter, FlightGuard, LaunchFlights};
-use gamelib_launch::funnel::shell::testing::RecordingShell;
+use gamelib_launch::funnel::log::END_OF_LOG;
+use gamelib_launch::funnel::shell::testing::{RecordingShell, ShellCall};
 use gamelib_launch::funnel::steps::testing::RecordingSteps;
 use gamelib_launch::funnel::testing::Tape;
 use gamelib_launch::funnel::{run::run_launch, FunnelHost, LaunchParams, LaunchStatus};
@@ -79,6 +82,11 @@ const COLON_CASE: &str = "single-flight--the-key-is-runner-and-app-name-joined-b
 const JOIN_NOTICE_DELTA: &str = "non-steam-join-shows-the-already-starting-notice";
 /// The one case whose recording holds a WR-03 joiner line: the only place the notice is owed.
 const JOIN_CASE: &str = "launcher_launchSingleFlight--launcheventcallback-single-flight-wr-03-runs-the-body-once-for-two-concurrent-calls-and-shares-the-result";
+/// This test's own copy of the third delta's name in `golden/single_flight/deltas.json`.
+const OWN_HOLD_DELTA: &str = "each-launch-holds-the-display-itself";
+/// The one case whose recording runs two games at once.
+const OWN_HOLD_CASE: &str =
+    "launcher_launchSingleFlight--launcheventcallback-single-flight-wr-03-does-not-join-a-different-appname";
 /// This test's own copy of the notice's default text, the Steam dispatch's (`gamelib:steam.bridge.alreadyLaunching`).
 const ALREADY_STARTING_TEXT: &str = "This game is already starting. Wait for its window to open.";
 
@@ -710,6 +718,42 @@ fn join_notice_reshape(events: Vec<Value>) -> (Vec<Value>, bool) {
     (out, inserted)
 }
 
+/// `each-launch-holds-the-display-itself`: a launch the TS gave no hold, since another game held the one blocker, gets the
+/// start pair after its first `launching` and the stop pair after its log's end. Answers the events and whether anything
+/// was inserted.
+fn own_hold_reshape(events: Vec<Value>) -> (Vec<Value>, bool) {
+    let pair = |text: &str, member: &str| {
+        [
+            json!({ "event": "log", "level": "info", "prefix": "Backend", "text": text }),
+            json!({ "event": "appState", "member": member }),
+        ]
+    };
+    let mut begun: BTreeSet<String> = BTreeSet::new();
+    let mut inserted = false;
+    let mut out = Vec::with_capacity(events.len() + 4);
+    for (at, event) in events.iter().enumerate() {
+        out.push(event.clone());
+        let status = &event["args"][0];
+        let owed = if event["event"] == "frontend" && status["status"] == "launching" {
+            begun
+                .insert(status["appName"].to_string())
+                .then(|| pair("Preventing display from sleep", "wakeLock.start"))
+        } else if event["event"] == "gameLog" && event["raw"] == END_OF_LOG {
+            Some(pair(
+                "Stopping Display Power Saver Blocker",
+                "wakeLock.stop",
+            ))
+        } else {
+            None
+        };
+        if let Some(pair) = owed.filter(|pair| events.get(at + 1) != Some(&pair[0])) {
+            out.extend(pair);
+            inserted = true;
+        }
+    }
+    (out, inserted)
+}
+
 fn pretty(events: &[Value]) -> String {
     events
         .iter()
@@ -770,6 +814,12 @@ fn golden_single_flight_compared_at_its_floor() {
         want = noticed;
         if inserted {
             applied.insert(JOIN_NOTICE_DELTA.to_string());
+        }
+        let (held, inserted) = own_hold_reshape(want);
+        want = held;
+        if inserted {
+            assert_eq!(id, OWN_HOLD_CASE, "the one case with two games at once");
+            applied.insert(OWN_HOLD_DELTA.to_string());
         }
         assert_eq!(
             events,
@@ -1248,7 +1298,11 @@ fn the_single_flight_deltas_file_records_the_pair_key() {
     let deltas = deltas.as_object().expect("deltas.json is an object");
     assert_eq!(
         deltas.keys().cloned().collect::<BTreeSet<_>>(),
-        BTreeSet::from([PAIR_KEY_DELTA.to_string(), JOIN_NOTICE_DELTA.to_string()])
+        BTreeSet::from([
+            PAIR_KEY_DELTA.to_string(),
+            JOIN_NOTICE_DELTA.to_string(),
+            OWN_HOLD_DELTA.to_string()
+        ])
     );
     let reason = deltas[PAIR_KEY_DELTA]
         .as_str()
@@ -1338,4 +1392,52 @@ fn the_single_flight_deltas_file_records_the_join_notice() {
     let mut without = reshaped.clone();
     without.remove(at);
     assert_eq!(without, recorded, "exactly one event is inserted");
+}
+
+/// Each running game holds the display awake itself: the end of one gives back its own hold only.
+#[test]
+fn each_running_game_has_its_own_display_hold() {
+    let rig = FunnelRig::new();
+    let hooks = Arc::new(GateHooks::new(facts_json(), None));
+    let shell = Arc::new(RecordingShell::new());
+    let ctx = rig.ctx(
+        Platform::Linux,
+        true,
+        hooks.clone(),
+        Arc::new(RecordingSteps::new()),
+        shell.clone(),
+    );
+    // How many holds were taken and given back so far.
+    let holds = || {
+        let calls = shell.calls();
+        let count = |wanted: fn(&ShellCall) -> bool| calls.iter().filter(|c| wanted(c)).count();
+        (
+            count(|c| matches!(c, ShellCall::WakeLockStart(_))),
+            count(|c| matches!(c, ShellCall::WakeLockStop(_))),
+        )
+    };
+    runtime().block_on(async {
+        let play = |app: &'static str| {
+            let ctx = ctx.clone();
+            tokio::spawn(async move {
+                run_launch(
+                    &ctx,
+                    params(RunnerName::Legendary, app),
+                    &FunnelHost::default(),
+                )
+                .await
+            })
+        };
+        let first = play("alpha");
+        settle_tasks().await;
+        let second = play("beta");
+        settle_tasks().await;
+        assert_eq!(holds(), (2, 0), "both games hold");
+        hooks.finish(0, true);
+        first.await.unwrap().unwrap();
+        assert_eq!(holds(), (2, 1), "the second game still holds");
+        hooks.finish(1, true);
+        second.await.unwrap().unwrap();
+        assert_eq!(holds(), (2, 2));
+    });
 }

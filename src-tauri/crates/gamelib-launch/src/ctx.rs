@@ -12,7 +12,7 @@ use gamelib_wine::ctx::WineCtx;
 
 use crate::funnel::flights::LaunchFlights;
 use crate::funnel::session::LaunchSessions;
-use crate::funnel::shell::{FunnelShell, PowerState};
+use crate::funnel::shell::FunnelShell;
 use crate::funnel::steps::FunnelSteps;
 use crate::game::registry::{KillCause, TrackedRegistry};
 use crate::game::spawn::{GameSpawner, ProcGameSpawner};
@@ -70,8 +70,6 @@ pub struct LaunchCtx {
     /// The in-process steps of a launch (88.3-04). `None` is [`crate::funnel::steps::CtxFunnelSteps`], the real
     /// functions; a test sets a recorder through [`LaunchCtx::with_steps`].
     pub steps: Option<Arc<dyn FunnelSteps>>,
-    /// The display-sleep blocker this context holds (the TS launcher's per-instance `PowerState`).
-    pub power: Arc<PowerState>,
     /// The funnel launches whose game is about to run or is running (88.3-07): where a spawn finds the facts
     /// of its record, and where the quit-kill marks a session whose game it ended.
     pub sessions: Arc<LaunchSessions>,
@@ -117,7 +115,6 @@ impl LaunchCtx {
             flights: Arc::new(LaunchFlights::new()),
             shell: None,
             steps: None,
-            power: Arc::new(PowerState::new()),
             sessions,
             frontend_ready: Arc::new(AtomicBool::new(false)),
         }

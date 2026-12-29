@@ -249,6 +249,19 @@ impl RunningPoll {
         lock(&self.inner.state).last_known
     }
 
+    /// Sends `playing` again for the app the poller reports, for a page that has just loaded. An app a launch watch has
+    /// claimed is left to its watch. Answers whether it sent one.
+    pub fn announce(&self) -> bool {
+        // Sent under the lock, so no `done` of a tick can go out first.
+        let st = lock(&self.inner.state);
+        let app_id = st.last_known;
+        if app_id == 0 || st.claims.contains_key(&app_id) {
+            return false;
+        }
+        self.emit(app_id, "playing");
+        true
+    }
+
     /// Start the 5 s poll. Idempotent.
     pub fn start(&self) {
         let (gen, token, guard) = {

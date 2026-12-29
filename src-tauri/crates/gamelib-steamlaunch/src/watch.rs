@@ -144,8 +144,18 @@ impl WatchHandle {
     /// Whether the run has shown the game running and is still following it: `playing` sent, no `done`, not
     /// finished and not cancelled.
     pub fn is_playing(&self) -> bool {
+        self.if_playing(|| ())
+    }
+
+    /// Runs `send` when [`Self::is_playing`], under the run's lock, so the watch's `done` cannot go out first.
+    /// Answers whether it ran.
+    fn if_playing(&self, send: impl FnOnce()) -> bool {
         let st = self.state();
-        st.playing_sent && !st.done_sent && !st.finished && !self.is_cancelled()
+        let playing = st.playing_sent && !st.done_sent && !st.finished && !self.is_cancelled();
+        if playing {
+            send();
+        }
+        playing
     }
 
     /// The watch's cancel token: the watch stops at its next look once this is cancelled.
@@ -436,6 +446,26 @@ fn js_string(value: &Value) -> String {
 /// runs, which no appId equals). The read [`WatchRegistry::playing_app_ids`] takes as its `poller`.
 pub fn poller_app_id(ctx: &LaunchCtx) -> Result<String, String> {
     ctx.poll.op(LAST_APP_ID, Value::Null).map(|v| js_string(&v))
+}
+
+/// Sends `playing` again for every game a watch follows as playing, for a page that has just loaded. The games handed to
+/// the RunningAppID poller are the poller's to announce. Answers how many it sent.
+pub fn announce_playing(ctx: &LaunchCtx, watches: &WatchRegistry) -> usize {
+    let handles: Vec<(String, Arc<WatchHandle>)> = locked(&watches.watches)
+        .iter()
+        .map(|(id, handle)| (id.clone(), handle.clone()))
+        .collect();
+    handles
+        .iter()
+        .filter(|(app_id, handle)| {
+            handle.if_playing(|| {
+                ctx.frontend.emit(
+                    GAME_STATUS_UPDATE,
+                    json!([{ "appName": app_id, "runner": "steam", "status": "playing" }]),
+                );
+            })
+        })
+        .count()
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1697,6 +1727,21 @@ mod tests {
         // A Stop's cancel drops the run from the list at once.
         cancel_watch(&registry, "2");
         assert_eq!(registry.playing_app_ids(no_poll), ["30"]);
+    }
+
+    #[test]
+    fn announce_sends_playing_only_for_the_runs_still_playing() {
+        let fake = Arc::new(Fake::default());
+        let ctx = ctx(&fake, "linux");
+        let registry = WatchRegistry::new();
+        registry.insert("1", WatchHandle::new());
+        let done = WatchHandle::playing(0);
+        done.state().done_sent = true;
+        registry.insert("2", done);
+        assert_eq!(announce_playing(&ctx, &registry), 0);
+        registry.insert("3", WatchHandle::playing(0));
+        assert_eq!(announce_playing(&ctx, &registry), 1);
+        assert_eq!(*locked(&fake.statuses), ["playing"]);
     }
 
     #[test]
