@@ -121,6 +121,8 @@ mod compat_native;
 mod connectivity_native;
 // 98.5-17: the open-URL path's flags and log lines (observe only).
 mod deep_link_diag;
+#[cfg(target_os = "linux")]
+mod deep_link_entry;
 mod deep_link_intake;
 mod depot_dispatch;
 mod dialogs;
@@ -1012,6 +1014,30 @@ fn start_single_instance_accept_loop(app: &tauri::App, primary_listener: Option<
     let _ = (&primary_listener, app);
 }
 
+/// Linux: takes the needless quotes out of the handler entry the plugin just wrote (`deep_link_entry`), so that
+/// `xdg-open` can start GameLib on a desktop it does not know. A failure is only logged.
+#[cfg(target_os = "linux")]
+fn unquote_deep_link_entry(app: &tauri::App) {
+    let Some(file) = deep_link_handler_file_name() else {
+        return;
+    };
+    let Ok(data_dir) = app.path().data_dir() else {
+        return;
+    };
+    let entry = data_dir.join("applications").join(file);
+    if let Err(e) = deep_link_entry::unquote_handler_entry(&entry) {
+        shell_eprintln!("[shell] WARN: could not adjust the gamelib:// handler entry: {e}");
+    }
+}
+
+/// The name of the handler entry the deep-link plugin writes: `<executable>-handler.desktop`.
+#[cfg(target_os = "linux")]
+fn deep_link_handler_file_name() -> Option<String> {
+    let bin = tauri::utils::platform::current_exe().ok()?;
+    let name = bin.file_name()?.to_string_lossy();
+    Some(format!("{name}-handler.desktop"))
+}
+
 /// Linux, inside an AppImage only: runs the two commands the deep-link plugin's registration runs
 /// (`update-desktop-database <data dir>/applications`, `xdg-mime default <exe>-handler.desktop
 /// x-scheme-handler/gamelib`) again, cleaned of the AppImage's environment (`gamelib_core::child_env`),
@@ -1024,13 +1050,9 @@ fn repeat_deep_link_commands_clean(app: &tauri::App) {
     if !gamelib_core::child_env::ChildEnv::current().is_active() {
         return;
     }
-    let Ok(bin) = tauri::utils::platform::current_exe() else {
+    let Some(file_name) = deep_link_handler_file_name() else {
         return;
     };
-    let Some(name) = bin.file_name() else {
-        return;
-    };
-    let file_name = format!("{}-handler.desktop", name.to_string_lossy());
     let Ok(data_dir) = app.path().data_dir() else {
         return;
     };
@@ -1169,6 +1191,7 @@ fn register_os_deep_link_scheme(app: &tauri::App) {
                     "[shell] WARN: failed to register the gamelib:// protocol handler: {e}"
                 );
             }
+            unquote_deep_link_entry(app);
             // The plugin ran `update-desktop-database` and `xdg-mime` with GameLib's own
             // environment and ignores how they ended; inside an AppImage that is the image's.
             repeat_deep_link_commands_clean(app);
@@ -2284,6 +2307,7 @@ mod tests {
         "compat_native.rs",
         "connectivity_native.rs",
         "deep_link_diag.rs",
+        "deep_link_entry.rs",
         "deep_link_intake.rs",
         "dialogs.rs",
         "downloads_dispatch.rs",
@@ -2411,6 +2435,7 @@ mod tests {
         include_str!("compat_native.rs"),
         include_str!("connectivity_native.rs"),
         include_str!("deep_link_diag.rs"),
+        include_str!("deep_link_entry.rs"),
         include_str!("deep_link_intake.rs"),
         include_str!("dialogs.rs"),
         include_str!("downloads_dispatch.rs"),
