@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-29T04:31:46.759Z"
+last_updated: "2026-12-29T09:30:20.176Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: c1f7d906c299e8f37b439b34a5a2bd1db4c35f70
+state_head: 2f36fdb217149693403d983aed302558143a6c91
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2978,6 +2978,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-txd | A Steam game's Before launch and After exit scripts run when GameLib launches it (bridge, Launch without Steam); the Scripts card is hidden when Steam launches it | 2026-12-29 | 8f84b6b666 | Tests pass; not tried live | [261229-txd-show-the-scripts-card-and-run-launch-scr](./quick/261229-txd-show-the-scripts-card-and-run-launch-scr/) |
 | 261229-u1d | One plain-thread helper in gamelib-core replaces the hand-written answer futures in the shell and the bottled setup | 2026-12-29 | fcfca4f489 | Verified; not run live | [261229-u1d-one-plain-thread-helper-for-shell-and-bo](./quick/261229-u1d-one-plain-thread-helper-for-shell-and-bo/) |
 | 261229-uhq | Exit helper, depot cancel and Valve download quit tests prove order by events, not machine speed | 2026-12-29 | 7955448b74 | Verified on macOS | [261229-uhq-exit-and-cancel-tests-prove-order-by-eve](./quick/261229-uhq-exit-and-cancel-tests-prove-order-by-eve/) |
+| fast | A CrossOver licence probe that Play cancels is logged as cancelled, not as a nonzero exit | 2026-12-29 | 2f36fdb217 | — | — |
 
 ## Deferred Items
 
