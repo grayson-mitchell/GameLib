@@ -7,7 +7,8 @@
 //!
 //! **Linux** (D-07). The install type is what is on disk, never appinfo alone (Steam Play can be forced on a
 //! game that has a Linux build): the Linux entry's file exists, a native game; else the Windows entry's exe
-//! exists, a Windows game; else there is no binary and Play uses Steam. A native game is judged by a known fix
+//! exists, a Windows game; else there is no binary and Play uses Steam. A game whose appmanifest says the
+//! Windows build was forced is a Windows game even where both builds' files are on disk. A native game is judged by a known fix
 //! that says CEG, a shipped `libsteam_api.so` and the libraries its binary needs ([`crate::elf`]). It runs with
 //! the system's own libraries, not in Steam's runtime: one that misses a library ends at once and gets the
 //! offer to play with Steam. A Windows game's paths are matched without case where the exact name is not
@@ -33,6 +34,8 @@ use gamelib_steambridge::launch_exe::{
     applies_to_branch, executable_segments, launch_entries, type_rank, DEFAULT_LAUNCH_BRANCH,
 };
 use gamelib_steambridge::ports::PeScans;
+use gamelib_steamfiles::acf::ACF_MAX_BYTES;
+use gamelib_steamfiles::kv_text::{self, Limits};
 use serde_json::Value;
 
 use crate::direct::{
@@ -57,8 +60,9 @@ const REFUSED: &str = "steamlaunch:direct-refused";
 // ---------------------------------------------------------------------------------------------
 
 /// The launch entry of `appinfo` for `os` on a host that runs the game from its install folder: of the
-/// entries for the public branch, the `default` type first, then an untyped one, a 64-bit one before a 32-bit
-/// one of the same type; the first tagged for `os`, else the first untagged one that fits it.
+/// entries for the public branch that are tagged for `os`, or untagged and fit it, the first by type
+/// (`default`, then untyped, then any other), then a tagged one before an untagged one, then 64-bit before
+/// 32-bit. The type comes before the tag so that a tagged side tool never beats the game's untagged entry.
 fn installed_entry(appinfo: &Value, os: &str) -> Option<LaunchEntry> {
     let executable = |e: &Value| {
         e.get("executable")
@@ -66,21 +70,19 @@ fn installed_entry(appinfo: &Value, os: &str) -> Option<LaunchEntry> {
             .filter(|exe| !exe.is_empty())
             .map(str::to_string)
     };
-    let mut entries: Vec<&Value> = launch_entries(appinfo.pointer("/config/launch")?)
+    let tagged = |e: &Value| os_tags(e).iter().any(|tag| tag == os);
+    let fits = |e: &Value| {
+        tagged(e)
+            || (os_tags(e).is_empty() && executable(e).is_some_and(|exe| fits_untagged(os, &exe)))
+    };
+    let chosen = launch_entries(appinfo.pointer("/config/launch")?)
         .into_iter()
         .filter(|e| executable(e).is_some() && applies_to_branch(e, DEFAULT_LAUNCH_BRANCH))
-        .collect();
-    entries.sort_by_key(|e| {
-        let x86 = e.pointer("/config/osarch").and_then(Value::as_str) == Some("32");
-        (type_rank(e), x86)
-    });
-    let chosen = entries
-        .iter()
-        .find(|e| os_tags(e).iter().any(|tag| tag == os))
-        .or_else(|| {
-            entries.iter().find(|e| {
-                os_tags(e).is_empty() && executable(e).is_some_and(|exe| fits_untagged(os, &exe))
-            })
+        .filter(|e| fits(e))
+        // The first of equal keys wins, so PICS order decides last.
+        .min_by_key(|e| {
+            let x86 = e.pointer("/config/osarch").and_then(Value::as_str) == Some("32");
+            (type_rank(e), !tagged(e), x86)
         })?;
     Some(launch_entry_of(chosen, &executable(chosen)?))
 }
@@ -234,6 +236,32 @@ fn cached(
     Some(cached)
 }
 
+/// Whether the game's appmanifest says Steam installed or runs its Windows build by force
+/// (`UserConfig.platform_override_source`). `false` when the manifest is absent, does not read or parse, or
+/// says anything else.
+fn forced_windows(files: &dyn Files, app_id: &str, install_path: &str) -> bool {
+    let Some(steamapps) = proton::steamapps_of(Path::new(install_path)) else {
+        return false;
+    };
+    let manifest = steamapps.join(format!("appmanifest_{app_id}.acf"));
+    let Ok(bytes) = files.read(&manifest, ACF_MAX_BYTES as u64) else {
+        return false;
+    };
+    let limits = Limits {
+        max_bytes: ACF_MAX_BYTES,
+        max_depth: 64,
+    };
+    kv_text::parse(&bytes, &limits)
+        .ok()
+        .and_then(|pairs| {
+            kv_text::merged(&pairs)
+                .map("AppState")?
+                .map("UserConfig")?
+                .str("platform_override_source")
+        })
+        .is_some_and(|source| source.eq_ignore_ascii_case("windows"))
+}
+
 /// The verdict of a native Linux build, `None` when the Linux entry names no file that is there.
 fn native_build(
     ctx: &LaunchCtx,
@@ -303,12 +331,13 @@ fn windows_build(
 }
 
 /// The verdict of the game installed at `install_path`, computed now: the known fix first, then one PICS
-/// read, then the build that is on disk.
+/// read, then the build that is on disk, the native one only when the Windows build was not forced.
 fn compute(
     ctx: &LaunchCtx,
     host: &DirectHost,
     app_id: &str,
     install_path: &str,
+    forced: bool,
     running: &Cell<&'static str>,
 ) -> Verdict {
     let linux = ctx.platform == "linux";
@@ -332,7 +361,7 @@ fn compute(
     if !linux {
         return windows_build(&probes, DirectLaunchKind::Windows, running);
     }
-    let native = entry("linux");
+    let native = entry("linux").filter(|_| !forced);
     if let Some(verdict) = native_build(ctx, &probes.install, native.as_ref(), running) {
         return verdict;
     }
@@ -359,18 +388,7 @@ pub(crate) fn proton_run(
     install_path: &str,
 ) -> Option<ProtonRun> {
     let runtime = |appid: &str| stop::resolve_install_folder(ctx, host.libraries.as_ref(), appid);
-    let client = ctx
-        .store
-        .global_settings()
-        .and_then(|s| s.get("defaultSteamPath")?.as_str().map(str::to_string))
-        .map(|path| path.replace('\'', ""));
-    proton::plan(
-        ctx.files.as_ref(),
-        &runtime,
-        install_path,
-        app_id,
-        client.as_deref(),
-    )
+    proton::plan(ctx.files.as_ref(), &runtime, install_path, app_id)
 }
 
 /// The verdict of a game installed on this Windows or Linux host, and the input it was computed from.
@@ -396,7 +414,14 @@ pub(crate) fn verdict(
     } else {
         &[DirectLaunchKind::Windows]
     };
+    let forced =
+        ctx.platform == "linux" && forced_windows(ctx.files.as_ref(), app_id, &install_path);
     input.buildid = acf_buildid(ctx, host, app_id, "native");
+    // Steam keeps the buildid when a game is switched between its builds, so a forced one is marked in it: a
+    // record made in either state is not answered in the other.
+    if forced && !input.buildid.is_empty() {
+        input.buildid.push_str(" windows");
+    }
     input.install_path = Some(install_path.clone());
     let held = kinds.iter().find_map(|&kind| {
         cached(ctx, app_id, &input.buildid, &install_path, kind).map(|verdict| (kind, verdict))
@@ -404,7 +429,7 @@ pub(crate) fn verdict(
     let (kind, verdict) = held.unwrap_or_else(|| {
         let first = kinds[0];
         let verdict = guarded(app_id, first, |running| {
-            compute(ctx, host, app_id, &install_path, running)
+            compute(ctx, host, app_id, &install_path, forced, running)
         });
         let kind = match &verdict {
             Verdict::Applies { kind, .. } => *kind,

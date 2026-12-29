@@ -1102,7 +1102,6 @@ fn a_shipped_libsteam_api_warns_and_a_script_is_unknown_and_still_starts() {
     script.entries(&[entry("linux", "start.sh")]);
     script.put("start.sh", b"#!/bin/sh\nexec ./game\n");
     assert_eq!(script.applies().1, Warning::Unknown);
-    assert_eq!(script.cached(), None);
     assert_eq!(script.launch(), DirectLaunchOutcome::Started);
 }
 
@@ -1417,4 +1416,134 @@ fn the_built_command_really_runs_through_the_runtime_and_proton() {
         "word two words".to_string(),
     ];
     assert_eq!(said.lines().collect::<Vec<_>>(), expected);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Review fixes: the entry, a forced Steam Play, a script offline
+// ---------------------------------------------------------------------------------------------
+
+/// A launch entry of `kind` (PICS `type`), tagged for `os` when one is given.
+fn typed_entry(executable: &str, kind: &str, os: Option<&str>) -> Value {
+    let mut entry = json!({ "executable": executable, "type": kind });
+    if let Some(os) = os {
+        entry["config"] = json!({ "oslist": os });
+    }
+    entry
+}
+
+#[test]
+fn an_untagged_default_entry_beats_a_tagged_tool() {
+    let rig = rig("win32", "940001");
+    rig.entries(&[
+        typed_entry("Config.exe", "config", Some("windows")),
+        typed_entry("Game.exe", "default", None),
+    ]);
+    rig.put("Config.exe", &clean_exe());
+    let game = rig.put("Game.exe", &clean_exe());
+    assert_eq!(rig.applies().2, Some(game));
+}
+
+#[test]
+fn a_tagged_entry_still_beats_an_untagged_one_of_its_type() {
+    let rig = rig("win32", "940002");
+    rig.entries(&[
+        typed_entry("Other.exe", "default", None),
+        typed_entry("Game.exe", "default", Some("windows")),
+    ]);
+    rig.put("Other.exe", &clean_exe());
+    let game = rig.put("Game.exe", &clean_exe());
+    assert_eq!(rig.applies().2, Some(game));
+}
+
+#[cfg(unix)]
+#[test]
+fn on_linux_an_untagged_default_entry_beats_a_tagged_tool() {
+    let rig = linux_rig("940003");
+    rig.entries(&[
+        typed_entry("editor.sh", "config", Some("linux")),
+        typed_entry("game.sh", "default", None),
+    ]);
+    rig.put("editor.sh", b"#!/bin/sh\n");
+    let game = rig.put("game.sh", b"#!/bin/sh\n");
+    assert_eq!(rig.applies().2, Some(game));
+}
+
+#[cfg(unix)]
+impl Rig {
+    /// Writes the game's appmanifest in its library, with `UserConfig` holding `source` when one is given.
+    fn manifest(&self, source: Option<&str>) {
+        let held = source.map_or_else(String::new, |source| {
+            format!("\"platform_override_source\" \"{source}\"")
+        });
+        fs::write(
+            self.library
+                .join("steamapps")
+                .join(format!("appmanifest_{}.acf", self.world.app_id)),
+            format!("\"AppState\" {{ \"UserConfig\" {{ {held} }} }}"),
+        )
+        .expect("the appmanifest");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_forced_windows_build_is_not_started_as_native() {
+    let rig = linux_rig("940004");
+    rig.entries(&[entry("linux", "Game.x86_64"), entry("windows", "Game.exe")]);
+    let binary = rig.put("Game.x86_64", &static_elf());
+    let exe = rig.put("Game.exe", &clean_exe());
+    Proton::install(&rig);
+    rig.manifest(None);
+    let native = (DirectLaunchKind::LinuxNative, Warning::None, Some(binary));
+    assert_eq!(rig.applies(), native);
+
+    // Forced after the native verdict was cached: that record is not answered.
+    rig.manifest(Some("Windows"));
+    let proton = (DirectLaunchKind::Proton, Warning::None, Some(exe));
+    assert_eq!(rig.applies(), proton);
+    assert_eq!(rig.applies(), proton);
+    assert_eq!(rig.pics_reads(), 2, "the forced verdict is cached too");
+
+    // And no longer forced: the Proton record is not answered either.
+    rig.manifest(Some("linux"));
+    assert_eq!(rig.applies(), native);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_native_script_that_was_checked_starts_offline() {
+    let rig = linux_rig("940005");
+    rig.entries(&[entry("linux", "start.sh")]);
+    rig.put("start.sh", b"#!/bin/sh\nexec ./game\n");
+    assert_eq!(rig.applies().1, Warning::Unknown);
+    assert!(rig.cached().is_some());
+
+    *locked(&rig.world.appinfo) = Value::Null;
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    assert_eq!(rig.pics_reads(), 1);
+
+    // Not a script: a file that is no binary and says no interpreter stays unchecked.
+    let other = linux_rig("940006");
+    other.entries(&[entry("linux", "Game.x86_64")]);
+    other.put("Game.x86_64", b"not a program");
+    assert_eq!(other.applies().1, Warning::Unknown);
+    assert_eq!(other.cached(), None);
+}
+
+#[test]
+fn a_batch_file_that_was_checked_starts_offline() {
+    let rig = rig("win32", "940007");
+    rig.entries(&[entry("windows", "Start.BAT")]);
+    rig.put("Start.BAT", b"@echo off\r\n");
+    assert_eq!(rig.applies().1, Warning::Unknown);
+    assert!(rig.cached().is_some());
+
+    *locked(&rig.world.appinfo) = Value::Null;
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    assert_eq!(rig.pics_reads(), 1);
+
+    let broken = self::rig("win32", "940008");
+    broken.windows_game(b"MZ and nothing else");
+    assert_eq!(broken.applies().1, Warning::Unknown);
+    assert_eq!(broken.cached(), None);
 }

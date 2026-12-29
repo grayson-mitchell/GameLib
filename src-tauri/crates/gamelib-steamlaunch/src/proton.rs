@@ -8,6 +8,12 @@
 //!   another Proton, could change the prefix Steam also uses. GameLib's own Wine settings are not read.
 //! - **The runtime** is what the Proton's `toolmanifest.vdf` requires (`require_tool_appid`), found by appid
 //!   in any library, and whatever that one requires.
+//! - **The client folder** is the one the record names. Nothing stands in for one that is gone: another path
+//!   would change the record Proton compares.
+//! - **One Steam.** A Flatpak Steam records folders by the names it sees inside its sandbox, which the normal
+//!   package uses too. So the game, the recorded Proton and the recorded client folder must all lie under
+//!   `.var/app/com.valvesoftware.Steam`, or none of them. A Flatpak Steam's library outside that folder cannot
+//!   be told apart by its path (a known limit).
 //!
 //! Anything missing or unclear answers `None`, and Play uses Steam (D-02). No app id is set in any form
 //! (D-04). This module only reads.
@@ -63,12 +69,20 @@ fn is_dir(files: &dyn Files, path: &Path) -> bool {
 }
 
 /// The `steamapps` folder of an install path `<library>/steamapps/common/<dir>`, `None` for any other shape.
-fn steamapps_of(folder: &Path) -> Option<&Path> {
+pub(crate) fn steamapps_of(folder: &Path) -> Option<&Path> {
     let common = folder.parent()?;
     let steamapps = common.parent()?;
     let named = |path: &Path, name: &str| path.file_name().is_some_and(|n| n == name);
     (folder.file_name().is_some() && named(common, "common") && named(steamapps, "steamapps"))
         .then_some(steamapps)
+}
+
+/// Whether `path` lies under a Flatpak Steam's own folder.
+fn under_flatpak(path: &Path) -> bool {
+    let names: Vec<_> = path.components().map(|c| c.as_os_str()).collect();
+    names
+        .windows(3)
+        .any(|w| w[0] == ".var" && w[1] == "app" && w[2] == "com.valvesoftware.Steam")
 }
 
 /// The one Proton folder the recorded lines name folders in: for each absolute line, the first of it and its
@@ -144,7 +158,6 @@ fn build(
     runtime: &dyn Fn(&str) -> Option<String>,
     install_path: &str,
     app_id: &str,
-    client_setting: Option<&str>,
 ) -> Result<ProtonRun, &'static str> {
     if app_id.is_empty() || !app_id.bytes().all(|b| b.is_ascii_digit()) {
         return Err("not a Steam appId");
@@ -185,12 +198,11 @@ fn build(
         .map(Path::new)
         .find(|path| !path.starts_with(proton) && is_dir(files, path))
         .map(text)
-        .or_else(|| {
-            client_setting
-                .filter(|path| Path::new(path).is_absolute())
-                .map(str::to_string)
-        })
         .ok_or("no Steam client folder")?;
+    let sandboxed = under_flatpak(Path::new(install_path));
+    if under_flatpak(proton) != sandboxed || under_flatpak(Path::new(&client)) != sandboxed {
+        return Err("another Steam's records");
+    }
 
     // The libraries in use: the game's, then each tool's that is in one.
     let mut libraries = vec![text(steamapps)];
@@ -228,15 +240,14 @@ fn build(
 
 /// How to run the game installed at `install_path` in the prefix Steam made for it, `None` when there is no
 /// prefix, or its Proton or a runtime it requires is not there (D-02). `runtime` answers a tool's install
-/// folder by appid; `client_setting` is the Steam folder of the settings, used when the recorded one is gone.
+/// folder by appid.
 pub fn plan(
     files: &dyn Files,
     runtime: &dyn Fn(&str) -> Option<String>,
     install_path: &str,
     app_id: &str,
-    client_setting: Option<&str>,
 ) -> Option<ProtonRun> {
-    build(files, runtime, install_path, app_id, client_setting)
+    build(files, runtime, install_path, app_id)
         .map_err(|step| log::info!("direct-launch: appId {app_id}: no Proton run ({step})"))
         .ok()
 }
@@ -255,7 +266,6 @@ mod tests {
     const SNIPER: &str = "/lib/one/steamapps/common/SteamLinuxRuntime_sniper";
     const SNIPER_APPID: &str = "1628350";
     const CLIENT: &str = "/home/u/.local/share/Steam";
-    const SETTING: &str = "/home/u/.steam/steam";
 
     /// Files and folders held in memory.
     #[derive(Clone, Default)]
@@ -329,50 +339,52 @@ mod tests {
             self.put(&format!("{folder}/run"), "#!");
         }
 
-        fn plan_for(
-            &self,
-            install: &str,
-            app_id: &str,
-            setting: Option<&str>,
-        ) -> Option<ProtonRun> {
+        fn plan_for(&self, install: &str, app_id: &str) -> Option<ProtonRun> {
             plan(
                 self,
                 &|appid| self.tools.get(appid).cloned(),
                 install,
                 app_id,
-                setting,
             )
         }
 
         fn plan(&self) -> Option<ProtonRun> {
-            self.plan_for(GAME, "620", Some(SETTING))
+            self.plan_for(GAME, "620")
         }
     }
 
     /// A Proton 9 prefix in the second library, with Proton and sniper in the first.
     fn world() -> Memory {
+        world_at("/lib/two", "/lib/one", CLIENT)
+    }
+
+    /// [`world`] with the game's library, the tools' library and the recorded client folder as given.
+    fn world_at(game_library: &str, tool_library: &str, client: &str) -> Memory {
+        let compat = format!("{game_library}/steamapps/compatdata/620");
+        let proton = format!("{tool_library}/steamapps/common/Proton 9.0 (Beta)");
+        let sniper = format!("{tool_library}/steamapps/common/SteamLinuxRuntime_sniper");
         let mut files = Memory::default();
-        files.dirs.insert(format!("{COMPAT}/pfx"));
-        files.dirs.insert(CLIENT.to_string());
+        files.dirs.insert(format!("{compat}/pfx"));
+        files.dirs.insert(client.to_string());
         for sub in ["share/fonts", "lib", "lib64", "share/default_pfx"] {
-            files.dirs.insert(format!("{PROTON}/files/{sub}"));
+            files.dirs.insert(format!("{proton}/files/{sub}"));
         }
         files.put(
-            &format!("{COMPAT}/config_info"),
-            config_info(PROTON, CLIENT),
+            &format!("{compat}/config_info"),
+            config_info(&proton, client),
         );
-        files.put(&format!("{PROTON}/proton"), "#!");
+        files.put(&format!("{proton}/proton"), "#!");
         files.put(
-            &format!("{PROTON}/toolmanifest.vdf"),
+            &format!("{proton}/toolmanifest.vdf"),
             manifest("/proton %verb%", Some(SNIPER_APPID)),
         );
         files.add_tool(
             SNIPER_APPID,
-            SNIPER,
+            &sniper,
             "/_v2-entry-point --verb=%verb% --",
             None,
         );
-        files.put(&format!("{SNIPER}/_v2-entry-point"), "#!");
+        files.put(&format!("{sniper}/_v2-entry-point"), "#!");
         files
     }
 
@@ -421,13 +433,32 @@ mod tests {
     }
 
     #[test]
-    fn the_setting_stands_in_only_for_a_recorded_client_folder_that_is_gone() {
-        let client = |run: Option<ProtonRun>| run.expect("a plan").env[1].1.clone();
+    fn a_recorded_client_folder_that_is_gone_is_no_run() {
         let mut files = world();
-        assert_eq!(client(files.plan()), CLIENT);
+        assert_eq!(files.plan().expect("a plan").env[1].1, CLIENT);
         files.dirs.remove(CLIENT);
-        assert_eq!(client(files.plan()), SETTING);
-        assert_eq!(files.plan_for(GAME, "620", None), None);
+        assert_eq!(files.plan(), None);
+    }
+
+    #[test]
+    fn a_flatpak_prefix_does_not_run_under_another_steam() {
+        let flatpak = "/home/u/.var/app/com.valvesoftware.Steam/data/Steam";
+        let native = "/lib/one";
+        let plan = |game: &str, tools: &str, client: &str| {
+            world_at(game, tools, client).plan_for(&format!("{game}/steamapps/common/Game"), "620")
+        };
+        assert!(plan(flatpak, flatpak, flatpak).is_some(), "all Flatpak");
+        assert!(plan(native, native, CLIENT).is_some(), "none Flatpak");
+        for (what, game, tools, client) in [
+            // What a sandboxed Steam records: its own folder by the name the normal package uses.
+            ("only the game", flatpak, native, CLIENT),
+            ("the client is not", flatpak, flatpak, CLIENT),
+            ("Proton is not", flatpak, native, flatpak),
+            ("only the client", native, native, flatpak),
+            ("only Proton", native, flatpak, CLIENT),
+        ] {
+            assert_eq!(plan(game, tools, client), None, "{what}");
+        }
     }
 
     #[test]
@@ -548,10 +579,10 @@ mod tests {
             "/lib/two/steamapps/Game",
             "/lib/two/other/common/Game",
         ] {
-            assert_eq!(files.plan_for(install, "620", None), None, "{install}");
+            assert_eq!(files.plan_for(install, "620"), None, "{install}");
         }
         for app_id in ["", "62o", "../620"] {
-            assert_eq!(files.plan_for(GAME, app_id, None), None, "{app_id}");
+            assert_eq!(files.plan_for(GAME, app_id), None, "{app_id}");
         }
     }
 
@@ -565,6 +596,6 @@ mod tests {
             &format!("{compat}/config_info"),
             config_info(PROTON, CLIENT),
         );
-        assert_eq!(files.plan_for(game, "620", None), None);
+        assert_eq!(files.plan_for(game, "620"), None);
     }
 }

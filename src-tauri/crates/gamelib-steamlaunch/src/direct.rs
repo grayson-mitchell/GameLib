@@ -35,7 +35,8 @@
 //!
 //! Recorded TS behaviours kept (D-18): a cached `steam-drm` verdict is honoured and every other cached "no"
 //! is recomputed (so is a cached applies verdict whose binary is gone, 90.5-07); an `unknown` warning and an
-//! empty buildid are never cached. A cached record's members other than the verdict's own are dropped when
+//! empty buildid are never cached, except that the Windows and Linux arms keep an `unknown` about a script
+//! (quick 261229-vij), which no check can read and which must still start offline. A cached record's members other than the verdict's own are dropped when
 //! it is answered. A relative PICS `workingdir` is joined onto the install folder and used when it exists
 //! inside it (90.5-07; the TS resolved it against the sidecar's cwd and always ran in the binary's folder).
 //!
@@ -910,7 +911,8 @@ fn compute_mac_native(
 // ---------------------------------------------------------------------------------------------
 
 /// A cached verdict as the TS validated it: an `applies` one only with a `none` or `steam-api` warning,
-/// this kind and a well-formed launch plan; a "no" only for `steam-drm`.
+/// this kind and a well-formed launch plan; a "no" only for `steam-drm`. The Windows and Linux kinds also
+/// answer `unknown`, which [`log_and_store`] keeps only for a script.
 fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
     let v = v.as_object()?;
     match v.get("applies")? {
@@ -918,6 +920,16 @@ fn verdict_from_cache(v: &Value, kind: DirectLaunchKind) -> Option<Verdict> {
             let warning = match v.get("warning")?.as_str()? {
                 "none" => Warning::None,
                 "steam-api" => Warning::SteamApi,
+                "unknown"
+                    if matches!(
+                        kind,
+                        DirectLaunchKind::Windows
+                            | DirectLaunchKind::LinuxNative
+                            | DirectLaunchKind::Proton
+                    ) =>
+                {
+                    Warning::Unknown
+                }
                 _ => return None,
             };
             if v.get("kind")?.as_str()? != kind.as_str() {
@@ -983,9 +995,25 @@ pub(crate) fn read_cached(
     verdict_from_cache(rec.get("verdict")?, kind)
 }
 
+/// Whether `binary` is positively a script of a Windows or Linux game: a `#!` file natively, a batch file for
+/// Windows or Proton. An exe that cannot be read or is no PE is not one. Never for the Mac or bridge arm.
+fn is_script(ctx: &LaunchCtx, kind: DirectLaunchKind, binary: &str) -> bool {
+    match kind {
+        DirectLaunchKind::LinuxNative => ctx
+            .files
+            .read_range(Path::new(binary), 0, 2)
+            .is_ok_and(|head| head == b"#!"),
+        DirectLaunchKind::Windows | DirectLaunchKind::Proton => {
+            let lower = binary.to_ascii_lowercase();
+            lower.ends_with(".bat") || lower.ends_with(".cmd")
+        }
+        DirectLaunchKind::MacNative | DirectLaunchKind::Bridge => false,
+    }
+}
+
 /// The log line and the store rule every arm shares (`getDirectLaunchVerdict`'s tail): the recompute is
 /// logged, and a verdict is stored only when the buildid is known and the verdict is neither an `unknown`
-/// warning nor `route-unsupported`, nor on Linux `steam-drm`. A store failure is logged and never fails the
+/// warning (unless it is about a script, [`is_script`]) nor `route-unsupported`, nor on Linux `steam-drm`. A store failure is logged and never fails the
 /// verdict.
 pub(crate) fn log_and_store(
     ctx: &LaunchCtx,
@@ -1010,7 +1038,15 @@ pub(crate) fn log_and_store(
         kind.as_str()
     );
     let cacheable = match verdict {
-        Verdict::Applies { warning, .. } => *warning != Warning::Unknown,
+        Verdict::Applies {
+            kind,
+            warning: Warning::Unknown,
+            launch,
+        } => launch
+            .binary_path
+            .as_deref()
+            .is_some_and(|binary| is_script(ctx, *kind, binary)),
+        Verdict::Applies { .. } => true,
         Verdict::No(Reason::RouteUnsupported) => false,
         // On Linux the record names no file, and Steam keeps the buildid when a game is switched between its
         // Linux and Windows build, so a stored "no" could outlive the build it was about.
@@ -2307,5 +2343,34 @@ mod tests {
             &json!({ "appinfo": { "public_only": "0" } })
         ));
         assert!(!is_public_only(&json!({ "appinfo": {} })));
+    }
+}
+
+#[cfg(test)]
+mod cache_tests {
+    use super::*;
+
+    #[test]
+    fn an_unknown_record_is_answered_only_for_the_new_kinds() {
+        for (kind, answered) in [
+            (DirectLaunchKind::MacNative, false),
+            (DirectLaunchKind::Bridge, false),
+            (DirectLaunchKind::Windows, true),
+            (DirectLaunchKind::LinuxNative, true),
+            (DirectLaunchKind::Proton, true),
+        ] {
+            let record = json!({
+                "applies": true,
+                "kind": kind.as_str(),
+                "warning": "unknown",
+                "launch": { "binaryPath": "/x", "args": [] },
+            });
+            assert_eq!(
+                verdict_from_cache(&record, kind).is_some(),
+                answered,
+                "{}",
+                kind.as_str()
+            );
+        }
     }
 }
