@@ -49,3 +49,13 @@ uninstalling does not delete it:
 
 Copy it before installing Empire Earth again: the next install overwrites it. If it is gone, close this todo with Windows
 check 3 of quick 261227-hqe (pause and resume a GOG download to the end).
+
+## Closed 2026-12-29 (quick 261229-d6g)
+
+The log of the 11:35:53 run was still on the Windows machine. It holds the command line and `Game Output:`, then nothing: gogdl ended
+without printing a word. Its exit code could not be seen, because on Windows it runs under PowerShell's `Start-Process -Wait`, which
+exits 0 whatever the program's exit code was (measured: a child that exits 3 reads as 0).
+
+The two earlier fixes did not cover this: with no failure line, the run would still have been recorded as installed, marked "not
+confirmed". Since `29c15c29ba` such a run is a failed download and nothing is recorded. Why gogdl ended silently is not known, and no log
+can say it. The lost exit code is its own todo: `2026-12-29-windows-helper-exit-codes-are-lost-behind-start-process.md`.

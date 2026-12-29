@@ -28,6 +28,11 @@ impl WatchedSink {
     pub fn heard(&self) -> Heard {
         lock(&self.watch).heard()
     }
+
+    /// Whether the run has printed nothing at all.
+    pub fn silent(&self) -> bool {
+        lock(&self.watch).silent()
+    }
 }
 
 impl OutputSink for WatchedSink {
@@ -72,9 +77,11 @@ mod tests {
         let watched = WatchedSink::new(Helper::Gogdl, kept.clone());
         watched.spawned(1);
         watched.helper_spawned(2);
+        assert!(watched.silent());
         watched.chunk(Pipe::Stderr, "[TASK_EXEC] CRITICAL: Task ");
         watched.chunk(Pipe::Stderr, "writer failed\n");
         assert!(watched.heard().failed);
+        assert!(!watched.silent());
         assert_eq!(
             *lock(&kept.0),
             [

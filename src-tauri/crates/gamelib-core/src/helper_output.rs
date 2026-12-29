@@ -171,6 +171,8 @@ pub struct OutputWatch {
     stdout: Unfinished,
     stderr: Unfinished,
     heard: Heard,
+    /// Anything but white space arrived, on either pipe.
+    spoke: bool,
 }
 
 impl OutputWatch {
@@ -180,11 +182,13 @@ impl OutputWatch {
             stdout: Unfinished::default(),
             stderr: Unfinished::default(),
             heard: Heard::default(),
+            spoke: false,
         }
     }
 
     /// Takes the next piece of one pipe.
     pub fn chunk(&mut self, pipe: Pipe, text: &str) {
+        self.spoke |= !text.trim().is_empty();
         let line = match pipe {
             Pipe::Stdout => &mut self.stdout,
             Pipe::Stderr => &mut self.stderr,
@@ -198,6 +202,11 @@ impl OutputWatch {
             rest = &rest[end + 1..];
         }
         line.push(rest);
+    }
+
+    /// Whether the run has printed nothing at all, on either pipe.
+    pub fn silent(&self) -> bool {
+        !self.spoke
     }
 
     /// What was heard so far, the unfinished last line of each pipe included.
@@ -324,6 +333,19 @@ mod tests {
         match pipe {
             Pipe::Stdout => Pipe::Stderr,
             Pipe::Stderr => Pipe::Stdout,
+        }
+    }
+
+    #[test]
+    fn a_run_is_silent_until_either_pipe_says_something() {
+        for pipe in [Pipe::Stdout, Pipe::Stderr] {
+            let mut watch = OutputWatch::new(Helper::Gogdl);
+            assert!(watch.silent());
+            watch.chunk(pipe, " \r\n");
+            assert!(watch.silent(), "white space says nothing");
+            watch.chunk(pipe, "x");
+            assert!(!watch.silent());
+            assert_eq!(watch.heard(), NOTHING);
         }
     }
 

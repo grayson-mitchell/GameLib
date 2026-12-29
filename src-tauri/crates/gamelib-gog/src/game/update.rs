@@ -51,7 +51,7 @@ use crate::library::write_installed;
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::redist::{required_redist_list, update_redist, RedistStatus};
-use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE};
+use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE, SILENT_RUN};
 use crate::setup::{
     announce_dlc_removal_elevation, setup, wait_for_permission_notice, SetupGameInfo, SetupInstall,
     SetupRequest, WineCommand,
@@ -408,7 +408,10 @@ async fn update_claimed(
     let res = res.unwrap_or_else(|e| failed_run(e.text()));
 
     let heard = watched.heard();
-    let failed = res.error.is_some() || res.abort == Some(true) || heard.failed;
+    // Read now, before anything of GameLib's own could write a manifest.
+    let written = manifest.written_since();
+    let silent = watched.silent() && !written;
+    let failed = res.error.is_some() || res.abort == Some(true) || heard.failed || silent;
     let emptied = settle_links(ctx, app, guarded.settle(failed).await);
 
     // The abort is read before the error (`gog-update-abort-answers-abort`): the run the user ended answers `abort`, as an
@@ -418,7 +421,8 @@ async fn update_claimed(
         return Ok(Status::abort());
     }
     let reported = || (heard.failed || emptied).then(|| REPORTED_FAILURE.to_string());
-    if let Some(error) = res.error.or_else(reported) {
+    let nothing_done = || silent.then(|| SILENT_RUN.to_string());
+    if let Some(error) = res.error.or_else(reported).or_else(nothing_done) {
         log(
             ctx,
             Level::Error,
@@ -430,8 +434,7 @@ async fn update_claimed(
         let cause = heard.disk_full.then_some(FailCause::DiskFull);
         return Ok(Status::error(None).with_cause(cause));
     }
-    // Read now, before anything of GameLib's own could write a manifest.
-    let confirmed = manifest.written_since() || heard.finished;
+    let confirmed = written || heard.finished;
     // A run that finished is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
     clear_baseline(ctx, app);
 
