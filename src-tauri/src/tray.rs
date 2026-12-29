@@ -227,7 +227,7 @@ pub(crate) fn update_tray_recent_games(app: &AppHandle, games: Vec<TrayRecentGam
 /// throwing into the renderer's console. The three raise calls above take no arguments at all,
 /// so they add no injection surface either.
 pub(crate) fn open_about_window_from_tray(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+    let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
         shell_eprintln!(
             "[shell] WARN: tray About: no '{MAIN_WINDOW_LABEL}' window to reach window.api.showAboutWindow -- skipping"
         );
@@ -236,7 +236,12 @@ pub(crate) fn open_about_window_from_tray(app: &AppHandle) {
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
-    if let Err(e) = window.eval("window.api?.showAboutWindow?.()") {
+    // The page itself: the window may hold the store page's webview too.
+    let Some(page) = app.get_webview(MAIN_WINDOW_LABEL) else {
+        shell_eprintln!("[shell] WARN: tray About: no page in the main window -- skipping");
+        return;
+    };
+    if let Err(e) = page.eval("window.api?.showAboutWindow?.()") {
         shell_eprintln!("[shell] WARN: tray About: eval failed ({e}) -- About window not opened");
     }
 }

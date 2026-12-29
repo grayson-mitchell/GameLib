@@ -12,6 +12,8 @@ files:
   - src-tauri/src/login_window/owned_modal.rs
   - src-tauri/src/single_instance/windows_pipe.rs
   - src-tauri/src/store_embed/open.rs
+resolved: 2026-12-29
+resolution: "The nine lookups made after boot use get_window (tray About uses get_webview for the page); mainWindowLookup.test.ts fails on a new one. Cause read in tauri 2.11.5 (is_webview_window); not reproduced in the running app, so the tray and sign-in checks are live checks still owed."
 ---
 
 ## Problem

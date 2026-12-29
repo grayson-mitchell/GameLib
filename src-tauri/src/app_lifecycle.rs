@@ -164,7 +164,7 @@ pub(crate) fn rpc_app_hide(app: &AppHandle) -> Result<Value, String> {
 // dialogs call this through `rpc_main_window_raise`.
 pub(crate) fn rpc_main_window_raise(app: &AppHandle) -> Result<Value, String> {
     raise_main_window_over(hidden_by_gamelib(), || {
-        let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+        let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
             return Err("main_window_raise:no-main-window".to_string());
         };
         let _ = window.unminimize();
@@ -192,7 +192,7 @@ pub(crate) fn rpc_main_window_hide(app: &AppHandle) -> Result<Value, String> {
         }
         #[cfg(not(target_os = "macos"))]
         {
-            let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+            let Some(window) = app.get_window(MAIN_WINDOW_LABEL) else {
                 return Err("main_window_hide:no-main-window".to_string());
             };
             let _ = window.hide();

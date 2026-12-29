@@ -64,6 +64,9 @@ const LOGIN_WINDOW_EVENTS_CAP: usize = 50;
 /// attachment helpers this phase adds (Phase 34.4.2 Plan 02) -- kept as a single plain
 /// `const`, not `#[cfg(target_os = "macos")]`-gated, so the label has exactly one definition
 /// across the whole file regardless of which call sites end up using it on a given platform.
+///
+/// After boot look the window up with `get_window`, and its page with `get_webview`. `get_webview_window` answers `None` once the
+/// store embed is in the window (`meta/__tests__/mainWindowLookup.test.ts`).
 pub(crate) const MAIN_WINDOW_LABEL: &str = "main";
 
 /// Host this arm uses to decide whether the window it is about to open is Epic's --

@@ -328,7 +328,7 @@ fn build_login_window(
     #[cfg(not(target_os = "macos"))]
     let initial_visible = visible;
     #[cfg(not(target_os = "macos"))]
-    let mut login_owner: Option<tauri::WebviewWindow> = None;
+    let mut login_owner: Option<tauri::Window> = None;
     let mut builder =
         tauri::WebviewWindowBuilder::new(app, &label, tauri::WebviewUrl::External(url))
             .user_agent(user_agent)

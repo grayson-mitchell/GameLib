@@ -957,7 +957,7 @@ fn start_single_instance_accept_loop(app: &tauri::App, primary_listener: Option<
                             Ok(()) => "ok".to_string(),
                             Err(e) => format!("err={e}"),
                         };
-                        match focus_handle.get_webview_window(MAIN_WINDOW_LABEL) {
+                        match focus_handle.get_window(MAIN_WINDOW_LABEL) {
                             Some(window) => {
                                 let unminimize_result = render(window.unminimize());
                                 let show_result = render(window.show());
@@ -1381,7 +1381,7 @@ fn build_tray_icon(app: &tauri::App, no_tray_icon: bool) {
                         match id {
                             "show" => {
                                 if let Some(window) =
-                                    app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                                    app_handle.get_window(MAIN_WINDOW_LABEL)
                                 {
                                     let _ = window.unminimize();
                                     let _ = window.show();
@@ -1425,7 +1425,7 @@ fn build_tray_icon(app: &tauri::App, no_tray_icon: bool) {
                         {
                             let app_handle = tray.app_handle();
                             if let Some(window) =
-                                app_handle.get_webview_window(MAIN_WINDOW_LABEL)
+                                app_handle.get_window(MAIN_WINDOW_LABEL)
                             {
                                 let _ = window.unminimize();
                                 let _ = window.show();

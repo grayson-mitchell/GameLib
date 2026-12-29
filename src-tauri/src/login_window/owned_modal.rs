@@ -83,9 +83,9 @@ pub(crate) fn attach_login_owner<'a>(
     builder: tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
 ) -> (
     tauri::WebviewWindowBuilder<'a, tauri::Wry, AppHandle>,
-    Option<tauri::WebviewWindow>,
+    Option<tauri::Window>,
 ) {
-    let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+    let Some(main) = app.get_window(MAIN_WINDOW_LABEL) else {
         shell_eprintln!("[shell] humble_login_open: owner not attached (no main window)");
         return (builder, None);
     };
@@ -121,7 +121,7 @@ pub(crate) fn attach_login_owner<'a>(
 pub(crate) fn present_owned_login_window(
     app: &AppHandle,
     window: &tauri::WebviewWindow,
-    owner: &tauri::WebviewWindow,
+    owner: &tauri::Window,
     label: &str,
 ) {
     // 1. Register.
@@ -243,7 +243,7 @@ fn release_owned_login_modal(app: &AppHandle, label: &str) {
     if !with_owned_labels(|labels| owned_label_release(labels, label)) {
         return;
     }
-    let Some(main) = app.get_webview_window(MAIN_WINDOW_LABEL) else {
+    let Some(main) = app.get_window(MAIN_WINDOW_LABEL) else {
         shell_eprintln!("[shell] humble_login_open: '{label}' released; main window gone");
         return;
     };
