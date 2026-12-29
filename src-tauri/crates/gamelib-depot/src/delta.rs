@@ -1261,7 +1261,12 @@ async fn delta_body(
         })
         .collect();
     let collisions = detect_path_collisions(&collision_depots, case_insensitive);
-    let dropped: HashSet<(usize, usize)> = collisions.dropped.iter().copied().collect();
+    let dropped: HashSet<(usize, usize)> = collisions
+        .dropped
+        .iter()
+        .chain(&collisions.shadowed)
+        .copied()
+        .collect();
     let path_collisions = (collisions.resolved.len() + collisions.unresolved.len()) as u32;
 
     let mut keys: Vec<[u8; 32]> = Vec::new();

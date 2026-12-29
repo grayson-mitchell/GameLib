@@ -134,7 +134,14 @@ pub(crate) fn rpc_humble_login_open(args: &[Value], app: &AppHandle) -> Result<V
         visible,
         user_agent,
         event_label,
-    )?;
+    );
+    // No window means nothing later in this function clears the latch, and every sign-in would be
+    // refused until it expired.
+    #[cfg(target_os = "macos")]
+    if window.is_err() {
+        clear_pending_visible_login_window(&label);
+    }
+    let window = window?;
     // AppKit SHEET presentation (Phase 34.4.2 Plan 07, REQ-34.4.2-01/02) -- macOS
     // only. Supersedes Plan 02's child-window attachment per the operator's binding
     // design decision of 2026-08-04 (`34.4.2-LIVE-GATE.md`'s "Binding Design

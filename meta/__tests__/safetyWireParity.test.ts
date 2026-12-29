@@ -81,11 +81,12 @@ describe('gamelib-safety wire parity (plan 82-03)', () => {
     expect([...SAFETY_VERDICTS]).toEqual(kebabVariants(triRs, 'Tri'))
   })
 
-  it('REMOVAL_REASONS is the Rust reasons, the adapter reasons, then the bottle op reasons, with no overlap', () => {
+  it('REMOVAL_REASONS is the Rust reasons, the adapter reasons, the bottle op reasons, then the uninstall reason, with no overlap', () => {
     expect([...REMOVAL_REASONS]).toEqual([
       ...SAFETY_REASONS,
       ...SAFETY_ADAPTER_REASONS,
-      ...BOTTLE_REMOVAL_REASONS
+      ...BOTTLE_REMOVAL_REASONS,
+      'prefix-of-another-game'
     ])
     expect(new Set(REMOVAL_REASONS).size).toBe(REMOVAL_REASONS.length)
     for (const r of [...SAFETY_ADAPTER_REASONS, ...BOTTLE_REMOVAL_REASONS]) {

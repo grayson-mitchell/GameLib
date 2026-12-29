@@ -62,6 +62,12 @@ pub(crate) fn store_embed_navigation_policy(
         return StoreEmbedNavigationDecision::Block;
     }
     if scheme == "http" || scheme == "https" {
+        if is_app_page_url(url) {
+            shell_eprintln!(
+                "[shell] store_embed: blocked in-embed navigation to one of the app's own pages"
+            );
+            return StoreEmbedNavigationDecision::Block;
+        }
         return StoreEmbedNavigationDecision::Allow;
     }
     if scheme == "steam" {
@@ -82,6 +88,15 @@ pub(crate) fn store_embed_navigation_policy(
         "[shell] store_embed: blocked in-embed navigation to unrecognized scheme '{scheme}'"
     );
     StoreEmbedNavigationDecision::Block
+}
+
+/// Whether an http(s) `url` is one of the app's own addresses. Windows serves every custom scheme as
+/// `http://<scheme>.localhost` (`tauri.localhost`, `gamelib-art.localhost`), and Tauri trusts a page
+/// there as the app itself. No website lives under `.localhost`, so the whole suffix is refused.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+fn is_app_page_url(url: &tauri::Url) -> bool {
+    url.host_str()
+        .is_some_and(|host| host.trim_end_matches('.').ends_with(".localhost"))
 }
 
 /// Whether `host` is Valve's store or community site (or a subdomain of either) -- the pages
@@ -131,7 +146,7 @@ const STORE_EMBED_LINK_POPUP_LABEL: &str = "store-embed-link-popup";
 /// environment / related view, so the popup shares the embed's data store and cookies and keeps
 /// `window.opener`. A plain titled window, deliberately not a child or sheet: child attachment
 /// was measured live-broken on macOS (login-window-ux-macos spike findings, D-C). Navigation is
-/// limited to http(s); `window.close()` from the page closes it. The title is the origin-derived
+/// limited to http(s), never the app's own addresses; `window.close()` from the page closes it. The title is the origin-derived
 /// `login_window_title` (WR-07), never a composed or hard-coded string.
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub(crate) fn store_embed_open_link_popup(
@@ -150,7 +165,7 @@ pub(crate) fn store_embed_open_link_popup(
     .title(login_window_title(&origin, None))
     .inner_size(520.0, 700.0)
     .center()
-    .on_navigation(|u| matches!(u.scheme(), "https" | "http" | "about"))
+    .on_navigation(|u| matches!(u.scheme(), "https" | "http" | "about") && !is_app_page_url(u))
     .build()
     .map_err(|e| e.to_string())
 }
@@ -198,6 +213,30 @@ mod tests {
         assert_eq!(
             store_embed_navigation_policy(&url, Some("store.steampowered.com")),
             StoreEmbedNavigationDecision::Block
+        );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+    #[test]
+    fn store_embed_navigation_policy_blocks_the_apps_own_pages() {
+        for candidate in [
+            "http://gamelib-art.localhost/https%3A%2F%2Fevil.example%2Fx.svg",
+            "https://gamelib-art.localhost/x",
+            "http://GAMELIB-ART.LOCALHOST./x",
+            "http://tauri.localhost/index.html",
+            "http://ipc.localhost/sidecar_invoke",
+        ] {
+            let url = tauri::Url::parse(candidate).unwrap();
+            assert_eq!(
+                store_embed_navigation_policy(&url, Some("store.steampowered.com")),
+                StoreEmbedNavigationDecision::Block,
+                "{candidate}"
+            );
+        }
+        let lookalike = tauri::Url::parse("https://localhost.example.com/").unwrap();
+        assert_eq!(
+            store_embed_navigation_policy(&lookalike, None),
+            StoreEmbedNavigationDecision::Allow
         );
     }
 

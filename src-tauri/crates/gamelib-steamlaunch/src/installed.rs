@@ -147,6 +147,8 @@ fn working_folder(
     fold_case: bool,
 ) -> PathBuf {
     workingdir
+        // Windows drops trailing spaces, so a blank name would find the install folder under a wrong path.
+        .filter(|dir| !dir.trim().is_empty())
         .and_then(|dir| find_under(files, root, dir, Want::Folder, fold_case))
         .unwrap_or_else(|| root.to_path_buf())
 }

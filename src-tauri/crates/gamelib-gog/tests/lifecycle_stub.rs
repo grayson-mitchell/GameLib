@@ -54,7 +54,10 @@ const TITLE: &str = "Capture Title";
 
 /// Collects the lines the ops log.
 #[derive(Default)]
-struct Lines(std::sync::Mutex<Vec<String>>);
+struct Lines(std::sync::Mutex<Vec<String>>, OnLine);
+
+/// Run once, at the first line that contains the text.
+type OnLine = std::sync::Mutex<Option<(&'static str, Box<dyn FnOnce() + Send>)>>;
 
 impl LaunchLogSink for Lines {
     fn stamp(&self) -> (u64, i32) {
@@ -64,6 +67,16 @@ impl LaunchLogSink for Lines {
     fn submit(&self, _batches: Vec<TargetBatch>) {}
 
     fn general(&self, prefix: Prefix, level: Level, msg: &str) {
+        let hook = {
+            let mut armed = self.1.lock().unwrap();
+            match armed.as_ref() {
+                Some((text, _)) if msg.contains(*text) => armed.take(),
+                _ => None,
+            }
+        };
+        if let Some((_, run)) = hook {
+            run();
+        }
         self.0
             .lock()
             .unwrap()
@@ -301,6 +314,42 @@ async fn tracer_uninstall_removes_the_layouts_set_and_the_entry_and_pushes_the_g
     assert_eq!(pushed[0]["app_name"], APP);
     assert_eq!(pushed[0]["is_installed"], false);
     assert_eq!(pushed[0]["install"], json!({ "is_dlc": false }));
+}
+
+/// Another game's install finishes while this one is being removed: its record is there afterwards.
+#[tokio::test]
+async fn an_uninstall_keeps_the_record_of_a_game_installed_meanwhile() {
+    let world = world();
+    world.seed_record(None);
+    seed_layout(&world, &layout()["before"]);
+    let root = world.home.root().to_path_buf();
+    let other = GogCtx::new(
+        world.ctx.launch.clone(),
+        GogPaths::derive(&root, &root, &root.join("tools")),
+        Platform::Mac,
+    );
+    let mine = world.installed_record();
+    let install_other = move || {
+        let records = json!([mine, { "appName": "1207658924", "install_path": "/games/other" }]);
+        store(&other, GogStore::Installed)
+            .unwrap()
+            .set("installed", Json::from(records))
+            .unwrap();
+    };
+    *world.lines.1.lock().unwrap() = Some(("Removing <path>", Box::new(install_other)));
+
+    let args = uninstall_args(census(json!([])));
+    let answer = dispatch("gog_uninstall", &args, &world.ctx).await;
+
+    assert_eq!(answer, Ok(json!({ "stdout": "", "stderr": "" })));
+    assert!(world.lines.1.lock().unwrap().is_none(), "the hook ran");
+    let left = store(&world.ctx, GogStore::Installed)
+        .unwrap()
+        .get("installed")
+        .unwrap()
+        .to_value();
+    assert_eq!(left.as_array().unwrap().len(), 1, "{left}");
+    assert_eq!(left[0]["appName"], "1207658924");
 }
 
 /// A census with another game's install inside this one refuses before anything runs: nothing is removed, the record stays,

@@ -539,6 +539,7 @@ mod collision {
         assert!(plan.resolved.is_empty());
         assert_eq!(plan.unresolved, vec!["shared.dat"]);
         assert!(plan.dropped.is_empty());
+        assert_eq!(plan.shadowed, vec![(0, 0)], "only the last is written");
         assert!(plan.warnings.iter().any(|w| w.contains("UNRESOLVED")));
     }
 
@@ -551,7 +552,7 @@ mod collision {
         let b = [file_entry("link", 50, 1)];
         let plan = detect_path_collisions(&[depot("a", &a), depot("b", &b)], false);
         assert_eq!(plan.unresolved, vec!["link"]);
-        assert!(plan.dropped.is_empty());
+        assert!(plan.dropped.is_empty() && plan.shadowed.is_empty());
     }
 
     fn odd_dir_with_content() -> ManifestFile {

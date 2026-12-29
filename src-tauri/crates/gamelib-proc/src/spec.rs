@@ -385,7 +385,8 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
         }
     };
     // The caller learns the pid of a child that started (never of one that did not).
-    if let (Some(hook), Some(pid)) = (&spec.on_spawn, child.id()) {
+    let leader = child.id();
+    if let (Some(hook), Some(pid)) = (&spec.on_spawn, leader) {
         hook(pid);
     }
 
@@ -443,7 +444,7 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
         // handed-off child) stays running, as on unix. Every other end keeps close=kill.
         guard.ended_on_its_own();
     } else {
-        stop(&mut child).await;
+        stop(&mut child, leader).await;
     }
     let (code, signal, timed_out, cancelled) = match end {
         End::Exited(code, signal) => (code, signal, false, false),
@@ -462,18 +463,26 @@ async fn run_spec(spec: ProcSpec, feed: Feed, shutdown: CancellationToken) -> Sp
 }
 
 /// Ends a child that is still running, and what it started. On unix the whole process group goes
-/// (`kill_process_group`, refusing pgid <= 1), but only while the leader is unreaped, because only
-/// then is its pid (the group id) certain not to have been recycled. On Windows the Job the child
+/// (`kill_process_group`, refusing pgid <= 1). `leader` is the pid it was spawned with: a leader that
+/// exited first has been reaped, and what it left in its group is still ended. A pid is not given out
+/// again while its group has members, so the group is the child's own unless a live process has that
+/// pid, and then nothing is signalled. On Windows the Job the child
 /// was assigned to is closed when the registration guard drops, which kills every member (the
 /// guard is not marked `ended_on_its_own` on this path, so kill-on-close is still set). Either
 /// way the leader is also killed through tokio, the same mechanism as `kill_on_drop`.
-async fn stop(child: &mut tokio::process::Child) {
+async fn stop(child: &mut tokio::process::Child, leader: Option<u32>) {
     #[cfg(unix)]
-    if matches!(child.try_wait(), Ok(None)) {
-        if let Some(pid) = child.id().and_then(|p| i32::try_from(p).ok()) {
-            let _ = crate::kill_tree::kill_process_group(pid);
+    if let Some(pid) = leader {
+        let unreaped = matches!(child.try_wait(), Ok(None));
+        let left_behind = || !crate::probe::is_alive(pid) && crate::probe::group_alive(pid);
+        if unreaped || left_behind() {
+            if let Ok(pgid) = i32::try_from(pid) {
+                let _ = crate::kill_tree::kill_process_group(pgid);
+            }
         }
     }
+    #[cfg(not(unix))]
+    let _ = leader;
     let _ = child.start_kill();
     let _ = tokio::time::timeout(REAP_LIMIT, child.wait()).await;
 }

@@ -356,6 +356,34 @@ pub(crate) fn clear_stale_dir(dest: &Path, filename: &str) -> Result<(), String>
     })
 }
 
+/// Makes `dest` safe to open for writing. A link there is removed, so the bytes never land in what it
+/// points at. A read-only file (an install of this depot marks some so) is made writable; the mode
+/// apply after the write restores the mark.
+fn clear_for_write(dest: &Path) -> io::Result<()> {
+    let meta = match fs::symlink_metadata(dest) {
+        Ok(meta) => meta,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    if meta.file_type().is_symlink() {
+        return fs::remove_file(dest);
+    }
+    let mut perms = meta.permissions();
+    if meta.is_file() && perms.readonly() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            perms.set_mode(perms.mode() | 0o200);
+        }
+        // Clears FILE_ATTRIBUTE_READONLY; the lint is about Unix mode bits.
+        #[cfg(not(unix))]
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(dest, perms)?;
+    }
+    Ok(())
+}
+
 pub(crate) fn place_symlink(dest: &Path, target: &str) -> io::Result<()> {
     match fs::remove_file(dest) {
         Ok(()) => {}
@@ -571,7 +599,9 @@ pub async fn write_file(ctx: &RunCtx, root: &Path, job: &FileJob) -> Result<(), 
         let (d, job2, counters) = (dest.clone(), job.clone(), ctx.counters.clone());
         blocking(
             move || -> Result<(), (ErrorKind, String)> {
-                fs::File::create(&d).map_err(|e| (io_kind(&e), e.to_string()))?;
+                clear_for_write(&d)
+                    .and_then(|()| fs::File::create(&d))
+                    .map_err(|e| (io_kind(&e), e.to_string()))?;
                 apply_modes_sync(&counters, &d, job2.file(), false).map_err(|m| {
                     (
                         ErrorKind::Io,
@@ -599,6 +629,7 @@ pub async fn write_file(ctx: &RunCtx, root: &Path, job: &FileJob) -> Result<(), 
     let keep_existing = !reusable.is_empty();
     let opened = blocking(
         move || -> io::Result<fs::File> {
+            clear_for_write(&d)?;
             let mut o = fs::OpenOptions::new();
             o.write(true).create(true);
             if !keep_existing {
@@ -1055,7 +1086,12 @@ async fn run_install_inner(
         })
         .collect();
     let collisions = detect_path_collisions(&collision_depots, case_insensitive);
-    let dropped: HashSet<(usize, usize)> = collisions.dropped.iter().copied().collect();
+    let dropped: HashSet<(usize, usize)> = collisions
+        .dropped
+        .iter()
+        .chain(&collisions.shadowed)
+        .copied()
+        .collect();
     let path_collisions = (collisions.resolved.len() + collisions.unresolved.len()) as u32;
 
     let mut all: Vec<FileJob> = Vec::new();

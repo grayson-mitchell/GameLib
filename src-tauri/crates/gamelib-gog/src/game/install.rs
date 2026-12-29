@@ -19,6 +19,7 @@ use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
 
 use super::proof::ManifestBefore;
+use super::uninstall::installed_list;
 use super::update::linux_installer_version;
 use super::{
     disk_size, file_size_text, gog_platform, log_writer, run_settings, InstallArgs, InstallPorts,
@@ -31,7 +32,7 @@ use crate::library::branches::password_of;
 use crate::library::install_info::{install_info, InstallOptions};
 use crate::library::overlay::refresh_installed;
 use crate::library::reads::{game_info_or_stub, object_of};
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::runner::{run_gogdl, RunOptions, REPORTED_FAILURE, SILENT_RUN};
@@ -39,7 +40,6 @@ use crate::setup::{
     setup, withdraw_install_after_setup_failure, SetupGameInfo, SetupInstall, SetupRequest,
     SETUP_NOT_RUN_ERROR,
 };
-use crate::stores::{store, GogStore};
 
 /// The fixed text of an install the TS would have thrown out of (its rejection).
 pub const FAILED: &str = "gog_install:failed";
@@ -271,15 +271,12 @@ async fn install_claimed(
                 .map(Json::Str),
         ),
     ]);
-    let mut list = match store(ctx, GogStore::Installed)
-        .ok()
-        .and_then(|store| store.get("installed"))
     {
-        Some(Json::Arr(list)) => list,
-        _ => Vec::new(),
-    };
-    list.push(installed.clone());
-    write_installed(ctx, list);
+        let _edit = installed_edit();
+        let mut list = installed_list(ctx);
+        list.push(installed.clone());
+        write_installed(ctx, list);
+    }
     refresh_installed(ctx);
 
     if ctx.platform == Platform::Windows {

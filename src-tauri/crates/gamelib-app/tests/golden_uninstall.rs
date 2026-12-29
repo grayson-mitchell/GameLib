@@ -242,6 +242,11 @@ impl UninstallPorts for Scripted<'_> {
         )
     }
 
+    /// No recorded case has two games in one prefix.
+    fn prefix_user(&self, _prefix: &str, _excluding: &str) -> Option<String> {
+        None
+    }
+
     fn protected_roots(&self) -> Vec<String> {
         vec!["<protectedRoots>".to_string()]
     }

@@ -34,6 +34,7 @@ use super::linux_update_check::gog_answers;
 use super::linux_update_keep::{recover, Keep, KeepSink, Settled};
 use super::proof::ManifestBefore;
 use super::setup_retry::settle_setup_mark;
+use super::uninstall::{installed_list, is_app};
 use super::{
     disk_size, file_size_text, log_writer, run_settings, send_game_status, InstallPorts, Status,
     UpdateOverwrites,
@@ -47,7 +48,7 @@ use crate::library::install_info::{install_info, InstallOptions};
 use crate::library::overlay::{refresh_installed, REDIST_APP_NAME};
 use crate::library::reads::{game_info_or_stub, installers_of, product_api};
 use crate::library::updates::meta_response;
-use crate::library::write_installed;
+use crate::library::{installed_edit, write_installed};
 use crate::parse::progress::Action;
 use crate::progress_sink::{clear_baseline, end_failed_run, ProgressSink};
 use crate::redist::{required_redist_list, update_redist, RedistStatus};
@@ -56,7 +57,6 @@ use crate::setup::{
     announce_dlc_removal_elevation, setup, wait_for_permission_notice, SetupGameInfo, SetupInstall,
     SetupRequest, WineCommand,
 };
-use crate::stores::{store, GogStore};
 
 /// The fixed text of an update the TS would have thrown out of (its rejection).
 pub const FAILED: &str = "gog_update:failed";
@@ -438,28 +438,26 @@ async fn update_claimed(
     // A run that finished is no pause: its baseline is spent (`gog-update-clears-the-resume-baseline`).
     clear_baseline(ctx, app);
 
-    let mut list = match store(ctx, GogStore::Installed)
-        .ok()
-        .and_then(|store| store.get("installed"))
-    {
-        Some(Json::Arr(list)) => list,
-        _ => Vec::new(),
-    };
-    let Some(at) = list
-        .iter()
-        .position(|entry| entry.get("appName").and_then(Json::as_str) == Some(app))
-    else {
+    let not_installed = || {
         log(
             ctx,
             Level::Error,
             &format!("Failed to update {app}: not found in installed store"),
         );
         send_game_status(ctx, app, "done");
-        return Ok(Status::error(None));
+        Ok(Status::error(None))
     };
-    let Json::Obj(mut record) = list[at].clone() else {
-        return Ok(Status::error(None));
+    let Some(record) = installed_list(ctx)
+        .into_iter()
+        .find(|entry| is_app(entry, app))
+    else {
+        return not_installed();
     };
+    if !matches!(record, Json::Obj(_)) {
+        return Ok(Status::error(None));
+    }
+    // What the update changes, put on the record as it stands once everything slow is done.
+    let mut changes: Vec<(&str, Option<Json>)> = Vec::new();
 
     if platform != "linux" {
         let options = InstallOptions {
@@ -488,33 +486,25 @@ async fn update_claimed(
             return Ok(Status::error(None));
         };
         let game_part = info.get("game");
-        set_or_drop(
-            &mut record,
-            "buildId",
-            game_part.and_then(|g| g.get("buildId")).cloned(),
-        );
-        set_or_drop(
-            &mut record,
-            "version",
-            game_part.and_then(|g| g.get("version")).cloned(),
-        );
+        changes.push(("buildId", game_part.and_then(|g| g.get("buildId")).cloned()));
+        changes.push(("version", game_part.and_then(|g| g.get("version")).cloned()));
         // The record keeps the branch it was installed on unless the caller named another one.
         if branch_is_named {
-            set_or_drop(&mut record, "branch", effective_branch.map(Json::Str));
+            changes.push(("branch", effective_branch.map(Json::Str)));
         }
-        record.insert_js("language", Json::Str(language));
-        set_or_drop(&mut record, "versionEtag", meta.etag.map(Json::Str));
+        changes.push(("language", Some(Json::Str(language))));
+        changes.push(("versionEtag", meta.etag.map(Json::Str)));
     } else {
         let Some(version) = linux_installer_version(ctx, app).await else {
             return Ok(Status::error(None));
         };
-        record.insert_js("version", version);
+        changes.push(("version", Some(version)));
     }
     if let Some(wanted) = overwrites.and_then(|o| o.dlcs.as_ref()) {
-        record.insert_js(
+        changes.push((
             "installedDLCs",
-            Json::Arr(wanted.iter().cloned().map(Json::Str).collect()),
-        );
+            Some(Json::Arr(wanted.iter().cloned().map(Json::Str).collect())),
+        ));
     }
     let record_path = text_of(record.get("install_path")).unwrap_or(install_path);
     let on_disk = disk_size(Path::new(&record_path)).await.map_err(|_| {
@@ -525,9 +515,18 @@ async fn update_claimed(
         );
         FAILED.to_string()
     })?;
-    record.insert_js("install_size", Json::Str(file_size_text(on_disk)));
-    list[at] = Json::Obj(record.clone());
+    changes.push(("install_size", Some(Json::Str(file_size_text(on_disk)))));
+    let edit = installed_edit();
+    let mut list = installed_list(ctx);
+    let Some(Json::Obj(stored)) = list.iter_mut().find(|entry| is_app(entry, app)) else {
+        return not_installed();
+    };
+    for (key, value) in changes {
+        set_or_drop(stored, key, value);
+    }
+    let record = stored.clone();
     write_installed(ctx, list);
+    drop(edit);
     refresh_installed(ctx);
 
     // A prefix that exists, or a Windows host: the setup an update may owe (without the redistributables). The update is done
