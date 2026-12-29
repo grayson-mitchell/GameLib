@@ -13,7 +13,8 @@
 //! refusal) and the appId must be numeric before any URL or path is built from it.
 //!
 //! The reply is the TS `ExecResult` (`{ stdout, stderr, refused?, failed? }`), plus
-//! `clearPendingAdoption: true` wherever the TS cleared the pending-adoption record (see `delete.rs`).
+//! `clearPendingAdoption: true` wherever the TS cleared the pending-adoption record (see `delete.rs`),
+//! and `handedOffToSteam: true` when Steam was asked to uninstall and the game is not gone yet.
 
 use std::path::{Path, PathBuf};
 
@@ -22,7 +23,7 @@ use serde_json::{json, Value};
 
 use crate::bottle_delete::uninstall_bottle_directly;
 use crate::delete::{
-    decide_native_delete, exec_flagged, exec_ok_clearing_adoption, exec_refused, is_numeric_app_id,
+    decide_native_delete, exec_flagged, exec_ok_handed_to_steam, exec_refused, is_numeric_app_id,
     is_process_running_from_folder, push_request_notice, remove_native_install_directly, send_done,
     title_of, unwatch_adoption, NativeDeleteDecision, RemovalInputs,
 };
@@ -186,7 +187,7 @@ fn uninstall_native_in_gamelib(
         NativeDeleteDecision::SteamUninstalled => {
             start_uninstall_polling_after_handoff(ctx, app_id, inputs);
             unwatch_adoption(ctx, app_id);
-            exec_ok_clearing_adoption()
+            exec_ok_handed_to_steam()
         }
         NativeDeleteDecision::Fallback { why } => {
             log::info!("SteamGame: deleting appId {app_id} in GameLib ({why})");
@@ -227,7 +228,7 @@ fn delegate_to_steam(
     }
     start_uninstall_polling_after_handoff(ctx, app_id, inputs);
     unwatch_adoption(ctx, app_id);
-    exec_ok_clearing_adoption()
+    exec_ok_handed_to_steam()
 }
 
 /// `steaminstall_uninstall_native`: one native-root uninstall in the mode the route shell chose. Never

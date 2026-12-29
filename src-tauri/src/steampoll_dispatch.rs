@@ -186,6 +186,10 @@ impl PollHost for ShellPollHost {
     fn shell_pid(&self) -> u32 {
         std::process::id()
     }
+
+    fn uninstall_ended(&self, app_id: &str, gone: bool) {
+        crate::uninstall_native::steam_uninstall_ended(app_id, gone);
+    }
 }
 
 /// Installs the poll facade over `host`, with `owner` as the sink every poll applies its state events

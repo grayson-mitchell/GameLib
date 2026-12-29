@@ -16,7 +16,9 @@
 //! missing" case cannot be seen here (the handler never fabricates an entry), and
 //! `bridge_authoritative` is supplied by the start site and not re-read per tick.
 
-use crate::acf_state::{read_acf_state, AcfSource, AcfState, PollRoots};
+use crate::acf_state::{
+    copy_confirmed_gone, read_acf_state, read_acf_state_located, AcfSource, AcfState, PollRoots,
+};
 use crate::constants::{MAX_TICKS, STEAM_REQUEST_NO_ACTIVITY_TICKS, TICK_INTERVAL_MS};
 use crate::effects::{apply_effects, status_update, Continuation, Effect, LogLevel};
 use crate::events::{StateEvent, Survivor};
@@ -303,6 +305,16 @@ fn read_candidate(roots: &PollRoots, app_id: &str, source: AcfSource) -> AcfStat
     read_acf_state(roots, app_id, source)
 }
 
+fn is_last_copy_gone(effect: &Effect) -> bool {
+    matches!(
+        effect,
+        Effect::Transition {
+            event: StateEvent::Uninstalled { survivor: None, .. },
+            ..
+        }
+    )
+}
+
 fn valid_app_id(app_id: &str) -> bool {
     (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
 }
@@ -331,8 +343,12 @@ pub fn start_uninstall(
     };
     let period = Duration::from_millis(args.interval_ms.unwrap_or(TICK_INTERVAL_MS).max(1));
     registry.spawn(async move {
-        let _guard = guard;
         let host = reg.host().clone();
+        let mut gone = false;
+        // The steamapps dir the copy was last seen in, read before Steam can have removed it.
+        let mut seen_in = read_acf_state_located(&args.roots, &args.app_id, args.source)
+            .1
+            .map(|location| location.steamapps_dir);
         let mut poll = UninstallPoll::new(args.source, &args.title);
         let mut title = args.title.clone();
         // setInterval semantics: the first tick is one period out.
@@ -343,8 +359,12 @@ pub fn start_uninstall(
                 _ = token.cancelled() => break,
                 _ = ticker.tick() => {}
             }
+            let (state, location) = read_acf_state_located(&args.roots, &args.app_id, args.source);
+            if let Some(location) = location {
+                seen_in = Some(location.steamapps_dir);
+            }
             let obs = UninstallObservation {
-                state: read_acf_state(&args.roots, &args.app_id, args.source),
+                state,
                 others: PROBE_ORDER
                     .iter()
                     .copied()
@@ -355,11 +375,23 @@ pub fn start_uninstall(
             };
             let (effects, stop) =
                 uninstall_step(&mut poll, &args.app_id, &obs, &mut || reg.next_notice_seq());
+            let last_copy_gone = effects.iter().any(is_last_copy_gone);
             apply_effects(host.as_ref(), sink.as_ref(), Some(run), effects, &mut title).await;
             if stop {
+                gone = last_copy_gone
+                    && !sink.native_in_flight(&args.app_id)
+                    && copy_confirmed_gone(
+                        &args.roots,
+                        &args.app_id,
+                        args.source,
+                        seen_in.as_deref(),
+                    );
                 break;
             }
         }
+        // Unregistered first: whoever then sees the poll active still gets this call.
+        drop(guard);
+        host.uninstall_ended(&args.app_id, gone);
     });
     Ok(true)
 }

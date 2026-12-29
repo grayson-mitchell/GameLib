@@ -30,6 +30,9 @@ pub trait PollHost: Send + Sync + 'static {
     fn notify(&self, n: Notification);
     fn bridge_helper_path(&self) -> Option<PathBuf>;
     fn shell_pid(&self) -> u32;
+    /// The uninstall poll of `app_id` ended. `gone` only when it saw the last copy gone; `false` for a cancel in
+    /// Steam, a cap, a stop, a surviving copy, a library that is not there and a title GameLib is installing again.
+    fn uninstall_ended(&self, _app_id: &str, _gone: bool) {}
 }
 
 /// What applying a [`StateEvent`] in process tells the poll. Carried only after the state was
