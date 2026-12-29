@@ -5,7 +5,7 @@ milestone_name: Node Sidecar Retirement
 current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
-stopped_at: Phase 100 plans 100-22..24 merged; 100-25 executing
+stopped_at: Phase 100 plans 100-22..25 merged; 100-26 executing
 last_updated: "2026-12-29T04:03:38.533Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 verification gap round started
@@ -77,7 +77,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 ## Current Position
 
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
-Plan: 25 of 26
+Plan: 26 of 26
 Status: Executing Phase 100
 Last activity: 2026-12-29 — Completed quick task 261229-nlu: startup cleanup of a crashed session's bridge bottles
 
