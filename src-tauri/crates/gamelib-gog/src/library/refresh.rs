@@ -509,7 +509,11 @@ async fn pass(
                 if let Some(installed) = &installed_info {
                     let linux = installed.get("platform").and_then(Json::as_str) == Some("linux");
                     if !linux {
-                        let locations = get_save_sync_location(ctx, &app_name, installed).await;
+                        // An unread remote config is "no locations" here: the refresh goes on.
+                        let locations = get_save_sync_location(ctx, &app_name, installed)
+                            .await
+                            .ok()
+                            .flatten();
                         if let (Some(locations), Json::Obj(fields)) = (locations, &mut unified) {
                             if super::info_file::is_truthy(&locations) {
                                 fields.insert_js("cloud_save_enabled", Json::Bool(true));

@@ -356,7 +356,11 @@ pub async fn install_info_for(
             .as_ref()
             .filter(|i| i.get("platform").and_then(Json::as_str) != Some("linux"))
         {
-            save_location = get_save_sync_location(ctx, app_name, installed).await;
+            // An unread remote config is "no locations" here: the install info is still answered.
+            save_location = get_save_sync_location(ctx, app_name, installed)
+                .await
+                .ok()
+                .flatten();
         }
     }
 

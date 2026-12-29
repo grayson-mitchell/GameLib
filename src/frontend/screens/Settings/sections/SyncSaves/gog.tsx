@@ -15,6 +15,7 @@ import { ProgressDialog } from 'frontend/components/UI/ProgressDialog'
 import SettingsContext from '../../SettingsContext'
 import TextWithProgress from 'frontend/components/UI/TextWithProgress'
 import { MenuItem } from '@mui/material'
+import { reportRowActionFailure } from 'frontend/screens/Game/GamePage/actions/rowAction'
 
 interface Props {
   gogSaves: GOGCloudSavesLocation[]
@@ -40,7 +41,8 @@ export default function GOGSyncSaves({
   const [syncType, setSyncType] = useState<SyncDirection>('--skip-upload')
   const [manuallyOutput, setManuallyOutput] = useState<string[]>([])
   const [manuallyOutputShow, setManuallyOutputShow] = useState<boolean>(false)
-  const [retry, setRetry] = useState<boolean>(false)
+  // 0 is the first look; every Retry adds one.
+  const [attempt, setAttempt] = useState(0)
 
   const { t } = useTranslation()
 
@@ -52,33 +54,35 @@ export default function GOGSyncSaves({
   useEffect(() => {
     const getLocations = async () => {
       setIsLoading(true)
-      let locations = (await window.api.getDefaultSavePath(
-        appName,
-        'gog',
-        gogSaves
-      )) as GOGCloudSavesLocation[]
-
       // For some reason, some games returns an empty array and this makes the input to not be shown.
-      if (locations.length === 0) {
-        locations = [
-          {
-            name: '',
-            location: ''
-          }
-        ]
-      }
+      const blank: GOGCloudSavesLocation[] = [{ name: '', location: '' }]
+      try {
+        // The backend keeps a location that already has a path, so a Retry
+        // passes none to look again. The setting is only written by an answer.
+        const locations = (await window.api.getDefaultSavePath(
+          appName,
+          'gog',
+          attempt === 0 ? gogSaves : []
+        )) as GOGCloudSavesLocation[]
 
-      setGogSaves(locations)
+        setGogSaves(locations.length === 0 ? blank : locations)
+      } catch (error) {
+        reportRowActionFailure({
+          action: 'getDefaultSavePath',
+          appName,
+          error
+        })
+        // Never write over a folder that is set. With none, the blank one
+        // gives the user a field to pick it by hand.
+        if (gogSaves.length === 0) setGogSaves(blank)
+      }
       setIsSyncing(false)
       setIsLoading(false)
     }
-    if (featureSupported && !isLinuxNative) getLocations()
-  }, [retry])
+    if (featureSupported && !isLinuxNative) void getLocations()
+  }, [attempt])
 
-  const handleRetry = () => {
-    setGogSaves([])
-    setRetry(!retry)
-  }
+  const handleRetry = () => setAttempt((previous) => previous + 1)
 
   const handleSync = async () => {
     setIsSyncing(true)

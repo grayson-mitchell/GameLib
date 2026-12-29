@@ -115,6 +115,10 @@ const DELTAS: &[(&str, &[&str])] = &[
         "gog-save-path-empty-wine-path-leaves-the-location-out",
         &[EMPTY_WINE_CASE],
     ),
+    (
+        "gog-save-path-unread-remote-config-is-an-error",
+        &["path--darwin--remote-config-failure"],
+    ),
 ];
 
 /// The one case no recording holds (92.2-21, HANDOFF [92-22] LaunchSaveWine): `winepath` answers `""`. The oracle never seeded
@@ -161,6 +165,10 @@ const TRANSFORMS: &[(&str, Transform)] = &[
     (
         "gog-save-path-empty-wine-path-leaves-the-location-out",
         empty_wine_path_left_out,
+    ),
+    (
+        "gog-save-path-unread-remote-config-is-an-error",
+        unread_remote_config_is_an_error,
     ),
 ];
 
@@ -271,6 +279,28 @@ fn axios_category(case: &mut Value) {
             ));
         }
     }
+}
+
+/// A remote config that could not be read is the op's failure, not an answer of no locations (WR-14). It acts on a case whose
+/// log holds the request-failure line, and drops the missing-locations line in either spelling, so it gives the same outcome on
+/// the raw recording and after the other transforms.
+fn unread_remote_config_is_an_error(case: &mut Value) {
+    let lines = case["log"].as_array_mut().expect("log");
+    let request_failed = lines.iter().any(|line| {
+        line[2]
+            .as_str()
+            .is_some_and(|text| text.starts_with("Failed to get remote config information for "))
+    });
+    if !request_failed {
+        return;
+    }
+    lines.retain(|line| {
+        let text = line[2].as_str().unwrap_or_default();
+        !text.starts_with("gog_save_location/install_path undefined.")
+            && !text.starts_with("Cannot resolve the save paths of ")
+    });
+    case["result"] = Value::Null;
+    case["threw"] = json!("gog_default_save_paths:failed");
 }
 
 /// The cases no recording holds: derived in memory from a recorded one, as the TypeScript would have recorded them.
@@ -1371,6 +1401,50 @@ async fn an_empty_wine_path_leaves_the_location_out_and_no_empty_location_is_syn
     replay_case(&name, &golden)
         .await
         .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// WR-14: a 200 whose body is not JSON was not read either, so the lookup fails with the op's fixed word and one line that
+/// names the title and no content. The case is derived in memory from the recorded 500, with only the response changed.
+#[tokio::test(start_paused = true)]
+async fn a_remote_config_body_that_is_not_json_is_an_error() {
+    let name = "path--darwin--remote-config-failure";
+    let mut case = golden_cases(FAMILY)
+        .into_iter()
+        .find(|(n, _)| n == name)
+        .expect("the remote-config failure case")
+        .1;
+    case["http"][0]["response"]["status"] = json!(200);
+    case["http"][0]["response"]["body"] = json!("<html>not json</html>");
+    let world = build_world(name, &case).unwrap();
+    let home = world.roots.home.to_string_lossy().into_owned();
+    let ports = SavePorts {
+        wine: world.wine.clone(),
+        documents: Some(format!("{home}/Documents")),
+        flavor: PathFlavor {
+            windows: false,
+            windows_paths: false,
+        },
+    };
+    let host = RunnerHost {
+        env: world.env.clone(),
+        path: String::new(),
+    };
+
+    let answer = default_gog_save_paths(&world.ctx, &host, APP, &[], &ports).await;
+
+    assert_eq!(
+        answer.err().as_deref(),
+        Some("gog_default_save_paths:failed")
+    );
+    world.replay.finish().unwrap();
+    assert_eq!(
+        world.recorder.lines.lock().unwrap().clone(),
+        vec![(
+            "error".to_string(),
+            "Gog".to_string(),
+            format!("Failed to get remote config information for {APP} : the answer is not JSON")
+        )]
+    );
 }
 
 /// Every case file is a `path--` or a `sync--` one and is replayed exactly once.

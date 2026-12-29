@@ -434,9 +434,20 @@ pub fn gog_to_unified_info(info: &Json, mac_arch: Option<&str>) -> Option<Json> 
 // Cloud saves
 // ---------------------------------------------------------------------------------------------------------
 
+/// GOG's remote config could not be read: the request failed, or its body is not JSON. What it lists is not known, which is not
+/// the same as listing nothing. The line naming the title is already logged when this is returned.
+#[derive(Debug)]
+pub struct RemoteConfigUnread;
+
 /// `getSaveSyncLocation(appName, install)`: the save locations GOG's remote config lists for the install's platform, when its
 /// cloud storage is enabled. The client id comes from the gogdl manifest (a version 2 one), else from `goggame-<id>.info`.
-pub async fn get_save_sync_location(ctx: &GogCtx, app_name: &str, install: &Json) -> Option<Json> {
+/// `Ok(None)` is an answer of no locations (no client id, no cloud storage entry, cloud storage off); `Err` is that nobody could
+/// find out (WR-14).
+pub async fn get_save_sync_location(
+    ctx: &GogCtx,
+    app_name: &str,
+    install: &Json,
+) -> Result<Option<Json>, RemoteConfigUnread> {
     let platform = install.get("platform").and_then(Json::as_str);
     let sync_platform = match platform {
         Some("osx") => "MacOS",
@@ -473,7 +484,7 @@ pub async fn get_save_sync_location(ctx: &GogCtx, app_name: &str, install: &Json
             Level::Warning,
             &format!("No clientId in goggame-{app_name}.info file. Cannot resolve save path"),
         );
-        return None;
+        return Ok(None);
     };
     let response = match send(
         ctx,
@@ -493,18 +504,26 @@ pub async fn get_save_sync_location(ctx: &GogCtx, app_name: &str, install: &Json
                     error.axios_message()
                 ),
             );
-            return None;
+            return Err(RemoteConfigUnread);
         }
     };
-    let data = json::parse(&response.body).ok()?;
+    let Ok(data) = json::parse(&response.body) else {
+        log(
+            ctx,
+            Prefix::Gog,
+            Level::Error,
+            &format!(
+                "Failed to get remote config information for {app_name} : the answer is not JSON"
+            ),
+        );
+        return Err(RemoteConfigUnread);
+    };
     let storage = data
-        .get("content")?
-        .get(sync_platform)?
-        .get("cloudStorage")?;
-    if !storage.get("enabled").is_some_and(is_truthy) {
-        return None;
-    }
-    storage.get("locations").cloned()
+        .get("content")
+        .and_then(|content| content.get(sync_platform))
+        .and_then(|platform| platform.get("cloudStorage"))
+        .filter(|storage| storage.get("enabled").is_some_and(is_truthy));
+    Ok(storage.and_then(|storage| storage.get("locations").cloned()))
 }
 
 /// The pause between two tries of one game's gamesdb answer.

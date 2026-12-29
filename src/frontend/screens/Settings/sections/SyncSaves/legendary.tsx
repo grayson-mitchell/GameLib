@@ -1,7 +1,7 @@
 import useUiState from 'frontend/state/uiState'
 import { faExclamationTriangle } from '@fortawesome/free-solid-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   InfoBox,
@@ -15,6 +15,7 @@ import { ProgressDialog } from 'frontend/components/UI/ProgressDialog'
 import SettingsContext from '../../SettingsContext'
 import TextWithProgress from 'frontend/components/UI/TextWithProgress'
 import { MenuItem } from '@mui/material'
+import { reportRowActionFailure } from 'frontend/screens/Game/GamePage/actions/rowAction'
 
 interface Props {
   autoSyncSaves: boolean
@@ -42,7 +43,10 @@ export default function LegendarySyncSaves({
   const [syncType, setSyncType] = useState<SyncDirection>('--skip-upload')
   const [manuallyOutput, setManuallyOutput] = useState<string[]>([])
   const [manuallyOutputShow, setManuallyOutputShow] = useState<boolean>(false)
-  const [retry, setRetry] = useState<boolean>(false)
+  // Every Retry adds one. The last one a lookup served is kept beside it, so
+  // ending a Retry, answered or failed, never starts another lookup.
+  const [attempt, setAttempt] = useState(0)
+  const servedAttempt = useRef(0)
   const { t } = useTranslation()
   const platform = useUiState((s) => s.platform)
   const isWin = platform === 'win32'
@@ -50,22 +54,32 @@ export default function LegendarySyncSaves({
 
   useEffect(() => {
     const setDefaultSaveFolder = async () => {
+      const retry = attempt !== servedAttempt.current
+      servedAttempt.current = attempt
       if (savesPath.length && !retry) {
         return
       }
       setLoading(true)
-      const newSavePath = (await window.api.getDefaultSavePath(
-        appName,
-        'legendary',
-        []
-      )) as string
+      try {
+        const newSavePath = (await window.api.getDefaultSavePath(
+          appName,
+          'legendary',
+          []
+        )) as string
 
-      setSavesPath(newSavePath)
+        setSavesPath(newSavePath)
+      } catch (error) {
+        // The folder is only written by an answer.
+        reportRowActionFailure({
+          action: 'getDefaultSavePath',
+          appName,
+          error
+        })
+      }
       setLoading(false)
-      setRetry(false)
     }
-    if (featureSupported) setDefaultSaveFolder()
-  }, [winePrefix, isProton, retry])
+    if (featureSupported) void setDefaultSaveFolder()
+  }, [winePrefix, isProton, attempt])
 
   async function handleSync() {
     setIsSyncing(true)
@@ -132,7 +146,7 @@ export default function LegendarySyncSaves({
             afterInput={
               <span
                 role={'button'}
-                onClick={() => setRetry(true)}
+                onClick={() => setAttempt((previous) => previous + 1)}
                 className="smallMessage"
               >
                 {savesPath
