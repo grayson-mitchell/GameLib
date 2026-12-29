@@ -2981,7 +2981,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-d6g | A gogdl run that printed nothing is a failed download, not a finished one | 2026-12-29 | 29c15c29ba | Tests pass; not tried live | [261229-d6g-a-gogdl-run-that-printed-nothing-is-a-fa](./quick/261229-d6g-a-gogdl-run-that-printed-nothing-is-a-fa/) |
 | 261229-do8 | On Windows a store helper's exit code comes through PowerShell, so a failed run reads as failed | 2026-12-29 | 7046f72367 | Tests pass; not tried live | [261229-do8-windows-helper-exit-codes-pass-through-p](./quick/261229-do8-windows-helper-exit-codes-pass-through-p/) |
 | fast | A CrossOver licence probe that Play cancels is logged as cancelled, not as a nonzero exit | 2026-12-29 | 2f36fdb217 | — | — |
-| 261229-v7o | Bottled Play keeps GameLib visible at Waiting for Steam | 2026-12-29 | 3fb4acaf25 | — | [261229-v7o-bottled-play-keeps-gamelib-visible-at-wa](./quick/261229-v7o-bottled-play-keeps-gamelib-visible-at-wa/) |
+| 261229-v7o | Bottled Play keeps GameLib visible at Waiting for Steam | 2026-12-29 | 3fb4acaf25 | Verified live on macOS | [261229-v7o-bottled-play-keeps-gamelib-visible-at-wa](./quick/261229-v7o-bottled-play-keeps-gamelib-visible-at-wa/) |
 | 261229-vhm | Shortcut deletes ask the app's protected roots; Steam bridge deletes audited, own data only | 2026-12-29 | fd7c3394d3 | Verified; not run live | [261229-vhm-shortcut-and-bridge-deletes-ask-protecte](./quick/261229-vhm-shortcut-and-bridge-deletes-ask-protecte/) |
 | 261229-vij | Launch without Steam on Windows and Linux | 2026-12-29 | a329c45b8b | Needs Review | [261229-vij-launch-without-steam-on-windows-and-linu](./quick/261229-vij-launch-without-steam-on-windows-and-linu/) |
 
