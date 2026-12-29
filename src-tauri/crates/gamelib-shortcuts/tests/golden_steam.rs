@@ -890,11 +890,13 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) -> bool {
     let run = build_with(golden, arm == Arm::Proven);
     let steam_before = tree_of(&run.profile.steam());
     let op = golden["input"]["op"].as_str().expect("op");
+    // Whether the game is gone from Steam (WR-15). The TS answered nothing, so no golden records it.
+    let mut gone = None;
     let returned = match op {
         "add" => Value::Bool(steam_add(&run.ctx, &run.game, &run.settings).await),
         "isAdded" => Value::Bool(steam_is_added(&run.ctx, &run.game, &run.settings)),
         _ => {
-            steam_remove(&run.ctx, &run.game, &run.settings);
+            gone = Some(steam_remove(&run.ctx, &run.game, &run.settings));
             Value::Null
         }
     };
@@ -988,6 +990,12 @@ async fn replay_arm(id: &str, golden: &Value, arm: Arm) -> bool {
             .collect()
     };
     assert_eq!(notified, want_notices, "{id}: the notifications");
+    if let Some(gone) = gone {
+        let kept = notified
+            .iter()
+            .any(|(_, body)| body.contains("could not be removed"));
+        assert_eq!(gone, !kept, "{id}: the answer and the notice disagree");
+    }
     let dialogs = run.ui.dialogs();
     let want_dialogs: Vec<(String, String, String)> = golden["dialogs"]
         .as_array()
@@ -1197,6 +1205,34 @@ async fn every_remove_from_steam_golden_replays() {
         "steam remove: {} replayed, {against} against a recorded delta (refused, then proven)",
         removals.len()
     );
+}
+
+/// The removal's answer in every outcome the recorded cases reach (WR-15): `true` when the entry was removed or
+/// there was none to remove, `false` when one is still there or a file could not be read or written. `proven`
+/// gives each entry titled like the game GameLib's own `LaunchOptions`; without it the cases seed none.
+#[test]
+fn a_removal_answers_whether_the_game_is_gone_from_steam() {
+    let outcomes = [
+        ("remove-basic", true, true),
+        ("remove-basic", false, false),
+        ("remove-apply-throws", true, false),
+        ("remove-apply-not-written-read-error", true, false),
+        ("remove-apply-not-written-silent", true, true),
+        ("remove-garbage-file", false, false),
+        ("remove-invalid-file", false, false),
+        ("remove-missing-userdata-is-silent", false, true),
+        ("remove-no-shortcuts-file", false, true),
+        ("remove-not-listed-is-silent", false, true),
+    ];
+    for (id, proven, gone) in outcomes {
+        let golden = with_launch_options_delta(id, &template(id));
+        let run = build_with(&golden, proven);
+        assert_eq!(
+            steam_remove(&run.ctx, &run.game, &run.settings),
+            gone,
+            "{id}, proven: {proven}"
+        );
+    }
 }
 
 /// Whether a user folder other than `0` and `ac` seeds an entry titled like the game whose `LaunchOptions`
