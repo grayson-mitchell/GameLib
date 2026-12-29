@@ -231,17 +231,20 @@
   "STEAMUGC_INTERFACE_VERSION016": {
     "family": "SteamUGC",
     "arches": ["x64"],
-    "titles": ["1691190"]
+    "titles": ["1691190"],
+    "helperInterface": "SteamAPI_SteamUGC_v020"
   },
   "STEAMUGC_INTERFACE_VERSION017": {
     "family": "SteamUGC",
     "arches": ["x64"],
-    "titles": ["1167950", "1284190"]
+    "titles": ["1167950", "1284190"],
+    "helperInterface": "SteamAPI_SteamUGC_v020"
   },
   "STEAMUGC_INTERFACE_VERSION020": {
     "family": "SteamUGC",
     "arches": ["x64"],
-    "titles": ["1782460"]
+    "titles": ["1782460"],
+    "helperInterface": "SteamAPI_SteamUGC_v020"
   },
   "STEAMAPPLIST_INTERFACE_VERSION001": {
     "family": "SteamAppList",

@@ -62,7 +62,8 @@ import {
   MSVC_CCALLBACKBASE_VSLOT_RUN_3ARG,
   STEAM_CALLBACK_FLAG_GAMESERVER,
   STEAM_CALLBACK_FLAG_REGISTERED,
-  USER_STATS_RECEIVED_LAYOUT
+  USER_STATS_RECEIVED_LAYOUT,
+  type CallbackLayoutEntry
 } from './msvcCallbackLayout'
 
 // ---------------------------------------------------------------------------
@@ -93,6 +94,7 @@ export type ParamKind =
   | 'in-struct'
   | 'out-struct'
   | 'out-messages'
+  | 'in-string-array'
 
 export interface ParamSignature {
   name: string
@@ -124,6 +126,14 @@ export interface ParamSignature {
   /** For `kind: 'out-messages'` only (58-15) -- the name of the sibling
    * by-value integer param that carries the game's maximum message count. */
   countParam?: string
+  /** For `kind: 'in-buffer' | 'out-buffer'` only -- the element size in bytes
+   * when the sibling lenParam/sizeParam counts elements (e.g. an array of
+   * PublishedFileId_t) instead of bytes. The wire always carries bytes. */
+  elemSize?: 4 | 8
+  /** For `kind: 'out-struct'` only -- the x64 and mac layouts differ, so the
+   * helper copies the struct field by field from the CALLBACK_LAYOUTS offsets
+   * into the x64 form before it reaches the wire. */
+  repack?: boolean
 }
 
 /** The generator-facing return-shape category (51-06): drives which
@@ -420,36 +430,74 @@ const WIRE_LENGTH_TYPES: ReadonlySet<string> = new Set([
  * measured x64 and mac layouts are byte-identical in size and every field
  * offset (and x86 too, when the manifest also targets x86). Anything else
  * needs a deliberate repack and fails generation. */
+/** The CALLBACK_LAYOUTS entry for a struct param's type, or undefined. */
+function measuredStructLayout(type: string): {
+  name: string
+  entry: CallbackLayoutEntry | undefined
+} {
+  const name = type
+    .replace(/\bconst\b/g, '')
+    .replace(/\*/g, '')
+    .trim()
+  const layouts = CALLBACK_LAYOUTS as Readonly<
+    Record<string, CallbackLayoutEntry>
+  >
+  // 58-14: Proton spells some struct types with a trailing SDK version
+  // (SteamNetworkingIdentity_144); the measured layout is the unversioned one.
+  // 58-15: and sometimes a letter (SteamNetConnectionInfo_t_153a).
+  // A `w_` prefix is Proton's Windows-side spelling of a struct whose layout
+  // differs per platform.
+  const plain = name.replace(/^w_/, '')
+  const layoutName = [name, plain, plain.replace(/_\d+[a-z]?$/, '')].find((n) =>
+    Object.prototype.hasOwnProperty.call(layouts, n)
+  )
+  return {
+    name,
+    entry: layoutName === undefined ? undefined : layouts[layoutName]
+  }
+}
+
+/** Bytes the helper allows past the measured mac size of a repacked struct:
+ * the pinned dylib fills its own newest form, which may have fields appended
+ * after the ones this interface version knows. */
+export const REPACK_NATIVE_HEADROOM = 1024
+
+/**
+ * One copy per field, mac offset -> x64 offset. A field's width is the smaller
+ * of its two gaps to the next field (or the struct end), so it never carries
+ * more than padding bytes the zeroed native buffer already holds as 0.
+ */
+export function repackFieldMap(
+  type: string
+): { mac: number; win: number; width: number }[] {
+  const { name, entry } = measuredStructLayout(type)
+  if (entry === undefined) {
+    throw new Error(`repackFieldMap: struct "${name}" has no measured layout`)
+  }
+  const win = [...Object.values(entry.x64.fields), entry.x64.size]
+  const mac = [...Object.values(entry.mac.fields), entry.mac.size]
+  return win.slice(0, -1).map((w, i) => {
+    const m = mac[i] ?? 0
+    return {
+      mac: m,
+      win: w,
+      width: Math.min((win[i + 1] ?? w) - w, (mac[i + 1] ?? m) - m)
+    }
+  })
+}
+
+function repackNativeBytes(type: string): number {
+  const { entry } = measuredStructLayout(type)
+  return (entry?.mac.size ?? 0) + REPACK_NATIVE_HEADROOM
+}
+
 function validateStructParam(
   manifest: InterfaceManifestV2,
   methodCtx: string,
   p: ParamSignature,
   kind: string
 ): string[] {
-  const name = p.type
-    .replace(/\bconst\b/g, '')
-    .replace(/\*/g, '')
-    .trim()
-  const layouts = CALLBACK_LAYOUTS as Readonly<
-    Record<
-      string,
-      {
-        x64: { size: number; fields: Readonly<Record<string, number>> }
-        x86: { size: number; fields: Readonly<Record<string, number>> }
-        mac: { size: number; fields: Readonly<Record<string, number>> }
-      }
-    >
-  >
-  // 58-14: Proton spells some struct types with a trailing SDK version
-  // (SteamNetworkingIdentity_144); the measured layout is the unversioned one.
-  // 58-15: and sometimes a letter (SteamNetConnectionInfo_t_153a).
-  const baseName = name.replace(/_\d+[a-z]?$/, '')
-  const layoutName = Object.prototype.hasOwnProperty.call(layouts, name)
-    ? name
-    : baseName
-  const entry = Object.prototype.hasOwnProperty.call(layouts, layoutName)
-    ? layouts[layoutName]
-    : undefined
+  const { name, entry } = measuredStructLayout(p.type)
   const where = `${methodCtx}: ${kind} param "${p.name}" (struct "${name}")`
   if (entry === undefined) {
     return [`${where} has no measured layout in CALLBACK_LAYOUTS`]
@@ -474,7 +522,14 @@ function validateStructParam(
       ak.every((k) => a.fields[k] === b.fields[k])
     )
   }
-  if (!same(entry.x64, entry.mac)) {
+  if (p.repack) {
+    if (
+      Object.keys(entry.x64.fields).join() !==
+      Object.keys(entry.mac.fields).join()
+    ) {
+      errs.push(`${where} repack needs the same fields on x64 and mac`)
+    }
+  } else if (!same(entry.x64, entry.mac)) {
     errs.push(
       `${where} needs repack: x64 and mac layouts differ (x64 ${entry.x64.size} bytes, mac ${entry.mac.size} bytes)`
     )
@@ -819,6 +874,26 @@ export function validateManifest(
           }
           errors.push(...validateStructParam(manifest, methodCtx, p, kind))
         }
+        if (kind === 'in-string-array' && !isPointerType) {
+          errors.push(
+            `${methodCtx}: in-string-array param "${p.name}" (type "${p.type}") must be a pointer`
+          )
+        }
+        if (
+          p.elemSize !== undefined &&
+          ((kind !== 'in-buffer' && kind !== 'out-buffer') ||
+            p.type === 'char*' ||
+            (p.elemSize !== 4 && p.elemSize !== 8))
+        ) {
+          errors.push(
+            `${methodCtx}: elemSize on param "${p.name}" is only valid as 4 or 8 on an in-buffer or a non-text out-buffer`
+          )
+        }
+        if (p.repack !== undefined && kind !== 'out-struct') {
+          errors.push(
+            `${methodCtx}: repack on param "${p.name}" is only valid on an out-struct`
+          )
+        }
         if (p.capBytes !== undefined) {
           if (
             kind !== 'out-buffer' ||
@@ -990,6 +1065,11 @@ export const WIRE_OUT_MESSAGES_MAX_BYTES = WIRE_LARGE_MAX_BYTES
 
 /** Max bytes an `in-buffer` request field may carry (58-06). */
 export const WIRE_IN_BUFFER_MAX_BYTES = WIRE_LARGE_MAX_BYTES
+
+/** Limits of an `in-string-array` request field: total string bytes with their
+ * NULs, and number of strings. */
+export const WIRE_IN_STRING_ARRAY_MAX_BYTES = 4096
+export const WIRE_IN_STRING_ARRAY_MAX_COUNT = 256
 
 /** A request or response above this many bytes goes through a static buffer
  * used only while g_bridge_lock is held (58-06, T-58-19); at or below it the
@@ -1215,13 +1295,22 @@ Request blob:
   - kind 'out-buffer' with capBytes: the same [u32 capacity], capped at the
     param's capBytes (up to WIRE_LARGE_MAX_BYTES) instead of
     WIRE_OUT_BUFFER_MAX_BYTES.
+  - elemSize on an in-buffer or out-buffer: the game's count is in elements;
+    len and capacity on the wire are still bytes (count * elemSize).
+  - kind 'in-string-array' (a SteamParamStringArray_t*): [u32 len][len bytes],
+    the strings back to back, each with its NUL. A NULL array or string, more
+    than WIRE_IN_STRING_ARRAY_MAX_COUNT strings, or more than
+    WIRE_IN_STRING_ARRAY_MAX_BYTES bytes packs [u32 WIRE_IN_STRING_ARRAY_MAX_BYTES
+    + 1] and no bytes, which the helper refuses.
 
 Response blob:
   - an 'out-value' with valueType 'uint16' (58-12) is 2 bytes on the wire and
     is written as a uint16_t into the game pointer.
   - then, for every 'out-struct' param in declaration order, after the
     out-buffers: [u8 present][structSize bytes]. The shim copies the bytes into
-    the game pointer only when that pointer is non-NULL and present is 1.
+    the game pointer only when that pointer is non-NULL and present is 1. The
+    bytes are always the x64 layout: a 'repack' param is copied field by field
+    from the mac layout, and is present only when the call returned true.
 
 Messages (58-15):
   - kind 'out-messages': nothing is sent (the sibling countParam is an
@@ -1256,7 +1345,8 @@ const NEW_WIRE_KINDS: ReadonlySet<string> = new Set([
   'in-buffer',
   'in-struct',
   'out-struct',
-  'out-messages'
+  'out-messages',
+  'in-string-array'
 ])
 
 /** True when a method uses any 58-06 kind, cap override or mode. */
@@ -3043,12 +3133,14 @@ export const CALLBACK_RELAY_TABLE: readonly CallbackRelayRow[] = [
 export const CALL_RESULT_TABLE: readonly { id: number; size: number }[] = [
   { id: 513, size: CALLBACK_LAYOUTS.LobbyCreated_t.x64.size },
   { id: 510, size: CALLBACK_LAYOUTS.LobbyMatchList_t.x64.size },
-  { id: 504, size: CALLBACK_LAYOUTS.LobbyEnter_t.x64.size }
+  { id: 504, size: CALLBACK_LAYOUTS.LobbyEnter_t.x64.size },
+  { id: 3401, size: CALLBACK_LAYOUTS.SteamUGCQueryCompleted_t.x64.size }
 ]
 for (const name of [
   'LobbyCreated_t',
   'LobbyMatchList_t',
-  'LobbyEnter_t'
+  'LobbyEnter_t',
+  'SteamUGCQueryCompleted_t'
 ] as const) {
   if (CALLBACK_LAYOUTS[name].x64.size !== CALLBACK_LAYOUTS[name].x86.size) {
     throw new Error(`${name} differs between x64 and x86 call-result rows`)
@@ -3075,7 +3167,9 @@ export const CALL_RESULT_DRAIN_RESP_MAX_BYTES = 4 + 8 + 4 + 4 + 4 + 2572
  * interface versions whose result struct size was checked are listed.
  * `size` is the x64 Windows size of the result struct (the game's
  * GetAPICallResult must pass exactly this cub), `eResultOffset` the byte
- * offset of its m_eResult. Never wire-forwarded, never helper-tracked.
+ * offset of its m_eResult. A method listed here that is wire-forwarded
+ * (SendQueryUGCRequest) falls back to the same failed completion only when the
+ * helper or Mac Steam answers with the invalid handle 0.
  *
  * SteamUGCQueryCompleted_t (3401): m_handle u64 @0, m_eResult @8, m_unNumResultsReturned
  * @12, m_unTotalMatchingResults @16, m_bCachedData @20, m_rgchNextCursor[256] @21 -> 277,
@@ -3124,6 +3218,13 @@ export const STUB_FAILED_CALL_RESULTS: Readonly<
 }
 /** k_EResultFail. */
 const STUB_RESULT_FAIL = 2
+
+/** C expression minting a handle that completes at once as this failure. */
+function stubFailCallResultExpr(r: StubFailedCallResult): string {
+  const off =
+    r.eResultOffset === null ? 'GL_STUB_CR_NO_ERESULT' : `${r.eResultOffset}u`
+  return `gl_stub_fail_call_result(${r.id}, ${r.size}u, ${off})`
+}
 
 const CALL_RESULT_HELD_MAX_BYTES = Math.max(
   ...CALL_RESULT_TABLE.map((r) => r.size),
@@ -4955,6 +5056,7 @@ function wireParamMaxWidth(p: ParamSignature): number {
   if (kind === 'out-buffer') return 4
   if (kind === 'in-buffer') return 4 + WIRE_IN_BUFFER_MAX_BYTES
   if (kind === 'in-struct') return 1 + (p.structSize ?? 0)
+  if (kind === 'in-string-array') return 4 + WIRE_IN_STRING_ARRAY_MAX_BYTES
   return paramWidth(p.type)
 }
 
@@ -5040,14 +5142,21 @@ function packArgsParts(method: MethodSignature): {
           : 'WIRE_OUT_BUFFER_MAX_BYTES'
       lines.push(
         `  uint32_t cap_${p.name} = (${p.sizeParam} < 0) ? 0u : (uint32_t)${p.sizeParam}; // negative size -> capacity 0 (53-14, T-53-56)`,
-        `  if (cap_${p.name} > ${capLimit}) cap_${p.name} = ${capLimit};`,
+        ...(p.elemSize !== undefined
+          ? [
+              `  if (cap_${p.name} > ${capLimit} / ${p.elemSize}) cap_${p.name} = ${capLimit} / ${p.elemSize};`,
+              `  cap_${p.name} *= ${p.elemSize}; // elements -> bytes`
+            ]
+          : [
+              `  if (cap_${p.name} > ${capLimit}) cap_${p.name} = ${capLimit};`
+            ]),
         `  memcpy(argbuf + argOff, &cap_${p.name}, 4); argOff += 4;`
       )
     } else if (kind === 'in-buffer') {
       lines.push(
         `  {`,
         `    uint32_t bufLen;`,
-        `    int64_t rawLen = (int64_t)${p.lenParam};`,
+        `    int64_t rawLen = (int64_t)${p.lenParam}${p.elemSize !== undefined ? ` * ${p.elemSize}` : ''};`,
         `    if (rawLen < 0 || rawLen > ${WIRE_IN_BUFFER_MAX_BYTES} || (${p.name} == NULL && rawLen > 0)) {`,
         `      // 58-06 Pitfall 4: never truncate -- send the over-limit marker with no`,
         `      // bytes; the helper refuses it and this method returns its failure value.`,
@@ -5057,6 +5166,32 @@ function packArgsParts(method: MethodSignature): {
         `      bufLen = (uint32_t)rawLen;`,
         `      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;`,
         `      if (bufLen > 0) { memcpy(argbuf + argOff, ${p.name}, bufLen); argOff += bufLen; }`,
+        `    }`,
+        `  }`
+      )
+    } else if (kind === 'in-string-array') {
+      const MAX = WIRE_IN_STRING_ARRAY_MAX_BYTES
+      lines.push(
+        `  {`,
+        `    // SteamParamStringArray_t: const char ** at 0, int32 count after it.`,
+        `    const char **strs = NULL; int32_t nStrs = -1;`,
+        `    uint32_t strsLen = 0; int32_t si; int strsOk;`,
+        `    if (${p.name} != NULL) {`,
+        `      memcpy(&strs, ${p.name}, sizeof strs);`,
+        `      memcpy(&nStrs, (const uint8_t *)${p.name} + sizeof strs, 4);`,
+        `    }`,
+        `    strsOk = nStrs >= 0 && nStrs <= ${WIRE_IN_STRING_ARRAY_MAX_COUNT} && (strs != NULL || nStrs == 0);`,
+        `    for (si = 0; strsOk && si < nStrs; si++) {`,
+        `      size_t one = strs[si] != NULL ? strlen(strs[si]) + 1 : 0;`,
+        `      if (one == 0 || one > ${MAX}u - strsLen) { strsOk = 0; break; }`,
+        `      memcpy(argbuf + argOff + 4 + strsLen, strs[si], one);`,
+        `      strsLen += (uint32_t)one;`,
+        `    }`,
+        `    if (!strsOk) {`,
+        `      uint32_t refused = ${MAX}u + 1u; // the helper refuses it, the method returns its failure value`,
+        `      memcpy(argbuf + argOff, &refused, 4); argOff += 4;`,
+        `    } else {`,
+        `      memcpy(argbuf + argOff, &strsLen, 4); argOff += 4 + strsLen;`,
         `    }`,
         `  }`
       )
@@ -5202,7 +5337,7 @@ function emitStubBody(
       site.decl +
       `  (void)self;\n` +
       site.call +
-      `  return gl_stub_fail_call_result(${failCr.id}, ${failCr.size}u, ${failCr.eResultOffset === null ? 'GL_STUB_CR_NO_ERESULT' : `${failCr.eResultOffset}u`});\n` +
+      `  return ${stubFailCallResultExpr(failCr)};\n` +
       `}\n`
     )
   }
@@ -5642,9 +5777,17 @@ function buildOutDecode(
 
   // 53-14: on a transport failure every out-value the caller handed us is
   // zeroed (a stale/garbage length must never be read as a real one).
-  const failZeroLines = outValueParams.map(
-    (p) => `    if (${p.name} != NULL) *${p.name} = 0;`
-  )
+  const failZeroLines = [
+    ...outValueParams.map((p) => `    if (${p.name} != NULL) *${p.name} = 0;`),
+    // A text buffer arrives uninitialized, and a game may read it without
+    // checking the return value (as the stubs already allow for).
+    ...outBufferParams
+      .filter((p) => p.type === 'char*')
+      .map(
+        (p) =>
+          `    if (${p.name} != NULL && cap_${p.name} > 0) ${p.name}[0] = '\\0';`
+      )
+  ]
   const decodeLines: string[] = [`  uint32_t respOff = ${retWidth};`]
   // 53-17 WR-02: an out-value that is some out-buffer's lenParam is stored only
   // after the buffer decode, as min(declared, bytes actually copied).
@@ -6040,15 +6183,22 @@ function emitVtableStubBody(
   const outBufferParams = method.params.filter((p) => p.kind === 'out-buffer')
 
   if (outValueParams.length === 0 && outBufferParams.length === 0) {
+    // A SteamAPICall_t of 0 leaves a game that awaits it waiting forever, so a
+    // refused call completes as a failure (STUB_FAILED_CALL_RESULTS).
+    const failCr =
+      STUB_FAILED_CALL_RESULTS[`${manifest.interface}.${method.name}`]
+    const failed = failCr === undefined ? '0' : stubFailCallResultExpr(failCr)
     return (
       header +
       `static ${returnType} THISCALL ${funcName}(${signatureParams}) {\n` +
       `  (void)self;\n` +
       `${argBufDecl}\n` +
       `  uint8_t retbuf[${retWidth}]; uint32_t retlen = 0;\n` +
-      `  if (!bridge_transact(${manifest.ordinal}, ${method.slot}, argbuf, ${argLenExpr}, retbuf, sizeof(retbuf), &retlen) || retlen < ${retWidth}) return 0;\n` +
+      `  if (!bridge_transact(${manifest.ordinal}, ${method.slot}, argbuf, ${argLenExpr}, retbuf, sizeof(retbuf), &retlen) || retlen < ${retWidth}) return ${failed};\n` +
       `  ${returnType} ret; memcpy(&ret, retbuf, ${retWidth});\n` +
-      `  return ret;\n` +
+      (failCr === undefined
+        ? `  return ret;\n`
+        : `  return ret != 0 ? ret : ${failed};\n`) +
       `}\n`
     )
   }
@@ -7675,7 +7825,8 @@ function wireMethodLayoutKey(method: MethodSignature): string {
           : '',
         p.structSize !== undefined ? `struct=${p.structSize}` : '',
         p.capBytes !== undefined ? `cap=${p.capBytes}` : '',
-        p.countParam !== undefined ? `count=${p.countParam}` : ''
+        p.countParam !== undefined ? `count=${p.countParam}` : '',
+        p.elemSize !== undefined ? `elem=${p.elemSize}` : ''
       ].filter(Boolean)
       return extra.length > 0 ? `${base}:${extra.join(':')}` : base
     })
@@ -8028,7 +8179,8 @@ function emitDispatchCase(
   const returnType = dispatchReturnCType(method)
   const isIdentityGatedFamily =
     manifest.family === 'SteamUserStats' ||
-    manifest.family === 'SteamRemoteStorage'
+    manifest.family === 'SteamRemoteStorage' ||
+    manifest.family === 'SteamUGC'
   const isAppIdReport =
     manifest.family === 'SteamUtils' && method.name === 'GetAppID'
 
@@ -8092,7 +8244,7 @@ function emitDispatchCase(
       // length (the shim's cap+1 marker) is refused, never truncated.
       const bufName = `${flatVar}_${p.name}_buf`
       decls.push(
-        `      static uint8_t ${bufName}[${WIRE_IN_BUFFER_MAX_BYTES}];`,
+        `      static ${p.elemSize !== undefined ? '_Alignas(8) ' : ''}uint8_t ${bufName}[${WIRE_IN_BUFFER_MAX_BYTES}];`,
         `      uint32_t ${varName}_len = 0;`,
         `      if (argLen < ${offsetExpr} + 4) { *respLen = 0; return 1; }`,
         `      memcpy(&${varName}_len, arg + ${offsetExpr}, 4);`,
@@ -8106,7 +8258,32 @@ function emitDispatchCase(
         `      const void *${varName} = ${bufName};`
       )
       lenChecks.push(
-        `      if ((int64_t)arg_${p.lenParam} != (int64_t)${varName}_len) { *respLen = 0; return 1; } // lenParam must equal the bytes sent -- T-58-16`
+        `      if ((int64_t)arg_${p.lenParam}${p.elemSize !== undefined ? ` * ${p.elemSize}` : ''} != (int64_t)${varName}_len) { *respLen = 0; return 1; } // lenParam must equal the bytes sent -- T-58-16`
+      )
+      callArgs.push(varName)
+      offsetExpr = `(${offsetExpr} + 4 + ${varName}_len)`
+      continue
+    }
+    if (kind === 'in-string-array') {
+      // The strings arrive back to back, each NUL-terminated; the native
+      // SteamParamStringArray_t is rebuilt over a helper-owned copy.
+      const bufName = `${flatVar}_${p.name}_buf`
+      const MAX = WIRE_IN_STRING_ARRAY_MAX_BYTES
+      decls.push(
+        `      static char ${bufName}[${MAX}];`,
+        `      static const char *${bufName}_ptrs[${WIRE_IN_STRING_ARRAY_MAX_COUNT}];`,
+        `      struct { const char **strs; int32_t count; } ${varName}_native = { ${bufName}_ptrs, 0 };`,
+        `      const void *${varName} = &${varName}_native;`,
+        `      uint32_t ${varName}_len = 0;`,
+        `      if (argLen < ${offsetExpr} + 4) { *respLen = 0; return 1; }`,
+        `      memcpy(&${varName}_len, arg + ${offsetExpr}, 4);`,
+        `      if (${varName}_len > ${MAX} || argLen < ${offsetExpr} + 4 + ${varName}_len) { *respLen = 0; return 1; }`,
+        `      memcpy(${bufName}, arg + ${offsetExpr} + 4, ${varName}_len);`,
+        `      if (${varName}_len > 0 && ${bufName}[${varName}_len - 1] != '\\0') { *respLen = 0; return 1; }`,
+        `      for (uint32_t so = 0; so < ${varName}_len; so += (uint32_t)strlen(${bufName} + so) + 1) {`,
+        `        if (${varName}_native.count >= ${WIRE_IN_STRING_ARRAY_MAX_COUNT}) { *respLen = 0; return 1; }`,
+        `        ${bufName}_ptrs[${varName}_native.count++] = ${bufName} + so;`,
+        `      }`
       )
       callArgs.push(varName)
       offsetExpr = `(${offsetExpr} + 4 + ${varName}_len)`
@@ -8134,9 +8311,11 @@ function emitDispatchCase(
     if (kind === 'out-struct') {
       // 58-06: nothing is read from the request; the native call fills a
       // zeroed helper-owned buffer and the response carries [u8 1][bytes].
-      const size = p.structSize ?? 0
+      // A repack struct is filled in its mac layout, possibly a newer one.
+      const size = p.repack ? repackNativeBytes(p.type) : (p.structSize ?? 0)
+      const align = p.repack ? '_Alignas(8) ' : ''
       decls.push(
-        `      uint8_t ${varName}_buf[${size}];`,
+        `      ${align}uint8_t ${varName}_buf[${size}];`,
         `      memset(${varName}_buf, 0, ${size});`
       )
       callArgs.push(`${varName}_buf`)
@@ -8170,13 +8349,18 @@ function emitDispatchCase(
         outStructWidth +
         4 * outBufferCount
       decls.push(
-        `      static uint8_t ${bufName}[${capLimit}];`,
+        `      static ${p.elemSize !== undefined ? '_Alignas(8) ' : ''}uint8_t ${bufName}[${capLimit}];`,
         `      uint32_t ${capName} = 0;`,
         `      if (argLen < ${offsetExpr} + 4) { *respLen = 0; return 1; }`,
         `      memcpy(&${capName}, arg + ${offsetExpr}, 4);`,
         `      if (${capName} > ${capLimit}) ${capName} = ${capLimit};`,
         `      if (respCap < ${fixed}) { *respLen = 0; return 1; }`,
         `      if (${capName} > respCap - ${fixed}) ${capName} = (uint32_t)(respCap - ${fixed}); // response must fit the scratch`,
+        ...(p.elemSize !== undefined
+          ? [
+              `      ${capName} -= ${capName} % ${p.elemSize}; // whole elements`
+            ]
+          : []),
         `      memset(${bufName}, 0, ${capName}); // no earlier call's bytes cross into the game (53-17 WR-04)`
       )
       callArgs.push(bufName)
@@ -8240,8 +8424,12 @@ function emitDispatchCase(
   for (const p of method.params) {
     if ((p.kind ?? 'value') !== 'out-buffer') continue
     const sizeP = method.params.find((q) => q.name === p.sizeParam)!
+    const capExpr =
+      p.elemSize !== undefined
+        ? `(cap_${p.name} / ${p.elemSize})`
+        : `cap_${p.name}`
     lines.push(
-      `      if ((int64_t)arg_${sizeP.name} < 0 || (int64_t)arg_${sizeP.name} > (int64_t)cap_${p.name}) arg_${sizeP.name} = (${dispatchCType(sizeP.type)})cap_${p.name};`
+      `      if ((int64_t)arg_${sizeP.name} < 0 || (int64_t)arg_${sizeP.name} > (int64_t)${capExpr}) arg_${sizeP.name} = (${dispatchCType(sizeP.type)})${capExpr};`
     )
   }
   for (let i = 0; i < (method.helperTrailingNullArgs ?? 0); i++) {
@@ -8345,6 +8533,18 @@ function emitDispatchCase(
             : `      uint32_t respEnd = ${offset}${last ? ` + 4 + outLen_${last.name}` : ''};`
         )
         for (const p of outStructParams) {
+          if (p.repack) {
+            lines.push(
+              `      resp[respEnd] = (__ret & 0xff) != 0;`,
+              `      memset(resp + respEnd + 1, 0, ${p.structSize});`,
+              ...repackFieldMap(p.type).map(
+                (f) =>
+                  `      memcpy(resp + respEnd + 1 + ${f.win}, arg_${p.name}_buf + ${f.mac}, ${f.width});`
+              ),
+              `      respEnd += 1 + ${p.structSize};`
+            )
+            continue
+          }
           lines.push(
             `      resp[respEnd] = 1; memcpy(resp + respEnd + 1, arg_${p.name}_buf, ${p.structSize}); respEnd += 1 + ${p.structSize};`
           )
@@ -8507,9 +8707,15 @@ export function generateDispatchHeader(
           const realParams = [
             ...method.params.map((p) => {
               const k = p.kind ?? 'value'
-              if (k === 'null-in' || k === 'in-buffer' || k === 'in-struct')
+              if (
+                k === 'null-in' ||
+                k === 'in-buffer' ||
+                k === 'in-struct' ||
+                k === 'in-string-array'
+              )
                 return 'const void *'
-              if (k === 'out-struct') return 'void *'
+              if (k === 'out-struct' || p.elemSize !== undefined)
+                return 'void *'
               return dispatchCType(p.type)
             }),
             ...Array.from(

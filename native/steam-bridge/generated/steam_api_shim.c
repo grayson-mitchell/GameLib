@@ -143,13 +143,22 @@ Request blob:
   - kind 'out-buffer' with capBytes: the same [u32 capacity], capped at the
     param's capBytes (up to WIRE_LARGE_MAX_BYTES) instead of
     WIRE_OUT_BUFFER_MAX_BYTES.
+  - elemSize on an in-buffer or out-buffer: the game's count is in elements;
+    len and capacity on the wire are still bytes (count * elemSize).
+  - kind 'in-string-array' (a SteamParamStringArray_t*): [u32 len][len bytes],
+    the strings back to back, each with its NUL. A NULL array or string, more
+    than WIRE_IN_STRING_ARRAY_MAX_COUNT strings, or more than
+    WIRE_IN_STRING_ARRAY_MAX_BYTES bytes packs [u32 WIRE_IN_STRING_ARRAY_MAX_BYTES
+    + 1] and no bytes, which the helper refuses.
 
 Response blob:
   - an 'out-value' with valueType 'uint16' (58-12) is 2 bytes on the wire and
     is written as a uint16_t into the game pointer.
   - then, for every 'out-struct' param in declaration order, after the
     out-buffers: [u8 present][structSize bytes]. The shim copies the bytes into
-    the game pointer only when that pointer is non-NULL and present is 1.
+    the game pointer only when that pointer is non-NULL and present is 1. The
+    bytes are always the x64 layout: a 'repack' param is copied field by field
+    from the mac layout, and is present only when the call returned true.
 
 Messages (58-15):
   - kind 'out-messages': nothing is sent (the sibling countParam is an
@@ -187,7 +196,7 @@ Method modes:
 // BRIDGE_DISPATCH_TABLE_HASH in the generated bridge_dispatch.h to catch the
 // shim and the helper's dispatch table drifting apart -- never a silent
 // mismatch between the two generated artifacts.
-#define BRIDGE_SHIM_TABLE_HASH "7d3be0e970e3"
+#define BRIDGE_SHIM_TABLE_HASH "130535e2795f"
 
 // 51-06 Task 2: bounded storage for every `iface.<Family>=<Version>`
 // pair `gamelib_bridge.cfg` carries -- the backend
@@ -608,14 +617,14 @@ static int gl_mms_transport(uint16_t slot, const uint8_t *req, uint32_t reqLen, 
  * log, and a 1202 report is one round trip per 1202, bounded by the drain's
  * per-run cap. The registry calls this with no lock held. The result is
  * ignored. */
-static const int32_t gl_cb_report_ids[] = { 168, 1101, 503, 504, 505, 506, 507, 512, 513, 333, 1202, 1203, 1221, 1222, 1251, 1252, 1281, 510 };
-static volatile LONG g_gl_cb_report_n[18];
+static const int32_t gl_cb_report_ids[] = { 168, 1101, 503, 504, 505, 506, 507, 512, 513, 333, 1202, 1203, 1221, 1222, 1251, 1252, 1281, 510, 3401 };
+static volatile LONG g_gl_cb_report_n[19];
 static void gl_cb_report_dispatch(int32_t id, uint32_t ndispatched, uint32_t held) {
   uint8_t req[12];
   uint8_t retbuf[1]; uint32_t retlen = 0;
   uint32_t i;
-  for (i = 0; i < 18u; i++) if (gl_cb_report_ids[i] == id) break;
-  if (i == 18u) return;
+  for (i = 0; i < 19u; i++) if (gl_cb_report_ids[i] == id) break;
+  if (i == 19u) return;
   if (id != 1202 && InterlockedIncrement(&g_gl_cb_report_n[i]) > 4) return;
   memcpy(req, &id, 4);
   memcpy(req + 4, &ndispatched, 4);
@@ -1869,6 +1878,7 @@ static const gl_cr_row gl_cr_table[] = {
   {513, 16u},
   {510, 4u},
   {504, 24u},
+  {3401, 280u},
 };
 #define GL_CR_ROWS ((uint32_t)(sizeof(gl_cr_table) / sizeof(gl_cr_table[0])))
 
@@ -28359,6 +28369,8 @@ static int THISCALL vt_SteamMatchMaking009_GetLobbyDataByIndex(void *self, uint6
       respOff += declLen;
     }
   } else {
+    if (pchKey != NULL && cap_pchKey > 0) pchKey[0] = '\0';
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
   }
   ReleaseSRWLockExclusive(&g_bridge_lock);
   return result;
@@ -40515,323 +40527,1019 @@ static struct FakeSTEAMHTTP_INTERFACE_VERSION003 g_steamhttp_interface_version00
 #if defined(__x86_64__)
 // === STEAMUGC_INTERFACE_VERSION016 (ordinal 49, family SteamUGC) ===
 
-// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUserUGCRequest(void *self, uint32_t unAccountID, uint32_t eListType, uint32_t eMatchingUGCType, uint32_t eSortOrder, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "CreateQueryUserUGCRequest", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[28];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &unAccountID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eListType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingUGCType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eSortOrder, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 0, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest_2(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, const char * pchCursor) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "CreateQueryAllUGCRequest_2", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4116];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchCursor == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchCursor);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchCursor, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 1, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryAllUGCRequest(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "CreateQueryAllUGCRequest", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest(void *self, uint64_t * pvecPublishedFileID, uint32_t unNumPublishedFileIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "CreateQueryUGCDetailsRequest", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint64_t result = 0;
+  static uint8_t argbuf[61448];
+  static uint8_t retbuf[8];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  {
+    uint32_t bufLen;
+    int64_t rawLen = (int64_t)unNumPublishedFileIDs * 8;
+    if (rawLen < 0 || rawLen > 61440 || (pvecPublishedFileID == NULL && rawLen > 0)) {
+      // 58-06 Pitfall 4: never truncate -- send the over-limit marker with no
+      // bytes; the helper refuses it and this method returns its failure value.
+      bufLen = 61440 + 1u;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+    } else {
+      bufLen = (uint32_t)rawLen;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+      if (bufLen > 0) { memcpy(argbuf + argOff, pvecPublishedFileID, bufLen); argOff += bufLen; }
+    }
+  }
+  memcpy(argbuf + argOff, &unNumPublishedFileIDs, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 8) {
+    uint64_t ret; memcpy(&ret, retbuf, 8);
+    result = ret;
+    uint32_t respOff = 8;
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SendQueryUGCRequest", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 4, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret != 0 ? ret : gl_stub_fail_call_result(3401, 280u, 8u);
 }
 
-// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_128x* pDetails) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_128x* pDetails) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCResult(void *self, uint64_t handle, uint32_t index, void * pDetails) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCResult", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[12];
+  static uint8_t retbuf[9781];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    if (retlen >= respOff + 1) {
+      uint8_t present_pDetails = retbuf[respOff]; respOff += 1;
+      if (present_pDetails == 1 && retlen >= respOff + 9776) {
+        if (pDetails != NULL) memcpy(pDetails, retbuf + respOff, 9776);
+        respOff += 9776;
+      }
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCNumTags", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTag(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCTag", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 7, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCTagDisplayName(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCTagDisplayName", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20 (STUB)
+// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCPreviewURL(void *self, uint64_t handle, uint32_t index, char * pchURL, uint32_t cchURLSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURL != NULL && cchURLSize > 0) pchURL[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCPreviewURL", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchURL = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURL > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchURL, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 9, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchURL != NULL && cap_pchURL > 0) pchURL[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchURL = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchURL) copyLen = cap_pchURL; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchURL) copyLen = cap_pchURL ? cap_pchURL - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchURL != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchURL, retbuf + respOff, copyLen);
+      copied_pchURL = copyLen;
+      if (cap_pchURL > 0) pchURL[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20 (STUB)
+// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCMetadata(void *self, uint64_t handle, uint32_t index, char * pchMetadata, uint32_t cchMetadatasize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchMetadata != NULL && cchMetadatasize > 0) pchMetadata[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCMetadata", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[8200];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchMetadata = (cchMetadatasize < 0) ? 0u : (uint32_t)cchMetadatasize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+  memcpy(argbuf + argOff, &cap_pchMetadata, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchMetadatasize, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchMetadata = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 8192) copyLen = 8192;
+      if (copyLen > cap_pchMetadata) copyLen = cap_pchMetadata; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchMetadata) copyLen = cap_pchMetadata ? cap_pchMetadata - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchMetadata != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchMetadata, retbuf + respOff, copyLen);
+        copied_pchMetadata = copyLen;
+        if (cap_pchMetadata > 0) pchMetadata[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchMetadata != NULL && cap_pchMetadata > 0) pchMetadata[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCChildren(void *self, uint64_t handle, uint32_t index, uint64_t * pvecPublishedFileID, uint32_t cMaxEntries) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCChildren", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[61448];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pvecPublishedFileID = (cMaxEntries < 0) ? 0u : (uint32_t)cMaxEntries; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pvecPublishedFileID > 61440 / 8) cap_pvecPublishedFileID = 61440 / 8;
+  cap_pvecPublishedFileID *= 8; // elements -> bytes
+  memcpy(argbuf + argOff, &cap_pvecPublishedFileID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cMaxEntries, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pvecPublishedFileID = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 61440) copyLen = 61440;
+      if (copyLen > cap_pvecPublishedFileID) copyLen = cap_pvecPublishedFileID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (pvecPublishedFileID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pvecPublishedFileID, retbuf + respOff, copyLen);
+        copied_pvecPublishedFileID = copyLen;
+      }
+      respOff += declLen;
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCStatistic(void *self, uint64_t handle, uint32_t index, uint32_t eStatType, uint64_t * pStatValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCStatistic", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eStatType, 4); argOff += 4;
+  uint8_t retbuf[12]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pStatValue != NULL) *pStatValue = 0;
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  if (pStatValue != NULL && retlen >= respOff + 8) {
+    uint64_t outVal; memcpy(&outVal, retbuf + respOff, 8);
+    *pStatValue = outVal;
+  }
+  respOff += 8;
+  return ret;
 }
 
-// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumAdditionalPreviews(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCNumAdditionalPreviews", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36 (STUB)
+// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCAdditionalPreview(void *self, uint64_t handle, uint32_t index, uint32_t previewIndex, char * pchURLOrVideoID, uint32_t cchURLSize, char * pchOriginalFileName, uint32_t cchOriginalFileNameSize, uint32_t * pPreviewType) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURLOrVideoID != NULL && cchURLSize > 0) pchURLOrVideoID[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCAdditionalPreview", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8208];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &previewIndex, 4); argOff += 4;
+  uint32_t cap_pchURLOrVideoID = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+  memcpy(argbuf + argOff, &cap_pchURLOrVideoID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint32_t cap_pchOriginalFileName = (cchOriginalFileNameSize < 0) ? 0u : (uint32_t)cchOriginalFileNameSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+  memcpy(argbuf + argOff, &cap_pchOriginalFileName, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchOriginalFileNameSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchURLOrVideoID = 0;
+    uint32_t copied_pchOriginalFileName = 0;
+    if (pPreviewType != NULL && retlen >= respOff + 4) {
+      uint32_t outVal; memcpy(&outVal, retbuf + respOff, 4);
+      *pPreviewType = outVal;
+    }
+    respOff += 4;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID ? cap_pchURLOrVideoID - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchURLOrVideoID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchURLOrVideoID, retbuf + respOff, copyLen);
+        copied_pchURLOrVideoID = copyLen;
+        if (cap_pchURLOrVideoID > 0) pchURLOrVideoID[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName ? cap_pchOriginalFileName - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchOriginalFileName != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchOriginalFileName, retbuf + respOff, copyLen);
+        copied_pchOriginalFileName = copyLen;
+        if (cap_pchOriginalFileName > 0) pchOriginalFileName[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pPreviewType != NULL) *pPreviewType = 0;
+    if (pchURLOrVideoID != NULL && cap_pchURLOrVideoID > 0) pchURLOrVideoID[0] = '\0';
+    if (pchOriginalFileName != NULL && cap_pchOriginalFileName > 0) pchOriginalFileName[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCNumKeyValueTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCNumKeyValueTags", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 15, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag_2(void *self, uint64_t handle, uint32_t index, const char * pchKey, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCKeyValueTag_2", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4120];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 16, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32 (STUB)
+// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_GetQueryUGCKeyValueTag(void *self, uint64_t handle, uint32_t index, uint32_t keyValueTagIndex, char * pchKey, uint32_t cchKeySize, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchKey != NULL && cchKeySize > 0) pchKey[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "GetQueryUGCKeyValueTag", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8204];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &keyValueTagIndex, 4); argOff += 4;
+  uint32_t cap_pchKey = (cchKeySize < 0) ? 0u : (uint32_t)cchKeySize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchKey > 4096) cap_pchKey = 4096;
+  memcpy(argbuf + argOff, &cap_pchKey, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchKeySize, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > 4096) cap_pchValue = 4096;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(49, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchKey = 0;
+    uint32_t copied_pchValue = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchKey) copyLen = cap_pchKey; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchKey) copyLen = cap_pchKey ? cap_pchKey - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchKey != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchKey, retbuf + respOff, copyLen);
+        copied_pchKey = copyLen;
+        if (cap_pchKey > 0) pchKey[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchValue != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchValue, retbuf + respOff, copyLen);
+        copied_pchValue = copyLen;
+        if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchKey != NULL && cap_pchKey > 0) pchKey[0] = '\0';
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 18: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 18: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_ReleaseQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "ReleaseQueryUGCRequest", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 18, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 19: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "AddRequiredTag", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 19, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 20: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 20: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredTagGroup(void *self, uint64_t handle, void * pTagGroups) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "AddRequiredTagGroup", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  uint8_t argbuf[4108];
+  uint8_t retbuf[4];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    // SteamParamStringArray_t: const char ** at 0, int32 count after it.
+    const char **strs = NULL; int32_t nStrs = -1;
+    uint32_t strsLen = 0; int32_t si; int strsOk;
+    if (pTagGroups != NULL) {
+      memcpy(&strs, pTagGroups, sizeof strs);
+      memcpy(&nStrs, (const uint8_t *)pTagGroups + sizeof strs, 4);
+    }
+    strsOk = nStrs >= 0 && nStrs <= 256 && (strs != NULL || nStrs == 0);
+    for (si = 0; strsOk && si < nStrs; si++) {
+      size_t one = strs[si] != NULL ? strlen(strs[si]) + 1 : 0;
+      if (one == 0 || one > 4096u - strsLen) { strsOk = 0; break; }
+      memcpy(argbuf + argOff + 4 + strsLen, strs[si], one);
+      strsLen += (uint32_t)one;
+    }
+    if (!strsOk) {
+      uint32_t refused = 4096u + 1u; // the helper refuses it, the method returns its failure value
+      memcpy(argbuf + argOff, &refused, 4); argOff += 4;
+    } else {
+      memcpy(argbuf + argOff, &strsLen, 4); argOff += 4 + strsLen;
+    }
+  }
+  int ok = bridge_transact(49, 20, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+  } else {
+  }
+  return result;
 }
 
-// slot 21: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 21: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddExcludedTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "AddExcludedTag", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 21, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 22: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 22: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnOnlyIDs(void *self, uint64_t handle, int bReturnOnlyIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnOnlyIDs", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnOnlyIDs, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 22, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 23: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 23: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnKeyValueTags(void *self, uint64_t handle, int bReturnKeyValueTags) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnKeyValueTags", 23, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnKeyValueTags, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 23, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 24: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 24: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnLongDescription(void *self, uint64_t handle, int bReturnLongDescription) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnLongDescription", 24, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnLongDescription, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 24, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 25: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 25: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnMetadata(void *self, uint64_t handle, int bReturnMetadata) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnMetadata", 25, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnMetadata, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 25, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 26: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 26: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnChildren(void *self, uint64_t handle, int bReturnChildren) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnChildren", 26, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnChildren, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 26, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 27: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 27: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnAdditionalPreviews(void *self, uint64_t handle, int bReturnAdditionalPreviews) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnAdditionalPreviews", 27, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnAdditionalPreviews, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 27, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 28: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 28: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnTotalOnly(void *self, uint64_t handle, int bReturnTotalOnly) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnTotalOnly", 28, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnTotalOnly, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 28, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 29: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 29: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetReturnPlaytimeStats(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetReturnPlaytimeStats", 29, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 29, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 30: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetLanguage(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 30: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetLanguage(void *self, uint64_t handle, const char * pchLanguage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetLanguage", 30, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pchLanguage == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchLanguage);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchLanguage, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 30, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 31: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 31: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetAllowCachedResponse(void *self, uint64_t handle, uint32_t unMaxAgeSeconds) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetAllowCachedResponse", 31, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unMaxAgeSeconds, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 31, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 32: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 32: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetCloudFileNameFilter(void *self, uint64_t handle, const char * pMatchCloudFileName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetCloudFileNameFilter", 32, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pMatchCloudFileName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pMatchCloudFileName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pMatchCloudFileName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 32, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 33: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 33: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetMatchAnyTag(void *self, uint64_t handle, int bMatchAnyTag) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetMatchAnyTag", 33, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bMatchAnyTag, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 33, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 34: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetSearchText(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 34: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetSearchText(void *self, uint64_t handle, const char * pSearchText) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetSearchText", 34, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pSearchText == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pSearchText);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pSearchText, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 34, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 35: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 35: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetRankedByTrendDays(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetRankedByTrendDays", 35, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 35, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 36: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 36: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetTimeCreatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetTimeCreatedDateRange", 36, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 36, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 37: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 37: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_SetTimeUpdatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "SetTimeUpdatedDateRange", 37, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 37, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 38: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 38: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION016_AddRequiredKeyValueTag(void *self, uint64_t handle, const char * pKey, const char * pValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION016", "AddRequiredKeyValueTag", 38, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8208];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  {
+    uint32_t strLen;
+    if (pValue == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pValue);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pValue, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(49, 38, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 39: RequestUGCDetails(uint64 nPublishedFileID, uint32 unMaxAgeSeconds) -> uint64 | __thiscall ret 12 (STUB)
@@ -41305,331 +42013,1053 @@ static struct FakeSTEAMUGC_INTERFACE_VERSION016 g_steamugc_interface_version016_
 #if defined(__x86_64__)
 // === STEAMUGC_INTERFACE_VERSION017 (ordinal 50, family SteamUGC) ===
 
-// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryUserUGCRequest(void *self, uint32_t unAccountID, uint32_t eListType, uint32_t eMatchingUGCType, uint32_t eSortOrder, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "CreateQueryUserUGCRequest", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[28];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &unAccountID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eListType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingUGCType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eSortOrder, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 0, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest_2(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, const char * pchCursor) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "CreateQueryAllUGCRequest_2", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4116];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchCursor == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchCursor);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchCursor, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 1, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryAllUGCRequest(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "CreateQueryAllUGCRequest", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_CreateQueryUGCDetailsRequest(void *self, uint64_t * pvecPublishedFileID, uint32_t unNumPublishedFileIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "CreateQueryUGCDetailsRequest", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint64_t result = 0;
+  static uint8_t argbuf[61448];
+  static uint8_t retbuf[8];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  {
+    uint32_t bufLen;
+    int64_t rawLen = (int64_t)unNumPublishedFileIDs * 8;
+    if (rawLen < 0 || rawLen > 61440 || (pvecPublishedFileID == NULL && rawLen > 0)) {
+      // 58-06 Pitfall 4: never truncate -- send the over-limit marker with no
+      // bytes; the helper refuses it and this method returns its failure value.
+      bufLen = 61440 + 1u;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+    } else {
+      bufLen = (uint32_t)rawLen;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+      if (bufLen > 0) { memcpy(argbuf + argOff, pvecPublishedFileID, bufLen); argOff += bufLen; }
+    }
+  }
+  memcpy(argbuf + argOff, &unNumPublishedFileIDs, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 8) {
+    uint64_t ret; memcpy(&ret, retbuf, 8);
+    result = ret;
+    uint32_t respOff = 8;
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SendQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SendQueryUGCRequest", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 4, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret != 0 ? ret : gl_stub_fail_call_result(3401, 280u, 8u);
 }
 
-// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_128x* pDetails) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_128x* pDetails) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCResult(void *self, uint64_t handle, uint32_t index, void * pDetails) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCResult", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[12];
+  static uint8_t retbuf[9781];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    if (retlen >= respOff + 1) {
+      uint8_t present_pDetails = retbuf[respOff]; respOff += 1;
+      if (present_pDetails == 1 && retlen >= respOff + 9776) {
+        if (pDetails != NULL) memcpy(pDetails, retbuf + respOff, 9776);
+        respOff += 9776;
+      }
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCNumTags", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTag(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCTag", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 7, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCTagDisplayName(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCTagDisplayName", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20 (STUB)
+// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCPreviewURL(void *self, uint64_t handle, uint32_t index, char * pchURL, uint32_t cchURLSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURL != NULL && cchURLSize > 0) pchURL[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCPreviewURL", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchURL = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURL > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchURL, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 9, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchURL != NULL && cap_pchURL > 0) pchURL[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchURL = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchURL) copyLen = cap_pchURL; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchURL) copyLen = cap_pchURL ? cap_pchURL - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchURL != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchURL, retbuf + respOff, copyLen);
+      copied_pchURL = copyLen;
+      if (cap_pchURL > 0) pchURL[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20 (STUB)
+// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCMetadata(void *self, uint64_t handle, uint32_t index, char * pchMetadata, uint32_t cchMetadatasize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchMetadata != NULL && cchMetadatasize > 0) pchMetadata[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCMetadata", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[8200];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchMetadata = (cchMetadatasize < 0) ? 0u : (uint32_t)cchMetadatasize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+  memcpy(argbuf + argOff, &cap_pchMetadata, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchMetadatasize, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchMetadata = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 8192) copyLen = 8192;
+      if (copyLen > cap_pchMetadata) copyLen = cap_pchMetadata; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchMetadata) copyLen = cap_pchMetadata ? cap_pchMetadata - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchMetadata != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchMetadata, retbuf + respOff, copyLen);
+        copied_pchMetadata = copyLen;
+        if (cap_pchMetadata > 0) pchMetadata[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchMetadata != NULL && cap_pchMetadata > 0) pchMetadata[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCChildren(void *self, uint64_t handle, uint32_t index, uint64_t * pvecPublishedFileID, uint32_t cMaxEntries) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCChildren", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[61448];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pvecPublishedFileID = (cMaxEntries < 0) ? 0u : (uint32_t)cMaxEntries; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pvecPublishedFileID > 61440 / 8) cap_pvecPublishedFileID = 61440 / 8;
+  cap_pvecPublishedFileID *= 8; // elements -> bytes
+  memcpy(argbuf + argOff, &cap_pvecPublishedFileID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cMaxEntries, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pvecPublishedFileID = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 61440) copyLen = 61440;
+      if (copyLen > cap_pvecPublishedFileID) copyLen = cap_pvecPublishedFileID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (pvecPublishedFileID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pvecPublishedFileID, retbuf + respOff, copyLen);
+        copied_pvecPublishedFileID = copyLen;
+      }
+      respOff += declLen;
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCStatistic(void *self, uint64_t handle, uint32_t index, uint32_t eStatType, uint64_t * pStatValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCStatistic", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eStatType, 4); argOff += 4;
+  uint8_t retbuf[12]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pStatValue != NULL) *pStatValue = 0;
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  if (pStatValue != NULL && retlen >= respOff + 8) {
+    uint64_t outVal; memcpy(&outVal, retbuf + respOff, 8);
+    *pStatValue = outVal;
+  }
+  respOff += 8;
+  return ret;
 }
 
-// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumAdditionalPreviews(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCNumAdditionalPreviews", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36 (STUB)
+// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCAdditionalPreview(void *self, uint64_t handle, uint32_t index, uint32_t previewIndex, char * pchURLOrVideoID, uint32_t cchURLSize, char * pchOriginalFileName, uint32_t cchOriginalFileNameSize, uint32_t * pPreviewType) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURLOrVideoID != NULL && cchURLSize > 0) pchURLOrVideoID[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCAdditionalPreview", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8208];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &previewIndex, 4); argOff += 4;
+  uint32_t cap_pchURLOrVideoID = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+  memcpy(argbuf + argOff, &cap_pchURLOrVideoID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint32_t cap_pchOriginalFileName = (cchOriginalFileNameSize < 0) ? 0u : (uint32_t)cchOriginalFileNameSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+  memcpy(argbuf + argOff, &cap_pchOriginalFileName, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchOriginalFileNameSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchURLOrVideoID = 0;
+    uint32_t copied_pchOriginalFileName = 0;
+    if (pPreviewType != NULL && retlen >= respOff + 4) {
+      uint32_t outVal; memcpy(&outVal, retbuf + respOff, 4);
+      *pPreviewType = outVal;
+    }
+    respOff += 4;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID ? cap_pchURLOrVideoID - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchURLOrVideoID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchURLOrVideoID, retbuf + respOff, copyLen);
+        copied_pchURLOrVideoID = copyLen;
+        if (cap_pchURLOrVideoID > 0) pchURLOrVideoID[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName ? cap_pchOriginalFileName - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchOriginalFileName != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchOriginalFileName, retbuf + respOff, copyLen);
+        copied_pchOriginalFileName = copyLen;
+        if (cap_pchOriginalFileName > 0) pchOriginalFileName[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pPreviewType != NULL) *pPreviewType = 0;
+    if (pchURLOrVideoID != NULL && cap_pchURLOrVideoID > 0) pchURLOrVideoID[0] = '\0';
+    if (pchOriginalFileName != NULL && cap_pchOriginalFileName > 0) pchOriginalFileName[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCNumKeyValueTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCNumKeyValueTags", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 15, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag_2(void *self, uint64_t handle, uint32_t index, const char * pchKey, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCKeyValueTag_2", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4120];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 16, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32 (STUB)
+// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCKeyValueTag(void *self, uint64_t handle, uint32_t index, uint32_t keyValueTagIndex, char * pchKey, uint32_t cchKeySize, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchKey != NULL && cchKeySize > 0) pchKey[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCKeyValueTag", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8204];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &keyValueTagIndex, 4); argOff += 4;
+  uint32_t cap_pchKey = (cchKeySize < 0) ? 0u : (uint32_t)cchKeySize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchKey > 4096) cap_pchKey = 4096;
+  memcpy(argbuf + argOff, &cap_pchKey, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchKeySize, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > 4096) cap_pchValue = 4096;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(50, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchKey = 0;
+    uint32_t copied_pchValue = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchKey) copyLen = cap_pchKey; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchKey) copyLen = cap_pchKey ? cap_pchKey - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchKey != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchKey, retbuf + respOff, copyLen);
+        copied_pchKey = copyLen;
+        if (cap_pchKey > 0) pchKey[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchValue != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchValue, retbuf + respOff, copyLen);
+        copied_pchValue = copyLen;
+        if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchKey != NULL && cap_pchKey > 0) pchKey[0] = '\0';
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 18: GetQueryUGCContentDescriptors(uint64 handle, uint32 index, uint32* pvecDescriptors, uint32 cMaxEntries) -> uint32 | __thiscall ret 20 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 18: GetQueryUGCContentDescriptors(uint64 handle, uint32 index, uint32* pvecDescriptors, uint32 cMaxEntries) -> uint32 | __thiscall ret 20
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION017_GetQueryUGCContentDescriptors(void *self, uint64_t handle, uint32_t index, uint32_t * pvecDescriptors, uint32_t cMaxEntries) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "GetQueryUGCContentDescriptors", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pvecDescriptors = (cMaxEntries < 0) ? 0u : (uint32_t)cMaxEntries; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pvecDescriptors > WIRE_OUT_BUFFER_MAX_BYTES / 4) cap_pvecDescriptors = WIRE_OUT_BUFFER_MAX_BYTES / 4;
+  cap_pvecDescriptors *= 4; // elements -> bytes
+  memcpy(argbuf + argOff, &cap_pvecDescriptors, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cMaxEntries, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 18, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+
+    return 0;
+  }
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pvecDescriptors = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pvecDescriptors) copyLen = cap_pvecDescriptors; // never write past the caller's own capacity (53-14, T-53-56)
+    if (pvecDescriptors != NULL && retlen >= respOff + copyLen) {
+      memcpy(pvecDescriptors, retbuf + respOff, copyLen);
+      copied_pvecDescriptors = copyLen;
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 19: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 19: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_ReleaseQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "ReleaseQueryUGCRequest", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 19, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 20: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 20: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "AddRequiredTag", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 20, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 21: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 21: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredTagGroup(void *self, uint64_t handle, void * pTagGroups) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "AddRequiredTagGroup", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  uint8_t argbuf[4108];
+  uint8_t retbuf[4];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    // SteamParamStringArray_t: const char ** at 0, int32 count after it.
+    const char **strs = NULL; int32_t nStrs = -1;
+    uint32_t strsLen = 0; int32_t si; int strsOk;
+    if (pTagGroups != NULL) {
+      memcpy(&strs, pTagGroups, sizeof strs);
+      memcpy(&nStrs, (const uint8_t *)pTagGroups + sizeof strs, 4);
+    }
+    strsOk = nStrs >= 0 && nStrs <= 256 && (strs != NULL || nStrs == 0);
+    for (si = 0; strsOk && si < nStrs; si++) {
+      size_t one = strs[si] != NULL ? strlen(strs[si]) + 1 : 0;
+      if (one == 0 || one > 4096u - strsLen) { strsOk = 0; break; }
+      memcpy(argbuf + argOff + 4 + strsLen, strs[si], one);
+      strsLen += (uint32_t)one;
+    }
+    if (!strsOk) {
+      uint32_t refused = 4096u + 1u; // the helper refuses it, the method returns its failure value
+      memcpy(argbuf + argOff, &refused, 4); argOff += 4;
+    } else {
+      memcpy(argbuf + argOff, &strsLen, 4); argOff += 4 + strsLen;
+    }
+  }
+  int ok = bridge_transact(50, 21, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+  } else {
+  }
+  return result;
 }
 
-// slot 22: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 22: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddExcludedTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "AddExcludedTag", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 22, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 23: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 23: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnOnlyIDs(void *self, uint64_t handle, int bReturnOnlyIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnOnlyIDs", 23, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnOnlyIDs, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 23, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 24: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 24: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnKeyValueTags(void *self, uint64_t handle, int bReturnKeyValueTags) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnKeyValueTags", 24, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnKeyValueTags, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 24, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 25: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 25: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnLongDescription(void *self, uint64_t handle, int bReturnLongDescription) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnLongDescription", 25, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnLongDescription, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 25, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 26: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 26: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnMetadata(void *self, uint64_t handle, int bReturnMetadata) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnMetadata", 26, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnMetadata, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 26, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 27: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 27: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnChildren(void *self, uint64_t handle, int bReturnChildren) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnChildren", 27, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnChildren, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 27, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 28: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 28: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnAdditionalPreviews(void *self, uint64_t handle, int bReturnAdditionalPreviews) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnAdditionalPreviews", 28, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnAdditionalPreviews, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 28, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 29: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 29: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnTotalOnly(void *self, uint64_t handle, int bReturnTotalOnly) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnTotalOnly", 29, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnTotalOnly, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 29, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 30: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 30: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetReturnPlaytimeStats(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetReturnPlaytimeStats", 30, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 30, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 31: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetLanguage(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 31: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetLanguage(void *self, uint64_t handle, const char * pchLanguage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetLanguage", 31, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pchLanguage == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchLanguage);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchLanguage, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 31, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 32: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 32: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetAllowCachedResponse(void *self, uint64_t handle, uint32_t unMaxAgeSeconds) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetAllowCachedResponse", 32, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unMaxAgeSeconds, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 32, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 33: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 33: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetCloudFileNameFilter(void *self, uint64_t handle, const char * pMatchCloudFileName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetCloudFileNameFilter", 33, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pMatchCloudFileName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pMatchCloudFileName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pMatchCloudFileName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 33, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 34: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 34: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetMatchAnyTag(void *self, uint64_t handle, int bMatchAnyTag) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetMatchAnyTag", 34, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bMatchAnyTag, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 34, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 35: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetSearchText(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 35: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetSearchText(void *self, uint64_t handle, const char * pSearchText) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetSearchText", 35, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pSearchText == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pSearchText);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pSearchText, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 35, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 36: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 36: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetRankedByTrendDays(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetRankedByTrendDays", 36, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 36, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 37: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 37: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetTimeCreatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetTimeCreatedDateRange", 37, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 37, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 38: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 38: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_SetTimeUpdatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "SetTimeUpdatedDateRange", 38, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 38, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 39: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 39: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION017_AddRequiredKeyValueTag(void *self, uint64_t handle, const char * pKey, const char * pValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION017", "AddRequiredKeyValueTag", 39, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8208];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  {
+    uint32_t strLen;
+    if (pValue == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pValue);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pValue, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(50, 39, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 40: RequestUGCDetails(uint64 nPublishedFileID, uint32 unMaxAgeSeconds) -> uint64 | __thiscall ret 12 (STUB)
@@ -42122,356 +43552,1138 @@ static struct FakeSTEAMUGC_INTERFACE_VERSION017 g_steamugc_interface_version017_
 #if defined(__x86_64__)
 // === STEAMUGC_INTERFACE_VERSION020 (ordinal 51, family SteamUGC) ===
 
-// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4, uint32_t dummy5, uint32_t dummy6) {
-  static volatile LONG gamelib_sc[2];
+// slot 0: CreateQueryUserUGCRequest(uint32 unAccountID, uint32 eListType, uint32 eMatchingUGCType, uint32 eSortOrder, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 28
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryUserUGCRequest(void *self, uint32_t unAccountID, uint32_t eListType, uint32_t eMatchingUGCType, uint32_t eSortOrder, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "CreateQueryUserUGCRequest", 0, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[28];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &unAccountID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eListType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingUGCType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eSortOrder, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 0, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 1: CreateQueryAllUGCRequest_2(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, const char* pchCursor) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest_2(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, const char * pchCursor) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "CreateQueryAllUGCRequest_2", 1, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[4116];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchCursor == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchCursor);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchCursor, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 1, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 2: CreateQueryAllUGCRequest(uint32 eQueryType, uint32 eMatchingeMatchingUGCTypeFileType, uint32 nCreatorAppID, uint32 nConsumerAppID, uint32 unPage) -> uint64 | __thiscall ret 20
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryAllUGCRequest(void *self, uint32_t eQueryType, uint32_t eMatchingeMatchingUGCTypeFileType, uint32_t nCreatorAppID, uint32_t nConsumerAppID, uint32_t unPage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "CreateQueryAllUGCRequest", 2, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &eQueryType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eMatchingeMatchingUGCTypeFileType, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nCreatorAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &nConsumerAppID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &unPage, 4); argOff += 4;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 2, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return 0;
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret;
 }
 
-// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 3: CreateQueryUGCDetailsRequest(uint64* pvecPublishedFileID, uint32 unNumPublishedFileIDs) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_CreateQueryUGCDetailsRequest(void *self, uint64_t * pvecPublishedFileID, uint32_t unNumPublishedFileIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "CreateQueryUGCDetailsRequest", 3, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  uint64_t result = 0;
+  static uint8_t argbuf[61448];
+  static uint8_t retbuf[8];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  {
+    uint32_t bufLen;
+    int64_t rawLen = (int64_t)unNumPublishedFileIDs * 8;
+    if (rawLen < 0 || rawLen > 61440 || (pvecPublishedFileID == NULL && rawLen > 0)) {
+      // 58-06 Pitfall 4: never truncate -- send the over-limit marker with no
+      // bytes; the helper refuses it and this method returns its failure value.
+      bufLen = 61440 + 1u;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+    } else {
+      bufLen = (uint32_t)rawLen;
+      memcpy(argbuf + argOff, &bufLen, 4); argOff += 4;
+      if (bufLen > 0) { memcpy(argbuf + argOff, pvecPublishedFileID, bufLen); argOff += bufLen; }
+    }
+  }
+  memcpy(argbuf + argOff, &unNumPublishedFileIDs, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 3, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 8) {
+    uint64_t ret; memcpy(&ret, retbuf, 8);
+    result = ret;
+    uint32_t respOff = 8;
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8 (STUB)
-static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 4: SendQueryUGCRequest(uint64 handle) -> uint64 | __thiscall ret 8
+static uint64_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SendQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SendQueryUGCRequest", 4, GAMELIB_STUBCALL_KIND_STUB);
-  return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[8]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 4, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 8) return gl_stub_fail_call_result(3401, 280u, 8u);
+  uint64_t ret; memcpy(&ret, retbuf, 8);
+  return ret != 0 ? ret : gl_stub_fail_call_result(3401, 280u, 8u);
 }
 
-// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_160* pDetails) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 5: GetQueryUGCResult(uint64 handle, uint32 index, w_SteamUGCDetails_t_160* pDetails) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCResult(void *self, uint64_t handle, uint32_t index, void * pDetails) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCResult", 5, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[12];
+  static uint8_t retbuf[9789];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 5, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    if (retlen >= respOff + 1) {
+      uint8_t present_pDetails = retbuf[respOff]; respOff += 1;
+      if (present_pDetails == 1 && retlen >= respOff + 9784) {
+        if (pDetails != NULL) memcpy(pDetails, retbuf + respOff, 9784);
+        respOff += 9784;
+      }
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 6: GetQueryUGCNumTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCNumTags", 6, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 6, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 7: GetQueryUGCTag(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTag(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCTag", 7, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 7, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 8: GetQueryUGCTagDisplayName(uint64 handle, uint32 index, uint32 indexTag, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCTagDisplayName(void *self, uint64_t handle, uint32_t index, uint32_t indexTag, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCTagDisplayName", 8, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[24];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &indexTag, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 8, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20 (STUB)
+// slot 9: GetQueryUGCPreviewURL(uint64 handle, uint32 index, char* pchURL, uint32 cchURLSize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCPreviewURL(void *self, uint64_t handle, uint32_t index, char * pchURL, uint32_t cchURLSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURL != NULL && cchURLSize > 0) pchURL[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCPreviewURL", 9, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchURL = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURL > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchURL = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchURL, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 9, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchURL != NULL && cap_pchURL > 0) pchURL[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchURL = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchURL) copyLen = cap_pchURL; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchURL) copyLen = cap_pchURL ? cap_pchURL - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchURL != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchURL, retbuf + respOff, copyLen);
+      copied_pchURL = copyLen;
+      if (cap_pchURL > 0) pchURL[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20 (STUB)
+// slot 10: GetQueryUGCMetadata(uint64 handle, uint32 index, char* pchMetadata, uint32 cchMetadatasize) -> bool | __thiscall ret 20
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCMetadata(void *self, uint64_t handle, uint32_t index, char * pchMetadata, uint32_t cchMetadatasize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchMetadata != NULL && cchMetadatasize > 0) pchMetadata[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCMetadata", 10, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[8200];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pchMetadata = (cchMetadatasize < 0) ? 0u : (uint32_t)cchMetadatasize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchMetadata > 8192) cap_pchMetadata = 8192;
+  memcpy(argbuf + argOff, &cap_pchMetadata, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchMetadatasize, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchMetadata = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 8192) copyLen = 8192;
+      if (copyLen > cap_pchMetadata) copyLen = cap_pchMetadata; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchMetadata) copyLen = cap_pchMetadata ? cap_pchMetadata - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchMetadata != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchMetadata, retbuf + respOff, copyLen);
+        copied_pchMetadata = copyLen;
+        if (cap_pchMetadata > 0) pchMetadata[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchMetadata != NULL && cap_pchMetadata > 0) pchMetadata[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 11: GetQueryUGCChildren(uint64 handle, uint32 index, uint64* pvecPublishedFileID, uint32 cMaxEntries) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCChildren(void *self, uint64_t handle, uint32_t index, uint64_t * pvecPublishedFileID, uint32_t cMaxEntries) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCChildren", 11, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[20];
+  static uint8_t retbuf[61448];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pvecPublishedFileID = (cMaxEntries < 0) ? 0u : (uint32_t)cMaxEntries; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pvecPublishedFileID > 61440 / 8) cap_pvecPublishedFileID = 61440 / 8;
+  cap_pvecPublishedFileID *= 8; // elements -> bytes
+  memcpy(argbuf + argOff, &cap_pvecPublishedFileID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cMaxEntries, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 11, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pvecPublishedFileID = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 61440) copyLen = 61440;
+      if (copyLen > cap_pvecPublishedFileID) copyLen = cap_pvecPublishedFileID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (pvecPublishedFileID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pvecPublishedFileID, retbuf + respOff, copyLen);
+        copied_pvecPublishedFileID = copyLen;
+      }
+      respOff += declLen;
+    }
+  } else {
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 12: GetQueryUGCStatistic(uint64 handle, uint32 index, uint32 eStatType, uint64* pStatValue) -> bool | __thiscall ret 20
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCStatistic(void *self, uint64_t handle, uint32_t index, uint32_t eStatType, uint64_t * pStatValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCStatistic", 12, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &eStatType, 4); argOff += 4;
+  uint8_t retbuf[12]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 12, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pStatValue != NULL) *pStatValue = 0;
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  if (pStatValue != NULL && retlen >= respOff + 8) {
+    uint64_t outVal; memcpy(&outVal, retbuf + respOff, 8);
+    *pStatValue = outVal;
+  }
+  respOff += 8;
+  return ret;
 }
 
-// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 13: GetQueryUGCNumAdditionalPreviews(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumAdditionalPreviews(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCNumAdditionalPreviews", 13, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 13, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36 (STUB)
+// slot 14: GetQueryUGCAdditionalPreview(uint64 handle, uint32 index, uint32 previewIndex, char* pchURLOrVideoID, uint32 cchURLSize, char* pchOriginalFileName, uint32 cchOriginalFileNameSize, uint32* pPreviewType) -> bool | __thiscall ret 36
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCAdditionalPreview(void *self, uint64_t handle, uint32_t index, uint32_t previewIndex, char * pchURLOrVideoID, uint32_t cchURLSize, char * pchOriginalFileName, uint32_t cchOriginalFileNameSize, uint32_t * pPreviewType) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchURLOrVideoID != NULL && cchURLSize > 0) pchURLOrVideoID[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCAdditionalPreview", 14, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8208];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &previewIndex, 4); argOff += 4;
+  uint32_t cap_pchURLOrVideoID = (cchURLSize < 0) ? 0u : (uint32_t)cchURLSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchURLOrVideoID > 4096) cap_pchURLOrVideoID = 4096;
+  memcpy(argbuf + argOff, &cap_pchURLOrVideoID, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchURLSize, 4); argOff += 4;
+  uint32_t cap_pchOriginalFileName = (cchOriginalFileNameSize < 0) ? 0u : (uint32_t)cchOriginalFileNameSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchOriginalFileName > 4096) cap_pchOriginalFileName = 4096;
+  memcpy(argbuf + argOff, &cap_pchOriginalFileName, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchOriginalFileNameSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 14, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchURLOrVideoID = 0;
+    uint32_t copied_pchOriginalFileName = 0;
+    if (pPreviewType != NULL && retlen >= respOff + 4) {
+      uint32_t outVal; memcpy(&outVal, retbuf + respOff, 4);
+      *pPreviewType = outVal;
+    }
+    respOff += 4;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchURLOrVideoID) copyLen = cap_pchURLOrVideoID ? cap_pchURLOrVideoID - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchURLOrVideoID != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchURLOrVideoID, retbuf + respOff, copyLen);
+        copied_pchURLOrVideoID = copyLen;
+        if (cap_pchURLOrVideoID > 0) pchURLOrVideoID[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchOriginalFileName) copyLen = cap_pchOriginalFileName ? cap_pchOriginalFileName - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchOriginalFileName != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchOriginalFileName, retbuf + respOff, copyLen);
+        copied_pchOriginalFileName = copyLen;
+        if (cap_pchOriginalFileName > 0) pchOriginalFileName[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pPreviewType != NULL) *pPreviewType = 0;
+    if (pchURLOrVideoID != NULL && cap_pchURLOrVideoID > 0) pchURLOrVideoID[0] = '\0';
+    if (pchOriginalFileName != NULL && cap_pchOriginalFileName > 0) pchOriginalFileName[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 15: GetQueryUGCNumKeyValueTags(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCNumKeyValueTags(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCNumKeyValueTags", 15, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 15, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24 (STUB)
+// slot 16: GetQueryUGCKeyValueTag_2(uint64 handle, uint32 index, const char* pchKey, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 24
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag_2(void *self, uint64_t handle, uint32_t index, const char * pchKey, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchValue != NULL && cchValueSize > 0) pchValue[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCKeyValueTag_2", 16, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4120];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  {
+    uint32_t strLen;
+    if (pchKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > WIRE_OUT_BUFFER_MAX_BYTES) cap_pchValue = WIRE_OUT_BUFFER_MAX_BYTES;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 16, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+    return 0;
+  }
+  int ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pchValue = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+    if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+    if (pchValue != NULL && retlen >= respOff + copyLen) {
+      memcpy(pchValue, retbuf + respOff, copyLen);
+      copied_pchValue = copyLen;
+      if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32 (STUB)
+// slot 17: GetQueryUGCKeyValueTag(uint64 handle, uint32 index, uint32 keyValueTagIndex, char* pchKey, uint32 cchKeySize, char* pchValue, uint32 cchValueSize) -> bool | __thiscall ret 32
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCKeyValueTag(void *self, uint64_t handle, uint32_t index, uint32_t keyValueTagIndex, char * pchKey, uint32_t cchKeySize, char * pchValue, uint32_t cchValueSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchKey != NULL && cchKeySize > 0) pchKey[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCKeyValueTag", 17, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[32];
+  static uint8_t retbuf[8204];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &keyValueTagIndex, 4); argOff += 4;
+  uint32_t cap_pchKey = (cchKeySize < 0) ? 0u : (uint32_t)cchKeySize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchKey > 4096) cap_pchKey = 4096;
+  memcpy(argbuf + argOff, &cap_pchKey, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchKeySize, 4); argOff += 4;
+  uint32_t cap_pchValue = (cchValueSize < 0) ? 0u : (uint32_t)cchValueSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchValue > 4096) cap_pchValue = 4096;
+  memcpy(argbuf + argOff, &cap_pchValue, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchValueSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchKey = 0;
+    uint32_t copied_pchValue = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchKey) copyLen = cap_pchKey; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchKey) copyLen = cap_pchKey ? cap_pchKey - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchKey != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchKey, retbuf + respOff, copyLen);
+        copied_pchKey = copyLen;
+        if (cap_pchKey > 0) pchKey[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchValue) copyLen = cap_pchValue; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchValue) copyLen = cap_pchValue ? cap_pchValue - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchValue != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchValue, retbuf + respOff, copyLen);
+        copied_pchValue = copyLen;
+        if (cap_pchValue > 0) pchValue[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchKey != NULL && cap_pchKey > 0) pchKey[0] = '\0';
+    if (pchValue != NULL && cap_pchValue > 0) pchValue[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 18: GetNumSupportedGameVersions(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 18: GetNumSupportedGameVersions(uint64 handle, uint32 index) -> uint32 | __thiscall ret 12
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetNumSupportedGameVersions(void *self, uint64_t handle, uint32_t index) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetNumSupportedGameVersions", 18, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 18, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 19: GetSupportedGameVersionData(uint64 handle, uint32 index, uint32 versionIndex, char* pchGameBranchMin, char* pchGameBranchMax, uint32 cchGameBranchSize) -> bool | __thiscall ret 28 (STUB)
+// slot 19: GetSupportedGameVersionData(uint64 handle, uint32 index, uint32 versionIndex, char* pchGameBranchMin, char* pchGameBranchMax, uint32 cchGameBranchSize) -> bool | __thiscall ret 28
 static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetSupportedGameVersionData(void *self, uint64_t handle, uint32_t index, uint32_t versionIndex, char * pchGameBranchMin, char * pchGameBranchMax, uint32_t cchGameBranchSize) {
-  static volatile LONG gamelib_sc[2];
   (void)self;
-  if (pchGameBranchMax != NULL && cchGameBranchSize > 0) pchGameBranchMax[0] = '\0';
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetSupportedGameVersionData", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  static uint8_t argbuf[28];
+  static uint8_t retbuf[8204];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  AcquireSRWLockExclusive(&g_bridge_lock);
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  memcpy(argbuf + argOff, &versionIndex, 4); argOff += 4;
+  uint32_t cap_pchGameBranchMin = (cchGameBranchSize < 0) ? 0u : (uint32_t)cchGameBranchSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchGameBranchMin > 4096) cap_pchGameBranchMin = 4096;
+  memcpy(argbuf + argOff, &cap_pchGameBranchMin, 4); argOff += 4;
+  uint32_t cap_pchGameBranchMax = (cchGameBranchSize < 0) ? 0u : (uint32_t)cchGameBranchSize; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pchGameBranchMax > 4096) cap_pchGameBranchMax = 4096;
+  memcpy(argbuf + argOff, &cap_pchGameBranchMax, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cchGameBranchSize, 4); argOff += 4;
+  int ok = bridge_transact_locked(51, 19, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+    uint32_t copied_pchGameBranchMin = 0;
+    uint32_t copied_pchGameBranchMax = 0;
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchGameBranchMin) copyLen = cap_pchGameBranchMin; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchGameBranchMin) copyLen = cap_pchGameBranchMin ? cap_pchGameBranchMin - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchGameBranchMin != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchGameBranchMin, retbuf + respOff, copyLen);
+        copied_pchGameBranchMin = copyLen;
+        if (cap_pchGameBranchMin > 0) pchGameBranchMin[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+    if (retlen >= respOff + 4) {
+      uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+      uint32_t copyLen = declLen;
+      if (copyLen > 4096) copyLen = 4096;
+      if (copyLen > cap_pchGameBranchMax) copyLen = cap_pchGameBranchMax; // never write past the caller's own capacity (53-14, T-53-56)
+      if (copyLen >= cap_pchGameBranchMax) copyLen = cap_pchGameBranchMax ? cap_pchGameBranchMax - 1 : 0; // room for the NUL (53-17 WR-03)
+      if (pchGameBranchMax != NULL && retlen >= respOff + copyLen) {
+        memcpy(pchGameBranchMax, retbuf + respOff, copyLen);
+        copied_pchGameBranchMax = copyLen;
+        if (cap_pchGameBranchMax > 0) pchGameBranchMax[copyLen] = '\0';
+      }
+      respOff += declLen;
+    }
+  } else {
+    if (pchGameBranchMin != NULL && cap_pchGameBranchMin > 0) pchGameBranchMin[0] = '\0';
+    if (pchGameBranchMax != NULL && cap_pchGameBranchMax > 0) pchGameBranchMax[0] = '\0';
+  }
+  ReleaseSRWLockExclusive(&g_bridge_lock);
+  return result;
 }
 
-// slot 20: GetQueryUGCContentDescriptors(uint64 handle, uint32 index, uint32* pvecDescriptors, uint32 cMaxEntries) -> uint32 | __thiscall ret 20 (STUB)
-static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3, uint32_t dummy4) {
-  static volatile LONG gamelib_sc[2];
+// slot 20: GetQueryUGCContentDescriptors(uint64 handle, uint32 index, uint32* pvecDescriptors, uint32 cMaxEntries) -> uint32 | __thiscall ret 20
+static uint32_t THISCALL vt_STEAMUGC_INTERFACE_VERSION020_GetQueryUGCContentDescriptors(void *self, uint64_t handle, uint32_t index, uint32_t * pvecDescriptors, uint32_t cMaxEntries) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "GetQueryUGCContentDescriptors", 20, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[20];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &index, 4); argOff += 4;
+  uint32_t cap_pvecDescriptors = (cMaxEntries < 0) ? 0u : (uint32_t)cMaxEntries; // negative size -> capacity 0 (53-14, T-53-56)
+  if (cap_pvecDescriptors > WIRE_OUT_BUFFER_MAX_BYTES / 4) cap_pvecDescriptors = WIRE_OUT_BUFFER_MAX_BYTES / 4;
+  cap_pvecDescriptors *= 4; // elements -> bytes
+  memcpy(argbuf + argOff, &cap_pvecDescriptors, 4); argOff += 4;
+  memcpy(argbuf + argOff, &cMaxEntries, 4); argOff += 4;
+  uint8_t retbuf[4104]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 20, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
+
+    return 0;
+  }
+  uint32_t ret; memcpy(&ret, retbuf, 4);
+  uint32_t respOff = 4;
+  uint32_t copied_pvecDescriptors = 0;
+  if (retlen >= respOff + 4) {
+    uint32_t declLen; memcpy(&declLen, retbuf + respOff, 4); respOff += 4;
+    uint32_t copyLen = declLen;
+    if (copyLen > WIRE_OUT_BUFFER_MAX_BYTES) copyLen = WIRE_OUT_BUFFER_MAX_BYTES;
+    if (copyLen > cap_pvecDescriptors) copyLen = cap_pvecDescriptors; // never write past the caller's own capacity (53-14, T-53-56)
+    if (pvecDescriptors != NULL && retlen >= respOff + copyLen) {
+      memcpy(pvecDescriptors, retbuf + respOff, copyLen);
+      copied_pvecDescriptors = copyLen;
+    }
+    respOff += declLen;
+  }
+  return ret;
 }
 
-// slot 21: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest(void *self, uint32_t dummy0, uint32_t dummy1) {
-  static volatile LONG gamelib_sc[2];
+// slot 21: ReleaseQueryUGCRequest(uint64 handle) -> bool | __thiscall ret 8
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_ReleaseQueryUGCRequest(void *self, uint64_t handle) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "ReleaseQueryUGCRequest", 21, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 21, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 22: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 22: AddRequiredTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "AddRequiredTag", 22, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 22, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 23: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 23: AddRequiredTagGroup(uint64 handle, const w_SteamParamStringArray_t* pTagGroups) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredTagGroup(void *self, uint64_t handle, void * pTagGroups) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "AddRequiredTagGroup", 23, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  int result = 0;
+  uint8_t argbuf[4108];
+  uint8_t retbuf[4];
+  uint32_t argOff = 0; uint32_t retlen = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    // SteamParamStringArray_t: const char ** at 0, int32 count after it.
+    const char **strs = NULL; int32_t nStrs = -1;
+    uint32_t strsLen = 0; int32_t si; int strsOk;
+    if (pTagGroups != NULL) {
+      memcpy(&strs, pTagGroups, sizeof strs);
+      memcpy(&nStrs, (const uint8_t *)pTagGroups + sizeof strs, 4);
+    }
+    strsOk = nStrs >= 0 && nStrs <= 256 && (strs != NULL || nStrs == 0);
+    for (si = 0; strsOk && si < nStrs; si++) {
+      size_t one = strs[si] != NULL ? strlen(strs[si]) + 1 : 0;
+      if (one == 0 || one > 4096u - strsLen) { strsOk = 0; break; }
+      memcpy(argbuf + argOff + 4 + strsLen, strs[si], one);
+      strsLen += (uint32_t)one;
+    }
+    if (!strsOk) {
+      uint32_t refused = 4096u + 1u; // the helper refuses it, the method returns its failure value
+      memcpy(argbuf + argOff, &refused, 4); argOff += 4;
+    } else {
+      memcpy(argbuf + argOff, &strsLen, 4); argOff += 4 + strsLen;
+    }
+  }
+  int ok = bridge_transact(51, 23, argbuf, argOff, retbuf, sizeof(retbuf), &retlen);
+  if (ok && retlen >= 4) {
+    int ret; memcpy(&ret, retbuf, 4);
+    result = ret;
+    uint32_t respOff = 4;
+  } else {
+  }
+  return result;
 }
 
-// slot 24: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 24: AddExcludedTag(uint64 handle, const char* pTagName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddExcludedTag(void *self, uint64_t handle, const char * pTagName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "AddExcludedTag", 24, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pTagName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pTagName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pTagName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 24, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 25: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 25: SetReturnOnlyIDs(uint64 handle, bool bReturnOnlyIDs) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnOnlyIDs(void *self, uint64_t handle, int bReturnOnlyIDs) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnOnlyIDs", 25, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnOnlyIDs, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 25, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 26: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 26: SetReturnKeyValueTags(uint64 handle, bool bReturnKeyValueTags) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnKeyValueTags(void *self, uint64_t handle, int bReturnKeyValueTags) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnKeyValueTags", 26, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnKeyValueTags, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 26, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 27: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 27: SetReturnLongDescription(uint64 handle, bool bReturnLongDescription) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnLongDescription(void *self, uint64_t handle, int bReturnLongDescription) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnLongDescription", 27, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnLongDescription, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 27, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 28: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 28: SetReturnMetadata(uint64 handle, bool bReturnMetadata) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnMetadata(void *self, uint64_t handle, int bReturnMetadata) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnMetadata", 28, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnMetadata, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 28, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 29: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 29: SetReturnChildren(uint64 handle, bool bReturnChildren) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnChildren(void *self, uint64_t handle, int bReturnChildren) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnChildren", 29, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnChildren, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 29, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 30: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 30: SetReturnAdditionalPreviews(uint64 handle, bool bReturnAdditionalPreviews) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnAdditionalPreviews(void *self, uint64_t handle, int bReturnAdditionalPreviews) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnAdditionalPreviews", 30, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnAdditionalPreviews, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 30, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 31: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 31: SetReturnTotalOnly(uint64 handle, bool bReturnTotalOnly) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnTotalOnly(void *self, uint64_t handle, int bReturnTotalOnly) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnTotalOnly", 31, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bReturnTotalOnly, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 31, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 32: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 32: SetReturnPlaytimeStats(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetReturnPlaytimeStats(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetReturnPlaytimeStats", 32, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 32, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 33: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetLanguage(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 33: SetLanguage(uint64 handle, const char* pchLanguage) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetLanguage(void *self, uint64_t handle, const char * pchLanguage) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetLanguage", 33, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pchLanguage == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pchLanguage);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pchLanguage, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 33, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 34: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 34: SetAllowCachedResponse(uint64 handle, uint32 unMaxAgeSeconds) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetAllowCachedResponse(void *self, uint64_t handle, uint32_t unMaxAgeSeconds) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetAllowCachedResponse", 34, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unMaxAgeSeconds, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 34, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 35: SetAdminQuery(uint64 handle, bool bAdminQuery) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 35: SetAdminQuery(uint64 handle, bool bAdminQuery) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetAdminQuery(void *self, uint64_t handle, int bAdminQuery) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetAdminQuery", 35, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bAdminQuery, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 35, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 36: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 36: SetCloudFileNameFilter(uint64 handle, const char* pMatchCloudFileName) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetCloudFileNameFilter(void *self, uint64_t handle, const char * pMatchCloudFileName) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetCloudFileNameFilter", 36, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pMatchCloudFileName == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pMatchCloudFileName);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pMatchCloudFileName, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 36, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 37: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 37: SetMatchAnyTag(uint64 handle, bool bMatchAnyTag) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetMatchAnyTag(void *self, uint64_t handle, int bMatchAnyTag) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetMatchAnyTag", 37, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &bMatchAnyTag, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 37, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 38: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetSearchText(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 38: SetSearchText(uint64 handle, const char* pSearchText) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetSearchText(void *self, uint64_t handle, const char * pSearchText) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetSearchText", 38, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[4108];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pSearchText == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pSearchText);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pSearchText, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 38, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 39: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2) {
-  static volatile LONG gamelib_sc[2];
+// slot 39: SetRankedByTrendDays(uint64 handle, uint32 unDays) -> bool | __thiscall ret 12
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetRankedByTrendDays(void *self, uint64_t handle, uint32_t unDays) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetRankedByTrendDays", 39, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[12];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &unDays, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 39, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 40: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 40: SetTimeCreatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetTimeCreatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetTimeCreatedDateRange", 40, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 40, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 41: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 41: SetTimeUpdatedDateRange(uint64 handle, uint32 rtStart, uint32 rtEnd) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_SetTimeUpdatedDateRange(void *self, uint64_t handle, uint32_t rtStart, uint32_t rtEnd) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "SetTimeUpdatedDateRange", 41, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[16];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  memcpy(argbuf + argOff, &rtStart, 4); argOff += 4;
+  memcpy(argbuf + argOff, &rtEnd, 4); argOff += 4;
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 41, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
-// slot 42: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16 (STUB)
-static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag(void *self, uint32_t dummy0, uint32_t dummy1, uint32_t dummy2, uint32_t dummy3) {
-  static volatile LONG gamelib_sc[2];
+// slot 42: AddRequiredKeyValueTag(uint64 handle, const char* pKey, const char* pValue) -> bool | __thiscall ret 16
+static int THISCALL vt_STEAMUGC_INTERFACE_VERSION020_AddRequiredKeyValueTag(void *self, uint64_t handle, const char * pKey, const char * pValue) {
   (void)self;
-  gamelib_stubcall_note(gamelib_sc, "STEAMUGC_INTERFACE_VERSION020", "AddRequiredKeyValueTag", 42, GAMELIB_STUBCALL_KIND_STUB);
-  return 0;
+  uint8_t argbuf[8208];
+  uint32_t argOff = 0;
+  memcpy(argbuf + argOff, &handle, 8); argOff += 8;
+  {
+    uint32_t strLen;
+    if (pKey == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pKey);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pKey, strLen); argOff += strLen;
+      }
+    }
+  }
+  {
+    uint32_t strLen;
+    if (pValue == NULL) {
+      strLen = 0xFFFFFFFFu;
+      memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+    } else {
+      size_t rawLen = strlen(pValue);
+      if (rawLen > WIRE_IN_STRING_MAX_BYTES) {
+        // 55 WR-04: never truncate -- a cut string is a DIFFERENT string (for
+        // GetAuthTicketForWebApi, a different audience identity). Send the
+        // over-limit length with no bytes; the helper refuses it and this
+        // method returns its failure value.
+        strLen = WIRE_IN_STRING_MAX_BYTES + 1u;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+      } else {
+        strLen = (uint32_t)rawLen;
+        memcpy(argbuf + argOff, &strLen, 4); argOff += 4;
+        memcpy(argbuf + argOff, pValue, strLen); argOff += strLen;
+      }
+    }
+  }
+  uint8_t retbuf[4]; uint32_t retlen = 0;
+  if (!bridge_transact(51, 42, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) return 0;
+  int ret; memcpy(&ret, retbuf, 4);
+  return ret;
 }
 
 // slot 43: RequestUGCDetails(uint64 nPublishedFileID, uint32 unMaxAgeSeconds) -> uint64 | __thiscall ret 12 (STUB)
@@ -48656,7 +50868,7 @@ static int THISCALL vt_SteamNetworkingSockets013_GetConnectionName(void *self, u
   memcpy(argbuf + argOff, &nMaxLen, 4); argOff += 4;
   uint8_t retbuf[4104]; uint32_t retlen = 0;
   if (!bridge_transact(70, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
-
+    if (pszName != NULL && cap_pszName > 0) pszName[0] = '\0';
     return 0;
   }
   int ret; memcpy(&ret, retbuf, 4);
@@ -48827,7 +51039,7 @@ static int32_t THISCALL vt_SteamNetworkingSockets013_GetDetailedConnectionStatus
   memcpy(argbuf + argOff, &cbBuf, 4); argOff += 4;
   uint8_t retbuf[4104]; uint32_t retlen = 0;
   if (!bridge_transact(70, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
-
+    if (pszBuf != NULL && cap_pszBuf > 0) pszBuf[0] = '\0';
     return 0;
   }
   int32_t ret; memcpy(&ret, retbuf, 4);
@@ -49957,7 +52169,7 @@ static int THISCALL vt_SteamNetworkingSockets012_GetConnectionName(void *self, u
   memcpy(argbuf + argOff, &nMaxLen, 4); argOff += 4;
   uint8_t retbuf[4104]; uint32_t retlen = 0;
   if (!bridge_transact(73, 10, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
-
+    if (pszName != NULL && cap_pszName > 0) pszName[0] = '\0';
     return 0;
   }
   int ret; memcpy(&ret, retbuf, 4);
@@ -50105,7 +52317,7 @@ static int32_t THISCALL vt_SteamNetworkingSockets012_GetDetailedConnectionStatus
   memcpy(argbuf + argOff, &cbBuf, 4); argOff += 4;
   uint8_t retbuf[4104]; uint32_t retlen = 0;
   if (!bridge_transact(73, 17, argbuf, argOff, retbuf, sizeof(retbuf), &retlen) || retlen < 4) {
-
+    if (pszBuf != NULL && cap_pszBuf > 0) pszBuf[0] = '\0';
     return 0;
   }
   int32_t ret; memcpy(&ret, retbuf, 4);

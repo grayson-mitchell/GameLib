@@ -910,6 +910,237 @@ export const CALLBACK_LAYOUTS = {
         m_nTotalFriendCount: 376
       }
     }
+  },
+  SteamUGCDetails_t_128x: {
+    id: null,
+    x64: {
+      size: 9776,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8160,
+        m_rtimeCreated: 8168,
+        m_rtimeUpdated: 8172,
+        m_rtimeAddedToUserList: 8176,
+        m_eVisibility: 8180,
+        m_bBanned: 8184,
+        m_bAcceptedForUse: 8185,
+        m_bTagsTruncated: 8186,
+        m_rgchTags: 8187,
+        m_hFile: 9216,
+        m_hPreviewFile: 9224,
+        m_pchFileName: 9232,
+        m_nFileSize: 9492,
+        m_nPreviewFileSize: 9496,
+        m_rgchURL: 9500,
+        m_unVotesUp: 9756,
+        m_unVotesDown: 9760,
+        m_flScore: 9764,
+        m_unNumChildren: 9768
+      }
+    },
+    x86: {
+      size: 9776,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8160,
+        m_rtimeCreated: 8168,
+        m_rtimeUpdated: 8172,
+        m_rtimeAddedToUserList: 8176,
+        m_eVisibility: 8180,
+        m_bBanned: 8184,
+        m_bAcceptedForUse: 8185,
+        m_bTagsTruncated: 8186,
+        m_rgchTags: 8187,
+        m_hFile: 9216,
+        m_hPreviewFile: 9224,
+        m_pchFileName: 9232,
+        m_nFileSize: 9492,
+        m_nPreviewFileSize: 9496,
+        m_rgchURL: 9500,
+        m_unVotesUp: 9756,
+        m_unVotesDown: 9760,
+        m_flScore: 9764,
+        m_unNumChildren: 9768
+      }
+    },
+    mac: {
+      size: 9764,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8156,
+        m_rtimeCreated: 8164,
+        m_rtimeUpdated: 8168,
+        m_rtimeAddedToUserList: 8172,
+        m_eVisibility: 8176,
+        m_bBanned: 8180,
+        m_bAcceptedForUse: 8181,
+        m_bTagsTruncated: 8182,
+        m_rgchTags: 8183,
+        m_hFile: 9208,
+        m_hPreviewFile: 9216,
+        m_pchFileName: 9224,
+        m_nFileSize: 9484,
+        m_nPreviewFileSize: 9488,
+        m_rgchURL: 9492,
+        m_unVotesUp: 9748,
+        m_unVotesDown: 9752,
+        m_flScore: 9756,
+        m_unNumChildren: 9760
+      }
+    }
+  },
+  SteamUGCDetails_t_160: {
+    id: null,
+    x64: {
+      size: 9784,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8160,
+        m_rtimeCreated: 8168,
+        m_rtimeUpdated: 8172,
+        m_rtimeAddedToUserList: 8176,
+        m_eVisibility: 8180,
+        m_bBanned: 8184,
+        m_bAcceptedForUse: 8185,
+        m_bTagsTruncated: 8186,
+        m_rgchTags: 8187,
+        m_hFile: 9216,
+        m_hPreviewFile: 9224,
+        m_pchFileName: 9232,
+        m_nFileSize: 9492,
+        m_nPreviewFileSize: 9496,
+        m_rgchURL: 9500,
+        m_unVotesUp: 9756,
+        m_unVotesDown: 9760,
+        m_flScore: 9764,
+        m_unNumChildren: 9768,
+        m_ulTotalFilesSize: 9776
+      }
+    },
+    x86: {
+      size: 9784,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8160,
+        m_rtimeCreated: 8168,
+        m_rtimeUpdated: 8172,
+        m_rtimeAddedToUserList: 8176,
+        m_eVisibility: 8180,
+        m_bBanned: 8184,
+        m_bAcceptedForUse: 8185,
+        m_bTagsTruncated: 8186,
+        m_rgchTags: 8187,
+        m_hFile: 9216,
+        m_hPreviewFile: 9224,
+        m_pchFileName: 9232,
+        m_nFileSize: 9492,
+        m_nPreviewFileSize: 9496,
+        m_rgchURL: 9500,
+        m_unVotesUp: 9756,
+        m_unVotesDown: 9760,
+        m_flScore: 9764,
+        m_unNumChildren: 9768,
+        m_ulTotalFilesSize: 9776
+      }
+    },
+    mac: {
+      size: 9772,
+      fields: {
+        m_nPublishedFileId: 0,
+        m_eResult: 8,
+        m_eFileType: 12,
+        m_nCreatorAppID: 16,
+        m_nConsumerAppID: 20,
+        m_rgchTitle: 24,
+        m_rgchDescription: 153,
+        m_ulSteamIDOwner: 8156,
+        m_rtimeCreated: 8164,
+        m_rtimeUpdated: 8168,
+        m_rtimeAddedToUserList: 8172,
+        m_eVisibility: 8176,
+        m_bBanned: 8180,
+        m_bAcceptedForUse: 8181,
+        m_bTagsTruncated: 8182,
+        m_rgchTags: 8183,
+        m_hFile: 9208,
+        m_hPreviewFile: 9216,
+        m_pchFileName: 9224,
+        m_nFileSize: 9484,
+        m_nPreviewFileSize: 9488,
+        m_rgchURL: 9492,
+        m_unVotesUp: 9748,
+        m_unVotesDown: 9752,
+        m_flScore: 9756,
+        m_unNumChildren: 9760,
+        m_ulTotalFilesSize: 9764
+      }
+    }
+  },
+  SteamUGCQueryCompleted_t: {
+    id: 3401,
+    x64: {
+      size: 280,
+      fields: {
+        m_handle: 0,
+        m_eResult: 8,
+        m_unNumResultsReturned: 12,
+        m_unTotalMatchingResults: 16,
+        m_bCachedData: 20,
+        m_rgchNextCursor: 21
+      }
+    },
+    x86: {
+      size: 280,
+      fields: {
+        m_handle: 0,
+        m_eResult: 8,
+        m_unNumResultsReturned: 12,
+        m_unTotalMatchingResults: 16,
+        m_bCachedData: 20,
+        m_rgchNextCursor: 21
+      }
+    },
+    mac: {
+      size: 280,
+      fields: {
+        m_handle: 0,
+        m_eResult: 8,
+        m_unNumResultsReturned: 12,
+        m_unTotalMatchingResults: 16,
+        m_bCachedData: 20,
+        m_rgchNextCursor: 21
+      }
+    }
   }
 } as const
 

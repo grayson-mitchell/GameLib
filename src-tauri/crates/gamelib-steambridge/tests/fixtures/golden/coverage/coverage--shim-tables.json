@@ -273,17 +273,17 @@
         [
           "STEAMUGC_INTERFACE_VERSION016",
           "SteamUGC",
-          "stub"
+          "wire"
         ],
         [
           "STEAMUGC_INTERFACE_VERSION017",
           "SteamUGC",
-          "stub"
+          "wire"
         ],
         [
           "STEAMUGC_INTERFACE_VERSION020",
           "SteamUGC",
-          "stub"
+          "wire"
         ],
         [
           "STEAMUSERSTATS_INTERFACE_VERSION011",

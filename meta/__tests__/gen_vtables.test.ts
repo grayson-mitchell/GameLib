@@ -3672,7 +3672,7 @@ describe('callback registry (P55-3) source pins', () => {
       '#define GL_CR_DRAIN_RESP_MAX_BYTES (4 + 8 + 4 + 4 + 4 + GL_CBQ_MAX_PARAM_BYTES)'
     )
     expect(CALL_RESULT_DRAIN_RESP_MAX_BYTES).toBe(4 + 8 + 4 + 4 + 4 + maxParam)
-    expect(CALL_RESULT_TABLE.map((r) => r.id)).toEqual([513, 510, 504])
+    expect(CALL_RESULT_TABLE.map((r) => r.id)).toEqual([513, 510, 504, 3401])
     expect(CALL_RESULT_TABLE.some((r) => r.id === 168)).toBe(false)
     // 510 stays call-result-only: never observed as a broadcast
     expect(CALLBACK_RELAY_TABLE.some((r) => r.id === 510)).toBe(false)
@@ -5091,6 +5091,33 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
       expect(validateManifest(wireManifest([getMethod]))).toEqual([])
     })
 
+    it('repack, elemSize and in-string-array are accepted only where they mean something', () => {
+      const errorsFor = (p: Record<string, unknown>, type = 'LobbyEnter_t*') =>
+        validateManifest(
+          wireManifest([
+            {
+              ...connectMethod,
+              params: [{ name: 'p', type, ...p }]
+            } as unknown as typeof connectMethod
+          ])
+        ).join('\n')
+      expect(
+        errorsFor({ kind: 'out-struct', structSize: 24, repack: true })
+      ).not.toMatch(/repack/)
+      expect(errorsFor({ kind: 'out-struct', structSize: 24 })).toMatch(
+        /needs repack/
+      )
+      expect(
+        errorsFor({ kind: 'in-struct', structSize: 24, repack: true })
+      ).toMatch(/repack .* only valid on an out-struct/)
+      expect(
+        errorsFor({ kind: 'out-buffer', sizeParam: 'n', elemSize: 8 }, 'char*')
+      ).toMatch(/elemSize/)
+      expect(errorsFor({ kind: 'in-string-array' }, 'uint32')).toMatch(
+        /in-string-array .* must be a pointer/
+      )
+    })
+
     it('rejects a struct whose x64 and mac layouts differ with "needs repack"', () => {
       const bad = wireManifest([
         {
@@ -5229,6 +5256,11 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
         /helperCustom: the request uses the generic/
       )
       expect(WIRE_LAYOUT_DOC).toMatch(/needs repack/)
+      expect(WIRE_LAYOUT_DOC).toMatch(/a 'repack' param is copied field by/)
+      expect(WIRE_LAYOUT_DOC).toMatch(/elemSize on an in-buffer or out-buffer/)
+      expect(WIRE_LAYOUT_DOC).toMatch(
+        /kind 'in-string-array' .*: \[u32 len\]\[len bytes\]/
+      )
     })
 
     it('a manifest set without the new kinds embeds the base text only; one using them embeds all of it', () => {
@@ -5242,7 +5274,8 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
             m.interface !== 'SteamNetworkingSockets012' &&
             m.interface !== 'SteamNetworkingMessages002' &&
             m.interface !== 'SteamFriends017' &&
-            m.interface !== 'SteamMatchMakingServers003'
+            m.interface !== 'SteamMatchMakingServers003' &&
+            m.family !== 'SteamUGC'
         )
         .map((m) => ({
           ...m,
@@ -5588,14 +5621,18 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
           real.filter(
             (m) =>
               m.interface !== 'SteamMatchMaking009' &&
-              m.interface !== 'SteamNetworking006'
+              m.interface !== 'SteamNetworking006' &&
+              m.family !== 'SteamUGC'
           )
         )
       ).toBe(4096)
       // 58-12: ret 4 + (4 + 256) + (4 + 8192) for GetLobbyDataByIndex.
       expect(
         computeDispatchRespScratchBytes(
-          real.filter((m) => m.interface !== 'SteamNetworking006')
+          real.filter(
+            (m) =>
+              m.interface !== 'SteamNetworking006' && m.family !== 'SteamUGC'
+          )
         )
       ).toBe(8460)
       // 58-13: ReadP2PPacket/RetrieveData 61440-byte out-buffers plus the
@@ -6399,8 +6436,12 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
     return c.slice(start, c.indexOf('\n}\n', start))
   }
 
-  it('SendQueryUGCRequest returns a minted handle completed as k_EResultFail', () => {
-    const c = generateShimC([ugc016])
+  it('a stubbed SendQueryUGCRequest returns a minted handle completed as k_EResultFail', () => {
+    const stubbed: InterfaceManifestV2 = {
+      ...ugc016,
+      methods: ugc016.methods.map((m) => ({ ...m, mode: 'stub' as const }))
+    }
+    const c = generateShimC([stubbed])
     const fn = body(c, 'vt_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest')
     expect(fn).toContain('return gl_stub_fail_call_result(3401, 280u, 8u);')
     expect(fn).not.toContain('return 0LL;')
@@ -6408,6 +6449,18 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
     // the stub still reports itself, and the handle is never the invalid 0
     expect(fn).toContain('gamelib_stubcall_note(')
     expect(c).toContain('0x474C000000000000ULL')
+  })
+
+  it('the wired SendQueryUGCRequest forwards, and completes as the same failure when refused', () => {
+    const fn = body(
+      generateShimC([ugc016]),
+      'vt_STEAMUGC_INTERFACE_VERSION016_SendQueryUGCRequest'
+    )
+    expect(fn).toContain('bridge_transact(49, 4,')
+    expect(fn).toContain(
+      'return ret != 0 ? ret : gl_stub_fail_call_result(3401, 280u, 8u);'
+    )
+    expect(fn).not.toContain('return 0;')
   })
 
   it('stores for polling, announces in manual dispatch, holds otherwise', () => {
@@ -6425,10 +6478,7 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
 
   it('other stub methods keep answering zero', () => {
     const c = generateShimC([ugc016])
-    const fn = body(
-      c,
-      'vt_STEAMUGC_INTERFACE_VERSION016_CreateQueryUGCDetailsRequest'
-    )
+    const fn = body(c, 'vt_STEAMUGC_INTERFACE_VERSION016_SubscribeItem')
     expect(fn).toContain('return 0LL;')
   })
 

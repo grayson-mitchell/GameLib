@@ -61,7 +61,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 128]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x7872d893d8 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+Record: CXXRecordDecl 0x7f19aafdc3e8 <meta/__tests__/fixtures/steam_callback_structs.cpp:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -69,30 +69,30 @@ Record: CXXRecordDecl 0x7872d893d8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial
-|-MaxFieldAlignmentAttr 0x7872d89490 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x7872d89558 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-|-FieldDecl 0x7872d89638 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| `-ConstantExpr 0x7872d89618 <col:30> 'int'
+|-MaxFieldAlignmentAttr 0x7f19aafdc4a0 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7f19aafdc568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+|-FieldDecl 0x7f19aafdc648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| `-ConstantExpr 0x7f19aafdc628 <col:30> 'int'
 |   |-value: Int 32
-|   `-IntegerLiteral 0x7872d895e8 <col:30> 'int' 32
-|-FieldDecl 0x7872d896e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| `-ConstantExpr 0x7872d896c0 <col:42> 'int'
+|   `-IntegerLiteral 0x7f19aafdc5f8 <col:30> 'int' 32
+|-FieldDecl 0x7f19aafdc6f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| `-ConstantExpr 0x7f19aafdc6d0 <col:42> 'int'
 |   |-value: Int 20
-|   `-IntegerLiteral 0x7872d89688 <col:42> 'int' 20
-|-FieldDecl 0x7872d89788 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| `-ConstantExpr 0x7872d89768 <col:37> 'int'
+|   `-IntegerLiteral 0x7f19aafdc698 <col:42> 'int' 20
+|-FieldDecl 0x7f19aafdc798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| `-ConstantExpr 0x7f19aafdc778 <col:37> 'int'
 |   |-value: Int 4
-|   `-IntegerLiteral 0x7872d89730 <col:37> 'int' 4
-|-FieldDecl 0x7872d89830 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| `-ConstantExpr 0x7872d89810 <col:25> 'int'
+|   `-IntegerLiteral 0x7f19aafdc740 <col:37> 'int' 4
+|-FieldDecl 0x7f19aafdc840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| `-ConstantExpr 0x7f19aafdc820 <col:25> 'int'
 |   |-value: Int 8
-|   `-IntegerLiteral 0x7872d897d8 <col:25> 'int' 8
-|-CXXConstructorDecl 0x7872d89bd0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-|-CXXDestructorDecl 0x7872d89cb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7872d89cb8
-|-CXXConstructorDecl 0x7872d8a090 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7872d8a090
-| `-ParmVarDecl 0x7872d8a1c0 <col:12> col:12 'const SteamIDComponent_t &'
-`-CXXConstructorDecl 0x7872d8a2a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7872d8a2a0
-  `-ParmVarDecl 0x7872d8a3d0 <col:12> col:12 'SteamIDComponent_t &&'
+|   `-IntegerLiteral 0x7f19aafdc7e8 <col:25> 'int' 8
+|-CXXConstructorDecl 0x7f19aafdcbe0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+|-CXXDestructorDecl 0x7f19aafdccc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f19aafdccc8
+|-CXXConstructorDecl 0x7f19aafde0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f19aafde0a0
+| `-ParmVarDecl 0x7f19aafde1d0 <col:12> col:12 'const SteamIDComponent_t &'
+`-CXXConstructorDecl 0x7f19aafde2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f19aafde2b0
+  `-ParmVarDecl 0x7f19aafde3e0 <col:12> col:12 'SteamIDComponent_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"struct.CSteamIDLegacy::SteamID_t::SteamIDComponent_t" = type { i32, i32 }
@@ -106,7 +106,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x7872d891d0 <meta/__tests__/fixtures/steam_callback_structs.cpp:95:3, line:103:3> line:95:9 union SteamID_t definition
+Record: CXXRecordDecl 0x7f19aafdc1e0 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:3, line:104:3> line:96:9 union SteamID_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -114,9 +114,9 @@ Record: CXXRecordDecl 0x7872d891d0 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x7872d89280 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x7872d89348 <col:3, col:9> col:9 implicit union SteamID_t
-|-CXXRecordDecl 0x7872d893d8 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+|-MaxFieldAlignmentAttr 0x7f19aafdc290 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7f19aafdc358 <col:3, col:9> col:9 implicit union SteamID_t
+|-CXXRecordDecl 0x7f19aafdc3e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -124,38 +124,38 @@ Record: CXXRecordDecl 0x7872d891d0 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial
-| |-MaxFieldAlignmentAttr 0x7872d89490 <<invalid sloc>> Implicit 64
-| |-CXXRecordDecl 0x7872d89558 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| |-FieldDecl 0x7872d89638 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | `-ConstantExpr 0x7872d89618 <col:30> 'int'
+| |-MaxFieldAlignmentAttr 0x7f19aafdc4a0 <<invalid sloc>> Implicit 64
+| |-CXXRecordDecl 0x7f19aafdc568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| |-FieldDecl 0x7f19aafdc648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | `-ConstantExpr 0x7f19aafdc628 <col:30> 'int'
 | |   |-value: Int 32
-| |   `-IntegerLiteral 0x7872d895e8 <col:30> 'int' 32
-| |-FieldDecl 0x7872d896e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | `-ConstantExpr 0x7872d896c0 <col:42> 'int'
+| |   `-IntegerLiteral 0x7f19aafdc5f8 <col:30> 'int' 32
+| |-FieldDecl 0x7f19aafdc6f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | `-ConstantExpr 0x7f19aafdc6d0 <col:42> 'int'
 | |   |-value: Int 20
-| |   `-IntegerLiteral 0x7872d89688 <col:42> 'int' 20
-| |-FieldDecl 0x7872d89788 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | `-ConstantExpr 0x7872d89768 <col:37> 'int'
+| |   `-IntegerLiteral 0x7f19aafdc698 <col:42> 'int' 20
+| |-FieldDecl 0x7f19aafdc798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | `-ConstantExpr 0x7f19aafdc778 <col:37> 'int'
 | |   |-value: Int 4
-| |   `-IntegerLiteral 0x7872d89730 <col:37> 'int' 4
-| |-FieldDecl 0x7872d89830 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | `-ConstantExpr 0x7872d89810 <col:25> 'int'
+| |   `-IntegerLiteral 0x7f19aafdc740 <col:37> 'int' 4
+| |-FieldDecl 0x7f19aafdc840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | `-ConstantExpr 0x7f19aafdc820 <col:25> 'int'
 | |   |-value: Int 8
-| |   `-IntegerLiteral 0x7872d897d8 <col:25> 'int' 8
-| |-CXXConstructorDecl 0x7872d89bd0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-| |-CXXDestructorDecl 0x7872d89cb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7872d89cb8
-| |-CXXConstructorDecl 0x7872d8a090 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7872d8a090
-| | `-ParmVarDecl 0x7872d8a1c0 <col:12> col:12 'const SteamIDComponent_t &'
-| `-CXXConstructorDecl 0x7872d8a2a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7872d8a2a0
-|   `-ParmVarDecl 0x7872d8a3d0 <col:12> col:12 'SteamIDComponent_t &&'
-|-FieldDecl 0x7872d898f8 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-|-FieldDecl 0x7872d89970 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-|-CXXConstructorDecl 0x7872d89ad0 <line:95:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
-| `-CompoundStmt 0x7872d8a670 <col:9>
-|-CXXConstructorDecl 0x7872d89e40 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7872d89e40
-| `-ParmVarDecl 0x7872d89f70 <col:9> col:9 'const SteamID_t &'
-`-CXXConstructorDecl 0x7872d8a4c0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7872d8a4c0
-  `-ParmVarDecl 0x7872d8a5f0 <col:9> col:9 'SteamID_t &&'
+| |   `-IntegerLiteral 0x7f19aafdc7e8 <col:25> 'int' 8
+| |-CXXConstructorDecl 0x7f19aafdcbe0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+| |-CXXDestructorDecl 0x7f19aafdccc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f19aafdccc8
+| |-CXXConstructorDecl 0x7f19aafde0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f19aafde0a0
+| | `-ParmVarDecl 0x7f19aafde1d0 <col:12> col:12 'const SteamIDComponent_t &'
+| `-CXXConstructorDecl 0x7f19aafde2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f19aafde2b0
+|   `-ParmVarDecl 0x7f19aafde3e0 <col:12> col:12 'SteamIDComponent_t &&'
+|-FieldDecl 0x7f19aafdc908 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+|-FieldDecl 0x7f19aafdc980 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+|-CXXConstructorDecl 0x7f19aafdcae0 <line:96:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
+| `-CompoundStmt 0x7f19aafde680 <col:9>
+|-CXXConstructorDecl 0x7f19aafdce50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7f19aafdce50
+| `-ParmVarDecl 0x7f19aafdcf80 <col:9> col:9 'const SteamID_t &'
+`-CXXConstructorDecl 0x7f19aafde4d0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7f19aafde4d0
+  `-ParmVarDecl 0x7f19aafde600 <col:9> col:9 'SteamID_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"union.CSteamIDLegacy::SteamID_t" = type { i64 }
@@ -165,7 +165,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x7872d83cd8 <meta/__tests__/fixtures/steam_callback_structs.cpp:89:1, line:104:1> line:89:7 referenced class CSteamIDLegacy definition
+Record: CXXRecordDecl 0x7f19aafd8d48 <meta/__tests__/fixtures/steam_callback_structs.cpp:90:1, line:105:1> line:90:7 referenced class CSteamIDLegacy definition
 |-DefinitionData pass_in_registers standard_layout trivially_copyable has_user_declared_ctor can_const_default_init
 | |-DefaultConstructor exists non_trivial user_provided
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -173,28 +173,28 @@ Record: CXXRecordDecl 0x7872d83cd8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x7872d83d90 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x7872d83e58 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
-|-AccessSpecDecl 0x7872d83ee8 <line:90:2, col:8> col:2 public
-|-CXXConstructorDecl 0x7872d89000 <line:91:3, col:51> col:3 CSteamIDLegacy 'void ()' implicit-inline
-| |-CXXCtorInitializer Field 0x7872d89a38 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
-| | `-CXXConstructExpr 0x7872d8a8c0 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () noexcept'
-| `-CompoundStmt 0x7872d8aa20 <col:20, col:51>
-|   `-BinaryOperator 0x7872d8aa00 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
-|     |-MemberExpr 0x7872d8a998 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x7872d89970
-|     | `-MemberExpr 0x7872d8a968 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7872d89a38
-|     |   `-CXXThisExpr 0x7872d8a958 <col:22> 'CSteamIDLegacy *' implicit this
-|     `-ImplicitCastExpr 0x7872d8a9e8 <col:48> 'uint64':'unsigned long long' <IntegralCast>
-|       `-IntegerLiteral 0x7872d8a9c8 <col:48> 'int' 0
-|-CXXMethodDecl 0x7872d89100 <line:92:3, col:68> col:10 used ConvertToUint64 'uint64 () const' implicit-inline
-| `-CompoundStmt 0x7872d8aad0 <col:34, col:68>
-|   `-ReturnStmt 0x7872d8aac0 <col:36, col:53>
-|     `-ImplicitCastExpr 0x7872d8aaa8 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
-|       `-MemberExpr 0x7872d8aa78 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x7872d89970
-|         `-MemberExpr 0x7872d8aa48 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7872d89a38
-|           `-CXXThisExpr 0x7872d8aa38 <col:43> 'const CSteamIDLegacy *' implicit this
-|-AccessSpecDecl 0x7872d891a8 <line:94:2, col:9> col:2 private
-|-CXXRecordDecl 0x7872d891d0 <line:95:3, line:103:3> line:95:9 union SteamID_t definition
+|-MaxFieldAlignmentAttr 0x7f19aafd8e00 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7f19aafd8ec8 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
+|-AccessSpecDecl 0x7f19aafd8f58 <line:91:2, col:8> col:2 public
+|-CXXConstructorDecl 0x7f19aafdc010 <line:92:3, col:51> col:3 CSteamIDLegacy 'void ()' implicit-inline
+| |-CXXCtorInitializer Field 0x7f19aafdca48 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | `-CXXConstructExpr 0x7f19aafde8d0 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () noexcept'
+| `-CompoundStmt 0x7f19aafdea30 <col:20, col:51>
+|   `-BinaryOperator 0x7f19aafdea10 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
+|     |-MemberExpr 0x7f19aafde9a8 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x7f19aafdc980
+|     | `-MemberExpr 0x7f19aafde978 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7f19aafdca48
+|     |   `-CXXThisExpr 0x7f19aafde968 <col:22> 'CSteamIDLegacy *' implicit this
+|     `-ImplicitCastExpr 0x7f19aafde9f8 <col:48> 'uint64':'unsigned long long' <IntegralCast>
+|       `-IntegerLiteral 0x7f19aafde9d8 <col:48> 'int' 0
+|-CXXMethodDecl 0x7f19aafdc110 <line:93:3, col:68> col:10 used ConvertToUint64 'uint64 () const' implicit-inline
+| `-CompoundStmt 0x7f19aafdeae0 <col:34, col:68>
+|   `-ReturnStmt 0x7f19aafdead0 <col:36, col:53>
+|     `-ImplicitCastExpr 0x7f19aafdeab8 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
+|       `-MemberExpr 0x7f19aafdea88 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x7f19aafdc980
+|         `-MemberExpr 0x7f19aafdea58 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7f19aafdca48
+|           `-CXXThisExpr 0x7f19aafdea48 <col:43> 'const CSteamIDLegacy *' implicit this
+|-AccessSpecDecl 0x7f19aafdc1b8 <line:95:2, col:9> col:2 private
+|-CXXRecordDecl 0x7f19aafdc1e0 <line:96:3, line:104:3> line:96:9 union SteamID_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -202,9 +202,9 @@ Record: CXXRecordDecl 0x7872d83cd8 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial needs_implicit
-| |-MaxFieldAlignmentAttr 0x7872d89280 <<invalid sloc>> Implicit 64
-| |-CXXRecordDecl 0x7872d89348 <col:3, col:9> col:9 implicit union SteamID_t
-| |-CXXRecordDecl 0x7872d893d8 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+| |-MaxFieldAlignmentAttr 0x7f19aafdc290 <<invalid sloc>> Implicit 64
+| |-CXXRecordDecl 0x7f19aafdc358 <col:3, col:9> col:9 implicit union SteamID_t
+| |-CXXRecordDecl 0x7f19aafdc3e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | | |-DefaultConstructor exists trivial
 | | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -212,39 +212,39 @@ Record: CXXRecordDecl 0x7872d83cd8 <meta/__tests__/fixtures/steam_callback_struc
 | | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | | |-MoveAssignment exists simple trivial needs_implicit
 | | | `-Destructor simple irrelevant trivial
-| | |-MaxFieldAlignmentAttr 0x7872d89490 <<invalid sloc>> Implicit 64
-| | |-CXXRecordDecl 0x7872d89558 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| | |-FieldDecl 0x7872d89638 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | | `-ConstantExpr 0x7872d89618 <col:30> 'int'
+| | |-MaxFieldAlignmentAttr 0x7f19aafdc4a0 <<invalid sloc>> Implicit 64
+| | |-CXXRecordDecl 0x7f19aafdc568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| | |-FieldDecl 0x7f19aafdc648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | | `-ConstantExpr 0x7f19aafdc628 <col:30> 'int'
 | | |   |-value: Int 32
-| | |   `-IntegerLiteral 0x7872d895e8 <col:30> 'int' 32
-| | |-FieldDecl 0x7872d896e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | | `-ConstantExpr 0x7872d896c0 <col:42> 'int'
+| | |   `-IntegerLiteral 0x7f19aafdc5f8 <col:30> 'int' 32
+| | |-FieldDecl 0x7f19aafdc6f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | | `-ConstantExpr 0x7f19aafdc6d0 <col:42> 'int'
 | | |   |-value: Int 20
-| | |   `-IntegerLiteral 0x7872d89688 <col:42> 'int' 20
-| | |-FieldDecl 0x7872d89788 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | | `-ConstantExpr 0x7872d89768 <col:37> 'int'
+| | |   `-IntegerLiteral 0x7f19aafdc698 <col:42> 'int' 20
+| | |-FieldDecl 0x7f19aafdc798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | | `-ConstantExpr 0x7f19aafdc778 <col:37> 'int'
 | | |   |-value: Int 4
-| | |   `-IntegerLiteral 0x7872d89730 <col:37> 'int' 4
-| | |-FieldDecl 0x7872d89830 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | | `-ConstantExpr 0x7872d89810 <col:25> 'int'
+| | |   `-IntegerLiteral 0x7f19aafdc740 <col:37> 'int' 4
+| | |-FieldDecl 0x7f19aafdc840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | | `-ConstantExpr 0x7f19aafdc820 <col:25> 'int'
 | | |   |-value: Int 8
-| | |   `-IntegerLiteral 0x7872d897d8 <col:25> 'int' 8
-| | |-CXXConstructorDecl 0x7872d89bd0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-| | |-CXXDestructorDecl 0x7872d89cb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7872d89cb8
-| | |-CXXConstructorDecl 0x7872d8a090 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7872d8a090
-| | | `-ParmVarDecl 0x7872d8a1c0 <col:12> col:12 'const SteamIDComponent_t &'
-| | `-CXXConstructorDecl 0x7872d8a2a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7872d8a2a0
-| |   `-ParmVarDecl 0x7872d8a3d0 <col:12> col:12 'SteamIDComponent_t &&'
-| |-FieldDecl 0x7872d898f8 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-| |-FieldDecl 0x7872d89970 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-| |-CXXConstructorDecl 0x7872d89ad0 <line:95:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
-| | `-CompoundStmt 0x7872d8a670 <col:9>
-| |-CXXConstructorDecl 0x7872d89e40 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7872d89e40
-| | `-ParmVarDecl 0x7872d89f70 <col:9> col:9 'const SteamID_t &'
-| `-CXXConstructorDecl 0x7872d8a4c0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7872d8a4c0
-|   `-ParmVarDecl 0x7872d8a5f0 <col:9> col:9 'SteamID_t &&'
-`-FieldDecl 0x7872d89a38 <col:3, line:103:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | |   `-IntegerLiteral 0x7f19aafdc7e8 <col:25> 'int' 8
+| | |-CXXConstructorDecl 0x7f19aafdcbe0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+| | |-CXXDestructorDecl 0x7f19aafdccc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f19aafdccc8
+| | |-CXXConstructorDecl 0x7f19aafde0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f19aafde0a0
+| | | `-ParmVarDecl 0x7f19aafde1d0 <col:12> col:12 'const SteamIDComponent_t &'
+| | `-CXXConstructorDecl 0x7f19aafde2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f19aafde2b0
+| |   `-ParmVarDecl 0x7f19aafde3e0 <col:12> col:12 'SteamIDComponent_t &&'
+| |-FieldDecl 0x7f19aafdc908 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+| |-FieldDecl 0x7f19aafdc980 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+| |-CXXConstructorDecl 0x7f19aafdcae0 <line:96:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
+| | `-CompoundStmt 0x7f19aafde680 <col:9>
+| |-CXXConstructorDecl 0x7f19aafdce50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7f19aafdce50
+| | `-ParmVarDecl 0x7f19aafdcf80 <col:9> col:9 'const SteamID_t &'
+| `-CXXConstructorDecl 0x7f19aafde4d0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7f19aafde4d0
+|   `-ParmVarDecl 0x7f19aafde600 <col:9> col:9 'SteamID_t &&'
+`-FieldDecl 0x7f19aafdca48 <col:3, line:104:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
 
 Layout: <CGRecordLayout
   LLVMType:%class.CSteamIDLegacy = type { %"union.CSteamIDLegacy::SteamID_t" }
@@ -254,7 +254,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x7872d8aae8 <meta/__tests__/fixtures/steam_callback_structs.cpp:106:1, line:111:1> line:106:8 referenced struct UserStatsReceived_t definition
+Record: CXXRecordDecl 0x7f19aafdeaf8 <meta/__tests__/fixtures/steam_callback_structs.cpp:107:1, line:112:1> line:107:8 referenced struct UserStatsReceived_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable
 | |-DefaultConstructor exists non_trivial needs_implicit
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -262,16 +262,16 @@ Record: CXXRecordDecl 0x7872d8aae8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x7872d8aba0 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x7872d8ac68 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
-|-EnumDecl 0x7872d8acf8 <line:107:3, col:29> col:3
-| `-EnumConstantDecl 0x7872d8ae00 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:107:3)'
-|   `-ConstantExpr 0x7872d8ade0 <col:24> 'int'
+|-MaxFieldAlignmentAttr 0x7f19aafdebb0 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7f19aafdec78 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
+|-EnumDecl 0x7f19aafded08 <line:108:3, col:29> col:3
+| `-EnumConstantDecl 0x7f19aafdee10 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:108:3)'
+|   `-ConstantExpr 0x7f19aafdedf0 <col:24> 'int'
 |     |-value: Int 1101
-|     `-IntegerLiteral 0x7872d8adc0 <col:24> 'int' 1101
-|-FieldDecl 0x7872d8ae68 <line:108:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
-|-FieldDecl 0x7872d8af00 <line:109:3, col:11> col:11 m_eResult 'EResult'
-`-FieldDecl 0x7872d8af90 <line:110:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
+|     `-IntegerLiteral 0x7f19aafdedd0 <col:24> 'int' 1101
+|-FieldDecl 0x7f19aafdee78 <line:109:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
+|-FieldDecl 0x7f19aafdef10 <line:110:3, col:11> col:11 m_eResult 'EResult'
+`-FieldDecl 0x7f19aafdefa0 <line:111:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
 
 Layout: <CGRecordLayout
   LLVMType:%struct.UserStatsReceived_t = type { i64, i32, %class.CSteamIDLegacy }
@@ -401,7 +401,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 80, 96]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:122:3)
+Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:123:3)
 
 Layout: <ASTRecordLayout
   Size:128
@@ -421,7 +421,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 128]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:138:3)
+Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:139:3)
 
 Layout: <ASTRecordLayout
   Size:1024
@@ -581,7 +581,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:346:3)
+Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:347:3)
 
 Layout: <ASTRecordLayout
   Size:64
@@ -629,6 +629,36 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 104, 112, 368, 624, 1152, 1184, 1216, 1248, 1280, 1288, 1312, 1344, 1376, 1888, 2912, 2976, 3008]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_128x
+
+Layout: <ASTRecordLayout
+  Size:78208
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65280, 65344, 65376, 65408, 65440, 65472, 65480, 65488, 65496, 73728, 73792, 73856, 75936, 75968, 76000, 78048, 78080, 78112, 78144]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_160
+
+Layout: <ASTRecordLayout
+  Size:78272
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65280, 65344, 65376, 65408, 65440, 65472, 65480, 65488, 65496, 73728, 73792, 73856, 75936, 75968, 76000, 78048, 78080, 78112, 78144, 78208]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCQueryCompleted_t
+
+Layout: <ASTRecordLayout
+  Size:2240
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 168]>
 === triple: i686-pc-windows-msvc zig 0.16.0 ===
 
 *** Dumping AST Record Layout
@@ -692,7 +722,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 128]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x782d17d2d8 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+Record: CXXRecordDecl 0x7ff1b7c262e8 <meta/__tests__/fixtures/steam_callback_structs.cpp:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -700,30 +730,30 @@ Record: CXXRecordDecl 0x782d17d2d8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial
-|-MaxFieldAlignmentAttr 0x782d17d390 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x782d17d458 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-|-FieldDecl 0x782d17d538 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| `-ConstantExpr 0x782d17d518 <col:30> 'int'
+|-MaxFieldAlignmentAttr 0x7ff1b7c263a0 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7ff1b7c26468 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+|-FieldDecl 0x7ff1b7c26548 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| `-ConstantExpr 0x7ff1b7c26528 <col:30> 'int'
 |   |-value: Int 32
-|   `-IntegerLiteral 0x782d17d4e8 <col:30> 'int' 32
-|-FieldDecl 0x782d17d5e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| `-ConstantExpr 0x782d17d5c0 <col:42> 'int'
+|   `-IntegerLiteral 0x7ff1b7c264f8 <col:30> 'int' 32
+|-FieldDecl 0x7ff1b7c265f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| `-ConstantExpr 0x7ff1b7c265d0 <col:42> 'int'
 |   |-value: Int 20
-|   `-IntegerLiteral 0x782d17d588 <col:42> 'int' 20
-|-FieldDecl 0x782d17d688 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| `-ConstantExpr 0x782d17d668 <col:37> 'int'
+|   `-IntegerLiteral 0x7ff1b7c26598 <col:42> 'int' 20
+|-FieldDecl 0x7ff1b7c26698 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| `-ConstantExpr 0x7ff1b7c26678 <col:37> 'int'
 |   |-value: Int 4
-|   `-IntegerLiteral 0x782d17d630 <col:37> 'int' 4
-|-FieldDecl 0x782d17d730 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| `-ConstantExpr 0x782d17d710 <col:25> 'int'
+|   `-IntegerLiteral 0x7ff1b7c26640 <col:37> 'int' 4
+|-FieldDecl 0x7ff1b7c26740 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| `-ConstantExpr 0x7ff1b7c26720 <col:25> 'int'
 |   |-value: Int 8
-|   `-IntegerLiteral 0x782d17d6d8 <col:25> 'int' 8
-|-CXXConstructorDecl 0x782d17dad0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
-|-CXXDestructorDecl 0x782d17dbb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17dbb8
-|-CXXConstructorDecl 0x782d17e000 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e000
-| `-ParmVarDecl 0x782d17e130 <col:12> col:12 'const SteamIDComponent_t &'
-`-CXXConstructorDecl 0x782d17e210 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e210
-  `-ParmVarDecl 0x782d17e340 <col:12> col:12 'SteamIDComponent_t &&'
+|   `-IntegerLiteral 0x7ff1b7c266e8 <col:25> 'int' 8
+|-CXXConstructorDecl 0x7ff1b7c26ae0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
+|-CXXDestructorDecl 0x7ff1b7c26bc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c26bc8
+|-CXXConstructorDecl 0x7ff1b7c28010 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28010
+| `-ParmVarDecl 0x7ff1b7c28140 <col:12> col:12 'const SteamIDComponent_t &'
+`-CXXConstructorDecl 0x7ff1b7c28220 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28220
+  `-ParmVarDecl 0x7ff1b7c28350 <col:12> col:12 'SteamIDComponent_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"struct.CSteamIDLegacy::SteamID_t::SteamIDComponent_t" = type { i32, i32 }
@@ -737,7 +767,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x782d17d0d0 <meta/__tests__/fixtures/steam_callback_structs.cpp:95:3, line:103:3> line:95:9 union SteamID_t definition
+Record: CXXRecordDecl 0x7ff1b7c260e0 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:3, line:104:3> line:96:9 union SteamID_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -745,9 +775,9 @@ Record: CXXRecordDecl 0x782d17d0d0 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x782d17d180 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x782d17d248 <col:3, col:9> col:9 implicit union SteamID_t
-|-CXXRecordDecl 0x782d17d2d8 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+|-MaxFieldAlignmentAttr 0x7ff1b7c26190 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7ff1b7c26258 <col:3, col:9> col:9 implicit union SteamID_t
+|-CXXRecordDecl 0x7ff1b7c262e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -755,38 +785,38 @@ Record: CXXRecordDecl 0x782d17d0d0 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial
-| |-MaxFieldAlignmentAttr 0x782d17d390 <<invalid sloc>> Implicit 64
-| |-CXXRecordDecl 0x782d17d458 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| |-FieldDecl 0x782d17d538 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | `-ConstantExpr 0x782d17d518 <col:30> 'int'
+| |-MaxFieldAlignmentAttr 0x7ff1b7c263a0 <<invalid sloc>> Implicit 64
+| |-CXXRecordDecl 0x7ff1b7c26468 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| |-FieldDecl 0x7ff1b7c26548 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | `-ConstantExpr 0x7ff1b7c26528 <col:30> 'int'
 | |   |-value: Int 32
-| |   `-IntegerLiteral 0x782d17d4e8 <col:30> 'int' 32
-| |-FieldDecl 0x782d17d5e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | `-ConstantExpr 0x782d17d5c0 <col:42> 'int'
+| |   `-IntegerLiteral 0x7ff1b7c264f8 <col:30> 'int' 32
+| |-FieldDecl 0x7ff1b7c265f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | `-ConstantExpr 0x7ff1b7c265d0 <col:42> 'int'
 | |   |-value: Int 20
-| |   `-IntegerLiteral 0x782d17d588 <col:42> 'int' 20
-| |-FieldDecl 0x782d17d688 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | `-ConstantExpr 0x782d17d668 <col:37> 'int'
+| |   `-IntegerLiteral 0x7ff1b7c26598 <col:42> 'int' 20
+| |-FieldDecl 0x7ff1b7c26698 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | `-ConstantExpr 0x7ff1b7c26678 <col:37> 'int'
 | |   |-value: Int 4
-| |   `-IntegerLiteral 0x782d17d630 <col:37> 'int' 4
-| |-FieldDecl 0x782d17d730 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | `-ConstantExpr 0x782d17d710 <col:25> 'int'
+| |   `-IntegerLiteral 0x7ff1b7c26640 <col:37> 'int' 4
+| |-FieldDecl 0x7ff1b7c26740 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | `-ConstantExpr 0x7ff1b7c26720 <col:25> 'int'
 | |   |-value: Int 8
-| |   `-IntegerLiteral 0x782d17d6d8 <col:25> 'int' 8
-| |-CXXConstructorDecl 0x782d17dad0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
-| |-CXXDestructorDecl 0x782d17dbb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17dbb8
-| |-CXXConstructorDecl 0x782d17e000 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e000
-| | `-ParmVarDecl 0x782d17e130 <col:12> col:12 'const SteamIDComponent_t &'
-| `-CXXConstructorDecl 0x782d17e210 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e210
-|   `-ParmVarDecl 0x782d17e340 <col:12> col:12 'SteamIDComponent_t &&'
-|-FieldDecl 0x782d17d7f8 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-|-FieldDecl 0x782d17d870 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-|-CXXConstructorDecl 0x782d17d9d0 <line:95:9> col:9 implicit used SteamID_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
-| `-CompoundStmt 0x782d17e5e0 <col:9>
-|-CXXConstructorDecl 0x782d17dd40 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17dd40
-| `-ParmVarDecl 0x782d17de70 <col:9> col:9 'const SteamID_t &'
-`-CXXConstructorDecl 0x782d17e430 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e430
-  `-ParmVarDecl 0x782d17e560 <col:9> col:9 'SteamID_t &&'
+| |   `-IntegerLiteral 0x7ff1b7c266e8 <col:25> 'int' 8
+| |-CXXConstructorDecl 0x7ff1b7c26ae0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
+| |-CXXDestructorDecl 0x7ff1b7c26bc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c26bc8
+| |-CXXConstructorDecl 0x7ff1b7c28010 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28010
+| | `-ParmVarDecl 0x7ff1b7c28140 <col:12> col:12 'const SteamIDComponent_t &'
+| `-CXXConstructorDecl 0x7ff1b7c28220 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28220
+|   `-ParmVarDecl 0x7ff1b7c28350 <col:12> col:12 'SteamIDComponent_t &&'
+|-FieldDecl 0x7ff1b7c26808 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+|-FieldDecl 0x7ff1b7c26880 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+|-CXXConstructorDecl 0x7ff1b7c269e0 <line:96:9> col:9 implicit used SteamID_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
+| `-CompoundStmt 0x7ff1b7c285f0 <col:9>
+|-CXXConstructorDecl 0x7ff1b7c26d50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c26d50
+| `-ParmVarDecl 0x7ff1b7c26e80 <col:9> col:9 'const SteamID_t &'
+`-CXXConstructorDecl 0x7ff1b7c28440 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28440
+  `-ParmVarDecl 0x7ff1b7c28570 <col:9> col:9 'SteamID_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"union.CSteamIDLegacy::SteamID_t" = type { i64 }
@@ -796,7 +826,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x782d17cbb8 <meta/__tests__/fixtures/steam_callback_structs.cpp:89:1, line:104:1> line:89:7 referenced class CSteamIDLegacy definition
+Record: CXXRecordDecl 0x7ff1b7c22c48 <meta/__tests__/fixtures/steam_callback_structs.cpp:90:1, line:105:1> line:90:7 referenced class CSteamIDLegacy definition
 |-DefinitionData pass_in_registers standard_layout trivially_copyable has_user_declared_ctor can_const_default_init
 | |-DefaultConstructor exists non_trivial user_provided
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -804,28 +834,28 @@ Record: CXXRecordDecl 0x782d17cbb8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x782d17cc70 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x782d17cd38 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
-|-AccessSpecDecl 0x782d17cdc8 <line:90:2, col:8> col:2 public
-|-CXXConstructorDecl 0x782d17ce58 <line:91:3, col:51> col:3 CSteamIDLegacy 'void () __attribute__((thiscall))' implicit-inline
-| |-CXXCtorInitializer Field 0x782d17d938 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
-| | `-CXXConstructExpr 0x782d17e830 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () __attribute__((thiscall)) noexcept'
-| `-CompoundStmt 0x782d17e990 <col:20, col:51> FPEvalMethod=2
-|   `-BinaryOperator 0x782d17e970 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
-|     |-MemberExpr 0x782d17e908 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x782d17d870
-|     | `-MemberExpr 0x782d17e8d8 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x782d17d938
-|     |   `-CXXThisExpr 0x782d17e8c8 <col:22> 'CSteamIDLegacy *' implicit this
-|     `-ImplicitCastExpr 0x782d17e958 <col:48> 'uint64':'unsigned long long' <IntegralCast>
-|       `-IntegerLiteral 0x782d17e938 <col:48> 'int' 0
-|-CXXMethodDecl 0x782d17d000 <line:92:3, col:68> col:10 used ConvertToUint64 'uint64 () __attribute__((thiscall)) const' implicit-inline
-| `-CompoundStmt 0x782d17ea48 <col:34, col:68> FPEvalMethod=2
-|   `-ReturnStmt 0x782d17ea38 <col:36, col:53>
-|     `-ImplicitCastExpr 0x782d17ea20 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
-|       `-MemberExpr 0x782d17e9f0 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x782d17d870
-|         `-MemberExpr 0x782d17e9c0 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x782d17d938
-|           `-CXXThisExpr 0x782d17e9b0 <col:43> 'const CSteamIDLegacy *' implicit this
-|-AccessSpecDecl 0x782d17d0a8 <line:94:2, col:9> col:2 private
-|-CXXRecordDecl 0x782d17d0d0 <line:95:3, line:103:3> line:95:9 union SteamID_t definition
+|-MaxFieldAlignmentAttr 0x7ff1b7c22d00 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7ff1b7c22dc8 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
+|-AccessSpecDecl 0x7ff1b7c22e58 <line:91:2, col:8> col:2 public
+|-CXXConstructorDecl 0x7ff1b7c22ee8 <line:92:3, col:51> col:3 CSteamIDLegacy 'void () __attribute__((thiscall))' implicit-inline
+| |-CXXCtorInitializer Field 0x7ff1b7c26948 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | `-CXXConstructExpr 0x7ff1b7c28840 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () __attribute__((thiscall)) noexcept'
+| `-CompoundStmt 0x7ff1b7c289a0 <col:20, col:51> FPEvalMethod=2
+|   `-BinaryOperator 0x7ff1b7c28980 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
+|     |-MemberExpr 0x7ff1b7c28918 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x7ff1b7c26880
+|     | `-MemberExpr 0x7ff1b7c288e8 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7ff1b7c26948
+|     |   `-CXXThisExpr 0x7ff1b7c288d8 <col:22> 'CSteamIDLegacy *' implicit this
+|     `-ImplicitCastExpr 0x7ff1b7c28968 <col:48> 'uint64':'unsigned long long' <IntegralCast>
+|       `-IntegerLiteral 0x7ff1b7c28948 <col:48> 'int' 0
+|-CXXMethodDecl 0x7ff1b7c26010 <line:93:3, col:68> col:10 used ConvertToUint64 'uint64 () __attribute__((thiscall)) const' implicit-inline
+| `-CompoundStmt 0x7ff1b7c28a58 <col:34, col:68> FPEvalMethod=2
+|   `-ReturnStmt 0x7ff1b7c28a48 <col:36, col:53>
+|     `-ImplicitCastExpr 0x7ff1b7c28a30 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
+|       `-MemberExpr 0x7ff1b7c28a00 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x7ff1b7c26880
+|         `-MemberExpr 0x7ff1b7c289d0 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7ff1b7c26948
+|           `-CXXThisExpr 0x7ff1b7c289c0 <col:43> 'const CSteamIDLegacy *' implicit this
+|-AccessSpecDecl 0x7ff1b7c260b8 <line:95:2, col:9> col:2 private
+|-CXXRecordDecl 0x7ff1b7c260e0 <line:96:3, line:104:3> line:96:9 union SteamID_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -833,9 +863,9 @@ Record: CXXRecordDecl 0x782d17cbb8 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial needs_implicit
-| |-MaxFieldAlignmentAttr 0x782d17d180 <<invalid sloc>> Implicit 64
-| |-CXXRecordDecl 0x782d17d248 <col:3, col:9> col:9 implicit union SteamID_t
-| |-CXXRecordDecl 0x782d17d2d8 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+| |-MaxFieldAlignmentAttr 0x7ff1b7c26190 <<invalid sloc>> Implicit 64
+| |-CXXRecordDecl 0x7ff1b7c26258 <col:3, col:9> col:9 implicit union SteamID_t
+| |-CXXRecordDecl 0x7ff1b7c262e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | | |-DefaultConstructor exists trivial
 | | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -843,39 +873,39 @@ Record: CXXRecordDecl 0x782d17cbb8 <meta/__tests__/fixtures/steam_callback_struc
 | | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | | |-MoveAssignment exists simple trivial needs_implicit
 | | | `-Destructor simple irrelevant trivial
-| | |-MaxFieldAlignmentAttr 0x782d17d390 <<invalid sloc>> Implicit 64
-| | |-CXXRecordDecl 0x782d17d458 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| | |-FieldDecl 0x782d17d538 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | | `-ConstantExpr 0x782d17d518 <col:30> 'int'
+| | |-MaxFieldAlignmentAttr 0x7ff1b7c263a0 <<invalid sloc>> Implicit 64
+| | |-CXXRecordDecl 0x7ff1b7c26468 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| | |-FieldDecl 0x7ff1b7c26548 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | | `-ConstantExpr 0x7ff1b7c26528 <col:30> 'int'
 | | |   |-value: Int 32
-| | |   `-IntegerLiteral 0x782d17d4e8 <col:30> 'int' 32
-| | |-FieldDecl 0x782d17d5e0 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | | `-ConstantExpr 0x782d17d5c0 <col:42> 'int'
+| | |   `-IntegerLiteral 0x7ff1b7c264f8 <col:30> 'int' 32
+| | |-FieldDecl 0x7ff1b7c265f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | | `-ConstantExpr 0x7ff1b7c265d0 <col:42> 'int'
 | | |   |-value: Int 20
-| | |   `-IntegerLiteral 0x782d17d588 <col:42> 'int' 20
-| | |-FieldDecl 0x782d17d688 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | | `-ConstantExpr 0x782d17d668 <col:37> 'int'
+| | |   `-IntegerLiteral 0x7ff1b7c26598 <col:42> 'int' 20
+| | |-FieldDecl 0x7ff1b7c26698 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | | `-ConstantExpr 0x7ff1b7c26678 <col:37> 'int'
 | | |   |-value: Int 4
-| | |   `-IntegerLiteral 0x782d17d630 <col:37> 'int' 4
-| | |-FieldDecl 0x782d17d730 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | | `-ConstantExpr 0x782d17d710 <col:25> 'int'
+| | |   `-IntegerLiteral 0x7ff1b7c26640 <col:37> 'int' 4
+| | |-FieldDecl 0x7ff1b7c26740 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | | `-ConstantExpr 0x7ff1b7c26720 <col:25> 'int'
 | | |   |-value: Int 8
-| | |   `-IntegerLiteral 0x782d17d6d8 <col:25> 'int' 8
-| | |-CXXConstructorDecl 0x782d17dad0 <line:96:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
-| | |-CXXDestructorDecl 0x782d17dbb8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17dbb8
-| | |-CXXConstructorDecl 0x782d17e000 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e000
-| | | `-ParmVarDecl 0x782d17e130 <col:12> col:12 'const SteamIDComponent_t &'
-| | `-CXXConstructorDecl 0x782d17e210 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e210
-| |   `-ParmVarDecl 0x782d17e340 <col:12> col:12 'SteamIDComponent_t &&'
-| |-FieldDecl 0x782d17d7f8 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-| |-FieldDecl 0x782d17d870 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-| |-CXXConstructorDecl 0x782d17d9d0 <line:95:9> col:9 implicit used SteamID_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
-| | `-CompoundStmt 0x782d17e5e0 <col:9>
-| |-CXXConstructorDecl 0x782d17dd40 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17dd40
-| | `-ParmVarDecl 0x782d17de70 <col:9> col:9 'const SteamID_t &'
-| `-CXXConstructorDecl 0x782d17e430 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x782d17e430
-|   `-ParmVarDecl 0x782d17e560 <col:9> col:9 'SteamID_t &&'
-`-FieldDecl 0x782d17d938 <col:3, line:103:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | |   `-IntegerLiteral 0x7ff1b7c266e8 <col:25> 'int' 8
+| | |-CXXConstructorDecl 0x7ff1b7c26ae0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
+| | |-CXXDestructorDecl 0x7ff1b7c26bc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void () __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c26bc8
+| | |-CXXConstructorDecl 0x7ff1b7c28010 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28010
+| | | `-ParmVarDecl 0x7ff1b7c28140 <col:12> col:12 'const SteamIDComponent_t &'
+| | `-CXXConstructorDecl 0x7ff1b7c28220 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28220
+| |   `-ParmVarDecl 0x7ff1b7c28350 <col:12> col:12 'SteamIDComponent_t &&'
+| |-FieldDecl 0x7ff1b7c26808 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+| |-FieldDecl 0x7ff1b7c26880 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+| |-CXXConstructorDecl 0x7ff1b7c269e0 <line:96:9> col:9 implicit used SteamID_t 'void () __attribute__((thiscall)) noexcept' inline default trivial
+| | `-CompoundStmt 0x7ff1b7c285f0 <col:9>
+| |-CXXConstructorDecl 0x7ff1b7c26d50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c26d50
+| | `-ParmVarDecl 0x7ff1b7c26e80 <col:9> col:9 'const SteamID_t &'
+| `-CXXConstructorDecl 0x7ff1b7c28440 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&) __attribute__((thiscall))' inline default trivial noexcept-unevaluated 0x7ff1b7c28440
+|   `-ParmVarDecl 0x7ff1b7c28570 <col:9> col:9 'SteamID_t &&'
+`-FieldDecl 0x7ff1b7c26948 <col:3, line:104:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
 
 Layout: <CGRecordLayout
   LLVMType:%class.CSteamIDLegacy = type { %"union.CSteamIDLegacy::SteamID_t" }
@@ -885,7 +915,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x782d17ea68 <meta/__tests__/fixtures/steam_callback_structs.cpp:106:1, line:111:1> line:106:8 referenced struct UserStatsReceived_t definition
+Record: CXXRecordDecl 0x7ff1b7c28a78 <meta/__tests__/fixtures/steam_callback_structs.cpp:107:1, line:112:1> line:107:8 referenced struct UserStatsReceived_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable
 | |-DefaultConstructor exists non_trivial needs_implicit
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -893,16 +923,16 @@ Record: CXXRecordDecl 0x782d17ea68 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x782d17eb20 <<invalid sloc>> Implicit 64
-|-CXXRecordDecl 0x782d17ebe8 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
-|-EnumDecl 0x782d17ec78 <line:107:3, col:29> col:3
-| `-EnumConstantDecl 0x782d17ed80 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:107:3)'
-|   `-ConstantExpr 0x782d17ed60 <col:24> 'int'
+|-MaxFieldAlignmentAttr 0x7ff1b7c28b30 <<invalid sloc>> Implicit 64
+|-CXXRecordDecl 0x7ff1b7c28bf8 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
+|-EnumDecl 0x7ff1b7c28c88 <line:108:3, col:29> col:3
+| `-EnumConstantDecl 0x7ff1b7c28d90 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:108:3)'
+|   `-ConstantExpr 0x7ff1b7c28d70 <col:24> 'int'
 |     |-value: Int 1101
-|     `-IntegerLiteral 0x782d17ed40 <col:24> 'int' 1101
-|-FieldDecl 0x782d17ede8 <line:108:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
-|-FieldDecl 0x782d17ee80 <line:109:3, col:11> col:11 m_eResult 'EResult'
-`-FieldDecl 0x782d17ef10 <line:110:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
+|     `-IntegerLiteral 0x7ff1b7c28d50 <col:24> 'int' 1101
+|-FieldDecl 0x7ff1b7c28df8 <line:109:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
+|-FieldDecl 0x7ff1b7c28e90 <line:110:3, col:11> col:11 m_eResult 'EResult'
+`-FieldDecl 0x7ff1b7c28f20 <line:111:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
 
 Layout: <CGRecordLayout
   LLVMType:%struct.UserStatsReceived_t = type { i64, i32, %class.CSteamIDLegacy }
@@ -1032,7 +1062,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 80, 96]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:122:3)
+Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:123:3)
 
 Layout: <ASTRecordLayout
   Size:128
@@ -1052,7 +1082,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 128]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:138:3)
+Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:139:3)
 
 Layout: <ASTRecordLayout
   Size:1024
@@ -1212,7 +1242,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:346:3)
+Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:347:3)
 
 Layout: <ASTRecordLayout
   Size:64
@@ -1260,6 +1290,36 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 104, 112, 368, 624, 1152, 1184, 1216, 1248, 1280, 1288, 1312, 1344, 1376, 1888, 2912, 2976, 3008]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_128x
+
+Layout: <ASTRecordLayout
+  Size:78208
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65280, 65344, 65376, 65408, 65440, 65472, 65480, 65488, 65496, 73728, 73792, 73856, 75936, 75968, 76000, 78048, 78080, 78112, 78144]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_160
+
+Layout: <ASTRecordLayout
+  Size:78272
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65280, 65344, 65376, 65408, 65440, 65472, 65480, 65488, 65496, 73728, 73792, 73856, 75936, 75968, 76000, 78048, 78080, 78112, 78144, 78208]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCQueryCompleted_t
+
+Layout: <ASTRecordLayout
+  Size:2240
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 168]>
 === triple: arm64-apple-macosx zig 0.16.0 ===
 
 *** Dumping AST Record Layout
@@ -1329,7 +1389,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 96]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x765b5f8238 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+Record: CXXRecordDecl 0x7f3a6b5563e8 <meta/__tests__/fixtures/steam_callback_structs.cpp:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -1337,30 +1397,30 @@ Record: CXXRecordDecl 0x765b5f8238 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial
-|-MaxFieldAlignmentAttr 0x765b5f82f0 <<invalid sloc>> Implicit 32
-|-CXXRecordDecl 0x765b5f83b8 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-|-FieldDecl 0x765b5f8498 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| `-ConstantExpr 0x765b5f8478 <col:30> 'int'
+|-MaxFieldAlignmentAttr 0x7f3a6b5564a0 <<invalid sloc>> Implicit 32
+|-CXXRecordDecl 0x7f3a6b556568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+|-FieldDecl 0x7f3a6b556648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| `-ConstantExpr 0x7f3a6b556628 <col:30> 'int'
 |   |-value: Int 32
-|   `-IntegerLiteral 0x765b5f8448 <col:30> 'int' 32
-|-FieldDecl 0x765b5f8540 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| `-ConstantExpr 0x765b5f8520 <col:42> 'int'
+|   `-IntegerLiteral 0x7f3a6b5565f8 <col:30> 'int' 32
+|-FieldDecl 0x7f3a6b5566f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| `-ConstantExpr 0x7f3a6b5566d0 <col:42> 'int'
 |   |-value: Int 20
-|   `-IntegerLiteral 0x765b5f84e8 <col:42> 'int' 20
-|-FieldDecl 0x765b5f85e8 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| `-ConstantExpr 0x765b5f85c8 <col:37> 'int'
+|   `-IntegerLiteral 0x7f3a6b556698 <col:42> 'int' 20
+|-FieldDecl 0x7f3a6b556798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| `-ConstantExpr 0x7f3a6b556778 <col:37> 'int'
 |   |-value: Int 4
-|   `-IntegerLiteral 0x765b5f8590 <col:37> 'int' 4
-|-FieldDecl 0x765b5f8690 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| `-ConstantExpr 0x765b5f8670 <col:25> 'int'
+|   `-IntegerLiteral 0x7f3a6b556740 <col:37> 'int' 4
+|-FieldDecl 0x7f3a6b556840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| `-ConstantExpr 0x7f3a6b556820 <col:25> 'int'
 |   |-value: Int 8
-|   `-IntegerLiteral 0x765b5f8638 <col:25> 'int' 8
-|-CXXConstructorDecl 0x765b5f8a30 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-|-CXXDestructorDecl 0x765b5f8b18 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x765b5f8b18
-|-CXXConstructorDecl 0x765b5f8ed0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x765b5f8ed0
-| `-ParmVarDecl 0x765b5f9000 <col:12> col:12 'const SteamIDComponent_t &'
-`-CXXConstructorDecl 0x765b5f90e0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x765b5f90e0
-  `-ParmVarDecl 0x765b5f9210 <col:12> col:12 'SteamIDComponent_t &&'
+|   `-IntegerLiteral 0x7f3a6b5567e8 <col:25> 'int' 8
+|-CXXConstructorDecl 0x7f3a6b556be0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+|-CXXDestructorDecl 0x7f3a6b556cc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f3a6b556cc8
+|-CXXConstructorDecl 0x7f3a6b55a0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f3a6b55a0a0
+| `-ParmVarDecl 0x7f3a6b55a1d0 <col:12> col:12 'const SteamIDComponent_t &'
+`-CXXConstructorDecl 0x7f3a6b55a2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f3a6b55a2b0
+  `-ParmVarDecl 0x7f3a6b55a3e0 <col:12> col:12 'SteamIDComponent_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"struct.CSteamIDLegacy::SteamID_t::SteamIDComponent_t" = type { i64 }
@@ -1374,7 +1434,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x765b5f8028 <meta/__tests__/fixtures/steam_callback_structs.cpp:95:3, line:103:3> line:95:9 union SteamID_t definition
+Record: CXXRecordDecl 0x7f3a6b5561e0 <meta/__tests__/fixtures/steam_callback_structs.cpp:96:3, line:104:3> line:96:9 union SteamID_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | |-DefaultConstructor exists trivial
 | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -1382,9 +1442,9 @@ Record: CXXRecordDecl 0x765b5f8028 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x765b5f80e0 <<invalid sloc>> Implicit 32
-|-CXXRecordDecl 0x765b5f81a8 <col:3, col:9> col:9 implicit union SteamID_t
-|-CXXRecordDecl 0x765b5f8238 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+|-MaxFieldAlignmentAttr 0x7f3a6b556290 <<invalid sloc>> Implicit 32
+|-CXXRecordDecl 0x7f3a6b556358 <col:3, col:9> col:9 implicit union SteamID_t
+|-CXXRecordDecl 0x7f3a6b5563e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -1392,38 +1452,38 @@ Record: CXXRecordDecl 0x765b5f8028 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial
-| |-MaxFieldAlignmentAttr 0x765b5f82f0 <<invalid sloc>> Implicit 32
-| |-CXXRecordDecl 0x765b5f83b8 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| |-FieldDecl 0x765b5f8498 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | `-ConstantExpr 0x765b5f8478 <col:30> 'int'
+| |-MaxFieldAlignmentAttr 0x7f3a6b5564a0 <<invalid sloc>> Implicit 32
+| |-CXXRecordDecl 0x7f3a6b556568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| |-FieldDecl 0x7f3a6b556648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | `-ConstantExpr 0x7f3a6b556628 <col:30> 'int'
 | |   |-value: Int 32
-| |   `-IntegerLiteral 0x765b5f8448 <col:30> 'int' 32
-| |-FieldDecl 0x765b5f8540 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | `-ConstantExpr 0x765b5f8520 <col:42> 'int'
+| |   `-IntegerLiteral 0x7f3a6b5565f8 <col:30> 'int' 32
+| |-FieldDecl 0x7f3a6b5566f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | `-ConstantExpr 0x7f3a6b5566d0 <col:42> 'int'
 | |   |-value: Int 20
-| |   `-IntegerLiteral 0x765b5f84e8 <col:42> 'int' 20
-| |-FieldDecl 0x765b5f85e8 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | `-ConstantExpr 0x765b5f85c8 <col:37> 'int'
+| |   `-IntegerLiteral 0x7f3a6b556698 <col:42> 'int' 20
+| |-FieldDecl 0x7f3a6b556798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | `-ConstantExpr 0x7f3a6b556778 <col:37> 'int'
 | |   |-value: Int 4
-| |   `-IntegerLiteral 0x765b5f8590 <col:37> 'int' 4
-| |-FieldDecl 0x765b5f8690 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | `-ConstantExpr 0x765b5f8670 <col:25> 'int'
+| |   `-IntegerLiteral 0x7f3a6b556740 <col:37> 'int' 4
+| |-FieldDecl 0x7f3a6b556840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | `-ConstantExpr 0x7f3a6b556820 <col:25> 'int'
 | |   |-value: Int 8
-| |   `-IntegerLiteral 0x765b5f8638 <col:25> 'int' 8
-| |-CXXConstructorDecl 0x765b5f8a30 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-| |-CXXDestructorDecl 0x765b5f8b18 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x765b5f8b18
-| |-CXXConstructorDecl 0x765b5f8ed0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x765b5f8ed0
-| | `-ParmVarDecl 0x765b5f9000 <col:12> col:12 'const SteamIDComponent_t &'
-| `-CXXConstructorDecl 0x765b5f90e0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x765b5f90e0
-|   `-ParmVarDecl 0x765b5f9210 <col:12> col:12 'SteamIDComponent_t &&'
-|-FieldDecl 0x765b5f8758 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-|-FieldDecl 0x765b5f87d0 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-|-CXXConstructorDecl 0x765b5f8930 <line:95:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
-| `-CompoundStmt 0x765b5f94b0 <col:9>
-|-CXXConstructorDecl 0x765b5f8ca0 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x765b5f8ca0
-| `-ParmVarDecl 0x765b5f8dd0 <col:9> col:9 'const SteamID_t &'
-`-CXXConstructorDecl 0x765b5f9300 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x765b5f9300
-  `-ParmVarDecl 0x765b5f9430 <col:9> col:9 'SteamID_t &&'
+| |   `-IntegerLiteral 0x7f3a6b5567e8 <col:25> 'int' 8
+| |-CXXConstructorDecl 0x7f3a6b556be0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+| |-CXXDestructorDecl 0x7f3a6b556cc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f3a6b556cc8
+| |-CXXConstructorDecl 0x7f3a6b55a0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f3a6b55a0a0
+| | `-ParmVarDecl 0x7f3a6b55a1d0 <col:12> col:12 'const SteamIDComponent_t &'
+| `-CXXConstructorDecl 0x7f3a6b55a2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f3a6b55a2b0
+|   `-ParmVarDecl 0x7f3a6b55a3e0 <col:12> col:12 'SteamIDComponent_t &&'
+|-FieldDecl 0x7f3a6b556908 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+|-FieldDecl 0x7f3a6b556980 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+|-CXXConstructorDecl 0x7f3a6b556ae0 <line:96:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
+| `-CompoundStmt 0x7f3a6b55a680 <col:9>
+|-CXXConstructorDecl 0x7f3a6b556e50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7f3a6b556e50
+| `-ParmVarDecl 0x7f3a6b556f80 <col:9> col:9 'const SteamID_t &'
+`-CXXConstructorDecl 0x7f3a6b55a4d0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7f3a6b55a4d0
+  `-ParmVarDecl 0x7f3a6b55a600 <col:9> col:9 'SteamID_t &&'
 
 Layout: <CGRecordLayout
   LLVMType:%"union.CSteamIDLegacy::SteamID_t" = type { %"struct.CSteamIDLegacy::SteamID_t::SteamIDComponent_t" }
@@ -1433,7 +1493,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x765b5eeba8 <meta/__tests__/fixtures/steam_callback_structs.cpp:89:1, line:104:1> line:89:7 referenced class CSteamIDLegacy definition
+Record: CXXRecordDecl 0x7f3a6b552ce8 <meta/__tests__/fixtures/steam_callback_structs.cpp:90:1, line:105:1> line:90:7 referenced class CSteamIDLegacy definition
 |-DefinitionData pass_in_registers standard_layout trivially_copyable has_user_declared_ctor can_const_default_init
 | |-DefaultConstructor exists non_trivial user_provided
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -1441,28 +1501,28 @@ Record: CXXRecordDecl 0x765b5eeba8 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x765b5eec60 <<invalid sloc>> Implicit 32
-|-CXXRecordDecl 0x765b5eed28 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
-|-AccessSpecDecl 0x765b5eedb8 <line:90:2, col:8> col:2 public
-|-CXXConstructorDecl 0x765b5eee48 <line:91:3, col:51> col:3 CSteamIDLegacy 'void ()' implicit-inline
-| |-CXXCtorInitializer Field 0x765b5f8898 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
-| | `-CXXConstructExpr 0x765b5f9700 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () noexcept'
-| `-CompoundStmt 0x765b5f9860 <col:20, col:51>
-|   `-BinaryOperator 0x765b5f9840 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
-|     |-MemberExpr 0x765b5f97d8 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x765b5f87d0
-|     | `-MemberExpr 0x765b5f97a8 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x765b5f8898
-|     |   `-CXXThisExpr 0x765b5f9798 <col:22> 'CSteamIDLegacy *' implicit this
-|     `-ImplicitCastExpr 0x765b5f9828 <col:48> 'uint64':'unsigned long long' <IntegralCast>
-|       `-IntegerLiteral 0x765b5f9808 <col:48> 'int' 0
-|-CXXMethodDecl 0x765b5eef50 <line:92:3, col:68> col:10 used ConvertToUint64 'uint64 () const' implicit-inline
-| `-CompoundStmt 0x765b5f9910 <col:34, col:68>
-|   `-ReturnStmt 0x765b5f9900 <col:36, col:53>
-|     `-ImplicitCastExpr 0x765b5f98e8 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
-|       `-MemberExpr 0x765b5f98b8 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x765b5f87d0
-|         `-MemberExpr 0x765b5f9888 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x765b5f8898
-|           `-CXXThisExpr 0x765b5f9878 <col:43> 'const CSteamIDLegacy *' implicit this
-|-AccessSpecDecl 0x765b5f8000 <line:94:2, col:9> col:2 private
-|-CXXRecordDecl 0x765b5f8028 <line:95:3, line:103:3> line:95:9 union SteamID_t definition
+|-MaxFieldAlignmentAttr 0x7f3a6b552da0 <<invalid sloc>> Implicit 32
+|-CXXRecordDecl 0x7f3a6b552e68 <col:1, col:7> col:7 implicit referenced class CSteamIDLegacy
+|-AccessSpecDecl 0x7f3a6b552ef8 <line:91:2, col:8> col:2 public
+|-CXXConstructorDecl 0x7f3a6b556010 <line:92:3, col:51> col:3 CSteamIDLegacy 'void ()' implicit-inline
+| |-CXXCtorInitializer Field 0x7f3a6b556a48 'm_steamid' 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | `-CXXConstructExpr 0x7f3a6b55a8d0 <col:3> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' 'void () noexcept'
+| `-CompoundStmt 0x7f3a6b55aa30 <col:20, col:51>
+|   `-BinaryOperator 0x7f3a6b55aa10 <col:22, col:48> 'uint64':'unsigned long long' lvalue '='
+|     |-MemberExpr 0x7f3a6b55a9a8 <col:22, col:32> 'uint64':'unsigned long long' lvalue .m_unAll64Bits 0x7f3a6b556980
+|     | `-MemberExpr 0x7f3a6b55a978 <col:22> 'union SteamID_t':'CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7f3a6b556a48
+|     |   `-CXXThisExpr 0x7f3a6b55a968 <col:22> 'CSteamIDLegacy *' implicit this
+|     `-ImplicitCastExpr 0x7f3a6b55a9f8 <col:48> 'uint64':'unsigned long long' <IntegralCast>
+|       `-IntegerLiteral 0x7f3a6b55a9d8 <col:48> 'int' 0
+|-CXXMethodDecl 0x7f3a6b556110 <line:93:3, col:68> col:10 used ConvertToUint64 'uint64 () const' implicit-inline
+| `-CompoundStmt 0x7f3a6b55aae0 <col:34, col:68>
+|   `-ReturnStmt 0x7f3a6b55aad0 <col:36, col:53>
+|     `-ImplicitCastExpr 0x7f3a6b55aab8 <col:43, col:53> 'uint64':'unsigned long long' <LValueToRValue>
+|       `-MemberExpr 0x7f3a6b55aa88 <col:43, col:53> 'const uint64':'const unsigned long long' lvalue .m_unAll64Bits 0x7f3a6b556980
+|         `-MemberExpr 0x7f3a6b55aa58 <col:43> 'const union SteamID_t':'const CSteamIDLegacy::SteamID_t' lvalue ->m_steamid 0x7f3a6b556a48
+|           `-CXXThisExpr 0x7f3a6b55aa48 <col:43> 'const CSteamIDLegacy *' implicit this
+|-AccessSpecDecl 0x7f3a6b5561b8 <line:95:2, col:9> col:2 private
+|-CXXRecordDecl 0x7f3a6b5561e0 <line:96:3, line:104:3> line:96:9 union SteamID_t definition
 | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal has_variant_members
 | | |-DefaultConstructor exists trivial
 | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -1470,9 +1530,9 @@ Record: CXXRecordDecl 0x765b5eeba8 <meta/__tests__/fixtures/steam_callback_struc
 | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | |-MoveAssignment exists simple trivial needs_implicit
 | | `-Destructor simple irrelevant trivial needs_implicit
-| |-MaxFieldAlignmentAttr 0x765b5f80e0 <<invalid sloc>> Implicit 32
-| |-CXXRecordDecl 0x765b5f81a8 <col:3, col:9> col:9 implicit union SteamID_t
-| |-CXXRecordDecl 0x765b5f8238 <line:96:5, line:101:5> line:96:12 struct SteamIDComponent_t definition
+| |-MaxFieldAlignmentAttr 0x7f3a6b556290 <<invalid sloc>> Implicit 32
+| |-CXXRecordDecl 0x7f3a6b556358 <col:3, col:9> col:9 implicit union SteamID_t
+| |-CXXRecordDecl 0x7f3a6b5563e8 <line:97:5, line:102:5> line:97:12 struct SteamIDComponent_t definition
 | | |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable pod trivial literal
 | | | |-DefaultConstructor exists trivial
 | | | |-CopyConstructor simple trivial has_const_param implicit_has_const_param
@@ -1480,39 +1540,39 @@ Record: CXXRecordDecl 0x765b5eeba8 <meta/__tests__/fixtures/steam_callback_struc
 | | | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | | | |-MoveAssignment exists simple trivial needs_implicit
 | | | `-Destructor simple irrelevant trivial
-| | |-MaxFieldAlignmentAttr 0x765b5f82f0 <<invalid sloc>> Implicit 32
-| | |-CXXRecordDecl 0x765b5f83b8 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
-| | |-FieldDecl 0x765b5f8498 <line:97:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
-| | | `-ConstantExpr 0x765b5f8478 <col:30> 'int'
+| | |-MaxFieldAlignmentAttr 0x7f3a6b5564a0 <<invalid sloc>> Implicit 32
+| | |-CXXRecordDecl 0x7f3a6b556568 <col:5, col:12> col:12 implicit struct SteamIDComponent_t
+| | |-FieldDecl 0x7f3a6b556648 <line:98:7, col:30> col:14 m_unAccountID 'uint32':'unsigned int'
+| | | `-ConstantExpr 0x7f3a6b556628 <col:30> 'int'
 | | |   |-value: Int 32
-| | |   `-IntegerLiteral 0x765b5f8448 <col:30> 'int' 32
-| | |-FieldDecl 0x765b5f8540 <line:98:7, col:42> col:20 m_unAccountInstance 'unsigned int'
-| | | `-ConstantExpr 0x765b5f8520 <col:42> 'int'
+| | |   `-IntegerLiteral 0x7f3a6b5565f8 <col:30> 'int' 32
+| | |-FieldDecl 0x7f3a6b5566f0 <line:99:7, col:42> col:20 m_unAccountInstance 'unsigned int'
+| | | `-ConstantExpr 0x7f3a6b5566d0 <col:42> 'int'
 | | |   |-value: Int 20
-| | |   `-IntegerLiteral 0x765b5f84e8 <col:42> 'int' 20
-| | |-FieldDecl 0x765b5f85e8 <line:99:7, col:37> col:20 m_EAccountType 'unsigned int'
-| | | `-ConstantExpr 0x765b5f85c8 <col:37> 'int'
+| | |   `-IntegerLiteral 0x7f3a6b556698 <col:42> 'int' 20
+| | |-FieldDecl 0x7f3a6b556798 <line:100:7, col:37> col:20 m_EAccountType 'unsigned int'
+| | | `-ConstantExpr 0x7f3a6b556778 <col:37> 'int'
 | | |   |-value: Int 4
-| | |   `-IntegerLiteral 0x765b5f8590 <col:37> 'int' 4
-| | |-FieldDecl 0x765b5f8690 <line:100:7, col:25> col:11 m_EUniverse 'int'
-| | | `-ConstantExpr 0x765b5f8670 <col:25> 'int'
+| | |   `-IntegerLiteral 0x7f3a6b556740 <col:37> 'int' 4
+| | |-FieldDecl 0x7f3a6b556840 <line:101:7, col:25> col:11 m_EUniverse 'int'
+| | | `-ConstantExpr 0x7f3a6b556820 <col:25> 'int'
 | | |   |-value: Int 8
-| | |   `-IntegerLiteral 0x765b5f8638 <col:25> 'int' 8
-| | |-CXXConstructorDecl 0x765b5f8a30 <line:96:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
-| | |-CXXDestructorDecl 0x765b5f8b18 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x765b5f8b18
-| | |-CXXConstructorDecl 0x765b5f8ed0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x765b5f8ed0
-| | | `-ParmVarDecl 0x765b5f9000 <col:12> col:12 'const SteamIDComponent_t &'
-| | `-CXXConstructorDecl 0x765b5f90e0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x765b5f90e0
-| |   `-ParmVarDecl 0x765b5f9210 <col:12> col:12 'SteamIDComponent_t &&'
-| |-FieldDecl 0x765b5f8758 <col:5, line:101:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
-| |-FieldDecl 0x765b5f87d0 <line:102:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
-| |-CXXConstructorDecl 0x765b5f8930 <line:95:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
-| | `-CompoundStmt 0x765b5f94b0 <col:9>
-| |-CXXConstructorDecl 0x765b5f8ca0 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x765b5f8ca0
-| | `-ParmVarDecl 0x765b5f8dd0 <col:9> col:9 'const SteamID_t &'
-| `-CXXConstructorDecl 0x765b5f9300 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x765b5f9300
-|   `-ParmVarDecl 0x765b5f9430 <col:9> col:9 'SteamID_t &&'
-`-FieldDecl 0x765b5f8898 <col:3, line:103:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
+| | |   `-IntegerLiteral 0x7f3a6b5567e8 <col:25> 'int' 8
+| | |-CXXConstructorDecl 0x7f3a6b556be0 <line:97:12> col:12 implicit SteamIDComponent_t 'void () noexcept' inline default trivial
+| | |-CXXDestructorDecl 0x7f3a6b556cc8 <col:12> col:12 implicit ~SteamIDComponent_t 'void ()' inline default trivial noexcept-unevaluated 0x7f3a6b556cc8
+| | |-CXXConstructorDecl 0x7f3a6b55a0a0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (const SteamIDComponent_t &)' inline default trivial noexcept-unevaluated 0x7f3a6b55a0a0
+| | | `-ParmVarDecl 0x7f3a6b55a1d0 <col:12> col:12 'const SteamIDComponent_t &'
+| | `-CXXConstructorDecl 0x7f3a6b55a2b0 <col:12> col:12 implicit constexpr SteamIDComponent_t 'void (SteamIDComponent_t &&)' inline default trivial noexcept-unevaluated 0x7f3a6b55a2b0
+| |   `-ParmVarDecl 0x7f3a6b55a3e0 <col:12> col:12 'SteamIDComponent_t &&'
+| |-FieldDecl 0x7f3a6b556908 <col:5, line:102:7> col:7 m_comp 'struct SteamIDComponent_t':'CSteamIDLegacy::SteamID_t::SteamIDComponent_t'
+| |-FieldDecl 0x7f3a6b556980 <line:103:5, col:12> col:12 referenced m_unAll64Bits 'uint64':'unsigned long long'
+| |-CXXConstructorDecl 0x7f3a6b556ae0 <line:96:9> col:9 implicit used SteamID_t 'void () noexcept' inline default trivial
+| | `-CompoundStmt 0x7f3a6b55a680 <col:9>
+| |-CXXConstructorDecl 0x7f3a6b556e50 <col:9> col:9 implicit constexpr SteamID_t 'void (const SteamID_t &)' inline default trivial noexcept-unevaluated 0x7f3a6b556e50
+| | `-ParmVarDecl 0x7f3a6b556f80 <col:9> col:9 'const SteamID_t &'
+| `-CXXConstructorDecl 0x7f3a6b55a4d0 <col:9> col:9 implicit constexpr SteamID_t 'void (SteamID_t &&)' inline default trivial noexcept-unevaluated 0x7f3a6b55a4d0
+|   `-ParmVarDecl 0x7f3a6b55a600 <col:9> col:9 'SteamID_t &&'
+`-FieldDecl 0x7f3a6b556a48 <col:3, line:104:5> col:5 referenced m_steamid 'union SteamID_t':'CSteamIDLegacy::SteamID_t'
 
 Layout: <CGRecordLayout
   LLVMType:%class.CSteamIDLegacy = type { %"union.CSteamIDLegacy::SteamID_t" }
@@ -1522,7 +1582,7 @@ Layout: <CGRecordLayout
 ]>
 
 *** Dumping IRgen Record Layout
-Record: CXXRecordDecl 0x765b5f9928 <meta/__tests__/fixtures/steam_callback_structs.cpp:106:1, line:111:1> line:106:8 referenced struct UserStatsReceived_t definition
+Record: CXXRecordDecl 0x7f3a6b55aaf8 <meta/__tests__/fixtures/steam_callback_structs.cpp:107:1, line:112:1> line:107:8 referenced struct UserStatsReceived_t definition
 |-DefinitionData pass_in_registers aggregate standard_layout trivially_copyable
 | |-DefaultConstructor exists non_trivial needs_implicit
 | |-CopyConstructor simple trivial has_const_param needs_implicit implicit_has_const_param
@@ -1530,17 +1590,17 @@ Record: CXXRecordDecl 0x765b5f9928 <meta/__tests__/fixtures/steam_callback_struc
 | |-CopyAssignment simple trivial has_const_param needs_implicit implicit_has_const_param
 | |-MoveAssignment exists simple trivial needs_implicit
 | `-Destructor simple irrelevant trivial needs_implicit
-|-MaxFieldAlignmentAttr 0x765b5f99e0 <<invalid sloc>> Implicit 32
-|-CXXRecordDecl 0x765b5f9aa8 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
-|-EnumDecl 0x765b5f9b38 <line:107:3, col:29> col:3
-| `-EnumConstantDecl 0x765b5f9c40 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:107:3)'
-|   `-ImplicitCastExpr 0x765b5f9c98 <col:24> 'unsigned int' <IntegralCast>
-|     `-ConstantExpr 0x765b5f9c20 <col:24> 'int'
+|-MaxFieldAlignmentAttr 0x7f3a6b55abb0 <<invalid sloc>> Implicit 32
+|-CXXRecordDecl 0x7f3a6b55ac78 <col:1, col:8> col:8 implicit struct UserStatsReceived_t
+|-EnumDecl 0x7f3a6b55ad08 <line:108:3, col:29> col:3
+| `-EnumConstantDecl 0x7f3a6b55ae10 <col:10, col:24> col:10 referenced k_iCallback 'UserStatsReceived_t::(unnamed enum at meta/__tests__/fixtures/steam_callback_structs.cpp:108:3)'
+|   `-ImplicitCastExpr 0x7f3a6b55ae68 <col:24> 'unsigned int' <IntegralCast>
+|     `-ConstantExpr 0x7f3a6b55adf0 <col:24> 'int'
 |       |-value: Int 1101
-|       `-IntegerLiteral 0x765b5f9c00 <col:24> 'int' 1101
-|-FieldDecl 0x765b5f9cc0 <line:108:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
-|-FieldDecl 0x765b5f9d50 <line:109:3, col:11> col:11 m_eResult 'EResult'
-`-FieldDecl 0x765b5f9de0 <line:110:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
+|       `-IntegerLiteral 0x7f3a6b55add0 <col:24> 'int' 1101
+|-FieldDecl 0x7f3a6b55ae90 <line:109:3, col:10> col:10 referenced m_nGameID 'uint64':'unsigned long long'
+|-FieldDecl 0x7f3a6b55af20 <line:110:3, col:11> col:11 m_eResult 'EResult'
+`-FieldDecl 0x7f3a6b55afb0 <line:111:3, col:18> col:18 referenced m_steamIDUser 'CSteamIDLegacy'
 
 Layout: <CGRecordLayout
   LLVMType:%struct.UserStatsReceived_t = type <{ i64, i32, %class.CSteamIDLegacy }>
@@ -1682,7 +1742,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 64, 80, 96]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:122:3)
+Type: union SteamNetworkingIPAddr::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:123:3)
 
 Layout: <ASTRecordLayout
   Size:128
@@ -1704,7 +1764,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0, 128]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:138:3)
+Type: union SteamNetworkingIdentity::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:139:3)
 
 Layout: <ASTRecordLayout
   Size:1024
@@ -1880,7 +1940,7 @@ Layout: <ASTRecordLayout
   FieldOffsets: [0]>
 
 *** Dumping AST Record Layout
-Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:346:3)
+Type: union SteamNetworkingConfigValue_t::(unnamed at meta/__tests__/fixtures/steam_callback_structs.cpp:347:3)
 
 Layout: <ASTRecordLayout
   Size:64
@@ -1933,3 +1993,36 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 104, 112, 368, 624, 1152, 1184, 1216, 1248, 1280, 1288, 1312, 1344, 1376, 1888, 2912, 2976, 3008]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_128x
+
+Layout: <ASTRecordLayout
+  Size:78112
+  DataSize:78112
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65248, 65312, 65344, 65376, 65408, 65440, 65448, 65456, 65464, 73664, 73728, 73792, 75872, 75904, 75936, 77984, 78016, 78048, 78080]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCDetails_t_160
+
+Layout: <ASTRecordLayout
+  Size:78176
+  DataSize:78176
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 192, 1224, 65248, 65312, 65344, 65376, 65408, 65440, 65448, 65456, 65464, 73664, 73728, 73792, 75872, 75904, 75936, 77984, 78016, 78048, 78080, 78112]>
+
+*** Dumping AST Record Layout
+Type: struct SteamUGCQueryCompleted_t
+
+Layout: <ASTRecordLayout
+  Size:2240
+  DataSize:2240
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128, 160, 168]>
