@@ -10,6 +10,8 @@ files:
 severity: minor
 platform: macos
 ready: code
+resolved: 2026-12-29
+resolution: "Already fixed by plan 97-05 (9e1f120778, d4078e2911): the wine log is confined to the two GameLib trace roots by folder and name shape, opened O_NOFOLLOW with an fstat regular-file check, and gets no marker once past its cap; the launch refuses a bottle or a wine prefix other than the app's own. The stale comment in rustInvoke.ts is gone. The todo was never closed; checked against the code and tests on 2026-12-29."
 ---
 
 ## Problem
