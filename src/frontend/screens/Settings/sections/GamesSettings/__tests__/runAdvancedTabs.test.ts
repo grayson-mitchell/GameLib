@@ -123,7 +123,7 @@ describe('Run + Advanced settings tabs (quick 261104-unp)', () => {
 
   test('the Steam card shows on every system and never as an empty card', () => {
     expect(source).toContain(
-      "const isSteamTitle = !isDefault && isStore(gameInfo, 'steam')"
+      "const isSteamTitle = !isDefault && isStore(gameInfo?.runner, 'steam')"
     )
     const scss = readFileSync(join(__dirname, '..', 'index.scss'), 'utf8')
     expect(scss).toContain(

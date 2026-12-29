@@ -93,7 +93,7 @@ export default function GamesSettings({
   const isMacSteamTitle =
     !isDefault && isMac && hasCapability(gameInfo?.runner, 'usesBottleRuntime')
   // quick 261229-vij: per-game Steam titles on every system, never Default.
-  const isSteamTitle = !isDefault && isStore(gameInfo, 'steam')
+  const isSteamTitle = !isDefault && isStore(gameInfo?.runner, 'steam')
   const showWineTab = !(isWin || isNative || isBrowserGame)
   // Phase 61 D-10: on macOS every Windows game (any store) picks its engine
   // through one Engine control instead of the which-Wine selectors.
