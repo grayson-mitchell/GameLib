@@ -42,6 +42,8 @@ static int bridge_transact_locked(uint16_t o, uint16_t s, const uint8_t *q, uint
 #define V16(m) vt_STEAMUGC_INTERFACE_VERSION016_##m
 #define V17(m) vt_STEAMUGC_INTERFACE_VERSION017_##m
 #define V20(m) vt_STEAMUGC_INTERFACE_VERSION020_##m
+/* A game reads a C++ bool from the low byte; the rest of the register is undefined. */
+#define GAME_BOOL(r) (((r) & 0xff) != 0)
 
 #define DETAILS_FIELDS                                                       \
   uint64_t fileId;                                                           \
@@ -107,16 +109,16 @@ int main(void) {
                                  g_fake.n == 3 && !memcmp(g_fake.ids, ids, sizeof ids));
   CASE("create_details_null_refused", V20(CreateQueryUGCDetailsRequest)(NULL, NULL, 3) == 0);
 
-  CASE("set_trend_days", V20(SetRankedByTrendDays)(NULL, q, 30) && g_fake.handle == q && g_fake.u[0] == 30);
+  CASE("set_trend_days", GAME_BOOL(V20(SetRankedByTrendDays)(NULL, q, 30)) && g_fake.handle == q && g_fake.u[0] == 30);
   const char *tags[2] = {"crane", "port"};
   win_strings group = {tags, 2};
-  CASE("tag_group", V20(AddRequiredTagGroup)(NULL, q, &group) && g_fake.n == 2 && !strcmp(g_fake.str, "crane|port|"));
+  CASE("tag_group", GAME_BOOL(V20(AddRequiredTagGroup)(NULL, q, &group)) && g_fake.n == 2 && !strcmp(g_fake.str, "crane|port|"));
   tags[1] = NULL;
-  CASE("tag_group_null_refused", !V20(AddRequiredTagGroup)(NULL, q, NULL) && !V20(AddRequiredTagGroup)(NULL, q, &group));
+  CASE("tag_group_null_refused", !GAME_BOOL(V20(AddRequiredTagGroup)(NULL, q, NULL)) && !GAME_BOOL(V20(AddRequiredTagGroup)(NULL, q, &group)));
   static char big[5000];
   memset(big, 'x', sizeof big - 1);
   tags[1] = big;
-  CASE("tag_group_oversize_refused", !V20(AddRequiredTagGroup)(NULL, q, &group));
+  CASE("tag_group_oversize_refused", !GAME_BOOL(V20(AddRequiredTagGroup)(NULL, q, &group)));
 
   /* Send, wait, read the completed struct the way a polling game does. */
   uint8_t io = 9;
@@ -141,42 +143,42 @@ int main(void) {
   /* Results, both struct generations, with nothing written past the end. */
   struct { win_details_160 d; uint8_t guard[64]; } r20;
   memset(&r20, 0xEE, sizeof r20);
-  CASE("details_020", V20(GetQueryUGCResult)(NULL, q, 3, &r20.d) && DETAILS_OK(r20.d) &&
+  CASE("details_020", GAME_BOOL(V20(GetQueryUGCResult)(NULL, q, 3, &r20.d)) && DETAILS_OK(r20.d) &&
                           r20.d.totalSize == 5000000000ull && guard_intact(r20.guard, 64));
   struct { win_details_128x d; uint8_t guard[64]; } r16;
   memset(&r16, 0xEE, sizeof r16);
-  CASE("details_016", V16(GetQueryUGCResult)(NULL, q, 3, &r16.d) && DETAILS_OK(r16.d) && guard_intact(r16.guard, 64));
+  CASE("details_016", GAME_BOOL(V16(GetQueryUGCResult)(NULL, q, 3, &r16.d)) && DETAILS_OK(r16.d) && guard_intact(r16.guard, 64));
   memset(&r16, 0xEE, sizeof r16);
-  CASE("details_017", V17(GetQueryUGCResult)(NULL, q, 3, &r16.d) && DETAILS_OK(r16.d) && guard_intact(r16.guard, 64));
+  CASE("details_017", GAME_BOOL(V17(GetQueryUGCResult)(NULL, q, 3, &r16.d)) && DETAILS_OK(r16.d) && guard_intact(r16.guard, 64));
   memset(&r20, 0xEE, sizeof r20);
-  CASE("details_false_untouched", !V20(GetQueryUGCResult)(NULL, q, 4, &r20.d) &&
+  CASE("details_false_untouched", !GAME_BOOL(V20(GetQueryUGCResult)(NULL, q, 4, &r20.d)) &&
                                       guard_intact((uint8_t *)&r20, sizeof r20));
 
   char text[32];
   CASE("num_tags", V20(GetQueryUGCNumTags)(NULL, q, 3) == 5);
-  CASE("tag_text", V20(GetQueryUGCTag)(NULL, q, 0, 4, text, sizeof text) && !strcmp(text, "tag-number-4"));
+  CASE("tag_text", GAME_BOOL(V20(GetQueryUGCTag)(NULL, q, 0, 4, text, sizeof text)) && !strcmp(text, "tag-number-4"));
   memset(text, 0x7E, sizeof text);
-  CASE("tag_text_short_buffer", V20(GetQueryUGCTag)(NULL, q, 0, 4, text, 5) && !strcmp(text, "tag-") && text[5] == 0x7E);
+  CASE("tag_text_short_buffer", GAME_BOOL(V20(GetQueryUGCTag)(NULL, q, 0, 4, text, 5)) && !strcmp(text, "tag-") && text[5] == 0x7E);
   static char meta[6000];
-  CASE("metadata_5000", V20(GetQueryUGCMetadata)(NULL, q, 0, meta, sizeof meta) && strlen(meta) == 4999);
+  CASE("metadata_5000", GAME_BOOL(V20(GetQueryUGCMetadata)(NULL, q, 0, meta, sizeof meta)) && strlen(meta) == 4999);
   uint64_t kids[4] = {0, 0, 0, 0xEEEEull};
-  CASE("children_count_is_elements", V20(GetQueryUGCChildren)(NULL, q, 0, kids, 3) && g_fake.n == 3 &&
+  CASE("children_count_is_elements", GAME_BOOL(V20(GetQueryUGCChildren)(NULL, q, 0, kids, 3)) && g_fake.n == 3 &&
                                          kids[2] == 0x100000002ull && kids[3] == 0xEEEEull);
   uint32_t desc[3] = {0, 0, 77};
   CASE("content_descriptors", V20(GetQueryUGCContentDescriptors)(NULL, q, 0, desc, 2) == 2 && g_fake.n == 2 &&
                                   desc[0] == 1 && desc[1] == 5 && desc[2] == 77);
   uint64_t stat = 0;
-  CASE("statistic_u64", V20(GetQueryUGCStatistic)(NULL, q, 0, 6, &stat) && stat == 0x700000006ull);
+  CASE("statistic_u64", GAME_BOOL(V20(GetQueryUGCStatistic)(NULL, q, 0, 6, &stat)) && stat == 0x700000006ull);
   char url[64], file[64];
   uint32_t type = 9;
-  CASE("additional_preview", V20(GetQueryUGCAdditionalPreview)(NULL, q, 0, 0, url, sizeof url, file, sizeof file, &type) &&
+  CASE("additional_preview", GAME_BOOL(V20(GetQueryUGCAdditionalPreview)(NULL, q, 0, 0, url, sizeof url, file, sizeof file, &type)) &&
                                  !strcmp(url, "https://example.invalid/p") && !strcmp(file, "shot.png") && type == 1);
-  CASE("additional_preview_null_name", V20(GetQueryUGCAdditionalPreview)(NULL, q, 0, 0, url, sizeof url, NULL, 0, &type) &&
+  CASE("additional_preview_null_name", GAME_BOOL(V20(GetQueryUGCAdditionalPreview)(NULL, q, 0, 0, url, sizeof url, NULL, 0, &type)) &&
                                            !strcmp(url, "https://example.invalid/p"));
   char key[16], val[16];
-  CASE("key_value_tag", V20(GetQueryUGCKeyValueTag)(NULL, q, 0, 0, key, sizeof key, val, sizeof val) &&
+  CASE("key_value_tag", GAME_BOOL(V20(GetQueryUGCKeyValueTag)(NULL, q, 0, 0, key, sizeof key, val, sizeof val)) &&
                             !strcmp(key, "map") && !strcmp(val, "harbour"));
-  CASE("release", V20(ReleaseQueryUGCRequest)(NULL, q) && g_fake.released == q);
+  CASE("release", GAME_BOOL(V20(ReleaseQueryUGCRequest)(NULL, q)) && g_fake.released == q);
 
   /* Every way the send can be refused still completes, as a failure. */
   int down;
@@ -192,10 +194,10 @@ int main(void) {
                           done.returned == 0);
   }
   memset(text, 0x7E, sizeof text);
-  CASE("refused_text_is_empty", !V20(GetQueryUGCTag)(NULL, q, 0, 4, text, sizeof text) && text[0] == 0);
+  CASE("refused_text_is_empty", !GAME_BOOL(V20(GetQueryUGCTag)(NULL, q, 0, 4, text, sizeof text)) && text[0] == 0);
   /* A symbol the pinned library lacks is a plain failure. */
   helper_identity_only(0);
-  CASE("missing_symbol_fails", !V20(SetLanguage)(NULL, q, "english"));
+  CASE("missing_symbol_fails", !GAME_BOOL(V20(SetLanguage)(NULL, q, "english")));
   CASE("lock_balanced", g_locked == 0);
   return g_failed;
 }

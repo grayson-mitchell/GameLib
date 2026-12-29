@@ -159,7 +159,8 @@ describe('Workshop query round trip, shim to helper', () => {
     try {
       let cc = await spawnArgv(
         'clang',
-        ['-fsanitize=address,undefined', ...args],
+        // The dispatch calls every dlsym'd function through a C type of its own.
+        ['-fsanitize=address,undefined', '-fno-sanitize=function', ...args],
         profile.childEnv()
       )
       if (cc.code !== 0 && /sanitize|clang_rt/.test(cc.stderr)) {
