@@ -22,3 +22,7 @@ guard, so the user has to remove or move the inner game first.
 ## Solution
 
 Refuse a move whose destination lies inside another store's install, with a message naming it.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `43fb3cf954`: Epic, GOG and Amazon refuse such a move before anything is copied and name the other game. A folder inside a **sideloaded** game is not covered: GameLib knows only where its program is, which can be a shared folder. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

@@ -20,3 +20,7 @@ takes about a second longer than it needs to. This was so before the exit code f
 Start helpers without PowerShell, or wait with `$p = Start-Process ... -PassThru; $null = $p.Handle; $p.WaitForExit(); exit $p.ExitCode`.
 Check first: `-Wait` also waits for the programs the helper started, and the PowerShell form runs a batch file set as an alternative
 binary, which the direct path refuses.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `6d838dda47` with `-PassThru` and `WaitForExit()`. `-Wait` stays for game launches and `legendary uninstall`, which starts the game's own uninstaller. The time saved was not measured again. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

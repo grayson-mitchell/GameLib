@@ -4,7 +4,7 @@ title: The whole window turns into "Error: Cannot get game info" while a GOG gam
 area: ui
 severity: medium
 platform: any
-ready: code
+ready: human
 files: []
 ---
 
@@ -32,3 +32,5 @@ the same message from another cause; merge them at triage.
 
 The page now stays and offers Retry where the install details would be. Not known: why gogdl gave no answer right after Play. Needed to
 close: gamelib.log from the Windows machine, 2026-12-25 around 08:46 (Balrum).
+
+2026-12-30: `ready:` set to `human`, since only that log can move it.

@@ -1,5 +1,5 @@
 ---
-status: investigating
+status: closed
 trigger: "library-empty-after-sign-in: After signing in to GOG or Amazon again, the library should load on screen without restarting GameLib. It does not."
 created: 2026-12-18T00:00:00Z
 updated: 2026-12-19T00:00:00Z
@@ -11,7 +11,7 @@ hypothesis: (unconfirmed, leading candidate) after the sign-out and second sign-
 bug_class: unknown (seen once per store in one gate run; never reproduced outside the signed build)
 test: one reproduction with two renderer log lines (see Resolution, next diagnostic)
 expecting: the lines tell apart "push never arrived", "push dropped as stale", "identity never restored" and "data correct, screen wrong"
-next_action: reproduce on the next signed build with the trace (92.3 gate items 5 and 6); the dev build did not reproduce (92.2-35)
+next_action: none. Closed 2026-12-30 by operator decision (not reproduced on the dev build or the signed 0.16.0 draft); the trace is removed (`7dad769349`). Reopen if seen again.
 
 ## Symptoms
 <!-- DATA_START: user-supplied evidence -->

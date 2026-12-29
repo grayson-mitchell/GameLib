@@ -18,3 +18,7 @@ Refresh. Not looked into; other systems not checked.
 ## Solution
 
 Find where the shown play time comes from, and read it again when the watch sees the game end.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `5622cc8663`: after a game ends, Steam's `localconfig.vdf` is read again seven times over ten minutes, with no logon. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

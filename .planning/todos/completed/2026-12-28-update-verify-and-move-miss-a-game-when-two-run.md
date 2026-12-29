@@ -17,3 +17,7 @@ The process scan answers one app id, the lowest. With two Steam games running, a
 ## Solution
 
 Pass the app id at those call sites too, with a test of two running games each.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `a9f06f53c0`. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

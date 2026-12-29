@@ -22,3 +22,7 @@ no hold after a reload until its next status change. Found by reading the code i
 
 Hold per running game (a count, or one owner per game in the `wake_lock.rs` registry) and release at zero. Restore the page's hold after a reload from
 the games that are running.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `85a13535ce`: one hold per running game, and a reloaded page is told which games still run. Live check: `2026-12-30-live-checks-of-batch-261230-tdo.md`.

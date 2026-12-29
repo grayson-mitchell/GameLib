@@ -24,3 +24,7 @@ Found by reading the code on 2026-12-29 while reviewing 100-23; not reproduced i
 
 Pass each collected message to `ctx.note` before raising the notice, and assert it in the crate's tests for a corrupted file and for a failed
 write. Check whether `steam_add` has the same gap: it shows its messages in a dialog, but may not log them.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+Fixed in `f4ba6c89cd`; `steam_add` had the same gap and logs its reasons now too.

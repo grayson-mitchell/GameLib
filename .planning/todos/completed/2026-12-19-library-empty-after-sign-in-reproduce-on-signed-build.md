@@ -33,3 +33,7 @@ build, so both gaps stay open. The 92.2-26 trace is still in the source.
 3. Fix the layer it names, with a regression test.
 4. Remove the 92.2-26 trace and its tests (the list in 92.2-36-PLAN.md's Task 2). This removal is owed whether the
    fix lands in that layer or elsewhere.
+
+## Closed 2026-12-30 (quick 261230-tdo)
+
+The operator chose to stop watching. The 92.2-26 trace and its tests are removed (`7dad769349`). The cause was never found; reopen `.planning/debug/library-empty-after-sign-in.md` if it is seen again.
