@@ -1029,6 +1029,46 @@ mod tests {
         );
     }
 
+    /// Whether `file` still holds `text`.
+    fn holds(file: &Path, text: &str) -> bool {
+        let bytes = std::fs::read(file).unwrap();
+        bytes.windows(text.len()).any(|at| at == text.as_bytes())
+    }
+
+    /// The user's own entry carries the game's title, so Steam still lists the game after GameLib's entry is out.
+    /// `isAddedToSteam` matches by title alone, and the answer agrees with it.
+    #[test]
+    fn a_second_entry_with_the_title_counts_as_still_in_steam_and_is_left_alone() {
+        let home = FakeHome::new("gamelib-shortcuts-twins-");
+        let world = on_disk(home.root());
+        let file = steam_shortcuts(home.root(), &[GAMELIB_LAUNCH, "users-own-entry"]);
+        let args = [json!("App"), json!("legendary")];
+        let remove = || tauri::async_runtime::block_on(remove_from_steam_with(&world, &args));
+        assert_eq!(remove(), Ok(json!(false)));
+        assert!(!holds(&file, GAMELIB_LAUNCH));
+        assert!(holds(&file, "users-own-entry"));
+        assert_eq!(
+            tauri::async_runtime::block_on(is_added_to_steam_with(&world, &args)),
+            Ok(json!(true))
+        );
+        let after = std::fs::read(&file).unwrap();
+        assert_eq!(remove(), Ok(json!(false)));
+        assert_eq!(std::fs::read(&file).unwrap(), after);
+    }
+
+    #[test]
+    fn two_entries_gamelib_wrote_go_one_removal_at_a_time() {
+        let home = FakeHome::new("gamelib-shortcuts-doubled-");
+        let world = on_disk(home.root());
+        let file = steam_shortcuts(home.root(), &[GAMELIB_LAUNCH, GAMELIB_LAUNCH]);
+        let args = [json!("App"), json!("legendary")];
+        let remove = || tauri::async_runtime::block_on(remove_from_steam_with(&world, &args));
+        assert_eq!(remove(), Ok(json!(false)));
+        assert!(holds(&file, GAMELIB_LAUNCH));
+        assert_eq!(remove(), Ok(json!(true)));
+        assert!(!holds(&file, GAMELIB_LAUNCH));
+    }
+
     /// RET-01's prohibition: `shortcutsExists` and `isAddedToSteam` create, change and remove nothing, over a profile
     /// that holds both kinds of shortcut (both answer `true`, so both really looked).
     #[test]

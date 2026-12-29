@@ -886,6 +886,22 @@ mod tests {
         assert_eq!(calls[2].1, json!({ "appName": APP }));
     }
 
+    /// The Steam removal answers whether the game is gone from Steam (WR-15). An uninstall ignores a `false`:
+    /// the files are already removed, and the op has raised its notification.
+    #[test]
+    fn sideload_dispatch_a_steam_shortcut_steam_kept_does_not_fail_the_uninstall() {
+        let home = FakeHome::new("sideload-shell-kept-");
+        let log: Log = Arc::default();
+        let ctx = seeded(&home, &log, Ok(json!(false)));
+        assert_eq!(
+            tauri::async_runtime::block_on(ctx.ports().remove_steam_shortcut(APP)),
+            Ok(())
+        );
+        let calls = log.lock().unwrap().clone();
+        assert_eq!(calls.len(), 1, "one dispatcher call");
+        assert_eq!(calls[0].0, "shortcuts_steam_remove");
+    }
+
     #[test]
     fn sideload_dispatch_a_game_the_library_lacks_is_the_empty_title_sentinel_the_ops_refuse() {
         let home = FakeHome::new("sideload-shell-sentinel-");

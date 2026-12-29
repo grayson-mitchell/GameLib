@@ -453,7 +453,8 @@ pub async fn steam_add(
 /// Removes a game from Steam (`removeNonSteamGame`): in every user's `shortcuts.vdf`, the first entry titled
 /// like the game whose `LaunchOptions` prove GameLib wrote it for this game ([`proves_app_name`]), and that
 /// entry's grid art. A same-titled entry that does not prove it is left in place with its art and the outcome
-/// is the "could not be removed" notice, never the success one. A missing userdata folder is silent (the user
+/// is the "could not be removed" notice, never the success one. A second entry with the title beside a removed
+/// one counts the same way: Steam still lists the game. A missing userdata folder is silent (the user
 /// may have moved Steam; the game is then taken as gone). Raises the outcome's notification.
 ///
 /// Answers whether the game is gone from Steam (WR-15): `true` means Steam holds no entry for the game that
@@ -496,6 +497,11 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
         if !has_title(&summary, &game.title) {
             continue;
         }
+        let titled = summary
+            .entries
+            .iter()
+            .filter(|entry| entry.app_name.as_deref() == Some(game.title.as_str()))
+            .count();
         let Some(target) = proven_entry(&summary, &game.title, &game.app_name) else {
             refused += 1;
             ctx.note(
@@ -521,6 +527,13 @@ pub fn steam_remove(ctx: &ShortcutsCtx, game: &ShortcutGame, settings: &Shortcut
                     result.removed_exe.as_deref().unwrap_or_default(),
                     result.removed_app_name.as_deref().unwrap_or_default(),
                 );
+                // One entry went; [`steam_is_added`] matches by title, so another one keeps the game listed.
+                if titled > 1 {
+                    refused += 1;
+                    ctx.note(
+                        "shortcuts steam: another shortcut titled like the game was left in place",
+                    );
+                }
             }
             Err(error) => errors.push(error),
         }
