@@ -26,7 +26,7 @@ Run in the cloud on 2026-12-30. Eleven of the thirteen `ready: code` todos are c
 ## Still open
 
 - `2026-12-28-builds-need-codeberg-for-steam-vent.md`: Codeberg refuses the cloud container, so the copy could not be made there.
-- `2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md`: needs a log from the Windows machine.
+- `2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md` was closed afterwards: the page fix is in and the log is gone.
 
 ## Tests
 
