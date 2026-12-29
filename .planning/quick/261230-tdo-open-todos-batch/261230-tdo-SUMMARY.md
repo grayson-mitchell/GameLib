@@ -6,7 +6,7 @@ status: complete
 
 # The open todos that were ready to code: summary
 
-Run in the cloud on 2026-12-30. Eleven of the thirteen `ready: code` todos are closed; the live checks are in
+Run in the cloud on 2026-12-30. All thirteen `ready: code` todos are closed; the live checks are in
 `.planning/todos/pending/2026-12-30-live-checks-of-batch-261230-tdo.md`.
 
 | Commit       | What changed                                                                               |
@@ -23,14 +23,14 @@ Run in the cloud on 2026-12-30. Eleven of the thirteen `ready: code` todos are c
 | `7bf926468d` | Bridged games' read-only Workshop queries go to Mac Steam                                  |
 | `7dad769349` | The sign-in trace is removed                                                               |
 
-## Still open
+## Closed later in the batch
 
-- `2026-12-28-builds-need-codeberg-for-steam-vent.md`: Codeberg refuses the cloud container, so the copy could not be made there.
-- `2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md` was closed afterwards: the page fix is in and the log is gone.
+- `2026-12-28-builds-need-codeberg-for-steam-vent.md`: the pinned commit is vendored in `src-tauri/vendor/steam-vent`.
+- `2026-12-25-game-page-replaced-by-cannot-get-game-info-while-a-game-runs.md`: the page fix was in already and the log is gone.
 
 ## Tests
 
 The workspace tests ran on Linux with a stand-in for `steam-vent` (crates.io 0.5.0 with three stubbed logon items), which is not
-committed. Three `gamelib-steamcm` logon tests fail on the stand-in, and `golden_fallback` fails in the container; neither crate was
+committed. Its three failing `gamelib-steamcm` logon tests pass with the vendored crate (339 pass), and `golden_fallback` fails in the container; that crate was not
 changed. Eleven failures were tests that need a non-root user, and they pass as one. macOS and Windows are covered by CI only.
 Nothing was run in the app.

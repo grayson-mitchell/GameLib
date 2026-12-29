@@ -16,4 +16,4 @@ One commit per `ready: code` todo, worked on in five parallel worktrees by files
 5. Read-only Workshop queries in the bridge.
 6. Remove the 92.2-26 sign-in trace.
 
-Not in it: the `steam-vent` copy (Codeberg refuses the container) and "Cannot get game info" (needs a log from the Windows machine).
+7. Added later: vendor `steam-vent`, and close "Cannot get game info".

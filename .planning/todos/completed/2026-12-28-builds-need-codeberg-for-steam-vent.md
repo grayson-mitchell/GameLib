@@ -23,7 +23,7 @@ Do this before the next release. Either use a crates.io release once one has the
 0.6.0), or keep a copy of that commit where GameLib's own code is (a fork on GitHub, or `vendor/`), pinned to the same commit and with its
 licence. Check that `cargo deny` still matches its advisories.
 
-## Checked 2026-12-30
+## Closed 2026-12-30 (quick 261230-tdo)
 
-The newest release on crates.io is still 0.5.0, which lacks the logon calls GameLib uses. So the way left is a copy of the pinned commit. It could not be made from
-the cloud container, because Codeberg refuses its address (HTTP 429). A machine with the commit in its cargo cache can make it.
+crates.io still ends at 0.5.0, so the pinned commit is now in `src-tauri/vendor/steam-vent`, taken from the cargo cache of the Windows machine
+and checked by git against the pinned commit hash. `Cargo.lock` names no git source any more. Go back to crates.io when 0.6.0 is out.

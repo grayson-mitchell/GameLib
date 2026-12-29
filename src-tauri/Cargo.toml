@@ -551,6 +551,8 @@ lto = true
 strip = true
 
 [workspace]
+# Third-party sources kept as they are: not linted, formatted or tested with our crates.
+exclude = ["vendor"]
 members = [
   "crates/gamelib-core",
   "crates/gamelib-downloads",
