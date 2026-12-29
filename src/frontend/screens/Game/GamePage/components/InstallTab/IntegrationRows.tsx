@@ -120,7 +120,7 @@ const IntegrationRows = ({ gameInfo, platform }: Props) => {
     setAutoSyncNotFound(false)
     setAutoSyncBusy(true)
     try {
-      if (!(await paths.ensure())) {
+      if (!(await paths.ensure()).found) {
         setAutoSyncSaves(false)
         setAutoSyncNotFound(true)
       }

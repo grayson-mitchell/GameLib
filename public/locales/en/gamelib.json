@@ -315,6 +315,7 @@
                 "auto": "Auto-sync on",
                 "failed": "Syncing saves failed. Details are in the log.",
                 "label": "Cloud saves",
+                "lookupFailed": "Looking for this game's saves folder failed. Details are in the log.",
                 "manual": "Manual",
                 "needsFolder": "Set a saves folder in ⚙ → Cloud Saves Sync first.",
                 "noFolder": "GameLib couldn't find this game's saves folder. Set one in ⚙ → Cloud Saves Sync.",

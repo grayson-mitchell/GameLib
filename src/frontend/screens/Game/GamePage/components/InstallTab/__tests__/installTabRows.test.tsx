@@ -1328,7 +1328,26 @@ describe('Cloud saves (G-100-8)', () => {
     expect(setSetting).not.toHaveBeenCalled()
   })
 
-  it('treats a rejected lookup as no folder, logs it and lets nothing escape', async () => {
+  const LOOKUP_FAILED =
+    "Looking for this game's saves folder failed. Details are in the log."
+
+  const expectBothUsable = () => {
+    for (const label of [SYNC_NOW, OPEN]) {
+      expect(cloudAction(label).props.disabled).toBeFalsy()
+    }
+  }
+
+  /** Presses the real button the row's FactAction renders. */
+  const press = (action: ReactElement<Props>) => {
+    const button = FactAction(
+      action.props as unknown as Parameters<typeof FactAction>[0]
+    ) as ReactElement<Props>
+    ;(button.props.onClick as (event: unknown) => void)({
+      currentTarget: null
+    })
+  }
+
+  it('says a rejected lookup failed, greys nothing out, logs it and lets nothing escape (WR-14)', async () => {
     mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
 
     await expect(click(cloudAction(OPEN))).resolves.toBeUndefined()
@@ -1336,7 +1355,70 @@ describe('Cloud saves (G-100-8)', () => {
     expect(mockApi.logError).toHaveBeenCalledWith(
       expect.stringContaining('getDefaultSavePath failed for 1234')
     )
+    expectBothUsable()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
+  })
+
+  it('Retry after a failed lookup opens the folder once and clears the failure', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+    await click(cloudAction(OPEN))
+    mockApi.getDefaultSavePath.mockResolvedValue(FOUND)
+
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expect(mockApi.openFolder).toHaveBeenCalledTimes(1)
+    expect(mockApi.openFolder).toHaveBeenCalledWith('/s')
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('a sync whose lookup rejects runs no sync and reports the lookup (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+
+    await choose(DOWNLOAD)
+
+    expect(mockApi.syncGOGSaves).not.toHaveBeenCalled()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
+  })
+
+  it('reports no sync failure when no sync ran, once a folder is set (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await choose(DOWNLOAD)
+
+    settings.gogSaves = [{ name: 'saves', location: '/k' }]
+
+    expect(cloudFailure()).toBeUndefined()
+  })
+
+  it('reads busy while finding the folder and opens it once, however often it is pressed (WR-13)', async () => {
+    let answer: (value: unknown) => void = () => undefined
+    mockApi.getDefaultSavePath.mockReturnValue(
+      new Promise((resolve) => (answer = resolve))
+    )
+
+    press(cloudAction(OPEN))
+    const pending = cloudAction(OPEN)
+    press(cloudAction(OPEN))
+    press(cloudAction(OPEN))
+    answer(FOUND)
+    await settle()
+
+    expect(mockApi.openFolder).toHaveBeenCalledTimes(1)
+    expect(pending.props.busy).toBe(true)
+    expect(pending.props.busyLabel).toBe('Finding saves folder…')
+  })
+
+  it('tells a lookup that errored from one that found nothing, in turn (WR-14)', async () => {
+    mockApi.getDefaultSavePath.mockResolvedValue([])
+    await click(cloudAction(OPEN))
     expectBothNeedFolder()
+
+    mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+    cloudFailure()?.onRetry()
+    await settle()
+
+    expectBothUsable()
+    expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
   })
 
   it('opens a saved folder with no lookup', async () => {
@@ -1558,6 +1640,19 @@ describe('Cloud saves (G-100-8)', () => {
 
       expect(setSetting.mock.calls).toEqual([['autoSyncSaves', false]])
       expect(mockApi.getDefaultSavePath).not.toHaveBeenCalled()
+    })
+
+    it("a Cloud saves Retry of this switch's miss that errors says so there", async () => {
+      mockApi.getDefaultSavePath.mockResolvedValue([])
+      await toggle()
+      harness.__resetMount()
+      expect(cloudFailure()?.message).toBe(NOT_FOUND)
+
+      mockApi.getDefaultSavePath.mockRejectedValue(new Error('offline'))
+      cloudFailure()?.onRetry()
+      await settle()
+
+      expect(cloudFailure()?.message).toBe(LOOKUP_FAILED)
     })
 
     it('disables after a Cloud saves lookup found nothing, without a failure of its own', async () => {
