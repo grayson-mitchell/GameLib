@@ -52,6 +52,9 @@ To settle when planning:
 scripts, when GameLib launches the Steam game itself; hide the card when Steam is handed the launch. No Steam route runs the scripts
 today. Decide the card by who launches, not by the OS, so that it follows this todo onto Windows and Linux.
 
+Built in 261229-txd: the card follows the backend verdict. Each new direct launch must call `GameScripts` `before` and `after`
+(`host.scripts` in `direct.rs`), as the Mac-native one does.
+
 ## Done when
 
 On Windows and on Linux (one native and one Windows game), a game without Steam DRM starts with Steam fully closed, Stop ends it, and

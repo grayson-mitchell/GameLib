@@ -2974,6 +2974,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
 | 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | 2b121cbee4 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
 | 261229-dep | Dependabot: http-cache-semantics raised to 4.3.0; domutils 3.2.2 stays only under i18next-parser, its three alerts dismissed | 2026-12-29 | 16ee2b3e22 | Verified | — |
+| 261229-txd | A Steam game's Before launch and After exit scripts run when GameLib launches it (bridge, Launch without Steam); the Scripts card is hidden when Steam launches it | 2026-12-29 | 8f84b6b666 | Tests pass; not tried live | [261229-txd-show-the-scripts-card-and-run-launch-scr](./quick/261229-txd-show-the-scripts-card-and-run-launch-scr/) |
 
 ## Deferred Items
 

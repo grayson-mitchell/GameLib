@@ -26,3 +26,9 @@ Related, same session: GameLib showed the old Steam play time after the game clo
 ## Next
 
 Decide: run the scripts for games started through Steam (the watch knows when the game ends), or hide the card for them.
+
+## Outcome (2026-12-29)
+
+Fixed in quick 261229-txd (`8f84b6b666`) as decided. The scripts run for a bridged game and for a launch without Steam, and the card is hidden
+when Steam is handed the launch. Covered by tests, not tried live. On Linux the card is hidden for ADOM until Launch without Steam works
+there. The old play time has its own todo: `2026-12-29-steam-play-time-is-old-until-a-manual-refresh.md`.
