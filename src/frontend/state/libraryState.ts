@@ -23,6 +23,7 @@ import {
 } from 'frontend/helpers/stores'
 import { getLegendaryConfig } from 'frontend/helpers'
 import { attachGameOverrides } from 'frontend/helpers/gameOverrides'
+import { isVersionPinned } from 'common/gameInfoNarrowing'
 import { isStore } from 'common/storeCapabilities'
 import useAuthState from './authState'
 import { bindStoreHooks, registerStoreForReset } from './storeKit'
@@ -749,9 +750,7 @@ const useLibraryStateRaw = create<LibraryState>()(
           // pinned meanwhile can still be in its answer.
           const pinned = new Set(
             (includesGog ? gogLibrary : prev.gogLibrary)
-              .filter(
-                (game) => isStore(game, 'gog') && game.install?.pinnedVersion
-              )
+              .filter(isVersionPinned)
               .map((game) => game.app_name)
           )
           updates = updates.filter((id) => !pinned.has(id))

@@ -27,6 +27,7 @@ import {
   offersRetry,
   retryParams
 } from './status'
+import { isVersionPinned } from 'common/gameInfoNarrowing'
 import { isStore } from 'common/storeCapabilities'
 
 type Props = {
@@ -123,10 +124,7 @@ const DownloadManagerItem = ({
   const retry = offersRetry(element, {
     inQueue,
     installed: currentApp?.is_installed === true,
-    pinned:
-      !!currentApp &&
-      isStore(currentApp, 'gog') &&
-      currentApp.install.pinnedVersion === true
+    pinned: isVersionPinned(currentApp)
   })
   // Only the rows of the finished list can be cleared.
   const { paused, offersResume, confirmRemove } = classifyWaitingRow(

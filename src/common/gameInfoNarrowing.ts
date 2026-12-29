@@ -26,3 +26,10 @@ export function asStoreGame<K extends Runner>(
 ): GameInfoByRunner[K] | undefined {
   return isStoreGame(game, runner) ? game : undefined
 }
+
+/** Whether the user keeps this game at its installed version. Only a GOG game can be. */
+export function isVersionPinned(
+  game: GameInfoCore | null | undefined
+): boolean {
+  return asStoreGame(game, 'gog')?.install?.pinnedVersion === true
+}
