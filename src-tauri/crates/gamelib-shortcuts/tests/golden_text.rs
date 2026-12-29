@@ -614,12 +614,13 @@ fn replay_darwin(id: &str, case: &Value) -> Result<bool, String> {
             runner,
             &profile.paths.shell_exe,
             icon.as_deref(),
+            &[],
         )
         .map_err(|e| format!("{id}: write_mac_app failed: {e}"))?;
         bundle_written = true;
     }
     if desktop_wanted && bundle_written {
-        match link_desktop(&profile.paths, &desktop_file, &menu_file) {
+        match link_desktop(&profile.paths, &desktop_file, &menu_file, &[]) {
             Ok(()) => {}
             Err(refused) if link_unsupported_here(&refused) => link_skipped = true,
             Err(refused) => return Err(format!("{id}: link_desktop failed: {refused}")),
@@ -1093,9 +1094,10 @@ fn an_unproven_desktop_item_is_left_and_reported_refused() {
             "legendary",
             &profile.paths.shell_exe,
             None,
+            &[],
         )
         .expect("the bundle is written");
-        let outcome = link_desktop(&profile.paths, &desktop_file, &menu_file);
+        let outcome = link_desktop(&profile.paths, &desktop_file, &menu_file, &[]);
 
         // The expected tree: the TS's `after`, except that where the delta says the Rust refuses,
         // the Desktop item stays as it was before (the `before` entries plus the written bundle).

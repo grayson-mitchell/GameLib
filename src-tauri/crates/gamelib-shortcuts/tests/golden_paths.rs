@@ -688,6 +688,7 @@ fn write_gamelib_menu(
                 "legendary",
                 &profile.paths.shell_exe,
                 None,
+                &[],
             )
             .expect("GameLib's bundle");
             assert_eq!(written.bundle, menu_file, "the bundle is the menu path");

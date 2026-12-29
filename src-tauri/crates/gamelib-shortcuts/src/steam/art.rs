@@ -22,9 +22,7 @@
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
-use gamelib_safety::remove::remove_tree;
-use gamelib_safety::safe_path::CaseMode;
-use gamelib_safety::wire::{Outcome, Request, Target, TargetKind};
+use crate::guarded::{guarded_delete, protected_roots};
 use image::codecs::jpeg::JpegEncoder;
 use image::{ImageReader, Limits};
 
@@ -243,6 +241,8 @@ pub fn remove_images(ctx: &ShortcutsCtx, config_dir: &Path, exe: &str, app_name:
         return;
     }
     let files = grid_files(&grid, &ArtIds::of(exe, app_name));
+    // The Steam folder is a setting, and a folder at one of these names would go whole: the protected roots are asked.
+    let protected = protected_roots(ctx);
     let mut failures = 0usize;
     for file in [
         &files.cover,
@@ -251,33 +251,13 @@ pub fn remove_images(ctx: &ShortcutsCtx, config_dir: &Path, exe: &str, app_name:
         &files.big_picture,
         &files.logo,
     ] {
-        if exists_already(file) && file.exists() && !delete_art(file, &grid) {
+        if exists_already(file) && file.exists() && !guarded_delete(file, &grid, &protected) {
             failures += 1;
         }
     }
     if failures > 0 {
         ctx.note("shortcuts steam: some grid art could not be removed");
     }
-}
-
-/// Deletes one grid file through the safety library, the grid folder being the trust root.
-fn delete_art(file: &Path, grid: &Path) -> bool {
-    let (Some(path), Some(root)) = (file.to_str(), grid.to_str()) else {
-        return false;
-    };
-    let request = Request {
-        targets: vec![Target {
-            id: "steam-grid-art".to_string(),
-            path: path.to_string(),
-            kind: TargetKind::AppData,
-            trust_root: Some(root.to_string()),
-            executable: None,
-        }],
-        known_installs: Some(Vec::new()),
-        self_key: None,
-        protected_roots: Vec::new(),
-    };
-    remove_tree(&request, CaseMode::Auto).outcome == Outcome::Removed
 }
 
 #[cfg(test)]
@@ -342,5 +322,42 @@ mod tests {
         assert!(!exists_already(&want));
         std::fs::write(dir.path().join("123p.png"), "x").expect("write");
         assert!(exists_already(&want));
+    }
+
+    /// A folder at a grid name goes whole, so one that holds the stored `defaultInstallPath` stays; without the
+    /// setting the same folder is removed.
+    #[test]
+    fn grid_art_holding_the_stored_install_folder_is_not_removed() {
+        for stored in [true, false] {
+            let home = gamelib_testutil::FakeHome::new("gamelib-shortcuts-art-");
+            let app_folder = home.root().join("app");
+            let config_dir = home.root().join("config");
+            let grid = config_dir.join("grid");
+            let games = grid_files(&grid, &ArtIds::of("exe", "Game"))
+                .cover
+                .join("Games");
+            std::fs::create_dir_all(&games).expect("a games folder");
+            std::fs::create_dir_all(&app_folder).expect("the app folder");
+            if stored {
+                let settings = serde_json::json!({
+                    "defaultSettings": { "defaultInstallPath": games.to_string_lossy() }
+                });
+                std::fs::write(app_folder.join("config.json"), settings.to_string())
+                    .expect("config.json");
+            }
+            let ctx = ShortcutsCtx::new(
+                std::sync::Arc::new(gamelib_store::host::StoreHost::new()),
+                std::sync::Arc::new(gamelib_core::clock::SystemClock),
+                crate::ctx::Platform::Mac,
+                gamelib_core::shutdown::Shutdown::new(),
+            )
+            .with_paths(crate::ctx::ShortcutPaths {
+                user_home: home.root().to_path_buf(),
+                ..Default::default()
+            })
+            .with_user_data(app_folder);
+            remove_images(&ctx, &config_dir, "exe", "Game");
+            assert_eq!(games.exists(), stored);
+        }
     }
 }

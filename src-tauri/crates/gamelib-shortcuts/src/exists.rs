@@ -558,6 +558,7 @@ mod tests {
             "legendary",
             &paths.shell_exe,
             None,
+            &[],
         )
         .expect("GameLib's bundle");
         assert!(proven(Platform::Mac, &paths, None));
@@ -581,6 +582,7 @@ mod tests {
             "legendary",
             &ctx.paths.shell_exe,
             None,
+            &[],
         )
         .expect("GameLib's bundle");
         assert!(shortcuts_exist(&ctx, "app", Some("Plain Game")).await);

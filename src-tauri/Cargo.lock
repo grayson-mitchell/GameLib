@@ -2200,6 +2200,7 @@ version = "0.1.0"
 dependencies = [
  "crc32fast",
  "gamelib-core",
+ "gamelib-engine",
  "gamelib-i18n",
  "gamelib-proc",
  "gamelib-safety",

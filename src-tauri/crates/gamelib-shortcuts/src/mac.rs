@@ -33,6 +33,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::ctx::{Platform, ShortcutPaths};
+use crate::guarded::guarded_delete;
 use crate::launch_url::launch_url;
 use crate::paths::shortcut_files;
 use crate::proof::{is_gamelib_bundle, is_gamelib_desktop_link};
@@ -175,7 +176,7 @@ fn make_executable(_path: &Path) -> std::io::Result<()> {
 ///
 /// What already stands at the bundle path is judged first, the way [`link_desktop`] judges the Desktop
 /// item: anything [`is_gamelib_bundle`] cannot prove GameLib wrote is [`MacAppRefused::Unproven`] and
-/// nothing is written.
+/// nothing is written. GameLib's own bundle is not cleared when one of `protected` is it or lies in it.
 pub fn write_mac_app(
     paths: &ShortcutPaths,
     title: &str,
@@ -183,6 +184,7 @@ pub fn write_mac_app(
     runner: &str,
     shell_exe: &Path,
     icon_png: Option<&Path>,
+    protected: &[String],
 ) -> Result<MacAppWritten, MacAppRefused> {
     let (_, menu) = shortcut_files(Platform::Mac, paths, title, app_name, None);
     let bundle = menu.ok_or_else(|| MacAppRefused::Io("no Applications path".to_string()))?;
@@ -196,7 +198,7 @@ pub fn write_mac_app(
                 return Err(MacAppRefused::Unproven(bundle));
             }
             // GameLib's own launcher: removed and written fresh, so no file of an earlier add survives.
-            clear_proven(&bundle, false).map_err(io)?;
+            clear_proven(&bundle, &paths.user_home.join("Applications"), protected).map_err(io)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io(e)),
@@ -246,25 +248,28 @@ fn make_symlink(_target: &Path, _link: &Path) -> std::io::Result<()> {
 }
 
 /// Removes an item already proven to be GameLib's: a Desktop symlink (unlinked, never followed), or a
-/// real bundle directory (`remove_dir_all` does not follow links inside it), whether a legacy Desktop
-/// bundle or the Applications bundle before it is rewritten.
-fn clear_proven(item: &Path, is_link: bool) -> std::io::Result<()> {
-    if !is_link {
-        return fs::remove_dir_all(item);
+/// real bundle directory, whether a legacy Desktop bundle or the Applications bundle before it is
+/// rewritten. Refused, with nothing deleted, when a protected root is the item or lies inside it.
+fn clear_proven(item: &Path, trust_root: &Path, protected: &[String]) -> std::io::Result<()> {
+    if guarded_delete(item, trust_root, protected) {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(
+            "the shortcut already there could not be removed",
+        ))
     }
-    // A directory symlink on Windows is removed with `remove_dir`, a file symlink with `remove_file`.
-    fs::remove_file(item).or_else(|_| fs::remove_dir(item))
 }
 
 /// Points the Desktop item `desktop` at the Applications `bundle` with a plain symlink (no Finder
 /// alias). What stands at `desktop` is cleared first only when GameLib wrote it (a legacy real
 /// bundle that passes [`is_gamelib_bundle`], or a link to exactly `bundle`, dangling or not); any
 /// other item is [`DesktopRefused::Unproven`] and nothing is deleted. Both paths must be inside
-/// `paths.user_home`.
+/// `paths.user_home`. GameLib's own item is not cleared when one of `protected` is it or lies in it.
 pub fn link_desktop(
     paths: &ShortcutPaths,
     desktop: &Path,
     bundle: &Path,
+    protected: &[String],
 ) -> Result<(), DesktopRefused> {
     for path in [desktop, bundle] {
         if !inside(path, &paths.user_home) {
@@ -286,7 +291,7 @@ pub fn link_desktop(
             if !ours {
                 return Err(DesktopRefused::Unproven(desktop.to_path_buf()));
             }
-            clear_proven(desktop, is_link).map_err(io)?;
+            clear_proven(desktop, &paths.user_home.join("Desktop"), protected).map_err(io)?;
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(io(e)),
@@ -319,6 +324,7 @@ mod tests {
             "legendary",
             Path::new("/fake/GameLib"),
             None,
+            &[],
         )
     }
 
@@ -375,6 +381,47 @@ mod tests {
             fs::read_to_string(&run_sh).expect("run.sh"),
             run_sh_text("plainapp", "legendary")
         );
+    }
+
+    #[test]
+    fn a_gamelib_bundle_holding_a_protected_root_is_not_cleared_for_a_rewrite() {
+        let home = FakeHome::new("gamelib-mac-");
+        let bundle = write(&home).expect("first").bundle;
+        let games = bundle.join("Games");
+        fs::create_dir_all(&games).expect("a games folder");
+        fs::write(games.join("save"), "mine").expect("a file");
+        let before = tree(&bundle);
+        let refused = write_mac_app(
+            &paths(&home),
+            "Plain Game",
+            "plainapp",
+            "legendary",
+            Path::new("/fake/GameLib"),
+            None,
+            &[games.to_string_lossy().into_owned()],
+        );
+        assert!(matches!(refused, Err(MacAppRefused::Io(_))), "{refused:?}");
+        assert_eq!(tree(&bundle), before);
+    }
+
+    #[test]
+    fn a_legacy_desktop_bundle_holding_a_protected_root_is_not_cleared_for_a_link() {
+        let home = FakeHome::new("gamelib-mac-");
+        let bundle = write(&home).expect("written").bundle;
+        let desktop = home.root().join("Desktop").join("Plain Game.app");
+        fs::create_dir_all(home.root().join("Desktop")).expect("the Desktop");
+        fs::rename(&bundle, &desktop).expect("a legacy Desktop bundle");
+        let games = desktop.join("Games");
+        fs::create_dir_all(&games).expect("a games folder");
+        let before = tree(&desktop);
+        let refused = link_desktop(
+            &paths(&home),
+            &desktop,
+            &bundle,
+            &[games.to_string_lossy().into_owned()],
+        );
+        assert!(matches!(refused, Err(DesktopRefused::Io(_))), "{refused:?}");
+        assert_eq!(tree(&desktop), before);
     }
 
     #[test]

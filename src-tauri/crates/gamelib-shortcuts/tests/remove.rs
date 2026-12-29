@@ -366,7 +366,7 @@ fn replay(
         ));
     }
 
-    let outcome = remove_shortcut_files(platform, &planned);
+    let outcome = remove_shortcut_files(platform, &planned, &[]);
 
     // The TS's `after`, except that an item the proof refuses stays exactly as it was before.
     let mut expected = expected_tree(&profile, &entries(case, "after"));
@@ -515,7 +515,7 @@ fn the_add_side_goldens_are_the_same_proof_seen_from_removal() {
         }
         let planned = planned_for(Platform::Mac, &profile, &case["input"]);
         let before = snapshot(profile.root());
-        let outcome = remove_shortcut_files(Platform::Mac, &planned);
+        let outcome = remove_shortcut_files(Platform::Mac, &planned, &[]);
         let after = snapshot(profile.root());
         if deltas.get(id.as_str()).is_some() {
             // A foreign Desktop item: left exactly as it was, and reported.
@@ -620,12 +620,13 @@ fn gamelib_bundle_and_link(profile: &Profile, title: &str, with_link: bool) -> O
         "legendary",
         &profile.paths.shell_exe,
         None,
+        &[],
     )
     .expect("the bundle is written");
     if with_link {
         let desktop = planned.desktop.as_ref().expect("desktop");
         let menu = planned.menu.as_ref().expect("menu");
-        match link_desktop(&profile.paths, &desktop.path, &menu.path) {
+        match link_desktop(&profile.paths, &desktop.path, &menu.path, &[]) {
             Ok(()) => {}
             Err(refused) => {
                 assert!(!on_ci(), "cannot create a Desktop symlink on CI: {refused}");
@@ -803,10 +804,62 @@ fn a_failed_delete_is_refused_not_swallowed() {
             trust_root: profile.root().join("Elsewhere"),
         }),
     };
-    let outcome = remove_shortcut_files(Platform::Mac, &wrong_root);
+    let outcome = remove_shortcut_files(Platform::Mac, &wrong_root, &[]);
     assert!(menu.path.exists());
     assert_eq!(outcome.refused, vec![menu.path]);
     assert!(outcome.removed.is_empty());
+}
+
+/// The op reads the stored settings itself: a proven bundle that holds `defaultInstallPath` or `sharedWinePrefix`
+/// stays and is reported, and goes once neither setting names a folder in it.
+#[tokio::test]
+async fn a_proven_bundle_holding_a_stored_protected_folder_is_refused() {
+    for setting in ["defaultInstallPath", "sharedWinePrefix"] {
+        let profile = Profile::new();
+        let planned =
+            gamelib_bundle_and_link(&profile, "Plain Game", false).expect("no link needed");
+        let menu = planned.menu.expect("menu").path;
+        let inside = menu.join("Games");
+        fs::create_dir_all(&inside).expect("a folder in the bundle");
+        let run_with = |stored: PathBuf| {
+            let app_folder = profile.root().join(".config").join("GameLib");
+            fs::create_dir_all(&app_folder).expect("the app folder");
+            let settings = json!({ "defaultSettings": { setting: stored.to_string_lossy() } });
+            fs::write(app_folder.join("config.json"), settings.to_string()).expect("config.json");
+            let (ctx, _) = ctx_for(&profile, Platform::Mac);
+            ctx.with_user_data(app_folder)
+        };
+
+        let ctx = run_with(inside.clone());
+        let outcome = run(&ctx, remove_args("Plain Game", false, false)).await;
+        assert!(inside.exists(), "{setting}");
+        assert_eq!(
+            strings(&outcome["refused"]),
+            BTreeSet::from([menu.to_string_lossy().into_owned()]),
+            "{setting}"
+        );
+
+        let ctx = run_with(profile.root().join("Elsewhere"));
+        let outcome = run(&ctx, remove_args("Plain Game", false, false)).await;
+        assert!(!menu.exists(), "{setting}");
+        assert_eq!(strings(&outcome["removed"]).len(), 1, "{setting}");
+    }
+}
+
+/// The stem-less path of before quick 261129-cn1 asks the same list.
+#[test]
+fn a_proven_legacy_bundle_holding_a_protected_root_is_refused() {
+    let profile = Profile::new();
+    let planned = gamelib_bundle_and_link(&profile, "Plain Game", false).expect("no link needed");
+    let inside = planned.menu.as_ref().expect("menu").path.join("Games");
+    fs::create_dir_all(&inside).expect("a folder in the bundle");
+    let protected = [inside.to_string_lossy().into_owned()];
+    let kept = remove_legacy_files(Platform::Mac, &planned, "plainapp", "legendary", &protected);
+    assert!(inside.exists() && kept.removed.is_empty());
+    assert_eq!(kept.refused.len(), 1);
+    let gone = remove_legacy_files(Platform::Mac, &planned, "plainapp", "legendary", &[]);
+    assert!(!inside.exists());
+    assert_eq!(gone.removed.len(), 1);
 }
 
 #[tokio::test]
@@ -1128,8 +1181,11 @@ fn the_reserved_con_goldens_remove_the_typescripts_stemless_tree_for_their_own_g
             continue;
         }
         // The app-name plan finds nothing on the TS's stem-less tree.
-        let named =
-            remove_shortcut_files(platform, &planned_for(platform, &profile, &case["input"]));
+        let named = remove_shortcut_files(
+            platform,
+            &planned_for(platform, &profile, &case["input"]),
+            &[],
+        );
         assert!(
             named.removed.is_empty() && named.refused.is_empty(),
             "{id}: {named:?}"
@@ -1138,7 +1194,7 @@ fn the_reserved_con_goldens_remove_the_typescripts_stemless_tree_for_their_own_g
         let there = present(&legacy);
         assert_eq!(there.len(), 2, "{id}: both legacy items are seeded");
 
-        let outcome = remove_legacy_files(platform, &legacy, "conapp", "legendary");
+        let outcome = remove_legacy_files(platform, &legacy, "conapp", "legendary", &[]);
 
         assert_eq!(
             snapshot(profile.root()),
@@ -1177,7 +1233,7 @@ fn a_stemless_tree_for_another_app_name_or_runner_is_left_byte_for_byte() {
             let there = present(&legacy);
             let before = snapshot(profile.root());
 
-            let outcome = remove_legacy_files(platform, &legacy, app_name, runner);
+            let outcome = remove_legacy_files(platform, &legacy, app_name, runner, &[]);
 
             assert_eq!(snapshot(profile.root()), before, "{id} {app_name}/{runner}");
             assert!(
@@ -1279,7 +1335,7 @@ fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
     ts_bundle(&profile, &bundle, "otherapp");
     if make_link(&bundle, &desktop) {
         let before = snapshot(profile.root());
-        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary", &[]);
         assert_eq!(snapshot(profile.root()), before);
         assert_eq!(
             paths_of(&outcome.left),
@@ -1295,7 +1351,7 @@ fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
     let (legacy, desktop, bundle) = layout(&profile);
     if make_link(&bundle, &desktop) {
         let before = snapshot(profile.root());
-        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary", &[]);
         assert_eq!(snapshot(profile.root()), before);
         assert_eq!(outcome.left, vec![desktop.clone()]);
         assert!(outcome.removed.is_empty());
@@ -1310,7 +1366,7 @@ fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
     ts_bundle(&profile, &elsewhere, "conapp");
     if make_link(&elsewhere, &desktop) {
         let before = snapshot(profile.root());
-        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+        let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary", &[]);
         assert_eq!(snapshot(profile.root()), before);
         assert_eq!(outcome.left, vec![desktop.clone()]);
     } else {
@@ -1321,7 +1377,7 @@ fn the_stemless_mac_desktop_item_is_this_games_only_through_its_own_bundle() {
     let profile = Profile::new();
     let (legacy, desktop, _) = layout(&profile);
     ts_bundle(&profile, &desktop, "conapp");
-    let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary");
+    let outcome = remove_legacy_files(Platform::Mac, &legacy, "conapp", "legendary", &[]);
     assert!(snapshot(profile.root()).is_empty());
     assert_eq!(outcome.removed, vec![desktop]);
     assert!(outcome.left.is_empty() && outcome.refused.is_empty());

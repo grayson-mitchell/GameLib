@@ -399,6 +399,7 @@ impl Profile {
             "legendary",
             &self.paths.shell_exe,
             icon,
+            &[],
         )
         .expect("the bundle is written")
     }

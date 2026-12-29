@@ -10,7 +10,8 @@
 //! Every delete goes through `gamelib-safety`'s `remove_tree` with the folder the shortcut lives in as its
 //! trust root (`<home>/Applications` for the bundle, `<home>/Desktop` for the Desktop item), which unlinks a
 //! link instead of following it and refuses a target outside its root. This module calls no recursive delete
-//! of its own.
+//! of its own. An item that is, or holds, one of the app's protected roots (a `defaultInstallPath` inside the bundle,
+//! say) is refused too, and reported in `refused`.
 //!
 //! Before quick 261129-cn1 a title that sanitizes to nothing (`CON`, `...`) had its files written
 //! stem-less (`<Desktop>/.desktop`, `<Start Menu>\.lnk`, `<home>/Applications/.app`). Such a game's
@@ -26,14 +27,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use gamelib_safety::remove::remove_tree;
-use gamelib_safety::safe_path::CaseMode;
-use gamelib_safety::wire::{Outcome, Request, Target, TargetKind};
 use serde::{Deserialize, Serialize};
 
 use crate::ctx::{Platform, ShortcutPaths, ShortcutsCtx};
 use crate::exists::{judge, shortcut_proven, shortcuts_proven_at, windows_desktop_for, Verdict};
 use crate::game::ShortcutGame;
+use crate::guarded::{guarded_delete, protected_roots};
 use crate::notice;
 use crate::paths::{legacy_stemless_files, shortcut_files};
 use crate::proof::{
@@ -152,24 +151,9 @@ fn trust_roots(
     }
 }
 
-/// Deletes `item`, already proven GameLib's, through the safety library.
-fn delete_proven(item: &Shortcut) -> bool {
-    let (Some(path), Some(root)) = (item.path.to_str(), item.trust_root.to_str()) else {
-        return false;
-    };
-    let request = Request {
-        targets: vec![Target {
-            id: "shortcut".to_string(),
-            path: path.to_string(),
-            kind: TargetKind::AppData,
-            trust_root: Some(root.to_string()),
-            executable: None,
-        }],
-        known_installs: Some(Vec::new()),
-        self_key: None,
-        protected_roots: Vec::new(),
-    };
-    remove_tree(&request, CaseMode::Auto).outcome == Outcome::Removed
+/// Deletes `item`, already proven GameLib's, unless a protected root is it or lies inside it.
+fn delete_proven(item: &Shortcut, protected: &[String]) -> bool {
+    guarded_delete(&item.path, &item.trust_root, protected)
 }
 
 /// What [`remove_shortcut_files`] did, as paths.
@@ -185,7 +169,11 @@ pub struct FilesOutcome {
 /// Removes the proven files of `planned`, the Desktop item first (a macOS Desktop link is judged against
 /// the Applications bundle, so it must go before the bundle does). An absent item is neither removed nor
 /// refused. Nothing here follows a link.
-pub fn remove_shortcut_files(platform: Platform, planned: &Planned) -> FilesOutcome {
+pub fn remove_shortcut_files(
+    platform: Platform,
+    planned: &Planned,
+    protected: &[String],
+) -> FilesOutcome {
     let mut outcome = FilesOutcome::default();
     let bundle = planned.menu.as_ref().map(|menu| menu.path.as_path());
     for (item, link_target) in [(&planned.desktop, bundle), (&planned.menu, None)] {
@@ -194,7 +182,9 @@ pub fn remove_shortcut_files(platform: Platform, planned: &Planned) -> FilesOutc
         };
         match judge(platform, &item.path, link_target) {
             Verdict::Absent => {}
-            Verdict::Ours if delete_proven(item) => outcome.removed.push(item.path.clone()),
+            Verdict::Ours if delete_proven(item, protected) => {
+                outcome.removed.push(item.path.clone())
+            }
             Verdict::Ours => {
                 outcome.refused.push(item.path.clone());
                 outcome.failed_delete.push(item.path.clone());
@@ -258,6 +248,7 @@ pub fn remove_legacy_files(
     legacy: &Planned,
     app_name: &str,
     runner: &str,
+    protected: &[String],
 ) -> LegacyOutcome {
     let mut outcome = LegacyOutcome::default();
     let bundle = legacy.menu.as_ref().map(|menu| menu.path.as_path());
@@ -267,7 +258,9 @@ pub fn remove_legacy_files(
         };
         match judge_legacy(platform, &item.path, link_target, app_name, runner) {
             Verdict::Absent => {}
-            Verdict::Ours if delete_proven(item) => outcome.removed.push(item.path.clone()),
+            Verdict::Ours if delete_proven(item, protected) => {
+                outcome.removed.push(item.path.clone())
+            }
             Verdict::Ours => outcome.refused.push(item.path.clone()),
             Verdict::Unproven => outcome.left.push(item.path.clone()),
         }
@@ -306,6 +299,7 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
             .as_ref()
             .is_some_and(|desktop| shortcut_proven(ctx.platform, &desktop.path, bundle));
 
+    let protected = protected_roots(ctx);
     let legacy = legacy_plan(ctx.platform, &ctx.paths, title, windows_desktop.as_deref());
 
     let mut files = if nothing_to_do {
@@ -314,13 +308,19 @@ pub async fn shortcuts_remove(ctx: &ShortcutsCtx, args: RemoveArgs) -> RemoveOut
         if ctx.platform == Platform::Windows && planned.desktop.is_none() {
             ctx.note("shortcuts remove: no Windows Desktop folder, a Desktop shortcut (if any) was not looked for");
         }
-        remove_shortcut_files(ctx.platform, &planned)
+        remove_shortcut_files(ctx.platform, &planned, &protected)
     };
     // Quick 261204-nng: the stem-less files from before quick 261129-cn1, this game's only.
     let old = if nothing_to_do {
         LegacyOutcome::default()
     } else {
-        remove_legacy_files(ctx.platform, &legacy, app_name, args.game.runner.as_str())
+        remove_legacy_files(
+            ctx.platform,
+            &legacy,
+            app_name,
+            args.game.runner.as_str(),
+            &protected,
+        )
     };
     if !old.left.is_empty() {
         ctx.note("shortcuts remove: a stem-less shortcut from before quick 261129-cn1 was left in place, it does not launch this game");

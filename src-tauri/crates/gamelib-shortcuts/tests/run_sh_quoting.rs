@@ -55,8 +55,16 @@ fn write_case(app_name: &str, runner: &str) -> Written {
         cwd: root.clone(),
     };
     let shell_exe = root.join("shell-exe");
-    let written = write_mac_app(&paths, "Quote Test", app_name, runner, &shell_exe, None)
-        .expect("the bundle is written");
+    let written = write_mac_app(
+        &paths,
+        "Quote Test",
+        app_name,
+        runner,
+        &shell_exe,
+        None,
+        &[],
+    )
+    .expect("the bundle is written");
     let run_sh = written.bundle.join("Contents").join("MacOS").join("run.sh");
     Written {
         home,
@@ -281,9 +289,17 @@ fn a_shell_exe_path_holding_shell_metacharacters_is_run_literally() {
     };
     let app_name = "plainapp";
     let runner = "legendary";
-    let bundle = write_mac_app(&paths, "Quote Test", app_name, runner, &shell_exe, None)
-        .expect("the bundle is written")
-        .bundle;
+    let bundle = write_mac_app(
+        &paths,
+        "Quote Test",
+        app_name,
+        runner,
+        &shell_exe,
+        None,
+        &[],
+    )
+    .expect("the bundle is written")
+    .bundle;
     let written = Written {
         home,
         run_sh: bundle.join("Contents").join("MacOS").join("run.sh"),

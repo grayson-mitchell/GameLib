@@ -43,6 +43,7 @@ use serde::{Deserialize, Serialize};
 use crate::ctx::{Platform, ShortcutsCtx};
 use crate::exists::{shortcuts_proven_at, windows_desktop_for};
 use crate::game::{ShortcutGame, ShortcutSettings};
+use crate::guarded::protected_roots;
 use crate::icons::{get_icon, IconInput};
 use crate::launch_url::launch_url;
 use crate::linux::{mark_trusted, write_desktop_file, DESKTOP_COPY_MODE};
@@ -407,6 +408,7 @@ async fn add_mac(
     files: &Files,
     attempts: &mut Attempts,
 ) {
+    let protected = protected_roots(ctx);
     // Unlike Linux and Windows, a macOS menu add never touches ~/Desktop unless the user opted in
     // (addDesktopShortcuts), so a Mac Desktop stays clean by default. The Desktop item is a symlink to the
     // single Applications bundle (261026-ctm), so the bundle is written whenever the link is wanted.
@@ -427,6 +429,7 @@ async fn add_mac(
                 &game.runner,
                 &ctx.paths.shell_exe,
                 icon.as_deref(),
+                &protected,
             ) {
                 Ok(written) => {
                     attempts.wrote(&written.bundle);
@@ -450,7 +453,7 @@ async fn add_mac(
                 desktop,
                 format!("not linked: {} was not written", files.menu.display()),
             ),
-            Some(bundle) => match link_desktop(&ctx.paths, desktop, bundle) {
+            Some(bundle) => match link_desktop(&ctx.paths, desktop, bundle, &protected) {
                 Ok(()) => attempts.wrote(desktop),
                 Err(refusal) => {
                     if matches!(refusal, DesktopRefused::Unproven(_)) {

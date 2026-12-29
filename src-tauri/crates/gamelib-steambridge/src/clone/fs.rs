@@ -161,6 +161,16 @@ pub fn is_removable_name(name: &str) -> bool {
 }
 
 /// One recursive removal of `target` under `trust_root`, through gamelib-safety's guard. `true` when nothing is left.
+///
+/// It asks no protected-roots list (`gamelib_engine::config::protected_roots`), because no caller can be pointed at a
+/// user folder (98.2 SC3 audit, quick 261229-vhm). Every target is a name GameLib made, under a root no setting moves:
+/// - the runner clones, the Valve client cache and the DRM component: `crossover-<build>`, `<manifest version>`,
+///   `<component id>`, their `.partial-` and `.stale-` siblings, and files inside a partial, all under
+///   `<app>/steam-bridge/{drm,overlay}`;
+/// - the restore staging tree: `<bottle>/.gamelib-restore/<appId>`, wherever the bottle is. A bottle that is itself a
+///   protected root would not change the answer: the target is strictly inside it.
+///
+/// A new caller whose target or root can come from a setting must pass the list.
 pub(crate) fn guarded_remove(trust_root: &str, target: &str) -> bool {
     let request = Request {
         targets: vec![Target {

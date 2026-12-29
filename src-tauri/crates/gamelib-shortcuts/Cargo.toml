@@ -20,6 +20,9 @@ gamelib-core = { path = "../gamelib-core" }
 gamelib-store = { path = "../gamelib-store" }
 # Destructive deletes (removing a shortcut, a generated icon) are guarded by `gamelib-safety`.
 gamelib-safety = { path = "../gamelib-safety" }
+# Only for `config::protected_roots`, the one list every guarded delete asks (98.2 SC3). Cycle-free: gamelib-engine
+# depends on no service crate.
+gamelib-engine = { path = "../gamelib-engine" }
 # User-facing notice text is resolved through the shared catalog.
 gamelib-i18n = { path = "../gamelib-i18n" }
 # `rt-multi-thread` like gamelib-info's runtime: the shell calls `dispatch_sync` from several plain

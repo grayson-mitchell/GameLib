@@ -812,9 +812,16 @@ Exec=xdg-open \"https://example.com\"
             user_home: home.root().to_path_buf(),
             ..crate::ctx::ShortcutPaths::default()
         };
-        let written =
-            crate::mac::write_mac_app(&paths, "It's Game", "it's", "gog", Path::new("/x"), None)
-                .expect("written");
+        let written = crate::mac::write_mac_app(
+            &paths,
+            "It's Game",
+            "it's",
+            "gog",
+            Path::new("/x"),
+            None,
+            &[],
+        )
+        .expect("written");
         let script =
             fs::read_to_string(written.bundle.join("Contents/MacOS/run.sh")).expect("run.sh");
         assert!(script.contains("%27"), "{script}");
