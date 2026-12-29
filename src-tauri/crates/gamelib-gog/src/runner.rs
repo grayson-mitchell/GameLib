@@ -499,6 +499,10 @@ fn idle_timeout_text(command: &GogdlCommand) -> String {
 /// The error of a run gogdl reported as failed: fixed, so it holds no path and none of gogdl's output.
 pub(crate) const REPORTED_FAILURE: &str = "gogdl reported a failed download";
 
+/// The error of an install or update run that ended with exit code 0, printed nothing and wrote no manifest. gogdl prints
+/// what it is doing before it downloads anything, so such a run never started.
+pub(crate) const SILENT_RUN: &str = "gogdl ended without doing anything";
+
 /// Whether `stderr` holds a line by which gogdl reports a run it gave up on ([`gogdl::WRITER_FAILED`],
 /// [`gogdl::NO_GAME_DATA`]). Its exit code is no proof of anything there. This reads a result's window: the runs that are
 /// watched as they stream (install, update) are also read by their own [`gamelib_launch::runner::watched::WatchedSink`].

@@ -46,13 +46,14 @@ use gamelib_core::process::{Pipe, ProcSpec, SpecRunner};
 use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::runner::call_runner::{
-    call_runner, powershell_command, RunnerCallArgs, RunnerHost, BATCH_REFUSAL,
+    call_runner, powershell_command, ExecResult, RunnerCallArgs, RunnerHost, BATCH_REFUSAL,
 };
 use gamelib_launch::runner::stream::{NullSink, OutputSink};
 use gamelib_proc::{spawn_game_tracked, SpecProcRunner};
 use serde_json::{json, Value};
 
 const ECHO: &str = env!("CARGO_BIN_EXE_gamelib-launch-cmdline-echo");
+const STUB_GAME: &str = env!("CARGO_BIN_EXE_gamelib-launch-stub-game");
 
 /// Run on Node: every row through `spawnSync` against the echo stub, and every row against each batch file, then
 /// the message `spawn` throws for a batch file (the TS runner's call: it throws inside a promise executor).
@@ -466,6 +467,29 @@ fn powershell_call(
     system_root: &str,
     powershell_dir: &str,
 ) -> (Option<String>, Option<Echo>, String) {
+    let sink = Arc::new(Collect(Mutex::new(String::new())));
+    let result = powershell_run(rig, stub, parts, system_root, powershell_dir, sink.clone());
+    let text = sink.0.lock().unwrap().clone();
+    let echo = text
+        .lines()
+        .nth(1)
+        .and_then(|line| serde_json::from_str::<Vec<String>>(line).ok())
+        .map(|argv| Echo {
+            command_line: text.lines().next().unwrap_or_default().to_string(),
+            argv,
+        });
+    (result.error, echo, result.full_command)
+}
+
+/// One helper run of the program at `stub` through the real powershell.exe.
+fn powershell_run(
+    rig: &Rig,
+    stub: &Path,
+    parts: &[String],
+    system_root: &str,
+    powershell_dir: &str,
+    sink: Arc<dyn OutputSink>,
+) -> ExecResult {
     let path = format!("{powershell_dir};{system_root}\\System32");
     let mut env = rig.pinned_env();
     env.insert("PATH".to_string(), path.clone());
@@ -492,18 +516,7 @@ fn powershell_call(
         "skipErrorHandler": true,
     }))
     .expect("a call");
-    let sink = Arc::new(Collect(Mutex::new(String::new())));
-    let result = runtime().block_on(call_runner(&ctx, args, &host, sink.clone()));
-    let text = sink.0.lock().unwrap().clone();
-    let echo = text
-        .lines()
-        .nth(1)
-        .and_then(|line| serde_json::from_str::<Vec<String>>(line).ok())
-        .map(|argv| Echo {
-            command_line: text.lines().next().unwrap_or_default().to_string(),
-            argv,
-        });
-    (result.error, echo, result.full_command)
+    runtime().block_on(call_runner(&ctx, args, &host, sink))
 }
 
 #[test]
@@ -608,4 +621,30 @@ fn the_powershell_form_hands_the_runner_backslashes_and_double_quotes_intact() {
     assert_eq!(error, None, "the call failed");
     let echo = echo.expect("the stub printed its argv");
     assert_eq!(echo.argv, parts, "the runner's argv");
+}
+
+/// A helper's exit code comes through PowerShell, whose `Start-Process -Wait` alone ends with 0 (2026-12-29).
+#[test]
+fn the_powershell_form_passes_a_helpers_exit_code_on() {
+    let Some((system_root, powershell_dir)) = powershell_dir() else {
+        return;
+    };
+    let rig = Rig::new();
+    let run = |program: &Path, code: &str| {
+        let parts = ["exit", "--code", code].map(str::to_string);
+        let sink = Arc::new(NullSink);
+        powershell_run(&rig, program, &parts, &system_root, &powershell_dir, sink)
+    };
+    // The last one is 0xC0000005, an access violation: how a crashed program ends.
+    for (code, error) in [
+        ("0", None),
+        ("3", Some("Process exited with code 3")),
+        ("3221225477", Some("Process exited with code -1073741819")),
+    ] {
+        let result = run(Path::new(STUB_GAME), code);
+        assert_eq!(result.error.as_deref(), error);
+        assert_eq!(result.abort, None);
+    }
+    let missing = run(&rig.root().join("no-such-helper.exe"), "0");
+    assert_eq!(missing.error.as_deref(), Some("Process exited with code 1"));
 }
