@@ -572,6 +572,19 @@ fn with_update_deltas(id: &str, mut top: Value) -> Value {
     if id == UPDATE_ABORT && top["calls"][0]["result"]["status"] == "done" {
         top["calls"][0]["result"] = json!({ "status": "abort" });
     }
+    // `legendary-update-installs-no-new-dlc`: the TS never passed `--skip-dlcs`.
+    if id.starts_with("flows--update--") {
+        for call in top["runnerCalls"].as_array_mut().into_iter().flatten() {
+            let Some(words) = call["commandParts"].as_array_mut() else {
+                continue;
+            };
+            if words.first() == Some(&json!("update")) {
+                if let Some(at) = words.iter().position(|word| word == "--skip-sdl") {
+                    words.insert(at + 1, json!("--skip-dlcs"));
+                }
+            }
+        }
+    }
     top
 }
 
@@ -1377,6 +1390,7 @@ fn deltas_names_the_post_steps_the_error_text_and_the_bus() {
         "legendary-third-party-installer-is-checked-before-it-runs",
         "legendary-update-abort-answers-abort",
         "legendary-update-always-clears-updating",
+        "legendary-update-installs-no-new-dlc",
         "legendary-update-logs-its-end",
     ] {
         assert!(deltas.get(key).is_some(), "deltas.json lacks {key}");

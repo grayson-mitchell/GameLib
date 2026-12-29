@@ -10,6 +10,9 @@
 //!   `installed.json` in `LEGENDARY_CONFIG_PATH`, after the replay and before it holds or exits, as legendary records
 //!   the game at the end of a run.
 //!
+//! A folder in it named like the app the run is for (the second argument) is a case of its own, replayed for that app in
+//! its place; the stub also writes the record (below) into it as `record.json`.
+//!
 //! Environment (test-harness variables; never one of the eight home or config variables):
 //! - `GAMELIB_LEGENDARY_STUB_CASE`: the case directory to replay. Required.
 //! - `GAMELIB_LEGENDARY_STUB_RECORD`: when set, a file the stub writes first, holding one JSON object
@@ -152,6 +155,15 @@ fn main() {
     if let Some(path) = std::env::var_os("GAMELIB_LEGENDARY_STUB_RECORD") {
         record(Path::new(&path));
     }
+    // A case for this app alone, in a folder of its name, comes before the case for every app.
+    let own = std::env::args_os().nth(2).map(|app| case.join(app));
+    let case = match own.filter(|own| own.join("chunks.json").is_file()) {
+        Some(own) => {
+            record(&own.join("record.json"));
+            own
+        }
+        None => case,
+    };
     let chunks = read_json(&case.join("chunks.json"));
     let meta = read_json(&case.join("meta.json"));
     replay(&chunks);

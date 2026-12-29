@@ -1096,7 +1096,14 @@ async fn a_failed_update_keeps_the_old_version_and_the_next_one_repairs_it() {
     assert_eq!(answer, json!({ "status": "done" }));
     assert_eq!(
         rig.recorded()["argv"],
-        json!(["update", APP, "-y", "--skip-sdl", "--repair-and-update"])
+        json!([
+            "update",
+            APP,
+            "-y",
+            "--skip-sdl",
+            "--skip-dlcs",
+            "--repair-and-update"
+        ])
     );
     assert_eq!(installed_now(&rig), repaired);
 }
@@ -1119,7 +1126,7 @@ async fn an_update_nothing_confirms_is_kept_and_marked() {
     assert_eq!(answer, json!({ "status": "done", "unconfirmed": true }));
     assert_eq!(
         rig.recorded()["argv"],
-        json!(["update", APP, "-y", "--skip-sdl"]),
+        json!(["update", APP, "-y", "--skip-sdl", "--skip-dlcs"]),
         "a game with no mark is updated as before"
     );
     assert_eq!(installed_now(&rig), installed_with(&rig, Some("2.0")));
@@ -1201,6 +1208,148 @@ async fn an_aborted_update_leaves_the_record_as_the_run_left_it() {
     while_held(&rig, "legendary_update", &held, || {}).await;
 
     assert_eq!(installed_now(&rig), left);
+}
+
+/// A DLC of `APP` that is installed, one that is owned and not installed, and an installed DLC of another game.
+const DLC: &str = "installed-dlc";
+const DLC_LEFT_OUT: &str = "left-out-dlc";
+const DLC_OF_ANOTHER: &str = "dlc-of-another-game";
+
+/// `installed` with the two installed DLC at `version`. The one of `APP` still names the folder the game was moved from.
+fn with_dlc(rig: &Rig, mut installed: Value, version: &str) -> Value {
+    for dlc in [DLC, DLC_OF_ANOTHER] {
+        installed[dlc] = record_of(rig.home.root(), dlc, version);
+        installed[dlc]["is_dlc"] = json!(true);
+    }
+    installed
+}
+
+/// `APP` and its DLC installed at 1.0, with the metadata that names each DLC's base game.
+fn with_dlc_installed(rig: &Rig) {
+    write_installed(rig, &with_dlc(rig, installed_with(rig, Some("1.0")), "1.0"));
+    for (dlc, base) in [
+        (DLC, APP),
+        (DLC_LEFT_OUT, APP),
+        (DLC_OF_ANOTHER, OTHER_GAME),
+    ] {
+        let metadata = json!({ "app_name": dlc, "app_title": dlc, "metadata": {
+            "namespace": "ns", "title": dlc, "categories": [{ "path": "addons" }], "keyImages": [],
+            "customAttributes": {}, "releaseInfo": [{ "appId": dlc, "platform": ["Windows"] }],
+            "mainGameItem": { "releaseInfo": [{ "appId": base, "platform": ["Windows"] }] },
+        } });
+        let file = rig.ctx.paths.metadata_dir.join(format!("{dlc}.json"));
+        std::fs::write(file, metadata.to_string()).unwrap();
+        stores::set_install_info(&rig.ctx, dlc, stdout_json("info-json-installed").into()).unwrap();
+    }
+    library::init(&rig.ctx);
+}
+
+/// The argv the stub was run with for `app`'s own case in `case`.
+fn argv_for(case: &Path, app: &str) -> Value {
+    let text = std::fs::read_to_string(case.join(app).join("record.json"))
+        .unwrap_or_else(|_| panic!("no run for {app}"));
+    serde_json::from_str::<Value>(&text).unwrap()["argv"].clone()
+}
+
+/// legendary's update installs every DLC the account owns unless it is told not to. GameLib tells it, and updates the DLC
+/// that is installed on its own.
+#[tokio::test]
+async fn an_update_updates_the_installed_dlc_and_installs_no_other() {
+    let (rig, lines) = logged();
+    with_dlc_installed(&rig);
+    let done = case(rig.tmp.path(), "done", DONE_LINES, 0, None, false);
+    case(&done, DLC, DONE_LINES, 0, None, false);
+
+    let answer = run_update(&rig, &done).await;
+
+    assert_eq!(answer, json!({ "status": "done" }));
+    assert_eq!(rig.spawn_count(), 2);
+    assert_eq!(
+        argv_for(&done, DLC),
+        json!(["update", DLC, "-y", "--skip-sdl", "--skip-dlcs"])
+    );
+    assert_eq!(lines.having("Finished updating").len(), 2);
+}
+
+/// A DLC that fails keeps its own old record, marked; the game keeps its new one, and the answer says that it failed.
+#[tokio::test]
+async fn a_failing_dlc_puts_back_only_its_own_record() {
+    let (rig, lines) = logged();
+    with_dlc_installed(&rig);
+    let game_updated = with_dlc(&rig, installed_with(&rig, Some("2.0")), "1.0");
+    let mut dlc_updated = game_updated.clone();
+    dlc_updated[DLC]["version"] = json!("2.0");
+    let run = case(
+        rig.tmp.path(),
+        "dlc-fails",
+        DONE_LINES,
+        0,
+        Some(&game_updated),
+        false,
+    );
+    case(&run, DLC, DISK_FULL_LINES, 0, Some(&dlc_updated), false);
+
+    let answer = run_update(&rig, &run).await;
+
+    assert_eq!(answer, json!({ "status": "error", "cause": "diskFull" }));
+    let mut expected = game_updated;
+    expected[DLC]["needs_verification"] = json!(true);
+    assert_eq!(installed_now(&rig), expected);
+    assert_eq!(
+        lines.having("Failed to update"),
+        [format!("Error Failed to update {DLC}: {REPORTED}")]
+    );
+
+    // The next update repairs what the failed one left.
+    let run = case(rig.tmp.path(), "retry", DONE_LINES, 0, None, false);
+    case(&run, DLC, DONE_LINES, 0, None, false);
+    assert_eq!(run_update(&rig, &run).await, json!({ "status": "done" }));
+    assert_eq!(
+        argv_for(&run, DLC),
+        json!([
+            "update",
+            DLC,
+            "-y",
+            "--skip-sdl",
+            "--skip-dlcs",
+            "--repair-and-update"
+        ])
+    );
+}
+
+#[tokio::test]
+async fn a_failed_game_update_does_not_go_on_to_its_dlc() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+    let failed = case(rig.tmp.path(), "failed", FAILED_LINES, 0, None, false);
+
+    let answer = run_update(&rig, &failed).await;
+
+    assert_eq!(answer, json!({ "status": "error" }));
+    assert_eq!(rig.spawn_count(), 1);
+}
+
+/// The cancel of the game's update ends the run of its DLC.
+#[tokio::test]
+async fn a_cancel_while_the_dlc_is_updated_is_an_abort() {
+    let (rig, _lines) = logged();
+    with_dlc_installed(&rig);
+    let run = case(rig.tmp.path(), "dlc-held", DONE_LINES, 0, None, false);
+    let held = case(&run, DLC, &[], 0, None, true);
+    let canceller = async {
+        wait_for("the run of the DLC", Duration::from_secs(30), || {
+            held.join("record.json").is_file()
+        })
+        .await;
+        wait_for("the cancel", Duration::from_secs(30), || {
+            run_abort(&rig.ctx.launch, APP)
+        })
+        .await;
+    };
+
+    let (answer, ()) = tokio::join!(run_update(&rig, &run), canceller);
+
+    assert_eq!(answer, json!({ "status": "abort" }));
 }
 
 /// legendary's folder of leftovers, holding `APP`'s list of checked files (naming a file that is not there), its resume
@@ -1311,7 +1460,14 @@ async fn an_update_keeps_the_list_until_a_run_it_recorded_fails() {
     write_installed(&rig, &marked(&rig, "1.0"));
     library::init(&rig.ctx);
     let (list, resume, other) = leftovers(&rig);
-    let repair_and_update = json!(["update", APP, "-y", "--skip-sdl", "--repair-and-update"]);
+    let repair_and_update = json!([
+        "update",
+        APP,
+        "-y",
+        "--skip-sdl",
+        "--skip-dlcs",
+        "--repair-and-update"
+    ]);
     let held = case(rig.tmp.path(), "held-update", NO_PROOF_LINES, 0, None, true);
 
     while_held(&rig, "legendary_update", &held, || {

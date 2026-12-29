@@ -2245,6 +2245,7 @@ fn deltas_names_the_post_steps_and_the_replay_differences() {
             "legendary-uninstall-of-a-title-never-loaded-rejects-after-legendary-removed-it",
             "legendary-update-abort-answers-abort",
             "legendary-update-always-clears-updating",
+            "legendary-update-installs-no-new-dlc",
             "legendary-update-logs-its-end",
             "third-party-add-duplicates-and-overwrites-a-corrupt-list",
             "third-party-remove-of-an-absent-app-drops-the-last-entry",

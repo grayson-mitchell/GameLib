@@ -8,6 +8,8 @@ ready: code
 files:
   - src-tauri/crates/gamelib-legendary/src/game/update.rs
   - src-tauri/crates/gamelib-legendary/src/game/install.rs
+resolved: 2026-12-29
+resolution: "The update passes --skip-dlcs, then updates each installed DLC by its own app name (found by the base game its metadata names). A DLC that fails puts back only its own record and the update answers failed, with Retry. Not run live."
 ---
 
 ## Problem

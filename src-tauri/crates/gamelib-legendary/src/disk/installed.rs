@@ -118,6 +118,19 @@ impl InstalledBefore {
         }
     }
 
+    /// The app names of the records that are DLC.
+    pub fn dlc(&self) -> impl Iterator<Item = &str> {
+        let entries = match self {
+            InstalledBefore::Document(entries) => Some(entries),
+            InstalledBefore::Absent | InstalledBefore::Unreadable => None,
+        };
+        entries
+            .into_iter()
+            .flat_map(Obj::iter)
+            .filter(|(_, entry)| entry.get("is_dlc") == Some(&Json::Bool(true)))
+            .map(|(app, _)| app.as_str())
+    }
+
     /// Whether the record of `app` asks for its files to be checked before they are updated.
     pub fn needs_verification(&self, app: &str) -> bool {
         self.entry(app)
