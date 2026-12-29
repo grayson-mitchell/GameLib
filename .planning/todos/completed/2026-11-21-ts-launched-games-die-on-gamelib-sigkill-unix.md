@@ -5,6 +5,8 @@ area: process-lifetime
 severity: medium
 platform: macos
 ready: human
+resolved: 2026-12-29
+resolution: "Decided: a crash leaves the bridged game open (96.2 D-07 amended), and the next GameLib start ends the Wine processes left in a per-game bottle whose game is closed (quick 261229-nlu). Not run live."
 files:
   - src-tauri/crates/gamelib-steambridge/src/session/launch.rs
   - src-tauri/crates/gamelib-proc/src/reaper.rs
