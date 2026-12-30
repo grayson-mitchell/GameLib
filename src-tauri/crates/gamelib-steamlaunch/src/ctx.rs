@@ -306,7 +306,7 @@ pub fn production(p: Production) -> Installed {
         libraries: Arc::new(SettingsSteamLibraries::new(readers.default_steam_path)),
         procs: Arc::new(HostProcFacts::new(readers.system_root.clone())),
         tracked: Arc::new(FunnelTrackedRuns::new(Arc::clone(&contexts.funnel))),
-        watches: Arc::new(WatchRegistry::new()),
+        watches: Arc::new(WatchRegistry::keeping(paths.app_folder.clone())),
     };
     let direct = DirectHost {
         pics: Arc::new(SteamcmLaunchPics),

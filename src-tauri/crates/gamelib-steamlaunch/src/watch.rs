@@ -68,11 +68,15 @@
 //! the claim lands, so it sends `[launching, done]` like posix; it used to send nothing.)
 
 use std::collections::{BTreeSet, HashMap};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Registrant;
+use gamelib_launch::game::followed::{
+    followed_games, remove_followed, write_followed, FollowedGame, FOLLOWED_VERSION,
+};
 use gamelib_launch::game::record::RecordMember;
 use serde_json::{json, Value};
 
@@ -82,6 +86,7 @@ use crate::direct::NoticeSeq;
 use crate::launch_miss::{LaunchMisses, MissNotice};
 use crate::ports::{Clock, LaunchCtx};
 use crate::procscan::{self, StampedPid};
+use crate::resume::{recorded_pid, Kept};
 use crate::steam_log::SteamLaunchLog;
 use crate::stop::{self, StopHost, GAME_STATUS_UPDATE};
 
@@ -226,6 +231,24 @@ pub struct WatchRegistry {
     /// The games a posix watch handed to the RunningAppID poller (98.5-32): the watch ended because the poller reports
     /// the game, which then runs with no watch. Each stays here while the poller still reports it.
     handed_over: Mutex<BTreeSet<String>>,
+    /// Where the records of followed games are kept (quick 261231-fqv); `None` keeps nothing.
+    records: Option<Records>,
+}
+
+/// The records of followed games. The one owner of their write and removal is the [`WatchRegistry`].
+struct Records {
+    app_folder: PathBuf,
+    /// Held over every write and removal, so two watches never fight over a file. Nothing takes it while it holds the
+    /// map of watches.
+    state: Mutex<RecordsState>,
+}
+
+#[derive(Default)]
+struct RecordsState {
+    /// The apps a watch or launch of this start has kept a record for.
+    written: BTreeSet<String>,
+    /// The apps whose last write failed, so that a failure is one line.
+    failed: BTreeSet<String>,
 }
 
 impl WatchRegistry {
@@ -234,8 +257,107 @@ impl WatchRegistry {
     }
 
     /// The production registry, which keeps a record of each followed game under `app_folder`.
-    pub fn keeping(_app_folder: std::path::PathBuf) -> WatchRegistry {
-        WatchRegistry::default()
+    pub fn keeping(app_folder: PathBuf) -> WatchRegistry {
+        WatchRegistry {
+            records: Some(Records {
+                app_folder,
+                state: Mutex::new(RecordsState::default()),
+            }),
+            ..WatchRegistry::default()
+        }
+    }
+
+    /// Whether this registry keeps records.
+    pub(crate) fn keeps(&self) -> bool {
+        self.records.is_some()
+    }
+
+    /// The records an earlier run of GameLib left.
+    pub(crate) fn recorded(&self) -> Vec<FollowedGame> {
+        self.records
+            .as_ref()
+            .map_or_else(Vec::new, |records| followed_games(&records.app_folder))
+    }
+
+    /// Whether this start has kept a record for `app_id`.
+    pub(crate) fn wrote(&self, app_id: &str) -> bool {
+        self.records
+            .as_ref()
+            .is_some_and(|records| locked(&records.state).written.contains(app_id))
+    }
+
+    /// Writes `app_id`'s record, only when the app's registered watch is `owner` (`None`: a launch with no watch yet).
+    pub fn keep(&self, app_id: &str, owner: Option<&Arc<WatchHandle>>, pids: &[RecordMember]) {
+        let Some(records) = &self.records else {
+            return;
+        };
+        let mut state = locked(&records.state);
+        let registered = self.get(app_id);
+        if registered.as_ref().map(Arc::as_ptr) != owner.map(Arc::as_ptr) {
+            return;
+        }
+        state.written.insert(app_id.to_string());
+        let followed = FollowedGame {
+            version: FOLLOWED_VERSION,
+            app_id: app_id.to_string(),
+            pids: pids.to_vec(),
+        };
+        match write_followed(&records.app_folder, &followed) {
+            Ok(()) => {
+                state.failed.remove(app_id);
+            }
+            Err(e) => {
+                if state.failed.insert(app_id.to_string()) {
+                    log::warn!(
+                        "SteamGame.follow: appId {app_id}: could not keep its record ({})",
+                        e.word()
+                    );
+                }
+            }
+        }
+    }
+
+    /// Removes `app_id`'s record unless a watch other than `owner` is registered for the app.
+    pub fn forget(&self, app_id: &str, owner: Option<&Arc<WatchHandle>>) {
+        if let Some(records) = &self.records {
+            let state = locked(&records.state);
+            self.forget_under(records, &state, app_id, owner);
+        }
+    }
+
+    /// [`Self::forget`] for a record the boot step cannot prove: one this start has written since is left. Answers
+    /// whether the record was removed.
+    pub(crate) fn forget_unproven(&self, app_id: &str) -> bool {
+        let Some(records) = &self.records else {
+            return false;
+        };
+        let state = locked(&records.state);
+        !state.written.contains(app_id) && self.forget_under(records, &state, app_id, None)
+    }
+
+    fn forget_under(
+        &self,
+        records: &Records,
+        _held: &MutexGuard<'_, RecordsState>,
+        app_id: &str,
+        owner: Option<&Arc<WatchHandle>>,
+    ) -> bool {
+        let another = self
+            .get(app_id)
+            .is_some_and(|running| !owner.is_some_and(|owner| Arc::ptr_eq(owner, &running)));
+        if another {
+            return false;
+        }
+        match remove_followed(&records.app_folder, app_id) {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!(
+                    "SteamGame.follow: appId {app_id}: could not remove its record ({})",
+                    e.word()
+                );
+                false
+            }
+        }
     }
 
     /// Registers `handle` as `app_id`'s watch, answering the one it replaced.
@@ -1388,29 +1510,44 @@ impl Watch {
         kind: FollowKind,
         handoff: Handoff,
     ) {
-        log::info!(
-            "SteamGame.follow: following appId {} after its launch process ended ({} look) under {folder}",
-            self.app_id,
-            kind.as_str()
-        );
+        // A resumed follow's lines are its own and name no folder.
+        let resumed = kind == FollowKind::Resumed;
+        if resumed {
+            log::info!(
+                "SteamGame.follow: following appId {} again after a restart",
+                self.app_id
+            );
+        } else {
+            log::info!(
+                "SteamGame.follow: following appId {} after its launch process ended ({} look) under {folder}",
+                self.app_id,
+                kind.as_str()
+            );
+        }
         let launcher = handoff
             .launcher
             .as_ref()
             .zip(handoff.after_stamp)
             .map(|(l, stamp)| (l.name, l.root.as_str(), stamp));
-        if let Some((name, _, _)) = launcher {
+        if let Some((name, _, _)) = launcher.filter(|_| !resumed) {
             log::info!(
                 "SteamGame.follow: appId {}: also looking for the {name}'s processes started after the launch",
                 self.app_id
             );
         }
-        if handoff.claim_log.is_some() {
+        if handoff.claim_log.is_some() && !resumed {
             log::info!(
                 "SteamGame.follow: appId {}: also watching Steam's game log for a Steam launch",
                 self.app_id
             );
         }
+        // The claim on every platform: the poller says nothing about a game a follow speaks for, so one `done` goes out.
+        let ticket = resumed.then(|| self.host.claims.hold(&self.ctx, &self.app_id));
+        if resumed {
+            self.transition(|st| (!st.done_sent && !self.stopped()).then_some("playing"));
+        }
         let on_end = handoff.on_end;
+        let known = handoff.known;
         let hooks = FollowHooks {
             on_no_successor: handoff.on_no_successor,
             on_claim: handoff.on_claim,
@@ -1418,7 +1555,7 @@ impl Watch {
             claim_log: handoff.claim_log,
         };
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.follow(folder, kind, launcher, hooks)
+            self.follow(folder, kind, launcher, hooks, known)
         }));
         let end = match ran {
             Ok(end) => end,
@@ -1438,7 +1575,7 @@ impl Watch {
         if end != FollowEnd::Cancelled {
             self.send_follow_done();
         }
-        self.finish(None);
+        self.finish(ticket.as_ref());
         if let Some(on_end) = on_end {
             if end == FollowEnd::Cancelled {
                 self.wait_until_stopped(folder);
@@ -1473,6 +1610,16 @@ impl Watch {
         });
     }
 
+    fn warn_scans_failed(&self, resumed: bool, fails: u32, error: &str) {
+        let app_id = &self.app_id;
+        if resumed {
+            // The error can name the folder.
+            log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures; ending follow");
+        } else {
+            log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures ({error}); ending follow");
+        }
+    }
+
     /// The follow loop (an owed offer to play is dropped when Steam's game log shows it attached to the
     /// launched process, 90.5-20). [`FollowKind::Early`] looks every `poll` until something shows up or the start
     /// window ends; [`FollowKind::Late`] looks once at once. What shows up is Steam's claim (the
@@ -1487,16 +1634,19 @@ impl Watch {
         kind: FollowKind,
         launcher: Option<(&'static str, &str, u64)>,
         mut hooks: FollowHooks,
+        known: Vec<RecordMember>,
     ) -> FollowEnd {
         let app_id = &self.app_id;
-        let mut seen = false;
+        let resumed = kind == FollowKind::Resumed;
+        let mut kept = Kept::new(&known);
+        let mut seen = resumed;
         let mut by_claim = false;
         let mut by_launcher = false;
         let mut gone = 0u32;
         let mut fails = 0u32;
         let mut first = true;
         loop {
-            let at_once = first && kind == FollowKind::Late;
+            let at_once = first && kind != FollowKind::Early;
             first = false;
             if !at_once && !self.nap(self.opts.poll) {
                 return FollowEnd::Cancelled;
@@ -1511,7 +1661,17 @@ impl Watch {
                 .map(|log| log.poll(self.ctx.files.as_ref()));
             // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) is a
             // claim only while Steam still runs; a probe that cannot tell keeps it (90.5 WR-04).
-            let log_running = log_state.is_some_and(|s| s.running)
+            // A resumed follow reads the run list instead: after a restart there is no launch of its own to claim,
+            // and every tracked process of the app is the game.
+            let listed = if resumed {
+                hooks
+                    .claim_log
+                    .as_ref()
+                    .is_some_and(SteamLaunchLog::run_open)
+            } else {
+                log_state.is_some_and(|s| s.running)
+            };
+            let log_running = listed
                 && (by_poller || crate::adoption::mac_steam_running(&self.ctx) != Some(false));
             let by_log =
                 log_running || log_state.is_some_and(|s| s.launched && hooks.on_claim.is_some());
@@ -1527,14 +1687,18 @@ impl Watch {
                     "SteamGame.follow: appId {app_id}: Steam attached to the launched process; no offer"
                 );
             }
-            let mut pids = 0usize;
+            // A process the record proved is the game whatever a scan says.
+            let proven = known
+                .iter()
+                .any(|p| self.ctx.kill.stamp_of(p.pid) == Some(p.stamp));
+            let mut found_pids: Vec<RecordMember> = Vec::new();
             let mut failed = false;
             let mut launcher_look = false;
             if !claim {
                 match self.scan(folder) {
                     Ok(found) => {
                         fails = 0;
-                        pids = found.len();
+                        found_pids = found.iter().map(recorded_pid).collect();
                     }
                     Err(e) => {
                         fails += 1;
@@ -1542,8 +1706,8 @@ impl Watch {
                         if self.stopped() {
                             return FollowEnd::Cancelled;
                         }
-                        if seen && fails >= self.opts.max_scan_failures {
-                            log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures ({e}); ending follow");
+                        if seen && !proven && fails >= self.opts.max_scan_failures {
+                            self.warn_scans_failed(resumed, fails, &e);
                             return FollowEnd::ScanFailures;
                         }
                     }
@@ -1551,12 +1715,18 @@ impl Watch {
                 if self.stopped() {
                     return FollowEnd::Cancelled;
                 }
-                if let (false, 0, Some((_, root, after))) = (failed, pids, launcher) {
+                if let (false, true, Some((_, root, after))) =
+                    (failed, found_pids.is_empty(), launcher)
+                {
                     match self.scan(root) {
                         Ok(found) => {
                             fails = 0;
-                            pids = found.iter().filter(|p| p.stamp >= after).count();
-                            launcher_look = pids > 0;
+                            found_pids = found
+                                .iter()
+                                .filter(|p| p.stamp >= after)
+                                .map(recorded_pid)
+                                .collect();
+                            launcher_look = !found_pids.is_empty();
                         }
                         Err(e) => {
                             fails += 1;
@@ -1564,8 +1734,8 @@ impl Watch {
                             if self.stopped() {
                                 return FollowEnd::Cancelled;
                             }
-                            if seen && fails >= self.opts.max_scan_failures {
-                                log::warn!("SteamGame.follow: appId {app_id}: {fails} consecutive scan failures ({e}); ending follow");
+                            if seen && !proven && fails >= self.opts.max_scan_failures {
+                                self.warn_scans_failed(resumed, fails, &e);
                                 return FollowEnd::ScanFailures;
                             }
                         }
@@ -1575,9 +1745,33 @@ impl Watch {
                     }
                 }
             }
-            if claim || pids > 0 {
+            let pids = found_pids.len();
+            if claim || pids > 0 || proven {
                 gone = 0;
-                if !seen || by_claim != claim || by_launcher != launcher_look {
+                if proven {
+                    fails = 0;
+                }
+                kept.look(
+                    &self.ctx,
+                    &self.host.stop.watches,
+                    app_id,
+                    Some(&self.handle),
+                    &found_pids,
+                );
+                if resumed {
+                    if by_claim != claim || by_launcher != launcher_look {
+                        log::info!(
+                            "SteamGame.follow: appId {app_id}: still running ({})",
+                            if claim {
+                                "Steam lists it"
+                            } else if launcher_look {
+                                "its launcher's processes"
+                            } else {
+                                "its own processes"
+                            }
+                        );
+                    }
+                } else if !seen || by_claim != claim || by_launcher != launcher_look {
                     if claim && !by_poller {
                         log::info!(
                             "SteamGame.follow: appId {app_id}: Steam's game log shows it launched the game; following"
@@ -1678,6 +1872,13 @@ impl Watch {
             )
         };
         self.handle.notify();
+        // The record goes with the watch, unless exit has begun: then the game may run on, and the next start follows it.
+        if !self.ctx.shutting_down() {
+            self.host
+                .stop
+                .watches
+                .forget(&self.app_id, Some(&self.handle));
+        }
         self.host.stop.watches.remove_if(&self.app_id, &self.handle);
         let mut not_detected = false;
         if fallback {
@@ -2798,13 +2999,13 @@ mod tests {
 
         use crate::adoption::AcfParse;
         use crate::ctx::{bind_shutdown_only, HostParts, Hosts, Installed};
-        use crate::ops::OpRegistry;
         use crate::direct::{
             push_notice, DirectGames, DirectHost, DirectRun, KnownFixDrm, LaunchPics, OnDirectExit,
             SteamBottle,
         };
         use crate::enrich::{Enricher, KnownFixMacArch, MetadataWrite};
         use crate::launch_miss::NOTICE_OTHER_ACCOUNT;
+        use crate::ops::OpRegistry;
         use crate::route::{AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts};
 
         /// The host ports a miss notice never reaches.

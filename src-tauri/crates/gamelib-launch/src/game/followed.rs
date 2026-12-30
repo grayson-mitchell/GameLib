@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::capture::launch_file_stem;
-use super::record::{RecordError, RecordMember};
+use super::owed::kept_files;
+use super::record::{remove_record, write_json, RecordError, RecordMember};
 use crate::runner::RunnerName;
 
 /// The format this build reads and writes.
@@ -37,24 +38,36 @@ pub fn followed_path(app_folder: &Path, app_id: &str) -> PathBuf {
     ))
 }
 
-/// Writes `followed`, replacing what was kept for the app before.
-pub fn write_followed(_app_folder: &Path, _followed: &FollowedGame) -> Result<(), RecordError> {
-    Ok(())
+/// Writes `followed`, replacing what was kept for the app before. At most [`FOLLOWED_PIDS`] pids are written.
+pub fn write_followed(app_folder: &Path, followed: &FollowedGame) -> Result<(), RecordError> {
+    let mut followed = followed.clone();
+    followed.pids.truncate(FOLLOWED_PIDS);
+    write_json(&followed_path(app_folder, &followed.app_id), &followed)
 }
 
 /// Removes `app_id`'s record. One that is already gone is fine.
-pub fn remove_followed(_app_folder: &Path, _app_id: &str) -> Result<(), RecordError> {
-    Ok(())
+pub fn remove_followed(app_folder: &Path, app_id: &str) -> Result<(), RecordError> {
+    remove_record(&followed_path(app_folder, app_id))
 }
 
-/// Every record on disk.
-pub fn followed_games(_app_folder: &Path) -> Vec<FollowedGame> {
-    Vec::new()
+/// Every record on disk, at most [`FOLLOWED_CAP`], each with at most [`FOLLOWED_PIDS`] pids. A file that is none
+/// (undecodable, or not at the path its own appId names) is removed when it is ours; a newer build's stays.
+pub fn followed_games(app_folder: &Path) -> Vec<FollowedGame> {
+    let mut found = kept_files(
+        app_folder,
+        SUFFIX,
+        FOLLOWED_VERSION,
+        FOLLOWED_CAP,
+        |game: &FollowedGame| followed_path(app_folder, &game.app_id),
+    );
+    for game in &mut found {
+        game.pids.truncate(FOLLOWED_PIDS);
+    }
+    found
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::record::write_json;
     use super::*;
 
     fn followed(app_id: &str) -> FollowedGame {

@@ -3011,4 +3011,3 @@ fn a_record_with_no_recorded_process_alive_only_disappears() {
 fn a_record_whose_pid_is_another_process_now_only_disappears() {
     not_proven("950004", true, stamp(5000) + 1);
 }
-
