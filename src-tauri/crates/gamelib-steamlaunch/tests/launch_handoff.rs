@@ -45,11 +45,12 @@ use gamelib_steamlaunch::procscan::ProcFacts;
 use gamelib_steamlaunch::route::{
     AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
+use gamelib_steamlaunch::steam_log::{self, SteamLaunchLog};
 use gamelib_steamlaunch::stop::{
     self, PhaseResult, SteamLibraries, StopHost, StopPhase, TrackedRuns,
 };
 use gamelib_steamlaunch::watch::{
-    self, PollRunningClaims, WatchHost, WatchOptions, WatchRegistry, WatchStatus,
+    self, PollRunningClaims, WatchHost, WatchOptions, WatchRegistry, WatchStart, WatchStatus,
 };
 use serde_json::{json, Value};
 
@@ -175,6 +176,10 @@ struct World {
     bridge_changed: std::sync::Condvar,
     /// How many OS notices the world's notifier showed (a joiner's "already starting").
     notices: AtomicU64,
+    /// The appId of every launch the watch reported as ended with no game.
+    misses: Mutex<Vec<String>>,
+    /// Whether `/usr/bin/open` appends Steam's launch line to the game log at once.
+    open_launches: AtomicBool,
     shutdown: Shutdown,
 }
 
@@ -210,6 +215,8 @@ impl World {
             bridge_hold: Mutex::new(false),
             bridge_changed: std::sync::Condvar::new(),
             notices: AtomicU64::new(0),
+            misses: Mutex::new(Vec::new()),
+            open_launches: AtomicBool::new(false),
             shutdown: Shutdown::new(),
         })
     }
@@ -286,6 +293,14 @@ impl World {
 }
 
 const STEAM_PID: u32 = 50;
+
+/// Steam's tracked-process line for `app_id` with a launch command (Steam created the game's process).
+fn launch_line(app_id: &str) -> String {
+    let folder = folder_of(app_id);
+    format!(
+        "[2026-12-07 21:23:17] AppID {app_id} adding PID 38360 as a tracked process \"'{folder}/Game.app' {SECRET_OPTION}\""
+    )
+}
 
 impl LaunchOwner for World {
     fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
@@ -433,6 +448,9 @@ impl ProcSpawn for World {
                 "unexpected spawn {:?}",
                 req.argv
             );
+            if self.open_launches.load(Ordering::SeqCst) {
+                self.script_steam_log(self.elapsed(), &launch_line(&self.app_id));
+            }
             return SpawnOutput {
                 code: Some(0),
                 ..SpawnOutput::default()
@@ -702,7 +720,9 @@ fn ctx(world: &Arc<World>) -> LaunchCtx {
 }
 
 impl LaunchMisses for World {
-    fn missed(&self, _ctx: &LaunchCtx, _app_id: &str) {}
+    fn missed(&self, _ctx: &LaunchCtx, app_id: &str) {
+        locked(&self.misses).push(app_id.to_string());
+    }
 }
 
 fn watch_host(world: &Arc<World>) -> WatchHost {
@@ -830,6 +850,26 @@ impl Rig {
         exited
     }
 
+    /// Watches a launch through Steam as Play does: the mark on Steam's game log, then the watch, returned
+    /// once it has decided on `launching`.
+    fn watch_steam(&self, app_id: &str, options: WatchOptions) -> WatchStart {
+        let log = steam_log::begin(
+            self.ctx.files.as_ref(),
+            &self.ctx.paths.home,
+            self.ctx.platform,
+            app_id,
+        );
+        let started = watch::start_watch(&self.ctx, &self.watch, app_id, options, log);
+        assert_eq!(started.status, WatchStatus::Started);
+        started.wait_decided();
+        started
+    }
+
+    /// The appId of every miss reported so far.
+    fn misses(&self) -> Vec<String> {
+        locked(&self.world.misses).clone()
+    }
+
     /// Waits until no watch or follow is registered for `app_id`.
     fn wait_follow_over(&self, app_id: &str) {
         let start = Instant::now();
@@ -870,13 +910,7 @@ impl Rig {
     /// Steam appends a tracked-process line for `app_id` with a launch command `at_ms` after the launch
     /// (Steam created the game's process). The command carries a marker no log line may repeat.
     fn steam_launches(&self, at_ms: u64, app_id: &str) {
-        let folder = folder_of(app_id);
-        self.world.script_steam_log(
-            at_ms,
-            &format!(
-                "[2026-12-07 21:23:17] AppID {app_id} adding PID 38360 as a tracked process \"'{folder}/Game.app' {SECRET_OPTION}\""
-            ),
-        );
+        self.world.script_steam_log(at_ms, &launch_line(app_id));
     }
 
     /// The game attaches itself through the Steam API: a tracked-process line with no launch command,
@@ -2064,7 +2098,7 @@ fn steam_route_launch_through_a_launcher_shows_playing_when_the_game_starts_from
     scans.extend(vec![vec![99]; 3]);
     scans.push(vec![]);
     let rig = rig("910009", scans, vec![false]);
-    let started = watch::start_watch(&rig.ctx, &rig.watch, "910009", quick());
+    let started = watch::start_watch(&rig.ctx, &rig.watch, "910009", quick(), None);
     assert_eq!(started.status, WatchStatus::Started);
     started.wait_decided();
     rig.wait_follow_over("910009");
@@ -2110,8 +2144,8 @@ impl PlayTerminals for Terminals {
     fn adoption_gate(&self, _ctx: &LaunchCtx, _app_id: &str) -> Result<PlayGate, String> {
         Ok(PlayGate::Proceed)
     }
-    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str) {
-        watch::start_watch(ctx, &self.rig.watch, app_id, quick()).wait_decided();
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str, log: Option<SteamLaunchLog>) {
+        watch::start_watch(ctx, &self.rig.watch, app_id, quick(), log).wait_decided();
     }
     fn direct_verdict(&self, _ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
         match self.answer(app_id) {
@@ -2351,7 +2385,7 @@ fn the_watch_and_the_follow_log_their_decisions() {
 
     // A Steam-route watch: start, what it follows, why it ended.
     let watch_rig = self::rig("920011", vec![vec![], vec![73], vec![]], vec![false]);
-    let started = watch::start_watch(&watch_rig.ctx, &watch_rig.watch, "920011", quick());
+    let started = watch::start_watch(&watch_rig.ctx, &watch_rig.watch, "920011", quick(), None);
     started.wait_decided();
     watch_rig.wait_follow_over("920011");
     let lines = lines_for("920011");
@@ -2541,4 +2575,85 @@ fn a_late_steam_drm_falls_back_inside_the_same_flight_and_the_one_shot_launches_
         "the one-shot opened Steam: {lines:?}"
     );
     assert_eq!(locked(&rig.world.bridge_calls).len(), 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Steam route reads Steam's game log (quick 261230-v58)
+// ---------------------------------------------------------------------------------------------
+
+/// Waits until a watch is wholly over: a miss is reported after the watch has left the registry.
+fn wait_settled(watch: &WatchStart) {
+    let start = Instant::now();
+    while !watch.settled() {
+        assert!(start.elapsed() < LIMIT, "the watch never ended");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Stellaris, 2026-12-30, second play: Steam starts `dowser` from the install folder, which hands over to the
+/// Paradox Launcher outside it, and `dowser` is gone between two looks. Steam lists the game until it logs
+/// the removal, and that is Playing.
+#[test]
+fn a_game_whose_launcher_runs_outside_the_folder_is_playing_until_steam_removes_it() {
+    let app = "940101";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    let dowser = format!("{}/dowser", folder_of(app));
+    rig.world.script(81, &dowser, 2_100, 3_900);
+    rig.world.script(82, PARADOX_LAUNCHER, 3_000, 200_000);
+    // The removal of the play before, logged after this Play.
+    rig.steam_removes(200, app);
+    rig.steam_launches(2_300, app);
+    rig.steam_attaches(3_300, app, 82);
+    rig.steam_removes(145_300, app);
+    let watch = rig.watch_steam(app, WatchOptions::default());
+    wait_settled(&watch);
+    assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+    assert_eq!(rig.misses(), Vec::<String>::new());
+    assert!(
+        rig.world.elapsed() > 145_300,
+        "ended {}",
+        rig.world.elapsed()
+    );
+    let lines = lines_for(app);
+    assert!(
+        has(&lines, "Steam's game log lists it as running"),
+        "{lines:?}"
+    );
+    for line in &lines {
+        assert!(
+            !line.contains(SECRET_OPTION),
+            "a launch option in a line: {line}"
+        );
+        assert!(
+            !line.contains("gameprocess_log"),
+            "the log's path in a line: {line}"
+        );
+    }
+}
+
+/// Steam can log the launch while the open of the `steam://` URL still blocks, so Play marks the log first.
+#[test]
+fn play_marks_steams_log_before_it_opens_the_url() {
+    let app = "940102";
+    let rig = Arc::new(rig(app, vec![vec![]], vec![false]));
+    rig.world.open_launches.store(true, Ordering::SeqCst);
+    rig.steam_removes(2_000, app);
+    let host = play_host(&rig, &[]);
+    play::play(&rig.ctx, &host, app).expect("play answers");
+    rig.wait_follow_over(app);
+    assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+}
+
+/// A log that cannot be read leaves the watch with the folder only.
+#[test]
+fn an_unreadable_log_leaves_the_watch_as_it_was() {
+    let app = "940103";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.world.steam_log_unreadable.store(true, Ordering::SeqCst);
+    rig.world.script(82, PARADOX_LAUNCHER, 3_000, 200_000);
+    rig.steam_launches(2_300, app);
+    let watch = rig.watch_steam(app, WatchOptions::default());
+    wait_settled(&watch);
+    assert_eq!(rig.world.statuses(), vec!["launching", "done"]);
+    assert_eq!(rig.misses(), vec![app.to_string()]);
 }

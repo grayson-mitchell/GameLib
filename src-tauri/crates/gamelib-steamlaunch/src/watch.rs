@@ -654,12 +654,15 @@ impl WatchStart {
 
 /// `startSteamLaunchWatch`: starts the per-launch watch for `app_id`, or hands a second Play to the one
 /// already running. Never blocks: the watch runs on its own thread; [`WatchStart::wait_decided`] waits
-/// for its `launching` decision.
+/// for its `launching` decision. `log` is the launch's mark on Steam's game log ([`crate::steam_log::begin`],
+/// macOS only), which the posix watch reads beside the folder; a Play that joins a running watch drops its own,
+/// because the running watch reads on from its mark.
 pub fn start_watch(
     ctx: &LaunchCtx,
     host: &WatchHost,
     app_id: &str,
     opts: WatchOptions,
+    log: Option<SteamLaunchLog>,
 ) -> WatchStart {
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
@@ -690,7 +693,7 @@ pub fn start_watch(
         .collect();
     let spawned = std::thread::Builder::new()
         .name(format!("steamlaunch-watch-{name}"))
-        .spawn(move || watch.run(registrant));
+        .spawn(move || watch.run(registrant, log));
     if let Err(e) = spawned {
         log::warn!("SteamGame.watch: could not start for {app_id}: {e}");
         host.stop.watches.remove_if(app_id, &handle);
@@ -918,7 +921,7 @@ struct Watch {
 impl Watch {
     /// The thread: the claim (win32), the search and the tracking, then [`Watch::finish`]. The
     /// registrant is held until the thread ends.
-    fn run(self: Arc<Self>, registrant: Registrant) {
+    fn run(self: Arc<Self>, registrant: Registrant, log: Option<SteamLaunchLog>) {
         log::info!(
             "SteamGame.watch: watching Steam-launched appId {}",
             self.app_id
@@ -927,7 +930,7 @@ impl Watch {
             .win
             .then(|| self.host.claims.hold(&self.ctx, &self.app_id));
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.clone().search(ticket.as_ref())
+            self.clone().search(ticket.as_ref(), log)
         }));
         if ran.is_err() {
             log::warn!(
@@ -939,7 +942,7 @@ impl Watch {
         drop(registrant);
     }
 
-    fn search(self: Arc<Self>, ticket: Option<&ClaimTicket>) {
+    fn search(self: Arc<Self>, ticket: Option<&ClaimTicket>, log: Option<SteamLaunchLog>) {
         if ticket.is_none() {
             // posix takes no claim and decides at once.
             self.decide_launching();
@@ -970,6 +973,8 @@ impl Watch {
             self.app_id,
             if self.win {
                 "Steam's RunningAppID, then the folder"
+            } else if log.is_some() {
+                "the RunningAppID poller, then the folder and Steam's game log"
             } else {
                 "the RunningAppID poller, then the folder"
             }
@@ -977,7 +982,7 @@ impl Watch {
         if self.win {
             self.run_win32(&folder);
         } else {
-            self.run_posix(&folder);
+            self.run_posix(&folder, log);
         }
     }
 
@@ -1120,7 +1125,7 @@ impl Watch {
     }
 
     /// `runPosix`.
-    fn run_posix(&self, folder: &str) {
+    fn run_posix(&self, folder: &str, mut log: Option<SteamLaunchLog>) {
         let app_id = &self.app_id;
         let mut gone = 0u32;
         let mut fails = 0u32;
@@ -1170,25 +1175,48 @@ impl Watch {
             if self.stopped() {
                 return;
             }
-            if let Some(pids) = pids {
-                fails = 0;
-                if !pids.is_empty() {
-                    gone = 0;
-                    let listed = Self::listed(&pids);
-                    let shown = &self.handle;
-                    self.transition(|st| {
-                        if st.playing_sent {
-                            return None;
-                        }
-                        st.playing_sent = true;
-                        shown.mark_shown();
+            // Steam's game log, once per look whatever the scan found, so it is never behind the folder.
+            if let Some(log) = log.as_mut() {
+                log.poll(self.ctx.files.as_ref());
+            }
+            let in_folder = pids.as_ref().is_some_and(|pids| !pids.is_empty());
+            // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) counts
+            // only while Steam still runs; a probe that cannot tell keeps it, as in [`Self::follow`].
+            let by_log = !in_folder
+                && log.as_ref().is_some_and(SteamLaunchLog::run_open)
+                && crate::adoption::mac_steam_running(&self.ctx) != Some(false);
+            if self.stopped() {
+                return;
+            }
+            if in_folder || by_log {
+                gone = 0;
+                let listed = Self::listed(pids.as_deref().unwrap_or_default());
+                let shown = &self.handle;
+                self.transition(|st| {
+                    if st.playing_sent {
+                        return None;
+                    }
+                    st.playing_sent = true;
+                    shown.mark_shown();
+                    if in_folder {
                         log::info!(
                             "SteamGame.watch: appId {app_id} running: pids [{listed}] under {folder}"
                         );
-                        Some("playing")
-                    });
-                    continue;
-                }
+                    } else {
+                        log::info!(
+                            "SteamGame.watch: appId {app_id} running: Steam's game log lists it as running"
+                        );
+                    }
+                    Some("playing")
+                });
+            }
+            if pids.is_some() {
+                fails = 0;
+            }
+            if in_folder || by_log {
+                continue;
+            }
+            if pids.is_some() {
                 if self.playing_sent() {
                     gone += 1;
                     if gone >= self.opts.gone_scans {
@@ -2175,7 +2203,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         assert_eq!(*locked(&fake.statuses), vec!["launching"]);
@@ -2211,7 +2239,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         std::thread::sleep(Duration::from_millis(150));
         let at = Instant::now();
@@ -2237,7 +2265,7 @@ mod tests {
             ..WatchOptions::default()
         };
         let at = Instant::now();
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         let took = at.elapsed();
         assert!(
@@ -2263,7 +2291,7 @@ mod tests {
             ..WatchOptions::default()
         };
         let (ctx_late, host_late) = (ctx(&late, "win32"), host(&late));
-        let started = start_watch(&ctx_late, &host_late, "900300", opts);
+        let started = start_watch(&ctx_late, &host_late, "900300", opts, None);
         started.wait_decided();
         std::thread::sleep(Duration::from_millis(50));
         locked(&late.held)
@@ -2283,7 +2311,7 @@ mod tests {
             ..Fake::default()
         });
         let (ctx_early, host_early) = (ctx(&early, "win32"), host(&early));
-        let started = start_watch(&ctx_early, &host_early, "900300", opts);
+        let started = start_watch(&ctx_early, &host_early, "900300", opts, None);
         wait_until("the hold to be taken", || locked(&early.held).is_some());
         locked(&early.held)
             .as_ref()
@@ -2305,8 +2333,8 @@ mod tests {
             poll: Duration::from_secs(60),
             ..WatchOptions::default()
         };
-        let first = start_watch(&ctx, &host, "900300", opts);
-        let second = start_watch(&ctx, &host, "900300", opts);
+        let first = start_watch(&ctx, &host, "900300", opts, None);
+        let second = start_watch(&ctx, &host, "900300", opts, None);
         assert_eq!(second.status, WatchStatus::AlreadyWatching);
         assert!(second.decided());
         assert!(Arc::ptr_eq(
@@ -2329,7 +2357,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         assert_eq!(*locked(&fake.statuses), vec!["launching"]);
         // The poller now reports the game: the watch ends at its next look.
@@ -2386,7 +2414,7 @@ mod tests {
         meanwhile: impl FnOnce(),
     ) {
         let ctx = ctx(fake, platform);
-        let started = start_watch(&ctx, host, "900300", whole_watch(start_window));
+        let started = start_watch(&ctx, host, "900300", whole_watch(start_window), None);
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         meanwhile();
@@ -2574,7 +2602,7 @@ mod tests {
                 max_empty_while_reported: u32::MAX,
                 ..whole_watch(SHORT)
             };
-            let started = start_watch(&ctx, &host, "900300", opts);
+            let started = start_watch(&ctx, &host, "900300", opts, None);
             wait_until("the watch to settle", || started.settled());
             assert_eq!(*locked(&fake.statuses), ["launching", "done"]);
             assert_eq!(
