@@ -23,3 +23,10 @@ What the user types has no effect. Found by reading the code on 2026-12-30 (quic
   bridge: exe, Steam's arguments, known-fix arguments.
 - A native launch goes through `steam://rungameid/{appId}`, which carries no arguments. Decide what the field does there, or hide
   it.
+
+## Progress
+
+2026-12-30, quick 261230-vqa (`f761092832`): fixed. The arguments come last on every Steam route: the bridge (normal, DRM mode and
+without Steam), Launch without Steam on macOS, Windows and Linux, and bottled Steam. User decision for a launch through the Steam app:
+send them in the link (`steam://run/<id>//<args>/`). Arguments that do not split refuse the Play with a notification. Not run live; see
+`2026-12-30-live-check-of-launch-arguments-for-steam-games.md`.

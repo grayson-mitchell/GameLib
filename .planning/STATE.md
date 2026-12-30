@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-v58: a Steam game with its own launcher shows Playing on macOS, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-vqa: launch arguments work for Steam games, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3007,6 +3007,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-vmk | Godot games get nvapi64 disabled for their own exe under CrossOver, on every launch path; live check passed on Our Free World Demo, Overlooting owed | 2026-12-30 | f6f8440d76 | — | [261230-vmk-detect-godot-games-and-disable-nvapi64](./quick/261230-vmk-detect-godot-games-and-disable-nvapi64/) |
 | 261230-tzd | Bridged games can open steam:// links: every bridge launch registers winebrowser.exe for steam in a bottle without a handler; live check passed (All Will Fall Workshop button) | 2026-12-30 | b697d26666 | — | [261230-tzd-bridged-games-open-steam-links](./quick/261230-tzd-bridged-games-open-steam-links/) |
 | 261230-v58 | macOS: the watch of a Steam launch reads Steam's game log, so a game with its own launcher shows Playing and gets no false notice; live check owed (Stellaris) | 2026-12-30 | 9eb8f3546e | — | [261230-v58-steam-launch-watch-reads-steam-s-game-lo](./quick/261230-v58-steam-launch-watch-reads-steam-s-game-lo/) |
+| 261230-vqa | The per-game launch arguments reach Steam games on every launch route; through the Steam app they go in the steam:// link; live check owed | 2026-12-30 | f761092832 | — | [261230-vqa-steam-per-game-launch-arguments](./quick/261230-vqa-steam-per-game-launch-arguments/) |
 
 ## Deferred Items
 
