@@ -1135,7 +1135,7 @@
             "alreadyLaunching": "This game is already starting. Wait for its window to open.",
             "cloudConflict": "Steam has a different save in the cloud. Open Steam to sort it out.",
             "cloudOff": {
-                "body": "The game is running without Steam Cloud this time. Saves you make now stay on this Mac.",
+                "body": "The game is running without Steam Cloud this time. New saves will not reach the cloud, and a game that only saves there may not save at all.",
                 "title": "Steam Cloud is off this time"
             },
             "cloudStale": {

@@ -22,7 +22,7 @@ const APP: &str = "206060";
 
 const OFF_TITLE: &str = "Steam Cloud is off this time";
 const OFF_BODY: &str =
-    "The game is running without Steam Cloud this time. Saves you make now stay on this Mac.";
+    "The game is running without Steam Cloud this time. New saves will not reach the cloud, and a game that only saves there may not save at all.";
 const STALE_TITLE: &str = "Your saves may be out of date";
 const STALE_BODY: &str = "GameLib could not get your latest Steam Cloud saves before the game started. Check that your save is the one you expect.";
 const CONFLICT: &str = "Steam has a different save in the cloud. Open Steam to sort it out.";

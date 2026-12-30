@@ -159,7 +159,7 @@ pub fn notify_cloud_off(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVer
     let none = Map::new();
     let mut body = ports.copy(
         "gamelib:steam.bridge.cloudOff.body",
-        "The game is running without Steam Cloud this time. Saves you make now stay on this Mac.",
+        "The game is running without Steam Cloud this time. New saves will not reach the cloud, and a game that only saves there may not save at all.",
         &none,
     );
     if reason == CloudOff::Conflict {
