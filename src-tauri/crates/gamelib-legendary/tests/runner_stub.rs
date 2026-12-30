@@ -456,3 +456,72 @@ async fn a_repair_names_its_game_log_in_the_runner_log() {
     let named = format!("Output: games/{APP}_legendary/repair.log");
     assert!(runner.contains(&named), "{runner}");
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Install info and a refused certificate (quick 261231-dm2)
+// ---------------------------------------------------------------------------------------------------------
+
+/// What legendary 0.21.0 prints when its own update check is refused: it carries on (seen live, cut).
+const UPDATE_CHECK_LINE: &str = "[Core] WARNING: Checking for Legendary updates failed: SSLError(MaxRetryError(\"HTTPSConnectionPool(host='api.legendary.gl', port=443): Max retries exceeded (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed')))\"))\n";
+/// What it prints when the login is refused, which ends the run (seen live, cut).
+const LOGIN_LINES: &str = "[Core] ERROR: HTTP request for login failed: SSLError(MaxRetryError(\"HTTPSConnectionPool(host='account-public-service-prod03.ol.epicgames.com', port=443): Max retries exceeded (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed')))\"))\n[cli] ERROR: Log in failed!\n";
+
+/// `legendary_get_install_info` over a legendary that prints `stderr`, then `stdout`, and exits with `code`: the
+/// answer, the runs it took, and every line logged.
+async fn install_info_of(
+    stdout: &str,
+    stderr: &str,
+    code: i32,
+) -> (Result<serde_json::Value, String>, usize, String) {
+    let (rig, log) = Rig::logged();
+    let case = rig.tmp.path().join("install-info");
+    std::fs::create_dir_all(&case).unwrap();
+    let mut chunks = vec![json!({ "pipe": "stderr", "text": stderr, "delayMs": 0 })];
+    if !stdout.is_empty() {
+        chunks.push(json!({ "pipe": "stdout", "text": stdout, "delayMs": 0 }));
+    }
+    std::fs::write(case.join("chunks.json"), json!(chunks).to_string()).unwrap();
+    std::fs::write(
+        case.join("meta.json"),
+        json!({ "exit": { "code": code, "signal": null } }).to_string(),
+    )
+    .unwrap();
+    let args = [
+        json!({ "appName": APP, "installPlatform": "Windows" }),
+        rig.host(&case),
+    ];
+    let answer = dispatch("legendary_get_install_info", &args, &rig.ctx).await;
+    (answer, rig.spawn_count(), log.all().join("\n"))
+}
+
+fn unread(leaf: &str) -> Result<serde_json::Value, String> {
+    Err(format!(
+        "Failed to parse install info for {APP} with: {leaf}"
+    ))
+}
+
+#[tokio::test]
+async fn an_install_info_run_refused_for_a_certificate_ends_in_the_fixed_word() {
+    let stderr = format!("{UPDATE_CHECK_LINE}{LOGIN_LINES}");
+    let (answer, runs, lines) = install_info_of("", &stderr, 1).await;
+    assert_eq!(answer, unread("certificate-rejected"));
+    assert_eq!(runs, 1);
+    for text in ["CERTIFICATE_VERIFY_FAILED", "epicgames.com", "Max retries"] {
+        assert!(!lines.contains(text), "{text} reached a log: {lines}");
+    }
+}
+
+/// The update check's line says nothing: legendary carries on past it.
+#[tokio::test]
+async fn a_refused_update_check_alone_is_not_the_cause() {
+    let (answer, _, _) = install_info_of("", UPDATE_CHECK_LINE, 1).await;
+    assert_eq!(answer, unread("invalid-json"));
+}
+
+#[tokio::test]
+async fn an_install_info_answer_after_a_refused_update_check_is_the_info() {
+    let info = "{\"manifest\": {\"download_size\": 5}}\n";
+    let (answer, runs, _) = install_info_of(info, UPDATE_CHECK_LINE, 0).await;
+    assert_eq!(answer, Ok(json!({ "manifest": { "download_size": 5 } })));
+    assert_eq!(runs, 1);
+}
