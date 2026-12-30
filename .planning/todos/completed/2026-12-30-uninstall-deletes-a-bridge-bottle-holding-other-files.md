@@ -38,3 +38,6 @@ there, reinstall; (3) add a folder while the box is open, press Yes, look for th
 2026-12-31, review fixes (`cfe5dddcf4`, `266b121097`): a game lying directly in a folder of a bottle user was not named and is now; a
 damaged manifest, a part-way delete and an unfinished update no longer give a wrong answer; a bottle kept or refused for what it holds
 says so; the texts name the bottle's folder on disk instead of CrossOver. The live checks above are still owed.
+
+2026-12-31, merged as `af9968a1e5`. The finished scan was run read-only over the 36 real bridge bottles on this Mac: nothing listed in any.
+The checks in the app itself are still owed.

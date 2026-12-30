@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T20:04:10.821Z"
+last_updated: "2026-12-30T21:33:42.198Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: ff5405e85b5297f746df528f1fd34742a41301ee
+state_head: af9968a1e526e4cfd572caf71899c53b6cafcbaa
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-dsi: trimmed script paths and a dialog for an after script that cannot start
+Last activity: 2026-12-31 — Completed quick task 261231-cdj: uninstall names what else a bridge bottle holds and can keep the bottle
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3011,6 +3011,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-vn4 | Steam Cloud for bridged games: Steam downloads the game's cloud files before each launch, and cloud reads and writes work only after Steam reports that download OK; otherwise the game runs with cloud off and GameLib says so; live check passed 2026-12-31: Portal's settings synced to a second machine and back | 2026-12-31 | f487fa6d35 | — | [261230-vn4-steam-cloud-for-bridged-games-launch-dow](./quick/261230-vn4-steam-cloud-for-bridged-games-launch-dow/) |
 | 261231-dsi | Typed paths lose the whitespace around them, and an after-exit script that is missing or cannot start shows a dialog, owed scripts included | 2026-12-31 | a4a43b7795 | — | [261231-dsi-trim-launch-script-paths-and-tell-the-us](./quick/261231-dsi-trim-launch-script-paths-and-tell-the-us/) |
 | 337 | Build the macOS onedir runners on macos-15 (macos-14 retired); workflow not dispatched | 2026-12-31 | ff5405e85b | — | — |
+| 261231-cdj | Uninstall names what else a bridge bottle holds, can keep the bottle, and refuses if it changed; live checks owed | 2026-12-31 | af9968a1e5 | live checks owed | [261231-cdj-warn-before-uninstall-deletes-a-bridge-b](./quick/261231-cdj-warn-before-uninstall-deletes-a-bridge-b/) |
 
 ## Deferred Items
 
