@@ -52,6 +52,7 @@ const DELTAS: &[&str] = &[
     "gog-manifest-restore-parse-failure-logs-length-only",
     "gog-redist-check-parse-failure-logs-length-only",
     "gog-update-cdn-failure-logs-the-axios-category",
+    "gog-update-list-names-the-version-on-offer",
 ];
 
 /// Delta `gog-update-cdn-failure-logs-the-axios-category`: the cases whose recorded Debug line quotes the Node socket error of a
@@ -338,7 +339,28 @@ async fn drive_offline_installer(rig: &Rig, case: &Value) -> Result<Driven, Stri
 async fn drive_updates(rig: &Rig) -> Result<Driven, String> {
     refresh_installed(&rig.ctx);
     let answer = dispatch("gog_list_updateable", &[host_arg()], &rig.ctx).await?;
-    Ok(driven(answer))
+    Ok(driven(names_of(&answer)?))
+}
+
+/// Delta `gog-update-list-names-the-version-on-offer`: the names of the update list's entries, which is what the recording
+/// holds. An entry whose keys are not exactly `appName` and `target` fails.
+fn names_of(answer: &Value) -> Result<Value, String> {
+    let entries = answer.as_array().ok_or("the update list is not a list")?;
+    let names = entries
+        .iter()
+        .map(|entry| {
+            let mut keys: Vec<&str> = entry
+                .as_object()
+                .map(|object| object.keys().map(String::as_str).collect())
+                .unwrap_or_default();
+            keys.sort_unstable();
+            match keys == ["appName", "target"] {
+                true => Ok(entry["appName"].clone()),
+                false => Err(format!("not an update list entry: {entry}")),
+            }
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(Value::Array(names))
 }
 
 /// The steps of a table case, each noted as `call <name>` first, as the recording's `callEach` did.
@@ -1434,14 +1456,19 @@ async fn a_linux_install_is_updateable_only_when_the_installer_version_differs()
         format!("{{\"os\":\"linux\",\"version\":\"{version}\",\"language\":\"en-US\"}}")
     };
     let windows = "{\"os\":\"windows\",\"version\":\"1.0\",\"language\":\"en-US\"}".to_string();
+    let offered = |target: Value| json!([{ "appName": GAME_A, "target": target }]);
+    let unnamed = "{\"os\":\"linux\",\"language\":\"en-US\"}".to_string();
+    let numbered = "{\"os\":\"linux\",\"version\":2,\"language\":\"en-US\"}".to_string();
     let answers = [
-        (installers(&linux("1.0")), false),
-        (installers(&linux("2.0")), true),
-        (installers(&windows), false),
-        (installers(""), false),
-        (json!("not json"), false),
+        (installers(&linux("1.0")), json!([])),
+        (installers(&linux("2.0")), offered(json!("2.0"))),
+        (installers(&unnamed), offered(Value::Null)),
+        (installers(&numbered), offered(Value::Null)),
+        (installers(&windows), json!([])),
+        (installers(""), json!([])),
+        (json!("not json"), json!([])),
     ];
-    for (body, updateable) in answers {
+    for (body, expected) in answers {
         let mut case = case.clone();
         case["http"][0]["response"]["body"] = body.clone();
         let rig = library_golden::build_rig(&name, &case).expect("the rig");
@@ -1449,11 +1476,6 @@ async fn a_linux_install_is_updateable_only_when_the_installer_version_differs()
         let answer = dispatch("gog_list_updateable", &[host_arg()], &rig.ctx)
             .await
             .expect("answers");
-        let expected = if updateable {
-            json!([GAME_A])
-        } else {
-            json!([])
-        };
         assert_eq!(answer, expected, "{body}");
     }
     // No answer at all (the request fails).
@@ -1465,6 +1487,45 @@ async fn a_linux_install_is_updateable_only_when_the_installer_version_differs()
         .await
         .expect("answers");
     assert_eq!(answer, json!([]));
+}
+
+/// The update list names the version on offer: the etag of the manifest the CDN served, quotes included, and none when the
+/// manifest came without one. A manifest that is not modified, and a CDN that does not answer, are no update.
+#[tokio::test(start_paused = true)]
+async fn an_updateable_install_names_the_etag_of_the_served_manifest() {
+    let case_of = |wanted: &str| {
+        golden_cases("library")
+            .into_iter()
+            .find(|(name, _)| name == wanted)
+            .expect("the case")
+    };
+    let (name, served) = case_of("updates--darwin--etag-200-new");
+    let mut without_etag = served.clone();
+    without_etag["http"][1]["response"]["headers"] = json!({});
+    let mut not_modified = served.clone();
+    not_modified["http"][1]["response"]["status"] = json!(304);
+    let (unanswered_name, unanswered) = case_of("updates--darwin--cdn-error-is-304");
+    for (name, case, expected) in [
+        (
+            &name,
+            served,
+            json!([{ "appName": GAME_A, "target": "\"e2\"" }]),
+        ),
+        (
+            &name,
+            without_etag,
+            json!([{ "appName": GAME_A, "target": null }]),
+        ),
+        (&name, not_modified, json!([])),
+        (&unanswered_name, unanswered, json!([])),
+    ] {
+        let rig = library_golden::build_rig(name, &case).expect("the rig");
+        refresh_installed(&rig.ctx);
+        let answer = dispatch("gog_list_updateable", &[host_arg()], &rig.ctx)
+            .await
+            .expect("answers");
+        assert_eq!(answer, expected, "{name}");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------
