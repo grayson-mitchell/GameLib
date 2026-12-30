@@ -14,7 +14,7 @@
 //! | `Steam`, in both | [`STEAM_NORMAL`], loose files | `steamapps` | a folder that is not empty |
 //! | `steamapps` | [`STEAMAPPS_NORMAL`], loose files | `common` | a folder that is not empty |
 //! | `common` | the game's own folder (from its manifest), `Steamworks Shared`, `.DS_Store` | nothing | folders that are not empty, and files |
-//! | `users/<name>` | loose files, `AppData` apart from `AppData/Local/Programs`, `Application Data`, `Local Settings`, `Temp` | every other folder, and `AppData/Local/Programs` | a child folder of those that holds an `.exe` within 3 levels |
+//! | `users/<name>` | loose files, `AppData` apart from `AppData/Local/Programs`, `Application Data`, `Local Settings`, `Temp` | every other folder, and `AppData/Local/Programs` | one of those that holds an `.exe` itself, and each child folder of it that holds one within 3 levels |
 //!
 //! Not looked into: `windows`, `ProgramData`, the rest of `AppData`, and the game's own folder (so mods inside
 //! it are not named). Saves are not detected.
@@ -417,17 +417,12 @@ impl Scan {
     /// Whether `dir` holds an `.exe` within `levels` folder levels.
     fn holds_exe(&mut self, dir: &Path, levels: usize) -> bool {
         let entries = self.list(dir);
-        let exe = entries.iter().any(|(name, kind)| {
-            kind.is_file()
-                && Path::new(name)
-                    .extension()
-                    .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
-        });
-        exe || (levels > 1
-            && entries
-                .iter()
-                .filter(|(_, kind)| kind.is_dir())
-                .any(|(name, _)| self.holds_exe(&dir.join(name), levels - 1)))
+        entries.iter().any(is_program)
+            || (levels > 1
+                && entries
+                    .iter()
+                    .filter(|(_, kind)| kind.is_dir())
+                    .any(|(name, _)| self.holds_exe(&dir.join(name), levels - 1)))
     }
 
     /// Adds the entry at `parts` below the bottle to the report.
@@ -561,14 +556,27 @@ impl Scan {
         }
     }
 
-    /// Reports every child folder of `dir` that holds a program.
+    /// Reports `dir` itself when a program lies directly in it, and every child folder that holds one. A listed
+    /// parent does not stand for its children: a folder that appears in it later must be a new entry.
     fn program_folders(&mut self, dir: &Path, at: &[&OsStr]) {
-        for name in self.folders(dir) {
-            if self.holds_exe(&dir.join(&name), EXE_DEPTH) {
-                self.report(&[at, &[&name]].concat());
+        let entries = self.list(dir);
+        if entries.iter().any(is_program) {
+            self.report(at);
+        }
+        for (name, _) in entries.iter().filter(|(_, kind)| kind.is_dir()) {
+            if self.holds_exe(&dir.join(name), EXE_DEPTH) {
+                self.report(&[at, &[name.as_os_str()]].concat());
             }
         }
     }
+}
+
+/// Whether an entry is a Windows program: a file ending in `.exe`, in any case.
+fn is_program((name, kind): &Entry) -> bool {
+    kind.is_file()
+        && Path::new(name)
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("exe"))
 }
 
 #[cfg(test)]
@@ -664,6 +672,10 @@ mod tests {
             "drive_c/users/crossover/Local Settings/Foo/a.exe",
             "drive_c/users/crossover/Temp/Foo/a.exe",
             "drive_c/users/Public/Documents/notes/a.txt",
+            // What Windows itself leaves directly in these: shortcuts and settings, no program.
+            "drive_c/users/crossover/Desktop/Steam.lnk",
+            "drive_c/users/crossover/Start Menu/desktop.ini",
+            "drive_c/users/Public/Desktop/Steam.lnk",
         ] {
             b.file(file);
         }
@@ -770,6 +782,29 @@ mod tests {
                 "drive_c/users/x/AppData/Local/Programs/Tool",
                 "drive_c/users/x/Desktop/Third",
                 "drive_c/users/x/Documents/Foo",
+            ])
+        );
+    }
+
+    /// CR-01: a game that lies directly in a user's folder is named by that folder, and a listed folder never
+    /// hides the program folders inside it.
+    #[test]
+    fn a_users_folder_that_directly_holds_an_exe_is_named_and_so_are_its_program_folders() {
+        let b = Bottle::new();
+        b.file("drive_c/users/crossover/MyGame/MyGame.exe");
+        b.file("drive_c/users/crossover/MyGame/MyGame_Data/level0");
+        b.file("drive_c/users/crossover/MyGame/Mods/Other/other.exe");
+        b.file("drive_c/users/x/Desktop/game.exe");
+        b.file("drive_c/users/x/Desktop/Third/third.exe");
+        b.file("drive_c/users/x/AppData/Local/Programs/LOOSE.EXE");
+        assert_eq!(
+            b.scan(),
+            found(&[
+                "drive_c/users/crossover/MyGame",
+                "drive_c/users/crossover/MyGame/Mods",
+                "drive_c/users/x/AppData/Local/Programs",
+                "drive_c/users/x/Desktop",
+                "drive_c/users/x/Desktop/Third",
             ])
         );
     }
