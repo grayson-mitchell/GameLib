@@ -3,6 +3,7 @@ import { makeHandlerInvoker } from '../ipc'
 export const removeShortcut = makeHandlerInvoker('removeShortcut')
 export const addShortcut = makeHandlerInvoker('addShortcut')
 export const moveInstall = makeHandlerInvoker('moveInstall')
+export const getInterruptedMoves = makeHandlerInvoker('getInterruptedMoves')
 export const changeInstallPath = makeHandlerInvoker('changeInstallPath')
 export const enableEosOverlay = makeHandlerInvoker('enableEosOverlay')
 export const disableEosOverlay = makeHandlerInvoker('disableEosOverlay')

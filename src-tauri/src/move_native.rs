@@ -12,6 +12,9 @@
 //! - A Steam move is Steam's: the request goes through the bundled helper, a quit while it runs sends
 //!   `steaminstall_cancel`, and a move Steam settles is followed by the in-process install-state reconcile (98.2-17).
 //!
+//! The same env answers what an interrupted move left behind (quick 261230-l01): [`interrupted_moves_with`] lists this
+//! game's unfinished moves for the Install tab.
+//!
 //! The move's log lines are the TypeScript's, which name the destination as `gamelib.log` always did; the shell adds no
 //! line of its own that names a path or a title.
 
@@ -29,11 +32,15 @@ use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{global_settings_merged, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_launch::move_install::resume_folder;
+use gamelib_launch::move_leftover::{leftover_state, LeftoverState};
+use gamelib_launch::move_record::{unfinished_moves, HeldMove};
 use gamelib_log::Prefix;
+use serde::Serialize;
 use serde_json::{json, Map, Value};
 
 use crate::game_in_flight::GamesInFlight;
-use crate::game_native::{ProdReads, RunnerReads};
+use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
 use crate::in_app_dialog::{DialogFrame, RaisePolicy};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::safety_dispatch::{inject_census_over, CensusStores};
@@ -138,6 +145,15 @@ impl MoveEnv {
         });
         out
     }
+}
+
+/// The install path a library entry records.
+fn install_path_of(entry: &Value) -> Option<String> {
+    entry
+        .get("install")?
+        .get("install_path")?
+        .as_str()
+        .map(str::to_string)
 }
 
 /// `MovePorts` for one game over one env.
@@ -278,11 +294,7 @@ impl SteamMovePorts for ProdPorts<'_> {
     }
 
     fn install_path(&self) -> Option<String> {
-        self.entry()?
-            .get("install")?
-            .get("install_path")?
-            .as_str()
-            .map(str::to_string)
+        install_path_of(&self.entry()?)
     }
 
     fn begin_request(&self) -> Result<(), String> {
@@ -353,6 +365,105 @@ pub(crate) async fn move_with(env: MoveEnv, request: MoveRequest) -> Result<(), 
         )
     })
     .await?
+}
+
+// ---------------------------------------------------------------------------------------------
+// What an interrupted move left behind
+// ---------------------------------------------------------------------------------------------
+
+/// One unfinished move of a game, as the Install tab shows it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InterruptedMove {
+    /// Names the record to `deleteMoveLeftover`; the renderer never sends a folder to delete.
+    id: String,
+    /// The folder the move left behind.
+    folder: String,
+    /// The folder `moveInstall` is asked to move into to go on, `None` when the move cannot go on from where the game
+    /// is now.
+    resume_into: Option<String>,
+}
+
+/// The stores whose movers write records: a Steam game is moved by the Steam client, and a sideloaded one not at all.
+fn writes_move_records(runner: Runner) -> bool {
+    matches!(runner, Runner::Legendary | Runner::Gog | Runner::Nile)
+}
+
+/// Where the game is installed now, `None` when its library entry names no folder.
+fn installed_at(env: &MoveEnv, runner: Runner, app_name: &str) -> Option<String> {
+    let entry = env.shell.library_entry(runner.as_str(), app_name)?;
+    install_path_of(&entry).filter(|path| !path.is_empty())
+}
+
+/// This game's own unfinished moves.
+fn held_moves(env: &MoveEnv, runner: Runner, app_name: &str) -> Vec<HeldMove> {
+    let mut held = unfinished_moves(&env.app_folder);
+    held.retain(|held| held.runner == runner.as_str() && held.app_name == app_name);
+    held
+}
+
+/// The leftovers of this game's interrupted moves. It does not look at the claim, which a move holds until after its
+/// `done` status: a list that answered nothing then would hide the line right after a failed move.
+///
+/// The record of a leftover that is gone is removed, and only under a fresh claim: a move that runs writes its record
+/// before its destination exists.
+pub(crate) fn interrupted_moves_with(
+    env: &MoveEnv,
+    runner: Runner,
+    app_name: &str,
+) -> Vec<InterruptedMove> {
+    if !writes_move_records(runner) {
+        return Vec::new();
+    }
+    let Some(install) = installed_at(env, runner, app_name) else {
+        return Vec::new();
+    };
+    held_moves(env, runner, app_name)
+        .into_iter()
+        .filter_map(|held| match leftover_state(&held, Some(&install)) {
+            LeftoverState::There => Some(InterruptedMove {
+                resume_into: (held.from == install)
+                    .then(|| resume_folder(cfg!(windows), &held.from, &held.to))
+                    .flatten(),
+                folder: held.to,
+                id: held.id,
+            }),
+            LeftoverState::Gone => {
+                if let Some(_claim) = env.in_flight.claim(runner, app_name) {
+                    // Looked at again under the claim: a move may have filled it since.
+                    if leftover_state(&held, Some(&install)) == LeftoverState::Gone {
+                        held.record(&env.app_folder).clear();
+                    }
+                }
+                None
+            }
+            LeftoverState::Hidden => None,
+        })
+        .collect()
+}
+
+/// What the list answers when the engine context is not installed yet.
+const LIST_NOT_READY: &str = "getInterruptedMoves:not-ready";
+
+/// `getInterruptedMoves`: the Install tab's read of this game's unfinished moves. It takes no registrant: it starts
+/// nothing that must end before exit.
+pub(crate) fn get_interrupted_moves(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, word) = parse_get_game_info(&args)
+            .map_err(|(path, code)| invalid_args("getInterruptedMoves", &[path], &[code]))?;
+        let engine = engine_dispatch::engine_ctx()
+            .cloned()
+            .ok_or_else(|| LIST_NOT_READY.to_string())?;
+        let env = MoveEnv::production(engine, NATIVE.get().cloned());
+        // A plain thread: the library read blocks on the runtime.
+        let moves = on_plain_thread("getInterruptedMoves", move || {
+            Runner::parse(word)
+                .map(|runner| interrupted_moves_with(&env, runner, &app_name))
+                .unwrap_or_default()
+        })
+        .await?;
+        Ok(json!(moves))
+    })
 }
 
 /// The native context the boot built, for a caller that has none of its own.
@@ -524,8 +635,10 @@ mod tests {
     use crate::uninstall_native::tests::Rig as UninstallRig;
     use crate::uninstall_native::uninstall_with;
     use gamelib_app::uninstall::UninstallRequest;
+    use gamelib_launch::move_record::MoveRecord;
     use gamelib_launch::runner::RunnerName;
     use gamelib_testutil::FakeHome;
+    use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
     use std::sync::mpsc;
@@ -570,6 +683,8 @@ mod tests {
         calls: Mutex<Vec<(String, Value)>>,
         /// The Steam library entry's install folder, which the reconcile rewrites to `reconciled`.
         steam_install: Mutex<Option<String>>,
+        /// Install folders put into the library entries, by app name, as the store's own entry carries one.
+        installs: Mutex<BTreeMap<String, String>>,
         reconciled: Mutex<Option<String>>,
         shutdown: Shutdown,
         /// Exit begins while the Steam request runs.
@@ -640,6 +755,9 @@ mod tests {
                 if let Some(path) = self.steam_install.lock().unwrap().as_ref() {
                     entry["install"] = json!({ "install_path": path });
                 }
+            }
+            if let Some(path) = self.installs.lock().unwrap().get(app_name) {
+                entry["install"] = json!({ "install_path": path });
             }
             Some(entry)
         }
@@ -767,6 +885,7 @@ mod tests {
                 stores: Arc::clone(&stores),
                 calls: Mutex::new(Vec::new()),
                 steam_install: Mutex::new(None),
+                installs: Mutex::new(BTreeMap::new()),
                 reconciled: Mutex::new(None),
                 shutdown: Shutdown::new(),
                 quit_mid_request: Mutex::new(false),
@@ -810,6 +929,15 @@ mod tests {
                 shutdown: Shutdown::new(),
                 ..self.env()
             }
+        }
+
+        /// Puts `path` into the game's library entry as its install folder.
+        fn installed_at(&self, app_name: &str, path: &Path) {
+            self.shell
+                .installs
+                .lock()
+                .unwrap()
+                .insert(app_name.to_string(), path.to_string_lossy().into_owned());
         }
 
         /// `hook` runs on the plain thread of the next move, first thing in its store op.
@@ -1234,6 +1362,120 @@ mod tests {
             rig.request(Runner::Gog, "g1", &rig.root().join("moved")),
         ));
         assert_eq!(after, Ok(()));
+    }
+
+    /// One record of an unfinished move, in the rig's app folder.
+    fn unfinished(rig: &Rig, runner: &str, app_name: &str, from: &Path, to: &Path) -> HeldMove {
+        let app_folder = rig.home.root();
+        MoveRecord {
+            app_folder,
+            runner,
+            app_name,
+            from: &from.to_string_lossy(),
+            to: &to.to_string_lossy(),
+        }
+        .write()
+        .unwrap();
+        let to = to.to_string_lossy();
+        unfinished_moves(app_folder)
+            .into_iter()
+            .find(|held| held.to == to && held.app_name == app_name && held.runner == runner)
+            .expect("the record just written")
+    }
+
+    /// The rig's Amazon game `n1`, installed, with a leftover of the same folder name in `moved`.
+    fn interrupted_n1(rig: &Rig) -> (PathBuf, PathBuf, HeldMove) {
+        let install = rig.root().join("Games/n1");
+        let leftover = rig.root().join("moved/n1");
+        fs::create_dir_all(&install).unwrap();
+        fs::create_dir_all(&leftover).unwrap();
+        rig.installed_at("n1", &install);
+        let held = unfinished(rig, "nile", "n1", &install, &leftover);
+        (install, leftover, held)
+    }
+
+    fn listed(rig: &Rig, runner: Runner, app_name: &str) -> Value {
+        json!(interrupted_moves_with(&rig.env(), runner, app_name))
+    }
+
+    #[test]
+    fn move_native_the_list_answers_a_leftover_with_the_folder_to_resume_into() {
+        let rig = Rig::new();
+        let (_, leftover, held) = interrupted_n1(&rig);
+        assert_eq!(
+            listed(&rig, Runner::Nile, "n1"),
+            json!([{ "id": held.id, "folder": leftover, "resumeInto": rig.root().join("moved") }])
+        );
+
+        // The game is somewhere else than where that move took it from: it cannot go on.
+        let elsewhere = rig.root().join("was/n1");
+        let moved_since = unfinished(&rig, "nile", "n1", &elsewhere, &leftover);
+        assert_eq!(
+            listed(&rig, Runner::Nile, "n1"),
+            json!([{ "id": moved_since.id, "folder": leftover, "resumeInto": null }])
+        );
+    }
+
+    #[test]
+    fn move_native_the_list_is_empty_without_records_to_show_and_names_no_other_game() {
+        let rig = Rig::new();
+        let (install, leftover, _) = interrupted_n1(&rig);
+        // Another game's record, a Steam and a sideload one, and one of a game the library does not know.
+        for (runner, app_name) in [
+            ("gog", "g1"),
+            ("steam", "440"),
+            ("sideload", "s1"),
+            ("nile", "nope"),
+        ] {
+            unfinished(&rig, runner, app_name, &install, &leftover);
+        }
+
+        assert_eq!(listed(&rig, Runner::Steam, "440"), json!([]));
+        assert_eq!(listed(&rig, Runner::Sideload, "s1"), json!([]));
+        assert_eq!(listed(&rig, Runner::Nile, "nope"), json!([]));
+        assert_eq!(
+            listed(&rig, Runner::Nile, "n1").as_array().unwrap().len(),
+            1
+        );
+    }
+
+    #[test]
+    fn move_native_a_leftover_that_is_gone_loses_its_record_but_not_while_the_game_is_claimed() {
+        let rig = Rig::new();
+        let install = rig.root().join("Games/n1");
+        fs::create_dir_all(&install).unwrap();
+        rig.installed_at("n1", &install);
+        let gone = unfinished(&rig, "nile", "n1", &install, &rig.root().join("moved/n1"));
+        let unplugged = unfinished(
+            &rig,
+            "nile",
+            "n1",
+            &install,
+            &rig.root().join("unplugged/Games/n1"),
+        );
+        let file = |held: &HeldMove| held.record(rig.home.root()).file();
+
+        let claim = rig.in_flight.claim(Runner::Nile, "n1").unwrap();
+        assert_eq!(listed(&rig, Runner::Nile, "n1"), json!([]));
+        assert!(file(&gone).exists(), "cleared under a running operation");
+
+        drop(claim);
+        assert_eq!(listed(&rig, Runner::Nile, "n1"), json!([]));
+        assert!(!file(&gone).exists());
+        assert!(file(&unplugged).exists(), "an unplugged disk's record went");
+        assert!(!rig.in_flight.is_held(Runner::Nile, "n1"));
+    }
+
+    #[test]
+    fn move_native_the_list_answers_while_the_game_is_claimed() {
+        let rig = Rig::new();
+        interrupted_n1(&rig);
+        let _claim = rig.in_flight.claim(Runner::Nile, "n1").unwrap();
+
+        assert_eq!(
+            listed(&rig, Runner::Nile, "n1").as_array().unwrap().len(),
+            1
+        );
     }
 
     #[test]

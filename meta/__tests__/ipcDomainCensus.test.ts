@@ -279,7 +279,8 @@ describe('ipc per-domain declarations (D-09/D-10/D-11)', () => {
     // debug/epic-at-boot (2026-12-24): isLoggedIn and getEpicGamesStatus (NativeAsync) are deleted outright (no caller), net -2:
     // 290 -> 288. The floor below stays: 288 clears it.
     // quick 261229-c3e (2026-12-29): the two link channels of Epic's code form deleted with it, net -2: 286.
-    expect(total).toBe(286)
+    // quick 261230-l01 (2026-12-30): +1 NativeAsync (getInterruptedMoves, a new native `app-shell` channel): 287.
+    expect(total).toBe(287)
     // Floor (Phase 67): originally measured - 6. Re-measured at 290 after quick 261115-tk8's deliberate
     // six-channel deletion and quick 261117-p38's two added channels (288 + 2), so the floor moves
     // 290 -> 284 and the parse-miss margin stays the same 6.

@@ -260,6 +260,22 @@ fn destination_of(windows: bool, new_base: &str, install_path: &str) -> Option<S
     ))
 }
 
+/// The folder a resumed move of `from` is asked to go into, so that it lands in `to` again: `to` without its last
+/// folder name (no trailing separator, except at a root), and only when [`destination_of`] that folder is exactly `to`.
+/// `None` for a `to` such a move would not compute again, which includes one with another folder name than `from`. This
+/// is the one place that turns a record back into a move.
+pub fn resume_folder(windows: bool, from: &str, to: &str) -> Option<String> {
+    let is_sep = |c: char| c == '/' || (windows && c == '\\');
+    let cut = to.rfind(is_sep)?;
+    let mut base = to[..cut].to_string();
+    // A root keeps its separator: nothing is left of `/`, and a bare drive (`C:`) names the drive's current folder.
+    let bare_drive = windows && base.len() == 2 && base.ends_with(':');
+    if base.is_empty() || bare_drive {
+        base.push_str(&to[cut..=cut]);
+    }
+    (destination_of(windows, &base, from).as_deref() == Some(to)).then_some(base)
+}
+
 /// What std's `Path::file_name` answers for `path` on the target platform. Posix splits on `/` only; win32 splits on
 /// `/` and on a backslash. Trailing separators and `.` segments are ignored. `None` for an empty path, a root (`/`,
 /// a lone separator, a drive spec or a UNC root) and a path whose last segment is `..`.
@@ -709,7 +725,7 @@ fn reason_category(items: &[gamelib_safety::wire::Item]) -> String {
 /// A path with a root and no drive (`\Games\x` on Windows) as the movers would read it: against the current drive.
 /// The guard takes absolute paths only. A path that is already absolute, or has no root, is kept, so a relative one is
 /// still refused. On a POSIX host every rooted path is absolute.
-fn on_current_drive(path: String) -> String {
+pub(crate) fn on_current_drive(path: String) -> String {
     let read = std::path::Path::new(&path);
     if read.has_root() && !read.is_absolute() {
         // `join` of a rooted path with no drive keeps the base's drive and replaces the rest.
@@ -3518,5 +3534,45 @@ mod tests {
         .write()
         .unwrap();
         assert_eq!(runs(&input), 1, "its own unfinished move");
+    }
+
+    #[test]
+    fn resume_folder_gives_back_the_picked_folder_and_the_move_into_it_matches_the_record() {
+        for (windows, picked, from) in [
+            (false, "/mnt/other disk", "/x/old/My Game"),
+            (false, "/", "/x/old/game"),
+            (true, "D:\\Games", "C:\\Old\\game"),
+            (true, "D:\\", "C:\\Old\\game"),
+            (true, "\\\\server\\share", "C:\\Old\\game"),
+        ] {
+            let folder = app_folder();
+            let to = destination_of(windows, picked, from).unwrap();
+            let record = |to| MoveRecord {
+                app_folder: folder.path(),
+                runner: "legendary",
+                app_name: "app",
+                from,
+                to,
+            };
+            record(&to).write().unwrap();
+
+            let resumed = resume_folder(windows, from, &to);
+
+            assert_eq!(resumed.as_deref(), Some(picked), "{to}");
+            let again = destination_of(windows, &resumed.unwrap(), from).unwrap();
+            assert!(record(&again).matches(), "{again}");
+        }
+    }
+
+    #[test]
+    fn resume_folder_answers_none_for_a_destination_that_move_would_not_compute() {
+        for (from, to) in [
+            ("/x/old/other", "/mnt/other/game"),
+            ("/x/old/game", "game"),
+            ("/x/old/game", "/mnt/other/./game"),
+            ("/", "/mnt/other/game"),
+        ] {
+            assert_eq!(resume_folder(false, from, to), None, "{from} {to}");
+        }
     }
 }

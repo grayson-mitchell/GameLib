@@ -918,6 +918,8 @@ impl NativeRouter {
         // Phase 98.2 (98.2-20): the renderer's move of an installed game, `move_native` over `gamelib_app::move_game`. It
         // moves and deletes files; the sidecar no longer registers it (one owner).
         invoke.insert("moveInstall", move_native::move_install);
+        // Quick 261230-l01: what an interrupted move left behind, listed for the Install tab.
+        invoke.insert("getInterruptedMoves", move_native::get_interrupted_moves);
         // Phase 98.3 (98.3-08): the renderer's Verify for every store, `game_control_native` over `gamelib_app::repair`. It
         // rewrites a game's files; the sidecar no longer registers it (one owner).
         invoke.insert("repair", game_control_native::repair);

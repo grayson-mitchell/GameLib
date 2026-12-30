@@ -851,6 +851,15 @@ export interface MoveGameArgs {
   runner: Runner
 }
 
+/** A folder an interrupted move left behind, from GameLib's own record of the move. */
+export interface InterruptedMove {
+  /** Names the record; the renderer never sends a folder to delete. */
+  id: string
+  folder: string
+  /** The `moveInstall` path that resumes the move, or null when it cannot go on. */
+  resumeInto: string | null
+}
+
 export interface DiskSpaceData {
   free: number
   diskSize: number

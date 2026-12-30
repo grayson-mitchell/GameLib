@@ -340,6 +340,11 @@
                 "verify": "Verify failed. Details are in the log."
             },
             "installSize": "Install size",
+            "interruptedMove": {
+                "finish": "Finish move",
+                "finishFailed": "Couldn't finish the move. Details are in the log.",
+                "message": "A move to {{folder}} was interrupted"
+            },
             "libraryGroup": "Library & integration",
             "locate": "Already installed elsewhere?",
             "location": "Location",

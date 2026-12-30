@@ -212,6 +212,7 @@
     "src/frontend/screens/Game/GamePage/components/InstallTab/EngineRow.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/FactRow.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/IntegrationRows.tsx",
+    "src/frontend/screens/Game/GamePage/components/InstallTab/InterruptedMoves.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/LocationRow.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/NotInstalledFacts.tsx",
     "src/frontend/screens/Game/GamePage/components/InstallTab/OptInDlcRows.tsx",

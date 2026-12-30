@@ -30,7 +30,7 @@ import { isInvokeTimeout, useRowAction } from './rowAction'
  * Read at rejection time, not through a render-time selector: the rejection
  * lands long after the render that started the move.
  */
-function isStatusMoving(appName: string): boolean {
+export function isStatusMoving(appName: string): boolean {
   return useLibraryState
     .getState()
     .libraryStatus.some(

@@ -138,6 +138,8 @@ import { FactAction, FactRow } from '../FactRow'
 import CloudSavesSync from '../../CloudSavesSync'
 import VersionRow from '../VersionRow'
 import LocationRow from '../LocationRow'
+import InterruptedMoves, { InterruptedMoveRow } from '../InterruptedMoves'
+import InstallTab from '..'
 import DangerZone from '../DangerZone'
 import UninstallModal from 'frontend/components/UI/UninstallModal'
 import { RowFailure, SwitchRow } from '../SwitchRow'
@@ -291,6 +293,7 @@ const mockApi = {
   requestAppSettings: jest.fn(),
   openDialog: jest.fn(),
   moveInstall: jest.fn(),
+  getInterruptedMoves: jest.fn(),
   changeInstallPath: jest.fn(),
   openFolder: jest.fn(),
   steamRemoveAllCopies: jest.fn(),
@@ -317,6 +320,7 @@ beforeEach(() => {
   mockApi.requestAppSettings.mockResolvedValue({ defaultInstallPath: '/games' })
   mockApi.openDialog.mockResolvedValue('/new/place')
   mockApi.moveInstall.mockResolvedValue(undefined)
+  mockApi.getInterruptedMoves.mockResolvedValue([])
   mockApi.changeInstallPath.mockResolvedValue(undefined)
   mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 0 })
   mockApi.getSteamDeleteRoute.mockResolvedValue({
@@ -790,6 +794,249 @@ describe('Location row (CR-02)', () => {
       expect(failureOf(tree)).toBeUndefined()
       expect(mockApi.moveInstall).not.toHaveBeenCalled()
     })
+  })
+})
+
+const LEFTOVER = {
+  id: '0123456789ab',
+  folder: '/mnt/other/test',
+  resumeInto: '/mnt/other' as string | null
+}
+
+// One render pass of the line: the list, then each of its rows.
+function renderInterrupted(
+  game: GameInfo,
+  isOverrides: RenderOptions['is'] = {}
+) {
+  const is = makeIs(isOverrides)
+  harness.__setContext({ is, runner: game.runner })
+  harness.__beginRender()
+  const list = InterruptedMoves({
+    gameInfo: game,
+    gates: gatesFor(game, is)
+  }) as ReactElement<Props> | null
+  return walk(list)
+    .filter((el) => el.type === InterruptedMoveRow)
+    .map(
+      (el) =>
+        InterruptedMoveRow(
+          el.props as unknown as Parameters<typeof InterruptedMoveRow>[0]
+        ) as ReactElement<Props> | null
+    )
+    .filter((row): row is ReactElement<Props> => row !== null)
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+// Renders, lets the effects read, and renders what came back.
+async function readLine(game: GameInfo, is: RenderOptions['is'] = {}) {
+  renderInterrupted(game, is)
+  harness.__flushEffects()
+  await settle()
+  return renderInterrupted(game, is)
+}
+
+const press = async (row: ReactElement<Props>, label: string) => {
+  const action = findAction(row, label) as ReactElement<Props>
+  const button = FactAction(
+    action.props as unknown as Parameters<typeof FactAction>[0]
+  ) as ReactElement<Props>
+  ;(button.props.onClick as (event: unknown) => void)({})
+  await settle()
+}
+
+describe('Interrupted move line (quick 261230-l01)', () => {
+  const game = () => makeGame('legendary')
+
+  beforeEach(() => {
+    mockApi.getInterruptedMoves.mockResolvedValue([LEFTOVER])
+  })
+
+  it('stands directly under the Location row', () => {
+    const installed = game()
+    harness.__setContext({
+      is: makeIs(),
+      runner: installed.runner,
+      gameSettings: null,
+      gameExtraInfo: null
+    })
+    harness.__beginRender()
+    const tab = InstallTab({
+      gameInfo: installed,
+      platform: 'Mac',
+      handleUpdate: jest.fn(),
+      hasUpdate: false
+    }) as ReactElement<Props>
+    const types = walk(tab).map((el) => el.type as unknown)
+
+    expect(types.indexOf(InterruptedMoves)).toBe(types.indexOf(LocationRow) + 1)
+  })
+
+  it('names the folder and offers Finish move', async () => {
+    const rows = await readLine(game())
+
+    expect(mockApi.getInterruptedMoves).toHaveBeenCalledWith(
+      '1234',
+      'legendary'
+    )
+    expect(rows).toHaveLength(1)
+    expect(textOf(rows[0]!.props.children)).toBe(
+      'A move to /mnt/other/test was interrupted'
+    )
+    expect(rows[0]!.props.valueTitle).toBe(LEFTOVER.folder)
+    expect(actionLabels(rows[0]!)).toContain('Finish move')
+    expect(rows[0]!.props.failure).toBeUndefined()
+  })
+
+  it('shows one line per leftover folder', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      LEFTOVER,
+      { id: 'ba9876543210', folder: '/mnt/third/test', resumeInto: null }
+    ])
+
+    expect(await readLine(game())).toHaveLength(2)
+  })
+
+  it('finishes into the folder the backend named, with no picker and no question', async () => {
+    const [row] = await readLine(game())
+
+    await press(row!, 'Finish move')
+
+    expect(mockApi.moveInstall).toHaveBeenCalledWith({
+      appName: '1234',
+      path: '/mnt/other',
+      runner: 'legendary'
+    })
+    expect(mockApi.openDialog).not.toHaveBeenCalled()
+    expect(useUiState.getState().showDialogModal).not.toHaveBeenCalled()
+  })
+
+  it('shows no line while the game is moving', async () => {
+    await readLine(game())
+
+    expect(renderInterrupted(game(), { moving: true })).toEqual([])
+    expect(renderInterrupted(game())).toHaveLength(1)
+  })
+
+  it('reads the list again when the move state or the install path changes and after Finish', async () => {
+    await readLine(game())
+    const reads = () => mockApi.getInterruptedMoves.mock.calls.length
+    expect(reads()).toBe(1)
+
+    await readLine(game(), { moving: true })
+    expect(reads()).toBe(2)
+    await readLine(game())
+    expect(reads()).toBe(3)
+
+    const moved = makeGame('legendary', { install_path: '/elsewhere/test' })
+    const [row] = await readLine(moved)
+    expect(reads()).toBe(4)
+
+    await press(row!, 'Finish move')
+    await readLine(moved)
+    expect(reads()).toBe(5)
+  })
+
+  it('drops the line once the backend no longer lists the leftover', async () => {
+    await readLine(game())
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+
+    const [row] = renderInterrupted(game())
+    await press(row!, 'Finish move')
+
+    expect(await readLine(game())).toEqual([])
+  })
+
+  it('carries the Move gate on Finish', async () => {
+    const [row] = await readLine(game(), { playing: true })
+    const finish = findAction(row!, 'Finish move') as ReactElement<Props>
+
+    expect(finish.props.disabled).toBe(true)
+    expect(finish.props.disabledReason).toBe('Quit the game first')
+    await press(row!, 'Finish move')
+    expect(mockApi.moveInstall).not.toHaveBeenCalled()
+  })
+
+  it('offers no Finish when the move cannot go on', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      { ...LEFTOVER, resumeInto: null }
+    ])
+
+    const [row] = await readLine(game())
+
+    expect(actionLabels(row!)).not.toContain('Finish move')
+  })
+
+  it('marks a rejected Finish failed, with a Retry that asks again', async () => {
+    mockApi.moveInstall.mockRejectedValue(new Error('moveInstall:busy'))
+    const [row] = await readLine(game())
+    await press(row!, 'Finish move')
+
+    const [failed] = renderInterrupted(game())
+    const failure = failed!.props.failure as {
+      message: string
+      retryLabel: string
+      onRetry: () => void
+    }
+    expect(failure.message).toBe(
+      "Couldn't finish the move. Details are in the log."
+    )
+    expect(failure.retryLabel).toBe('Retry')
+    failure.onRetry()
+    await settle()
+    expect(mockApi.moveInstall).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows no line for a list that could not be read, and logs it once', async () => {
+    mockApi.getInterruptedMoves.mockRejectedValue('getInterruptedMoves: panic')
+
+    expect(await readLine(game())).toEqual([])
+    expect(await readLine(game())).toEqual([])
+    expect(mockApi.logError).toHaveBeenCalledTimes(1)
+  })
+
+  it('drops an answer that arrives after the game changed', async () => {
+    let answer: (moves: unknown) => void = () => undefined
+    mockApi.getInterruptedMoves.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    renderInterrupted(game())
+    harness.__flushEffects()
+
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+    const other = makeGame('gog', {}, { app_name: '999' })
+    await readLine(other)
+    answer([LEFTOVER])
+    await settle()
+
+    expect(renderInterrupted(other)).toEqual([])
+  })
+
+  it('does not show one game the line of the game before it', async () => {
+    await readLine(game())
+
+    expect(renderInterrupted(makeGame('gog', {}, { app_name: '999' }))).toEqual(
+      []
+    )
+  })
+
+  it('drops an answer that arrives after the page was left', async () => {
+    let answer: (moves: unknown) => void = () => undefined
+    mockApi.getInterruptedMoves.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    renderInterrupted(game())
+    harness.__flushEffects()
+
+    harness.__unmount()
+    answer([LEFTOVER])
+    await settle()
+
+    expect(renderInterrupted(game())).toEqual([])
   })
 })
 
