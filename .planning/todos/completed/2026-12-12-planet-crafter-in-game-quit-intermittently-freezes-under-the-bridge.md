@@ -36,3 +36,18 @@ One Stop click on the game's tile ends the session cleanly.
 ## Deferred by
 
 D-964-10, the 96.4 gap pass (2026-12-12): the operator deferred this gap; it is not a blocker for the re-gate.
+
+## Progress 2026-12-30 and 31 (not reproduced, not fixed)
+
+- 2 more in-game quits, both clean (317 s and 405 s of play, wrapper exit code 0), so a long session alone does not trigger the freeze.
+- Each completed in-game quit checked loads a second `UnityCrashHandler64.exe` just before the game goes; the frozen one never did, so it hung earlier in the shutdown.
+- The missing quit line in the log is normal: the shim's `SteamAPI_Shutdown` sends nothing to the helper.
+- Cause still open. A stack capture of a frozen run is needed. Notes, the watcher command and the next step: `.planning/debug/resolved/planet-crafter-quit-freeze.md`.
+- 2026-12-31: 4 more in-game quits on the rebuilt shim, all clean (28 to 100 s; Steam overlay opened in 3 of them). Watched total over the two days: 6 quits, 0 freezes.
+
+## Resolution
+
+Closed 2026-12-31 by the operator: could not be reproduced. No fix was made and the cause was not found.
+
+- 6 watched in-game quits over 2026-12-30 and 31, 0 freezes, against the 1 freeze recorded on 2026-12-12.
+- If it comes back, open a new todo. Before clicking Stop, run the watcher from the debug notes (`.planning/debug/resolved/planet-crafter-quit-freeze.md`) so the frozen game's stacks are captured.
