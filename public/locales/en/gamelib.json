@@ -1133,6 +1133,15 @@
         },
         "bridge": {
             "alreadyLaunching": "This game is already starting. Wait for its window to open.",
+            "cloudConflict": "Steam has a different save in the cloud. Open Steam to sort it out.",
+            "cloudOff": {
+                "body": "The game is running without Steam Cloud this time. Saves you make now stay on this Mac.",
+                "title": "Steam Cloud is off this time"
+            },
+            "cloudStale": {
+                "body": "GameLib could not get your latest Steam Cloud saves before the game started. Check that your save is the one you expect.",
+                "title": "Your saves may be out of date"
+            },
             "drm": {
                 "detail": "Details: {{cause}}",
                 "step": {
@@ -1157,6 +1166,7 @@
             },
             "limited": {
                 "body": "Achievements and cloud saves do not sync for this game via the bridge.",
+                "bodyCloudOn": "Some Steam features do not work for this game via the bridge.",
                 "identityFallback": "Steam would not run this game under its own ID, so it runs with your Steam identity only.",
                 "title": "Some Steam features are limited"
             },

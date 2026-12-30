@@ -214,6 +214,8 @@ fn run_step(step: &Step, ports: &ReplayNoticePorts, store: &MemStore) -> Result<
                 APP,
                 verdict.as_ref(),
                 input["identityFallback"].as_bool().unwrap_or(false),
+                // The recording predates the cloud download (261230-vn4): no launch of it had cloud on.
+                false,
             );
             Ok(Value::Null)
         }

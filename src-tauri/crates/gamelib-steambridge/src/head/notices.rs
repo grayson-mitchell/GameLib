@@ -18,6 +18,7 @@ use serde_json::{json, Map, Value};
 
 use super::ports::{AckResult, NoticePorts};
 use crate::coverage::uncovered;
+use crate::helper::cloud_sync::{CloudOff, CloudVerdict};
 use crate::ports::BridgeStore;
 use crate::verdict::{
     mark_limited_notice_shown, mark_missing_imports_notice_shown, set_identity_fallback,
@@ -65,7 +66,8 @@ pub fn ack_line(prefix: &str, result: &AckResult) -> String {
 /// `identityFallback` is persisted on EVERY call (true or false), so a game that regains real-AppID init after a
 /// prior fallback clears the stale flag. The log line and the toast fire only when there is something limited to
 /// report (stubbed interfaces or an identity fallback); a clean verdict with no fallback logs nothing and notifies
-/// nothing. The toast is gated again by `verdict.limitedNoticeShown` (shown once per game, logged every time), and
+/// nothing. When this launch's Steam Cloud is on (`cloud_ready`, 261230-vn4) and the fallback is not in use, the
+/// body does not say cloud saves do not sync. The toast is gated again by `verdict.limitedNoticeShown` (shown once per game, logged every time), and
 /// `limitedNoticeShown` is persisted the first time it fires. A store that refuses a write (no entry for the app) is
 /// the library owner's to answer: the writers log their own reason and the notice goes on.
 pub fn notify_bridge_limited(
@@ -74,6 +76,7 @@ pub fn notify_bridge_limited(
     app_id: &str,
     verdict: Option<&BridgeVerdict>,
     identity_fallback: bool,
+    cloud_ready: bool,
 ) {
     let _ = set_identity_fallback(store, app_id, identity_fallback);
 
@@ -99,11 +102,18 @@ pub fn notify_bridge_limited(
     }
 
     let none = Map::new();
-    let mut body = ports.copy(
-        "gamelib:steam.bridge.limited.body",
-        "Achievements and cloud saves do not sync for this game via the bridge.",
-        &none,
-    );
+    let (key, default) = if cloud_ready && !identity_fallback {
+        (
+            "gamelib:steam.bridge.limited.bodyCloudOn",
+            "Some Steam features do not work for this game via the bridge.",
+        )
+    } else {
+        (
+            "gamelib:steam.bridge.limited.body",
+            "Achievements and cloud saves do not sync for this game via the bridge.",
+        )
+    };
+    let mut body = ports.copy(key, default, &none);
     if identity_fallback {
         body.push(' ');
         body.push_str(&ports.copy(
@@ -119,6 +129,78 @@ pub fn notify_bridge_limited(
     );
     ports.notify(&title, &body);
     let _ = mark_limited_notice_shown(store, app_id);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Steam Cloud (261230-vn4)
+// ---------------------------------------------------------------------------------------------
+
+/// The sentence a conflict adds, on both routes: GameLib never resolves one (D-03).
+fn cloud_conflict_sentence(ports: &dyn NoticePorts) -> String {
+    ports.copy(
+        "gamelib:steam.bridge.cloudConflict",
+        "Steam has a different save in the cloud. Open Steam to sort it out.",
+        &Map::new(),
+    )
+}
+
+/// D-02: a bridged game that keeps saves in Steam Cloud is running with cloud off. One toast per launch, after the
+/// game started; nothing when cloud is on, when the game is not known to have cloud saves, or when the user switched
+/// Steam Cloud off themselves ([`CloudVerdict::to_tell`]).
+pub fn notify_cloud_off(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) {
+    let Some(reason) = verdict.to_tell() else {
+        return;
+    };
+    ports.info(&format!(
+        "[bridge-notice] appId={} reason=cloud-off:{}",
+        log_id(app_id),
+        reason.as_str()
+    ));
+    let none = Map::new();
+    let mut body = ports.copy(
+        "gamelib:steam.bridge.cloudOff.body",
+        "The game is running without Steam Cloud this time. Saves you make now stay on this Mac.",
+        &none,
+    );
+    if reason == CloudOff::Conflict {
+        body.push(' ');
+        body.push_str(&cloud_conflict_sentence(ports));
+    }
+    let title = ports.copy(
+        "gamelib:steam.bridge.cloudOff.title",
+        "Steam Cloud is off this time",
+        &none,
+    );
+    ports.notify(&title, &body);
+}
+
+/// The same for a DRM-mode launch, which reaches Steam itself: cloud is not off there, so the toast says only that
+/// the download before the start did not finish.
+pub fn notify_drm_cloud_stale(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) {
+    let Some(reason) = verdict.to_tell() else {
+        return;
+    };
+    ports.info(&format!(
+        "[bridge-notice] appId={} reason=cloud-stale:{}",
+        log_id(app_id),
+        reason.as_str()
+    ));
+    let none = Map::new();
+    let mut body = ports.copy(
+        "gamelib:steam.bridge.cloudStale.body",
+        "GameLib could not get your latest Steam Cloud saves before the game started. Check that your save is the one you expect.",
+        &none,
+    );
+    if reason == CloudOff::Conflict {
+        body.push(' ');
+        body.push_str(&cloud_conflict_sentence(ports));
+    }
+    let title = ports.copy(
+        "gamelib:steam.bridge.cloudStale.title",
+        "Your saves may be out of date",
+        &none,
+    );
+    ports.notify(&title, &body);
 }
 
 /// How many function names the missing-imports toast shows; the log line has them all.

@@ -67,9 +67,10 @@ use super::known_fixes::{
     with_user_game_env,
 };
 use super::notices::{
-    normalise_cause, notify_already_launching, notify_bridge_limited, notify_drm_mode_failed,
-    notify_missing_imports, push_direct_launch_notice, send_launch_done, setup_required,
-    DirectLaunchNotice, DrmStep, SetupReason,
+    normalise_cause, notify_already_launching, notify_bridge_limited, notify_cloud_off,
+    notify_drm_cloud_stale, notify_drm_mode_failed, notify_missing_imports,
+    push_direct_launch_notice, send_launch_done, setup_required, DirectLaunchNotice, DrmStep,
+    SetupReason,
 };
 use super::ports::{
     ConnectivityPort, DrmPrepared, DrmReady, DrmSeam, DrmSetupArgs, EnginePorts, HeadOps,
@@ -1271,6 +1272,12 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
     )
     .await;
 
+    // The DRM arm's cloud download rode in its ready value; the TCP arm's rides the op's answer.
+    let drm_cloud = match &arm {
+        FireArm::Drm(ready) => Some(ready.cloud),
+        FireArm::Tcp { .. } => None,
+    };
+
     // What the arm adds: the TCP arms merge the overlay (Phase 60: `injected` is true only where overlay tokens were actually
     // applied to this launch); the DRM arm restores its runner and builds its environment, which carries the overlay tokens the DRM seam handed it.
     let armed = match arm {
@@ -1420,7 +1427,13 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             app_id,
             verdict.as_ref(),
             status == FALLBACK_IDENTITY,
+            answer.cloud.is_ready(),
         );
+    }
+    // 261230-vn4: the game is running; say so when its cloud saves are not.
+    match drm_cloud {
+        Some(verdict) => notify_drm_cloud_stale(notices, app_id, verdict),
+        None => notify_cloud_off(notices, app_id, answer.cloud),
     }
     if opts.without_steam.is_some() {
         notices.info(&format!(
@@ -1543,6 +1556,7 @@ mod tests {
 
     fn drm_ready() -> DrmReady {
         DrmReady {
+            cloud: crate::helper::cloud_sync::CloudVerdict::NOT_ASKED,
             settings: settings_on("/runner/CrossOver/bin/wine", "/runner/prefix"),
             anchor_line: "[bridge-drm] appId=206060".to_string(),
             trace_file: PathBuf::from("/app/steam-bridge/drm/trace/206060-77.log"),

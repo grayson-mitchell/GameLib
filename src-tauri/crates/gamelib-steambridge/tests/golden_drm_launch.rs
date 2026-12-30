@@ -50,6 +50,7 @@ use gamelib_steambridge::head::notices::DrmStep;
 use gamelib_steambridge::head::ports::{DrmPrepared, DrmSeam, DrmSetupArgs};
 use gamelib_steambridge::head::run::{run, HeadOptions, HeadOutcome};
 use gamelib_steambridge::head::settings::RunnerRegistry;
+use gamelib_steambridge::helper::cloud_sync::{CloudOff, CloudVerdict};
 use head_rig::{rig_with, Rig, SeamInputs};
 use serde_json::{json, Value};
 
@@ -84,9 +85,15 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 struct ReplayLaunchPorts {
     home: PathBuf,
     scripted: Arc<common::Scripted>,
+    cloud: CloudVerdict,
 }
 
 impl DrmLaunchPorts for ReplayLaunchPorts {
+    fn cloud_sync(&self, _app_id: &str, _offline: bool) -> BoxFuture<CloudVerdict> {
+        let verdict = self.cloud;
+        Box::pin(async move { verdict })
+    }
+
     fn user_home(&self) -> PathBuf {
         self.home.clone()
     }
@@ -121,7 +128,12 @@ struct RecordingSeam {
 }
 
 impl RecordingSeam {
+    /// The recordings predate the Steam Cloud download (261230-vn4), so a replay asks for none.
     fn new(inputs: &SeamInputs<'_>, case: &Case) -> RecordingSeam {
+        RecordingSeam::with_cloud(inputs, case, CloudVerdict::NOT_ASKED)
+    }
+
+    fn with_cloud(inputs: &SeamInputs<'_>, case: &Case, cloud: CloudVerdict) -> RecordingSeam {
         let config = case.seed_config().cloned().unwrap_or(Value::Null);
         let mut script = config["setupScript"].clone();
         script["bottleSettings"] = config["bottleSettings"].clone();
@@ -135,6 +147,7 @@ impl RecordingSeam {
             launch: Arc::new(ReplayLaunchPorts {
                 home: inputs.home.path().to_path_buf(),
                 scripted: inputs.scripted.clone(),
+                cloud,
             }),
             shutdown: Shutdown::new(),
             overlay: inputs.overlay.clone(),
@@ -584,6 +597,10 @@ struct PlainPorts {
 }
 
 impl DrmLaunchPorts for PlainPorts {
+    fn cloud_sync(&self, _app_id: &str, _offline: bool) -> BoxFuture<CloudVerdict> {
+        Box::pin(async { CloudVerdict::NOT_ASKED })
+    }
+
     fn user_home(&self) -> PathBuf {
         self.home.clone()
     }
@@ -738,4 +755,136 @@ fn a_drm_launch_carries_steams_arguments_after_the_game() {
         .as_str()
         .is_some_and(|p| p.ends_with("LaunchFixture.exe")));
     assert_eq!(parts[3..], [json!("-game"), json!("portal")]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The Steam Cloud download (261230-vn4): it gates nothing on this route, and only decides a notice
+// ---------------------------------------------------------------------------------------------
+
+const DRM_STALE_TITLE: &str = "gamelib:steam.bridge.cloudStale.title";
+
+/// The tracer's DRM Play with `cloud` as the download's answer: the outcome, the launch ops made and the toasts.
+fn drm_play_with(cloud: CloudVerdict) -> (HeadOutcome, usize, Vec<Value>) {
+    let all = cases();
+    let case = all.iter().find(|c| c.id == TRACER).expect("recorded");
+    let rig: Rig = rig_with(case, Shutdown::new(), |inputs| {
+        Arc::new(RecordingSeam::with_cloud(inputs, case, cloud))
+    });
+    let outcome = block_on(run(&rig.ctx, &rig.app_id, HeadOptions::default()));
+    (
+        outcome,
+        rig.ops.take_launched().len(),
+        rig.scripted.notifies(),
+    )
+}
+
+#[test]
+fn a_failed_download_still_launches_the_drm_game_and_says_the_saves_may_be_old() {
+    for (reason, sentences) in [(CloudOff::Timeout, 1), (CloudOff::Conflict, 2)] {
+        let (outcome, launched, notifies) = drm_play_with(CloudVerdict::Off {
+            reason,
+            has_cloud: true,
+        });
+        assert!(outcome.started(), "{reason:?}");
+        assert_eq!(launched, 1);
+        let stale: Vec<&Value> = notifies
+            .iter()
+            .filter(|n| n["title"] == json!(DRM_STALE_TITLE))
+            .collect();
+        assert_eq!(stale.len(), 1, "{reason:?}: {notifies:?}");
+        let body = stale[0]["body"].as_str().expect("a body");
+        assert_eq!(body.split(' ').count(), sentences, "{body}");
+        assert!(
+            !notifies
+                .iter()
+                .any(|n| n["title"] == json!("gamelib:steam.bridge.cloudOff.title")),
+            "cloud is not off on this route"
+        );
+    }
+    for quiet in [
+        CloudVerdict::Ready { has_cloud: true },
+        CloudVerdict::NOT_ASKED,
+        CloudVerdict::Off {
+            reason: CloudOff::CloudDisabled,
+            has_cloud: true,
+        },
+    ] {
+        let (outcome, _, notifies) = drm_play_with(quiet);
+        assert!(outcome.started());
+        assert!(
+            !notifies
+                .iter()
+                .any(|n| n["title"] == json!(DRM_STALE_TITLE)),
+            "{quiet:?}"
+        );
+    }
+}
+
+/// [`PlainPorts`] with a download that takes `takes_ms` of clock time, and a second device that may have started
+/// playing while it ran.
+struct SlowCloudPorts {
+    home: PathBuf,
+    takes_ms: u64,
+    now: std::sync::atomic::AtomicU64,
+    playing_after: bool,
+    asked: Mutex<Vec<String>>,
+}
+
+impl DrmLaunchPorts for SlowCloudPorts {
+    fn user_home(&self) -> PathBuf {
+        self.home.clone()
+    }
+    fn file_exists(&self, _path: &std::path::Path) -> bool {
+        true
+    }
+    fn now_ms(&self) -> u64 {
+        self.now.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    fn other_session_playing(&self, _app_id: &str) -> BoxFuture<bool> {
+        let mut asked = locked(&self.asked);
+        let playing = self.playing_after && asked.iter().any(|a| a.starts_with("cloud"));
+        asked.push("guard".to_string());
+        Box::pin(async move { playing })
+    }
+    fn cloud_sync(&self, app_id: &str, offline: bool) -> BoxFuture<CloudVerdict> {
+        locked(&self.asked).push(format!("cloud {app_id} offline={offline}"));
+        self.now
+            .fetch_add(self.takes_ms, std::sync::atomic::Ordering::SeqCst);
+        Box::pin(async { CloudVerdict::Ready { has_cloud: true } })
+    }
+}
+
+#[test]
+fn the_drm_download_follows_the_guard_and_a_long_one_asks_it_again() {
+    let dir = tempfile::tempdir().expect("a temp dir");
+    let exe =
+        gamelib_steaminstall::bridge_facts::bottle_dir(dir.path(), "GameLibSteamBridge-206060")
+            .join("drive_c/g/game.exe");
+    let cloud = "cloud 206060 offline=false".to_string();
+    let guard = "guard".to_string();
+    for (takes_ms, playing_after, ready, asks) in [
+        (0, true, true, vec![&guard, &cloud]),
+        (6_000, false, true, vec![&guard, &cloud, &guard]),
+        (6_000, true, false, vec![&guard, &cloud, &guard]),
+    ] {
+        let (ready_value, args) = ready_and_args(dir.path().join("GameLib"), exe.clone());
+        let ports = SlowCloudPorts {
+            home: dir.path().to_path_buf(),
+            takes_ms,
+            now: std::sync::atomic::AtomicU64::new(BASE_MS),
+            playing_after,
+            asked: Mutex::new(Vec::new()),
+        };
+        match block_on(prepare_drm_launch(&ports, &ready_value, &args)) {
+            Ok(launch) => {
+                assert!(ready, "{takes_ms}");
+                assert_eq!(launch.cloud, CloudVerdict::Ready { has_cloud: true });
+            }
+            Err(stop) => {
+                assert!(!ready, "{takes_ms}");
+                assert_eq!(stop, DrmLaunchStop::OtherSession);
+            }
+        }
+        assert_eq!(locked(&ports.asked).iter().collect::<Vec<_>>(), asks);
+    }
 }

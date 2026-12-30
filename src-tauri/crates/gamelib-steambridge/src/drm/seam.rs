@@ -7,8 +7,9 @@
 //!    CrossOver. A refusal sent its notice; the seam sends the terminal `done`.
 //! 2. [`run_setup`]: the whole DRM setup (97.1-09). It sends its own notice on a failure and, when a progress frame went out,
 //!    its own one `done`, so the seam sends none for a failed or an aborted setup (Pitfall 7).
-//! 3. [`prepare_drm_launch`]: the other-session guard, Mac Steam's dylib, the trace file, the anchor and the `C:\` paths. A stop
-//!    sends its notice ([`report_stop`]) and the seam sends the terminal `done` (WR-01).
+//! 3. [`prepare_drm_launch`]: the other-session guard, Mac Steam's dylib, the trace file, the anchor and the `C:\` paths, then
+//!    the Steam Cloud download (261230-vn4), which gates nothing and stops nothing. A stop sends its notice ([`report_stop`])
+//!    and the seam sends the terminal `done` (WR-01).
 //! 4. the overlay's DRM route (97.2-06, D-05): `launchDrmModeGame`'s overlay block, asked of the head's own overlay seam
 //!    ([`ProdDrmSeamParts::overlay`]). It is fail-open (a refusal is a notice and no tokens, never a stopped launch), where
 //!    steps 1 to 3 are fail-closed.
@@ -20,9 +21,11 @@
 //! beside `HeadCtx`: one [`ProdDrmSeam`] per process, over the one [`crate::drm::steps::ProdDrmSteps`], the head's notice and
 //! engine ports and the head's shared [`RunnerRegistry`].
 //!
-//! **The shutdown contract.** The seam holds no registrant of its own: the setup holds the `steambridge-drm` registrant for
-//! exactly its duration and ends on the quit token, and the head's run holds its own. The seam spawns nothing but the
-//! other-session reading, a bounded blocking read the op itself ran (`steambridge_other_session`).
+//! **The shutdown contract.** The setup holds the `steambridge-drm` registrant for exactly its duration and ends on the
+//! quit token, and the head's run holds its own. The seam spawns nothing but two bounded helper runs: the other-session
+//! reading, a blocking read the op itself ran (`steambridge_other_session`), and the Steam Cloud download, on a plain OS
+//! thread that holds `steambridge-cloud-sync` for as long as it runs (at most 45 s; the helper runner ends its child at the
+//! quit token).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -43,6 +46,11 @@ use crate::head::ports::{
     SettingsSource,
 };
 use crate::head::settings::RunnerRegistry;
+use crate::helper::cloud_sync::{sync_before_launch, CloudOff, CloudVerdict};
+use crate::session::server_watch::off_runtime;
+
+/// The registrant the Steam Cloud download holds while it runs.
+const CLOUD_REGISTRANT: &str = "steambridge-cloud-sync";
 
 /// What the production seam reads of the machine: the user's home, the existence check, the clock and the other-session
 /// reading (`steambridge_other_session`, in process).
@@ -85,6 +93,22 @@ impl DrmLaunchPorts for ProdDrmLaunchPorts {
                 reading,
                 Ok(Ok(reply)) if reply.get("kind").and_then(serde_json::Value::as_str) == Some("playing")
             )
+        })
+    }
+
+    fn cloud_sync(&self, app_id: &str, offline: bool) -> BoxFuture<CloudVerdict> {
+        let app_id = app_id.to_string();
+        Box::pin(async move {
+            let Some(ctx) = crate::helper::current() else {
+                return CloudVerdict::off(CloudOff::NoAnswer);
+            };
+            // Up to 45 s of blocking read: a plain OS thread, never `spawn_blocking` (96.1 CR-01).
+            let shutdown = ctx.shutdown.clone();
+            off_runtime(&shutdown, CLOUD_REGISTRANT, move || {
+                sync_before_launch(&ctx, &app_id, offline)
+            })
+            .await
+            .unwrap_or(CloudVerdict::off(CloudOff::NoAnswer))
         })
     }
 }
@@ -244,6 +268,19 @@ mod tests {
             !blocks_with_no_helper("206060"),
             "not-ready is an unreadable reading, which never blocks (as the TypeScript's guard)"
         );
+    }
+
+    #[test]
+    fn a_cloud_download_before_the_helper_is_installed_is_off() {
+        let _slot = SLOT_TURN.lock().unwrap_or_else(|e| e.into_inner());
+        reset_for_test();
+        let ports = ProdDrmLaunchPorts::new(PathBuf::from("/home/player"));
+        let verdict = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("build the test runtime")
+            .block_on(ports.cloud_sync("206060", false));
+        assert_eq!(verdict, CloudVerdict::off(CloudOff::NoAnswer));
     }
 
     #[test]
