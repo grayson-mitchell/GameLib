@@ -22,3 +22,10 @@ check exempts those DLC records for that reason, so the move itself proceeds.
 First confirm it live with an Epic game that has DLC (move it, then read the library entry and the DLC record). If it
 holds, update both records on a successful move. Keep the DLC exemption in the source check. Add a legendary golden
 for a move of a title with DLC.
+
+## Closed 2026-12-30: fixed in quick 261230-t3y (3c3ec1c4f7)
+
+"Keeps its old folder" was the folder on disk: its delete was refused because of the DLC's record. Both halves are fixed. The
+bundled legendary confirmed the record half over a synthetic config. The move of a real title with a DLC is still to be
+checked, in `2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md`. No golden was added: the goldens are
+recordings of the TS, so the cases are tests in `golden_move.rs`.

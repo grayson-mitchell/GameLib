@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-scz: rsync's partial temp files after an interrupted move, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-t3y: an Epic title's DLC follows it in a move, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3002,6 +3002,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 327 | Close the Add Game window without waiting for a game update check | 2026-12-30 | 45de232761 | Live check passed | — |
 | 261230-sgv | Delete the game page's dead invoke-timeout branches (nothing times out a renderer invoke any more) | 2026-12-30 | 8d2abedb9e | — | [261230-sgv-delete-dead-invoke-timeout-branches](./quick/261230-sgv-delete-dead-invoke-timeout-branches/) |
 | 261230-scz | Finish move removes, and Delete leftover no longer puts back, the partial temp file a killed rsync leaves; live check owed | 2026-12-30 | a6d1bfa167 | — | [261230-scz-clean-up-rsync-partial-temp-files-after-](./quick/261230-scz-clean-up-rsync-partial-temp-files-after-/) |
+| 261230-t3y | After a move, an Epic title's old folder is deleted although a DLC is recorded there, and the DLC's record follows the game; live check owed | 2026-12-30 | 3c3ec1c4f7 | — | [261230-t3y-epic-move-dlc-records-follow-the-game-an](./quick/261230-t3y-epic-move-dlc-records-follow-the-game-an/) |
 
 ## Deferred Items
 
