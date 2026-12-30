@@ -6,11 +6,11 @@
     "commit": "1ed408ab51709e294034be7b1662288da840ff7f"
   },
   "version": "v1.2.0-gamelib.1",
-  "runId": null,
+  "runId": "52661076251",
   "digests": {
-    "nile_linux_x86_64": null,
-    "nile_linux_arm64": null,
-    "nile_windows_x86_64.exe": null,
-    "nile_macOS_arm64_onedir.tar.gz": null
+    "nile_linux_x86_64": "c8618143c24a56006e220d8c0691b2247f525c7b9318f49607ec798eb9f18575",
+    "nile_linux_arm64": "4fb9a9f1550d1a2dac953413a7060fba26b0d9816fef63583cfdb3aa90ae1a93",
+    "nile_windows_x86_64.exe": "b3acb84713d31c5e284e98badaa899959eb0afe4314f6eee79f6b00833fe781e",
+    "nile_macOS_arm64_onedir.tar.gz": "e52febfc71a6ae04626d455e03449d234873ee4a38ac955ce111558d54c3a49a"
   }
 }

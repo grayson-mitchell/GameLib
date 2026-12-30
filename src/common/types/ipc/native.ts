@@ -27,6 +27,7 @@ import type {
   KnowFixesInfo,
   LaunchOption,
   LaunchParams,
+  InterruptedMove,
   MoveGameArgs,
   Release,
   Runner,
@@ -328,6 +329,18 @@ export interface NativeAsync {
   // Phase 98.2 (98.2-20): moves an installed game into another folder, answered by the Rust `app-shell` slice. It
   // resolves once the whole move has run; a failed move shows its dialog and resolves, a rejected path rejects.
   moveInstall: (args: MoveGameArgs) => Promise<void>
+  // Quick 261230-l01: the folders an interrupted move of this game left behind, answered by the Rust `app-shell` slice.
+  getInterruptedMoves: (
+    appName: string,
+    runner: Runner
+  ) => Promise<InterruptedMove[]>
+  // Quick 261230-l01: deletes the leftover `id` names, after putting back into the install folder what only it holds.
+  // Resolves true when the leftover is no longer there.
+  deleteMoveLeftover: (
+    appName: string,
+    runner: Runner,
+    id: string
+  ) => Promise<boolean>
   // Phase 98.2 (98.2-13): imports a game that is already on disk, answered by the Rust `app-shell` slice. A path that is
   // not a full folder path, or an Epic status check that could not be made, rejects.
   importGame: (args: ImportGameArgs) => StatusPromise

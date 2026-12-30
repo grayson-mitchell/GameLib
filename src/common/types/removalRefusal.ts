@@ -13,7 +13,8 @@ export const REMOVAL_REFUSAL_KINDS = [
   'remove-prefix',
   'remove-bottle',
   'reset',
-  'cancel-install'
+  'cancel-install',
+  'remove-move-leftover'
 ] as const
 
 /**

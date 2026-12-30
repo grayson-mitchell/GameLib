@@ -61,6 +61,12 @@ function title(t: TFunction, kind: RemovalRefusalKind, game: string): string {
         "Couldn't clean up the cancelled install of {{game}}",
         { game }
       )
+    case 'remove-move-leftover':
+      return t(
+        'removalRefused.title.removeMoveLeftover',
+        "Couldn't delete the folder an interrupted move of {{game}} left behind",
+        { game }
+      )
   }
 }
 

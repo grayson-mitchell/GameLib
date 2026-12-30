@@ -340,6 +340,16 @@
                 "verify": "Verify failed. Details are in the log."
             },
             "installSize": "Install size",
+            "interruptedMove": {
+                "delete": "Delete leftover",
+                "deleteFailed": "Couldn't delete the leftover folder. Details are in the log.",
+                "deleteMessage": "This deletes {{folder}}. Any of the game's files that are only there are put back into its install folder first.",
+                "deleteTitle": "Delete the leftover folder?",
+                "deleting": "Deleting…",
+                "finish": "Finish move",
+                "finishFailed": "Couldn't finish the move. Details are in the log.",
+                "message": "A move to {{folder}} was interrupted"
+            },
             "libraryGroup": "Library & integration",
             "locate": "Already installed elsewhere?",
             "location": "Location",
@@ -865,6 +875,7 @@
         "title": {
             "cancelInstall": "Couldn't clean up the cancelled install of {{game}}",
             "removeBottle": "Couldn't remove the bottle for {{game}}",
+            "removeMoveLeftover": "Couldn't delete the folder an interrupted move of {{game}} left behind",
             "removePrefix": "Couldn't remove the Wine prefix for {{game}}",
             "reset": "Couldn't reset GameLib",
             "uninstall": "Couldn't uninstall {{game}}"

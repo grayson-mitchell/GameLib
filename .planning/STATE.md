@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T00:25:51.214Z"
+last_updated: "2026-12-30T03:39:13.299Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: bdcc750baf781dfb67cdd93c8e492817cb3012a4
+state_head: d592592a3ef099d9e82abf5969cb83ce17b39477
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-29 — Completed quick task 261229-vij: Launch without Steam on Windows and Linux
+Last activity: 2026-12-30 — Completed quick task 261230-l01: interrupted-move leftover on the Install tab, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2973,7 +2973,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-nlu | After a crash a bridged Steam game stays open (96.2 D-07 amended); the next GameLib start ends the Wine processes left in bottles whose game is closed | 2026-12-29 | fe3b254d97 | Not run live | [261229-nlu-clean-up-leftover-bridge-bottles-at-star](./quick/261229-nlu-clean-up-leftover-bridge-bottles-at-star/) |
 | 261229-o4a | A bridged Steam game left open by a crash is picked up at the next GameLib start: it shows as playing, and Stop and a quit end it | 2026-12-29 | b25d8126ea | Pick-up and clean-up seen live; Stop, quit and Play run by the operator, no log kept | [261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr](./quick/261229-o4a-pick-up-a-bridged-game-left-open-by-a-cr/) |
 | fast | Correct the regex class shorthand comments (feature unification lets them compile) | 2026-12-29 | ad20140363 | — | — |
-| 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (off until the patched build is published and pinned) | 2026-12-29 | 2b121cbee4 | Built, not published | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
+| 261229-nkb | Patch nile so a stopped Amazon download resumes its half-finished files (published as nile-v1.2.0-gamelib.1 and pinned 2026-12-30) | 2026-12-29 | 2b121cbee4 | Done, live check passed | [261229-nkb-patch-nile-so-a-stopped-amazon-download-](./quick/261229-nkb-patch-nile-so-a-stopped-amazon-download-/) |
 | 261229-dep | Dependabot: http-cache-semantics raised to 4.3.0; domutils 3.2.2 stays only under i18next-parser, its three alerts dismissed | 2026-12-29 | 16ee2b3e22 | Verified | — |
 | 261229-txd | A Steam game's Before launch and After exit scripts run when GameLib launches it (bridge, Launch without Steam); the Scripts card is hidden when Steam launches it | 2026-12-29 | 8f84b6b666 | Tests pass; not tried live | [261229-txd-show-the-scripts-card-and-run-launch-scr](./quick/261229-txd-show-the-scripts-card-and-run-launch-scr/) |
 | 261229-u1d | One plain-thread helper in gamelib-core replaces the hand-written answer futures in the shell and the bottled setup | 2026-12-29 | fcfca4f489 | Verified; not run live | [261229-u1d-one-plain-thread-helper-for-shell-and-bo](./quick/261229-u1d-one-plain-thread-helper-for-shell-and-bo/) |
@@ -2993,6 +2993,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-f4k | The 32-bit Steam shim exports the eight names Portal and other Source engine games import | 2026-12-30 | (this commit) | Live check passed | [261230-f4k-x86-shim-source-engine-exports](./quick/261230-f4k-x86-shim-source-engine-exports/) |
 | 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check passed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
+| 261230-l01 | Show an interrupted move on the Install tab, with Finish move and Delete leftover; uninstall cleans it up (live check owed) | 2026-12-30 | d592592a3e | Live check owed | [261230-l01-show-and-clean-up-an-interrupted-move-s-](./quick/261230-l01-show-and-clean-up-an-interrupted-move-s-/) |
 
 ## Deferred Items
 

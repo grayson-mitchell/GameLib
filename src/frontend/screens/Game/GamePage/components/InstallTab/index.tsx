@@ -17,6 +17,7 @@ import IntegrationRows from './IntegrationRows'
 import NotInstalledFacts from './NotInstalledFacts'
 import OptInDlcRows from './OptInDlcRows'
 import LocationRow from './LocationRow'
+import InterruptedMoves from './InterruptedMoves'
 import { OnlineRequiredRow, ThirdPartyRow } from './StaticFactRows'
 import SizeRow from './SizeRow'
 import VersionRow from './VersionRow'
@@ -81,6 +82,7 @@ const InstallTab = ({ gameInfo, platform, handleUpdate, hasUpdate }: Props) => {
               gates={gates}
               actions={locationActions}
             />
+            <InterruptedMoves gameInfo={gameInfo} gates={gates} />
             <SizeRow gameInfo={gameInfo} gates={gates} />
             <VersionRow
               gameInfo={gameInfo}
