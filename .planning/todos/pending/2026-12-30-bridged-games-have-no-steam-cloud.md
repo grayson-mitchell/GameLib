@@ -57,7 +57,9 @@ object, and called `FileExists`, `GetFileSize`, `BeginFileWriteBatch`, `GetQuota
   `remotecache.vdf` then reads `syncstate 1` with the sha1 of the file on disk (`eadc8de1...`).
 - The mouse `sensitivity` went from 3 to 3.07 in that file.
 - Steam's exit pass left all 18 Auto-Cloud files alone ("un-modified").
-- Still owed: another machine gets the change, and a change made there comes back. Portal covers a settings file only; no
+- Second machine: the user turned on "Reverse mouse" here (`m_pitch` 0.022 to -0.022) and saw it on in Portal there.
+- Still owed: a change made there comes back, replacing this Mac's older copy. Not seen as of 09:15: no Portal launch on this
+  Mac since 08:56, and `config.cfg` is still the 08:58 upload. Portal covers a settings file only; no
   game has yet stored an actual save through this API.
 
 ## Done when
