@@ -45,6 +45,10 @@ use std::time::{Duration, Instant};
 use common::{
     build_ctx, golden_root, load_family_in, report, FakeHome, GoldenCase, Scripted, BASE_MS,
 };
+use gamelib_launch::game::followed::{
+    followed_games, write_followed, FollowedGame, FOLLOWED_VERSION,
+};
+use gamelib_launch::game::record::RecordMember;
 use gamelib_steamlaunch::launch_miss::LaunchMisses;
 use gamelib_steamlaunch::ports::{
     Clock, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest, StampedKill,
@@ -90,6 +94,8 @@ struct World {
     ticked: Condvar,
     alive: Mutex<Vec<u32>>,
     probing: Mutex<bool>,
+    /// The numbers the last listing printed: a scan stamps only what it listed.
+    listed: Mutex<Vec<u32>>,
     libs: Result<Vec<String>, String>,
     exes: HashMap<u32, String>,
     hold_pending: bool,
@@ -138,6 +144,7 @@ impl World {
             ticked: Condvar::new(),
             alive: Mutex::new(pids_of(&world["alive"])),
             probing: Mutex::new(false),
+            listed: Mutex::new(Vec::new()),
             libs,
             exes,
             hold_pending: world["holdPending"] == Value::Bool(true),
@@ -220,7 +227,13 @@ impl ProcSpawn for WorldPorts {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
         // A listing: the stamps read while it is matched are the scan's.
         *locked(&self.0.probing) = false;
-        self.0.scripted.spawn(req)
+        let out = self.0.scripted.spawn(req);
+        *locked(&self.0.listed) = out
+            .stdout
+            .split(|c: char| !c.is_ascii_digit())
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        out
     }
 
     fn spawn_game(
@@ -235,7 +248,7 @@ impl ProcSpawn for WorldPorts {
 impl StampedKill for WorldPorts {
     fn stamp_of(&self, pid: u32) -> Option<u64> {
         if !*locked(&self.0.probing) {
-            return Some(stamp(pid));
+            return locked(&self.0.listed).contains(&pid).then(|| stamp(pid));
         }
         locked(&self.0.alive).contains(&pid).then(|| stamp(pid))
     }
@@ -581,4 +594,73 @@ fn an_already_running_game_outside_the_install_folder_ends_silently() {
     let case: GoldenCase = serde_json::from_value(value).expect("the variant parses");
     let problems = replay_at_oracle_home(&case);
     assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+/// Quick 261231-fqv: `case_id` replayed over a registry that keeps records, its frames and results as recorded. Answers
+/// the pids the record named after each step, each change once (empty: no record). `planted` is a record left by an
+/// earlier run.
+fn replay_keeping(case_id: &str, planted: &[u32]) -> Vec<Vec<u32>> {
+    let (cases, _) = load_family_in(&golden_root(), "launch_watch");
+    let case = cases
+        .iter()
+        .find(|c| c.case == case_id)
+        .unwrap_or_else(|| panic!("no launch_watch case {case_id}"));
+    let case = at_oracle_home(case);
+    let (mut run, scripted, _home) = Run::new(&case);
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    run.host.stop.watches = Arc::new(WatchRegistry::keeping(folder.path().to_path_buf()));
+    if !planted.is_empty() {
+        write_followed(
+            folder.path(),
+            &FollowedGame {
+                version: FOLLOWED_VERSION,
+                app_id: run.app.clone(),
+                pids: planted
+                    .iter()
+                    .map(|&pid| RecordMember { pid, stamp: 1 })
+                    .collect(),
+            },
+        )
+        .expect("a record");
+    }
+    let named = || -> Vec<u32> {
+        followed_games(folder.path())
+            .iter()
+            .flat_map(|game| game.pids.iter().map(|p| p.pid))
+            .collect()
+    };
+    let mut seen = vec![named()];
+    for step in &case.steps {
+        scripted.begin(step);
+        let result = run.step(&step.op, &step.input).expect("the step runs");
+        assert_eq!(result, step.result, "{case_id} {}", step.op);
+        assert_eq!(run.world.now() - BASE_MS, step.at_ms, "{case_id}");
+        scripted
+            .finish()
+            .unwrap_or_else(|lines| panic!("{case_id}: {}", lines.join("\n")));
+        let now = named();
+        if seen.last() != Some(&now) {
+            seen.push(now);
+        }
+    }
+    locked(&run.world.claims).clear();
+    seen
+}
+
+#[test]
+fn a_win32_watch_records_the_tracked_pids_until_done() {
+    let seen = replay_keeping("watch--win32-normal-launching-playing-done", &[]);
+    assert_eq!(seen, [vec![], vec![42], vec![]]);
+}
+
+#[test]
+fn a_win32_record_follows_the_successor() {
+    let seen = replay_keeping("watch--win32-successor-found-by-confirm-scan", &[]);
+    assert_eq!(seen, [vec![], vec![42], vec![77], vec![]]);
+}
+
+#[test]
+fn a_game_handed_to_the_poller_leaves_no_record() {
+    let seen = replay_keeping("watch--posix-poller-hand-back", &[9]);
+    assert_eq!(seen, [vec![9], vec![]]);
 }

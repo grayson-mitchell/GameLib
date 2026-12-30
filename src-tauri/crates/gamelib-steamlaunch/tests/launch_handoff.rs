@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_launch::game::followed::{
-    followed_games, write_followed, FollowedGame, FOLLOWED_VERSION,
+    followed_games, followed_path, write_followed, FollowedGame, FOLLOWED_VERSION,
 };
 use gamelib_launch::game::record::RecordMember;
 use gamelib_steamlaunch::adoption::PlayGate;
@@ -913,6 +913,11 @@ impl Rig {
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         started
+    }
+
+    /// A watch of a launch through Steam with the follow's short options, as it starts.
+    fn watch_steam_quick(&self, app_id: &str) -> WatchStart {
+        watch::start_watch(&self.ctx, &self.watch, app_id, quick(), None)
     }
 
     /// The game of `app_id` runs from its install folder between the two times.
@@ -3010,4 +3015,322 @@ fn a_record_with_no_recorded_process_alive_only_disappears() {
 #[test]
 fn a_record_whose_pid_is_another_process_now_only_disappears() {
     not_proven("950004", true, stamp(5000) + 1);
+}
+
+/// The game binary the launches of this file start.
+fn game_binary(app_id: &str) -> String {
+    format!("{}/Game.app/Contents/MacOS/Game", folder_of(app_id))
+}
+
+/// Waits until no watch thread holds its registrant.
+fn wait_watches_gone(rig: &Rig) {
+    let start = Instant::now();
+    while rig.world.shutdown.held().contains(&watch::WATCH_REGISTRANT) {
+        assert!(start.elapsed() < LIMIT, "a watch thread never ended");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+}
+
+/// Stops `app_id` as the Stop button does.
+fn stop_button(rig: &Rig, app_id: &str) -> stop::StopRun {
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        app_id,
+        StopPhase::AfterBridge,
+    );
+    let PhaseResult::Finished { run, .. } = phase else {
+        panic!("the stop did not finish");
+    };
+    run
+}
+
+// --- a launch through Steam ---------------------------------------------------------------------
+
+#[test]
+fn a_steam_game_under_the_folder_is_playing_again_after_a_restart() {
+    let app = "950101";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let first = rig_keeping(app, folder.path());
+    first.game_runs(app, 2_100, u64::MAX);
+    let _watch = first.watch_steam(app, WatchOptions::default());
+    wait_record(folder.path(), app, Some(&[77]));
+    close_gamelib(&first);
+    assert_eq!(first.world.statuses(), vec!["launching", "playing"]);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![77]));
+
+    let next = rig_keeping(app, folder.path());
+    next.game_runs(app, 0, 30_000);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_follow_over(app);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(next.misses(), Vec::<String>::new());
+    assert!(next.world.elapsed() > 30_000);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+/// Stellaris through Steam with only its launcher open: no process under the folder, Steam's log names the pid. After
+/// the restart the pid holds Playing, then a new attach opens a run that holds it until Steam removes the game.
+#[test]
+fn a_game_only_steams_log_shows_is_followed_by_the_pid_the_log_names() {
+    let app = "950102";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let first = rig_keeping(app, folder.path());
+    first.world.script(82, PARADOX_LAUNCHER, 3_000, u64::MAX);
+    first.steam_launches(2_300, app);
+    first.steam_attaches(3_300, app, 82);
+    let _watch = first.watch_steam(app, WatchOptions::default());
+    wait_record(folder.path(), app, Some(&[82]));
+    close_gamelib(&first);
+
+    let next = rig_keeping(app, folder.path());
+    next.world.script(82, PARADOX_LAUNCHER, 0, 20_000);
+    next.world.script(83, PARADOX_LAUNCHER, 10_000, 30_000);
+    next.steam_attaches(15_000, app, 83);
+    next.steam_removes(50_000, app);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_follow_over(app);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        next.world.elapsed() > 50_000,
+        "done only after the removal: {} ms",
+        next.world.elapsed()
+    );
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+#[test]
+fn a_second_restart_works_from_what_the_resumed_follow_kept() {
+    let app = "950103";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(82, stamp(82))]);
+    let second = rig_keeping(app, folder.path());
+    second.world.script(82, PARADOX_LAUNCHER, 0, u64::MAX);
+    second.world.script(83, PARADOX_LAUNCHER, 0, u64::MAX);
+    second.steam_attaches(1_000, app, 83);
+    assert_eq!(second.resume(), counts(1, 0, 0));
+    wait_record(folder.path(), app, Some(&[82, 83]));
+    close_gamelib(&second);
+
+    // Only the pid the second run added is still alive.
+    let third = rig_keeping(app, folder.path());
+    third.world.script(83, PARADOX_LAUNCHER, 0, 20_000);
+    assert_eq!(third.resume(), counts(1, 0, 0));
+    third.wait_follow_over(app);
+    assert_eq!(third.world.statuses(), vec!["playing", "done"]);
+    assert!(third.world.elapsed() > 20_000);
+}
+
+/// Steam's log keeps the pids of processes that have ended, and the number may be another process later.
+#[test]
+fn an_attached_pid_that_is_dead_when_read_is_never_recorded() {
+    let app = "950104";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let first = rig_keeping(app, folder.path());
+    first.game_runs(app, 2_100, u64::MAX);
+    first.world.script(90, PARADOX_LAUNCHER, 10_000, u64::MAX);
+    first.world.script(91, PARADOX_LAUNCHER, 2_000, u64::MAX);
+    first.steam_attaches(2_500, app, 90);
+    first.steam_attaches(20_000, app, 91);
+    let _watch = first.watch_steam(app, WatchOptions::default());
+    wait_record(folder.path(), app, Some(&[77, 91]));
+    close_gamelib(&first);
+}
+
+// --- a launch without Steam ----------------------------------------------------------------------
+
+#[test]
+fn a_record_keeps_the_open_launcher_while_the_game_runs() {
+    let app = "950201";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let first = rig_keeping(app, folder.path());
+    first.declare_launcher();
+    first.world.script(5000, PARADOX_LAUNCHER, 400, u64::MAX);
+    first.world.script(5088, &stellaris(), 2_000, u64::MAX);
+    first.launch(app);
+    first.leader_exits(500, false);
+    wait_record(folder.path(), app, Some(&[5000, 5088]));
+    close_gamelib(&first);
+
+    let next = rig_keeping(app, folder.path());
+    next.declare_launcher();
+    next.world.script(5000, PARADOX_LAUNCHER, 0, 60_000);
+    next.world.script(5088, &stellaris(), 0, 20_000);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_follow_over(app);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert!(
+        next.world.elapsed() > 60_000,
+        "done only after the launcher too: {} ms",
+        next.world.elapsed()
+    );
+}
+
+/// D-07: a game that was never handed over is found by the process GameLib started.
+#[test]
+fn a_launch_without_steam_whose_own_process_runs_is_playing_again() {
+    let app = "950202";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let first = rig_keeping(app, folder.path());
+    first.launch(app);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![SPAWN_PID]));
+    close_gamelib(&first);
+
+    let next = rig_keeping(app, folder.path());
+    next.world.script(SPAWN_PID, &game_binary(app), 0, 10_000);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_follow_over(app);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+#[test]
+fn a_game_gamelib_killed_leaves_no_record() {
+    let app = "950203";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let rig = rig_keeping(app, folder.path());
+    rig.launch(app);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![SPAWN_PID]));
+    rig.leader_exits(60_000, true);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+#[test]
+fn a_follow_that_finds_no_successor_leaves_no_record() {
+    let app = "950204";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let rig = rig_keeping(app, folder.path());
+    rig.launch(app);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![SPAWN_PID]));
+    rig.leader_exits(500, false);
+    rig.wait_follow_over(app);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+/// No follow starts beside a watch that runs already: the record is that watch's, and goes when it ends.
+#[test]
+fn a_record_beside_a_running_watch_goes_when_that_watch_ends() {
+    let app = "950205";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let rig = rig_keeping(app, folder.path());
+    rig.launch(app);
+    let watch = rig.watch_steam_quick(app);
+    rig.leader_exits(500, false);
+    wait_settled(&watch);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+// --- Stop, quit, Play ----------------------------------------------------------------------------
+
+#[test]
+fn stop_on_a_resumed_game_signals_only_the_install_folder_and_removes_the_record() {
+    let app = "950301";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(
+        folder.path(),
+        app,
+        &[(5000, stamp(5000)), (5088, stamp(5088))],
+    );
+    let next = rig_keeping(app, folder.path());
+    next.declare_launcher();
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    next.world.script(5088, &stellaris(), 0, u64::MAX);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    stop_button(&next, app);
+    wait_watches_gone(&next);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(*locked(&next.world.signals), vec![(5088, "term")]);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+#[test]
+fn stop_on_a_resumed_game_with_only_the_launcher_open_signals_nothing() {
+    let app = "950302";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    let run = stop_button(&next, app);
+    assert_eq!(run.outcome.kind(), "no-process");
+    wait_watches_gone(&next);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert!(locked(&next.world.signals).is_empty());
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+/// A quit may leave the launcher open, so it keeps the record.
+#[test]
+fn a_quit_keeps_the_record_and_the_next_start_is_playing() {
+    let app = "950303";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let second = rig_keeping(app, folder.path());
+    second.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(second.resume(), counts(1, 0, 0));
+    second.wait_statuses(1);
+    let run = stop::stop_for_quit(&second.ctx, &second.watch.stop, app);
+    assert_eq!(run.outcome.kind(), "no-process");
+    wait_watches_gone(&second);
+    assert_eq!(second.world.statuses(), vec!["playing"]);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![5000]));
+
+    let third = rig_keeping(app, folder.path());
+    third.world.script(5000, PARADOX_LAUNCHER, 0, 10_000);
+    assert_eq!(third.resume(), counts(1, 0, 0));
+    third.wait_follow_over(app);
+    assert_eq!(third.world.statuses(), vec!["playing", "done"]);
+}
+
+#[test]
+fn a_watch_registered_before_the_resume_keeps_the_game() {
+    let app = "950304";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let path = followed_path(folder.path(), app);
+    let before = std::fs::read(&path).expect("the record");
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    next.watch.stop.watches.insert(app, rig_watch_handle());
+    assert_eq!(next.resume(), counts(0, 0, 1));
+    assert_eq!(next.world.statuses(), Vec::<String>::new());
+    assert_eq!(std::fs::read(&path).expect("the record stays"), before);
+}
+
+/// A game launched by a link while GameLib starts has a record and no watch yet: it is not one to resume.
+#[test]
+fn a_launch_of_this_start_is_not_resumed() {
+    let app = "950305";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    next.launch(app);
+    assert_eq!(next.resume(), counts(0, 0, 1));
+    assert!(next.watch.stop.watches.get(app).is_none());
+    assert_eq!(next.world.statuses(), vec!["playing"]);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![SPAWN_PID]));
+}
+
+#[test]
+fn a_play_after_the_resume_joins_the_resumed_follow() {
+    let app = "950306";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, 600_000);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    let joined = watch::start_watch(&next.ctx, &next.watch, app, quick(), None);
+    assert_eq!(joined.status, WatchStatus::AlreadyWatching);
+    assert_eq!(
+        next.world.shutdown.held(),
+        vec![watch::WATCH_REGISTRANT],
+        "no second thread"
+    );
+    next.wait_follow_over(app);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
 }

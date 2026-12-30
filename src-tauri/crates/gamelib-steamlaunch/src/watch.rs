@@ -1964,6 +1964,29 @@ mod tests {
         assert!(!registry.remove_if("1", &handle));
     }
 
+    /// Quick 261231-fqv: the record is written only for the registered watch, and no other watch removes it.
+    #[test]
+    fn only_the_registered_watch_writes_and_removes_the_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = WatchRegistry::keeping(dir.path().to_path_buf());
+        let kept = || followed_games(dir.path()).len();
+        let pids = [RecordMember { pid: 7, stamp: 9 }];
+        let old = WatchHandle::new();
+        let new = WatchHandle::new();
+        registry.keep("1", Some(&old), &pids);
+        assert_eq!(kept(), 0, "a handle that is not registered writes nothing");
+        registry.insert("1", new.clone());
+        registry.keep("1", None, &pids);
+        assert_eq!(kept(), 0, "nor does a launch beside a watch");
+        registry.keep("1", Some(&new), &pids);
+        assert_eq!(kept(), 1);
+        registry.forget("1", Some(&old));
+        registry.forget("1", None);
+        assert_eq!(kept(), 1, "left while another watch is registered");
+        registry.forget("1", Some(&new));
+        assert_eq!(kept(), 0);
+    }
+
     /// A poller read no test of a registry without a handed-over game may make.
     fn no_poll() -> Result<String, String> {
         panic!("the poller is asked only when a game is handed over")

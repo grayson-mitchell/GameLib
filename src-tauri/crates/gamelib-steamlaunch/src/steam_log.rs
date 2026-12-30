@@ -53,7 +53,7 @@ const LOG_PATH: &str = "Library/Application Support/Steam/logs/gameprocess_log.t
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogEvent<'a> {
     /// A tracked-process line for the app that carries a launch command: Steam created the process.
-    Launched { app_id: &'a str },
+    Launched { app_id: &'a str, pid: Option<u32> },
     /// A tracked-process line for the app with no launch command: the game attached itself through the
     /// Steam API, naming `pid`. Never a claim (D-11); the proof the launch ran when `pid` is the one GameLib
     /// spawned (90.5-20).
@@ -88,7 +88,10 @@ pub fn parse_line(line: &str) -> Option<LogEvent<'_>> {
         let (pid, after) = digits(after)?;
         let command = after.strip_prefix(" as a tracked process")?;
         if !command.trim().is_empty() {
-            return Some(LogEvent::Launched { app_id });
+            return Some(LogEvent::Launched {
+                app_id,
+                pid: pid.parse().ok(),
+            });
         }
         return pid
             .parse::<u32>()
@@ -183,6 +186,11 @@ impl SteamLaunchLog {
         !self.run.open && self.run.launched_alone
     }
 
+    /// The pids of the app's tracked-process lines read since the last call.
+    pub fn take_new_pids(&mut self) -> Vec<u32> {
+        Vec::new()
+    }
+
     /// Reads what was appended since the last look (at most [`MAX_READ`] bytes) and returns the state. An
     /// absent file or a read error changes nothing; a file shorter than the consumed offset was replaced,
     /// so it is read from its start.
@@ -245,7 +253,7 @@ fn apply(
         LogEvent::Attached { app_id: id, pid } if id == app_id && launch_pid == Some(pid) => {
             state.attached = true;
         }
-        LogEvent::Launched { app_id: id } if id == app_id => {
+        LogEvent::Launched { app_id: id, .. } if id == app_id => {
             state.launched = true;
             state.running = true;
         }
@@ -259,7 +267,7 @@ fn apply(
 impl RunList {
     fn apply(&mut self, app_id: &str, event: LogEvent<'_>) {
         match event {
-            LogEvent::Launched { app_id: id } if id == app_id => {
+            LogEvent::Launched { app_id: id, .. } if id == app_id => {
                 if !self.open {
                     *self = RunList {
                         open: true,
@@ -404,13 +412,17 @@ mod tests {
         let line = "[2026-12-07 21:23:17] AppID 264160 adding PID 38360 as a tracked process \"'/Users/test/Library/Application Support/Steam/steamapps/common/WazHack/WazHack.app'\"";
         assert_eq!(
             parse_line(line),
-            Some(LogEvent::Launched { app_id: "264160" })
+            Some(LogEvent::Launched {
+                app_id: "264160",
+                pid: Some(38_360)
+            })
         );
         let shortcut = "[2026-11-08 15:34:29] AppID 17477521618921062400 adding PID 60059 as a tracked process \"\"/Users/test/shell\" --no-gui\"";
         assert_eq!(
             parse_line(shortcut),
             Some(LogEvent::Launched {
-                app_id: "17477521618921062400"
+                app_id: "17477521618921062400",
+                pid: Some(60_059)
             })
         );
     }
@@ -814,5 +826,31 @@ mod tests {
         files.replace(Some(b"x\n"));
         log.poll(&files);
         assert!(!log.may_hand_over());
+    }
+
+    /// Quick 261231-fqv: the pids of both line shapes, each handed out once; another Steam session's are dropped.
+    #[test]
+    fn the_pids_of_the_tracked_lines_are_handed_out_once() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, "264160");
+        files.append(launch_line("264160").as_bytes());
+        files.append(attach_line("264160", 82).as_bytes());
+        files.append(attach_line("264160", 82).as_bytes());
+        files.append(attach_line("999", 83).as_bytes());
+        log.poll(&files);
+        assert_eq!(log.take_new_pids(), [38_360, 82]);
+        assert_eq!(log.take_new_pids(), Vec::<u32>::new());
+
+        files.append(attach_line("264160", 84).as_bytes());
+        files.append(b"[2026-12-07 22:00:00] Client version: 1\n");
+        files.append(attach_line("264160", 85).as_bytes());
+        log.poll(&files);
+        assert_eq!(log.take_new_pids(), [85]);
+
+        for pid in 100..200 {
+            files.append(attach_line("264160", pid).as_bytes());
+        }
+        log.poll(&files);
+        assert_eq!(log.take_new_pids().len(), 64);
     }
 }

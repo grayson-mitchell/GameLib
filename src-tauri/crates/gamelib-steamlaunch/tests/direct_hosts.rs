@@ -18,6 +18,7 @@ use common::FakeHome;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_launch::game::end::GameEnd;
+use gamelib_launch::game::followed::followed_games;
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::session::ports::GameScripts;
 use gamelib_steamlaunch::direct::{
@@ -528,7 +529,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
             libraries: world.clone(),
             procs: world.clone(),
             tracked: world.clone(),
-            watches: Arc::new(WatchRegistry::new()),
+            watches: Arc::new(WatchRegistry::keeping(at("app"))),
         },
         claims: Arc::new(PollRunningClaims),
         misses: world.clone(),
@@ -660,6 +661,14 @@ impl Rig {
             assert!(start.elapsed() < LIMIT, "never happened: {what}");
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    /// Each kept record: its appId and pids.
+    fn recorded(&self) -> Vec<(String, Vec<u32>)> {
+        followed_games(&self.ctx.paths.app_folder)
+            .into_iter()
+            .map(|game| (game.app_id, game.pids.iter().map(|p| p.pid).collect()))
+            .collect()
     }
 
     fn wait_follow_over(&self) {
@@ -1112,6 +1121,7 @@ fn a_native_linux_game_starts_its_own_binary() {
     assert_eq!(run.cwd, rig.install);
     assert_eq!(run.env, Some(Vec::new()));
     assert_eq!(run.end, GameEnd::Exit);
+    assert_eq!(rig.recorded(), [("930001".to_string(), vec![4_000])]);
     rig.leader_exits(60_000, false);
     rig.wait_follow_over();
     assert_eq!(rig.statuses(), ["playing", "done"]);
@@ -1360,6 +1370,8 @@ fn a_windows_game_runs_under_the_proton_of_its_prefix() {
     assert!(env
         .iter()
         .all(|(name, _)| name.starts_with("STEAM_COMPAT_")));
+    // Its processes run from Proton's folder, where neither the follow nor Stop looks: no record.
+    assert_eq!(rig.recorded(), []);
     rig.leader_exits(60_000, false);
     rig.wait_follow_over();
     assert_eq!(rig.statuses(), ["playing", "done"]);
