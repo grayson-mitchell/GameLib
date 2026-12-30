@@ -197,6 +197,12 @@ impl MoveRecord<'_> {
 
     /// Writes the record, whole or not at all.
     pub fn write(&self) -> std::io::Result<()> {
+        self.write_dated(None)
+    }
+
+    /// [`MoveRecord::write`], with the file dated `date` when one is given. A date that cannot be set leaves the new
+    /// one, which only makes fewer files count as unfinished.
+    fn write_dated(&self, date: Option<SystemTime>) -> std::io::Result<()> {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
         let file = self.file();
         std::fs::create_dir_all(self.app_folder.join(MOVE_RECORDS_DIR))?;
@@ -206,6 +212,12 @@ impl MoveRecord<'_> {
             SERIAL.fetch_add(1, Ordering::Relaxed)
         ));
         std::fs::write(&temp, self.value().to_string())?;
+        if let Some(date) = date {
+            let _ = std::fs::File::options()
+                .write(true)
+                .open(&temp)
+                .and_then(|temp| temp.set_modified(date));
+        }
         std::fs::rename(&temp, &file).inspect_err(|_| {
             let _ = std::fs::remove_file(&temp);
         })
@@ -223,6 +235,9 @@ impl MoveRecord<'_> {
     /// 3. A `.json` file naming this game that is not at the name its own fields compute (the one-per-game file of
     ///    before, or a record with no destination) is removed. A file that does not parse, or names another game, is left.
     /// 4. The records folder goes when that leaves it empty.
+    ///
+    /// A re-based record keeps its date ([`MoveRecord::started`]): what that move left unfinished in the leftover was
+    /// written after it and before now, so a new date would have Delete leftover copy it into the game.
     ///
     /// The scan reads at most [`MOVE_RECORDS_SCAN_CAP`] entries of GameLib's own folder: no spawn, task or timer.
     pub fn complete(&self) {
@@ -259,11 +274,15 @@ impl MoveRecord<'_> {
         if theirs.file() != path || to == self.from {
             let _ = std::fs::remove_file(path);
         } else if theirs.from == self.from {
+            // Read before the write renames over it.
+            let date = std::fs::metadata(path)
+                .and_then(|metadata| metadata.modified())
+                .ok();
             let _ = MoveRecord {
                 from: self.to,
                 ..theirs
             }
-            .write();
+            .write_dated(date);
         }
     }
 
@@ -452,6 +471,41 @@ mod tests {
         for (file, bytes) in [&elsewhere, &other_game, &other_runner].iter().zip(kept) {
             assert_eq!(std::fs::read(file).unwrap(), bytes);
         }
+    }
+
+    #[test]
+    fn a_rebased_record_keeps_its_date_and_a_plain_write_gives_a_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let af = dir.path();
+        let file = write_record(af, "legendary", "app", "/x/a", "/x/c");
+        let when = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+        let seconds = |date: SystemTime| date.duration_since(UNIX_EPOCH).unwrap().as_secs();
+
+        MoveRecord {
+            app_folder: af,
+            runner: "legendary",
+            app_name: "app",
+            from: "/x/a",
+            to: "/x/b",
+        }
+        .complete();
+
+        let rebased = MoveRecord {
+            app_folder: af,
+            runner: "legendary",
+            app_name: "app",
+            from: "/x/b",
+            to: "/x/c",
+        };
+        assert_eq!(rebased.started().map(seconds), Some(seconds(when)));
+        rebased.write().unwrap();
+        assert!(rebased.started().unwrap() > when);
     }
 
     #[test]

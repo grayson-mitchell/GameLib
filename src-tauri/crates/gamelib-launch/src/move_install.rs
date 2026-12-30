@@ -69,7 +69,7 @@ use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use gamelib_core::process::Pipe;
 use gamelib_log::format::is_js_space;
@@ -86,7 +86,7 @@ pub use gamelib_safety::tri::Tri;
 pub use gamelib_safety::wire::{Known, Outcome, Reason};
 
 use crate::ctx::LaunchCtx;
-use crate::move_partial::find_partials;
+use crate::move_partial::{find_partials, is_partial};
 use crate::move_record::MoveRecord;
 use crate::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use crate::runner::stream::OutputSink;
@@ -530,6 +530,7 @@ pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBoo
         cap,
         &|| cancel.load(Ordering::Relaxed),
         Standing::Resume,
+        None,
     )
 }
 
@@ -541,12 +542,17 @@ pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBoo
 /// nothing and a link a link or nothing; anything else stops it. `install` may be a link the user made, so it is
 /// resolved; no link below either root is followed. It deletes nothing but its own unfinished temporary file.
 ///
+/// One kind of file that only the leftover holds does not go back: what rsync had not finished
+/// ([`crate::move_partial`]), whose real file is in one of the two folders. `started` is when the leftover's move was
+/// recorded; `None` puts every such file back like any other.
+///
 /// `false` for anything it could not do, for more than `cap` entries, and when `stopped` answered `true`.
 pub fn put_back_missing(
     leftover: &Path,
     install: &Path,
     cap: u64,
     stopped: &dyn Fn() -> bool,
+    started: Option<SystemTime>,
 ) -> bool {
     if !std::fs::symlink_metadata(leftover).is_ok_and(|there| there.file_type().is_dir()) {
         return false;
@@ -554,7 +560,7 @@ pub fn put_back_missing(
     let Ok(install) = std::fs::canonicalize(install) else {
         return false;
     };
-    walk_copy(leftover, &install, cap, stopped, Standing::Keep)
+    walk_copy(leftover, &install, cap, stopped, Standing::Keep, started)
 }
 
 /// What [`walk_copy`] does with a file or a link that already stands at the destination.
@@ -573,6 +579,7 @@ fn walk_copy(
     cap: u64,
     stopped: &dyn Fn() -> bool,
     rule: Standing,
+    started: Option<SystemTime>,
 ) -> bool {
     if !std::fs::symlink_metadata(destination).is_ok_and(|there| there.file_type().is_dir()) {
         return false;
@@ -623,6 +630,13 @@ fn walk_copy(
                 }
             } else if kind.is_file() {
                 match standing {
+                    // What rsync had not finished is done with as it is: it goes when the leftover does.
+                    None if started.is_some_and(|started| {
+                        is_partial(&entry.path(), &metadata, &to, started)
+                    }) =>
+                    {
+                        true
+                    }
                     None => copy_one_file(&entry.path(), &there, &metadata, stopped, &mut buffer),
                     Some((there_kind, length)) if there_kind.is_file() => {
                         if rule == Standing::Keep {

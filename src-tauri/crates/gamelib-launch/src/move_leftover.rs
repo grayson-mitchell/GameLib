@@ -86,7 +86,9 @@ fn reason_of(reply: &[gamelib_safety::wire::Item]) -> String {
 ///    and when it is or holds a protected folder (while the game is installed, the folder the move took the files from
 ///    too). It is also refused when it holds the destination of another unfinished move of this game.
 /// 3. While the game is installed, every file that only this folder holds goes back into the install folder
-///    ([`put_back_missing`]). When that cannot finish, nothing is deleted.
+///    ([`put_back_missing`]), except what rsync had not finished, whose real file is in one of the two folders: that is
+///    told by the date of this leftover's record, so with no record that vouches for it every file goes back. When the
+///    put-back cannot finish, nothing is deleted.
 /// 4. `remove_tree`, which checks everything again itself: of the whole folder, or of [`LeftoverGuard::entries`], each
 ///    held strictly inside it. No entries is `Removed` with nothing deleted.
 pub fn remove_leftover(
@@ -129,7 +131,14 @@ pub fn remove_leftover(
         if !std::fs::metadata(install).is_ok_and(|there| there.is_dir()) {
             return refused("install-missing");
         }
-        if !put_back_missing(&folder, Path::new(install), TREE_SIZE_ENTRY_CAP, stopped) {
+        let started = held.record(app_folder).started();
+        if !put_back_missing(
+            &folder,
+            Path::new(install),
+            TREE_SIZE_ENTRY_CAP,
+            stopped,
+            started,
+        ) {
             return refused("put-back-incomplete");
         }
     }
@@ -635,6 +644,205 @@ mod tests {
         );
         let mode = fs::metadata(install.join("run")).unwrap().permissions();
         assert_eq!(mode.mode() & 0o777, 0o755);
+    }
+
+    #[cfg(unix)]
+    const RECORDED_AT: u64 = 1_700_000_000;
+
+    /// Sets the date of the file at `path` to `seconds` after the epoch.
+    #[cfg(unix)]
+    fn dated(path: &Path, seconds: u64) {
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    }
+
+    /// Writes this leftover's own record, dated [`RECORDED_AT`], and answers its file.
+    #[cfg(unix)]
+    fn recorded(scene: &Scene) -> PathBuf {
+        let held = scene.held(&scene.left);
+        let app_folder = scene.app_folder();
+        let record = held.record(&app_folder);
+        record.write().unwrap();
+        dated(&record.file(), RECORDED_AT);
+        record.file()
+    }
+
+    /// `file` in the leftover, holding `text`, written `seconds` after the epoch.
+    #[cfg(unix)]
+    fn left_over(scene: &Scene, file: &str, text: &str, seconds: u64) {
+        let path = scene.left.join(file);
+        put(&path, text);
+        dated(&path, seconds);
+    }
+
+    /// What a killed rsync left of `game.bin` (6 characters) and of `data/level` (10).
+    #[cfg(unix)]
+    const PARTIALS: [&str; 2] = [".game.bin.Ab3dE9", "data/.level.Tm0MBfH9zq"];
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_leftover_puts_no_partial_file_into_the_install() {
+        let scene = Scene::new();
+        recorded(&scene);
+        for partial in PARTIALS {
+            left_over(&scene, partial, "the", RECORDED_AT + 60);
+        }
+        left_over(&scene, "only.txt", "only here", RECORDED_AT + 60);
+
+        assert_eq!(
+            scene.remove(&scene.left, &scene.guard()),
+            LeftoverRemoval::Removed
+        );
+
+        assert!(!scene.left.exists());
+        for partial in PARTIALS {
+            assert!(!scene.install.join(partial).exists(), "{partial}");
+        }
+        assert_eq!(
+            fs::read_to_string(scene.install.join("only.txt")).unwrap(),
+            "only here"
+        );
+    }
+
+    /// Each differs from a temp file in one thing.
+    #[cfg(unix)]
+    #[test]
+    fn remove_leftover_puts_back_what_only_looks_like_a_partial_file() {
+        let after = RECORDED_AT + 60;
+        for (what, file, text, written) in [
+            (
+                "older than the record",
+                ".game.bin.Ab3dE9",
+                "the",
+                RECORDED_AT - 1,
+            ),
+            ("no real file", ".nothing.bin.Ab3dE9", "the", after),
+            ("7 characters", ".game.bin.Ab3dE9x", "the", after),
+            ("a hyphen", ".game.bin.Tm0MB-H9zq", "the", after),
+            (
+                "larger than the real file",
+                "data/.level.Ab3dE9",
+                "level one and more",
+                after,
+            ),
+        ] {
+            let scene = Scene::new();
+            recorded(&scene);
+            left_over(&scene, file, text, written);
+
+            assert_eq!(
+                scene.remove(&scene.left, &scene.guard()),
+                LeftoverRemoval::Removed,
+                "{what}"
+            );
+
+            assert_eq!(
+                fs::read_to_string(scene.install.join(file)).unwrap(),
+                text,
+                "{what}"
+            );
+        }
+
+        let scene = Scene::new();
+        recorded(&scene);
+        let link = scene.left.join(".game.bin.Ab3dE9");
+        std::os::unix::fs::symlink("game.bin", &link).unwrap();
+        assert_eq!(
+            scene.remove(&scene.left, &scene.guard()),
+            LeftoverRemoval::Removed,
+            "a link"
+        );
+        assert_eq!(
+            fs::read_link(scene.install.join(".game.bin.Ab3dE9")).unwrap(),
+            Path::new("game.bin")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_leftover_leaves_the_installs_own_copy_of_a_look_alike() {
+        let scene = Scene::new();
+        recorded(&scene);
+        let file = ".game.bin.Ab3dE9";
+        left_over(&scene, file, "the", RECORDED_AT + 60);
+        put(&scene.install.join(file), "the install's own");
+
+        assert_eq!(
+            scene.remove(&scene.left, &scene.guard()),
+            LeftoverRemoval::Removed
+        );
+
+        assert_eq!(
+            fs::read_to_string(scene.install.join(file)).unwrap(),
+            "the install's own"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn remove_leftover_without_a_readable_record_puts_every_file_back() {
+        for unreadable in [false, true] {
+            let scene = Scene::new();
+            if unreadable {
+                let file = recorded(&scene);
+                fs::write(&file, "not json").unwrap();
+                dated(&file, RECORDED_AT);
+            }
+            left_over(&scene, PARTIALS[0], "the", RECORDED_AT + 60);
+
+            assert_eq!(
+                scene.remove(&scene.left, &scene.guard()),
+                LeftoverRemoval::Removed,
+                "{unreadable}"
+            );
+
+            assert_eq!(
+                fs::read_to_string(scene.install.join(PARTIALS[0])).unwrap(),
+                "the",
+                "{unreadable}"
+            );
+        }
+    }
+
+    /// The game moved on to a third folder, which re-bases this leftover's record: it keeps its date, so the temp file
+    /// written after it is still told apart.
+    #[cfg(unix)]
+    #[test]
+    fn remove_leftover_tells_a_partial_file_apart_after_the_game_moved_elsewhere() {
+        let scene = Scene::new();
+        recorded(&scene);
+        left_over(&scene, PARTIALS[0], "the", RECORDED_AT + 60);
+        let third = scene.root.join("third/app");
+        fs::create_dir_all(third.parent().unwrap()).unwrap();
+        fs::rename(&scene.install, &third).unwrap();
+        MoveRecord {
+            app_folder: &scene.app_folder(),
+            runner: "legendary",
+            app_name: "app",
+            from: &scene.install.to_string_lossy(),
+            to: &third.to_string_lossy(),
+        }
+        .complete();
+        let held = HeldMove {
+            from: third.to_string_lossy().into_owned(),
+            ..scene.held(&scene.left)
+        };
+        let guard = LeftoverGuard {
+            install_path: Some(third.to_string_lossy().into_owned()),
+            ..scene.guard()
+        };
+        assert!(held.record(&scene.app_folder()).matches(), "not re-based");
+
+        assert_eq!(
+            remove_leftover(&scene.app_folder(), &held, &guard, &|| false),
+            LeftoverRemoval::Removed
+        );
+
+        assert!(!third.join(PARTIALS[0]).exists());
     }
 
     #[cfg(unix)]
