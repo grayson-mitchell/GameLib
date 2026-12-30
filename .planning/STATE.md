@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T07:19:36.513Z"
+last_updated: "2026-12-30T07:46:05.921Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: da6f187ad7ca5c5fccf6450215cc0d3ca89083d5
+state_head: a6d1bfa16734bb07738af41d7782e84cd779f520
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-qo8: the Epic add-on and Comet dash fixes, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-scz: rsync's partial temp files after an interrupted move, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3001,6 +3001,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 326 | Keep the game page tab bar from shrinking under a long Achievements list | 2026-12-30 | da6f187ad7 | — | — |
 | 327 | Close the Add Game window without waiting for a game update check | 2026-12-30 | 45de232761 | Tests pass; live check owed | — |
 | 261230-sgv | Delete the game page's dead invoke-timeout branches (nothing times out a renderer invoke any more) | 2026-12-30 | 8d2abedb9e | — | [261230-sgv-delete-dead-invoke-timeout-branches](./quick/261230-sgv-delete-dead-invoke-timeout-branches/) |
+| 261230-scz | Finish move removes, and Delete leftover no longer puts back, the partial temp file a killed rsync leaves; live check owed | 2026-12-30 | a6d1bfa167 | — | [261230-scz-clean-up-rsync-partial-temp-files-after-](./quick/261230-scz-clean-up-rsync-partial-temp-files-after-/) |
 
 ## Deferred Items
 
