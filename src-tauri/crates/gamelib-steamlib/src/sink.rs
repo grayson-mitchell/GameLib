@@ -189,4 +189,18 @@ impl StateSink for Owner {
     fn native_in_flight(&self, app_id: &str) -> bool {
         Owner::native_in_flight(self, app_id)
     }
+
+    /// The entry's install is in Steam's own library: a bottle or bridge install on a Mac carries the
+    /// Windows label (`install_platform_for_source`).
+    fn is_native_installed(&self, app_id: &str) -> bool {
+        let Some(entry) = self.get(app_id) else {
+            return false;
+        };
+        entry.get("is_installed") == Some(&Json::Bool(true))
+            && entry
+                .get("install")
+                .and_then(|install| install.get("platform"))
+                .and_then(Json::as_str)
+                == Some(self.host_platform().install_label())
+    }
 }

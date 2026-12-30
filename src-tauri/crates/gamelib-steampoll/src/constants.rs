@@ -53,3 +53,14 @@ pub const ADOPTION_INSTALLAPP_FALLBACK_DELAY_MS: u64 = 10_000;
 pub const ADOPTION_LOG_TAIL_BYTES: u64 = 262_144;
 /// The most of `logs/connection_log.txt` read to find Steam's last logon state (Linux, T-81-15).
 pub const ADOPTION_CONNECTION_LOG_TAIL_BYTES: u64 = 65_536;
+
+/// How often the watch of Steam's own updates looks (ms, quick 261231-gjo): the cadence of the running
+/// poll. An idle look is one settings read and one look at the size of Steam's log.
+pub const CLIENT_UPDATES_TICK_MS: u64 = 5_000;
+/// How many more looks a row of that watch is kept after its log or manifest stops saying "running",
+/// before it ends: Steam writes the manifest just after the log line, so a finished update reads as
+/// stopped first.
+pub const CLIENT_UPDATES_SETTLE_TICKS: u32 = 2;
+/// How many looks in a row may fail to learn whether Steam runs before a row ends: a probe that keeps
+/// failing must not hold a row for ever.
+pub const CLIENT_UPDATES_UNKNOWN_TICKS: u32 = 12;

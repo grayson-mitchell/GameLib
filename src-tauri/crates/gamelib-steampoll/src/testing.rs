@@ -103,6 +103,7 @@ pub struct RecordingSink {
     default_outcome: Mutex<ApplyOutcome>,
     by_kind: Mutex<HashMap<&'static str, ApplyOutcome>>,
     in_flight: Mutex<HashSet<String>>,
+    native_installed: Mutex<HashSet<String>>,
     statuses: Mutex<Vec<(PollRun, Value)>>,
     /// `true` while applies resolve at once; `false` parks each apply's future until it is opened.
     gate: tokio::sync::watch::Sender<bool>,
@@ -121,6 +122,7 @@ impl RecordingSink {
             default_outcome: Mutex::new(outcome),
             by_kind: Mutex::new(HashMap::new()),
             in_flight: Mutex::new(HashSet::new()),
+            native_installed: Mutex::new(HashSet::new()),
             statuses: Mutex::new(vec![]),
             gate: tokio::sync::watch::channel(true).0,
         }
@@ -150,6 +152,19 @@ impl RecordingSink {
     pub fn set_native_in_flight(&self, app_id: &str, in_flight: bool) {
         let mut set = self.in_flight.lock().unwrap_or_else(|e| e.into_inner());
         if in_flight {
+            set.insert(app_id.to_string());
+        } else {
+            set.remove(app_id);
+        }
+    }
+
+    /// Set what `is_native_installed` answers for `app_id`.
+    pub fn set_native_installed(&self, app_id: &str, installed: bool) {
+        let mut set = self
+            .native_installed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if installed {
             set.insert(app_id.to_string());
         } else {
             set.remove(app_id);
@@ -203,6 +218,13 @@ impl StateSink for RecordingSink {
 
     fn native_in_flight(&self, app_id: &str) -> bool {
         self.in_flight
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(app_id)
+    }
+
+    fn is_native_installed(&self, app_id: &str) -> bool {
+        self.native_installed
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .contains(app_id)

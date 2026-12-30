@@ -62,6 +62,7 @@ pub const OPS: &[&str] = &[
 /// library owner (D-08): every poll applies its state events through it, in process.
 pub mod facade {
     use crate::adoption::AdoptionWatch;
+    use crate::client_updates::{ClientUpdates, SteamRoot};
     use crate::host::{Clock, PollHost, ProcessRunner, StateSink};
     use crate::install_loop::InstallPolls;
     use crate::monitor::DownloadMonitor;
@@ -71,7 +72,7 @@ pub mod facade {
     use crate::runtime;
     use std::collections::HashMap;
     use std::path::PathBuf;
-    use std::sync::{Arc, Mutex, MutexGuard};
+    use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
     pub struct Facade {
         pub registry: Registry,
@@ -79,6 +80,7 @@ pub mod facade {
         pub polls: InstallPolls,
         pub running: RunningPoll,
         pub adoption: AdoptionWatch,
+        pub client_updates: ClientUpdates,
         pub profile: SidecarProfile,
         pub runner: Arc<dyn ProcessRunner>,
         pub home: PathBuf,
@@ -119,7 +121,11 @@ pub mod facade {
             runner.clone(),
             clock.clone(),
         );
-        let monitor = Arc::new(DownloadMonitor::new(host, runner.clone(), clock));
+        let monitor = Arc::new(DownloadMonitor::new(
+            host.clone(),
+            runner.clone(),
+            clock.clone(),
+        ));
         let polls = InstallPolls::new(registry.clone(), sink.clone(), monitor, platform);
         let home = std::env::var("HOME")
             .ok()
@@ -139,12 +145,30 @@ pub mod facade {
             platform,
             profile.default_steam_path().map(PathBuf::from),
         );
+        // The setting is read at every check; the discovery behind it runs at most once.
+        let (settings, discovered) = (profile.clone(), OnceLock::new());
+        let steam_root: SteamRoot = Arc::new(move || {
+            settings.default_steam_path().unwrap_or_else(|| {
+                discovered
+                    .get_or_init(|| gamelib_steamfiles::discover::discover_default().path)
+                    .clone()
+            })
+        });
+        let client_updates = ClientUpdates::new(
+            registry.clone(),
+            sink.clone(),
+            Arc::new(DownloadMonitor::new(host, runner.clone(), clock)),
+            platform,
+            steam_root,
+            gamelib_core::shutdown::global().clone(),
+        );
         Arc::new(Facade {
             registry,
             sink,
             polls,
             running,
             adoption,
+            client_updates,
             profile,
             runner,
             home,

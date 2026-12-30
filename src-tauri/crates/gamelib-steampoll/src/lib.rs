@@ -37,12 +37,16 @@
 //!   touches no sidecar state (D-04). The in-flight flag of a native install is read per tick through
 //!   `StateSink::native_in_flight`; the library owner holds it from the run tokens the TS sends
 //!   (`steamlib_session_native`, D-26), so Rust never calls back into TS per tick (D-06).
+//! - Quick 261231-gjo: `client_updates` watches the updates the Steam client runs by itself, one more task on
+//!   the `Registry`. It reads Steam's log and manifests and pushes `steamClientUpdates`; it asks Steam for
+//!   nothing and sends no game status.
 
 pub mod acf_copies;
 pub mod acf_state;
 pub mod adoption;
 pub mod adoption_evidence;
 pub mod app_state;
+pub mod client_updates;
 pub mod constants;
 pub mod dispatch;
 pub mod effects;

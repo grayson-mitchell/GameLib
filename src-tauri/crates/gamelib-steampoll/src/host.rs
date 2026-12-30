@@ -75,4 +75,9 @@ pub trait StateSink: Send + Sync + 'static {
     fn emit_status(&self, run: PollRun, args: Vec<Value>);
     /// Whether a native install of `app_id` is in flight.
     fn native_in_flight(&self, app_id: &str) -> bool;
+    /// Whether the library lists `app_id` as installed in Steam's own library (not in a bottle or the
+    /// bridge). Only the watch of Steam's own updates asks, so a sink that serves no watch says no.
+    fn is_native_installed(&self, _app_id: &str) -> bool {
+        false
+    }
 }
