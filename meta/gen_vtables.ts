@@ -3054,6 +3054,16 @@ export const LIFECYCLE_NOOP_EXPORT_BODIES: Readonly<Record<string, string>> =
     ])
   )
 
+/** The body another export table already has for `name`; a missing one stops the generator. */
+function sharedExportBody(
+  bodies: Readonly<Record<string, string>>,
+  name: string
+): string {
+  const body = bodies[name]
+  if (body === undefined) throw new Error(`no shared body for export ${name}`)
+  return body
+}
+
 // quick 261230-f4k: what Portal (400) imports from the x86 steam_api.dll that the shim lacked, measured
 // over every import table in its install (engine.dll, launcher.dll, client.dll, gamepadui.dll,
 // ServerBrowser.dll). Wine stopped on `unimplemented function
@@ -3072,7 +3082,10 @@ export const X86_SOURCE_ENGINE_EXPORT_BODIES: Readonly<Record<string, string>> =
         'SteamAPI_WriteMiniDump'
       ].map((name) => [name, LIFECYCLE_NOOP_EXPORT_BODIES[name]])
     ),
-    SteamAPI_InitSafe: LEGACY_CSTEAMWORKS_X64_EXPORT_BODIES.SteamAPI_InitSafe,
+    SteamAPI_InitSafe: sharedExportBody(
+      LEGACY_CSTEAMWORKS_X64_EXPORT_BODIES,
+      'SteamAPI_InitSafe'
+    ),
     SteamGameServer_GetIPCCallCount: lifecycleNoopBody(
       'SteamGameServer_GetIPCCallCount',
       'U'
