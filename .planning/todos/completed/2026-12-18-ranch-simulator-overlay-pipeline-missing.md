@@ -26,3 +26,9 @@ Seen in the phase 97.3 live gate: `.planning/phases/97.3-steam-bridge-cutover-ts
 
 1. The game window comes to the front, and the log has `raiseWineGameWindow [bridge:1119730]: raised (...)`.
 2. Shift+Tab shows an undistorted overlay, and the log has `variant_for: built RGB10A2Unorm pipeline`.
+
+## Closed (2026-12-30): live check passed
+
+- Raise: `raiseWineGameWindow [bridge:1119730]: raised (Ranch_Simulator-Win64-Shipping.exe pid=2126)` at 13:41:49.
+- Overlay: passed by the operator's eye. The log cannot confirm it. Its `variant_for` line is absent because the launch log
+  forwards only the first 50 shim lines (`SHIM_LINES_MAX`), and that cap was reached at 13:41:49.

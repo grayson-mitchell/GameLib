@@ -20,7 +20,8 @@ Human-readable record of the vendored NotProton overlay shim. The test
 `overlay_pipeline=missing` on the `hook_set_pixel_format` line is not a fault. It says Steam's overlay has no pipeline of
 its own for the layer's format (`RGB10A2Unorm` on D3DMetal, for example). The shim builds one the first time the overlay
 draws, and logs `variant_for: built ...` and `... substituted` then. The fault to look for is `variant_for: ... failed`.
-Spike 064 has a working overlay with this line (Manor Lords).
+Spike 064 has a working overlay with this line (Manor Lords). GameLib's launch log keeps only
+the first 50 shim lines of a launch, so a missing `variant_for` line after `further lines suppressed` proves nothing.
 
 ## Re-pin procedure
 
