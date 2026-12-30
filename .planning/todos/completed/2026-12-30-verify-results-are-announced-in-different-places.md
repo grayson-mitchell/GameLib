@@ -33,3 +33,12 @@ in-app message, a Verify that failed shows a system notification. What the code 
 
 To be decided by the operator, who plans to go through the app's inconsistent messages after the current todos. One
 option: the in-app message for every result, and the system notification only while GameLib is not in front.
+
+## Resolution
+
+2026-12-31, quick task 261231-eq7 (`9190153ffe`, `64b7d579fb`, `0c28bb66fe`). Decided by the operator: the in-app message for every result, the
+system notification only while GameLib is not in front, and the Version row keeps its failure text and Retry. A failed Verify looks at the
+connection once more, for at most 1.5 s, and says "You're offline" when it is down. The notification uses the in-app words. A new result
+replaces the earlier message of the same game. A stopped Verify still says nothing.
+
+The live checks are still owed; they are listed in the task's SUMMARY.

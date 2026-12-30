@@ -442,8 +442,7 @@
     },
     "notify": {
         "error": {
-            "move": "Virhe pelin siirtämisessä",
-            "reparing": "Virhe korjauksessa"
+            "move": "Virhe pelin siirtämisessä"
         },
         "finished": {
             "add": {

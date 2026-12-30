@@ -40,6 +40,7 @@ use gamelib_app::uninstall::{Runner, StatusUpdate};
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::EngineCtx;
+use gamelib_i18n::Catalog;
 use gamelib_log::{Level, Prefix};
 use gamelib_steambridge::orchestrate::cancel::cancel_app;
 use gamelib_steambridge::orchestrate::maintenance::run_verify;
@@ -65,6 +66,8 @@ const SHUTTING_DOWN: &str = "repair:shutting-down";
 pub(crate) trait RepairShell: Send + Sync {
     /// Whether the online monitor says online.
     fn is_online(&self) -> bool;
+    /// One fresh, bounded look at the connection: whether the computer is offline right now.
+    fn looks_offline(&self) -> bool;
     /// The runner's library entry for the game, `None` for one it lacks.
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value>;
     /// The store's `<runner>_repair` op.
@@ -77,8 +80,10 @@ pub(crate) trait RepairShell: Send + Sync {
     fn steam_wait(&self, app_id: &str) -> Option<SteamWait>;
     /// `steaminstall_validate`; it blocks until Steam's validation ends or the op is cancelled.
     fn validate(&self, args: &[Value]) -> Result<Value, String>;
-    /// The text in the profile's language.
-    fn translate(&self, text: &Text) -> String;
+    /// Whether a GameLib window is in front, false when it cannot be told.
+    fn in_front(&self) -> bool;
+    /// The text in the profile's language, with `count` filled into a counted one.
+    fn translate(&self, text: &Text, count: Option<u64>) -> String;
     /// Shows an OS notification.
     fn notify(&self, title: &str, body: &str);
 }
@@ -108,6 +113,10 @@ impl RepairPorts for ProdPorts<'_> {
         self.env.shell.is_online()
     }
 
+    fn looks_offline(&self) -> bool {
+        self.env.shell.looks_offline()
+    }
+
     fn send_status(&self, update: &StatusUpdate) {
         self.env
             .emitter
@@ -116,6 +125,10 @@ impl RepairPorts for ProdPorts<'_> {
 
     fn send_progress(&self, update: &ProgressUpdate) {
         self.env.emitter.emit("progressUpdate", vec![json!(update)]);
+    }
+
+    fn in_front(&self) -> bool {
+        self.env.shell.in_front()
     }
 
     fn title(&self) -> String {
@@ -130,8 +143,8 @@ impl RepairPorts for ProdPorts<'_> {
             .to_string()
     }
 
-    fn notify(&self, title: &str, body: &Text) {
-        let body = self.env.shell.translate(body);
+    fn notify(&self, title: &str, body: &Text, count: Option<u64>) {
+        let body = self.env.shell.translate(body, count);
         self.env.shell.notify(title, &body);
     }
 
@@ -256,7 +269,8 @@ where
 }
 
 /// `repair`: the renderer's Verify (98.3-08). It resolves once the whole body has run, with its [`RepairReport`]: a
-/// failed verify notifies and resolves too, so the renderer reads how it ended from the answer, never from a rejection.
+/// failed verify resolves too, so the renderer reads how it ended from the answer, never from a rejection, and shows it.
+/// The body also notifies while GameLib is not in front.
 pub(crate) fn repair(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         repair_channel(&args, |request| async move {
@@ -293,6 +307,15 @@ fn steam_wait_of(decision: PlayDecision) -> Option<SteamWait> {
     }
 }
 
+/// `text` in `catalog`'s language, with `count` filled into a counted one.
+fn rendered(catalog: &Catalog, text: &Text, count: Option<u64>) -> String {
+    let none = Map::new();
+    match count {
+        Some(count) => catalog.t_count(text.key, text.default, count, &none),
+        None => catalog.t_unescaped(text.key, text.default, &none),
+    }
+}
+
 /// The shell's own bodies, called in process.
 struct ProdShell {
     engine: Arc<EngineCtx>,
@@ -302,6 +325,10 @@ struct ProdShell {
 impl RepairShell for ProdShell {
     fn is_online(&self) -> bool {
         self.engine.is_online()
+    }
+
+    fn looks_offline(&self) -> bool {
+        tauri::async_runtime::block_on(crate::connectivity_native::looks_offline_now("verify"))
     }
 
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
@@ -342,10 +369,12 @@ impl RepairShell for ProdShell {
         crate::steaminstall_dispatch::rpc_steaminstall_validate(args)
     }
 
-    fn translate(&self, text: &Text) -> String {
-        self.engine
-            .i18n
-            .t_unescaped(text.key, text.default, &Map::new())
+    fn in_front(&self) -> bool {
+        app_shell_native::app_in_front(&self.host, gamelib_core::shutdown::global())
+    }
+
+    fn translate(&self, text: &Text, count: Option<u64>) -> String {
+        rendered(&self.engine.i18n.current(), text, count)
     }
 
     fn notify(&self, title: &str, body: &str) {
@@ -837,7 +866,7 @@ impl KillShell for ProdKill {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gamelib_app::repair::UNCONFIRMED;
+    use gamelib_app::repair::{OFFLINE, REPAIRED_COUNT, UNCONFIRMED};
     use gamelib_testutil::FakeHome;
     use std::fs;
     use std::sync::Mutex;
@@ -857,10 +886,22 @@ mod tests {
         }
     }
 
+    /// The shipped English catalogue.
+    fn english() -> Catalog {
+        let locales = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../public/locales");
+        Catalog::load(&locales, "en")
+    }
+
     /// Records every call and answers as scripted.
     #[derive(Default)]
     struct Recording {
         offline: bool,
+        /// What the look at the connection after a failure finds.
+        down: bool,
+        /// Whether a GameLib window is in front.
+        front: bool,
+        /// What the store helper prints.
+        stderr: &'static str,
         manifest: bool,
         wait: Option<SteamWait>,
         calls: Mutex<Vec<(&'static str, Value)>>,
@@ -877,13 +918,17 @@ mod tests {
             !self.offline
         }
 
+        fn looks_offline(&self) -> bool {
+            self.down
+        }
+
         fn library_entry(&self, _runner: &'static str, _app_name: &str) -> Option<Value> {
             Some(json!({ "title": "Fixture" }))
         }
 
         fn run_store_op(&self, op: &'static str, args: &[Value]) -> Result<Value, String> {
             self.record("store", json!([op, args]));
-            Ok(json!({ "stdout": "", "stderr": "" }))
+            Ok(json!({ "stdout": "", "stderr": self.stderr }))
         }
 
         fn bridge_verify(&self, app_id: &str) -> Result<Value, String> {
@@ -909,8 +954,12 @@ mod tests {
             Ok(json!({ "stdout": "", "stderr": "" }))
         }
 
-        fn translate(&self, text: &Text) -> String {
-            text.default.to_string()
+        fn in_front(&self) -> bool {
+            self.front
+        }
+
+        fn translate(&self, text: &Text, count: Option<u64>) -> String {
+            rendered(&english(), text, count)
         }
 
         fn notify(&self, title: &str, body: &str) {
@@ -1062,7 +1111,10 @@ mod tests {
             rig.calls(),
             [
                 ("acf", json!(APP)),
-                ("notify", json!(["Fixture", "Error Repairing"])),
+                (
+                    "notify",
+                    json!(["Fixture", "Verify failed. Details are in the log."])
+                ),
             ]
         );
         assert_eq!(rig.statuses(), FRAMES);
@@ -1098,8 +1150,40 @@ mod tests {
             ..Recording::default()
         });
         rig.run(APP, Runner::Gog);
-        assert!(rig.calls().is_empty());
+        // It reaches no store and sends no status, and is still announced.
+        assert_eq!(
+            rig.calls(),
+            [("notify", json!(["Fixture", OFFLINE.default]))]
+        );
         assert!(rig.statuses().is_empty());
+    }
+
+    #[test]
+    fn game_control_native_nothing_is_notified_while_gamelib_is_in_front() {
+        let rig = rig(Recording {
+            front: true,
+            ..Recording::default()
+        });
+        rig.run(APP, Runner::Sideload);
+        assert!(rig.calls().is_empty());
+        assert_eq!(rig.statuses(), FRAMES);
+    }
+
+    #[test]
+    fn game_control_native_a_known_count_is_said_in_the_counted_text() {
+        let rig = rig(Recording {
+            stderr: "[V2] INFO: Found 2 broken files",
+            ..Recording::default()
+        });
+        rig.run(APP, Runner::Gog);
+        assert_eq!(
+            rig.calls()[1],
+            ("notify", json!(["Fixture", "Repaired 2 damaged files"]))
+        );
+        assert_eq!(
+            rendered(&english(), &REPAIRED_COUNT, Some(1)),
+            "Repaired 1 damaged file"
+        );
     }
 
     #[test]
@@ -1120,6 +1204,23 @@ mod tests {
             refused,
             Err(invalid_args("repair", &["1"], &["invalid_value"]))
         );
+    }
+
+    #[test]
+    fn game_control_native_a_failure_with_the_connection_down_answers_offline() {
+        for (down, outcome) in [(true, "offline"), (false, "failed")] {
+            // Neither a bridge install nor a manifest: the verify fails.
+            let rig = rig(Recording {
+                down,
+                ..Recording::default()
+            });
+            let answered = tauri::async_runtime::block_on(repair_channel(
+                &[json!(APP), json!("steam")],
+                |request| repair_with(rig.env(), request),
+            ));
+            assert_eq!(answered, Ok(json!({ "outcome": outcome })), "{down}");
+            assert_eq!(rig.statuses(), FRAMES, "{down}");
+        }
     }
 
     #[test]

@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Feil ved flytting av spillet",
-            "reparing": "Feil ved reparasjon"
+            "move": "Feil ved flytting av spillet"
         },
         "finished": {
             "add": {

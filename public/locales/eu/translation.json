@@ -441,8 +441,7 @@
     },
     "notify": {
         "error": {
-            "move": "Errorea jokoa mugitzean",
-            "reparing": "Errorea konpontzean"
+            "move": "Errorea jokoa mugitzean"
         },
         "finished": {
             "add": {

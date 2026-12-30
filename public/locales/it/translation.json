@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Errore nello spostamento del gioco",
-            "reparing": "Errore nella riparazione"
+            "move": "Errore nello spostamento del gioco"
         },
         "finished": {
             "add": {

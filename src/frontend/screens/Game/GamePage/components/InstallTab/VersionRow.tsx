@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GameInfo } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
@@ -66,13 +66,14 @@ const ChangeVersionAction = ({
  * so Verify stays reachable (CR-01, D-14).
  *
  * Verify starts at once with no confirmation (D-13) and answers how it ended
- * (quick 261227-hqh). A failed answer and a rejection show inline with Retry
- * (D-18); every other ending, and a failure once the row has left the screen,
- * goes to an outcome notice, so one press gives one message. The runner's own
- * error dialog can still come first for some failures; it does not say that
- * Verify failed. Update calls the page's `handleUpdate`
- * unchanged. Both buttons read their busy label from the game's status while
- * GameStatus remains the only progress readout.
+ * (quick 261227-hqh). Every ending but a stop goes to an outcome notice,
+ * whatever page is open (quick 261231-eq7). A failed answer and a rejection
+ * also show inline with Retry (D-18). A failure found with the connection down
+ * arrives as `offline` and has no Retry. The runner's own error dialog can
+ * still come first for some failures; it does not say that Verify failed.
+ * Update calls the page's `handleUpdate` unchanged. Both buttons read their
+ * busy label from the game's status while GameStatus remains the only progress
+ * readout.
  *
  * quick 261229-c3f: a GOG game's version is chosen here, through Change
  * version…. It is gated by `gates.modify`, not `gates.update`: applying it
@@ -84,16 +85,6 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const { t } = useTranslation('gamelib')
   const { is, runner, gameInstallInfo } = useContext(GameContext)
   const verifyRow = useRowAction('repair', gameInfo.app_name)
-  // The game whose row is on screen, null once the row is gone. A Verify
-  // outlives a visit to the page.
-  const shownFor = useRef<string | null>(null)
-  useEffect(() => {
-    shownFor.current = gameInfo.app_name
-    return () => {
-      shownFor.current = null
-    }
-  }, [gameInfo.app_name])
-
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
   const version = gameInfo.install.version
 
@@ -110,21 +101,21 @@ const VersionRow = ({ gameInfo, gates, handleUpdate, hasUpdate }: Props) => {
   const choice = gogVersionChoice(gameInfo, gameInstallInfo)
 
   const runVerify = () => {
-    const appName = gameInfo.app_name
-    const title = gameInfo.overrides?.title ?? gameInfo.title
-    const onScreen = () => shownFor.current === appName
+    // A Verify outlives a visit to the page, so the notice names its own game.
+    const game = {
+      appName: gameInfo.app_name,
+      runner: gameInfo.runner,
+      title: gameInfo.overrides?.title ?? gameInfo.title
+    }
 
     return verifyRow.run(
       async () => {
         try {
-          const result = await repair(appName, gameInfo.runner)
-          // A mounted row shows a failure itself.
-          if (result.outcome !== 'failed' || !onScreen()) {
-            pushVerifyOutcome(title, result)
-          }
+          const result = await repair(game.appName, game.runner)
+          pushVerifyOutcome(game, result)
           return result
         } catch (error) {
-          if (!onScreen()) pushVerifyOutcome(title, { outcome: 'failed' })
+          pushVerifyOutcome(game, { outcome: 'failed' })
           throw error
         }
       },

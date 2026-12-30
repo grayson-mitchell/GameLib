@@ -444,8 +444,7 @@
     },
     "notify": {
         "error": {
-            "move": "Galat dalam Memindahkan Gim",
-            "reparing": "Perbaikan Kesalahan"
+            "move": "Galat dalam Memindahkan Gim"
         },
         "finished": {
             "add": {

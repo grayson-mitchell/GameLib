@@ -452,8 +452,7 @@
     },
     "notify": {
         "error": {
-            "move": "Error al mover el juego",
-            "reparing": "Error durante la reparación"
+            "move": "Error al mover el juego"
         },
         "finished": {
             "add": {

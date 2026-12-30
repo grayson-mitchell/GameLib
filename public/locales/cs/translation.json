@@ -457,8 +457,7 @@
     },
     "notify": {
         "error": {
-            "move": "Chyba při přesouvání hry",
-            "reparing": "Oprava chyb"
+            "move": "Chyba při přesouvání hry"
         },
         "finished": {
             "add": {

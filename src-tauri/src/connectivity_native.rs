@@ -449,21 +449,22 @@ impl ProbePort for ReqwestProbe {
     }
 }
 
-/// The check in front of the hidden Humble page (98.5-35): whether the computer looks offline right now. One `ProdConnectivity` built
-/// with no engine, so the monitor's remembered status is never consulted (it can still say `offline` just after a reconnect, which would
-/// refuse a Refresh pressed the moment the network came back); only the machine's own interfaces and a name lookup decide. Asked through
-/// `check_with_shutdown` with the process-wide shutdown registry: the check holds its own registrant while it waits and is bounded at
-/// 1.5 s, so no new bound is needed. A check that errors or times out answers not offline.
+/// Whether the computer looks offline right now: one fresh look, for the hidden Humble page and for a failed Verify. `reason` is the
+/// word the check's log line carries. The `ProdConnectivity` has no engine, so the monitor's remembered status is never consulted (it
+/// can still say `offline` just after a reconnect, which would refuse a Refresh pressed the moment the network came back); only the
+/// machine's own interfaces and a name lookup decide. Asked through `check_with_shutdown` with the process-wide shutdown registry: the
+/// check holds its own registrant while it waits and is bounded at 1.5 s, so no new bound is needed. A check that errors or times out
+/// answers not offline.
+pub(crate) async fn looks_offline_now(reason: &str) -> bool {
+    let port = ProdConnectivity::new(|| None);
+    check_with_shutdown(&port, reason, gamelib_core::shutdown::global())
+        .await
+        .offline
+}
+
+/// The check in front of the hidden Humble page (98.5-35): [`looks_offline_now`].
 pub(crate) fn humble_offline_check() -> crate::humble_action_transport::OfflineCheck {
-    let port = Arc::new(ProdConnectivity::new(|| None));
-    Arc::new(move || {
-        let port = Arc::clone(&port);
-        Box::pin(async move {
-            check_with_shutdown(&*port, "humble page", gamelib_core::shutdown::global())
-                .await
-                .offline
-        })
-    })
+    Arc::new(|| Box::pin(looks_offline_now("humble page")))
 }
 
 /// The engine's three words for the monitor's state: only `check-online` (not yet probed) is unknown, never offline.

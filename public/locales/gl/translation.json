@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Erro ao mover o xogo",
-            "reparing": "Erro ao reparar"
+            "move": "Erro ao mover o xogo"
         },
         "finished": {
             "add": {
