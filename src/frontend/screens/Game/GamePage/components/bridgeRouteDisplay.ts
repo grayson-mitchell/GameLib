@@ -120,7 +120,13 @@ export function resolveBridgeRouteDisplay(
   const limitedLineKeys: string[] = []
   if (verdict.installedIn === 'bridge') {
     if (verdict.stubbedInterfaces.length > 0) {
-      limitedLineKeys.push('steam.bridge.limited.body')
+      // Steam Cloud works per launch through the bridge (261230-vn4), so only
+      // the identity fallback may still say that cloud saves do not sync.
+      limitedLineKeys.push(
+        verdict.identityFallback
+          ? 'steam.bridge.limited.body'
+          : 'steam.bridge.limited.bodyCloudOn'
+      )
     }
     if (verdict.identityFallback) {
       limitedLineKeys.push('steam.bridge.limited.identityFallback')

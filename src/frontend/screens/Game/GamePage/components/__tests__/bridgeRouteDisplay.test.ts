@@ -90,7 +90,9 @@ describe('resolveBridgeRouteDisplay', () => {
         stubbedInterfaces: ['SteamRemoteStorage']
       })
     )
-    expect(display.limitedLineKeys).toEqual(['steam.bridge.limited.body'])
+    expect(display.limitedLineKeys).toEqual([
+      'steam.bridge.limited.bodyCloudOn'
+    ])
   })
 
   it('an identity fallback on a live bridge install appends the identity-fallback line after the body line', () => {
