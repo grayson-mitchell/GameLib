@@ -8,16 +8,19 @@
  * The ACF poller keeps the game's library status at 'installing' for the life
  * of the download and flags it `managedBySteam`; that flag is the only thing
  * that distinguishes it from a GameLib-driven install, which has a queue row.
+ * An update handed to Steam is the same case (quick 261231-gjo): its queue
+ * element ends at the hand-off while the poll keeps the status at 'updating'
+ * and the flag.
  */
 import type { GameStatus } from 'common/types'
 import { hasCapability } from 'common/storeCapabilities'
 
-/** The steam installs Steam itself is downloading, in library-status order. */
+/** The steam installs and updates handed to Steam, in library-status order. */
 export function steamManagedRows(libraryStatus: GameStatus[]): GameStatus[] {
   return libraryStatus.filter(
     (entry) =>
       hasCapability(entry.runner, 'installManagedExternally') &&
-      entry.status === 'installing' &&
+      (entry.status === 'installing' || entry.status === 'updating') &&
       entry.managedBySteam === true
   )
 }

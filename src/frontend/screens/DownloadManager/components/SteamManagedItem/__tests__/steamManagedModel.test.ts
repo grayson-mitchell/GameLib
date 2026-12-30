@@ -19,12 +19,26 @@ describe('steamManagedRows', () => {
     expect(steamManagedRows([entry({ managedBySteam: undefined })])).toEqual([])
   })
 
-  it('skips other runners and non-installing statuses', () => {
+  it('lists an update handed to the Steam client', () => {
+    const rows = steamManagedRows([entry({ status: 'updating' })])
+    expect(rows.map((r) => r.appName)).toEqual(['552620'])
+  })
+
+  it('skips a GameLib-driven update (no managedBySteam flag): it has a queue row', () => {
+    expect(
+      steamManagedRows([
+        entry({ status: 'updating', managedBySteam: undefined })
+      ])
+    ).toEqual([])
+  })
+
+  it('skips other runners and other statuses', () => {
     expect(
       steamManagedRows([
         entry({ runner: 'gog' }),
+        entry({ runner: 'gog', status: 'updating' }),
         entry({ appName: '1', status: 'done' }),
-        entry({ appName: '2', status: 'updating' })
+        entry({ appName: '2', status: 'uninstalling' })
       ])
     ).toEqual([])
   })
