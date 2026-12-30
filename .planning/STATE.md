@@ -3019,6 +3019,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks owed | 2026-12-31 | ef69d11064 | live checks owed | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
 | 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart; live check owed | 2026-12-31 | 0f78241863 | live check owed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
 | 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; live checks owed | 2026-12-31 | 32124e4e7d | live checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
+| fast | The game page tab bar can never show a scroll bar: its own overflow-x is removed, MUI's scrollable Tabs handles wide labels | 2026-12-31 | 98f14220f5 | measured in Edge; look in the app owed | — |
 
 ## Deferred Items
 
