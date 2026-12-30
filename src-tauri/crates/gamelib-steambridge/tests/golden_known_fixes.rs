@@ -290,7 +290,7 @@ fn replay_step(
         "commandParts" => {
             let exe = path_of(home, &input["exePath"]).expect("a recorded exe path");
             let root = path_of(home, &input["installRoot"]);
-            let parts = launch_command_parts(fix, &app_id, &exe, root.as_deref());
+            let parts = launch_command_parts(fix, &app_id, &exe, root.as_deref(), &[]);
             (
                 home.normalise(&json!(parts)),
                 home.normalise(&home.expand(&result["answer"])),

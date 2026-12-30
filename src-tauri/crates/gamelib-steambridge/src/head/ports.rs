@@ -412,6 +412,11 @@ pub trait HeadOps: Send + Sync {
     /// `resolveBridgeLaunchWorkingDir`: the directory the game starts in, from the stored launch target.
     fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf>;
 
+    /// The arguments Steam starts the game's exe with, from the stored launch target.
+    fn launch_arguments(&self, _app_id: &str) -> Vec<String> {
+        Vec::new()
+    }
+
     /// `bridgeBottleFacts`: the 96.1 facts of the app's bottle. `Err` is a read that failed (a head step that throws).
     fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String>;
 

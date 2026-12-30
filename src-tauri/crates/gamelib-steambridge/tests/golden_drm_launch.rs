@@ -711,3 +711,31 @@ fn the_other_session_guard_runs_before_the_trace_file_is_made() {
         "no trace root was made for a launch that did not go on"
     );
 }
+
+/// The helper starts the game with the rest of its own command line, so Steam's arguments follow the game's path.
+#[test]
+fn a_drm_launch_carries_steams_arguments_after_the_game() {
+    let mut case = cases()
+        .into_iter()
+        .find(|c| c.id == TRACER)
+        .expect("the tracer case is recorded");
+    case.value["seed"]["stores"] = json!({ "steam_metadata": { "206060": {
+        "art_cover": "", "art_square": "", "extra": {},
+        "bridge": { "launchTarget": {
+            "executable": "LaunchFixture.exe",
+            "installdir": "Launch Fixture Game",
+            "arguments": "-game portal"
+        } }
+    } } });
+    let replayed = replay(&case);
+    assert_eq!(replayed.launched.len(), 1, "the op is handed one input");
+    let parts = replayed.launched[0]["commandParts"]
+        .as_array()
+        .expect("command parts")
+        .clone();
+    assert_eq!(parts.len(), 5, "{parts:?}");
+    assert!(parts[2]
+        .as_str()
+        .is_some_and(|p| p.ends_with("LaunchFixture.exe")));
+    assert_eq!(parts[3..], [json!("-game"), json!("portal")]);
+}

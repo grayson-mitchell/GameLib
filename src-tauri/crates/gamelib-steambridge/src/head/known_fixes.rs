@@ -285,13 +285,15 @@ pub fn shim_feature_cfg_lines(fix: &KnownFixCtx, app_id: &str) -> Vec<String> {
 // ---------------------------------------------------------------------------------------------
 
 /// The non-DRM bridge wine command parts (`steamBridgeLaunchCommandParts`): the known fix's `exeOverride`, contained to
-/// `install_root`, replaces `exe`, and its `launchArgs` follow. An override that is missing, escapes the install root or
+/// `install_root`, replaces `exe`, and its `launchArgs` follow. `steam_args` (what Steam starts `exe` with) come before
+/// them, and are left out when the fix names another exe: they were written for the one it replaces. An override that is missing, escapes the install root or
 /// cannot be checked (no install root) is logged by the reader and ignored, so the default exe stays. Never fails.
 pub fn launch_command_parts(
     fix: &KnownFixCtx,
     app_id: &str,
     exe: &Path,
     install_root: Option<&Path>,
+    steam_args: &[String],
 ) -> Vec<String> {
     let overrides = read_launch_overrides(
         fix,
@@ -299,9 +301,14 @@ pub fn launch_command_parts(
         Runner::Steam,
         install_root.map(|p| p.to_string_lossy()).as_deref(),
     );
-    let mut parts = vec![overrides
-        .exe_override
-        .unwrap_or_else(|| exe.to_string_lossy().into_owned())];
+    let mut parts = match overrides.exe_override {
+        Some(other) => vec![other],
+        None => {
+            let mut parts = vec![exe.to_string_lossy().into_owned()];
+            parts.extend(steam_args.iter().cloned());
+            parts
+        }
+    };
     parts.extend(overrides.launch_args);
     parts
 }

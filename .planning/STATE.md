@@ -2988,6 +2988,8 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-tdo | Open todos batch: twelve of thirteen ready-to-code todos closed (launch, Steam, bridge, vendored steam-vent); live checks in their own todo | 2026-12-30 | f4976f1f98 | Tests pass; not run live | [261230-tdo-open-todos-batch](./quick/261230-tdo-open-todos-batch/) |
 | 261230-cto | Cmd+Tab leaves a captured fullscreen game while the Steam overlay is open (new `overlay_cmdtab.dylib`) | 2026-12-30 | (this commit) | Live check owed | [261230-cto-cmd-tab-with-steam-overlay-open](./quick/261230-cto-cmd-tab-with-steam-overlay-open/) |
 | 261230-i41 | Bridge and bottled window raise follows game processes that start after the first match (Ranch Simulator's Unreal stub); overlay_pipeline=missing documented as expected | 2026-12-30 | 1367507c91 | live check passed | [261230-i41-bridge-window-raise-follows-late-game-pr](./quick/261230-i41-bridge-window-raise-follows-late-game-pr/) |
+| 261230-i41 | Bridge and bottled window raise follows game processes that start after the first match (Ranch Simulator's Unreal stub); overlay_pipeline=missing documented as expected | 2026-12-30 | 1367507c91 | live check owed | [261230-i41-bridge-window-raise-follows-late-game-pr](./quick/261230-i41-bridge-window-raise-follows-late-game-pr/) |
+| 261230-dbx | Bridge launches carry the arguments Steam starts the game with (Portal needs `-game portal`) | 2026-12-30 | (this commit) | Live check owed | [261230-dbx-bridge-launches-carry-steams-arguments](./quick/261230-dbx-bridge-launches-carry-steams-arguments/) |
 
 ## Deferred Items
 

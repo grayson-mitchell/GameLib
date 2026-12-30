@@ -1316,11 +1316,34 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         .or_else(|| exe.parent().map(Path::to_path_buf))
         .unwrap_or_default();
 
+    // The arguments Steam starts the game with (Portal's `-game portal`). A launch without Steam brings the same ones in its
+    // verdict, and they are appended to the command parts there.
+    let steam_args = if opts.without_steam.is_none() {
+        ctx.ops.launch_arguments(app_id)
+    } else {
+        Vec::new()
+    };
+    if !steam_args.is_empty() {
+        notices.info(&format!(
+            "SteamGame: appId {app_id} has {} Steam launch argument(s)",
+            steam_args.len()
+        ));
+    }
     let (drm_trace, command_parts) = match drm {
-        Some((trace, command_parts)) => (Some(trace), command_parts),
+        // The helper starts the game with the rest of its own command line.
+        Some((trace, mut command_parts)) => {
+            command_parts.extend(steam_args);
+            (Some(trace), command_parts)
+        }
         None => (
             None,
-            launch_command_parts(&ctx.known_fix, app_id, &exe, install_root.as_deref()),
+            launch_command_parts(
+                &ctx.known_fix,
+                app_id,
+                &exe,
+                install_root.as_deref(),
+                &steam_args,
+            ),
         ),
     };
 
