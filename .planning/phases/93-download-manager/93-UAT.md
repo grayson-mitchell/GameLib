@@ -34,7 +34,7 @@ result: pass — run at the 98.5 gate, 2026-12-22 (98.5-UAT #25, #26, #30): inst
 
 ### 6. Cancel dialog deletes only the cancelled install
 expected: 'Delete Files' removes only the cancelled install; a cancelled update offers no 'Delete Files'
-result: pass — install half: Alan Wake here, WazHack at 98.5-UAT #25; only the cancelled install was removed. The other half, that a cancelled update offers no "Delete Files", has not been seen live. The operator closed the phase on 2026-12-27 with that check kept in todo 2026-12-27-cancelled-update-offers-no-delete-files-live-check.md.
+result: pass — install half: Alan Wake here, WazHack at 98.5-UAT #25; only the cancelled install was removed. Update half: passed live on 2026-12-30 with a GOG game (Racine): no "Delete Files" was offered and the game stayed installed; details in todo 2026-12-27-cancelled-update-offers-no-delete-files-live-check.md (completed).
 
 ### 7. CI on three OSes
 expected: after main is pushed, the rust-test legs pass on macOS, Linux and Windows
