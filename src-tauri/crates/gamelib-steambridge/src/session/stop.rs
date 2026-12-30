@@ -33,7 +33,10 @@
 //!    is ended and its record, if the session still has one, goes with it (only the generation the Stop found: a newer
 //!    launch's record is never taken by it). Nothing is killed and no port is called.
 //!    The answer is `true`.
-//! 3. **Nothing**: the answer is `false` and nothing is called.
+//! 3. **A session record with neither**: a launch still on its way (261230-vn4). Its deadline is cancelled, the helper
+//!    stop overtakes its ensure (and ends a Steam Cloud download in progress), the record is taken and the ledger is
+//!    marked stopped. The answer is `true`.
+//! 4. **Nothing**: the answer is `false` and nothing is called.
 //!
 //! **The launch deadline** is cancelled (`CancelReason::Stopped`) by arms 1 and 2 before anything else: the engine's
 //! timer is keyed by appId and the taken record can no longer disarm it, so a Stop that left it armed would fire the
@@ -205,7 +208,24 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
         ctx.helper.stop_cloud(app_id).await;
         return StopOutcome { stopped: true };
     }
-    StopOutcome { stopped: false }
+
+    // A record that holds no launch and has no monitor yet is a launch on its way: waiting on the helper, or on the
+    // Steam Cloud download before it. The Stop ends it (261230-vn4): the helper stop overtakes the ensure, with or
+    // without a helper to end, and the launch finds its record gone and starts nothing.
+    let Some(generation) = found_generation else {
+        return StopOutcome { stopped: false };
+    };
+    log::info!("Steam {app_id}: stop: ending the launch before the game is started");
+    ctx.deadline.cancel(app_id, CancelReason::Stopped);
+    ctx.helper.stop(app_id).await;
+    let Some(ended) = ctx.registry.end_if_current(app_id, generation) else {
+        return StopOutcome { stopped: true };
+    };
+    forget_ended_session(ctx, app_id, generation);
+    if !quitting(ctx) {
+        ledger_mark(ctx, LEDGER_STOPPED_OP, &ended.bottle_name, app_id).await;
+    }
+    StopOutcome { stopped: true }
 }
 
 /// The bottled arm of [`stop_session`] (OD-B): the monitor's one `done`, the record, and the game's own stamped pids.
@@ -674,14 +694,28 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_launch_still_on_its_way_is_ended_and_its_ensure_overtaken() {
+        let probe = Probe::new();
+        let ctx = ctx_over(&probe);
+        let g = begin(&ctx, "206060", "GameLibSteamBridge-206060", false);
+        probe.calls.lock().unwrap().clear();
+
+        assert!(stop_session(&ctx, "206060").await.stopped);
+        let calls = probe.calls();
+        assert_eq!(
+            calls[..2],
+            ["cancel 206060 stopped", "helper-stop 206060"],
+            "{calls:?}"
+        );
+        assert!(!ctx.registry.is_current("206060", g));
+        assert!(!ctx.registry.has_live());
+    }
+
+    #[tokio::test]
     async fn with_nothing_running_the_answer_is_false_and_nothing_is_called() {
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         assert!(!stop_session(&ctx, "206060").await.stopped);
-        // A session that launched nothing yet (no record held, no monitor) is not the bridge's to stop either.
-        begin(&ctx, "206060", "GameLibSteamBridge-206060", false);
-        assert!(!stop_session(&ctx, "206060").await.stopped);
-        assert!(ctx.registry.has_live(), "and is left as it was");
         assert!(probe.calls().is_empty());
     }
 

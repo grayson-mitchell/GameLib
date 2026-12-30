@@ -21,7 +21,7 @@ use std::time::Duration;
 use gamelib_steaminstall::ports::HelperOutput;
 use serde_json::Value;
 
-use super::other_session::{exit_word, is_one, result_is_ok, result_of, run_helper, stderr_tail};
+use super::other_session::{exit_word, is_one, result_is_ok, result_of, stderr_tail};
 use super::ports::HelperCtx;
 use super::spawn::is_valid_app_id;
 
@@ -228,12 +228,11 @@ pub fn sync_before_launch(ctx: &HelperCtx, app_id: &str, offline: bool) -> Cloud
             return CloudVerdict::off(reason);
         }
     };
-    let out = run_helper(
-        ctx,
-        helper,
-        &["--steam-cloud-sync", app_id, "--wait", SYNC_WAIT_S],
-        SYNC_TIMEOUT,
-    );
+    // A Stop of the appId ends the child at once (the launch is overtaken by the same Stop).
+    let cancel = ctx.registry.download_cancel(app_id);
+    let mut argv = vec![helper.to_string_lossy().into_owned()];
+    argv.extend(["--steam-cloud-sync", app_id, "--wait", SYNC_WAIT_S].map(String::from));
+    let out = ctx.helper_run.run_cancellable(argv, SYNC_TIMEOUT, &cancel);
     let verdict = verdict_of(&out);
     match verdict {
         CloudVerdict::Ready { .. } => {

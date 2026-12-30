@@ -1421,8 +1421,11 @@ mod tail_tests {
 
     use super::*;
     use crate::bottle::stop::StopAnswer;
+    use crate::helper::ports::HelperCtx;
     use crate::helper::ready::ReadyStatus;
+    use crate::helper::ready::{ensure_for_launch, ReadyError};
     use crate::helper::secret::new_secret;
+    use crate::helper::test_ports::{helper_ctx, ScriptedSpawner};
     use crate::ports::BridgeEngine;
     use crate::session::monitor::stop_all_monitors;
     use crate::session::ports::{
@@ -1430,6 +1433,8 @@ mod tail_tests {
         WineChild, WineLaunch,
     };
     use crate::session::registry::Registry;
+    use gamelib_steaminstall::plan::CancelToken;
+    use gamelib_steaminstall::ports::{HelperOutput, HelperRun};
 
     const APP: &str = "206060";
 
@@ -1610,6 +1615,133 @@ mod tail_tests {
         }
     }
 
+    /// The readiness machine itself, run off the runtime as production runs it.
+    struct RealHelper(Arc<HelperCtx>);
+
+    impl HelperControl for RealHelper {
+        fn ensure(&self, app_id: &str, offline: bool, running: bool) -> BoxFuture<EnsureAnswer> {
+            let (ctx, app_id) = (self.0.clone(), app_id.to_string());
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let word = match ensure_for_launch(&ctx, &app_id, offline, None, true, running) {
+                    Ok(_) => "answered",
+                    Err(ReadyError::Stopped) => "stopped",
+                    Err(_) => "failed",
+                };
+                let _ = tx.send(EnsureAnswer::Rejected(word));
+            });
+            Box::pin(async move { rx.await.expect("the ensure answers") })
+        }
+        fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+            let stopped = self.0.registry.stop(app_id);
+            Box::pin(async move { stopped })
+        }
+        fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool> {
+            let stopped = self.0.registry.stop_if_cloud_ready(app_id);
+            Box::pin(async move { stopped })
+        }
+    }
+
+    /// A download that stays running until its cancel fires.
+    struct HangingSync {
+        started: Mutex<std::sync::mpsc::Sender<()>>,
+        cancelled: AtomicBool,
+    }
+
+    impl HelperRun for HangingSync {
+        fn run(&self, _argv: Vec<String>, _timeout: Duration) -> HelperOutput {
+            HelperOutput::default()
+        }
+        fn run_cancellable(
+            &self,
+            _argv: Vec<String>,
+            _timeout: Duration,
+            cancel: &CancelToken,
+        ) -> HelperOutput {
+            let _ = self.started.lock().unwrap().send(());
+            let began = std::time::Instant::now();
+            while !cancel.is_cancelled() && began.elapsed() < Duration::from_secs(10) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            self.cancelled
+                .store(cancel.is_cancelled(), Ordering::SeqCst);
+            HelperOutput::default()
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stop_during_the_steam_cloud_download_starts_no_game() {
+        let state = tempfile::tempdir().unwrap();
+        let spawner = ScriptedSpawner::new();
+        let (started, running) = std::sync::mpsc::channel();
+        let sync = Arc::new(HangingSync {
+            started: Mutex::new(started),
+            cancelled: AtomicBool::new(false),
+        });
+        let mut helper = helper_ctx(spawner.clone(), state.path());
+        helper.helper_run = sync.clone();
+        let (ctx, tail, _home, exe, game) = rig_with(Some(Arc::new(RealHelper(Arc::new(helper)))));
+        let input = input_with(&exe, Some(&game), |_| {});
+        let launched = tokio::spawn({
+            let ctx = ctx.clone();
+            async move { launch(&ctx, input).await }
+        });
+        running
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the download began");
+
+        assert!(crate::session::stop::stop_session(&ctx, APP).await.stopped);
+        let answer = launched.await.expect("the launch ends");
+        assert!(!answer.started);
+        assert!(sync.cancelled.load(Ordering::SeqCst), "the child is ended");
+        assert!(spawner.requests().is_empty(), "no helper");
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+        assert!(ctx.registry.live_app_ids().is_empty());
+    }
+
+    /// A Stop that landed before the ensure began did not overtake it, so the launch ends the helper it gets.
+    #[tokio::test]
+    async fn a_helper_answered_to_a_stopped_launch_is_stopped() {
+        struct LateReady {
+            registry: Arc<Registry>,
+            stopped: AtomicBool,
+        }
+        impl HelperControl for LateReady {
+            fn ensure(&self, app_id: &str, _o: bool, _r: bool) -> BoxFuture<EnsureAnswer> {
+                self.registry.take(app_id);
+                Box::pin(async {
+                    EnsureAnswer::Ready {
+                        status: ReadyStatus::Ready,
+                        port: 40123,
+                        secret: new_secret().unwrap(),
+                        cloud: CloudVerdict::NOT_ASKED,
+                    }
+                })
+            }
+            fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+                self.stopped.store(true, Ordering::SeqCst);
+                Box::pin(async { true })
+            }
+            fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+                Box::pin(async { false })
+            }
+        }
+        let registry = Arc::new(Mutex::new(None::<Arc<LateReady>>));
+        let (ctx, tail, _home, exe, game) = rig_over(|ctx_registry| {
+            let helper = Arc::new(LateReady {
+                registry: ctx_registry,
+                stopped: AtomicBool::new(false),
+            });
+            *registry.lock().unwrap() = Some(helper.clone());
+            Some(helper)
+        });
+        let answer = launch(&ctx, input_with(&exe, Some(&game), |_| {})).await;
+        assert!(!answer.started);
+        let helper = registry.lock().unwrap().clone().expect("built");
+        assert!(helper.stopped.load(Ordering::SeqCst));
+        assert!(tail.specs.lock().unwrap().is_empty(), "no game");
+    }
+
     /// A context over a `Tail`, a profile and the game folder inside the bottle. Returns the exe the game would run and
     /// the game folder (its install root).
     fn rig() -> (
@@ -1619,6 +1751,24 @@ mod tail_tests {
         PathBuf,
         PathBuf,
     ) {
+        rig_with(None)
+    }
+
+    type Rigged = (
+        Arc<SessionCtx>,
+        Arc<Tail>,
+        tempfile::TempDir,
+        PathBuf,
+        PathBuf,
+    );
+
+    /// [`rig`] with another helper port.
+    fn rig_with(helper: Option<Arc<dyn HelperControl>>) -> Rigged {
+        rig_over(|_| helper)
+    }
+
+    /// [`rig`] with a helper port built over the context's own session registry.
+    fn rig_over(helper: impl FnOnce(Arc<Registry>) -> Option<Arc<dyn HelperControl>>) -> Rigged {
         let home = tempfile::tempdir().unwrap();
         let game = bottle_dir(home.path(), "GameLibSteamBridge-206060")
             .join("drive_c")
@@ -1640,12 +1790,14 @@ mod tail_tests {
             specs: Mutex::new(Vec::new()),
             quit_kill_at_spawn: Mutex::new(None),
         });
+        let helper =
+            helper(base.registry.clone()).unwrap_or_else(|| tail.clone() as Arc<dyn HelperControl>);
         let ctx = base
             .with_platform("darwin")
             .with_frontend(tail.clone())
             .with_deadline(tail.clone())
             .with_bottle(tail.clone())
-            .with_helper(tail.clone())
+            .with_helper(helper)
             .with_library(tail.clone())
             .with_dialogs(tail.clone())
             .with_engine(tail.clone())

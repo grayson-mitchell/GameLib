@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use gamelib_steaminstall::plan::CancelToken;
 use tokio_util::sync::CancellationToken;
 
 use super::cloud_sync::CloudVerdict;
@@ -132,6 +133,8 @@ struct State {
     /// Advanced by every outside stop of an appId, present or not (the entry may already be gone: a Steam hold
     /// has none between its spawns).
     app_generations: HashMap<String, u64>,
+    /// What ends an appId's Steam Cloud download child early; the next outside stop fires it and drops it.
+    downloads: HashMap<String, CancelToken>,
 }
 
 impl State {
@@ -179,6 +182,15 @@ impl Registry {
         self.lock().stamp(app_id) == stamp
     }
 
+    /// The token the next [`Registry::stop`] of `app_id` fires: the download child runs under it (261230-vn4).
+    pub fn download_cancel(&self, app_id: &str) -> CancelToken {
+        self.lock()
+            .downloads
+            .entry(app_id.to_string())
+            .or_default()
+            .clone()
+    }
+
     /// The entry for `app_id`, or the one `make` builds and inserts, as one critical section (D-51-01: a live
     /// entry is reused whatever its identity-only flag). The flag is `true` when `make` ran. `make` runs under
     /// the lock, so it must not wait or spawn.
@@ -220,16 +232,20 @@ impl Registry {
         }
     }
 
-    /// An outside stop of the helper for `app_id` (the user's Stop): advances `app_id`'s stop generation, removes
-    /// its entry, fires its stop token (the spawner ends the child) and logs it. An ensure already running for the
+    /// An outside stop of the helper for `app_id` (the user's Stop): advances `app_id`'s stop generation, ends a
+    /// running Steam Cloud download, removes its entry, fires its stop token (the spawner ends the child) and logs it. An ensure already running for the
     /// appId is stale from here on and spawns nothing more (WR-03). `false` for an appId with no entry; the
     /// generation advances either way.
     pub fn stop(&self, app_id: &str) -> bool {
-        let removed = {
+        let (removed, download) = {
             let mut state = self.lock();
             *state.app_generations.entry(app_id.to_string()).or_insert(0) += 1;
-            state.take(app_id)
+            (state.take(app_id), state.downloads.remove(app_id))
         };
+        // Outside the lock: a token runs its listeners on this thread.
+        if let Some(download) = download {
+            download.cancel();
+        }
         stop_taken(removed)
     }
 
@@ -383,6 +399,17 @@ mod tests {
             .insert_if_absent_at("7", fresh, || entry("7", false))
             .expect("a stamp taken after the stop is current");
         assert!(made);
+    }
+
+    #[test]
+    fn a_stop_ends_the_download_of_its_own_app_only_and_the_next_one_gets_a_fresh_token() {
+        let reg = Registry::new();
+        let (a, b) = (reg.download_cancel("1"), reg.download_cancel("2"));
+        reg.retire("1");
+        assert!(!a.is_cancelled(), "the machine's own replacement ends none");
+        reg.stop("1");
+        assert!(a.is_cancelled() && !b.is_cancelled());
+        assert!(!reg.download_cancel("1").is_cancelled());
     }
 
     #[test]
