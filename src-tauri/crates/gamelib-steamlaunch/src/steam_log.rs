@@ -1,5 +1,5 @@
-//! Steam's own record of a game it launched, read by the direct launch's follow on macOS (90.5-15,
-//! G-90.5-2, D-11).
+//! Steam's own record of a game it launched, read on macOS by the direct launch's follow (90.5-15,
+//! G-90.5-2, D-11) and by the watch of a launch through Steam (quick 261230-v58).
 //!
 //! Why it exists. The follow decides "Steam took the launch over" from the RunningAppID poller, and Mac
 //! Steam writes no RunningAppID, so on macOS that claim never fired. `gameprocess_log.txt` in Steam's
@@ -19,12 +19,17 @@
 //! the user made). An attach of another pid, or of another app, proves nothing. `Remove <id> from running
 //! list` ends the run.
 //!
+//! The watch reads the same lines by another rule ([`SteamLaunchLog::run_open`]). After a launch through
+//! Steam every tracked process of the app is part of that launch, so a line without a launch command opens
+//! the run too (the launcher that took over from the first process). It stays no claim for the follow.
+//!
 //! The two-signal rule, per platform: the follow's claim is the RunningAppID poller on Windows and Linux,
 //! and on macOS (where Mac Steam writes no RunningAppID) this log. A launch command on the tracked-process
 //! line is Steam's own launch; none is the game attaching itself. The log evidence is D-11 in
 //! `90.5-CONTEXT.md`, which also records why nothing else (a timestamp, a process scan) was used.
 //!
-//! The probe only reads. [`begin`] marks the log's length when the launch spawns, [`SteamLaunchLog::poll`]
+//! The probe only reads. [`begin`] marks the log's length, for a direct launch when it spawns and for a
+//! launch through Steam before Steam is asked for the game (before the `steam://` URL is opened), [`SteamLaunchLog::poll`]
 //! reads at most [`MAX_READ`] bytes appended after the mark per call, so a line from before the launch can
 //! never count and no timestamp is compared. Nothing here logs a line, a launch command or a path (the log
 //! carries the user's folders and launch options, T-90.5-35); [`LogEvent`] hands back only the event kind,
@@ -134,8 +139,9 @@ struct RunList {
     launched_alone: bool,
 }
 
-/// Marks Steam's game log at the launch's spawn: `Some` on macOS only (other platforms have the
-/// RunningAppID poller). The mark is the file's length now, 0 when it does not exist.
+/// Marks Steam's game log for one launch: `Some` on macOS only (other platforms have the
+/// RunningAppID poller). The mark is the file's length now, 0 when it does not exist. A launch through Steam
+/// calls this before it opens the `steam://` URL, or Steam's launch line can land before the mark.
 pub fn begin(
     files: &dyn Files,
     home: &Path,

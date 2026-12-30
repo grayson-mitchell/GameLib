@@ -2774,3 +2774,41 @@ fn failing_scans_do_not_end_a_game_steam_lists() {
     let ended = rig.played_once(app);
     assert!(ended > 60_000 && ended <= 80_100, "ended {ended}");
 }
+
+/// A known limit: with only the launcher open, Stop finds no process under the install folder and signals
+/// nothing, because Stop never signals outside that folder. It still sends `done`, since the watch had shown
+/// Playing, so the button goes back to Play while the launcher stays open.
+#[test]
+fn stop_with_only_the_launcher_open_signals_nothing_and_ends_playing() {
+    let app = "940301";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.world.script(82, PARADOX_LAUNCHER, 3_000, u64::MAX);
+    rig.steam_launches(2_300, app);
+    rig.steam_attaches(3_300, app, 82);
+    let watch = rig.watch_steam(app, WatchOptions::default());
+    let start = Instant::now();
+    while !rig.world.statuses().iter().any(|s| s == "playing") {
+        assert!(start.elapsed() < LIMIT, "the watch never showed Playing");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        app,
+        StopPhase::AfterBridge,
+    );
+    let PhaseResult::Finished { run, done_sent } = phase else {
+        panic!("the stop did not finish");
+    };
+    assert_eq!(run.outcome.kind(), "no-process");
+    assert!(done_sent);
+    wait_settled(&watch);
+    assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+    assert!(locked(&rig.world.signals).is_empty());
+    assert_eq!(rig.misses(), Vec::<String>::new());
+    assert!(
+        locked(&rig.world.alive).contains(&82),
+        "the launcher still runs"
+    );
+}

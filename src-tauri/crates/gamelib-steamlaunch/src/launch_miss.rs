@@ -1,7 +1,8 @@
 //! Why a watched Steam launch ended with no game, and the notice that says so (quick 261227-hqg).
 //!
 //! The watch calls [`LaunchMisses::missed`] only when its start window ended the search: there GameLib
-//! showed Launching and saw no game. The notice advises; nothing is launched or changed because of it.
+//! showed Launching, saw no process under the install folder and, on macOS, found no run of the game open
+//! in Steam's log. The notice advises; nothing is launched or changed because of it.
 //! The payload is the appId, the library title, a closed kind and the shared notice seq, and the log
 //! line is the appId and the kind: the two SteamID64s compared here go into neither, and no account name
 //! is read at all.

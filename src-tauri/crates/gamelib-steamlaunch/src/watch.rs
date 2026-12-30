@@ -2,15 +2,26 @@
 //! launched through Steam (`steam://rungameid` on macOS and Linux, `steam://launch` on Windows).
 //!
 //! macOS `registry.vdf` carries no RunningAppID, so this watch is what moves a Steam launch from
-//! `launching` to `playing` to `done` and keeps Stop reachable. It is the only status sender for a Steam
-//! launch between the click and these frames (Steam launches bypass the launcher), and it holds Launching.
+//! `launching` to `playing` to `done` and keeps Stop reachable. It reads the install folder and, on macOS,
+//! Steam's own game log ([`crate::steam_log`]), which also lists a game whose own launcher runs outside that
+//! folder. It is the only status sender for a Steam launch between the click and these frames (Steam
+//! launches bypass the launcher), and it holds Launching.
 //!
 //! - posix (darwin, linux): every `pollMs` it asks the RunningAppID poller whether it reports the appId
 //!   (the hand-back), then scans the install folder ([`procscan::pids_running_from_folder_within`]). It
 //!   sends `playing` when pids appear and one `done` once `goneScans` scans in a row find none. A watch
 //!   that has sent nothing when the poller first reports the appId (the game was already running at Play)
 //!   does not hand back: it follows the game through the folder the same way, and ends silently at the
-//!   start window when no process is under it.
+//!   start window when the game is never seen up.
+//! - darwin, the second source: given the launch's mark, each look also reads Steam's game log. The game is
+//!   up when pids run under the folder, or when the log has a run of the app open and Steam still runs.
+//!   `done` needs `goneScans` looks in a row that are not up. One case waits longer: when the log closed a
+//!   run Steam's launch line opened and nothing attached to, inside the start window, it may be handing over
+//!   to a launcher, so `done` waits for `noSuccessorGraceMs` from the first of those looks (the end of the
+//!   start window ends the wait). A look that is up also clears the failed-scan count, and a run open in the
+//!   log is never a launch that did not start. With no log to read, the folder alone decides. Known limit:
+//!   Stop ends only processes under the install folder, so with only a launcher open it signals nothing,
+//!   and its `done` puts the button back to Play while the launcher stays open.
 //! - win32, Searching: every `pollMs` it reads Steam's RunningAppID (`steampoll_read_running_app_id`) and
 //!   runs one CIM scan only once Steam reports the appId. `maxEmptyWhileReported` empty scans while Steam
 //!   reports it end the watch with no status of its own (the game lives outside the install folder).
@@ -31,7 +42,8 @@
 //!
 //! The direct launch's follow ([`FollowHooks`]) takes Steam's claim from two places: the RunningAppID
 //! poller (the only signal on Windows and Linux) and, on macOS only, Steam's own game log
-//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID.
+//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID. The watch reads the same log by its own
+//! rule: there any tracked-process line opens a run, while the follow claims only on Steam's launch line.
 //!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
 //! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
@@ -1036,7 +1048,7 @@ impl Watch {
     }
 
     /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`. The poller
-    /// only: the macOS claim from Steam's game log is read separately in [`Self::follow`].
+    /// only: Steam's game log on macOS is read separately, by [`Self::run_posix`] and [`Self::follow`].
     fn poller_reports(&self) -> bool {
         self.ctx
             .poll
