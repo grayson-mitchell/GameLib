@@ -20,7 +20,7 @@ export type SteamDeleteRoute = {
 }
 
 /** Closed fallback for a failed route query: never delegated. */
-export const CLOSED_STEAM_DELETE_ROUTE = {
+const CLOSED_STEAM_DELETE_ROUTE = {
   gamelibDelete: false,
   delegated: false
 }
