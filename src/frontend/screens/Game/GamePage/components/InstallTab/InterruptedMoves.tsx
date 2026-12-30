@@ -7,12 +7,7 @@ import type {
   InstallActionGate,
   InstallActionId
 } from '../../actions/installActionGates'
-import {
-  isInvokeTimeout,
-  reportRowActionFailure,
-  useRowAction
-} from '../../actions/rowAction'
-import { isStatusMoving } from '../../actions/useInstallLocationActions'
+import { reportRowActionFailure, useRowAction } from '../../actions/rowAction'
 import { FactAction, FactRow } from './FactRow'
 import { gateReasonText } from './gateReasonText'
 
@@ -57,10 +52,8 @@ export function InterruptedMoveRow({
   async function finish() {
     if (resumeInto === null) return
     deleteRow.dismiss()
-    await finishRow.run(
-      () => window.api.moveInstall({ appName, path: resumeInto, runner }),
-      undefined,
-      (error) => isInvokeTimeout(error) && isStatusMoving(appName)
+    await finishRow.run(() =>
+      window.api.moveInstall({ appName, path: resumeInto, runner })
     )
     onSettled()
   }

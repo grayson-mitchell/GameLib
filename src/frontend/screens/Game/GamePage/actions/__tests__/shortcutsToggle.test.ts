@@ -22,8 +22,6 @@ describe('toggleShortcuts (261012-ca6)', () => {
   let addShortcut: jest.Mock
   let removeShortcut: jest.Mock
   let logError: jest.Mock
-  let logInfo: jest.Mock
-  let shortcutsExists: jest.Mock
   let setHasShortcuts: jest.Mock
   let setBusy: jest.Mock
   let consoleErrorSpy: jest.SpyInstance
@@ -32,8 +30,6 @@ describe('toggleShortcuts (261012-ca6)', () => {
     addShortcut = jest.fn()
     removeShortcut = jest.fn()
     logError = jest.fn()
-    logInfo = jest.fn()
-    shortcutsExists = jest.fn()
     setHasShortcuts = jest.fn()
     setBusy = jest.fn()
 
@@ -44,9 +40,7 @@ describe('toggleShortcuts (261012-ca6)', () => {
     ;(globalThis as unknown as { window: { api: unknown } }).window.api = {
       addShortcut,
       removeShortcut,
-      shortcutsExists,
-      logError,
-      logInfo
+      logError
     }
     consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {})
   })
@@ -322,40 +316,6 @@ describe('toggleShortcuts (261012-ca6)', () => {
 
       expect(setHasShortcuts).not.toHaveBeenCalled()
       expect(setFailed).toHaveBeenLastCalledWith(true)
-      expect(setPending).toHaveBeenLastCalledWith(null)
-    })
-
-    it.each<[string, unknown]>([
-      ['string', 'sidecar invoke timed out: addShortcut'],
-      ['Error', new Error('sidecar invoke timed out: addShortcut')]
-    ])(
-      'a timeout (%s form) is not a failure: the state is re-read from disk',
-      async (_form, rejection) => {
-        addShortcut.mockRejectedValue(rejection)
-        shortcutsExists.mockResolvedValue(true)
-
-        await expect(runPending(false)).resolves.toBeUndefined()
-
-        expect(setFailed).not.toHaveBeenCalledWith(true)
-        expect(shortcutsExists).toHaveBeenCalledTimes(1)
-        expect(shortcutsExists).toHaveBeenCalledWith('MyGame', 'legendary')
-        expect(setHasShortcuts).toHaveBeenCalledWith(true)
-        expect(logInfo).toHaveBeenCalledTimes(1)
-        expect(logError).not.toHaveBeenCalled()
-        expect(setPending).toHaveBeenLastCalledWith(null)
-        expect(setBusy).toHaveBeenLastCalledWith(false)
-      }
-    )
-
-    it('a timeout whose re-read also rejects resolves, logs and shows no failure', async () => {
-      addShortcut.mockRejectedValue('sidecar invoke timed out: addShortcut')
-      shortcutsExists.mockRejectedValue(new Error('transport down'))
-
-      await expect(runPending(false)).resolves.toBeUndefined()
-
-      expect(logError).toHaveBeenCalledTimes(1)
-      expect(setFailed).not.toHaveBeenCalledWith(true)
-      expect(setHasShortcuts).not.toHaveBeenCalled()
       expect(setPending).toHaveBeenLastCalledWith(null)
     })
   })

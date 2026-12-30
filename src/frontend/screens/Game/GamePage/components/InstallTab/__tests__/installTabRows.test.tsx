@@ -583,9 +583,8 @@ describe('VersionRow', () => {
   })
 })
 
-describe('Location row (CR-02)', () => {
+describe('Location row', () => {
   const MOVE_FAILED = 'Move failed. Details are in the log.'
-  const TIMEOUT = 'sidecar invoke timed out: moveInstall'
 
   // One render pass as InstallTab composes it: context, the hook, the row.
   function renderLocation(
@@ -611,27 +610,6 @@ describe('Location row (CR-02)', () => {
     useLibraryState.setState({
       libraryStatus: [{ appName: '1234', status }]
     } as unknown as Parameters<typeof useLibraryState.setState>[0])
-
-  it('hands a timeout over to the game status while the game still reads moving', async () => {
-    const game = makeGame('legendary')
-    setStatus('moving')
-    mockApi.moveInstall.mockRejectedValue(TIMEOUT)
-    await renderLocation(game).actions.retryMove()
-
-    expect(renderLocation(game, { moving: true }).actions.moveFailed).toBe(
-      false
-    )
-    expect(mockApi.logInfo).toHaveBeenCalledTimes(1)
-    expect(mockApi.logError).not.toHaveBeenCalled()
-  })
-
-  it('reports the same timeout as a failure once the game no longer reads moving', async () => {
-    const game = makeGame('legendary')
-    mockApi.moveInstall.mockRejectedValue(TIMEOUT)
-    await renderLocation(game).actions.retryMove()
-
-    expect(renderLocation(game).actions.moveFailed).toBe(true)
-  })
 
   it('reports a real rejection as a failure even while the game reads moving', async () => {
     const game = makeGame('legendary')
@@ -3104,38 +3082,6 @@ describe('Switch rows (D-24)', () => {
       expect(steamRow().props.checked).toBe(false)
       expect(failureOf(steamRow())?.message).toBe(STEAM_FAILED)
     })
-
-    it('re-reads Steam after a timeout instead of failing', async () => {
-      mockApi.addToSteam.mockRejectedValue(
-        'sidecar invoke timed out: addToSteam'
-      )
-      mockApi.isAddedToSteam.mockResolvedValue(true)
-
-      press(steamRow())
-      await settle()
-
-      expect(mockApi.isAddedToSteam).toHaveBeenCalledWith('1234', 'gog')
-      expect(steamRow().props.checked).toBe(true)
-      expect(steamRow().props.busy).toBeFalsy()
-      expect(failureOf(steamRow())).toBeUndefined()
-      expect(mockApi.logError).not.toHaveBeenCalled()
-    })
-
-    it('a timeout whose re-read rejects is logged, and no failure shows', async () => {
-      mockApi.addToSteam.mockRejectedValue(
-        'sidecar invoke timed out: addToSteam'
-      )
-      mockApi.isAddedToSteam.mockRejectedValue(new Error('transport down'))
-
-      press(steamRow())
-      await settle()
-
-      expect(mockApi.logError).toHaveBeenCalledWith(
-        expect.stringContaining('isAddedToSteam failed for 1234')
-      )
-      expect(steamRow().props.checked).toBe(false)
-      expect(failureOf(steamRow())).toBeUndefined()
-    })
   })
 
   describe('Runs for me row', () => {
@@ -3218,20 +3164,6 @@ describe('Switch rows (D-24)', () => {
 
       expect(runsRow().props.checked).toBe(false)
       expect(failureOf(runsRow())?.message).toBe(RUNS_FAILED)
-    })
-
-    it('hands a timeout to the slice: no failure, not busy', async () => {
-      mockApi.setRunsForMe.mockRejectedValue(
-        'sidecar invoke timed out: setRunsForMe'
-      )
-
-      press(runsRow())
-      await settle()
-
-      expect(runsRow().props.checked).toBe(false)
-      expect(runsRow().props.busy).toBeFalsy()
-      expect(failureOf(runsRow())).toBeUndefined()
-      expect(mockApi.logError).not.toHaveBeenCalled()
     })
   })
 })

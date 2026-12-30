@@ -4,11 +4,7 @@ import useUiState from 'frontend/state/uiState'
 import useLibraryState from 'frontend/state/libraryState'
 import { runsForMeKey, isRunsForMeOn } from 'common/runsForMe'
 import type { GameInfo } from 'common/types'
-import {
-  isInvokeTimeout,
-  optimisticChecked,
-  useRowAction
-} from '../actions/rowAction'
+import { optimisticChecked, useRowAction } from '../actions/rowAction'
 import { SwitchRow } from './InstallTab/SwitchRow'
 
 interface Props {
@@ -26,8 +22,7 @@ interface Props {
  * `runsForMeChanged` push that precedes the answer cannot move the knob or turn
  * the aside round. The confirmed value is only ever the slice the backend
  * writes, so a failed write snaps back, shows fixed text with Retry and logs the
- * raw error. An invoke timeout is not a failure (CR-02): the row hands off to
- * the slice.
+ * raw error.
  */
 const RunsForMeToggle = ({ gameInfo }: Props) => {
   const { t: tGamelib } = useTranslation('gamelib')
@@ -53,18 +48,14 @@ const RunsForMeToggle = ({ gameInfo }: Props) => {
     const next = !confirmed
     setTarget(next)
     try {
-      await row.run(
-        async () => {
-          const map = await window.api.setRunsForMe({
-            appName,
-            runner,
-            on: next
-          })
-          useLibraryState.getState().setRunsForMe(map)
-        },
-        undefined,
-        isInvokeTimeout
-      )
+      await row.run(async () => {
+        const map = await window.api.setRunsForMe({
+          appName,
+          runner,
+          on: next
+        })
+        useLibraryState.getState().setRunsForMe(map)
+      })
     } finally {
       setTarget(null)
     }
