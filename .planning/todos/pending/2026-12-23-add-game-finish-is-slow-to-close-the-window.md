@@ -7,6 +7,7 @@ platform: any
 ready: live-gate
 files:
   - src/frontend/screens/Library/components/InstallModal/SideloadDialog/index.tsx
+  - src/frontend/state/libraryState.ts
 ---
 
 ## Problem
@@ -24,10 +25,18 @@ line marks the moment Finish was pressed or the moment the window closed.
 
 ## Cause
 
-Not measured. A guess, not a finding: the artwork lookup (the SteamGridDB key read at 08:30:07 suggests the dialog looks up
-artwork while naming) may run on Finish and block the close. The library refresh logged at 08:30:31 is another candidate.
+Finish waited for a library refresh that asked for a game update check (`checkForUpdates: true`). That check is not scoped to
+sideload: it asks GOG, Epic, Amazon and Steam in turn. In `gamelib.log` of 2026-12-30 the same check, run at boot, took from
+20:21:08 to 20:21:19, about 11 seconds. The Finish press itself was not timed. The artwork lookup is not on the Finish path.
 
-## Solution
+## Fixed 2026-12-30, live check owed
 
-Time it first. Log the Finish press, the artwork lookup start and end, the refresh start and end, and the window close, then
-see which step holds the close. Only after that decide what to move off the close path. Nothing was fixed in 98.5-38.
+- Finish no longer asks for an update check; a sideloaded game has no updates.
+- The sideload list now follows its store, as the other stores' lists do. `addNewApp` is a send, so the quicker refresh could
+  otherwise read the list before the new game was stored, and the game would be missing.
+
+A test covers each half, and both fail without the fix.
+
+## Live check
+
+- [ ] Add a game through Add Game and press Finish. The window closes at once and the game is in the library.

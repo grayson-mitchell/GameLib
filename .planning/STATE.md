@@ -2999,6 +2999,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-r7h | Warn before a bridge launch when a game file imports Steam functions the shim lacks | 2026-12-30 | fcfcc80e1f | Live check owed | [261230-r7h-warn-before-a-bridge-launch-when-a-game-](./quick/261230-r7h-warn-before-a-bridge-launch-when-a-game-/) |
 | 261230-qo8 | Epic games with a nameless add-on install, a refused install is shown and logged, and Comet starts when a GOG token begins with a dash | 2026-12-30 | 22127c4af1 | Live check owed | [261230-qo8-fix-the-epic-add-on-and-comet-dash-todos](./quick/261230-qo8-fix-the-epic-add-on-and-comet-dash-todos/) |
 | 326 | Keep the game page tab bar from shrinking under a long Achievements list | 2026-12-30 | da6f187ad7 | — | — |
+| 327 | Close the Add Game window without waiting for a game update check | 2026-12-30 | 45de232761 | Tests pass; live check owed | — |
 
 ## Deferred Items
 
