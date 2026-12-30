@@ -36,3 +36,9 @@ install: three presses of Install did nothing useful. With the add-on switched o
 - Look at the other reader of `owned_dlc`, `ModifyInstallModal`, for the same entry.
 
 Workaround: switch off "Install all DLCs" in the install window.
+
+## Closed 2026-12-30 (quick 261230-qo8)
+
+- Fixed in d9a0b3929d (the add-on) and 22127c4af1 (the refusal).
+- An add-on with no app name is neither listed nor sent. A refused install is said to the user and written to `gamelib.log`.
+- Live check: `2026-12-30-live-checks-of-quick-261230-qo8.md`

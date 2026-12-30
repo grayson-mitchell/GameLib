@@ -27,3 +27,9 @@ that moment, so Comet read it as an option. The bundled Comet does the same with
 Pass each value in one argument with its flag (`--access-token=<value>`), the refresh token, user id and user name too.
 The bundled Comet accepts a value that begins with a dash in that form. `redact.rs` documents that it redacts
 `<flag>=value`; pin that for these four flags, and test a token that begins with a dash.
+
+## Closed 2026-12-30 (quick 261230-qo8)
+
+- Fixed in 3977b2f70c.
+- Comet gets each value joined to its flag (`<flag>=<value>`), so a value that begins with a dash is not read as an option.
+- Live check: `2026-12-30-live-checks-of-quick-261230-qo8.md`
