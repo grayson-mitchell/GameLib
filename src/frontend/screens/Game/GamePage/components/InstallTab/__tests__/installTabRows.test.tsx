@@ -1713,7 +1713,6 @@ describe('Danger zone (WR-05)', () => {
   describe('Uninstall', () => {
     const UNINSTALL = 'Uninstall…'
     const UNINSTALL_FAILED = 'Uninstall failed. Details are in the log.'
-    const DELEGATED = { delegated: true, gamelibDelete: false }
 
     // Pre-handled, so a caller that drops the rejection (the defect under test)
     // fails the assertions rather than crashing the jest worker.
@@ -1733,76 +1732,48 @@ describe('Danger zone (WR-05)', () => {
       await flush()
     }
 
-    it('shows an inline failure and logs it when the delegated Steam uninstall rejects', async () => {
-      const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(rejected('steam said no'))
-      await clickUninstall(game)
+    const boxOf = (game: GameInfo) =>
+      walk(renderDanger(game)).find((el) => el.type === UninstallModal)
+    const runInBox = (game: GameInfo) =>
+      boxOf(game)?.props.runUninstall as (
+        uninstall: () => Promise<void>
+      ) => Promise<void>
 
-      expect(firstFailure(renderDanger(game)).props.message).toBe(
-        UNINSTALL_FAILED
-      )
+    it.each(['steam', 'legendary'] as const)(
+      'opens the box at once for a %s game and uninstalls nothing yet',
+      async (runner) => {
+        const game = makeGame(runner)
+        await clickUninstall(game)
+
+        expect(boxOf(game)).toBeDefined()
+        expect(mockApi.uninstall).not.toHaveBeenCalled()
+      }
+    )
+
+    it('shows a rejection from the box in the row, and Retry opens the box again (D-13)', async () => {
+      const game = makeGame('steam')
+      await clickUninstall(game)
+      await expect(
+        runInBox(game)(() => rejected('rm failed'))
+      ).resolves.toBeUndefined()
+      ;(boxOf(game)?.props.onClose as () => void)()
+      expect(boxOf(game)).toBeUndefined()
+
+      const failure = firstFailure(renderDanger(game))
+      expect(failure.props.message).toBe(UNINSTALL_FAILED)
       expect(mockApi.logError).toHaveBeenCalledTimes(1)
       expect(
         String((mockApi.logError.mock.calls as unknown[][])[0]?.[0])
       ).toContain('uninstall failed for 1234')
-    })
-
-    it('sends one uninstall for two clicks while the route is asked', async () => {
-      const game = makeGame('steam')
-      let answer: (route: unknown) => void = () => undefined
-      mockApi.getSteamDeleteRoute.mockReturnValue(
-        new Promise((resolve) => (answer = resolve))
-      )
-      await clickUninstall(game)
-      await clickUninstall(game)
-      answer(DELEGATED)
-      await flush()
-
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
-      expect(mockApi.uninstall).toHaveBeenCalledTimes(1)
-    })
-
-    it('Retry asks the route again, so the confirmation decision is asked again (D-13)', async () => {
-      const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(rejected('steam said no'))
-      await clickUninstall(game)
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(1)
-
-      const failure = firstFailure(renderDanger(game))
       ;(failure.props.onRetry as () => void)()
-      await flush()
-
-      expect(mockApi.getSteamDeleteRoute).toHaveBeenCalledTimes(2)
+      expect(boxOf(game)).toBeDefined()
     })
 
-    it('reports a rejection that comes through the confirm modal in the same row', async () => {
-      const game = makeGame('legendary')
-      await clickUninstall(game)
-
-      const modal = walk(renderDanger(game)).find(
-        (el) => el.type === UninstallModal
-      )
-      expect(modal).toBeDefined()
-      const runUninstall = modal?.props.runUninstall as (
-        uninstall: () => Promise<void>
-      ) => Promise<void>
-      await expect(
-        runUninstall(() => rejected('rm failed'))
-      ).resolves.toBeUndefined()
-
-      expect(firstFailure(renderDanger(game)).props.message).toBe(
-        UNINSTALL_FAILED
-      )
-      expect(mockApi.logError).toHaveBeenCalledTimes(1)
-    })
-
-    it('reads "Uninstalling…" with aria-busy while its own invoke runs', async () => {
+    it('reads "Uninstalling…" with aria-busy while the invoke of the box runs', async () => {
       const game = makeGame('steam')
-      mockApi.getSteamDeleteRoute.mockResolvedValue(DELEGATED)
-      mockApi.uninstall.mockReturnValue(new Promise(() => undefined))
       await clickUninstall(game)
+      void runInBox(game)(() => new Promise(() => undefined))
+      await flush()
 
       const tree = renderDanger(game)
       expect(buttonByText(tree, UNINSTALL)).toBeUndefined()

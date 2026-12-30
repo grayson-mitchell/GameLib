@@ -1465,6 +1465,7 @@
             "removeAllInstallsLead": "This removes the installs below, with any mods and anything else inside them. It can't be undone.",
             "removeAllInstallsSteamAsks": "Steam asks you to confirm this one.",
             "removeAllInstallsTitle": "Remove all Steam installs?",
+            "steamAsksNext": "Steam asks you to confirm next. If you cancel there, nothing is erased.",
             "steamError": "Steam couldn't uninstall {{game}} (error {{code}})."
         },
         "update": {
