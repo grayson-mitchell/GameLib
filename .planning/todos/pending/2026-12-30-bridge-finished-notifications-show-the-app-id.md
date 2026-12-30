@@ -4,7 +4,7 @@ title: The finished notification of a Steam bridge game shows its app id
 area: steam
 severity: minor
 platform: macos
-ready: code
+ready: live-gate
 files:
   - src-tauri/crates/gamelib-steambridge/src/prod.rs
   - src-tauri/crates/gamelib-steambridge/src/install/finish.rs
@@ -33,3 +33,12 @@ the code "Update Started" has the name.
 Read the library record first and then the metadata record, as the `title` near line 807 of `prod.rs` already does, in one
 shared function. With neither, use the "A game" text of quick 261227-hqe and never the app id. Test with a metadata
 record that has no title.
+
+## Fixed 2026-12-30 in `3560a330e0` (quick 261230-qzt), live check owed
+
+The title comes from the library record, then the metadata record; with neither the notification says "A game". The two
+places in `steambridge_dispatch.rs` call the same function, so they are fixed too: the waiting notice had an empty title,
+and the launch head's notices and dialogs had the app id.
+
+**Live check (macOS):** install or update any bridge game and let it finish. The "finished" notification must show the
+game's name. Under `pnpm tauri:dev` notifications can be hidden, because they go to Terminal.
