@@ -183,6 +183,11 @@ impl KnownFixPorts for ReplayKnownFixPorts {
         Box::pin(async move { Ok(run) })
     }
 
+    // The recordings hold no `system.reg`, so no replayed launch may ask for a registry write.
+    fn reg_add(&self, _: Value, parts: Vec<String>) -> BoxFuture<Result<WineRun, String>> {
+        panic!("a replay asked for a registry write: {parts:?}")
+    }
+
     fn winetricks_install(
         &self,
         settings: Value,

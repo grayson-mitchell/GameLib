@@ -76,6 +76,7 @@ use super::ports::{
     TcpOverlayRequest,
 };
 use super::settings::{bridge_bottle_settings, RunnerKind, RunnerRegistry};
+use super::steam_links::register_steam_links;
 use super::wine_log::drm_wine_log_path;
 use crate::app_id::is_steam_app_id;
 use crate::drm::env::{build_drm_launch_environment, drm_wine_debug_from_env, DrmEnvInput};
@@ -1258,6 +1259,14 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
     // 53-19 (D-53-06): the measured per-title DLL override in this appId's own bridge bottle. Never fails either.
     let launch_settings =
         apply_dll_overrides(&*ctx.known_fix_ports, &ctx.known_fix, app_id, fixed).await;
+    // quick 261230-tzd: the game's own `steam://` links reach Mac Steam. Never fails either.
+    register_steam_links(
+        &*ctx.known_fix_ports,
+        &ctx.known_fix,
+        app_id,
+        &launch_settings,
+    )
+    .await;
 
     // What the arm adds: the TCP arms merge the overlay (Phase 60: `injected` is true only where overlay tokens were actually
     // applied to this launch); the DRM arm restores its runner and builds its environment, which carries the overlay tokens the DRM seam handed it.

@@ -52,6 +52,14 @@ pub trait KnownFixPorts: Send + Sync {
         wait: bool,
     ) -> BoxFuture<Result<WineRun, String>>;
 
+    /// One wine `reg add` in the bottle `settings` name, bounded at 15 s and answered when `reg.exe` exits, not when the
+    /// wine session it started does. A command that ran out of time answers no code, like one that did not run.
+    fn reg_add(
+        &self,
+        settings: Value,
+        command_parts: Vec<String>,
+    ) -> BoxFuture<Result<WineRun, String>>;
+
     /// `winetricksInstallVerbs` (the `wine_winetricks_install` channel): one outcome word per verb, one after another,
     /// in the bottle `settings` name (its `winePrefix` is the bottle's own directory). `Err` is a rejected call.
     fn winetricks_install(

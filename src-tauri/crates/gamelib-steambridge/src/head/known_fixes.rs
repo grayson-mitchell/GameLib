@@ -1109,6 +1109,9 @@ mod tests {
         ) -> BoxFuture<Result<WineRun, String>> {
             Box::pin(async { Err(String::new()) })
         }
+        fn reg_add(&self, _: Value, _: Vec<String>) -> BoxFuture<Result<WineRun, String>> {
+            Box::pin(async { Err(String::new()) })
+        }
         fn winetricks_install(
             &self,
             _: Value,

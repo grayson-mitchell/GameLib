@@ -51,6 +51,7 @@ use super::ports::{
 use super::settings::{runner_bin_dir, RunnerRegistry};
 use crate::app_id::is_steam_app_id;
 use crate::bottle::BottleFacts;
+use crate::drm::registry::DRM_REG_ADD_TIMEOUT_MS;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
 use crate::launch_exe::{resolve_launch_arguments, resolve_launch_exe, resolve_launch_working_dir};
@@ -129,6 +130,37 @@ impl KnownFixPorts for ProdKnownFixPorts {
             }))
             .map_err(|_| BAD_ARGS.to_string())?;
             let mut host = ctx.wine_host.clone();
+            host.cancel = Some(wine.engine.shutdown.token().child_token());
+            let result = run_wine_command(&wine, args, &host).await;
+            Ok(WineRun {
+                code: result.code,
+                stderr: result.stderr,
+            })
+        })
+    }
+
+    fn reg_add(
+        &self,
+        settings: Value,
+        command_parts: Vec<String>,
+    ) -> BoxFuture<Result<WineRun, String>> {
+        let ctx = (self.ctx)();
+        Box::pin(async move {
+            let ctx = ctx.ok_or(NOT_READY)?;
+            let wine = ctx.wine.clone().ok_or(NOT_READY)?;
+            // Settled on the exit of `reg.exe`, as the DRM stage's writes are: the wine session it starts inherits the
+            // pipes and outlives it.
+            let args: WineCommandArgs = serde_json::from_value(json!({
+                "gameSettings": settings,
+                "commandParts": command_parts,
+                "wait": false,
+                "protonVerb": "run",
+                "skipPrefixCheckIKnowWhatImDoing": true,
+                "resolveOnExit": true,
+            }))
+            .map_err(|_| BAD_ARGS.to_string())?;
+            let mut host = ctx.wine_host.clone();
+            host.bound = Some(Duration::from_millis(DRM_REG_ADD_TIMEOUT_MS));
             host.cancel = Some(wine.engine.shutdown.token().child_token());
             let result = run_wine_command(&wine, args, &host).await;
             Ok(WineRun {
