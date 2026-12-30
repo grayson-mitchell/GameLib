@@ -119,6 +119,25 @@ pub fn unfinished_moves(app_folder: &Path) -> Vec<HeldMove> {
     moves
 }
 
+/// Removes every record of the game, and the records folder when that leaves it empty: an uninstalled game has no move
+/// left to finish (quick 261230-l01, D-03). It reads a record as [`MoveRecord::complete`] does, and never fails.
+pub fn forget_moves(app_folder: &Path, runner: &str, app_name: &str) {
+    let dir = app_folder.join(MOVE_RECORDS_DIR);
+    if let Ok(entries) = std::fs::read_dir(&dir) {
+        for entry in entries.take(MOVE_RECORDS_SCAN_CAP).flatten() {
+            let path = entry.path();
+            let of_this_game = read_record_file(&path).is_some_and(|held| {
+                let text = |key: &str| held.get(key).and_then(Value::as_str);
+                text("runner") == Some(runner) && text("appName") == Some(app_name)
+            });
+            if of_this_game {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+    }
+    let _ = std::fs::remove_dir(&dir);
+}
+
 impl MoveRecord<'_> {
     /// The 12 hex characters of the record's file name, over the app name and the destination.
     pub fn id(&self) -> String {
@@ -303,6 +322,45 @@ mod tests {
         };
         record.write().unwrap();
         record.file()
+    }
+
+    #[test]
+    fn move_records_of_a_game_are_all_forgotten_and_others_are_left() {
+        let dir = tempfile::tempdir().unwrap();
+        let af = dir.path();
+        let records = af.join(MOVE_RECORDS_DIR);
+        let first = write_record(af, "legendary", "app", "/x/a", "/x/b");
+        let second = write_record(af, "legendary", "app", "/x/a", "/x/c");
+        let no_destination = records.join("legendary-app.json");
+        std::fs::write(
+            &no_destination,
+            json!({"runner":"legendary","appName":"app"}).to_string(),
+        )
+        .unwrap();
+        let wrong_name = records.join("anything.json");
+        std::fs::write(
+            &wrong_name,
+            json!({"runner":"legendary","appName":"app","from":"/x/a","to":"/x/z"}).to_string(),
+        )
+        .unwrap();
+        let other_game = write_record(af, "legendary", "other", "/x/a", "/x/e");
+        let other_runner = write_record(af, "gog", "app", "/x/a", "/x/f");
+        let junk = records.join("junk.json");
+        std::fs::write(&junk, "not json").unwrap();
+
+        forget_moves(af, "legendary", "app");
+
+        for gone in [&first, &second, &no_destination, &wrong_name] {
+            assert!(!gone.exists(), "{gone:?}");
+        }
+        for kept in [&other_game, &other_runner, &junk] {
+            assert!(kept.exists(), "{kept:?}");
+        }
+
+        let alone = tempfile::tempdir().unwrap();
+        write_record(alone.path(), "nile", "app", "/x/a", "/x/b");
+        forget_moves(alone.path(), "nile", "app");
+        assert!(!alone.path().join(MOVE_RECORDS_DIR).exists());
     }
 
     #[test]

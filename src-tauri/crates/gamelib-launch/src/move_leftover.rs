@@ -1,5 +1,5 @@
 //! What an interrupted move left at the destination its record names (quick 261230-l01): the Install tab's line about it
-//! and, on the user's word, its removal.
+//! and its removal, on the user's word or when the game is uninstalled.
 //!
 //! The record ([`crate::move_record`]) is plain JSON in the app data folder: it can be stale or edited, so what it names
 //! is looked at before anything is said about it, and every question about which folders overlap goes to
@@ -46,6 +46,9 @@ pub struct LeftoverGuard {
     pub known_installs: Option<Vec<Known>>,
     /// The folders from settings and app paths.
     pub protected_roots: Vec<String>,
+    /// What to delete inside the leftover, leaving the rest of it: an uninstall keeps the save folders there. `None`
+    /// deletes the whole folder.
+    pub entries: Option<Vec<String>>,
 }
 
 /// What a delete of a leftover ended as. A reason is one of a fixed set of words and names no path.
@@ -84,7 +87,8 @@ fn reason_of(reply: &[gamelib_safety::wire::Item]) -> String {
 ///    too). It is also refused when it holds the destination of another unfinished move of this game.
 /// 3. While the game is installed, every file that only this folder holds goes back into the install folder
 ///    ([`put_back_missing`]). When that cannot finish, nothing is deleted.
-/// 4. `remove_tree`, which checks everything again itself.
+/// 4. `remove_tree`, which checks everything again itself: of the whole folder, or of [`LeftoverGuard::entries`], each
+///    held strictly inside it. No entries is `Removed` with nothing deleted.
 pub fn remove_leftover(
     app_folder: &Path,
     held: &HeldMove,
@@ -116,7 +120,7 @@ pub fn remove_leftover(
     // Deleting a folder that holds another leftover would take files no put-back has looked for in their own places.
     if others
         .iter()
-        .filter(|other| this_game(other))
+        .filter(|other| this_game(other) && !matches!(look(&other.to), Ok(None)))
         .any(|other| strictly_inside(&other.to, &held.to))
     {
         return refused("holds-another-leftover");
@@ -132,6 +136,24 @@ pub fn remove_leftover(
     if stopped() {
         return refused("stopped");
     }
+    let request = match &guard.entries {
+        None => request,
+        Some(entries) if entries.is_empty() => return LeftoverRemoval::Removed,
+        Some(entries) => Request {
+            targets: entries
+                .iter()
+                .enumerate()
+                .map(|(index, path)| Target {
+                    id: format!("leftover-{index}"),
+                    path: path.clone(),
+                    kind: TargetKind::GameInstall,
+                    trust_root: Some(held.to.clone()),
+                    executable: None,
+                })
+                .collect(),
+            ..request
+        },
+    };
     let removed = remove_tree(&request, CaseMode::Auto);
     match removed.outcome {
         Outcome::Removed => LeftoverRemoval::Removed,
@@ -418,6 +440,7 @@ mod tests {
                 install_path: Some(self.install.to_string_lossy().into_owned()),
                 known_installs: Some(Vec::new()),
                 protected_roots: vec![self.app_folder().to_string_lossy().into_owned()],
+                entries: None,
             }
         }
 
@@ -500,11 +523,14 @@ mod tests {
         scene.unfinished("legendary", "app", &scene.left.join("app"));
         scene.assert_refused(&scene.left, &scene.guard(), "holds-another-leftover");
 
-        // The inner one can go, so the two do not hold each other up.
-        assert_eq!(
-            scene.remove(&scene.left.join("app"), &scene.guard()),
-            LeftoverRemoval::Removed
-        );
+        // The inner one can go, and then the outer one: the two do not hold each other up.
+        for to in [scene.left.join("app"), scene.left.clone()] {
+            assert_eq!(
+                scene.remove(&to, &scene.guard()),
+                LeftoverRemoval::Removed,
+                "{to:?}"
+            );
+        }
     }
 
     #[test]
@@ -684,5 +710,79 @@ mod tests {
                 &|| true,
             )
         });
+    }
+
+    /// The guard of an uninstall: no install folder, and the entries it deletes around the saves.
+    fn uninstalled(scene: &Scene, entries: &[&Path]) -> LeftoverGuard {
+        LeftoverGuard {
+            install_path: None,
+            entries: Some(
+                entries
+                    .iter()
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .collect(),
+            ),
+            ..scene.guard()
+        }
+    }
+
+    #[test]
+    fn remove_leftover_given_entries_deletes_those_and_leaves_the_rest() {
+        let scene = Scene::new();
+        put(&scene.left.join("saves/slot"), "a save");
+        put(&scene.left.join("data/a.bin"), "data");
+        let guard = uninstalled(
+            &scene,
+            &[&scene.left.join("data"), &scene.left.join("game.bin")],
+        );
+
+        assert_eq!(scene.remove(&scene.left, &guard), LeftoverRemoval::Removed);
+        assert!(!scene.left.join("data").exists());
+        assert!(!scene.left.join("game.bin").exists());
+        assert_eq!(
+            fs::read_to_string(scene.left.join("saves/slot")).unwrap(),
+            "a save"
+        );
+
+        let nothing = uninstalled(&scene, &[]);
+        let before = snapshot(&scene.root);
+        assert_eq!(
+            scene.remove(&scene.left, &nothing),
+            LeftoverRemoval::Removed
+        );
+        assert_eq!(snapshot(&scene.root), before);
+    }
+
+    #[test]
+    fn remove_leftover_refuses_an_entry_that_is_not_inside_the_folder() {
+        let scene = Scene::new();
+        put(&scene.left.join("data/a.bin"), "data");
+        put(&scene.root.join("elsewhere/b.bin"), "not the leftover's");
+        let inside = scene.left.join("data");
+        for (entry, reason) in [
+            (scene.root.join("elsewhere"), "outside-trust-root"),
+            (scene.left.clone(), "is-trust-root"),
+            (scene.root.clone(), "outside-trust-root"),
+        ] {
+            let guard = uninstalled(&scene, &[&inside, &entry]);
+            let before = snapshot(&scene.root);
+            let outcome = scene.remove(&scene.left, &guard);
+            assert!(
+                matches!(outcome, LeftoverRemoval::Refused(_)),
+                "{entry:?}: {outcome:?}, expected {reason}"
+            );
+            assert_eq!(snapshot(&scene.root), before, "{entry:?}");
+        }
+    }
+
+    #[test]
+    fn remove_leftover_given_entries_still_refuses_the_folder_the_whole_delete_would() {
+        let scene = Scene::new();
+        put(&scene.left.join("data/a.bin"), "data");
+        let guard = LeftoverGuard {
+            known_installs: Some(known(&scene.root.join("other"))),
+            ..uninstalled(&scene, &[&scene.left.join("data")])
+        };
+        scene.assert_refused(&scene.left, &guard, "inside-known-install");
     }
 }

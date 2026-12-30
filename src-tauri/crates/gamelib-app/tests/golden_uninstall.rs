@@ -122,6 +122,10 @@ struct Scripted<'a> {
     remaining: RefCell<VecDeque<Value>>,
     ran: Cell<bool>,
     host: Host,
+    /// What the leftover removal answers; no golden records it, and none is answered by default.
+    leftovers: Vec<Removal>,
+    /// For each call of the leftover removal, the effect recorded next when it was made.
+    leftover_calls: RefCell<Vec<Value>>,
 }
 
 /// What the port answers that no golden records; [`Host::default`] is the recorder's host.
@@ -151,6 +155,8 @@ impl<'a> Scripted<'a> {
             ),
             ran: Cell::new(false),
             host: Host::default(),
+            leftovers: Vec::new(),
+            leftover_calls: RefCell::new(Vec::new()),
         }
     }
 
@@ -358,6 +364,14 @@ impl UninstallPorts for Scripted<'_> {
         self.next(json!({ "frontend": "steamRequestNotice", "payload": notice }));
     }
 
+    fn remove_move_leftovers(&self) -> Vec<Removal> {
+        let next = self.remaining.borrow().front().cloned();
+        self.leftover_calls
+            .borrow_mut()
+            .push(next.unwrap_or(Value::Null));
+        self.leftovers.clone()
+    }
+
     fn run_uninstall(&self, call: &RunnerCall) -> Result<Value, String> {
         let (channel, args) = match call {
             RunnerCall::Legendary { app_name } => {
@@ -428,6 +442,18 @@ fn replay(name: &str, golden: &Value, effects: &Value) {
         VecDeque::<Value>::new(),
         "{name}: recorded effects never happened"
     );
+    // Leftovers go in exactly the cases that end uninstalled: after the last of the game's own files, right before the
+    // "uninstalled" notification.
+    let uninstalled = effects
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|effect| effect["notify"]["body"] == "notify.uninstalled");
+    let called = port.leftover_calls.borrow();
+    assert_eq!(called.len(), usize::from(uninstalled), "{name}");
+    for next in called.iter() {
+        assert_eq!(next["notify"]["body"], "notify.uninstalled", "{name}");
+    }
     // The callback always resolved with nothing; the port answers nothing.
     assert_eq!(golden["answer"], Value::Null, "{name}");
 }
@@ -637,4 +663,42 @@ fn a_bridge_refusal_outside_the_known_words_is_a_failure() {
         effects[2]["reply"] = reply;
         run_on(&golden, &effects, Host::default(), false);
     }
+}
+
+/// A folder an interrupted move left that stayed is told to the user, and the uninstall still ends as a finished one.
+#[test]
+fn a_leftover_that_stayed_pushes_one_refusal_and_the_uninstall_still_finishes() {
+    let (golden, mut effects) = case("legendary--success");
+    let input = &golden["input"];
+    let notify = effects
+        .iter()
+        .position(|effect| effect["notify"]["body"] == "notify.uninstalled")
+        .unwrap();
+    let refusal = |outcome: &str, reason: &str| {
+        json!({ "frontend": "removalRefusedNotice",
+                "payload": { "kind": "remove-move-leftover", "outcome": outcome, "reason": reason,
+                             "title": input["title"], "appName": input["appName"], "runner": "legendary" } })
+    };
+    // A word the notice does not know reads as `bad-reply`.
+    effects.splice(
+        notify..notify,
+        [
+            refusal("refused", "bad-reply"),
+            refusal("failed", "delete-failed"),
+        ],
+    );
+    let effects = Value::Array(effects);
+    let mut port = Scripted::new("a leftover that stayed", input, &effects);
+    let blocked = |reason: &str| Blocked {
+        reason: Some(reason.to_string()),
+        other_key: None,
+    };
+    port.leftovers = vec![
+        Removal::Removed,
+        Removal::Refused(blocked("holds-another-leftover")),
+        Removal::Failed(blocked("delete-failed")),
+    ];
+    uninstall(&request_of(input, Runner::Legendary), &port);
+    assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+    assert_eq!(port.leftover_calls.borrow().len(), 1);
 }

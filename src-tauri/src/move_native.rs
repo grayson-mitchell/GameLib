@@ -173,7 +173,7 @@ impl MoveEnv {
 }
 
 /// The install path a library entry records.
-fn install_path_of(entry: &Value) -> Option<String> {
+pub(crate) fn install_path_of(entry: &Value) -> Option<String> {
     entry
         .get("install")?
         .get("install_path")?
@@ -403,7 +403,7 @@ pub(crate) struct InterruptedMove {
 }
 
 /// The stores whose movers write records: a Steam game is moved by the Steam client, and a sideloaded one not at all.
-fn writes_move_records(runner: Runner) -> bool {
+pub(crate) fn writes_move_records(runner: Runner) -> bool {
     matches!(runner, Runner::Legendary | Runner::Gog | Runner::Nile)
 }
 
@@ -527,7 +527,7 @@ fn delete_held_leftover(env: &MoveEnv, runner: Runner, app_name: &str, id: &str)
     let held = held_moves(env, runner, app_name)
         .into_iter()
         .find(|held| held.id == id);
-    let gone = held.map_or(true, |held| {
+    let gone = held.is_none_or(|held| {
         let outcome = match installed_at(env, runner, app_name) {
             // Without the install folder there is nowhere to put back what only the leftover holds.
             None => LeftoverRemoval::Refused("no-install-path".to_string()),
@@ -536,6 +536,7 @@ fn delete_held_leftover(env: &MoveEnv, runner: Runner, app_name: &str, id: &str)
                     install_path: Some(install),
                     known_installs: env.census_all(),
                     protected_roots: env.protected_roots(),
+                    entries: None,
                 };
                 let quit = env.shutdown.token();
                 remove_leftover(&env.app_folder, &held, &guard, &|| quit.is_cancelled())
