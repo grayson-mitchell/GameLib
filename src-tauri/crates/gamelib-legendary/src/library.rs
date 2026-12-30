@@ -826,6 +826,29 @@ fn set_install_path(entry: &mut Json, new_path: &str) {
     }
 }
 
+/// The other installed records that are DLC at `install_path`: legendary installs a DLC into its base game's folder and
+/// records it on its own, so these are part of the title there.
+pub(crate) fn dlc_installed_at(
+    ctx: &LegendaryCtx,
+    app_name: &str,
+    install_path: Option<&str>,
+) -> Vec<String> {
+    let Some(install_path) = install_path.filter(|path| !path.is_empty()) else {
+        return Vec::new();
+    };
+    ctx.library()
+        .installed_games
+        .iter()
+        .filter(|(app, entry)| {
+            app.as_str() != app_name
+                && matches!(opt_member(Some(entry), "is_dlc"), Some(Json::Bool(true)))
+                && opt_member(Some(entry), "install_path").and_then(Json::as_str)
+                    == Some(install_path)
+        })
+        .map(|(app, _)| app.clone())
+        .collect()
+}
+
 /// `changeGameInstallPath(appName, newPath)`: the in-memory library entry and installed record take the new path (a
 /// warning for each that is not there), then `legendary move <app> <dirname(newPath)> --skip-move` tells legendary
 /// where the install now is, under the app name's abort id. Nothing is moved: legendary does not touch the files
@@ -845,14 +868,51 @@ pub async fn change_install_path(
 
 /// [`change_install_path`] that hands back what legendary said when `--skip-move` failed (the failure is logged as
 /// always), so a caller that moved the files can put them back (91.2-23, D-48 D). `Ok(None)` is a recorded path.
+///
+/// The title's installed DLC lies in the same folder under records of its own, which `legendary move` leaves alone. Once
+/// the title is recorded each of them is too. One that legendary could not record is logged and keeps its old path here
+/// as it does there; the title's move is still good, so that is not a failure of this call.
 pub async fn change_install_path_checked(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     app_name: &str,
     new_path: &str,
 ) -> Result<Option<String>, RunError> {
-    record_install_path(ctx, app_name, new_path);
+    let old_path = {
+        let state = ctx.library();
+        opt_member(state.installed_games.get(app_name), "install_path")
+            .and_then(Json::as_str)
+            .map(str::to_string)
+    };
+    let dlc = dlc_installed_at(ctx, app_name, old_path.as_deref());
 
+    record_install_path(ctx, app_name, new_path);
+    if let Some(error) = run_skip_move(ctx, host, app_name, app_name, new_path).await? {
+        return Ok(Some(error));
+    }
+    for dlc_name in &dlc {
+        match run_skip_move(ctx, host, app_name, dlc_name, new_path).await {
+            Ok(None) => record_dlc_path(ctx, dlc_name, new_path),
+            // The run logged it.
+            Ok(Some(_)) => {}
+            Err(e) => ctx.log(
+                Level::Error,
+                &format!("Failed to set install path for {dlc_name}: {}", e.text()),
+            ),
+        }
+    }
+    Ok(None)
+}
+
+/// `legendary move <app> <dirname(newPath)> --skip-move`, under `abort_id`. `Ok(Some)` is what legendary said when it
+/// failed, which is logged.
+async fn run_skip_move(
+    ctx: &LegendaryCtx,
+    host: &RunnerHost,
+    abort_id: &str,
+    app_name: &str,
+    new_path: &str,
+) -> Result<Option<String>, RunError> {
     let command = LegendaryCommand::move_game(
         app_name,
         &dirname(ctx.platform == Platform::Windows, new_path),
@@ -862,7 +922,7 @@ pub async fn change_install_path_checked(
         ctx,
         &command,
         RunOptions {
-            abort_id: Some(app_name.to_string()),
+            abort_id: Some(abort_id.to_string()),
             ..RunOptions::default()
         },
         host,
@@ -908,6 +968,18 @@ pub fn record_install_path(ctx: &LegendaryCtx, app_name: &str, new_path: &str) {
         ),
     }
     state.commit(changed);
+}
+
+/// GameLib's record of a DLC takes `new_path`, and so does its library entry when it has one (most DLC have none).
+fn record_dlc_path(ctx: &LegendaryCtx, dlc_name: &str, new_path: &str) {
+    let mut state = ctx.library();
+    if let Some(entry) = state.library.get_mut(dlc_name) {
+        set_install_path(entry, new_path);
+    }
+    if let Some(Json::Obj(installed)) = state.installed_games.get_mut(dlc_name) {
+        installed.insert_js("install_path", Json::Str(new_path.to_string()));
+    }
+    state.commit(true);
 }
 
 /// `Array.from(library.values())`: the list `refresh` persists and `getListOfGames` answers.
