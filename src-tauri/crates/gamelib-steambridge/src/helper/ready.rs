@@ -17,6 +17,10 @@
 //! account is playing Steam signs one session out. So the guard is asked before every real-AppID spawn, and
 //! never before a reused live entry or the 480 fallback (which follows a full helper that was just checked).
 //!
+//! The Steam Cloud download (261230-vn4) is asked at the same places, after the guard passes: before every
+//! real-AppID spawn that does not reuse a live entry, and at no other time. Only a download that finished spawns the
+//! helper with `--cloud ready`; every other answer spawns it without, and never stops the launch.
+//!
 //! Secret hygiene (T-28-04): no log line here names the secret, a path or the pinned dylib, and a non-numeric
 //! appId is answered without echoing it (the TS logged it, a deliberate delta). The [`EnsureAnswer`] carries
 //! the secret of the probed entry by design (WR-03: the caller hands it to the launch); it derives no
@@ -27,6 +31,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
+use super::cloud_sync::{sync_before_launch, CloudVerdict, STALE_GUARD_MS};
 use super::lines::{classify_init_flat_error, InitFlatCause, InitOutcome};
 use super::ports::{HelperCtx, ProbeResult, Slept, SteamWaitSchedule};
 use super::registry::{Entry, StopStamp};
@@ -47,6 +52,10 @@ const POLL_INTERVAL_MS: u64 = 250;
 
 /// How often the wait for a LISTEN or READY line looks at the entry again.
 const LINE_POLL_SLICE_MS: u64 = 25;
+
+/// A download that took this long and did not end ready is not waited for again by the same call: the Steam hold
+/// respawns about twenty times, and a download that hangs must not be paid for on each one.
+const SLOW_SYNC_MS: u64 = 10_000;
 
 /// The URL that asks Mac Steam to open: a fixed constant (T-aue-03).
 const STEAM_OPEN_URL: &str = "steam://open/main";
@@ -103,6 +112,9 @@ pub struct EnsureAnswer {
     pub secret: Option<String>,
     /// A fixed human sentence, on every outcome that is not ready.
     pub error: Option<String>,
+    /// The Steam Cloud verdict of the entry that was probed, on `ready` and `fallback-identity`
+    /// ([`CloudVerdict::NOT_ASKED`] otherwise). Not on the wire: the head reads it in process.
+    pub cloud: CloudVerdict,
 }
 
 impl EnsureAnswer {
@@ -113,16 +125,18 @@ impl EnsureAnswer {
             port,
             secret: None,
             error: Some(error.to_string()),
+            cloud: CloudVerdict::NOT_ASKED,
         }
     }
 
-    fn ready(status: ReadyStatus, port: u16, secret: &str) -> EnsureAnswer {
+    fn ready(status: ReadyStatus, port: u16, entry: &Entry) -> EnsureAnswer {
         EnsureAnswer {
             status,
             ready: true,
             port: Some(port),
-            secret: Some(secret.to_string()),
+            secret: Some(entry.secret().to_string()),
             error: None,
+            cloud: entry.cloud,
         }
     }
 
@@ -165,6 +179,9 @@ pub struct EnsureOptions<'a> {
     /// Asked before every real-AppID spawn. `true`: another session of the account is playing. `None`: no
     /// check.
     pub guard: Option<&'a mut dyn FnMut() -> bool>,
+    /// Asked for the Steam Cloud download before every real-AppID spawn that does not reuse a live entry, once the
+    /// guard passed. `None`: no download, so the helper runs with cloud off.
+    pub cloud: Option<&'a mut dyn FnMut() -> CloudVerdict>,
 }
 
 /// What one readiness probe of one helper concluded.
@@ -407,7 +424,11 @@ impl Spawns<'_> {
     /// The helper for the appId: a live entry as it is (no pin resolved, nothing spawned), otherwise a new
     /// spawn with the pin of this call. A call a stop has overtaken spawns nothing (WR-03): the stamp is checked
     /// before the pin is resolved, and again under the registry lock right before the entry is inserted.
-    fn spawn(&mut self, identity_only: bool) -> Result<Arc<Entry>, ReadyError> {
+    fn spawn(
+        &mut self,
+        identity_only: bool,
+        cloud: CloudVerdict,
+    ) -> Result<Arc<Entry>, ReadyError> {
         if !self.ctx.registry.is_current(self.app_id, self.stamp) {
             return Err(ReadyError::Stopped);
         }
@@ -429,6 +450,7 @@ impl Spawns<'_> {
             identity_only,
             pin.as_deref(),
             Some(self.stamp),
+            cloud,
         )
         .map_err(|error| match error {
             SpawnError::Stopped => ReadyError::Stopped,
@@ -448,6 +470,54 @@ fn other_session_playing(
         Some(ask) if ctx.registry.get(app_id).is_none() => ask(),
         _ => false,
     }
+}
+
+/// The Steam Cloud download of one call.
+struct Cloud<'a> {
+    ask: Option<&'a mut dyn FnMut() -> CloudVerdict>,
+    /// A slow download that did not end ready: its verdict stands for the rest of the call.
+    gave_up: Option<CloudVerdict>,
+    /// Clock time spent downloading, which the Steam wait's budget does not count.
+    spent_ms: u64,
+}
+
+/// What goes before a full-AppID spawn: the other-session check, then the Steam Cloud download (261230-vn4, D-05),
+/// and the answer is the verdict the spawn is made under. `None`: another session is playing, so nothing is
+/// spawned. A live entry is reused as it is, and a call a stop has overtaken spawns nothing, so neither downloads.
+fn before_full_spawn(
+    ctx: &HelperCtx,
+    app_id: &str,
+    stamp: StopStamp,
+    guard: &mut Option<&mut dyn FnMut() -> bool>,
+    cloud: &mut Cloud<'_>,
+) -> Option<CloudVerdict> {
+    if other_session_playing(ctx, app_id, guard) {
+        return None;
+    }
+    if ctx.registry.get(app_id).is_some() || !ctx.registry.is_current(app_id, stamp) {
+        return Some(CloudVerdict::NOT_ASKED);
+    }
+    if let Some(verdict) = cloud.gave_up {
+        return Some(verdict);
+    }
+    let Some(ask) = cloud.ask.as_mut() else {
+        return Some(CloudVerdict::NOT_ASKED);
+    };
+    let before = ctx.clock.now_ms();
+    let verdict = ask();
+    let took = ctx.clock.now_ms().saturating_sub(before);
+    cloud.spent_ms = cloud.spent_ms.saturating_add(took);
+    if took >= SLOW_SYNC_MS && !verdict.is_ready() {
+        cloud.gave_up = Some(verdict);
+    }
+    // Another device may have started playing while the download ran, and the spawn registers "playing" at once.
+    if took >= STALE_GUARD_MS
+        && ctx.registry.is_current(app_id, stamp)
+        && other_session_playing(ctx, app_id, guard)
+    {
+        return None;
+    }
+    Some(verdict)
 }
 
 fn other_session_answer() -> EnsureAnswer {
@@ -481,6 +551,9 @@ fn setup_required(ctx: &HelperCtx, frame: Value) {
 ///   480 fallback is never tried for these causes.
 /// * `guard` answering playing before a real-AppID spawn ends the call as `other-session-playing` with nothing
 ///   spawned and no setup frame: the caller owns the message.
+/// * `cloud` is asked after the guard passed, before each real-AppID spawn that makes a new entry. Its verdict
+///   decides `--cloud ready` and rides the answer. A download of 5 s or more has the guard asked again, one of 10 s
+///   or more that did not end ready is not repeated, and its time is not part of the Steam wait's budget.
 pub fn ensure_ready(
     ctx: &HelperCtx,
     app_id: &str,
@@ -490,7 +563,13 @@ pub fn ensure_ready(
         on_waiting_for_steam,
         offline_by_choice,
         mut guard,
+        cloud,
     } = opts;
+    let mut cloud = Cloud {
+        ask: cloud,
+        gave_up: None,
+        spent_ms: 0,
+    };
 
     if !is_valid_app_id(app_id) {
         // T-28-04: the TS echoed the id in both places; neither does here.
@@ -523,10 +602,10 @@ pub fn ensure_ready(
     // A full-AppID spawn registers "playing" with Steam the moment its InitFlat runs, so it is the one place
     // the other-session check has to come first.
     let reusing_identity_only = ctx.registry.get(app_id).is_some_and(|e| e.identity_only);
-    if other_session_playing(ctx, app_id, &mut guard) {
+    let Some(verdict) = before_full_spawn(ctx, app_id, spawns.stamp, &mut guard, &mut cloud) else {
         return Ok(other_session_answer());
-    }
-    let mut entry = spawns.spawn(false)?;
+    };
+    let mut entry = spawns.spawn(false, verdict)?;
     let mut probe = probe_readiness(ctx, &entry, Some(&mut *offline_by_choice))?;
 
     // A 480 helper left registered by an earlier call answers for that call's Steam session only. If it no
@@ -537,14 +616,16 @@ pub fn ensure_ready(
             probe.outcome.as_str()
         );
         ctx.registry.retire(app_id);
-        if other_session_playing(ctx, app_id, &mut guard) {
+        let Some(verdict) = before_full_spawn(ctx, app_id, spawns.stamp, &mut guard, &mut cloud)
+        else {
             return Ok(other_session_answer());
-        }
-        entry = spawns.spawn(false)?;
+        };
+        entry = spawns.spawn(false, verdict)?;
         probe = probe_readiness(ctx, &entry, Some(&mut *offline_by_choice))?;
     }
 
-    let mut wait_start: Option<u64> = None;
+    // The wait's start on the clock, and the download time already spent by then.
+    let mut wait_start: Option<(u64, u64)> = None;
     let mut steam_started = false;
     let mut notified = false;
     let SteamWaitSchedule {
@@ -552,7 +633,8 @@ pub fn ensure_ready(
         interval_ms,
     } = ctx.steam_wait;
     while let Outcome::SteamWait(cause) = probe.outcome {
-        let started = *wait_start.get_or_insert_with(|| ctx.clock.now_ms());
+        let (started, spent_before) =
+            *wait_start.get_or_insert_with(|| (ctx.clock.now_ms(), cloud.spent_ms));
         // The helper that reported the hold is stopped before anyone is told: it has nothing more to say, and
         // the recorded TS logged the stop ahead of the wait notice (its notice push awaits the title and the
         // seq, so the stop ran first). The golden replay holds the two lines in that order (96-12).
@@ -567,7 +649,12 @@ pub fn ensure_ready(
         }
         sleep(ctx, interval_ms)?;
         // The budget is checked BEFORE every new spawn (T-aue-02, T-96-17).
-        let elapsed = ctx.clock.now_ms().saturating_sub(started);
+        // A download is not time spent waiting for Steam: it never makes the hold give up sooner.
+        let elapsed = ctx
+            .clock
+            .now_ms()
+            .saturating_sub(started)
+            .saturating_sub(cloud.spent_ms - spent_before);
         if elapsed >= budget_ms {
             log::warn!(
                 "ensureBridgeHelperReady: gave up waiting for Steam for appId {app_id} ({}) after {elapsed}ms",
@@ -596,10 +683,11 @@ pub fn ensure_ready(
         }
         // The hold respawns a full-AppID helper each interval: a Steam that signed in during the wait may be
         // signed in beside a PC that is playing, so ask again before this one registers.
-        if other_session_playing(ctx, app_id, &mut guard) {
+        let Some(verdict) = before_full_spawn(ctx, app_id, spawns.stamp, &mut guard, &mut cloud)
+        else {
             return Ok(other_session_answer());
-        }
-        entry = spawns.spawn(false)?;
+        };
+        entry = spawns.spawn(false, verdict)?;
         probe = probe_readiness(ctx, &entry, Some(&mut *offline_by_choice))?;
     }
 
@@ -628,7 +716,7 @@ pub fn ensure_ready(
             } else {
                 ReadyStatus::Ready
             };
-            Ok(EnsureAnswer::ready(status, port, entry.secret()))
+            Ok(EnsureAnswer::ready(status, port, &entry))
         }
         Outcome::AccessorMissing => {
             // quick 261113-n39: InitFlat succeeded but the helper could not resolve SteamUser. The 480
@@ -675,16 +763,20 @@ pub fn ensure_ready(
 ///   unreadable file (`None`) launches: offline by choice is `offline || choice != Some(false)`.
 /// * `guard` is asked before every real-AppID spawn that does not reuse a live entry, never before the 480
 ///   fallback (see [`ensure_ready`]).
+/// * `download_cloud` turns the Steam Cloud download on ([`sync_before_launch`], which never asks for an offline
+///   launch or off macOS). `false` runs no download, so the helper gets no cloud.
 pub fn ensure_for_launch(
     ctx: &HelperCtx,
     app_id: &str,
     offline: bool,
     guard: Option<&mut dyn FnMut() -> bool>,
+    download_cloud: bool,
 ) -> Result<EnsureAnswer, ReadyError> {
     let mut notice = WaitNotice::new(app_id);
     let result = {
         let mut on_waiting = |cause: InitFlatCause| notice.begin(ctx, cause);
         let mut offline_by_choice = || offline || ctx.offline.wants_offline_mode() != Some(false);
+        let mut download = || sync_before_launch(ctx, app_id, offline);
         ensure_ready(
             ctx,
             app_id,
@@ -692,6 +784,7 @@ pub fn ensure_for_launch(
                 on_waiting_for_steam: &mut on_waiting,
                 offline_by_choice: &mut offline_by_choice,
                 guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
+                cloud: download_cloud.then_some(&mut download as &mut dyn FnMut() -> CloudVerdict),
             },
         )
     };
@@ -733,7 +826,8 @@ fn not_inited(
         "ensureBridgeHelperReady: full-AppID WHOAMI failed for appId {app_id} -- attempting an identity-only (480) fallback (D-51-04)"
     );
     ctx.registry.retire(app_id);
-    let fallback = spawns.spawn(true)?;
+    // The full helper's verdict goes along, never as ready: the user is told what this session does not have.
+    let fallback = spawns.spawn(true, entry.cloud)?;
     let fallback_probe = probe_readiness(ctx, &fallback, None)?;
 
     if fallback_probe.outcome == Outcome::Ready {
@@ -743,7 +837,7 @@ fn not_inited(
         return Ok(EnsureAnswer::ready(
             ReadyStatus::FallbackIdentity,
             fallback_probe.port.unwrap_or_default(),
-            fallback.secret(),
+            &fallback,
         ));
     }
 

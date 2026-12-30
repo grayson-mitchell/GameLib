@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio_util::sync::CancellationToken;
 
+use super::cloud_sync::CloudVerdict;
 use super::lines::InitOutcome;
 use super::secret::Secret;
 
@@ -49,6 +50,9 @@ pub struct Entry {
     pub identity_only: bool,
     /// The per-spawn secret (env only, never argv).
     secret: Secret,
+    /// What the Steam Cloud download said for this play session (261230-vn4, D-05): the helper was spawned with
+    /// `--cloud ready` exactly when it is ready, and a later launch that reuses the entry keeps it.
+    pub cloud: CloudVerdict,
     /// Fires to end the child (the spawner kills the group through `gamelib-proc`).
     pub stop: CancellationToken,
     /// What the stderr lines have said.
@@ -62,9 +66,16 @@ impl Entry {
             app_id: app_id.to_string(),
             identity_only,
             secret,
+            cloud: CloudVerdict::NOT_ASKED,
             stop: CancellationToken::new(),
             state: Mutex::new(EntryState::default()),
         }
+    }
+
+    /// The entry with the Steam Cloud verdict its helper is spawned under.
+    pub fn with_cloud(mut self, cloud: CloudVerdict) -> Entry {
+        self.cloud = cloud;
+        self
     }
 
     /// The per-spawn secret, for the env var, the cfg file and the HELLO frame.

@@ -95,7 +95,7 @@ pub fn ensure_with_guard(
         }
         _ => false,
     };
-    let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask));
+    let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask), true);
     if shutting_down {
         return Err(ReadyError::ShuttingDown);
     }
@@ -518,6 +518,28 @@ mod tests {
         assert_eq!(answer.status.as_str(), "other-session-playing");
         assert!(!answer.ready);
         assert!(spawner.requests().is_empty(), "nothing was spawned");
+    }
+
+    /// The production ensure downloads after the guard passed, and passes `--cloud ready` only for a ready line.
+    #[test]
+    fn the_ensure_passes_cloud_ready_only_after_a_ready_download() {
+        const SYNCED: &str = "{\"result\":\"ok\",\"ready\":1,\"reason\":\"synced\",\"hasCloud\":1,\"state\":2,\"waitMs\":9}\n";
+        const CONFLICT: &str = "{\"result\":\"ok\",\"ready\":0,\"reason\":\"conflict\",\"hasCloud\":1,\"state\":6,\"waitMs\":9}\n";
+        for (app_id, reply, ready) in [
+            ("9100110", out(SYNCED), true),
+            ("9100111", out(CONFLICT), false),
+            ("9100112", out("not json\n"), false),
+            ("9100113", HelperOutput::default(), false),
+        ] {
+            let (ctx, spawner, _, _state) = ctx_over(vec![out(CLEAR), reply]);
+            ensure_guarded(&ctx, app_id, false).expect("an answer");
+            let argv = &spawner.requests()[0].argv;
+            assert_eq!(
+                argv.windows(2).any(|w| w == ["--cloud", "ready"]),
+                ready,
+                "{app_id}: {argv:?}"
+            );
+        }
     }
 
     #[test]

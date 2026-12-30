@@ -53,6 +53,7 @@ use crate::app_id::is_steam_app_id;
 use crate::bottle::BottleFacts;
 use crate::drm::registry::DRM_REG_ADD_TIMEOUT_MS;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
+use crate::helper::cloud_sync::CloudVerdict;
 use crate::install::ports::FixReporter;
 use crate::launch_exe::{resolve_launch_arguments, resolve_launch_exe, resolve_launch_working_dir};
 use crate::maintenance::ports::Copies;
@@ -1119,6 +1120,7 @@ impl HeadOps for ProdHeadOps {
                         started: false,
                         generation: None,
                         helper: None,
+                        cloud: CloudVerdict::NOT_ASKED,
                     };
                 }
             };

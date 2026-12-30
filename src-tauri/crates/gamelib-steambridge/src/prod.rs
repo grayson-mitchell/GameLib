@@ -856,6 +856,7 @@ fn session_answer(answer: ReadyAnswer) -> EnsureAnswer {
             status: answer.status,
             port,
             secret,
+            cloud: answer.cloud,
         },
         _ => EnsureAnswer::Rejected(SESSION_READY_INCOMPLETE),
     }
@@ -1931,7 +1932,9 @@ mod tests {
             port,
             secret,
             error: None,
+            cloud: CloudVerdict::Ready { has_cloud: true },
         };
+        use crate::helper::cloud_sync::CloudVerdict;
         use crate::helper::ready::ReadyStatus;
         match session_answer(ready(
             ReadyStatus::Ready,
@@ -1942,7 +1945,9 @@ mod tests {
                 status,
                 port,
                 secret,
+                cloud,
             } => {
+                assert_eq!(cloud, CloudVerdict::Ready { has_cloud: true });
                 assert_eq!(status, ReadyStatus::Ready);
                 assert_eq!(port, 40123);
                 assert_eq!(secret.as_str(), minted.as_str());
@@ -1973,6 +1978,7 @@ mod tests {
             port: None,
             secret: None,
             error: Some("Steam is not running".to_string()),
+            cloud: CloudVerdict::NOT_ASKED,
         };
         match session_answer(waiting) {
             EnsureAnswer::NotReady { status } => assert_eq!(status, "steam-not-running"),

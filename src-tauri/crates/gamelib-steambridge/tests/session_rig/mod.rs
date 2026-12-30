@@ -24,6 +24,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::StampedPid;
 use gamelib_steambridge::bottle::stop::StopAnswer;
 use gamelib_steambridge::bottle::BottleFacts;
+use gamelib_steambridge::helper::cloud_sync::CloudVerdict;
 use gamelib_steambridge::helper::ready::ReadyStatus;
 use gamelib_steambridge::helper::secret::new_secret;
 use gamelib_steambridge::ports::BridgeEngine;
@@ -370,6 +371,7 @@ impl HelperControl for Rig {
                 status: ReadyStatus::Ready,
                 port: 40123,
                 secret: new_secret().expect("a secret"),
+                cloud: CloudVerdict::NOT_ASKED,
             }
         })
     }

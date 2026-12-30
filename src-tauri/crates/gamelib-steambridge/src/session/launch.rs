@@ -95,6 +95,7 @@ use crate::bottle::redist_step::redist_step;
 use crate::bottle::stop::quit_kill_for;
 use crate::bottle::BottleFacts;
 use crate::head::wine_log::is_confined_wine_log;
+use crate::helper::cloud_sync::CloudVerdict;
 use crate::helper::spawn::SpawnError;
 use crate::ops::utf16_len;
 
@@ -343,6 +344,9 @@ pub struct LaunchAnswer {
     /// The status word of the ready helper (`ready` or `fallback-identity`), `None` when the launch had no helper or
     /// did not start. The head reads it for its limited-functionality notice.
     pub helper: Option<&'static str>,
+    /// The Steam Cloud verdict that helper was spawned under ([`CloudVerdict::NOT_ASKED`] with no helper), for the
+    /// head's cloud notice (261230-vn4). Not in the op's reply.
+    pub cloud: CloudVerdict,
 }
 
 impl LaunchAnswer {
@@ -352,6 +356,7 @@ impl LaunchAnswer {
             started: false,
             generation: None,
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         }
     }
 }
@@ -366,6 +371,8 @@ pub struct Prepared {
     pub bottle: String,
     /// The ready helper's status word, `None` for a launch with no helper.
     pub helper: Option<&'static str>,
+    /// The Steam Cloud verdict that helper was spawned under, [`CloudVerdict::NOT_ASKED`] with no helper.
+    pub cloud: CloudVerdict,
 }
 
 /// `true` while the app is quitting: no further step runs.
@@ -436,6 +443,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             started: false,
             generation: Some(generation),
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         }
     };
 
@@ -473,11 +481,12 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             generation,
             bottle: bottle_name,
             helper: None,
+            cloud: CloudVerdict::NOT_ASKED,
         });
     };
 
     // 3. The helper is ensured.
-    let (status, port, secret) = match ctx.helper.ensure(app_id, input.offline).await {
+    let (status, port, secret, cloud) = match ctx.helper.ensure(app_id, input.offline).await {
         // 96 IN-08: the one rejected word that is about this game's bridge. The helper is not there, so the player
         // gets the same setup notice and fallback offer as for an unreachable helper.
         EnsureAnswer::Rejected(word) if word == SpawnError::HelperMissing.word() => {
@@ -507,7 +516,8 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             status,
             port,
             secret,
-        } => (status, port, secret),
+            cloud,
+        } => (status, port, secret, cloud),
     };
 
     // 4. The cfg is written with the helper's own secret.
@@ -540,6 +550,7 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         generation,
         bottle: bottle_name,
         helper: Some(status.as_str()),
+        cloud,
     })
 }
 
@@ -564,6 +575,7 @@ fn ends_here(ctx: &SessionCtx, app_id: &str, generation: Generation) -> LaunchAn
         started: false,
         generation: Some(generation),
         helper: None,
+        cloud: CloudVerdict::NOT_ASKED,
     }
 }
 
@@ -812,6 +824,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 started: true,
                 generation: Some(generation),
                 helper: prepared.helper,
+                cloud: prepared.cloud,
             }
         }
         Err(word) => {
@@ -826,6 +839,7 @@ pub async fn launch(ctx: &Arc<SessionCtx>, input: LaunchInput) -> LaunchAnswer {
                 started: false,
                 generation: Some(generation),
                 helper: None,
+                cloud: CloudVerdict::NOT_ASKED,
             }
         }
     }
@@ -1017,6 +1031,7 @@ mod tests {
             status: ReadyStatus::Ready,
             port: 40123,
             secret,
+            cloud: CloudVerdict::Ready { has_cloud: true },
         }
     }
 
@@ -1415,6 +1430,7 @@ mod tail_tests {
                 status: ReadyStatus::Ready,
                 port: 40123,
                 secret: new_secret().unwrap(),
+                cloud: CloudVerdict::Ready { has_cloud: true },
             };
             Box::pin(async move { answer })
         }
@@ -1640,6 +1656,11 @@ mod tail_tests {
         // Answered right after the spawn, with the game still running: the wine child's exit is still pending.
         assert!(answer.started);
         assert_eq!(answer.helper, Some("ready"));
+        assert_eq!(
+            answer.cloud,
+            CloudVerdict::Ready { has_cloud: true },
+            "the ensure's cloud verdict rides the launch's answer to the head"
+        );
         assert_eq!(
             ctx.registry.phase(APP),
             Some(crate::session::registry::Phase::Starting)

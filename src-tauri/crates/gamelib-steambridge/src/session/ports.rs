@@ -37,6 +37,7 @@ use serde_json::{Map, Value};
 use super::registry::Generation;
 use crate::bottle::stop::StopAnswer;
 use crate::bottle::BottleFacts;
+use crate::helper::cloud_sync::CloudVerdict;
 use crate::helper::ready::ReadyStatus;
 use crate::helper::secret::Secret;
 use crate::ports::BridgeEngine;
@@ -153,6 +154,8 @@ pub enum EnsureAnswer {
         status: ReadyStatus,
         port: u16,
         secret: Secret,
+        /// The Steam Cloud verdict the helper was spawned under (261230-vn4), for the head's notice.
+        cloud: CloudVerdict,
     },
     /// The helper answered, and it is not ready: the status word of the answer (`unreachable`, `not-inited`,
     /// `steam-not-running`, ...).

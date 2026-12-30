@@ -57,6 +57,7 @@ use gamelib_steambridge::head::ports::{
 };
 use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::head::settings::{bridge_bottle_settings, RunnerRegistry};
+use gamelib_steambridge::helper::cloud_sync::CloudVerdict;
 use gamelib_steambridge::launch_exe::{resolve_launch_arguments, resolve_launch_working_dir};
 use gamelib_steambridge::overlay::notice::OverlayStep;
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, OverlaySteps, PushRefused};
@@ -741,6 +742,10 @@ pub struct HeadSwitches {
     pub launch_calls: std::sync::atomic::AtomicU32,
     /// Called with each running-flag write (97 WR-04).
     pub on_set_running: Mutex<Option<OnSetRunning>>,
+    /// The Steam Cloud verdict the launch op answers with (261230-vn4); `None` is no download.
+    pub cloud: Mutex<Option<CloudVerdict>>,
+    /// The launch op answers that the game did not start.
+    pub refuse_launch: AtomicBool,
 }
 
 /// The scripted [`HeadOps`].
@@ -961,6 +966,8 @@ impl HeadOps for ReplayHeadOps {
         if self.switches.hang_in_launch.load(Ordering::SeqCst) {
             return Box::pin(std::future::pending());
         }
+        let cloud = locked(&self.switches.cloud).unwrap_or(CloudVerdict::NOT_ASKED);
+        let refuse = self.switches.refuse_launch.load(Ordering::SeqCst);
         // The recorded payload is held by the replay's own rule (the recording keeps the `false` flags the view omits), and
         // the entry is then taken with its own arguments, which answers the recorded reply.
         let reply = match self.scripted.next_args() {
@@ -976,7 +983,8 @@ impl HeadOps for ReplayHeadOps {
         Box::pin(async move {
             match reply {
                 Ok(reply) => LaunchAnswer {
-                    started: reply["started"] == json!(true),
+                    cloud,
+                    started: !refuse && reply["started"] == json!(true),
                     generation: None,
                     helper: match reply["helper"].as_str() {
                         Some("ready") => Some("ready"),
@@ -986,6 +994,7 @@ impl HeadOps for ReplayHeadOps {
                 },
                 // A rejected op reads as a launch that did not start.
                 Err(_) => LaunchAnswer {
+                    cloud: CloudVerdict::NOT_ASKED,
                     started: false,
                     generation: None,
                     helper: None,
