@@ -4,7 +4,7 @@ title: "Bridged games have no Steam Cloud: every ISteamRemoteStorage call is a s
 area: steambridge
 severity: major
 platform: macos
-ready: code
+ready: live-gate
 files:
   - meta/sdk/isteamremotestorage016.manifest.json
   - meta/sdk/wire-policy.json
@@ -37,6 +37,16 @@ object, and called `FileExists`, `GetFileSize`, `BeginFileWriteBatch`, `GetQuota
   never resolves a conflict.
 - Auto-Cloud is out of scope here. 18 of Portal's 19 cloud files are Auto-Cloud, and Steam downloads them into its own
   `steamapps/common/Portal`, not the bridge install.
+
+## Built 2026-12-31 (quick 261230-vn4), live test owed
+
+- The helper asks Steam to download before every bridged launch and turns cloud on only after Steam posts its own
+  "sync finished, OK" for that app. A new Play never reuses an earlier session's helper.
+- All six versions are wired, and x86 now serves 016. `SetCloudEnabledForApp`, `FileShare` and the UGC and Workshop
+  calls are still stubs.
+- Proven against real Steam: the download check only. No game has read or written a cloud file through the bridge yet.
+- Portal is the first test (x86, 016). Its settings file `cfg/config.cfg` goes through this API; its saves are Auto-Cloud.
+- Still open: Stop does nothing during the download on the DRM route, and that route cannot turn cloud off.
 
 ## Done when
 
