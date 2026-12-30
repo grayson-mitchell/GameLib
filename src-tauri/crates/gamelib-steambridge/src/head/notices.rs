@@ -17,8 +17,12 @@
 use serde_json::{json, Map, Value};
 
 use super::ports::{AckResult, NoticePorts};
+use crate::coverage::uncovered;
 use crate::ports::BridgeStore;
-use crate::verdict::{mark_limited_notice_shown, set_identity_fallback, BridgeVerdict};
+use crate::verdict::{
+    mark_limited_notice_shown, mark_missing_imports_notice_shown, set_identity_fallback,
+    BridgeVerdict,
+};
 
 /// The app id as a log line names it: a plain number of one to ten digits, or `invalid` (the TypeScript's
 /// `formatDrmNoticeLine` guard, applied to every notice line so a hostile id cannot forge a second line).
@@ -115,6 +119,61 @@ pub fn notify_bridge_limited(
     );
     ports.notify(&title, &body);
     let _ = mark_limited_notice_shown(store, app_id);
+}
+
+/// How many function names the missing-imports toast shows; the log line has them all.
+const MISSING_IMPORTS_SHOWN: usize = 3;
+
+/// Quick 261230-r7h: warns, before the game starts, that a file of the game imports Steam functions the shim does not
+/// export, which usually ends in a crash (Portal: `unimplemented function steam_api.dll.SteamAPI_UseBreakpadCrashHandler`).
+/// The launch goes on: the importing file may be one this launch never loads. Logged on every launch, shown once per scan.
+/// The stored names are tested against the current shim, so one that has gained them says nothing.
+pub fn notify_missing_imports(
+    ports: &dyn NoticePorts,
+    store: &dyn BridgeStore,
+    app_id: &str,
+    verdict: Option<&BridgeVerdict>,
+) {
+    let Some(scan) = verdict.and_then(|v| v.scan.as_ref()) else {
+        return;
+    };
+    let missing = uncovered(scan.arch, scan.missing_imports.as_deref().unwrap_or(&[]));
+    if missing.is_empty() {
+        return;
+    }
+    ports.warn(&format!(
+        "[bridge-notice] appId={} reason=missing-imports:{}",
+        log_id(app_id),
+        missing.join(",")
+    ));
+    if scan.missing_imports_notice_shown == Some(true) {
+        return;
+    }
+
+    let mut symbols = missing
+        .iter()
+        .take(MISSING_IMPORTS_SHOWN)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if missing.len() > MISSING_IMPORTS_SHOWN {
+        symbols.push_str(", …");
+    }
+    let mut params = Map::new();
+    params.insert("title".to_string(), json!(ports.library_title(app_id)));
+    params.insert("symbols".to_string(), json!(symbols));
+    let title = ports.copy(
+        "gamelib:steam.bridge.missingImports.title",
+        "This game may crash when it starts",
+        &Map::new(),
+    );
+    let body = ports.copy(
+        "gamelib:steam.bridge.missingImports.body",
+        "{{title}} uses Steam functions that GameLib's Steam bridge does not have yet: {{symbols}}.",
+        &params,
+    );
+    ports.notify(&title, &body);
+    let _ = mark_missing_imports_notice_shown(store, app_id);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -855,6 +914,82 @@ mod tests {
                 _ => None,
             })
             .expect("a frame was sent")
+    }
+
+    struct OneRecord(Mutex<Option<Value>>);
+
+    impl BridgeStore for OneRecord {
+        fn bridge_record(&self, _: &str) -> Option<Value> {
+            self.0.lock().unwrap().clone()
+        }
+        fn replace_bridge_record(&self, _: &str, record: Option<Value>) -> Result<bool, String> {
+            *self.0.lock().unwrap() = record;
+            Ok(true)
+        }
+    }
+
+    /// The events of one launch over a stored scan of an x86 game with these missing names and imports.
+    fn missing_imports_launch(store: &OneRecord) -> Vec<Event> {
+        let ports = Fake::default();
+        let verdict = crate::verdict::read_bridge_verdict(store, "400");
+        notify_missing_imports(&ports, store, "400", verdict.as_ref());
+        ports.events()
+    }
+
+    fn scanned(missing: &[&str], imports: Option<&[&str]>) -> OneRecord {
+        let mut scan = json!({
+            "status": "miss", "arch": "x86", "missingSymbols": missing, "interfaceVersions": {},
+            "stubbedInterfaces": [], "shimExportSetVersion": "v", "scannedAt": "t"
+        });
+        if let Some(imports) = imports {
+            scan["missingImports"] = json!(imports);
+        }
+        OneRecord(Mutex::new(Some(json!({ "scan": scan }))))
+    }
+
+    #[test]
+    fn a_missing_import_is_logged_on_every_launch_and_shown_once_per_scan() {
+        let store = scanned(&["NoA", "NoB"], Some(&["NoA", "NoB"]));
+        let warned = Event::Warn("[bridge-notice] appId=400 reason=missing-imports:NoA,NoB".into());
+        assert_eq!(
+            missing_imports_launch(&store),
+            [
+                warned.clone(),
+                Event::Notify(
+                    "This game may crash when it starts".into(),
+                    "Fixture uses Steam functions that GameLib's Steam bridge does not have yet: NoA, NoB."
+                        .into()
+                ),
+            ]
+        );
+        assert_eq!(missing_imports_launch(&store), [warned]);
+
+        // A new scan replaces the stored one, marker included.
+        let again = scanned(&["NoA"], Some(&["NoA"]))
+            .0
+            .into_inner()
+            .unwrap()
+            .unwrap();
+        crate::verdict::write_scan_verdict(&store, "400", &again["scan"]).unwrap();
+        assert_eq!(missing_imports_launch(&store).len(), 2);
+    }
+
+    #[test]
+    fn a_long_list_of_missing_imports_is_cut_in_the_toast_only() {
+        let names = ["NoA", "NoB", "NoC", "NoD"];
+        let events = missing_imports_launch(&scanned(&names, Some(&names)));
+        assert!(matches!(&events[0], Event::Warn(l) if l.ends_with(":NoA,NoB,NoC,NoD")));
+        assert!(matches!(&events[1], Event::Notify(_, b) if b.ends_with("NoA, NoB, NoC, ….")));
+    }
+
+    #[test]
+    fn a_miss_that_is_no_import_or_that_the_shim_now_exports_warns_of_nothing() {
+        assert_eq!(missing_imports_launch(&scanned(&["NoA"], None)), []);
+        assert_eq!(
+            missing_imports_launch(&scanned(&["SteamAPI_Init"], Some(&["SteamAPI_Init"]))),
+            []
+        );
+        assert_eq!(missing_imports_launch(&OneRecord(Mutex::new(None))), []);
     }
 
     #[test]

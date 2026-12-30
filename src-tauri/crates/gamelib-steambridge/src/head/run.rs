@@ -67,8 +67,8 @@ use super::known_fixes::{
 };
 use super::notices::{
     normalise_cause, notify_already_launching, notify_bridge_limited, notify_drm_mode_failed,
-    push_direct_launch_notice, send_launch_done, setup_required, DirectLaunchNotice, DrmStep,
-    SetupReason,
+    notify_missing_imports, push_direct_launch_notice, send_launch_done, setup_required,
+    DirectLaunchNotice, DrmStep, SetupReason,
 };
 use super::ports::{
     ConnectivityPort, DrmPrepared, DrmReady, DrmSeam, DrmSetupArgs, EnginePorts, HeadOps,
@@ -1045,6 +1045,14 @@ async fn placed_launch(
         (None, Some(path)) => vec![path.clone()],
         (None, None) => Vec::new(),
     };
+    // Before the game starts: a function it imports and the shim lacks is a likely crash. Read back from the store, so an
+    // `already-placed` shim (an install's own placement) is covered too.
+    notify_missing_imports(
+        notices,
+        store,
+        app_id,
+        read_bridge_verdict(store, app_id).as_ref(),
+    );
     notices.info(&format!(
         "SteamGame: launching appId {app_id} via the Steam bridge"
     ));

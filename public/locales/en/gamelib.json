@@ -1157,6 +1157,10 @@
                 "identityFallback": "Steam would not run this game under its own ID, so it runs with your Steam identity only.",
                 "title": "Some Steam features are limited"
             },
+            "missingImports": {
+                "body": "{{title}} uses Steam functions that GameLib's Steam bridge does not have yet: {{symbols}}.",
+                "title": "This game may crash when it starts"
+            },
             "route": {
                 "bottled": "Bottled Steam client",
                 "issue": {

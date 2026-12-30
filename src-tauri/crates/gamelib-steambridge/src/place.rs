@@ -40,8 +40,8 @@ use serde_json::{json, Map, Value};
 use crate::coverage::{
     classify_unservable_interface_versions, evaluate_shim_coverage, extract_steam_api_names,
     find_runner_unserved_exports, resolve_required_interface_versions,
-    select_interface_version_pool, shim_export_set_version, uses_runtime_interface_lookup,
-    CoverageInput,
+    select_interface_version_pool, shim_export_set_version, uncovered,
+    uses_runtime_interface_lookup, CoverageInput,
 };
 use crate::drm_stamp::{stamp_for, DrmSignal, Stamp, Wrapper};
 use crate::originals::{
@@ -180,6 +180,9 @@ pub struct PlaceVerdict {
     pub scanned_at: String,
     pub managed_scan: Option<PlacedManagedScan>,
     pub original_fingerprints: Option<BTreeMap<String, Fingerprint>>,
+    /// The missing symbols a PE of the game imports, set only when the shim was placed despite them (quick 261230-r7h).
+    /// Managed (Mono) names stay out: P/Invoke binds lazily, so an unserved one may never be called.
+    pub missing_imports: Vec<String>,
     /// `drmWrapper: 'steamstub'`, stamped after the placement.
     pub steamstub: bool,
 }
@@ -248,6 +251,9 @@ impl PlaceVerdict {
                 })
                 .collect();
             out.insert("originalFingerprints".into(), Value::Object(map));
+        }
+        if !self.missing_imports.is_empty() {
+            out.insert("missingImports".into(), json!(self.missing_imports));
         }
         if self.steamstub {
             out.insert("drmWrapper".into(), json!("steamstub"));
@@ -592,6 +598,7 @@ fn withhold(ctx: &BridgeCtx, input: WithholdInput<'_>) -> PlaceResult {
             scanned_at: input.scanned_at.to_string(),
             managed_scan: None,
             original_fingerprints: input.original_fingerprints,
+            missing_imports: Vec::new(),
             steamstub: false,
         }),
         ..PlaceResult::bare(PlaceStatus::Withheld)
@@ -862,6 +869,7 @@ fn place_runtime_or_none(
                 scanned_at: scanned_at.to_string(),
                 managed_scan: None,
                 original_fingerprints: None,
+                missing_imports: Vec::new(),
                 steamstub: false,
             }),
             ..PlaceResult::bare(PlaceStatus::NoSteamApi)
@@ -1056,6 +1064,7 @@ fn place_runtime_loaded(
     let mut delay_missing_all: Vec<String> = Vec::new();
     let mut blocking_all: Vec<String> = Vec::new();
     let mut non_core_all: Vec<String> = Vec::new();
+    let mut missing_imports: Vec<String> = Vec::new();
     let mut unserved_managed: Vec<(&str, usize)> = Vec::new();
     let mut primary_eval: Option<PrimaryEval> = None;
     let primary_name = if considered.contains(&BRIDGE_SHIM64_FILENAME) {
@@ -1151,6 +1160,10 @@ fn place_runtime_loaded(
             version_problems: &resolved.problems,
         });
         combined_missing.extend(coverage.missing_symbols.iter().cloned());
+        let imported: Vec<String> = unique(for_name.iter().flat_map(|i| i.symbols.iter().cloned()));
+        for symbol in uncovered(name_arch, &imported) {
+            push_unique(&mut missing_imports, symbol);
+        }
         // quick 261024-j4l: guard inputs, importer evidence only (this block is past the marker-only
         // `continue`).
         let delay_set: Vec<&String> = for_name
@@ -1256,6 +1269,7 @@ fn place_runtime_loaded(
         scanned_at: scanned_at.to_string(),
         managed_scan: managed_scan.clone(),
         original_fingerprints: original_fingerprints.clone(),
+        missing_imports: missing_imports.clone(),
         steamstub: false,
     };
     if combined_missing.is_empty() {
@@ -1529,6 +1543,7 @@ fn place_imported(
         scanned_at: scanned_at.to_string(),
         managed_scan: None,
         original_fingerprints: original_fingerprints.clone(),
+        missing_imports: uncovered(arch, &symbols),
         steamstub: false,
     };
     if !placed_missing.is_empty() {
@@ -1990,6 +2005,80 @@ mod tests {
         fn steamstub_section(&self, path: &Path) -> Result<Value, String> {
             X86Importer.steamstub_section(path)
         }
+    }
+
+    /// A game of the Portal shape when `exe_imports` is false: the launch exe imports nothing and `engine.dll` beside it
+    /// imports `symbols`. When it is true the exe itself imports them.
+    #[cfg(unix)]
+    struct Importer {
+        exe_imports: bool,
+        symbols: Vec<&'static str>,
+    }
+
+    #[cfg(unix)]
+    impl crate::ports::PeScans for Importer {
+        fn steam_api_imports(&self, path: &Path, app_id: &str) -> Result<Value, String> {
+            let is_exe = path.extension().is_some_and(|e| e == "exe");
+            if is_exe != self.exe_imports {
+                return NoImports.steam_api_imports(path, app_id);
+            }
+            Ok(json!({
+                "status": "ok", "arch": "x86", "dll": "steam_api.dll", "symbols": self.symbols
+            }))
+        }
+        fn pe_imported_dlls(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.pe_imported_dlls(path)
+        }
+        fn contained_real(&self, path: &Path, root: &Path) -> Result<Value, String> {
+            X86Importer.contained_real(path, root)
+        }
+        fn steam_drm(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steam_drm(path)
+        }
+        fn steamstub_section(&self, path: &Path) -> Result<Value, String> {
+            X86Importer.steamstub_section(path)
+        }
+    }
+
+    #[cfg(unix)]
+    fn placed_with(exe_imports: bool, symbols: &[&'static str]) -> PlaceResult {
+        let (_dir, ctx, game, exe) = placement_fixture_with(std::sync::Arc::new(Importer {
+            exe_imports,
+            symbols: symbols.to_vec(),
+        }));
+        fs::write(game.join("steam_api.dll"), b"MZ the game's own dll").unwrap();
+        fs::write(game.join("engine.dll"), b"MZ").unwrap();
+        place_shim(&ctx, &args_for(&exe))
+    }
+
+    /// Quick 261230-r7h: a function a file of the game imports is named apart from the other misses.
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_function_a_game_file_imports_is_recorded_as_a_missing_import() {
+        for exe_imports in [true, false] {
+            let result = placed_with(exe_imports, &["SteamAPI_Init", "SteamAPI_NotInTheShim"]);
+            assert_eq!(result.status, PlaceStatus::PlacedMiss, "{exe_imports}");
+            let verdict = result.verdict.expect("a verdict");
+            assert_eq!(verdict.missing_imports, ["SteamAPI_NotInTheShim"]);
+            assert_eq!(
+                verdict.to_json()["missingImports"],
+                json!(["SteamAPI_NotInTheShim"])
+            );
+        }
+    }
+
+    /// The marker of a dll nothing imports is a miss, and no import.
+    #[cfg(unix)]
+    #[test]
+    fn a_miss_no_file_imports_records_no_missing_import() {
+        let (_dir, ctx, game, exe) = placement_fixture_with(std::sync::Arc::new(NoImports));
+        fs::write(game.join("steam_api.dll"), b"MZ the game's own dll").unwrap();
+        let result = place_shim(&ctx, &args_for(&exe));
+        assert_eq!(result.status, PlaceStatus::PlacedMiss);
+        let verdict = result.verdict.expect("a verdict");
+        assert_eq!(verdict.missing_symbols, ["steam_api.dll@runtime-loaded"]);
+        assert!(verdict.missing_imports.is_empty());
+        assert!(verdict.to_json().get("missingImports").is_none());
     }
 
     #[cfg(unix)]

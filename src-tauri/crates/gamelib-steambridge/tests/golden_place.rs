@@ -270,6 +270,19 @@ fn echoed_text(result: &Value) -> Option<&'static str> {
     })
 }
 
+/// `verdict.missingImports` (quick 261230-r7h) is the Rust's own member, which no recording holds. It is taken out before
+/// the compare and held to its rule instead: a non-empty part of a miss verdict's `missingSymbols`.
+fn take_missing_imports(got: &mut Value) -> Option<String> {
+    let verdict = got.get_mut("verdict")?.as_object_mut()?;
+    let imports = verdict.remove("missingImports")?;
+    let missing = verdict["missingSymbols"].as_array()?;
+    let holds = verdict["status"] == json!("miss")
+        && imports
+            .as_array()
+            .is_some_and(|names| !names.is_empty() && names.iter().all(|n| missing.contains(n)));
+    (!holds).then(|| format!("missingImports {imports} is not a part of the misses"))
+}
+
 fn replay(case: &Case) -> Vec<String> {
     let mut problems = Vec::new();
     let steps = case.steps();
@@ -297,7 +310,8 @@ fn replay(case: &Case) -> Vec<String> {
             args.within_bounds(),
             "{at}: the recorded input is out of bounds"
         );
-        let got = canonical(&home.normalise(&place_shim(&ctx, &args).to_json()));
+        let mut got = canonical(&home.normalise(&place_shim(&ctx, &args).to_json()));
+        problems.extend(take_missing_imports(&mut got).map(|p| format!("{at}: {p}")));
         let mut want = canonical(step.result());
         if DELTAS.contains(&case.id.as_str()) {
             if let Some(fixed) = echoed_text(&want) {
