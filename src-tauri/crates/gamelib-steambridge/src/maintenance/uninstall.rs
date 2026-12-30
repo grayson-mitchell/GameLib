@@ -5,7 +5,8 @@
 //!
 //! 0. with `bottle.keep` (quick 261231-cdj) the bottle stays: an open game answers [`GAME_RUNNING`], one that
 //!    cannot be told [`CHECK_FAILED`], else only the game goes through [`remove_only_the_game`] ([`UNVERIFIED`] when
-//!    it was not cleared) and step 2 follows;
+//!    it was not cleared, [`UNFINISHED`] over an unfinished download or update, [`DELETE_FAILED`] when a delete
+//!    failed part-way) and step 2 follows;
 //!    otherwise the bottle is scanned (`scan_bridge_bottle`) and compared with the report the user saw
 //!    (`bottle.contents`). A bottle that holds more answers [`CONTENTS_CHANGED`] with nothing called;
 //! 1. the removal of the app's own per-game bottle through the engine's guarded op (`engine_bottle_remove_bridge`
@@ -64,8 +65,15 @@ pub const GAME_RUNNING: &str = "steambridge_uninstall:running";
 pub const CHECK_FAILED: &str = "steambridge_uninstall:check-failed";
 
 /// What the op answers when the bottle is kept and the game's folder was not cleared for removal: it removed
-/// nothing, or the remover could not finish.
+/// nothing.
 pub const UNVERIFIED: &str = "steambridge_uninstall:unverified";
+
+/// What the op answers when the bottle is kept and the game has an unfinished download or update: it removed
+/// nothing.
+pub const UNFINISHED: &str = "steambridge_uninstall:unfinished";
+
+/// What the op answers when the bottle is kept and a delete failed part-way: some of the game's files are gone.
+pub const DELETE_FAILED: &str = "steambridge_uninstall:delete-failed";
 
 /// Whether anything of the app is open among these game folders inside bottles; `None` is "cannot tell"
 /// ([`installs_open`]). The op is handed it, because it reads process-wide state.
@@ -256,9 +264,16 @@ fn remove_the_game(
         Ok(GameGone::Absent) => return Ok(json!({ "outcome": "absent" })),
         Err(GameStays::Gate(word)) => word,
         Err(GameStays::Unverified) => UNVERIFIED,
+        Err(GameStays::Unfinished) => UNFINISHED,
+        Err(GameStays::PartlyRemoved) => DELETE_FAILED,
+    };
+    let what = if word == DELETE_FAILED {
+        "the game was only partly removed"
+    } else {
+        "nothing was removed"
     };
     log::warn!(
-        "{UNINSTALL_OP}: nothing was removed for {} ({})",
+        "{UNINSTALL_OP}: {what} for {} ({})",
         log_id(&args.app_id),
         word.rsplit(':').next().unwrap_or_default()
     );
@@ -317,6 +332,7 @@ fn map_remove_reply(app_id: &str, reply: Result<Value, String>) -> Value {
 mod tests {
     use super::super::test_fakes::MFake;
     use super::*;
+    use crate::install::ports::InstallPollOps;
     use crate::install::test_fakes::{
         bridge_ctx, bridge_steamapps, home_with_game, write_manifest, DiskPoll, Fake,
     };
@@ -886,9 +902,8 @@ mod tests {
 
     #[test]
     fn a_game_that_is_not_cleared_for_removal_stays_with_one_word() {
-        // Mid-download, an unreadable manifest, a folder the remover refuses, and a refusing safety check.
+        // A state that is no number, a folder the remover refuses, and a refusing safety check.
         for (app, installdir, flags, safety) in [
-            ("800034", "Hoard", "1026", None),
             ("800035", "Hoard", "x", None),
             ("800036", "Hoard/inner", "4", None),
             ("800037", "Hoard", "4", Some("protected")),
@@ -903,6 +918,89 @@ mod tests {
             assert_eq!(kept.rig.engine_count(), 0, "{app}");
             assert_eq!(kept.rig.m.observe_count(), 0, "{app}");
         }
+    }
+
+    /// Keeping the bottle over `home` removed nothing and answered `word`.
+    fn stayed(app: &str, home: &Path, word: &str) {
+        let kept = keep_over(app, home, Some(false), None);
+        assert_eq!(kept.answer, Err(word.to_string()), "{app}");
+        assert_eq!(on_disk(home, app), (true, true, true), "{app}");
+        assert_eq!(kept.rig.engine_count(), 0, "{app}");
+        assert_eq!(kept.rig.m.observe_count(), 0, "{app}");
+    }
+
+    /// IN-02: an unfinished update or download says so, not that the folder is unsafe.
+    #[test]
+    fn a_game_with_an_unfinished_update_stays_with_its_own_word() {
+        let home = home_with_game("800034", &["Games"]);
+        write_manifest(
+            &bridge_steamapps(home.path(), "800034"),
+            "800034",
+            "Hoard",
+            "1026",
+        );
+        stayed("800034", home.path(), "steambridge_uninstall:unfinished");
+    }
+
+    /// WR-01, WR-06: a manifest that does not parse reads as absent. The game is not reported gone for it.
+    #[test]
+    fn a_game_behind_an_empty_or_damaged_manifest_is_not_reported_gone() {
+        for (app, text) in [("800039", ""), ("800040", "not a manifest {{{")] {
+            let home = home_with_game(app, &["Games"]);
+            std::fs::write(
+                bridge_steamapps(home.path(), app).join(format!("appmanifest_{app}.acf")),
+                text,
+            )
+            .unwrap();
+            stayed(app, home.path(), UNVERIFIED);
+        }
+    }
+
+    /// Reads the game as installed and has the remover answer that it found none.
+    struct RemoverFindsNone(DiskPoll);
+
+    impl InstallPollOps for RemoverFindsNone {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            match op {
+                "steampoll_acf_remove_copy" => Ok(json!({ "status": "absent" })),
+                _ => self.0.op(op, args),
+            }
+        }
+    }
+
+    /// WR-01, the same weak answer one step later: a remover that finds nothing while the manifest is there.
+    #[test]
+    fn a_remover_that_finds_no_game_while_its_manifest_is_there_is_not_believed() {
+        let home = home_with_game("800041", &[]);
+        let rig = Rig::new(Ok(json!({ "outcome": "removed" })));
+        let mut ictx = rig.fake.ctx("darwin");
+        ictx.user_home = home.path().to_path_buf();
+        ictx.poll = Arc::new(RemoverFindsNone(DiskPoll::default()));
+        let mut payload = call("800041");
+        payload["bottle"]["keep"] = json!(true);
+        payload["observe"]["roots"]["bridgeSteamappsRoot"] =
+            json!(bridge_steamapps(home.path(), "800041"));
+        let open = |_: &str, _: &[PathBuf]| Some(false);
+        let answer = uninstall_op_with(&ictx, &rig.m.ctx(), &open, &args(payload));
+        assert_eq!(answer, Err(UNVERIFIED.to_string()));
+        assert_eq!(rig.m.observe_count(), 0);
+    }
+
+    /// WR-02: a removal that stopped part-way has its own word, because files are gone.
+    #[cfg(unix)]
+    #[test]
+    fn a_game_that_could_only_partly_be_removed_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = home_with_game("800042", &["Games"]);
+        let locked = bridge_steamapps(home.path(), "800042").join("common/Hoard/locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::write(locked.join("stuck"), "x").unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+        // Root removes from any folder, so there is nothing to test as root.
+        if std::fs::write(locked.join("probe"), "x").is_err() {
+            stayed("800042", home.path(), "steambridge_uninstall:delete-failed");
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
     }
 
     #[test]

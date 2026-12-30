@@ -24,9 +24,10 @@ const BUSY: &str = "steambridge_uninstall:busy";
 /// The bridge op's rejection when the bottle holds something the uninstall box did not show: it removed nothing.
 const CONTENTS_CHANGED: &str = "steambridge_uninstall:contents-changed";
 
-/// The bridge op's rejections when the bottle is kept and the game could not be removed from it: it removed nothing,
-/// or the remover could not finish. Each is a notice the Steam uninstall already has.
-const KEPT_BOTTLE_REFUSALS: [(&str, &str); 3] = [
+/// The bridge op's rejections when the bottle is kept and the game could not be removed from it, with nothing gone,
+/// and the notice of each. `steambridge_uninstall:delete-failed` is not one: files are gone by then, so it ends like
+/// any removal that did not complete, with `uninstall-failed`.
+const KEPT_BOTTLE_REFUSALS: [(&str, &str); 4] = [
     ("steambridge_uninstall:running", "uninstall-refused-running"),
     (
         "steambridge_uninstall:check-failed",
@@ -35,6 +36,10 @@ const KEPT_BOTTLE_REFUSALS: [(&str, &str); 3] = [
     (
         "steambridge_uninstall:unverified",
         "uninstall-refused-unverified",
+    ),
+    (
+        "steambridge_uninstall:unfinished",
+        "uninstall-refused-unfinished",
     ),
 ];
 

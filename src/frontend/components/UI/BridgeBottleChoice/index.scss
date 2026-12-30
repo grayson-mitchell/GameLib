@@ -10,6 +10,12 @@
     border: 1px solid color-mix(in srgb, var(--status-warning) 40%, transparent);
   }
 
+  /* Where a kept bottle lies: one long path. */
+  .bridgeBottleChoice__path {
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
   /* The paths can be long and there can be fifty. */
   .bridgeBottleChoice__found {
     max-height: 10em;

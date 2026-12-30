@@ -16,6 +16,7 @@ import type { IconDefinition } from '@fortawesome/free-solid-svg-icons'
 import { useEngineState } from 'frontend/state/EngineState'
 import { useSteamRequestNotice } from 'frontend/state/SteamRequestNotice'
 import { liveLaunchWithoutSteamSetting } from 'frontend/state/launchWithoutSteamSetting'
+import { bridgeBottlePath } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import { useSuppressStoreEmbedWhile } from 'frontend/components/UI/NavShell/StoreEmbedSuppressionContext'
 import {
   renderNoticeSlot,
@@ -66,8 +67,10 @@ type RequestKind =
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
   | 'uninstall-refused-bottle-contents'
+  | 'uninstall-refused-unfinished'
   | 'uninstall-failed'
   | 'uninstall-bottle-left'
+  | 'uninstall-bottle-kept'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
   | 'adopt-restart-quit-timeout'
@@ -90,8 +93,10 @@ const REQUEST_KINDS: readonly string[] = [
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
   'uninstall-refused-bottle-contents',
+  'uninstall-refused-unfinished',
   'uninstall-failed',
   'uninstall-bottle-left',
+  'uninstall-bottle-kept',
   'adopt-restart-game-running',
   'adopt-restart-busy',
   'adopt-restart-quit-timeout',
@@ -124,15 +129,17 @@ interface ShownRequest {
   /** 90.5 IN-06: the Undo write failed, so the notice now says to turn the setting on by hand */
   undoFailed?: boolean
   code?: number
-  /** quick 261230-l5r: the bridge bottle that could not be deleted */
+  /** quick 261230-l5r: the bridge bottle that stayed */
   bottle?: string
   seq: number
   phase: NoticePhase
 }
-// quick 261230-l5r: the left-bottle notice is persistent too. It is the only place
+// quick 261230-l5r: a bottle notice is persistent too. It is the only place
 // that says the bottle is still there, so it leaves on dismiss or replacement only.
+const isBottleKind = (k: RequestKind): boolean =>
+  k === 'uninstall-bottle-left' || k === 'uninstall-bottle-kept'
 const isPersistentKind = (k: RequestKind): boolean =>
-  isBridgeWaitKind(k) || k === 'uninstall-bottle-left'
+  isBridgeWaitKind(k) || isBottleKind(k)
 
 const AUTO_HIDE_MS = 8000
 const TOAST_CLASS = 'steamEngineLaunchNotice'
@@ -819,7 +826,13 @@ export default function SteamEngineLaunchNotice() {
       case 'uninstall-refused-bottle-contents':
         return t(
           'steam.uninstall.refusedBottleContents',
-          '{{game}} was not uninstalled. Its bottle holds something that was not in the list you confirmed. Uninstall the game again to see the list.',
+          "The Steam bridge install of {{game}} was not removed. GameLib found something new in its bottle, or couldn't check all of it. Uninstall again to see what it found.",
+          { game }
+        )
+      case 'uninstall-refused-unfinished':
+        return t(
+          'steam.uninstall.refusedUnfinished',
+          '{{game}} has an unfinished download or update, so it was not uninstalled. Finish it first, then uninstall again.',
           { game }
         )
       case 'uninstall-refused-unverified':
@@ -840,12 +853,25 @@ export default function SteamEngineLaunchNotice() {
           "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
           { game }
         )
+      // The path follows as plain text: it is no part of a translation.
       case 'uninstall-bottle-left':
-        return t(
-          'steam.uninstall.bottleLeft',
-          'The CrossOver bottle {{bottle}} of {{game}} could not be deleted. You can delete it in CrossOver.',
-          { bottle: req.bottle, game }
-        )
+        return [
+          t(
+            'steam.uninstall.bottleLeft',
+            'The bottle {{bottle}} of {{game}} could not be deleted. You can delete it yourself. It is here:',
+            { bottle: req.bottle, game }
+          ),
+          bridgeBottlePath(req.bottle ?? '')
+        ].join(' ')
+      case 'uninstall-bottle-kept':
+        return [
+          t(
+            'steam.uninstall.bottleKept',
+            "GameLib kept the bottle {{bottle}} of {{game}}, because it holds something that was not in the list you confirmed, or GameLib couldn't check all of it. Look inside it here:",
+            { bottle: req.bottle, game }
+          ),
+          bridgeBottlePath(req.bottle ?? '')
+        ].join(' ')
       case 'adopt-restart-game-running':
         return t(
           'steam.adoptRestart.gameRunning',
@@ -984,7 +1010,7 @@ export default function SteamEngineLaunchNotice() {
             ? faHourglassHalf
             : shownRequest.kind.startsWith('direct-launch-') ||
                 shownRequest.kind === 'launch-not-started' ||
-                shownRequest.kind === 'uninstall-bottle-left'
+                isBottleKind(shownRequest.kind)
               ? faTriangleExclamation
               : faRightToBracket,
         title: isBridgeWaitKind(shownRequest.kind)

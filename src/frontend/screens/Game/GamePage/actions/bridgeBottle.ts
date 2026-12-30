@@ -47,3 +47,14 @@ export function deletesBottleByDefault({
 }: BridgeBottleContents): boolean {
   return complete && found.length === 0
 }
+
+// i18n-gate-exempt: the folder of every bridge bottle, a path on disk that reads the same in every language.
+const BOTTLES_DIR = '~/Library/Application Support/CrossOver/Bottles'
+
+/**
+ * Where a bridge bottle lies on disk. Both engines, CrossOver and the built-in one, make it in this folder
+ * (`bottle_dir` in Rust), so a user without CrossOver finds it too.
+ */
+export function bridgeBottlePath(name: string): string {
+  return [BOTTLES_DIR, name].join('/')
+}

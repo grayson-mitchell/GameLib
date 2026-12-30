@@ -51,7 +51,7 @@ use super::finish::{owe, OwedKind};
 use super::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
 use super::{InstallArgs, InstallCtx, RemovalFacts, FINISHING_CONTEXT};
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
-use crate::maintenance::remove_all::remove_only_the_game;
+use crate::maintenance::remove_all::{remove_only_the_game, GameGone, GameStays};
 use crate::maintenance::MaintenanceCtx;
 use crate::place::PlaceArgs;
 use crate::ports::BridgeCtx;
@@ -732,7 +732,7 @@ fn remove_the_game_from_the_bottle(
     removal: &RemovalFacts,
     why: &str,
 ) {
-    let gone = mctx.ok_or("no-safety-check").and_then(|mctx| {
+    let gone: Result<GameGone, &'static str> = mctx.ok_or("no-safety-check").and_then(|mctx| {
         let bottle = bridge_bottle_name_for(app_id).ok_or("unverified")?;
         let root = bottle_steam_root(&ctx.user_home, &bottle);
         let steamapps = bottle_steamapps_dir(&ctx.user_home, &bottle);
@@ -740,16 +740,28 @@ fn remove_the_game_from_the_bottle(
             "steamRoot": root.to_str().ok_or("unverified")?,
             "bridgeSteamappsRoot": steamapps.to_str().ok_or("unverified")?,
         });
-        remove_only_the_game(ctx, mctx, app_id, removal, &roots, |_| Ok(()))
-            .map_err(|_| "unverified")
+        remove_only_the_game(ctx, mctx, app_id, removal, &roots, |_| Ok(())).map_err(|stays| {
+            match stays {
+                GameStays::Gate(word) => word,
+                GameStays::Unverified => "unverified",
+                GameStays::Unfinished => "unfinished",
+                GameStays::PartlyRemoved => "part-way",
+            }
+        })
     });
+    log::warn!(
+        "steambridge_install: the bottle of {app_id} may hold more than the game after {why}: it stays, {}",
+        what_became_of_the_game(&gone)
+    );
+}
+
+/// How the log line of a kept bottle ends: what became of its game.
+fn what_became_of_the_game(gone: &Result<GameGone, &'static str>) -> String {
     match gone {
-        Ok(_) => log::warn!(
-            "steambridge_install: the bottle of {app_id} may hold more than the game after {why}: it stays, the game is removed"
-        ),
-        Err(word) => log::warn!(
-            "steambridge_install: the bottle of {app_id} may hold more than the game after {why}: it stays, and so does the game ({word})"
-        ),
+        Ok(GameGone::Removed) => "the game is removed".to_string(),
+        Ok(GameGone::Absent) => "there was no game to remove".to_string(),
+        Err("part-way") => "and part of the game may be left".to_string(),
+        Err(word) => format!("and so does the game ({word})"),
     }
 }
 
@@ -1390,6 +1402,27 @@ mod tests {
             let (_, _, other) = game_and_folder(home.path(), app);
             assert!(other);
         }
+    }
+
+    /// The dead end's log line says what really happened to the game.
+    #[test]
+    fn the_line_over_a_kept_bottle_is_true_for_each_end() {
+        assert_eq!(
+            what_became_of_the_game(&Ok(GameGone::Removed)),
+            "the game is removed"
+        );
+        assert_eq!(
+            what_became_of_the_game(&Ok(GameGone::Absent)),
+            "there was no game to remove"
+        );
+        assert_eq!(
+            what_became_of_the_game(&Err("unverified")),
+            "and so does the game (unverified)"
+        );
+        assert_eq!(
+            what_became_of_the_game(&Err("part-way")),
+            "and part of the game may be left"
+        );
     }
 
     // ---- 95.2-08: the DRM signal, the CEG dead end, the redists, the mode and the terminal guard ----

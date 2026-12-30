@@ -6,6 +6,7 @@
 import './index.scss'
 import { useTranslation } from 'react-i18next'
 import type { BridgeBottleContents } from 'common/types/steam'
+import { bridgeBottlePath } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import ToggleSwitch from '../ToggleSwitch'
 
 interface BridgeBottleChoiceProps {
@@ -70,12 +71,15 @@ export default function BridgeBottleChoice({
         </p>
       )}
       {!value && (
-        <p>
-          {t(
-            'gamelib:uninstall.bottleStays',
-            'The bottle and everything else in it stay. You can delete the bottle in CrossOver.'
-          )}
-        </p>
+        <>
+          <p>
+            {t(
+              'gamelib:uninstall.bottleStays',
+              'The bottle and everything else in it stay. GameLib does not delete it later. It is here:'
+            )}
+          </p>
+          <p className="bridgeBottleChoice__path">{bridgeBottlePath(name)}</p>
+        </>
       )}
     </div>
   )

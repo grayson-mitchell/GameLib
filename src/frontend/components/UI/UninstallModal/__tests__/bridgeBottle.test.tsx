@@ -41,6 +41,10 @@ const api = {
 const BOTTLE = 'GameLibSteamBridge-440'
 const SAVES = 'Saves kept inside the bottle are deleted.'
 const STAYS = 'The bottle and everything else in it stay.'
+const NOT_DELETED_LATER = 'GameLib does not delete it later. It is here:'
+const BOTTLE_PATH = `~/Library/Application Support/CrossOver/Bottles/${BOTTLE}`
+const whereItStays = () =>
+  document.querySelector('.bridgeBottleChoice__path')?.textContent ?? null
 const HOLDS_MORE = `The bottle ${BOTTLE} holds more than the game:`
 const NOT_CHECKED = `GameLib couldn't check everything in the bottle ${BOTTLE}.`
 
@@ -136,6 +140,10 @@ describe('the uninstall box of a Steam bridge game', () => {
     expect(text()).toContain(STAYS)
     expect(text()).not.toContain(SAVES)
     expect(text()).not.toContain(NOT_CHECKED)
+    // WR-05: where the bottle is on disk, and no application that the user may not have.
+    expect(text()).toContain(NOT_DELETED_LATER)
+    expect(whereItStays()).toBe(BOTTLE_PATH)
+    expect(text()).not.toContain('delete the bottle in CrossOver')
   })
 
   it.each([

@@ -652,6 +652,12 @@ fn a_kept_bottle_whose_game_stayed_ends_with_the_notice_of_why() {
             "steambridge_uninstall:unverified",
             "uninstall-refused-unverified",
         ),
+        (
+            "steambridge_uninstall:unfinished",
+            "uninstall-refused-unfinished",
+        ),
+        // Files are gone by then, so it is the failed uninstall's notice and not a "nothing was deleted" one.
+        ("steambridge_uninstall:delete-failed", "uninstall-failed"),
     ] {
         let (golden, effects) = case("steam--bridge-removed");
         let mut bridge = effects[2].clone();

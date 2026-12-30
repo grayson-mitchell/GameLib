@@ -106,6 +106,8 @@ pub(crate) trait SteamBridgeShell: Send + Sync {
     fn notify_refused(&self, app_id: &str, kind: &str);
     /// The notice that the bridge bottle `bottle` could not be deleted.
     fn notify_bottle_left(&self, app_id: &str, bottle: &str);
+    /// The notice that the bridge bottle `bottle` was kept for what it holds.
+    fn notify_bottle_changed(&self, app_id: &str, bottle: &str);
     /// Whether `source`'s install of the game is shown to be gone ([`manifest_absent`]).
     fn install_absent(&self, app_id: &str, source: AcfSource, roots: &Value) -> bool;
     /// `steambridge_remove_all_copies`: the sweep of the listed bottle and bridge installs.
@@ -358,6 +360,10 @@ struct Swept {
     refused: u64,
     /// A listed bridge bottle stayed, though that install's files went.
     bottle_left: bool,
+    /// It stayed because it holds more than was shown, not because its removal failed.
+    bottle_changed: bool,
+    /// An entry was refused, with nothing of it gone, because its bottle holds more than was shown.
+    contents_changed: bool,
     error: Option<&'static str>,
 }
 
@@ -367,6 +373,8 @@ fn read_tally(reply: &Value) -> Swept {
         removed: 0,
         refused: 0,
         bottle_left: false,
+        bottle_changed: false,
+        contents_changed: false,
         error: Some(SWEEP_FAILED),
     };
     let (Some(removed), Some(refused)) = (count("removed"), count("refused")) else {
@@ -382,6 +390,8 @@ fn read_tally(reply: &Value) -> Swept {
         removed,
         refused,
         bottle_left: reply.get("bottleLeft") == Some(&Value::Bool(true)),
+        bottle_changed: reply.get("bottleChanged") == Some(&Value::Bool(true)),
+        contents_changed: reply.get("contentsChanged") == Some(&Value::Bool(true)),
         error,
     }
 }
@@ -473,6 +483,13 @@ fn remove_all(
     // nothing beyond what was shown (quick 261231-cdj). One that differs counts refused, one that is gone counts
     // neither way, and one that appeared since is in neither list.
     let mut refused = 0u64;
+    // A bridge install was left for what its bottle holds: said at the end, so that it is not overwritten.
+    let mut contents_refused = false;
+    let say_contents = |refused: bool| {
+        if refused {
+            shell.notify_refused(app_id, "uninstall-refused-bottle-contents");
+        }
+    };
     let mut bottled = Vec::new();
     let mut native = None;
     // Confirmed installs that are not listed now and are not shown to be gone: updating, or unreadable.
@@ -493,6 +510,7 @@ fn remove_all(
                                 "a bridge bottle holds more than was shown, that install is left",
                             );
                             refused += 1;
+                            contents_refused = true;
                         }
                     }
                 }
@@ -515,10 +533,12 @@ fn remove_all(
             Level::Warning,
             "a confirmed install cannot be read, nothing removed",
         );
+        say_contents(contents_refused);
         return tally(0, there, None);
     }
     if bottled.is_empty() && native.is_none() {
         line(Level::Info, "nothing confirmed is left to remove");
+        say_contents(contents_refused);
         return tally(0, refused, None);
     }
 
@@ -575,8 +595,10 @@ fn remove_all(
         if swept.bottle_left {
             left_bottle = bottled
                 .iter()
-                .find_map(|(install, _)| install.bottle.as_deref());
+                .find_map(|(install, _)| install.bottle.as_deref())
+                .map(|bottle| (bottle, swept.bottle_changed));
         }
+        contents_refused |= swept.contents_changed;
         removed += swept.removed;
         refused += swept.refused;
         error = swept.error;
@@ -607,9 +629,12 @@ fn remove_all(
     }
     shell.settle();
     // Last, so that no notice of the native leg takes its place.
-    if let Some(bottle) = left_bottle {
-        shell.notify_bottle_left(app_id, bottle);
+    match left_bottle {
+        Some((bottle, true)) => shell.notify_bottle_changed(app_id, bottle),
+        Some((bottle, false)) => shell.notify_bottle_left(app_id, bottle),
+        None => {}
     }
+    say_contents(contents_refused);
 
     line(
         Level::Info,
@@ -806,6 +831,12 @@ impl SteamBridgeShell for ProdShell {
         }
     }
 
+    fn notify_bottle_changed(&self, app_id: &str, bottle: &str) {
+        if let Some(ctx) = crate::steaminstall_dispatch::op_ctx() {
+            gamelib_steaminstall::delete::push_bottle_kept_notice(&ctx, app_id, bottle);
+        }
+    }
+
     fn install_absent(&self, app_id: &str, source: AcfSource, roots: &Value) -> bool {
         manifest_absent(roots, app_id, source)
     }
@@ -994,6 +1025,9 @@ mod tests {
         }
         fn notify_bottle_left(&self, app_id: &str, bottle: &str) {
             self.called(&format!("bottle left {app_id} {bottle}"));
+        }
+        fn notify_bottle_changed(&self, app_id: &str, bottle: &str) {
+            self.called(&format!("bottle changed {app_id} {bottle}"));
         }
         fn install_absent(&self, _app_id: &str, source: AcfSource, roots: &Value) -> bool {
             assert!(roots.is_object());
@@ -1637,6 +1671,56 @@ mod tests {
             assert_eq!(sources(&sent), ["bottle", "bridge"], "{now:?}");
             assert_eq!(sent[1]["bottleContents"], json!(report(&["A"])), "{now:?}");
             assert_eq!(answer["refused"], json!(0), "{now:?}");
+        }
+    }
+
+    /// WR-04: a bottle the sweep kept for what it holds is not said to have failed to delete.
+    #[tokio::test]
+    async fn a_bottle_kept_for_what_it_holds_gets_its_own_notice() {
+        let fake = Fake {
+            sweep: Some(Ok(json!({
+                "removed": 0, "refused": 1, "bottleLeft": true, "bottleChanged": true
+            }))),
+            ..readable()
+        };
+        let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+        assert_eq!(answer["bottleLeft"], json!(true), "{answer}");
+        let bottle = format!("{APP} GameLibSteamBridge-{APP}");
+        assert!(
+            calls.contains(&format!("bottle changed {bottle}")),
+            "{calls:?}"
+        );
+        assert!(
+            !calls.contains(&format!("bottle left {bottle}")),
+            "{calls:?}"
+        );
+    }
+
+    /// IN-03: a bridge install left for what its bottle holds says so, whether the shell or the sweep saw it,
+    /// and says it after the other legs, so that no notice of theirs takes its place.
+    #[tokio::test]
+    async fn a_refusal_over_bottle_contents_gets_the_uninstall_notice() {
+        let notice = format!("notice {APP} uninstall-refused-bottle-contents");
+        let swept = Fake {
+            sweep: Some(Ok(json!({
+                "removed": 0, "refused": 1, "contentsChanged": true
+            }))),
+            ..readable()
+        };
+        let (_, calls, _) = removal(swept, &installs(&ALL)).await;
+        assert_eq!(calls.last(), Some(&notice), "{calls:?}");
+
+        for confirmed_sources in [&ALL[..], &[AcfSource::Bridge][..]] {
+            let mut listed = installs(&ALL);
+            listed[2].bottle_contents = Some(report(&["A"]));
+            let confirmed = installs(confirmed_sources);
+            let fake = Fake {
+                installs: Some(listed),
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &confirmed).await;
+            assert_eq!(answer["refused"], json!(1), "{answer}");
+            assert_eq!(calls.last(), Some(&notice), "{calls:?}");
         }
     }
 
