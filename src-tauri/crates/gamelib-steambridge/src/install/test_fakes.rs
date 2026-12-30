@@ -50,7 +50,7 @@ pub struct Fake {
     /// Every bus event.
     pub bus: Mutex<Vec<(String, Value)>>,
     /// Every toast: title, key, default.
-    pub toasts: Mutex<Vec<(String, &'static str, &'static str)>>,
+    pub toasts: Mutex<Vec<(Option<String>, &'static str, &'static str)>>,
     /// The library title the toast reads.
     pub title: Mutex<Option<String>>,
     /// Any call to a step (resolve, place, redist) or the engine.
@@ -252,8 +252,8 @@ impl FixReporter for Fake {
 }
 
 impl Notifier for Fake {
-    fn notify(&self, title: &str, body_key: &'static str, body_default: &'static str) {
-        locked(&self.toasts).push((title.to_string(), body_key, body_default));
+    fn notify(&self, title: Option<&str>, body_key: &'static str, body_default: &'static str) {
+        locked(&self.toasts).push((title.map(str::to_string), body_key, body_default));
     }
 }
 

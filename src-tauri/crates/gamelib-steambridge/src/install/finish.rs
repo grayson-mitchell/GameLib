@@ -208,7 +208,7 @@ pub fn supersede(app_id: &str) -> bool {
 }
 
 /// Settles the finish `app_id` owes: takes the record and sends what its kind owes, exactly one `done` and
-/// exactly one toast (titled with the library entry's title, else the app id), then drops the record. An install
+/// exactly one toast (titled with the game's title, never the app id), then drops the record. An install
 /// sets the finalized marker first; an update forgets its update state first (a failure is logged and swallowed)
 /// and sets no marker. Answers whether anything was owed; with nothing owed it sends nothing.
 pub fn finish(ctx: &InstallCtx, app_id: &str) -> bool {
@@ -237,11 +237,8 @@ pub fn finish(ctx: &InstallCtx, app_id: &str) -> bool {
         }
     };
     send_status(ctx, app_id, "done", None);
-    let title = ctx
-        .library
-        .title(app_id)
-        .unwrap_or_else(|| app_id.to_string());
-    ctx.notifier.notify(&title, key, default);
+    let title = ctx.library.title(app_id).filter(|title| !title.is_empty());
+    ctx.notifier.notify(title.as_deref(), key, default);
     drop(owed);
     true
 }
@@ -286,7 +283,7 @@ mod tests {
         assert_eq!(
             fake.toasts.lock().unwrap().clone(),
             vec![(
-                "A Game".to_string(),
+                Some("A Game".to_string()),
                 "notify.install.finished",
                 "Installation Finished"
             )]
@@ -295,12 +292,17 @@ mod tests {
     }
 
     #[test]
-    fn the_toast_is_titled_with_the_app_id_when_the_library_has_no_title() {
+    fn the_toast_has_no_title_and_never_the_app_id_when_the_library_has_none() {
         let fake = Fake::new();
         let ctx = fake.ctx("darwin");
         owe(&ctx, "710003", OwedKind::Install);
         assert!(finish(&ctx, "710003"));
-        assert_eq!(fake.toasts.lock().unwrap()[0].0, "710003");
+        assert_eq!(fake.toasts.lock().unwrap()[0].0, None);
+
+        *fake.title.lock().unwrap() = Some(String::new());
+        owe(&ctx, "710003", OwedKind::Install);
+        assert!(finish(&ctx, "710003"));
+        assert_eq!(fake.toasts.lock().unwrap()[1].0, None, "an empty title");
     }
 
     #[test]
@@ -586,7 +588,7 @@ mod tests {
         assert_eq!(
             fake.toasts.lock().unwrap().clone(),
             vec![(
-                "A Game".to_string(),
+                Some("A Game".to_string()),
                 "gamelib:steam.update.finished",
                 "Update finished"
             )]
@@ -604,7 +606,7 @@ mod tests {
         assert_eq!(
             fake.toasts.lock().unwrap().clone(),
             vec![(
-                "710021".to_string(),
+                None,
                 "gamelib:steam.optInDlc.finished",
                 "Optional content updated"
             )]

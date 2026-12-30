@@ -534,7 +534,7 @@ fn the_install_ports_answer_from_the_recording_and_the_toast_is_compared() {
     // The report is compared on the four members; the recorded `enabled` is the TypeScript's own check.
     ctx.fixes.report_ceg("1000000");
     ctx.notifier.notify(
-        "Synthetic Game",
+        Some("Synthetic Game"),
         "notify.install.finished",
         "Installation Finished",
     );
@@ -546,8 +546,11 @@ fn the_install_ports_answer_from_the_recording_and_the_toast_is_compared() {
 
     // A toast the recording does not hold fails the step, naming `notifies`.
     scripted.begin(&first_step(&case));
-    ctx.notifier
-        .notify("Other", "notify.install.finished", "Installation Finished");
+    ctx.notifier.notify(
+        Some("Other"),
+        "notify.install.finished",
+        "Installation Finished",
+    );
     let problems = scripted.finish().expect_err("a different toast fails");
     assert!(
         problems.iter().any(|p| p.starts_with("notifies:")),

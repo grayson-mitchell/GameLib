@@ -356,6 +356,22 @@ fn numeric_app_id(app_id: &str) -> bool {
     (1..=10).contains(&app_id.len()) && app_id.bytes().all(|b| b.is_ascii_digit())
 }
 
+/// The title the owner has for `app_id`: the library entry's, else the metadata entry's. `None` with no owner or
+/// when neither has one (an empty title counts as none). A metadata entry usually holds no title, so it is never
+/// read alone.
+fn known_title(app_id: &str) -> Option<String> {
+    let titled = |entry: Option<Json>| -> Option<String> {
+        entry?
+            .to_value()
+            .get("title")?
+            .as_str()
+            .map(str::to_string)
+            .filter(|title| !title.is_empty())
+    };
+    let owner = owner()?;
+    titled(owner.get(app_id)).or_else(|| titled(owner.metadata_entry(app_id)))
+}
+
 /// [`InstallLibrary`] over the 89 owner the shell installed, in process: the `steamlib_bridge_installed` and
 /// `steamlib_bridge_failed` channel arms without the channel. A write carries the channel's own bounds (a numeric
 /// app id, a path within [`gamelib_steamlib::dispatch::MAX_PATH_LEN`]) and the channel's persist class
@@ -392,12 +408,7 @@ impl InstallLibrary for OwnerInstallLibrary {
     }
 
     fn title(&self, app_id: &str) -> Option<String> {
-        owner()?
-            .metadata_entry(app_id)?
-            .to_value()
-            .get("title")?
-            .as_str()
-            .map(str::to_string)
+        known_title(app_id)
     }
 }
 
@@ -805,20 +816,7 @@ impl SessionLibrary for OwnerSessionLibrary {
     }
 
     fn title(&self, app_id: &str) -> String {
-        // The library entry's title (the TypeScript `getGameInfo().title`), else the metadata entry's, else the appId.
-        let titled = |entry: Option<Json>| -> Option<String> {
-            entry?
-                .to_value()
-                .get("title")?
-                .as_str()
-                .map(str::to_string)
-                .filter(|title| !title.is_empty())
-        };
-        owner()
-            .and_then(|owner| {
-                titled(owner.get(app_id)).or_else(|| titled(owner.metadata_entry(app_id)))
-            })
-            .unwrap_or_else(|| app_id.to_string())
+        known_title(app_id).unwrap_or_else(|| app_id.to_string())
     }
 
     fn selection_label(&self, app_id: &str) -> Option<String> {

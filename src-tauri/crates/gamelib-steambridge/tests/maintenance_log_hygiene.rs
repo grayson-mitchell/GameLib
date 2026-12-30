@@ -512,7 +512,7 @@ impl FixReporter for World {
 }
 
 impl Notifier for World {
-    fn notify(&self, _: &str, _: &'static str, _: &'static str) {}
+    fn notify(&self, _: Option<&str>, _: &'static str, _: &'static str) {}
 }
 
 impl Frontend for World {

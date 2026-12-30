@@ -207,8 +207,21 @@ impl ShellInstallNotifier {
     }
 }
 
+/// The heading of a game's toast: its title, else the catalogue's text for a game nobody can name (the download
+/// manager's own notifications use the same one).
+fn toast_title(title: Option<&str>) -> NotifyText {
+    match title {
+        Some(title) => NotifyText::Literal(title.to_string()),
+        None => NotifyText::Key {
+            key: "gamelib:notify.unknownGame".to_string(),
+            default: "A game".to_string(),
+            params: serde_json::Map::new(),
+        },
+    }
+}
+
 impl Notifier for ShellInstallNotifier {
-    fn notify(&self, title: &str, body_key: &'static str, body_default: &'static str) {
+    fn notify(&self, title: Option<&str>, body_key: &'static str, body_default: &'static str) {
         let Some(profile) = &self.profile else {
             return;
         };
@@ -217,7 +230,7 @@ impl Notifier for ShellInstallNotifier {
             profile,
             &self.locales_dir,
             Notification {
-                title: NotifyText::Literal(title.to_string()),
+                title: toast_title(title),
                 body: NotifyText::Key {
                     key: body_key.to_string(),
                     default: body_default.to_string(),
@@ -2723,7 +2736,7 @@ pub(crate) mod tests {
     struct Quiet;
 
     impl Notifier for Quiet {
-        fn notify(&self, _: &str, _: &'static str, _: &'static str) {}
+        fn notify(&self, _: Option<&str>, _: &'static str, _: &'static str) {}
     }
 
     /// 95.2-05: the boot builds and installs the install context with no I/O, over a home that does not exist, and
@@ -4131,6 +4144,16 @@ pub(crate) mod tests {
             steam_root: Box::new(move || at.clone()),
         };
         assert_eq!(port.wants_offline_mode(), None, "no file");
+    }
+
+    #[test]
+    fn a_toast_for_a_game_with_no_known_title_says_a_game() {
+        assert!(matches!(toast_title(Some("Game")), NotifyText::Literal(t) if t == "Game"));
+        assert!(matches!(
+            toast_title(None),
+            NotifyText::Key { key, default, .. }
+                if key == "gamelib:notify.unknownGame" && default == "A game"
+        ));
     }
 
     #[test]

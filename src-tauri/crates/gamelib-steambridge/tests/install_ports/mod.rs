@@ -168,8 +168,8 @@ impl FixReporter for Rec {
 }
 
 impl Notifier for Rec {
-    fn notify(&self, title: &str, _: &'static str, _: &'static str) {
-        locked(&self.toasts).push(title.to_string());
+    fn notify(&self, title: Option<&str>, _: &'static str, _: &'static str) {
+        locked(&self.toasts).push(title.unwrap_or_default().to_string());
     }
 }
 
