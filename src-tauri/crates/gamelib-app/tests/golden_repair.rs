@@ -15,7 +15,8 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::repair::{
-    repair, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts, RepairRequest, Text,
+    repair, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts, RepairRequest,
+    SteamWait, Text,
 };
 use gamelib_app::uninstall::{Runner, StatusUpdate};
 use serde_json::{json, Value};
@@ -279,6 +280,11 @@ impl RepairPorts for Scripted<'_> {
             .channel("steampoll_acf_read_update", args)
             .unwrap()
             .is_null()
+    }
+
+    /// The recorded TypeScript never asked: every recorded validate is of a game Steam had loaded.
+    fn steam_wait(&self) -> Option<SteamWait> {
+        None
     }
 
     fn steam_validate(&self) -> Result<Value, String> {

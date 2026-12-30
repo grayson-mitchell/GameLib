@@ -135,6 +135,8 @@ enum Do {
     Frame,
     /// `restart_now`.
     RestartNow,
+    /// `pending_decision`, as Verify asks it.
+    Decide,
 }
 
 struct Step {
@@ -282,6 +284,8 @@ fn run(base: &GoldenCase, steps: Vec<Step>, frontend: Option<&MakeFrontend>) -> 
                 Value::Null
             }
             Do::RestartNow => json!(adoption::restart_now(&ctx, &host, APP).as_str()),
+            Do::Decide => json!(adoption::pending_decision(&ctx, &host, APP)
+                .map(|decision| format!("{decision:?}"))),
         };
         let problems = scripted.finish().err().unwrap_or_default();
         let stored = scripted
@@ -351,6 +355,54 @@ fn record_survives_install_adopt_reinstall_and_a_refused_restart() {
             line.starts_with("INFO") && line.contains(&want),
             "the clear names its cause: {line}"
         );
+    }
+}
+
+/// Verify's question (quick 261230-t3f) over the recorded Play cases: the same answer Play acts on, but asking
+/// it is one adoption read that sends, opens and clears nothing.
+#[test]
+fn asking_whether_steam_has_the_game_changes_nothing() {
+    let _serial = begin_test();
+    for (id, decision, recorded) in [
+        ("adoption--play-restart-launched", json!("Restart"), true),
+        (
+            "adoption--play-signed-out-opens-steam",
+            json!("OpenSteam"),
+            true,
+        ),
+        (
+            "adoption--play-reading-adopted-clears-and-proceeds",
+            json!("ClearAndLaunch"),
+            true,
+        ),
+        (
+            "adoption--play-reading-steam-not-running-clears",
+            json!("ClearAndLaunch"),
+            true,
+        ),
+        ("adoption--play-no-record-proceeds", Value::Null, false),
+    ] {
+        let base = case(id);
+        let mut step = base.steps[0].clone();
+        step.rust.retain(|c| c.channel == "steampoll_adoption_read");
+        step.emits.clear();
+        step.bus.clear();
+        step.opens.clear();
+        step.spawns.clear();
+        let step = Step {
+            what: Do::Decide,
+            step,
+            bridged: 0,
+        };
+        let after = run(&base, vec![step], None);
+        assert!(
+            after[0].problems.is_empty(),
+            "{id}: {:#?}",
+            after[0].problems
+        );
+        assert_eq!(after[0].answer, decision, "{id}");
+        assert_eq!(after[0].record_present, recorded, "{id}");
+        assert_eq!(after[0].cleared, 0, "{id}");
     }
 }
 

@@ -231,6 +231,8 @@ export type ExecResult = {
  * end; for Amazon, `clean` and `repaired` come from GameLib's own check of the files. A run that
  * says nothing of the sort is `unconfirmed`. `partlyChecked` is a Steam
  * bridge Verify that skipped a depot: what it could check is fine now, the rest was not looked at.
+ * `needsSteamRestart` and `needsSteamSignIn` are a game GameLib installed that the running Steam has not
+ * loaded yet: nothing was checked.
  */
 export type VerifyResult = {
   outcome:
@@ -242,6 +244,8 @@ export type VerifyResult = {
     | 'failed'
     | 'busy'
     | 'handedOffToSteam'
+    | 'needsSteamRestart'
+    | 'needsSteamSignIn'
     | 'stopped'
     | 'offline'
   /** The damaged files put right: only with `repaired`, where the store counts them. */
