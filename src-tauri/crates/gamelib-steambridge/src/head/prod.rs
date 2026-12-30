@@ -53,7 +53,7 @@ use crate::app_id::is_steam_app_id;
 use crate::bottle::BottleFacts;
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
 use crate::install::ports::FixReporter;
-use crate::launch_exe::{resolve_launch_exe, resolve_launch_working_dir};
+use crate::launch_exe::{resolve_launch_arguments, resolve_launch_exe, resolve_launch_working_dir};
 use crate::maintenance::ports::Copies;
 use crate::place::{place_shim, PlaceArgs};
 use crate::ports::{BridgeCtx, BridgeStore, PeScans};
@@ -1027,6 +1027,10 @@ impl HeadOps for ProdHeadOps {
 
     fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf> {
         resolve_launch_working_dir(&self.bridge, app_id)
+    }
+
+    fn launch_arguments(&self, app_id: &str) -> Vec<String> {
+        resolve_launch_arguments(&self.bridge, app_id)
     }
 
     fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {

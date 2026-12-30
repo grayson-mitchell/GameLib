@@ -57,7 +57,7 @@ use gamelib_steambridge::head::ports::{
 };
 use gamelib_steambridge::head::prod::{bottle_facts_of, ProdEnginePorts, ProdSettingsSource};
 use gamelib_steambridge::head::settings::{bridge_bottle_settings, RunnerRegistry};
-use gamelib_steambridge::launch_exe::resolve_launch_working_dir;
+use gamelib_steambridge::launch_exe::{resolve_launch_arguments, resolve_launch_working_dir};
 use gamelib_steambridge::overlay::notice::OverlayStep;
 use gamelib_steambridge::overlay::steps::{OverlayStatePort, OverlaySteps, PushRefused};
 use gamelib_steambridge::place::PlaceArgs;
@@ -911,6 +911,10 @@ impl HeadOps for ReplayHeadOps {
 
     fn launch_working_dir(&self, app_id: &str) -> Option<PathBuf> {
         resolve_launch_working_dir(&self.bridge, app_id)
+    }
+
+    fn launch_arguments(&self, app_id: &str) -> Vec<String> {
+        resolve_launch_arguments(&self.bridge, app_id)
     }
 
     fn bottle_facts(&self, app_id: &str) -> Result<BottleFacts, String> {

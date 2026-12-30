@@ -825,32 +825,7 @@ pub fn known_fix_says_ceg(known_fix: &dyn KnownFixDrm, app_id: &str) -> bool {
 // The Mac-native arm (`computeMacNative`)
 // ---------------------------------------------------------------------------------------------
 
-/// `splitLaunchArguments`: a whitespace split that honours double quotes. No shell semantics.
-pub fn split_launch_arguments(raw: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut in_quote = false;
-    let mut has = false;
-    for ch in raw.chars() {
-        if ch == '"' {
-            in_quote = !in_quote;
-            has = true;
-        } else if !in_quote && ch.is_whitespace() {
-            if has {
-                out.push(std::mem::take(&mut cur));
-            }
-            cur.clear();
-            has = false;
-        } else {
-            cur.push(ch);
-            has = true;
-        }
-    }
-    if has {
-        out.push(cur);
-    }
-    out
-}
+pub use gamelib_steambridge::launch_exe::split_launch_arguments;
 
 /// `computeMacNative`: the known-fix CEG flag, then the PICS entry, the binary, whether this Mac can run
 /// it, the shipped Steam API files and the binary's own links.

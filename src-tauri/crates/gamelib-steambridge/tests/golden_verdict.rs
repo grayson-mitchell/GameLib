@@ -183,6 +183,7 @@ fn launch_target(target: &Value) -> LaunchTarget {
             .unwrap_or_default()
             .to_string(),
         workingdir: target["workingdir"].as_str().map(str::to_string),
+        arguments: target["arguments"].as_str().map(str::to_string),
     }
 }
 
@@ -684,6 +685,7 @@ fn a_write_that_erases_a_key_outside_the_bridge_record_fails() {
             executable: "Game.exe".to_string(),
             installdir: "G".to_string(),
             workingdir: None,
+            arguments: None,
         },
     );
     let after = store.0.entry("1000000").expect("an entry");
