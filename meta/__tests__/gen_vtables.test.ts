@@ -6505,13 +6505,24 @@ describe('stub methods that return a SteamAPICall_t complete as a failure', () =
     const c = generateShimC([ugc016])
     const start = c.indexOf('static uint64_t gl_stub_fail_call_result(')
     const fn = c.slice(start, c.indexOf('\n}\n', start))
-    expect(fn).toContain('gl_md_store_result(h, id, 0, cub, body, now);')
+    expect(fn).toContain('gl_md_store_result(h, id, failed, cub, body, now);')
     expect(fn).toContain(
-      'if (!gl_md_enabled) gl_cr_hold(h, id, 0, cub, body, now);'
+      'if (!gl_md_enabled) gl_cr_hold(h, id, failed, cub, body, now);'
     )
     // the result buffer is big enough for the 280-byte struct
     const held = /#define GL_CR_HELD_MAX_BYTES (\d+)/.exec(c)
     expect(Number(held?.[1])).toBeGreaterThanOrEqual(280)
+  })
+
+  it('CheckFileSignature completes as a failed call in every served SteamUtils version (261230-k7s)', () => {
+    const utils = real.filter((m) => m.family === 'SteamUtils')
+    expect(utils.length).toBeGreaterThan(0)
+    const c = generateShimC(utils)
+    for (const m of utils) {
+      expect(body(c, `vt_${m.interface}_CheckFileSignature`)).toContain(
+        'return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);'
+      )
+    }
   })
 
   it('other stub methods keep answering zero', () => {

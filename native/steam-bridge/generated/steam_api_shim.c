@@ -2953,22 +2953,26 @@ static int gl_md_get_api_call_result(uint64_t h, void *out, int cub,
  * manual-dispatch mode, announced with a 703; without manual dispatch it is
  * also held so a CCallResult registered after this returns still gets it.
  * A struct with no m_eResult passes GL_STUB_CR_NO_ERESULT as the offset and
- * completes with an all-zero body (quick 261223-vkt).
+ * completes with an all-zero body (quick 261223-vkt). GL_STUB_CR_IO_FAILURE does
+ * the same with the failed flag set (quick 261230-k7s).
  * Called with NO lock held. Returns 0 only for an impossible layout. */
 #define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu
+#define GL_STUB_CR_IO_FAILURE 0xFFFFFFFEu
 static GL_CB_SEQ_T gl_stub_cr_seq;
 static uint64_t gl_stub_fail_call_result(int32_t id, uint32_t cub, uint32_t eresult_off) {
   uint8_t body[GL_CR_HELD_MAX_BYTES];
   uint32_t now = gl_cb_now_ms();
   uint32_t fail = 2;
+  uint32_t failed = eresult_off == GL_STUB_CR_IO_FAILURE ? 1u : 0u;
   uint64_t h;
+  if (failed) eresult_off = GL_STUB_CR_NO_ERESULT;
   if (cub > GL_CR_HELD_MAX_BYTES) return 0;
   if (eresult_off != GL_STUB_CR_NO_ERESULT && (cub < 4 || eresult_off > cub - 4)) return 0;
   h = 0x474C000000000000ULL | (uint64_t)(uint32_t)GL_CB_ATOMIC_INC(&gl_stub_cr_seq);
   gl_cb_zero(body, (uint32_t)sizeof(body));
   if (eresult_off != GL_STUB_CR_NO_ERESULT) memcpy(body + eresult_off, &fail, 4);
-  gl_md_store_result(h, id, 0, cub, body, now);
-  if (!gl_md_enabled) gl_cr_hold(h, id, 0, cub, body, now);
+  gl_md_store_result(h, id, failed, cub, body, now);
+  if (!gl_md_enabled) gl_cr_hold(h, id, failed, cub, body, now);
   return h;
 }
 
@@ -25005,7 +25009,7 @@ static uint64_t THISCALL vt_SteamUtils005_CheckFileSignature(void *self, uint32_
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "SteamUtils005", "CheckFileSignature", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);
 }
 
 // slot 20: ShowGamepadTextInput(uint32 eInputMode, uint32 eLineInputMode, const char* pchDescription, uint32 unCharMax) -> bool | __thiscall ret 16 (STUB)
@@ -31272,7 +31276,7 @@ static uint64_t THISCALL vt_SteamUtils008_CheckFileSignature(void *self, uint32_
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "SteamUtils008", "CheckFileSignature", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);
 }
 
 // slot 20: ShowGamepadTextInput(uint32 eInputMode, uint32 eLineInputMode, const char* pchDescription, uint32 unCharMax, const char* pchExistingText) -> bool | __thiscall ret 20 (STUB)
@@ -36118,7 +36122,7 @@ static uint64_t THISCALL vt_SteamUtils010_CheckFileSignature(void *self, uint32_
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "SteamUtils010", "CheckFileSignature", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);
 }
 
 // slot 20: ShowGamepadTextInput(uint32 eInputMode, uint32 eLineInputMode, const char* pchDescription, uint32 unCharMax, const char* pchExistingText) -> bool | __thiscall ret 20 (STUB)
@@ -46036,7 +46040,7 @@ static uint64_t THISCALL vt_SteamUtils009_CheckFileSignature(void *self, uint32_
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "SteamUtils009", "CheckFileSignature", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);
 }
 
 // slot 20: ShowGamepadTextInput(uint32 eInputMode, uint32 eLineInputMode, const char* pchDescription, uint32 unCharMax, const char* pchExistingText) -> bool | __thiscall ret 20 (STUB)
@@ -48295,7 +48299,7 @@ static uint64_t THISCALL vt_SteamUtils007_CheckFileSignature(void *self, uint32_
   static volatile LONG gamelib_sc[2];
   (void)self;
   gamelib_stubcall_note(gamelib_sc, "SteamUtils007", "CheckFileSignature", 19, GAMELIB_STUBCALL_KIND_STUB);
-  return 0LL;
+  return gl_stub_fail_call_result(705, 4u, GL_STUB_CR_IO_FAILURE);
 }
 
 // slot 20: ShowGamepadTextInput(uint32 eInputMode, uint32 eLineInputMode, const char* pchDescription, uint32 unCharMax, const char* pchExistingText) -> bool | __thiscall ret 20 (STUB)

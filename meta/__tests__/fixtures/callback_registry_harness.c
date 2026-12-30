@@ -2091,6 +2091,22 @@ static void case_stub_cr_no_eresult(void) {
   PASS();
 }
 
+/* CheckFileSignature_t (705, 4 bytes): 0 is a real answer ("invalid signature"), so a check nobody made
+ * completes with the failed flag set, for a poller and for a CCallResult alike (quick 261230-k7s). */
+static void case_stub_cr_io_failure(void) {
+  uint64_t h;
+  uint8_t failed = 0;
+  g_case = "stub_cr_io_failure";
+  reset();
+  h = gl_stub_fail_call_result(705, 4, GL_STUB_CR_IO_FAILURE);
+  CHECK((h >> 48) == 0x474C);
+  CHECK(gl_md_is_api_call_completed(h, &failed) == 1);
+  CHECK(failed == 1);
+  CHECK(gl_cr_held_count == 1);
+  CHECK(gl_cr_held[0].failed == 1);
+  PASS();
+}
+
 int main(void) {
   pthread_mutexattr_t attr;
   uint32_t i;
@@ -2148,6 +2164,7 @@ int main(void) {
   case_cr_buffer_zeroed();
   case_stub_cr_handle_mint();
   case_stub_cr_no_eresult();
+  case_stub_cr_io_failure();
   case_md_broadcast();
   case_md_callresult();
   case_md_callresult_failed_flag();
