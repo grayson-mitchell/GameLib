@@ -178,6 +178,7 @@ On Windows, G1 to G4 and D4 are one session with Balrum (1769415595).
 | I8 | Optional content while idle, during Verify and while the game runs | Settles; greyed with its reason | open | – | – | click | 100 #22 |
 | I9 | Show in Steam off while Steam keeps an entry of that name | The switch goes back on with its message | open | – | – | click | 100 #24 |
 | I10 | An Epic game's EOS overlay switch | Installs on first use after a question | – | – | open | click | 100 #18 |
+| I11 | Set the date some years ahead, then open the page of an Amazon or GOG game that is not installed and was not opened before. Set the date right and press Retry | "... the store's security certificate was rejected. Check that this computer's date and time are right.", one such line in `gamelib.log`; Retry shows the sizes | – | open | – | click | dm2 |
 
 I8 to I10 keep their results in `100-HUMAN-UAT.md`. Phase 100 has open gaps, so run them after its fixes.
 
@@ -239,5 +240,6 @@ Todos are in `.planning/todos/completed/`, summaries in `.planning/quick/<id>-*/
 | wfx | `2026-12-25-store-helpers-flash-console-windows-on-windows.md` |
 | en4 | `2026-12-27-relaunch-after-linux-self-update-keeps-the-old-appimage-environment.md` |
 | cdj, eq7, f25, g7a | Summaries 261231-cdj, 261231-eq7, 261231-f25, 261231-g7a; no todo held cdj, eq7 and f25's cancel check |
+| dm2 | Summary 261231-dm2 |
 | 99 | `99-UAT.md`; todos `2026-11-27-phase-99-real-title-launches-through-the-rust-funnel-on-windows.md` (A7) and `-on-linux.md`, `2026-12-21-phase-99-windows-checks-carried-from-the-98-family.md` and `-linux-`, `2026-12-11-live-check-move-over-a-folder-holding-another-stores-install.md`, `2026-12-27-live-checks-of-the-phase-99-update-fixes-before-the-next-release.md` |
 | 100 | `.planning/phases/100-game-page-without-the-menu/100-HUMAN-UAT.md` |

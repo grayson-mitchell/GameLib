@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Quick task 261231-vh8: the open live checks are one list, .planning/LIVE-CHECKS.md
+Last activity: 2026-12-31 — Quick task 261231-dm2: the game page names a refused store certificate
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3028,6 +3028,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-vh8 | The open live checks of 21 todos are one list, .planning/LIVE-CHECKS.md, with a column per system | 2026-12-31 | 4f6cf1709b | no check run yet | [261231-vh8-merge-the-live-check-todos-into-one-list](./quick/261231-vh8-merge-the-live-check-todos-into-one-list/) |
 | fast | The game page tab bar can never show a scroll bar: its own overflow-x is removed, MUI's scrollable Tabs handles wide labels | 2026-12-31 | 98f14220f5 | measured in Edge; look in the app owed | — |
 | 261231-dze | A test shows that a game started through PowerShell stays Playing until a handed-off child ends; real title look waived | 2026-12-31 | 3e1950619a | — | [261231-dze-a7-powershell-handoff-child-keeps-game-r](./quick/261231-dze-a7-powershell-handoff-child-keeps-game-r/) |
+| 261231-dm2 | The game page names a refused store certificate and says to check the date and time when the install details fail to load | 2026-12-31 | ab236506ce | live check owed | [261231-dm2-name-a-clock-or-certificate-cause-when-t](./quick/261231-dm2-name-a-clock-or-certificate-cause-when-t/) |
 
 ## Deferred Items
 
