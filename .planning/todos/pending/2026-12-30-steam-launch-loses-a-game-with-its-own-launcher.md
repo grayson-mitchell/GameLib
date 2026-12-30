@@ -51,3 +51,18 @@ Consider keeping `launch-not-started` until it is dismissed: it comes 90 s after
 
 **Live check:** Stellaris with "Launch without Steam" off. Playing while the launcher is open for over 90 s, and in the
 game; Play after both are closed; no notice.
+
+## Fixed 2026-12-30 in `9eb8f3546e` (quick 261230-v58), live check owed
+
+The watch reads Steam's game log beside the game's folder: Playing for as long as Steam lists the game, and no
+`launch-not-started` for a game it lists. When Steam removes a run that nothing else attached to, within 90 s of Play,
+GameLib waits up to 10 s for a launcher to take over, because on 2026-11-27 the launcher showed up 2 s after the removal.
+The cost: a game quit within 90 s of Play gives the Play button back up to 10 s later, before 2 to 4 s.
+
+Not changed: with only the launcher open, Stop closes nothing and the button goes back to Play. The notice still hides
+itself after 8 s.
+
+**Live check (macOS)**, with "Launch without Steam" off for Stellaris:
+
+- [ ] Playing while the launcher is open for over 90 s, and in the game; Play after both are closed; no notice
+- [ ] An ordinary Mac game played for over 90 s and quit: how long until the button is back on Play

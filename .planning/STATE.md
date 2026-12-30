@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T08:03:52.421Z"
+last_updated: "2026-12-30T09:45:51.568Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: c766c30c0464b4e4d9a3807f23cb84c1c10d3d98
+state_head: 9eb8f3546ed1396ca9ffbc7cc562e4b0f66c710e
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-tzd: bridged games can open steam:// links, live check passed
+Last activity: 2026-12-30 — Completed quick task 261230-v58: a Steam game with its own launcher shows Playing on macOS, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3006,6 +3006,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-t3f | Verify says to restart Steam first for a game GameLib installed that the running Steam has not loaded yet; live check passed | 2026-12-30 | c766c30c04 | — | [261230-t3f-verify-says-restart-steam-first-for-a-ga](./quick/261230-t3f-verify-says-restart-steam-first-for-a-ga/) |
 | 261230-vmk | Godot games get nvapi64 disabled for their own exe under CrossOver, on every launch path; live check passed on Our Free World Demo, Overlooting owed | 2026-12-30 | f6f8440d76 | — | [261230-vmk-detect-godot-games-and-disable-nvapi64](./quick/261230-vmk-detect-godot-games-and-disable-nvapi64/) |
 | 261230-tzd | Bridged games can open steam:// links: every bridge launch registers winebrowser.exe for steam in a bottle without a handler; live check passed (All Will Fall Workshop button) | 2026-12-30 | b697d26666 | — | [261230-tzd-bridged-games-open-steam-links](./quick/261230-tzd-bridged-games-open-steam-links/) |
+| 261230-v58 | macOS: the watch of a Steam launch reads Steam's game log, so a game with its own launcher shows Playing and gets no false notice; live check owed (Stellaris) | 2026-12-30 | 9eb8f3546e | — | [261230-v58-steam-launch-watch-reads-steam-s-game-lo](./quick/261230-v58-steam-launch-watch-reads-steam-s-game-lo/) |
 
 ## Deferred Items
 
