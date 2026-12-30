@@ -3,7 +3,9 @@ import { makeHandlerInvoker } from '../ipc'
 export const removeShortcut = makeHandlerInvoker('removeShortcut')
 export const addShortcut = makeHandlerInvoker('addShortcut')
 export const moveInstall = makeHandlerInvoker('moveInstall')
+/** @public reached only as `window.api.getInterruptedMoves` through the preload api bundle, which knip cannot trace */
 export const getInterruptedMoves = makeHandlerInvoker('getInterruptedMoves')
+/** @public reached only as `window.api.deleteMoveLeftover` through the preload api bundle, which knip cannot trace */
 export const deleteMoveLeftover = makeHandlerInvoker('deleteMoveLeftover')
 export const changeInstallPath = makeHandlerInvoker('changeInstallPath')
 export const enableEosOverlay = makeHandlerInvoker('enableEosOverlay')
