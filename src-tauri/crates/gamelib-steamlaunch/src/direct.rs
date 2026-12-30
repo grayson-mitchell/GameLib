@@ -84,6 +84,7 @@ use crate::macho::{self, Links, Runnable};
 use crate::ports::{GameStarted, LaunchCtx, LaunchStoreName, SpawnClass};
 use crate::steam_log;
 use crate::stop::{SteamLibraries, GAME_STATUS_UPDATE, STEAM_DIRECT_TRACK_RUNNER};
+use crate::user_args;
 use crate::watch::{self, FollowKind, Handoff, LauncherRoot, WatchHost, WatchOptions, WatchStatus};
 
 /// The cache record version (`CACHE_VERSION`). v3 added the `libsteam_api.bundle` detection, v4 the
@@ -1615,10 +1616,12 @@ pub(crate) fn start_direct(
     kind: DirectLaunchKind,
     install_path: &str,
     binary: &str,
-    run: DirectRun,
+    mut run: DirectRun,
 ) -> Result<(), String> {
     let app_id = run.app_id.clone();
     let app_id = app_id.as_str();
+    // The user's own arguments come last, after the launch entry's.
+    run.argv.extend(user_args::read_or_none(ctx, app_id));
     // `playing` goes out before the exit's `done`: the exit waits for this gate, which is held until the
     // start has been announced (the TS `onSpawn` ran before any exit could settle the run).
     let gate = Arc::new(Mutex::new(()));

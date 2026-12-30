@@ -92,7 +92,7 @@ fn a_quit_with_a_live_bottled_session_ends_its_record_signals_nothing_and_holds_
     ));
 
     // A bottled game is played through the real Play: a bottled session with a monitor, and the spy saw one spawn.
-    assert_eq!(play(APP), Ok(true));
+    assert_eq!(play(APP, &[]), Ok(true));
     assert_eq!(rig.spawned(), vec![APP.to_string()]);
     assert_eq!(ctx.registry.kind_of(APP), Some(Kind::Bottled));
     let generation = ctx.registry.generation_of(APP).expect("a live session");
@@ -166,7 +166,7 @@ fn a_quit_with_a_live_bottled_session_ends_its_record_signals_nothing_and_holds_
 
     // A Play sent after the quit began answers the shutdown word and starts nothing.
     assert_eq!(
-        play(APP),
+        play(APP, &[]),
         Err("steambridge:shutting-down".to_string()),
         "a Play after the quit"
     );

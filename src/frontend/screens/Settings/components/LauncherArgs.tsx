@@ -1,5 +1,6 @@
 import { useContext, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isStore } from 'common/storeCapabilities'
 import { InfoBox, TextInputField } from 'frontend/components/UI'
 import useSetting from 'frontend/hooks/useSetting'
 import { launchOptionsQuotingProblem } from 'frontend/helpers/launchOptionsQuoting'
@@ -7,7 +8,7 @@ import SettingsContext from '../SettingsContext'
 
 const LauncherArgs = () => {
   const { t } = useTranslation()
-  const { isDefault } = useContext(SettingsContext)
+  const { isDefault, runner } = useContext(SettingsContext)
   const [launcherArgs, setLauncherArgs] = useSetting('launcherArgs', '')
   const [error, setError] = useState('')
 
@@ -60,6 +61,15 @@ const LauncherArgs = () => {
       {t(
         'gamelib:settings.fields.launchArguments.help',
         'Passed to the game executable after its own arguments, for example -nolauncher to skip the launcher in some games.'
+      )}
+      {isStore(runner, 'steam') && (
+        <>
+          {' '}
+          {t(
+            'gamelib:settings.fields.launchArguments.helpSteam',
+            'When the game starts through the Steam app, Steam may ask you to allow these arguments.'
+          )}
+        </>
       )}
     </InfoBox>
   )

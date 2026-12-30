@@ -5,6 +5,7 @@ import 'frontend/testUtils/jsdomNoticeEnv'
 import { use as registerI18nPlugin } from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import { act, cleanup, render } from '@testing-library/react'
+import type { Runner } from 'common/types'
 import type { SettingsContextType } from 'frontend/types'
 import SettingsContext from 'frontend/screens/Settings/SettingsContext'
 import LauncherArgs from '../LauncherArgs'
@@ -24,7 +25,11 @@ const COMMAND_ERROR =
   'The %command% syntax from Steam is not valid as game arguments.'
 const ENV_ERROR = 'Environment variables must be configured in the table below.'
 
-function ctx(isDefault: boolean, stored: string): SettingsContextType {
+function ctx(
+  isDefault: boolean,
+  stored: string,
+  runner: Runner
+): SettingsContextType {
   return {
     getSetting: ((key: string, fallback: unknown) =>
       key === 'launcherArgs'
@@ -34,18 +39,22 @@ function ctx(isDefault: boolean, stored: string): SettingsContextType {
     config: {},
     isDefault,
     appName: 'app',
-    runner: 'legendary',
+    runner,
     gameInfo: undefined,
     isMacNative: false,
     isLinuxNative: false
   }
 }
 
-async function mount(stored: string, isDefault = false) {
+async function mount(
+  stored: string,
+  isDefault = false,
+  runner: Runner = 'legendary'
+) {
   let result!: ReturnType<typeof render>
   await act(() => {
     result = render(
-      <SettingsContext.Provider value={ctx(isDefault, stored)}>
+      <SettingsContext.Provider value={ctx(isDefault, stored, runner)}>
         <LauncherArgs />
       </SettingsContext.Provider>
     )
@@ -88,6 +97,24 @@ describe('LauncherArgs inline errors', () => {
     expect(errorText(container)).toBe(UNTERMINATED)
     expect(errorText(container)).not.toContain('secret')
   })
+
+  it.each([
+    ['steam', true],
+    ['legendary', false]
+  ] as const)(
+    'the help of a %s game says Steam may ask about the arguments: %s',
+    async (runner, says) => {
+      const { container } = await mount('', false, runner)
+      await act(() => {
+        container.querySelector<HTMLButtonElement>('button.helpLink')?.click()
+        return Promise.resolve()
+      })
+
+      const text = document.body.textContent ?? ''
+      expect(text).toContain('Passed to the game executable')
+      expect(text.includes('Steam may ask you')).toBe(says)
+    }
+  )
 
   it('renders nothing in the default settings', async () => {
     const { container } = await mount('-a "b c', true)

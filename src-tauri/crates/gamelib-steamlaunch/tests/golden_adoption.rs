@@ -502,6 +502,36 @@ fn restart_cases_do_what_the_typescript_did() {
     assert!(n >= 19, "the restart cases ran: {n}");
 }
 
+/// Quick 261230-vqa: the relaunch after a Steam restart carries the user's launch arguments, and is opened in front.
+#[test]
+fn the_play_gates_relaunch_carries_the_users_arguments() {
+    let (cases, _) = family();
+    let mut case = cases
+        .into_iter()
+        .find(|c| c.case == "adoption--play-restart-launched")
+        .expect("the relaunch case");
+    case.seed.config["gameSettings"] = json!({ "launcherArgs": "-windowed" });
+    let mut patched = 0;
+    for spawn in case.steps.iter_mut().flat_map(|s| s.spawns.iter_mut()) {
+        let Some(app_id) = spawn
+            .argv
+            .last()
+            .and_then(|url| url.strip_prefix("steam://rungameid/"))
+            .map(str::to_string)
+        else {
+            continue;
+        };
+        spawn.argv = vec![
+            "/usr/bin/open".to_string(),
+            format!("steam://run/{app_id}//-windowed/"),
+        ];
+        patched += 1;
+    }
+    assert_eq!(patched, 1, "one relaunch");
+    let problems = replay(&case);
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
 /// Every recorded case.
 #[test]
 fn every_adoption_case_does_what_the_typescript_did() {

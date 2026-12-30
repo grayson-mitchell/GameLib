@@ -349,7 +349,7 @@ async fn a_bridged_and_a_bottled_session_are_two_records_each_treated_by_its_own
     let bottled = bottled_over(&w);
     let a = w.launch(FIRST).await;
     assert!(a.started);
-    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED, &[]), Ok(true));
     w.rig.settle().await;
 
     let registry = &w.ctx.registry;
@@ -385,7 +385,7 @@ async fn ending_the_bottled_session_never_touches_the_bridged_one() {
     let w = world(&[FIRST]);
     let bottled = bottled_over(&w);
     let a = w.launch(FIRST).await;
-    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED, &[]), Ok(true));
     w.rig.settle().await;
     let mark = w.rig.calls().len();
 
@@ -416,7 +416,7 @@ async fn stopping_the_bridged_session_never_touches_the_bottled_one() {
     let bottled = bottled_over(&w);
     let a = w.launch(FIRST).await;
     assert!(a.started);
-    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED), Ok(true));
+    assert_eq!(play_with(&w.ctx, &bottled, BOTTLED, &[]), Ok(true));
     w.rig.settle().await;
     let mark = w.rig.calls().len();
 
