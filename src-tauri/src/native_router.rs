@@ -403,6 +403,9 @@ pub(crate) enum AppOp {
     LoginWindowOpen,
     /// `login_window::rpc_humble_login_close` (98.4-10): `[label]`; closes the window and answers whether one existed.
     LoginWindowClose,
+    /// `app_lifecycle::rpc_app_in_front` (quick 261231-eq7): no args; answers whether a GameLib window is in front. It
+    /// waits up to 1 s for the main thread, so callers run it off it.
+    AppInFront,
 }
 
 /// The ten store-embed entry points an [`AppOp::StoreEmbed`] may name (the pure crate's own closed channel set).
@@ -456,6 +459,7 @@ impl NativeHost for AppNativeHost {
             AppOp::ExitApp => crate::app_lifecycle::rpc_app_exit(&self.0),
             AppOp::LoginWindowOpen => crate::login_window::rpc_humble_login_open(&args, &self.0),
             AppOp::LoginWindowClose => crate::login_window::rpc_humble_login_close(&args, &self.0),
+            AppOp::AppInFront => crate::app_lifecycle::rpc_app_in_front(&self.0),
             AppOp::TraySetIcon => {
                 let app = self.0.clone();
                 self.0

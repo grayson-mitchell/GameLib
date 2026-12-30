@@ -36,7 +36,16 @@ const RUNNER_FLOORS: [(&str, usize); 5] = [
 const ERROR_ANSWER: &str = "a-store-answer-with-an-error-is-a-failure";
 const FAILED_NOTICE: &str = "a-notification-that-fails-does-not-strand-the-tile";
 const NO_EVIDENCE: &str = "a-store-answer-without-evidence-is-not-finished";
+const SAME_WORDS: &str = "the-notification-says-what-the-app-says";
+const ALWAYS_ANNOUNCED: &str = "every-ending-but-a-stop-is-announced";
 const UNCONFIRMED_KEY: &str = "gamelib:gamepage.installTab.verifyResult.unconfirmed";
+/// The failure key the TypeScript notified, retired since.
+const RETIRED_KEY: &str = "notify.error.reparing";
+const FAILED_KEY: &str = "gamelib:gamepage.installTab.failure.verify";
+const BUSY_KEY: &str = "gamelib:gamepage.installTab.verifyResult.busy";
+const OFFLINE_KEY: &str = "gamelib:gamepage.installTab.verifyResult.offline";
+const STEAM_KEY: &str = "gamelib:gamepage.installTab.verifyResult.steam";
+const HANDED_LINE: &str = "Verify handed to Steam";
 
 fn family_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/golden/repair")
@@ -106,6 +115,34 @@ fn without_evidence(golden: &Value) -> bool {
             .any(|effect| effect["notify"]["body"] == "notify.finished.reparing")
 }
 
+/// The recorded store call was refused because another task holds the game.
+fn refused_as_busy(golden: &Value) -> bool {
+    golden["effects"].as_array().unwrap().iter().any(|effect| {
+        effect["reject"]
+            .as_str()
+            .is_some_and(|error| error.ends_with(":already-running"))
+    })
+}
+
+/// The recording notified the retired failure key.
+fn notified_the_retired_key(golden: &Value) -> bool {
+    recorded(golden)
+        .iter()
+        .any(|effect| effect["notify"]["body"] == RETIRED_KEY)
+}
+
+/// The recording handed the verify to Steam.
+fn handed_to_steam(golden: &Value) -> bool {
+    recorded(golden)
+        .iter()
+        .any(|effect| effect["log"]["message"] == HANDED_LINE)
+}
+
+/// An ending the TypeScript did not notify, though the user did not stop it.
+fn was_not_notified(golden: &Value) -> bool {
+    golden["input"]["online"] == false || handed_to_steam(golden)
+}
+
 fn log_effect(level: &str, message: &str) -> Value {
     json!({ "log": { "level": level, "message": message } })
 }
@@ -120,7 +157,31 @@ fn expected(golden: &Value) -> Vec<Value> {
             .find(|effect| effect.get("notify").is_some())
             .expect("an error answer was notified as finished");
         assert_eq!(notice["notify"]["body"], "notify.finished.reparing");
-        notice["notify"]["body"] = json!("notify.error.reparing");
+        notice["notify"]["body"] = json!(FAILED_KEY);
+    }
+    if notified_the_retired_key(golden) {
+        let body = if refused_as_busy(golden) {
+            BUSY_KEY
+        } else {
+            FAILED_KEY
+        };
+        for effect in &mut effects {
+            if effect["notify"]["body"] == RETIRED_KEY {
+                effect["notify"]["body"] = json!(body);
+            }
+        }
+    }
+    if was_not_notified(golden) {
+        // The notification comes before the recorded log line of the ending.
+        let (at, body) = match effects
+            .iter()
+            .position(|effect| effect["log"]["message"] == HANDED_LINE)
+        {
+            Some(at) => (at, STEAM_KEY),
+            None => (0, OFFLINE_KEY),
+        };
+        let title = &golden["input"]["title"];
+        effects.insert(at, json!({ "notify": { "title": title, "body": body } }));
     }
     if notify_throws(golden) {
         // The recording stops at the notification that threw; the rest is what a delivered one is followed by.
@@ -154,13 +215,8 @@ fn expected_report(golden: &Value) -> Value {
     if golden["input"]["online"] == false {
         return json!({ "outcome": "offline" });
     }
-    // A store that refused because another task holds the game: notified and logged as a failure, answered as busy.
-    let busy = golden["effects"].as_array().unwrap().iter().any(|effect| {
-        effect["reject"]
-            .as_str()
-            .is_some_and(|error| error.ends_with(":already-running"))
-    });
-    if busy {
+    // A store that refused because another task holds the game: logged as an error, answered as busy.
+    if refused_as_busy(golden) {
         return json!({ "outcome": "busy" });
     }
     let outcome = expected(golden)
@@ -171,9 +227,9 @@ fn expected_report(golden: &Value) -> Value {
                 (Some("gamelib:steam.verify.clean"), _) => Some("clean"),
                 (Some("gamelib:steam.verify.repaired"), _) => Some("repaired"),
                 (Some("notify.finished.reparing"), _) => Some("finished"),
-                (Some("notify.error.reparing"), _) => Some("failed"),
+                (Some(FAILED_KEY), _) => Some("failed"),
                 (Some(UNCONFIRMED_KEY), _) => Some("unconfirmed"),
-                (_, Some("Verify handed to Steam")) => Some("handedOffToSteam"),
+                (_, Some(HANDED_LINE)) => Some("handedOffToSteam"),
                 (_, Some("Verify stopped")) => Some("stopped"),
                 _ => None,
             }
@@ -238,11 +294,16 @@ impl RepairPorts for Scripted<'_> {
         self.is(json!({ "frontend": "progressUpdate", "payload": update }));
     }
 
+    /// The TypeScript notified whatever was in front.
+    fn in_front(&self) -> bool {
+        false
+    }
+
     fn title(&self) -> String {
         text(&self.input["title"])
     }
 
-    fn notify(&self, title: &str, body: &Text) {
+    fn notify(&self, title: &str, body: &Text, _count: Option<u64>) {
         self.is(json!({ "notify": { "title": title, "body": body.key } }));
     }
 
@@ -332,7 +393,13 @@ fn each_departure_names_exactly_the_cases_its_condition_picks() {
     let deltas = deltas.as_object().unwrap();
     assert_eq!(
         deltas.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from([ERROR_ANSWER, FAILED_NOTICE, NO_EVIDENCE])
+        BTreeSet::from([
+            ERROR_ANSWER,
+            FAILED_NOTICE,
+            NO_EVIDENCE,
+            SAME_WORDS,
+            ALWAYS_ANNOUNCED
+        ])
     );
     let goldens = goldens();
     for (delta, body) in deltas {
@@ -343,7 +410,10 @@ fn each_departure_names_exactly_the_cases_its_condition_picks() {
             .filter(|(_, golden)| match delta.as_str() {
                 ERROR_ANSWER => answered_error(golden).is_some(),
                 NO_EVIDENCE => without_evidence(golden),
-                _ => notify_throws(golden),
+                SAME_WORDS => notified_the_retired_key(golden),
+                ALWAYS_ANNOUNCED => was_not_notified(golden),
+                FAILED_NOTICE => notify_throws(golden),
+                other => panic!("{other}: a departure without a condition"),
             })
             .map(|(name, _)| name.clone())
             .collect();
@@ -388,7 +458,7 @@ fn a_steam_app_id_that_is_not_digits_reaches_no_bottle_or_manifest() {
                     json!({ "frontend": "progressUpdate", "payload": {
                         "appName": app_id, "runner": "steam", "status": "repairing",
                         "progress": { "percent": 0, "bytes": "0.00MB", "eta": "" } } }),
-                    json!({ "notify": { "title": "t", "body": "notify.error.reparing" } }),
+                    json!({ "notify": { "title": "t", "body": FAILED_KEY } }),
                     log_effect("error", &refusal),
                     status("done"),
                 ]

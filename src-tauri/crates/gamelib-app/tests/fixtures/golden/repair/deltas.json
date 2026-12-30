@@ -1,6 +1,6 @@
 {
   "a-store-answer-with-an-error-is-a-failure": {
-    "reason": "The TypeScript notified Finished Repairing for a run that answered its own error. The port notifies Error Repairing and does not say the repair finished.",
+    "reason": "The TypeScript notified Finished Repairing for a run that answered its own error. The port notifies that the verify failed and does not say the repair finished.",
     "cases": [
       "gog--error-answer",
       "legendary--error-answer",
@@ -22,6 +22,28 @@
     "cases": [
       "notify-throws--failure",
       "notify-throws--success"
+    ]
+  },
+  "the-notification-says-what-the-app-says": {
+    "reason": "The TypeScript notified Error Repairing while the app said something else. The port's notification uses the in-app words: that the verify failed and the log has the details, or, for a store refusal because another task holds the game, the busy text.",
+    "cases": [
+      "gog--throws",
+      "legendary--throws",
+      "nile--throws",
+      "notify-throws--failure",
+      "steam--neither",
+      "steam--non-numeric",
+      "steam-bridge--throws",
+      "steam-native--throws"
+    ]
+  },
+  "every-ending-but-a-stop-is-announced": {
+    "reason": "The TypeScript notified nothing for an offline app or a verify handed to Steam. The port announces every ending but a stop while GameLib is not in front, so a notification comes before the recorded log line.",
+    "cases": [
+      "offline--gog",
+      "offline--steam",
+      "steam-bridge--handed-off",
+      "steam-native--handed-off"
     ]
   }
 }
