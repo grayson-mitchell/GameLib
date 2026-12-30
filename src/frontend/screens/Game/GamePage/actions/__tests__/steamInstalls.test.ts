@@ -4,7 +4,7 @@
  * what it answers.
  */
 import type { SteamInstallCopy } from 'common/types/steam'
-import { parseSteamInstalls } from '../steamInstalls'
+import { parseSteamInstalls, removeAllFailed } from '../steamInstalls'
 
 const native: SteamInstallCopy = {
   source: 'native',
@@ -75,4 +75,29 @@ describe('parseSteamInstalls', () => {
       expect(parseSteamInstalls(reply)).toEqual([])
     }
   )
+})
+
+describe('removeAllFailed', () => {
+  const tally = { removed: 0, refused: 0 }
+
+  it.each([['busy'], ['game running'], ['running check failed']])(
+    'shows no failure line for %s, which a notice already said',
+    (error) => {
+      expect(removeAllFailed({ ...tally, error })).toBe(false)
+    }
+  )
+
+  it.each([['sweep failed'], ['invalid appId'], ['a word nobody knows']])(
+    'shows the failure line for %s',
+    (error) => {
+      expect(removeAllFailed({ ...tally, error })).toBe(true)
+    }
+  )
+
+  it('fails when something listed is still there, and not for a clean answer', () => {
+    expect(removeAllFailed({ removed: 1, refused: 1 })).toBe(true)
+    expect(removeAllFailed({ removed: 2, refused: 0 })).toBe(false)
+    const handed = { ...tally, removed: 1, handedToSteam: true }
+    expect(removeAllFailed(handed)).toBe(false)
+  })
 })

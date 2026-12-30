@@ -2681,9 +2681,14 @@
           "name": "appName",
           "type": "string",
           "note": "renderer input; anything but a string of 1 to 64 digits answers 'invalid appId' and removes nothing"
+        },
+        {
+          "name": "copies",
+          "type": "SteamInstallCopy[]",
+          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice; only one that is still equal, member for member, to the current list is removed"
         }
       ],
-      "returns": "{ removed: number, refused: number, error?: string }"
+      "returns": "{ removed: number, refused: number, handedToSteam?: true, error?: string }"
     },
     {
       "channel": "steamStartCredentials",

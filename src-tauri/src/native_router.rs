@@ -1515,7 +1515,8 @@ impl NativeRouter {
             steamlaunch_dispatch::get_steam_install_copies,
         );
         // Phase 98.3 (98.3-03): the three small Steam bridge channels, `steam_bridge_native`: the pre-install size, the
-        // bridge or bottle override and the remove-all-copies sweep (it deletes files). The sidecar no longer registers
+        // bridge or bottle override and the removal of every Steam install of a title, over the list its confirmation
+        // named (it deletes files). The sidecar no longer registers
         // any of them (one owner).
         invoke.insert(
             "getSteamInstallSize",

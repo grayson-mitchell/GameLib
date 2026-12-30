@@ -315,7 +315,9 @@ describe('Install tab source gates', () => {
     expect(decision).toContain('steamUninstallNeedsConfirm(route)')
     expect(hook).toMatch(/showDialogModal\(\{[\s\S]*removeAllInstallsTitle/)
     expect(hook).toContain('createElement(SteamInstallsConfirm')
-    expect(hook).toContain('steamRemoveAllCopies')
+    // Yes sends the list its box was built from.
+    expect(hook).toContain('steamRemoveAllCopies(appName, installs)')
+    expect(hook).toContain('onRemoveAllCopiesYesClick(installs)')
   })
 
   it('the tab asks for the Steam installs on a Mac only and gates the button on their count (quick 261230-l5r)', () => {

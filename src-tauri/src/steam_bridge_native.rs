@@ -9,10 +9,19 @@
 //! A call with no argument or a second one is refused as invalid arguments, as the sidecar's tuple schemas refused it.
 //! Everything inside the one argument is answered in the channel's own words.
 //!
-//! Two recorded differences from the TypeScript, both on the safe side:
+//! `steamRemoveAllCopies` is "Remove all Steam installs" (quick 261230-l5r). Its second argument is the list its
+//! confirmation named. It claims the game, reads the facts, builds the list again and keeps only the entries that
+//! are equal, member for member, to a confirmed one, asks whether the game runs, removes the bottle and bridge
+//! installs through `steambridge_remove_all_copies`, then the Steam library's install the way Uninstall does, and
+//! settles the entry without a message of its own.
+//!
+//! Recorded differences from the TypeScript, all on the side that deletes less:
 //!
 //! - an unreadable census of known installs refuses the whole sweep and calls nothing, where the TypeScript sent
 //!   `knownInstalls: null` and left each copy to the Rust guard;
+//! - only an install the user was shown is removed, a game that runs (or may run) refuses the whole removal, and
+//!   the Steam library's install is removed by the uninstall route's own rule, not by deleting it here;
+//! - a second removal, move or uninstall of the game answers `busy` with a notice;
 //! - a `setSteamBridgeUserRoute` payload with a member it does not know answers `invalid-payload`, as the boundary's
 //!   strict schema refused it before the TypeScript body ran.
 //!
@@ -22,6 +31,7 @@ use super::*;
 
 use std::path::PathBuf;
 
+use gamelib_app::uninstall::Runner;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_info::sysinfo::format::filesize;
@@ -32,8 +42,12 @@ use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::verdict::{set_notice_acknowledged, set_user_route, UserRoute};
 use gamelib_steamlaunch::route::NOTICE_REASONS;
+use gamelib_steamlaunch::uninstall_route::{NativeCopyEnd, RemovalFacts, SteamInstall};
+use gamelib_steampoll::acf_state::AcfSource;
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
+
+use crate::game_in_flight::GamesInFlight;
 
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
 use crate::settings_native::settings_barrier;
@@ -48,9 +62,15 @@ const REMOVE_ALL: &str = "steamRemoveAllCopies";
 /// The install size no figure can be given for (D-03).
 const UNKNOWN_SIZE: &str = "?? MB";
 
-/// The two `error` words of a sweep's answer.
+/// The `error` words of a removal's answer. The first two are also the sweep op's.
 const INVALID_APP_ID: &str = "invalid appId";
 const SWEEP_FAILED: &str = "sweep failed";
+const BUSY: &str = "busy";
+const GAME_RUNNING: &str = "game running";
+const CHECK_FAILED: &str = "running check failed";
+
+/// The most installs a confirmation can have listed: native, bottle and bridge.
+const CONFIRMED_MAX: usize = 3;
 
 /// What these channels call in the rest of the shell. Production is [`ProdShell`].
 pub(crate) trait SteamBridgeShell: Send + Sync {
@@ -71,8 +91,22 @@ pub(crate) trait SteamBridgeShell: Send + Sync {
     fn poll_roots(&self, app_id: &str) -> Option<Value>;
     /// Whether the bridge copy decides this game's installed state.
     fn bridge_authoritative(&self, app_id: &str) -> bool;
-    /// `steambridge_remove_all_copies`: the sweep of every install copy.
+    /// Every Steam install of `app_id` as it is now ([`steam_installs`'s own list]); `None` when it cannot be read.
+    ///
+    /// [`steam_installs`'s own list]: gamelib_steamlaunch::uninstall_route::steam_installs
+    fn steam_installs(&self, app_id: &str) -> Option<Vec<SteamInstall>>;
+    /// Whether the game runs, asked over every one of `installs`; `None` when it cannot be told.
+    fn running(&self, app_id: &str, installs: &[SteamInstall]) -> Option<bool>;
+    /// The request notice `kind`, with no status update (a `done` would wipe `playing`).
+    fn notify_refused(&self, app_id: &str, kind: &str);
+    /// `steambridge_remove_all_copies`: the sweep of the listed bottle and bridge installs.
     fn remove_all_copies(&self, args: &Value) -> Result<Value, String>;
+    /// Removes the Steam library's install the way Uninstall does.
+    fn uninstall_native_copy(&self, app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd;
+    /// Drops the forced Windows-via-bottle flag of a game whose bottle or bridge install went.
+    fn forget_forced_windows(&self, app_id: &str);
+    /// Settles the library entry over what is on disk now, with no message.
+    fn settle(&self);
     /// One line of `gamelib.log`.
     fn log(&self, level: Level, message: &str);
 }
@@ -84,6 +118,8 @@ pub(crate) struct SteamBridgeEnv {
     pub(crate) native: Option<Arc<NativeCtx>>,
     /// Where the registrant is held: `global()` in the app.
     pub(crate) shutdown: Shutdown,
+    /// The games with a move, uninstall or removal running: `global()` in the app.
+    pub(crate) in_flight: GamesInFlight,
 }
 
 impl SteamBridgeEnv {
@@ -96,6 +132,7 @@ impl SteamBridgeEnv {
             }),
             native: Some(native),
             shutdown: gamelib_core::shutdown::global().clone(),
+            in_flight: GamesInFlight::global(),
         }
     }
 
@@ -279,29 +316,58 @@ fn tally(removed: u64, refused: u64, error: Option<&str>) -> Value {
     out
 }
 
-/// The sweep's reply when it is a tally; anything else is a sweep that did not complete, never a clean one.
-fn read_tally(reply: &Value) -> Value {
-    let count = |name: &str| reply.get(name).and_then(Value::as_u64);
-    if let (Some(removed), Some(refused)) = (count("removed"), count("refused")) {
-        match reply.get("error").map(Value::as_str) {
-            None => return tally(removed, refused, None),
-            Some(Some(word @ (INVALID_APP_ID | SWEEP_FAILED))) => {
-                return tally(removed, refused, Some(word))
-            }
-            Some(_) => {}
-        }
-    }
-    tally(0, 0, Some(SWEEP_FAILED))
+/// What the sweep op came to. Its reply when it is a tally; anything else is a sweep that did not complete,
+/// never a clean one.
+struct Swept {
+    removed: u64,
+    refused: u64,
+    error: Option<&'static str>,
 }
 
-/// Gathers the facts the sweep decides on and runs it. Nothing is removed unless every fact was read: an unknown census
-/// of the other installs refuses the whole sweep (T-98.3-07).
-fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str) -> Value {
-    let failed = |word: &str| {
+fn read_tally(reply: &Value) -> Swept {
+    let count = |name: &str| reply.get(name).and_then(Value::as_u64);
+    let failed = Swept {
+        removed: 0,
+        refused: 0,
+        error: Some(SWEEP_FAILED),
+    };
+    let (Some(removed), Some(refused)) = (count("removed"), count("refused")) else {
+        return failed;
+    };
+    let error = match reply.get("error").map(Value::as_str) {
+        None => None,
+        Some(Some(INVALID_APP_ID)) => Some(INVALID_APP_ID),
+        Some(Some(SWEEP_FAILED)) => Some(SWEEP_FAILED),
+        Some(_) => return failed,
+    };
+    Swept {
+        removed,
+        refused,
+        error,
+    }
+}
+
+/// The confirmed list: one to three installs, decoded strictly, no source twice.
+fn confirmed_installs(value: &Value) -> Option<Vec<SteamInstall>> {
+    let installs: Vec<SteamInstall> = serde_json::from_value(value.clone()).ok()?;
+    let distinct = installs
+        .iter()
+        .enumerate()
+        .all(|(at, install)| installs[..at].iter().all(|o| o.source != install.source));
+    ((1..=CONFIRMED_MAX).contains(&installs.len()) && distinct).then_some(installs)
+}
+
+/// Removes the confirmed installs that are still what was confirmed. Nothing is removed unless every fact was read:
+/// an unknown census of the other installs refuses the whole removal (T-98.3-07).
+fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInstall]) -> Value {
+    let line = |level: Level, word: &str| {
         shell.log(
-            Level::Warning,
-            &format!("steamRemoveAllCopies: {word} for appId {app_id}, nothing removed"),
+            level,
+            &format!("steamRemoveAllCopies: {word} for appId {app_id}"),
         );
+    };
+    let failed = |word: &str| {
+        line(Level::Warning, &format!("{word}, nothing removed"));
         tally(0, 0, Some(SWEEP_FAILED))
     };
     let Some(roots) = shell.poll_roots(app_id) else {
@@ -314,38 +380,165 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str) -> Value {
     let Some(protected_roots) = shell.protected_roots() else {
         return failed("the protected folders could not be read");
     };
-    let args = json!({
-        "appName": app_id,
-        "removal": {
-            "knownInstalls": known_installs,
-            "selfKey": known_install_key("steam", app_id),
-            "protectedRoots": protected_roots,
-            "protectedNames": shell.protected_bottle_names(),
-        },
-        "observe": { "roots": roots, "bridgeAuthoritative": bridge_authoritative },
-    });
-    match shell.remove_all_copies(&args) {
-        Ok(reply) => read_tally(&reply),
-        Err(_) => failed("the sweep did not answer"),
+    let Some(now) = shell.steam_installs(app_id) else {
+        return failed("the installs could not be read");
+    };
+
+    // Only what is equal, member for member, to what was confirmed. An entry that differs counts refused, one
+    // that is gone counts neither way, and one that appeared since is in neither list.
+    let mut refused = 0u64;
+    let mut bottled = Vec::new();
+    let mut native = false;
+    for install in confirmed {
+        match now.iter().find(|current| current.source == install.source) {
+            Some(current) if current == install => match current.source {
+                AcfSource::Native => native = true,
+                AcfSource::Bottle | AcfSource::Bridge => bottled.push(current),
+            },
+            Some(_) => refused += 1,
+            None => {}
+        }
     }
+    if bottled.is_empty() && !native {
+        line(Level::Info, "nothing confirmed is left to remove");
+        return tally(0, refused, None);
+    }
+
+    match shell.running(app_id, &now) {
+        Some(false) => {}
+        Some(true) => {
+            line(Level::Warning, "the game is running, nothing removed");
+            shell.notify_refused(app_id, "uninstall-refused-running");
+            return tally(0, 0, Some(GAME_RUNNING));
+        }
+        None => {
+            line(Level::Warning, "the running check failed, nothing removed");
+            shell.notify_refused(app_id, "uninstall-check-failed");
+            return tally(0, 0, Some(CHECK_FAILED));
+        }
+    }
+
+    let mut removed = 0u64;
+    let mut swept_removed = false;
+    let mut error = None;
+    if !bottled.is_empty() {
+        let copies: Vec<Value> = bottled
+            .iter()
+            .map(|install| {
+                json!({
+                    "source": install.source,
+                    "installPath": install.install_path,
+                    "withBottle": install.bottle.is_some(),
+                })
+            })
+            .collect();
+        let args = json!({
+            "appName": app_id,
+            "removal": {
+                "knownInstalls": &known_installs,
+                "selfKey": known_install_key("steam", app_id),
+                "protectedRoots": &protected_roots,
+                "protectedNames": shell.protected_bottle_names(),
+            },
+            "observe": { "roots": &roots, "bridgeAuthoritative": bridge_authoritative },
+            "copies": copies,
+            "nativeFollows": native,
+        });
+        let swept = match shell.remove_all_copies(&args) {
+            Ok(reply) => read_tally(&reply),
+            Err(_) => {
+                line(Level::Warning, "the sweep did not answer");
+                read_tally(&Value::Null)
+            }
+        };
+        swept_removed = swept.removed > 0;
+        removed += swept.removed;
+        refused += swept.refused;
+        error = swept.error;
+    }
+
+    // The Steam library's install goes last, and only after a sweep that completed.
+    let mut handed_to_steam = false;
+    if native && error.is_none() {
+        // The facts already read; the known installs carry no titles.
+        let facts = RemovalFacts::from_value(&json!({
+            "roots": &roots,
+            "bridgeAuthoritative": bridge_authoritative,
+            "knownInstalls": &known_installs,
+            "protectedRoots": &protected_roots,
+        }));
+        let end = facts.map_or(NativeCopyEnd::Refused, |facts| {
+            shell.uninstall_native_copy(app_id, &facts)
+        });
+        match end {
+            NativeCopyEnd::Removed => removed += 1,
+            NativeCopyEnd::HandedToSteam => handed_to_steam = true,
+            NativeCopyEnd::Refused => refused += 1,
+        }
+    }
+
+    if swept_removed {
+        shell.forget_forced_windows(app_id);
+    }
+    shell.settle();
+
+    line(
+        Level::Info,
+        &format!(
+            "removed {removed}, refused {refused}{}{}",
+            if handed_to_steam { ", Steam asked" } else { "" },
+            if error.is_some() {
+                ", the sweep failed"
+            } else {
+                ""
+            },
+        ),
+    );
+    let mut out = tally(removed, refused, error);
+    if handed_to_steam {
+        out["handedToSteam"] = json!(true);
+    }
+    out
 }
 
-/// `steamRemoveAllCopies` over `env`.
+/// `steamRemoveAllCopies` over `env`: the app name and the installs its confirmation listed.
 async fn remove_all_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value, String> {
-    let value = one_argument(REMOVE_ALL, args)?;
-    let Some(app_id) = numeric_id(value, 64).map(str::to_string) else {
+    let (name, copies) = match args {
+        [name, copies] => (name, copies),
+        [] => return Err(invalid_args(REMOVE_ALL, &["0"], &["invalid_type"])),
+        [_] => return Err(invalid_args(REMOVE_ALL, &["1"], &["invalid_type"])),
+        _ => return Err(invalid_args(REMOVE_ALL, &["(args)"], &["too_big"])),
+    };
+    let confirmed = confirmed_installs(copies)
+        .ok_or_else(|| invalid_args(REMOVE_ALL, &["1"], &["invalid_type"]))?;
+    let Some(app_id) = numeric_id(name, 64).map(str::to_string) else {
         env.shell.log(
             Level::Warning,
             "steamRemoveAllCopies: rejected non-string or non-numeric appName",
         );
         return Ok(tally(0, 0, Some(INVALID_APP_ID)));
     };
+    let Some(claim) = env.in_flight.claim(Runner::Steam, &app_id) else {
+        return env
+            .run(REMOVE_ALL, move |shell| {
+                shell.log(
+                    Level::Warning,
+                    &format!("steamRemoveAllCopies: the game is busy for appId {app_id}, nothing removed"),
+                );
+                shell.notify_refused(&app_id, "uninstall-refused-installing");
+                tally(0, 0, Some(BUSY))
+            })
+            .await;
+    };
     // The protected folders come from the settings, so the settings writes already sent are waited for.
     if let Some(native) = &env.native {
         settings_barrier(native).await?;
     }
-    env.run(REMOVE_ALL, move |shell| remove_all(shell, &app_id))
-        .await
+    env.run(REMOVE_ALL, move |shell| {
+        let _claim = claim;
+        remove_all(shell, &app_id, &confirmed)
+    })
+    .await
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -362,7 +555,7 @@ pub(crate) fn set_steam_bridge_user_route(ctx: Arc<NativeCtx>, args: Vec<Value>)
     Box::pin(async move { user_route_channel(SteamBridgeEnv::production(ctx), &args).await })
 }
 
-/// `steamRemoveAllCopies`: removes every install copy of one Steam title.
+/// `steamRemoveAllCopies`: removes the confirmed Steam installs of one title.
 pub(crate) fn steam_remove_all_copies(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move { remove_all_channel(SteamBridgeEnv::production(ctx), &args).await })
 }
@@ -435,8 +628,57 @@ impl SteamBridgeShell for ProdShell {
         })
     }
 
+    fn steam_installs(&self, app_id: &str) -> Option<Vec<SteamInstall>> {
+        crate::steamlaunch_dispatch::steam_installs_in_process(app_id)
+    }
+
+    fn running(&self, app_id: &str, installs: &[SteamInstall]) -> Option<bool> {
+        let ctx = crate::steaminstall_dispatch::op_ctx()?;
+        let folders: Vec<String> = installs.iter().map(|i| i.install_path.clone()).collect();
+        let native = gamelib_steaminstall::delete::game_running(&ctx, app_id, &folders).ok();
+        if native == Some(true) {
+            return Some(true);
+        }
+        let bottled: Vec<PathBuf> = installs
+            .iter()
+            .filter(|i| i.source != AcfSource::Native)
+            .map(|i| PathBuf::from(&i.install_path))
+            .collect();
+        let open = if bottled.is_empty() {
+            Some(false)
+        } else {
+            gamelib_steambridge::session::ops::installs_open(app_id, &bottled)
+        };
+        // Any yes is yes; a "no" needs both to say so.
+        match (native, open) {
+            (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        }
+    }
+
+    fn notify_refused(&self, app_id: &str, kind: &str) {
+        if let Some(ctx) = crate::steaminstall_dispatch::op_ctx() {
+            gamelib_steaminstall::delete::push_request_notice(&ctx, app_id, kind, None);
+        }
+    }
+
     fn remove_all_copies(&self, args: &Value) -> Result<Value, String> {
         crate::steambridge_dispatch::rpc_steambridge_remove_all_copies(std::slice::from_ref(args))
+    }
+
+    fn uninstall_native_copy(&self, app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd {
+        crate::steamlaunch_dispatch::uninstall_native_copy_in_process(app_id, facts)
+    }
+
+    fn forget_forced_windows(&self, app_id: &str) {
+        if let Some(owner) = gamelib_steamlib::dispatch::facade::current() {
+            owner.forget_forced_windows(app_id);
+        }
+    }
+
+    fn settle(&self) {
+        crate::steam_reconcile::refresh_install_state_in_process();
     }
 
     fn log(&self, level: Level, message: &str) {
@@ -491,6 +733,14 @@ mod tests {
         protected_roots: Option<Vec<String>>,
         protected_names: Vec<String>,
         sweep: Option<Result<Value, String>>,
+        /// The installs as they are now; `None`: the list cannot be read.
+        installs: Option<Vec<SteamInstall>>,
+        /// The running check's answer; the default is "cannot tell".
+        running: Option<bool>,
+        /// What the native removal comes to; the default is refused.
+        native_end: Option<NativeCopyEnd>,
+        /// The folders each running check was given.
+        checked: Mutex<Vec<Vec<String>>>,
         /// Every call that reached past the arguments, in order.
         calls: Mutex<Vec<String>>,
         /// The arguments of each sweep.
@@ -571,10 +821,39 @@ mod tests {
         fn bridge_authoritative(&self, _app_id: &str) -> bool {
             self.authoritative
         }
+        fn steam_installs(&self, _app_id: &str) -> Option<Vec<SteamInstall>> {
+            self.called("installs");
+            self.installs.clone()
+        }
+        fn running(&self, _app_id: &str, installs: &[SteamInstall]) -> Option<bool> {
+            self.called("running");
+            self.checked
+                .lock()
+                .unwrap()
+                .push(installs.iter().map(|i| i.install_path.clone()).collect());
+            self.running
+        }
+        fn notify_refused(&self, app_id: &str, kind: &str) {
+            self.called(&format!("notice {app_id} {kind}"));
+        }
         fn remove_all_copies(&self, args: &Value) -> Result<Value, String> {
             self.called("sweep");
             self.swept.lock().unwrap().push(args.clone());
             self.sweep.clone().expect("a scripted sweep answer")
+        }
+        fn uninstall_native_copy(&self, _app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd {
+            self.called("native");
+            assert!(facts
+                .known_installs
+                .as_ref()
+                .is_some_and(|known| known.iter().all(|k| k.title.is_none())));
+            self.native_end.unwrap_or(NativeCopyEnd::Refused)
+        }
+        fn forget_forced_windows(&self, _app_id: &str) {
+            self.called("forget");
+        }
+        fn settle(&self) {
+            self.called("settle");
         }
         fn log(&self, _level: Level, _message: &str) {}
     }
@@ -584,7 +863,68 @@ mod tests {
             shell: shell.clone(),
             native: None,
             shutdown: shutdown.clone(),
+            in_flight: GamesInFlight::default(),
         }
+    }
+
+    /// One install of `source` as the list holds it.
+    fn install(source: AcfSource) -> SteamInstall {
+        let (word, bottle) = match source {
+            AcfSource::Native => ("native", None),
+            AcfSource::Bottle => ("bottle", None),
+            AcfSource::Bridge => ("bridge", Some(format!("GameLibSteamBridge-{APP}"))),
+        };
+        SteamInstall {
+            source,
+            install_path: format!("/{word}/steamapps/common/Game"),
+            bottle,
+            folder_shared: false,
+            steam_asks: source == AcfSource::Native,
+        }
+    }
+
+    fn installs(sources: &[AcfSource]) -> Vec<SteamInstall> {
+        sources.iter().copied().map(install).collect()
+    }
+
+    fn call(confirmed: &[SteamInstall]) -> [Value; 2] {
+        [json!(APP), json!(confirmed)]
+    }
+
+    const ALL: [AcfSource; 3] = [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge];
+
+    /// Every fact readable, the game not running, three installs, a clean sweep and a native removal.
+    fn readable() -> Fake {
+        Fake {
+            known: Some(vec![serde_json::from_value(
+                json!({ "key": "gog:1", "path": "/Games/One" }),
+            )
+            .unwrap()]),
+            roots: Some(json!({ "steamRoot": "/steam" })),
+            protected_roots: Some(vec!["/home/tester".to_string()]),
+            sweep: Some(Ok(json!({ "removed": 2, "refused": 0 }))),
+            installs: Some(installs(&ALL)),
+            running: Some(false),
+            native_end: Some(NativeCopyEnd::Removed),
+            ..Fake::default()
+        }
+    }
+
+    /// `fake` asked to remove `confirmed`: the answer and every call, in order.
+    async fn removal(fake: Fake, confirmed: &[SteamInstall]) -> (Value, Vec<String>, Arc<Fake>) {
+        let fake = Arc::new(fake);
+        let answer = remove_all_channel(env(&fake, &Shutdown::new()), &call(confirmed))
+            .await
+            .expect("an answer");
+        let calls = fake.calls();
+        (answer, calls, fake)
+    }
+
+    /// The reads every removal makes before it decides anything.
+    const READS: [&str; 3] = ["roots", "census", "installs"];
+
+    fn after_reads(rest: &[&str]) -> Vec<String> {
+        READS.iter().chain(rest).map(|s| s.to_string()).collect()
     }
 
     fn script(value: &Value) -> Result<Value, String> {
@@ -670,6 +1010,8 @@ mod tests {
                 .filter(|known| !known.is_null())
                 .map(|known| serde_json::from_value(known.clone()).expect("known installs"));
             let census_read = known.is_some();
+            // The recordings are of a title with a bottle and a bridge install.
+            let confirmed = installs(&[AcfSource::Bottle, AcfSource::Bridge]);
             let fake = Arc::new(Fake {
                 known,
                 roots: Some(facts["roots"].clone()).filter(Value::is_object),
@@ -680,11 +1022,13 @@ mod tests {
                     .map(strings)
                     .unwrap_or_default(),
                 sweep: Some(script(&step["input"]["sweep"])),
+                installs: Some(confirmed.clone()),
+                running: Some(false),
                 ..Fake::default()
             });
             let answer = remove_all_channel(
                 env(&fake, &Shutdown::new()),
-                std::slice::from_ref(&step["input"]["appName"]),
+                &[step["input"]["appName"].clone(), json!(confirmed)],
             )
             .await;
             let swept = fake.swept.lock().unwrap().clone();
@@ -700,39 +1044,236 @@ mod tests {
                 continue;
             }
             assert_eq!(answer, Ok(step["result"].clone()), "{id}");
+            // The recorded arguments, plus the two members the sweep gained.
             let sent: Vec<Value> = recorded
                 .iter()
-                .map(|call| call["args"][0].clone())
+                .map(|call| {
+                    let mut args = call["args"][0].clone();
+                    args["copies"] = json!([
+                        { "source": "bottle", "installPath": confirmed[0].install_path, "withBottle": false },
+                        { "source": "bridge", "installPath": confirmed[1].install_path, "withBottle": true },
+                    ]);
+                    args["nativeFollows"] = json!(false);
+                    args
+                })
                 .collect();
             assert_eq!(swept, sent, "{id}");
         }
     }
 
-    /// The census, the roots and the protected folders are each needed: without any one of them nothing is swept.
+    /// The census, the roots, the protected folders and the list are each needed: without any one of them nothing is
+    /// removed.
     #[tokio::test]
     async fn a_missing_fact_refuses_the_whole_sweep() {
-        let readable = || Fake {
-            known: Some(Vec::new()),
-            roots: Some(json!({ "steamRoot": "/steam" })),
-            protected_roots: Some(vec!["/home/tester".to_string()]),
-            sweep: Some(Ok(json!({ "removed": 1, "refused": 0 }))),
-            ..Fake::default()
-        };
-        for missing in ["census", "roots", "protected"] {
+        for missing in ["census", "roots", "protected", "installs"] {
             let mut fake = readable();
             match missing {
                 "census" => fake.known = None,
                 "roots" => fake.roots = None,
-                _ => fake.protected_roots = None,
+                "protected" => fake.protected_roots = None,
+                _ => fake.installs = None,
             }
-            let fake = Arc::new(fake);
-            let answer = remove_all_channel(env(&fake, &Shutdown::new()), &[json!(APP)]).await;
-            assert_eq!(answer, Ok(tally(0, 0, Some(SWEEP_FAILED))), "{missing}");
+            let (answer, calls, fake) = removal(fake, &installs(&ALL)).await;
+            assert_eq!(answer, tally(0, 0, Some(SWEEP_FAILED)), "{missing}");
             assert!(fake.swept.lock().unwrap().is_empty(), "{missing}");
+            for effect in ["running", "native", "settle", "forget"] {
+                assert!(!calls.iter().any(|c| c == effect), "{missing}: {effect}");
+            }
         }
+    }
+
+    #[tokio::test]
+    async fn a_running_game_or_a_check_that_cannot_tell_removes_nothing() {
+        for (running, word, kind) in [
+            (Some(true), GAME_RUNNING, "uninstall-refused-running"),
+            (None, CHECK_FAILED, "uninstall-check-failed"),
+        ] {
+            let fake = Fake {
+                running,
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+            assert_eq!(answer, tally(0, 0, Some(word)));
+            let notice = format!("notice {APP} {kind}");
+            assert_eq!(calls, after_reads(&["running", &notice]), "{word}");
+        }
+    }
+
+    /// The check looks under every install the game has now, also one that was not listed.
+    #[tokio::test]
+    async fn the_running_check_gets_every_install_the_game_has() {
+        let (_, _, fake) = removal(readable(), &installs(&[AcfSource::Bridge])).await;
+        let every: Vec<String> = installs(&ALL).into_iter().map(|i| i.install_path).collect();
+        assert_eq!(*fake.checked.lock().unwrap(), [every]);
+    }
+
+    #[tokio::test]
+    async fn three_installs_are_swept_then_the_native_one_then_settled() {
+        let (answer, calls, fake) = removal(readable(), &installs(&ALL)).await;
+        assert_eq!(answer, tally(3, 0, None));
+        assert_eq!(
+            calls,
+            after_reads(&["running", "sweep", "native", "forget", "settle"])
+        );
+        let swept = fake.swept.lock().unwrap().clone();
+        assert_eq!(swept.len(), 1);
+        assert_eq!(swept[0]["nativeFollows"], json!(true));
+        let sources: Vec<&Value> = swept[0]["copies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|c| &c["source"])
+            .collect();
+        assert_eq!(sources, [&json!("bottle"), &json!("bridge")]);
+    }
+
+    #[tokio::test]
+    async fn without_a_native_install_there_is_no_native_call_and_alone_no_sweep() {
+        let fake = readable();
+        let (_, calls, fake) =
+            removal(fake, &installs(&[AcfSource::Bottle, AcfSource::Bridge])).await;
+        assert_eq!(
+            calls,
+            after_reads(&["running", "sweep", "forget", "settle"])
+        );
+        assert_eq!(fake.swept.lock().unwrap()[0]["nativeFollows"], json!(false));
+
+        let (answer, calls, _) = removal(readable(), &installs(&[AcfSource::Native])).await;
+        assert_eq!(answer, tally(1, 0, None));
+        assert_eq!(calls, after_reads(&["running", "native", "settle"]));
+    }
+
+    #[tokio::test]
+    async fn an_entry_that_changed_is_refused_and_neither_leg_gets_it() {
+        for changed in ["path", "bottle", "shared", "asks"] {
+            let mut now = installs(&ALL);
+            let at = if changed == "asks" { 0 } else { 2 };
+            match changed {
+                "path" => now[at].install_path.push_str(" moved"),
+                "bottle" => now[at].bottle = None,
+                "shared" => now[at].folder_shared = true,
+                _ => now[at].steam_asks = false,
+            }
+            let fake = Fake {
+                installs: Some(now),
+                sweep: Some(Ok(json!({ "removed": 1, "refused": 0 }))),
+                ..readable()
+            };
+            let (answer, calls, fake) = removal(fake, &installs(&ALL)).await;
+            let swept = fake.swept.lock().unwrap().clone();
+            let sent = swept[0]["copies"].as_array().unwrap().len();
+            if changed == "asks" {
+                assert_eq!(answer, tally(1, 1, None), "{changed}");
+                assert!(!calls.iter().any(|c| c == "native"), "{changed}");
+                assert_eq!(sent, 2, "{changed}");
+            } else {
+                assert_eq!(answer, tally(2, 1, None), "{changed}");
+                assert_eq!(sent, 1, "{changed}");
+                assert_eq!(swept[0]["copies"][0]["source"], "bottle", "{changed}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_gone_entry_counts_neither_way_and_a_new_one_is_in_no_leg() {
+        // The bridge install went and nothing else was confirmed: no running check, nothing called.
+        let fake = Fake {
+            installs: Some(installs(&[AcfSource::Native, AcfSource::Bottle])),
+            ..readable()
+        };
+        let (answer, calls, _) = removal(fake, &installs(&[AcfSource::Bridge])).await;
+        assert_eq!(answer, tally(0, 0, None));
+        assert_eq!(calls, after_reads(&[]));
+
+        // Confirmed: native alone. The bottle and bridge installs appeared since.
+        let (answer, calls, fake) = removal(readable(), &installs(&[AcfSource::Native])).await;
+        assert_eq!(answer, tally(1, 0, None));
+        assert!(fake.swept.lock().unwrap().is_empty(), "{calls:?}");
+    }
+
+    #[tokio::test]
+    async fn a_sweep_that_fails_leaves_the_native_install() {
+        for reply in [
+            Ok(json!({ "removed": 1, "refused": 0, "error": "sweep failed" })),
+            Ok(json!({ "removed": 0, "refused": 0, "error": "invalid appId" })),
+            Ok(json!({ "removed": 1 })),
+            Ok(Value::Null),
+            Err("steambridge_uninstall:busy".to_string()),
+        ] {
+            let fake = Fake {
+                sweep: Some(reply.clone()),
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+            assert!(answer["error"].is_string(), "{reply:?}: {answer}");
+            assert!(!calls.iter().any(|c| c == "native"), "{reply:?}");
+            assert_eq!(
+                calls.last().map(String::as_str),
+                Some("settle"),
+                "{reply:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_native_end_decides_the_answer() {
+        for (end, want) in [
+            (
+                NativeCopyEnd::HandedToSteam,
+                json!({ "removed": 2, "refused": 0, "handedToSteam": true }),
+            ),
+            (
+                NativeCopyEnd::Refused,
+                json!({ "removed": 2, "refused": 1 }),
+            ),
+        ] {
+            let fake = Fake {
+                native_end: Some(end),
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+            assert_eq!(answer, want, "{end:?}");
+            assert_eq!(calls.last().map(String::as_str), Some("settle"));
+        }
+    }
+
+    /// The flag is forgotten only when the sweep removed something.
+    #[tokio::test]
+    async fn a_sweep_that_removed_nothing_keeps_the_forced_windows_flag() {
+        let fake = Fake {
+            sweep: Some(Ok(json!({ "removed": 0, "refused": 2 }))),
+            ..readable()
+        };
+        let (_, calls, _) = removal(fake, &installs(&ALL)).await;
+        assert!(!calls.iter().any(|c| c == "forget"), "{calls:?}");
+        assert_eq!(calls.last().map(String::as_str), Some("settle"));
+    }
+
+    #[tokio::test]
+    async fn a_held_game_answers_busy_and_the_claim_is_free_after_every_answer() {
         let fake = Arc::new(readable());
-        let answer = remove_all_channel(env(&fake, &Shutdown::new()), &[json!(APP)]).await;
-        assert_eq!(answer, Ok(tally(1, 0, None)));
+        let shutdown = Shutdown::new();
+        let held = GamesInFlight::default();
+        let env_over = || SteamBridgeEnv {
+            in_flight: held.clone(),
+            ..env(&fake, &shutdown)
+        };
+        let claim = held.claim(Runner::Steam, APP).expect("a free game");
+        assert_eq!(
+            remove_all_channel(env_over(), &call(&installs(&ALL))).await,
+            Ok(tally(0, 0, Some(BUSY)))
+        );
+        assert_eq!(
+            fake.calls(),
+            [format!("notice {APP} uninstall-refused-installing")]
+        );
+        drop(claim);
+
+        for _ in 0..2 {
+            let answer = remove_all_channel(env_over(), &call(&installs(&ALL))).await;
+            assert_eq!(answer, Ok(tally(3, 0, None)));
+            assert!(!held.is_held(Runner::Steam, APP));
+        }
     }
 
     /// The boundary the sidecar's schemas held: exactly one argument, and no unknown member in the route object.
@@ -753,6 +1294,41 @@ mod tests {
                 );
             }
         }
+        // `steamRemoveAllCopies` takes exactly two, and a list of one to three installs with no source twice.
+        let listed = json!(installs(&ALL));
+        let mut four = installs(&ALL);
+        four.push(install(AcfSource::Bridge));
+        let mut widened = listed.clone();
+        widened[0]["force"] = json!(true);
+        let mut unknown_source = listed.clone();
+        unknown_source[0]["source"] = json!("shared");
+        for args in [
+            vec![json!(APP)],
+            vec![json!(APP), listed.clone(), listed.clone()],
+            vec![json!(APP), json!([])],
+            vec![json!(APP), json!(four)],
+            vec![
+                json!(APP),
+                json!(installs(&[AcfSource::Bridge, AcfSource::Bridge])),
+            ],
+            vec![json!(APP), widened],
+            vec![json!(APP), unknown_source],
+            vec![json!(APP), json!({ "source": "native" })],
+        ] {
+            let error = remove_all_channel(env(&fake, &shutdown), &args)
+                .await
+                .expect_err("invalid arguments");
+            assert!(
+                error.starts_with(crate::ipc_contract::IPC_INVALID_ARGS_MARKER),
+                "{args:?}: {error}"
+            );
+        }
+        for name in [json!("../730"), json!(730)] {
+            assert_eq!(
+                remove_all_channel(env(&fake, &shutdown), &[name, listed.clone()]).await,
+                Ok(tally(0, 0, Some(INVALID_APP_ID)))
+            );
+        }
         let extra = [json!({ "appId": APP, "userRoute": "bridge", "path": "/x" })];
         assert_eq!(
             user_route_channel(env(&fake, &shutdown), &extra).await,
@@ -767,7 +1343,7 @@ mod tests {
         let shutdown = Shutdown::new();
         shutdown.token().cancel();
         assert_eq!(
-            remove_all_channel(env(&fake, &shutdown), &[json!(APP)]).await,
+            remove_all_channel(env(&fake, &shutdown), &call(&installs(&ALL))).await,
             Err("steamRemoveAllCopies:shutting-down".to_string())
         );
         assert_eq!(fake.calls(), Vec::<String>::new());

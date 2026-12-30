@@ -2506,11 +2506,11 @@ pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<V
     Ok(json!({ "live": live, "settings": settings }))
 }
 
-/// `steambridge_remove_all_copies`: the remove-all-copies sweep of one Steam title (96.3-12). The generated decode runs
-/// first (the shape zod sent); the crate decodes strictly again, then sweeps every install copy in turn (the safety
-/// pre-check over the TS-gathered facts, the copy's removal, the app's own per-game bridge bottle through the engine's
-/// guarded op) and makes the owner's one closing observe. The bottle is never an argument. Answers `{ removed, refused,
-/// error? }`; not macOS-only (a native copy is swept on every platform); a second sweep or uninstall of the same app
+/// `steambridge_remove_all_copies`: the bottle and bridge leg of the removal of one Steam title's installs (96.3-12;
+/// quick 261230-l5r). The generated decode runs first; the crate decodes strictly again, then removes the listed
+/// installs in turn (the safety pre-check over the gathered facts, the removal, the app's own per-game bridge bottle
+/// through the engine's guarded op) and, unless a native removal follows, makes the owner's one closing observe. The
+/// bottle is never an argument. Answers `{ removed, refused, error? }`; a second sweep or uninstall of the same app
 /// answers `steambridge_uninstall:busy`.
 pub(crate) fn rpc_steambridge_remove_all_copies(args: &[Value]) -> Result<Value, String> {
     SteambridgeRemoveAllCopiesArgs::from_args(args)?;
@@ -3151,7 +3151,13 @@ pub(crate) mod tests {
             "observe": {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "copies": [{
+                "source": "bottle",
+                "installPath": "/gamelib-steambridge-test-home/GameLibSteam/common/Game",
+                "withBottle": false
+            }],
+            "nativeFollows": false
         })
     }
 
@@ -3187,6 +3193,15 @@ pub(crate) mod tests {
             rpc_steambridge_remove_all_copies(&[with("observe", json!({ "roots": {} }))]),
             Err(bad.clone())
         );
+        for member in ["copies", "nativeFollows"] {
+            let mut call = remove_all_call("70");
+            call.as_object_mut().map(|call| call.remove(member));
+            assert_eq!(
+                rpc_steambridge_remove_all_copies(&[call]),
+                Err(bad.clone()),
+                "{member}"
+            );
+        }
         // ...and the crate's own strict decode refuses a planted bottle, which the generated one tolerates.
         assert_eq!(
             rpc_steambridge_remove_all_copies(&[with("bottle", json!("GameLibSteamBridge"))]),

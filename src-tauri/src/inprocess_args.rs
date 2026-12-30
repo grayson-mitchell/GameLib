@@ -2248,6 +2248,10 @@ pub(crate) struct SteambridgeRemoveAllCopiesArgs {
     pub(crate) app_name: String,
     pub(crate) removal: Value,
     pub(crate) observe: SteambridgeRemoveAllCopiesArgsObserve,
+    /// The confirmed bottle and bridge installs; the crate decodes each strictly.
+    pub(crate) copies: Vec<Value>,
+    #[serde(rename = "nativeFollows")]
+    pub(crate) native_follows: bool,
 }
 
 impl std::fmt::Debug for SteambridgeRemoveAllCopiesArgs {
@@ -2256,6 +2260,8 @@ impl std::fmt::Debug for SteambridgeRemoveAllCopiesArgs {
             .field("app_name", &self.app_name)
             .field("removal", &"<redacted>")
             .field("observe", &"<redacted>")
+            .field("copies", &"<redacted>")
+            .field("native_follows", &self.native_follows)
             .finish()
     }
 }

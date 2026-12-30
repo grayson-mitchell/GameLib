@@ -39,7 +39,9 @@ use gamelib_steamlaunch::ports::{
     Opener as LaunchOpenerPort, SteamWindow, NOT_READY,
 };
 use gamelib_steamlaunch::route::{AuthLease, BottleMonitors, LeaseRelease};
-use gamelib_steamlaunch::uninstall_route::{native_rule, NativeRule};
+use gamelib_steamlaunch::uninstall_route::{
+    native_rule, NativeCopyEnd, NativeRule, RemovalFacts, SteamInstall,
+};
 use serde_json::{json, Map};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -597,6 +599,42 @@ pub(crate) fn poll_roots_in_process(app_id: &str) -> Option<Value> {
     let tracked = registry().begin("uninstall-poll-roots").ok()?;
     let ctx = installed.bind(tracked.session());
     gamelib_steamlaunch::route::poll_roots(&ctx, &installed.hosts.route, app_id)
+}
+
+/// Every Steam install of `app_id` for the removal of all of them, whose caller is already on a plain thread. The
+/// same list as `getSteamInstallCopies`; `None` when it cannot be read.
+pub(crate) fn steam_installs_in_process(app_id: &str) -> Option<Vec<SteamInstall>> {
+    if !gamelib_steamlaunch::ops::valid_app_id(app_id) {
+        return None;
+    }
+    let installed = gamelib_steamlaunch::ctx::current()?;
+    let tracked = registry().begin("remove-all-installs").ok()?;
+    let ctx = installed.bind(tracked.session());
+    gamelib_steamlaunch::uninstall_route::steam_installs(&ctx, &installed.hosts.install, app_id)
+}
+
+/// The native leg of the removal of all installs, on a plain thread. Anything that stops it before the call is
+/// refused, never a removal.
+pub(crate) fn uninstall_native_copy_in_process(
+    app_id: &str,
+    facts: &RemovalFacts,
+) -> NativeCopyEnd {
+    if !gamelib_steamlaunch::ops::valid_app_id(app_id) {
+        return NativeCopyEnd::Refused;
+    }
+    let Some(installed) = gamelib_steamlaunch::ctx::current() else {
+        return NativeCopyEnd::Refused;
+    };
+    let Ok(tracked) = registry().begin("uninstall-native-copy") else {
+        return NativeCopyEnd::Refused;
+    };
+    let ctx = installed.bind(tracked.session());
+    gamelib_steamlaunch::uninstall_route::uninstall_native_copy(
+        &ctx,
+        &installed.hosts.install,
+        app_id,
+        facts,
+    )
 }
 
 /// `steamlaunch_play`: one Play of a Steam game (the whole `dispatchSteamLaunch`); the flight is Rust's own. A bridged

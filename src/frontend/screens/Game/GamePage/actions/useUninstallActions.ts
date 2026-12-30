@@ -6,6 +6,7 @@ import type { SteamInstallCopy } from 'common/types/steam'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
 import { useRowAction } from './rowAction'
+import { removeAllFailed } from './steamInstalls'
 import SteamInstallsConfirm from '../components/InstallTab/SteamInstallsConfirm'
 import type { SteamInstalls } from './useSteamInstalls'
 // The route classifier stays where the ⋮ menu keeps it; plan 09 moves it.
@@ -21,12 +22,15 @@ import { uninstallNeedsConfirm } from './steamUninstallConfirm'
  * reply fails closed, so the modal opens.
  * Remove all Steam installs asks the list again, then asks "Remove all Steam
  * installs?" with that list in the box, and is the only path to
- * `steamRemoveAllCopies` (quick 261230-l5r). The box never shows an old list.
+ * `steamRemoveAllCopies` (quick 261230-l5r). The box never shows an old list,
+ * and Yes sends exactly the list it showed.
  *
  * WR-05: the sweep runs through `useRowAction`, so a rejection, an `error`
  * answer or a refused root shows a failure under the danger zone and reaches the
  * log instead of becoming an unhandled rejection. A partial sweep counts as a
- * failure: an install is still on disk (D-18). Retry goes back through the box
+ * failure: an install is still on disk (D-18). `removeAllFailed` is the test;
+ * a refusal the shell said in a notice shows no second line. Retry goes back
+ * through the box
  * (D-13), never straight to the invoke, and opens it for even one remaining
  * install.
  *
@@ -85,17 +89,14 @@ export function useUninstallActions(
   }
 
   // quick-260821-le0 (Task 3): sweeps every Steam install of this title in one
-  // confirmed action.
-  async function onRemoveAllCopiesYesClick() {
-    await allCopiesRow.run(
-      async () => {
-        const result = await window.api.steamRemoveAllCopies(appName)
-        await refresh(runner)
-        await steamInstalls.refresh()
-        return result
-      },
-      (result) => Boolean(result.error) || result.refused > 0
-    )
+  // confirmed action. `installs` is the list the box showed, never a later one.
+  async function onRemoveAllCopiesYesClick(installs: SteamInstallCopy[]) {
+    await allCopiesRow.run(async () => {
+      const result = await window.api.steamRemoveAllCopies(appName, installs)
+      await refresh(runner)
+      await steamInstalls.refresh()
+      return result
+    }, removeAllFailed)
   }
 
   function confirmRemoveAll(installs: SteamInstallCopy[]) {
@@ -107,7 +108,10 @@ export function useUninstallActions(
       ),
       message: createElement(SteamInstallsConfirm, { installs }),
       buttons: [
-        { text: t('box.yes'), onClick: onRemoveAllCopiesYesClick },
+        {
+          text: t('box.yes'),
+          onClick: async () => onRemoveAllCopiesYesClick(installs)
+        },
         { text: t('box.no') }
       ]
     })

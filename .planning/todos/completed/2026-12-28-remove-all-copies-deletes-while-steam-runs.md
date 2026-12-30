@@ -18,3 +18,9 @@ deletes the native copy itself, so the open client can go on listing the game un
 
 Decide first whether it matters: the action is for a game with more than one copy, mostly on macOS. If so, hand the native copy to Steam
 by the same rule and delete only the other copies.
+
+## Resolution
+
+It matters: the button showed for every installed Steam game and deleted the Steam library's copy without Steam or a running check.
+Done in quick task 261230-l5r. It is now "Remove all Steam installs": shown only with more than one install, the box names each one, a
+running game refuses the whole removal, and the Steam library's copy goes the way Uninstall removes it.

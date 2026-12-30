@@ -44,3 +44,22 @@ export function parseSteamInstalls(reply: unknown): SteamInstallCopy[] {
   }
   return installs
 }
+
+// i18n-gate-exempt: the shell's IPC error words, compared and never rendered.
+const NOTICED_ERRORS = ['busy', 'game running', 'running check failed']
+
+/**
+ * Whether a "Remove all Steam installs" answer shows the row's failure line.
+ * `refused` above zero means that something the box listed is still there. An
+ * `error` shows it too, unless the shell has already said why in a notice of
+ * its own. An install handed to Steam is no failure: Steam's own box decides
+ * it.
+ */
+export function removeAllFailed(result: {
+  removed: number
+  refused: number
+  error?: string
+}): boolean {
+  if (result.refused > 0) return true
+  return result.error !== undefined && !NOTICED_ERRORS.includes(result.error)
+}

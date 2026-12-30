@@ -842,17 +842,25 @@ export interface NativeAsync {
     windowsBuildChosen?: boolean | null
   ) => Promise<SteamBridgeRouteVerdict>
   // Phase 98.3 (98.3-03): the three small Steam bridge channels, answered by the Rust shell (`steam_bridge_native`). A
-  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, a sweep's
-  // `invalid appId` or `sweep failed`.
+  // refusal is in the answer, never a rejection: an install size of `?? MB`, a route write's `error` word, or a
+  // removal's `invalid appId`, `sweep failed`, `busy`, `game running` or `running check failed`.
   getSteamInstallSize: (appId: string) => Promise<string>
   setSteamBridgeUserRoute: (args: {
     appId: string
     userRoute: 'bottle' | 'bridge' | null
     acknowledgeReason?: SteamBridgeRouteReason
   }) => Promise<{ ok: boolean; error?: string }>
+  // Removes the Steam installs the confirmation listed (quick 261230-l5r). `refused` above zero means that something
+  // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install.
   steamRemoveAllCopies: (
-    appName: string
-  ) => Promise<{ removed: number; refused: number; error?: string }>
+    appName: string,
+    copies: SteamInstallCopy[]
+  ) => Promise<{
+    removed: number
+    refused: number
+    handedToSteam?: true
+    error?: string
+  }>
   // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is
   // one string; anything but 1 to 10 digits makes no call and answers the closed value, as does any failure.
   steamDirectLaunchVerdict: (appId: string) => Promise<SteamDirectLaunchView>

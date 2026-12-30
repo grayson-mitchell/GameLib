@@ -997,6 +997,61 @@ describe('Danger zone (WR-05)', () => {
     expect(mockApi.logError).toHaveBeenCalledTimes(1)
   })
 
+  it('sends exactly the list the box showed, also when a newer one has arrived', async () => {
+    const game = makeGame('steam')
+    const yes = await openRemoveAllConfirm(game)
+    mockApi.getSteamInstallCopies.mockResolvedValue({
+      copies: [...TWO_INSTALLS, steamInstall('bottle')]
+    })
+    const button = buttonByText(renderDanger(game), REMOVE_ALL)
+    expect(button).toBeDefined()
+    await yes()
+
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledTimes(1)
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledWith(
+      '1234',
+      TWO_INSTALLS
+    )
+  })
+
+  it.each([
+    ['busy', { removed: 0, refused: 0, error: 'busy' }],
+    ['game running', { removed: 0, refused: 0, error: 'game running' }],
+    [
+      'running check failed',
+      { removed: 0, refused: 0, error: 'running check failed' }
+    ],
+    ['handed to Steam', { removed: 1, refused: 0, handedToSteam: true }]
+  ])('shows no failure line for an answer of %s', async (_name, answer) => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue(answer)
+    await (
+      await openRemoveAllConfirm(game)
+    )()
+
+    expect(failuresOf(renderDanger(game))).toHaveLength(0)
+    expect(mockApi.logError).not.toHaveBeenCalled()
+  })
+
+  it.each([['sweep failed'], ['invalid appId']])(
+    'shows the failure line for %s',
+    async (error) => {
+      const game = makeGame('steam')
+      mockApi.steamRemoveAllCopies.mockResolvedValue({
+        removed: 0,
+        refused: 0,
+        error
+      })
+      await (
+        await openRemoveAllConfirm(game)
+      )()
+
+      expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(
+        REMOVE_FAILED
+      )
+    }
+  )
+
   it('shows no failure for a clean sweep', async () => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 2, refused: 0 })

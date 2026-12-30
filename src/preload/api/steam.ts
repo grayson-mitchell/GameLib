@@ -35,8 +35,8 @@ export const handleSteamRequestNotice = frontendListenerSlot('steamRequestNotice
 /** @public reached only as `window.api.handleSteamAdoptionStatusChanged` through the preload api bundle, which knip cannot trace (Phase 81 D-07, D-03: the game page's adoption status, pushed live) */
 export const handleSteamAdoptionStatusChanged = frontendListenerSlot('steamAdoptionStatusChanged')
 export const setSteamBridgeUserRoute = makeHandlerInvoker('setSteamBridgeUserRoute')
-// quick-260821-le0 (Task 3): sweeps every recorded install root for a Steam
-// title in one action — registered on BOTH runtimes.
+// quick-260821-le0 (Task 3), quick 261230-l5r: removes the Steam installs of a
+// title that the confirmation listed, in one action.
 export const steamRemoveAllCopies = makeHandlerInvoker('steamRemoveAllCopies')
 // quick 261117-p38: "Launch without Steam" -- the eligibility verdict and the launch (sidecar-only).
 /** @public reached only as `window.api.steamDirectLaunchVerdict` through the preload api bundle, which knip cannot trace */
