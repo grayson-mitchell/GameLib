@@ -102,3 +102,19 @@ None.
 ## Self-Check: PASSED
 
 Commits `9190153ffe`, `64b7d579fb` and `0c28bb66fe` are ancestors of HEAD; the modified files are in them.
+
+## Live results, macOS, 2026-12-31
+
+Read from `gamelib.log` against the macOS log of which app was in front.
+
+| Verify ended | In front | Notification | As decided |
+| --- | --- | --- | --- |
+| 12:34:31 | VS Code (since 12:34:27) | sent | yes |
+| 12:36:52 | GameLib (since 12:35:09) | none | yes |
+| 12:37:14 | GameLib | none | yes |
+| 12:38:49 | VS Code (since 12:38:40) | sent | yes |
+
+- Checks 1 and 2 passed.
+- Check 3 is still owed: Wi-Fi went off during the run, but that Verify still ended clean, so nothing failed and the
+  connection was not looked at. Turn Wi-Fi off first, then press Verify within a few seconds.
+- Check 6 cannot be done: the game page has no way to stop a Verify.
