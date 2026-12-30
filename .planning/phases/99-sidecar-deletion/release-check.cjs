@@ -7,7 +7,8 @@
 //   <manifest json>: gh release download v<version> --pattern latest.json
 //
 // Reads those two files and nothing else: no network, no child process.
-// Clean: `ok <version> keys=6 assets=8 draft=<bool>`, exit 0. Otherwise one line per problem, exit 1.
+// Clean: `ok <version> keys=6 assets=11 draft=<bool>`, exit 0. Otherwise one line per problem, exit 1.
+// Releases up to 0.16.1 hold no `checks-passed-<platform>.txt` marks, so they now report three missing assets.
 // Exit 2: the arguments or the files cannot be read.
 'use strict'
 
@@ -18,6 +19,10 @@ const APP = 'aarch64.app.tar.gz'
 const DMG = 'aarch64.dmg'
 const APPIMAGE = 'amd64.AppImage'
 const SETUP = 'x64-setup.exe'
+
+// The release legs. Each leaves `checks-passed-<leg>.txt` once all its package checks passed, and
+// promote-updater-feed.yml refuses a release without all three.
+const LEGS = ['macos-latest', 'ubuntu-22.04', 'windows-latest']
 
 // Updater platform key -> the package its link must name.
 const PLATFORM_PACKAGE = {
@@ -31,11 +36,12 @@ const PLATFORM_PACKAGE = {
 
 const packageName = (version, suffix) => `GameLib_${version}_${suffix}`
 
-/** Every asset a release holds: each package, a signature for each the updater installs, and the manifest. */
+/** Every asset a release holds: each package, a signature for each the updater installs, a mark for each leg, and the manifest. */
 function expectedAssets(version) {
   return [
     ...[APP, DMG, APPIMAGE, SETUP].map((s) => packageName(version, s)),
     ...[APP, APPIMAGE, SETUP].map((s) => `${packageName(version, s)}.sig`),
+    ...LEGS.map((leg) => `checks-passed-${leg}.txt`),
     'latest.json'
   ]
 }
