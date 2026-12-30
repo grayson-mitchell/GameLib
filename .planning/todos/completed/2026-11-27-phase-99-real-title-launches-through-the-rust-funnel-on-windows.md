@@ -34,3 +34,8 @@ GOG, Epic or sideloaded game on Windows whose first program opens a second one a
 `the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends`): the first program had exited, its child was running, and
 PowerShell and the run both stayed open until the child ended. The test fails without `-Wait`. What is left is one look with a
 real title started from the game page: Playing must stay after the launcher closes and go back to Play when the game is closed.
+
+## Closed 2026-12-31
+
+Closed by the operator on the stub-game test. No real launcher-style title was run through GameLib's own `Start-Process`; that
+look is waived, not passed.

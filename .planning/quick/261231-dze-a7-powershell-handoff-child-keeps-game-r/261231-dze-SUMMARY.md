@@ -17,5 +17,6 @@ was running, PowerShell was still waiting and the run was still open; the run en
   passes an empty PATH, so it takes the direct spawn and never showed A7.
 - Seen red with `-Wait` removed ("PowerShell stopped waiting while the game's child was running"), then restored.
   The whole file: 20 of 20. The new test alone: 11 of 11. `cargo fmt --check` clean.
-- Not shown: a real launcher-style title started from the game page. The todo stays open for that.
+- Not shown: a real launcher-style title started from the game page. The operator waived
+  that look and closed the todo on the stub test, 2026-12-31.
 - Done inline, without the planner and executor agents. `graphify update` was not run.
