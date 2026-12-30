@@ -29,7 +29,7 @@ Finish waited for a library refresh that asked for a game update check (`checkFo
 sideload: it asks GOG, Epic, Amazon and Steam in turn. In `gamelib.log` of 2026-12-30 the same check, run at boot, took from
 20:21:08 to 20:21:19, about 11 seconds. The Finish press itself was not timed. The artwork lookup is not on the Finish path.
 
-## Fixed 2026-12-30, live check owed
+## Fixed 2026-12-30
 
 - Finish no longer asks for an update check; a sideloaded game has no updates.
 - The sideload list now follows its store, as the other stores' lists do. `addNewApp` is a send, so the quicker refresh could
@@ -39,4 +39,6 @@ A test covers each half, and both fail without the fix.
 
 ## Live check
 
-- [ ] Add a game through Add Game and press Finish. The window closes at once and the game is in the library.
+- [x] Add a game through Add Game and press Finish. The window closes at once and the game is in the library.
+
+Closed 2026-12-30: the live check passed on macOS (dev build).
