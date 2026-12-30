@@ -11,7 +11,9 @@
 //! missing, or lack the access token, refresh token or user id (a Warning under `Gog`, and the game still launches).
 //!
 //! **Tokens and the account** are on comet's argv (`--access-token`, `--refresh-token`, `--user-id`, `--username`: all four
-//! are `SENSITIVE_FLAGS`, so every line the runner logs of the command redacts their values) and comet's output is untrusted
+//! are `SENSITIVE_FLAGS`, so every line the runner logs of the command redacts their values). Each value is joined to its
+//! flag, `<flag>=<value>`, because comet reads an argument of its own that begins with a dash as an option, and a GOG token
+//! can begin with one: it then exited at once (quick 261230-qo8). comet's output is untrusted
 //! and may echo them: [`CometSink`] replaces both tokens and the user id ([`comet_secrets`]) with `<redacted>` before a line
 //! reaches the `comet` runner log (T-92-131). No token, user id or user name is in a log line or an answer here.
 
@@ -73,6 +75,11 @@ fn comet_secrets(access: &str, refresh: &str, user_id: &str) -> Vec<String> {
         .filter(|secret| !secret.is_empty())
         .map(str::to_string)
         .collect()
+}
+
+/// One of comet's arguments: `value` joined to its flag, so that a value beginning with a dash is not read as an option.
+fn joined(flag: &str, value: &str) -> String {
+    format!("{flag}={value}")
 }
 
 /// How much of the end of `text` could still become the start of a secret: the longest tail that is a proper prefix of one (at
@@ -259,14 +266,10 @@ pub async fn start<'a>(ctx: &'a GogCtx, host: &'a RunnerHost) -> Option<Comet<'a
     let args = RunnerCallArgs {
         stream_id: String::new(),
         command_parts: vec![
-            "--access-token".to_string(),
-            access,
-            "--refresh-token".to_string(),
-            refresh,
-            "--user-id".to_string(),
-            user_id,
-            "--username".to_string(),
-            username,
+            joined("--access-token", &access),
+            joined("--refresh-token", &refresh),
+            joined("--user-id", &user_id),
+            joined("--username", &username),
             "--quit".to_string(),
         ],
         runner: RunnerProps {

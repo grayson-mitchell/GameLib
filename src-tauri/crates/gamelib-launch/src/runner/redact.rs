@@ -790,6 +790,37 @@ mod tests {
         }
     }
 
+    /// Quick 261230-qo8: comet gets each value joined to its flag, because an argument of its own that begins with a
+    /// dash is read as an option.
+    #[test]
+    fn comets_joined_values_are_redacted_when_they_begin_with_a_dash() {
+        let parts = [
+            "--access-token=-Tsynth-access",
+            "--refresh-token=-synth-refresh",
+            "--user-id=-synth-user",
+            "--username=-synth name",
+            "--quit",
+        ];
+        assert_eq!(
+            line(&parts, "comet"),
+            "comet --access-token=<redacted> --refresh-token=<redacted> --user-id=<redacted> \
+             --username=<redacted> --quit"
+        );
+        let command = crate::runner::call_runner::powershell_command("comet.exe", &argv(&parts));
+        let got =
+            get_runner_call_without_credentials(&command, &[], &BTreeMap::new(), "powershell");
+        assert!(!got.contains("synth"), "{got}");
+        for flag in [
+            "--access-token",
+            "--refresh-token",
+            "--user-id",
+            "--username",
+        ] {
+            assert!(got.contains(&format!("{flag}=<redacted>")), "{flag}: {got}");
+        }
+        assert!(got.contains("--quit"), "{got}");
+    }
+
     #[test]
     fn redact_parts_redacts_by_exact_element() {
         for flag in SENSITIVE_FLAGS {
