@@ -130,7 +130,7 @@ fn valid_app_id(app_id: &str) -> bool {
 
 /// Every this many ticks an eligible poll restarts a download monitor that is not live
 /// (15 s at the 3 s tick): bounds the pgrep cost while Steam is down (80-REVIEW A/WR-09).
-const MONITOR_RESTART_TICKS: u32 = 5;
+pub(crate) const MONITOR_RESTART_TICKS: u32 = 5;
 
 /// quick 261029-sex: the nettop child exists only for macOS native polls that Steam downloads
 /// itself.

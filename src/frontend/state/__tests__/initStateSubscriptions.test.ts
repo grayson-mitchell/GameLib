@@ -155,6 +155,7 @@ const MOVED_LISTENERS = [
   'handleSteamBridgeRouteNotice',
   'handleEngineStateChanged',
   'handleSteamRequestNotice',
+  'handleSteamClientUpdates',
   'handleReadOnlyStoresNotice',
   'handleRemovalRefusedNotice',
   'handleSettingWriteFailed',

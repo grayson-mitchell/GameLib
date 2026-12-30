@@ -4,10 +4,10 @@ title: Downloads does not show an update that the Steam client runs by itself
 area: downloads
 severity: minor
 platform: any
-ready: human
+ready: live-gate
 files:
   - src/frontend/screens/DownloadManager/index.tsx
-  - src-tauri/src/downloads_steam.rs
+  - src-tauri/crates/gamelib-steampoll/src/client_updates.rs
 ---
 
 ## Problem
@@ -20,6 +20,23 @@ An install handed to Steam is similar: it leaves GameLib's queue at once, listed
 
 ## Solution
 
-To be decided by the operator: show Steam's own downloads in the Downloads page, without GameLib's pause and cancel, or
-leave them to Steam and say so in the notice. The game's manifest holds `BytesToDownload` and `BytesDownloaded`, but on
-macOS Steam did not rewrite them while it was downloading, only when the update started, paused or ended.
+**Decided by the operator on 2026-12-31:** show every update Steam runs, under "Managed by Steam" on the Downloads page.
+Pausing stays in Steam.
+
+**Built in quick 261231-gjo (2026-12-31).** Every 5 s GameLib reads the new part of Steam's `content_log.txt` and the
+manifests of the games it names. Both must say the update runs, because the manifest alone reads the same while an update
+runs, is paused, or was cut off by quitting Steam. An update handed to Steam from GameLib is listed too; an install handed to
+Steam already was. Only the live checks are left.
+
+**Live checks** (macOS first, a restarted `pnpm tauri:dev`; Windows and Linux are unproven):
+
+1. An update Steam starts by itself shows on the Downloads page within about 10 s, and its percent moves.
+2. Pausing it in Steam removes the row within about 20 s, and resuming brings it back.
+3. Quitting Steam in the middle removes the row within about 10 s.
+4. While the row is there, Play on that game works as before.
+5. When it finishes, the row and the update badge go, the game page shows the new version, and there is no toast or
+   notification.
+6. An update started from GameLib and handed to Steam shows with a Cancel. After Cancel, the game comes back with the note and
+   no button.
+7. GameLib started in the middle of a Steam update shows the row. The percent may be too low.
+8. Quitting GameLib with a row up leaves no `nettop`, and `gamelib.log` names nothing still running at the exit deadline.

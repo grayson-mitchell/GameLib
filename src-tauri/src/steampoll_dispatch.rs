@@ -36,6 +36,8 @@ pub(crate) fn steampoll_boot() {
     };
     // The running poll starts at boot (first probe after 5 s).
     facade.running.start();
+    // And the watch of the updates Steam runs by itself (first check after 5 s).
+    facade.client_updates.start();
 }
 
 /// `RunEvent::Exit`: cancel every poll and kill every monitor child, within `bound` (D-07, D-12).
@@ -47,6 +49,8 @@ pub(crate) fn steampoll_exit_shutdown(bound: Duration) -> bool {
     let registry = facade.registry.clone();
     let still = gamelib_steampoll::runtime::handle().block_on(registry.cancel_all_and_wait(bound));
     facade.polls.stop_all_monitors();
+    // The registry cancel ends the watch; this covers a check that overran the bound.
+    facade.client_updates.stop_monitors();
     still > 0
 }
 
@@ -319,7 +323,9 @@ mod tests {
     use gamelib_core::shutdown::Shutdown;
     use gamelib_steamlib::owner::{KnownFixReport, OwnerHost};
     use gamelib_steamlib::session::NativeOp;
+    use gamelib_steampoll::client_updates::CLIENT_UPDATES_POLL_KEY;
     use gamelib_steampoll::dispatch::facade;
+    use gamelib_steampoll::registry::PollKind;
     use serde_json::json;
 
     /// The poll facade is process-wide: tests that touch it take turns, and each starts without one.
@@ -415,6 +421,25 @@ mod tests {
         let bound = Duration::from_millis(3_500);
         assert!(!steampoll_exit_shutdown(bound));
         assert!(start.elapsed() < bound);
+    }
+
+    #[test]
+    fn boot_starts_the_watch_of_steams_updates_and_exit_ends_it() {
+        let _turn = facade_turn();
+        assert!(install_polls_over(
+            Arc::new(QuietPollHost),
+            profile(),
+            Some(quiet_owner())
+        ));
+        let registry = facade::current()
+            .expect("facade installed")
+            .registry
+            .clone();
+        steampoll_boot();
+        assert!(registry.is_active(PollKind::ClientUpdates, CLIENT_UPDATES_POLL_KEY));
+        assert!(!steampoll_exit_shutdown(Duration::from_millis(3_500)));
+        assert!(!registry.is_active(PollKind::ClientUpdates, CLIENT_UPDATES_POLL_KEY));
+        facade::reset_for_test();
     }
 
     #[test]

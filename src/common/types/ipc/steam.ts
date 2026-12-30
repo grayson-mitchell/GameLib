@@ -7,6 +7,7 @@ import type {
   SteamBottleResumeInstall,
   SteamBridgeKnownBadReason,
   SteamBridgeRouteReason,
+  SteamClientUpdatesPayload,
   SteamRequestNoticePayload,
   SteamSetupDownloadProgress
 } from '../steam'
@@ -46,6 +47,9 @@ export const steamFrontendMessagesArgs = {
   steamAdoptionStatusChanged: z.tuple([
     z.custom<SteamAdoptionStatusPayload>(isObject)
   ]),
+  // quick 261231-gjo: the updates the Steam client runs by itself, the whole list at every check.
+  // Sent only by the Rust watch (`gamelib-steampoll`, `client_updates.rs`).
+  steamClientUpdates: z.tuple([z.custom<SteamClientUpdatesPayload>(isObject)]),
   // Phase 51 Plan 03 (D-51-02/08): the one-time per-game notice fired when a game launches
   // through a stubbed interface, an identity fallback, or past a known-bad acknowledgement.
   // `userRoute` is sent back unchanged on acknowledgement so an override is never wiped.

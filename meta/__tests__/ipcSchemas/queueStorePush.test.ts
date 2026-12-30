@@ -44,6 +44,10 @@ const steamPush: FixtureTable<typeof steamFrontendMessagesArgs> = {
     ],
     invalid: [[], [1]]
   },
+  steamClientUpdates: {
+    valid: [[{ updates: [{ appName: '1', percent: 2 }], finished: ['3'] }]],
+    invalid: [[], [1]]
+  },
   steamBridgeRouteNotice: {
     valid: [
       [

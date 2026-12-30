@@ -29,6 +29,9 @@ fn poll_constants_hold_their_pinned_values() {
     assert_eq!(TICK_INTERVAL_MS, 3000);
     assert_eq!(RUNNING_POLL_INTERVAL_MS, 5000);
     assert_eq!(RUNNING_DRAIN_MS, 20_000);
+    assert_eq!(CLIENT_UPDATES_TICK_MS, 5000);
+    assert_eq!(CLIENT_UPDATES_SETTLE_TICKS, 2);
+    assert_eq!(CLIENT_UPDATES_UNKNOWN_TICKS, 12);
 }
 
 #[test]
