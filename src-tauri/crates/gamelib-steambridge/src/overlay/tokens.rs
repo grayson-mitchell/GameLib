@@ -75,6 +75,9 @@ pub struct OverlayEnvArgs {
     pub app_id: String,
     /// GameLib's `overlay_shim.dylib`.
     pub shim_path: String,
+    /// The GameLib `overlay_cmdtab.dylib`, inserted between the shim and Steam's loader: its hook only sees the events Steam
+    /// keeps when it is installed before Steam's. An unsafe value is dropped without an error, as the input module is.
+    pub cmdtab_path: Option<String>,
     /// Mac Steam's `Contents/MacOS` folder, which holds `steamloader.dylib` and `gameoverlayrenderer.dylib`.
     pub steam_bin_dir: String,
     /// The GameLib `overlay_input.dylib`, inserted after the renderer. An unsafe value, or any value beside a probe (WR-02),
@@ -117,7 +120,12 @@ pub fn overlay_env_values(args: &OverlayEnvArgs) -> Result<Vec<EnvEntry>, Overla
         (None, Some(path)) if safe_path(path) => Some(path),
         _ => None,
     };
-    let mut dyld = format!("{}:{loader}:{renderer}", args.shim_path);
+    let mut dyld = args.shim_path.clone();
+    if let Some(cmdtab) = args.cmdtab_path.as_deref().filter(|p| safe_path(p)) {
+        dyld.push(':');
+        dyld.push_str(cmdtab);
+    }
+    dyld.push_str(&format!(":{loader}:{renderer}"));
     if let Some(input) = input {
         dyld.push(':');
         dyld.push_str(input);
@@ -234,6 +242,7 @@ mod tests {
         OverlayEnvArgs {
             app_id: "620".to_string(),
             shim_path: "/r/overlay_shim.dylib".to_string(),
+            cmdtab_path: None,
             steam_bin_dir: "/s/MacOS".to_string(),
             input_module_path: None,
             probe: None,
@@ -268,6 +277,23 @@ mod tests {
             "DYLD_INSERT_LIBRARIES='/r/overlay_shim.dylib:/s/MacOS/steamloader.dylib:/s/MacOS/gameoverlayrenderer.dylib:/r/overlay_input.dylib'"
         );
         assert_eq!(tokens[1], "SteamOverlayGameId=620");
+    }
+
+    #[test]
+    fn the_cmdtab_module_goes_before_steams_dylibs_and_an_unsafe_one_is_dropped() {
+        let dyld = |cmdtab: &str| {
+            let mut a = args();
+            a.cmdtab_path = Some(cmdtab.to_string());
+            overlay_env_values(&a).expect("builds")[0].value.clone()
+        };
+        assert_eq!(
+            dyld("/r/overlay_cmdtab.dylib"),
+            "/r/overlay_shim.dylib:/r/overlay_cmdtab.dylib:/s/MacOS/steamloader.dylib:/s/MacOS/gameoverlayrenderer.dylib"
+        );
+        assert_eq!(
+            dyld("/r/a:b.dylib"),
+            "/r/overlay_shim.dylib:/s/MacOS/steamloader.dylib:/s/MacOS/gameoverlayrenderer.dylib"
+        );
     }
 
     #[test]

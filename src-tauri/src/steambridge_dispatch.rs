@@ -1147,7 +1147,7 @@ impl SessionDialogs for ShellSessionDialogs {
     }
 }
 
-/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window_with` (96.2-10): the raise (up to twelve attempts, then a
+/// [`WindowRaiser`] over `gamelib-launch`'s `raise_wine_window_following` (96.2-10): the raise (up to twelve attempts, then a
 /// settle re-raise) runs as a task of its own on the session runtime, holding the launch context's `wine-window-raise`
 /// registrant and ending on the shutdown token. Nothing happens before the launch context exists. Best effort: it never
 /// fails and never blocks the monitor.
@@ -1157,7 +1157,7 @@ struct ShellWindowRaiser {
 
 impl WindowRaiser for ShellWindowRaiser {
     fn raise(&self, _app_id: &str, target: &RaiseTarget, raised: RaisedSink) {
-        use gamelib_launch::raise::{raise_wine_window_with, RaiseArgs};
+        use gamelib_launch::raise::{raise_wine_window_following, GameTargets, RaiseArgs};
         let Some(launch) = (self.launch)() else {
             return;
         };
@@ -1166,9 +1166,17 @@ impl WindowRaiser for ShellWindowRaiser {
             pids: Some(target.pids.clone()),
             process_names: Some(target.process_names.clone()),
         };
+        // Each retry aims at the processes the monitor matches by then, not only the ones of the first match.
+        let latest = target.latest.clone();
+        let latest = move || {
+            latest().map(|now| GameTargets {
+                pids: now.pids,
+                names: now.process_names,
+            })
+        };
         // The answer (a future of the task's end) is not read: the raise is fire and forget.
         let _ = gamelib_steambridge::session::runtime::spawn_joined(async move {
-            raise_wine_window_with(&launch, args, move || raised()).await;
+            raise_wine_window_following(&launch, args, latest, move || raised()).await;
         });
     }
 }
@@ -5701,6 +5709,7 @@ mod session_tests {
             context: "bridge:206060".to_string(),
             pids: Vec::new(),
             process_names: Vec::new(),
+            latest: Arc::new(|| None),
         };
         // No pid and no name: the raise ends at once, whatever the platform.
         raiser.raise("206060", &target, Arc::new(|| {}));
@@ -5762,6 +5771,7 @@ mod session_tests {
             context: "bridge:206060".to_string(),
             pids,
             process_names: Vec::new(),
+            latest: Arc::new(|| None),
         };
 
         // No pid and no name: nothing is run, so nothing is told.

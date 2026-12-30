@@ -2973,7 +2973,8 @@ export const LIFECYCLE_NOOP_EXPORTS: readonly string[] = [
 // steam_api64.dll that no other list carried. Measured with objdump -p: of
 // its 29 imports, exactly these were missing, and Wine crashed on
 // `unimplemented function steam_api64.dll.SteamAPI_InitSafe` before HELLO.
-// x64-ONLY: the x86 wrapper (CSteamworks.dll) would additionally need
+// x64-ONLY as a set (quick 261230-f4k gave x86 SteamAPI_InitSafe alone): the x86
+// wrapper (CSteamworks.dll) would additionally need
 // SteamClient, GetHSteamUser/Pipe, VR_* and an x86 SteamClient015 object, and
 // no installed title launches x86, so x86 stays deferred (D-53-09).
 //
@@ -3052,6 +3053,35 @@ export const LIFECYCLE_NOOP_EXPORT_BODIES: Readonly<Record<string, string>> =
         lifecycleNoopBody(name, LIFECYCLE_NOOP_SPECS[name])
     ])
   )
+
+// quick 261230-f4k: what Portal (400) imports from the x86 steam_api.dll that the shim lacked, measured
+// over every import table in its install (engine.dll, launcher.dll, client.dll, gamepadui.dll,
+// ServerBrowser.dll). Wine stopped on `unimplemented function
+// steam_api.dll.SteamAPI_UseBreakpadCrashHandler`. Other Source games of the same SDK import the same
+// names. x86 only: x64 has seven of them already, and their bodies are shared, not copied. The flat API
+// is __cdecl (caller-cleans), so a `(void)` list is arity-safe on x86 too.
+export const X86_SOURCE_ENGINE_EXPORT_BODIES: Readonly<Record<string, string>> =
+  {
+    ...Object.fromEntries(
+      [
+        'SteamAPI_GetSteamInstallPath',
+        'SteamAPI_SetBreakpadAppID',
+        'SteamAPI_SetMiniDumpComment',
+        'SteamAPI_SetTryCatchCallbacks',
+        'SteamAPI_UseBreakpadCrashHandler',
+        'SteamAPI_WriteMiniDump'
+      ].map((name) => [name, LIFECYCLE_NOOP_EXPORT_BODIES[name]])
+    ),
+    SteamAPI_InitSafe: LEGACY_CSTEAMWORKS_X64_EXPORT_BODIES.SteamAPI_InitSafe,
+    SteamGameServer_GetIPCCallCount: lifecycleNoopBody(
+      'SteamGameServer_GetIPCCallCount',
+      'U'
+    )
+  }
+
+export const X86_SOURCE_ENGINE_EXPORTS: readonly string[] = Object.keys(
+  X86_SOURCE_ENGINE_EXPORT_BODIES
+).sort()
 
 /** Registry table capacity; overflow is counted and ignored (T-55-17). */
 export const CALLBACK_REGISTRY_CAPACITY = 512
@@ -7744,6 +7774,13 @@ static void *resolve_iface_by_exact_version(const char *version);
     LEGACY_CSTEAMWORKS_X64_EXPORTS.map(
       (name) => LEGACY_CSTEAMWORKS_X64_EXPORT_BODIES[name]
     ).join('\n') +
+    `\n#endif\n` +
+    // quick 261230-f4k: the x86 names a Source engine game imports.
+    `#if defined(__i386__)\n` +
+    `static const char g_gamelib_empty_string[] = "";\n` +
+    X86_SOURCE_ENGINE_EXPORTS.map(
+      (name) => X86_SOURCE_ENGINE_EXPORT_BODIES[name]
+    ).join('\n') +
     `\n#endif\n`
   const gameServerStubs = GAMESERVER_FLAT_STUBS.map(
     (name) => GAMESERVER_FLAT_STUB_BODIES[name]
@@ -9070,7 +9107,7 @@ function defExportNames(
   const bareAccessorExports = families.map((f) => bareAccessorName(f))
   // Phase 53: the generated flat C API and the Steamworks.NET lifecycle
   // no-ops are Win64-only (the modern lookup family is not: see below).
-  const x64Only: string[] =
+  const archOnly: string[] =
     arch === 'x64'
       ? [
           ...emitFlatExports(manifests).names,
@@ -9078,13 +9115,13 @@ function defExportNames(
           ...NETWORKING_UTILS_FLAT_INLINE_NAMES,
           ...LEGACY_CSTEAMWORKS_X64_EXPORTS
         ]
-      : []
+      : [...X86_SOURCE_ENGINE_EXPORTS]
   // quick 261120-rdo: the modern lookup family ships on both arches.
   return [
     ...FLAT_EXPORTS_SUPERSET,
     ...GAMESERVER_FLAT_STUBS,
     ...MODERN_LOOKUP_FLAT_EXPORTS,
-    ...x64Only,
+    ...archOnly,
     ...accessorExports,
     ...bareAccessorExports
   ]

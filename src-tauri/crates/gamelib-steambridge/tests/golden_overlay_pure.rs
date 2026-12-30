@@ -154,6 +154,7 @@ fn env_args(v: &Value) -> Result<OverlayEnvArgs, String> {
         app_id: text(v, "appId")?.to_string(),
         shim_path: text(v, "shimPath")?.to_string(),
         steam_bin_dir: text(v, "steamBinDir")?.to_string(),
+        cmdtab_path: None,
         input_module_path: optional_text(v, "inputModulePath")?,
         probe: v.get("probe").map(probe_from).transpose()?,
     })

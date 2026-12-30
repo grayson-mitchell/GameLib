@@ -154,6 +154,10 @@ pub struct LaunchTarget {
     pub installdir: String,
     #[serde(default)]
     pub workingdir: Option<String>,
+    /// PICS `config.launch.<n>.arguments`, raw (split at launch). Absent for an entry without any,
+    /// never `null`, which the read refuses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arguments: Option<String>,
 }
 
 /// The serde twin of the `.bridge` zod schema (`bridgeVerdictSchema`). As zod's non-strict objects do, an
@@ -220,7 +224,7 @@ fn string_record(value: Option<&Value>) -> bool {
 /// `z.string().min(1).max(512)`. Zod 4 counts code points, not UTF-16 units (the recorded `verdict` goldens
 /// hold 256 and 512 astral characters accepted, 513 refused), so a string of 257 astral characters is 514
 /// UTF-16 units and still valid.
-fn zod_len_ok(s: &str) -> bool {
+pub(crate) fn zod_len_ok(s: &str) -> bool {
     (1..=512).contains(&s.chars().count())
 }
 
@@ -239,7 +243,9 @@ fn zod_rules_hold(verdict: &BridgeVerdict, raw: &Map<String, Value>) -> bool {
         }
     }
     if let Some(target) = raw.get("launchTarget").and_then(Value::as_object) {
-        if target.get("workingdir") == Some(&Value::Null) {
+        if target.get("workingdir") == Some(&Value::Null)
+            || target.get("arguments") == Some(&Value::Null)
+        {
             return false;
         }
     }
@@ -247,6 +253,7 @@ fn zod_rules_hold(verdict: &BridgeVerdict, raw: &Map<String, Value>) -> bool {
         if !zod_len_ok(&target.executable)
             || !zod_len_ok(&target.installdir)
             || target.workingdir.as_deref().is_some_and(|w| !zod_len_ok(w))
+            || target.arguments.as_deref().is_some_and(|a| !zod_len_ok(a))
         {
             return false;
         }
@@ -322,6 +329,7 @@ pub fn set_launch_target(
     if !zod_len_ok(&target.executable)
         || !zod_len_ok(&target.installdir)
         || target.workingdir.as_deref().is_some_and(|w| !zod_len_ok(w))
+        || target.arguments.as_deref().is_some_and(|a| !zod_len_ok(a))
     {
         log::warn!(
             "bridgeVerdict: setBridgeLaunchTarget rejected an empty or oversized launch target for appId {app_id}"
@@ -343,6 +351,8 @@ pub fn set_launch_target(
                     == Some(target.installdir.as_str())
                 && current.get("workingdir").and_then(Value::as_str) == target.workingdir.as_deref()
                 && current.get("workingdir").is_some() == target.workingdir.is_some()
+                && current.get("arguments").and_then(Value::as_str) == target.arguments.as_deref()
+                && current.get("arguments").is_some() == target.arguments.is_some()
         });
     if identical {
         return Ok(true);
@@ -359,6 +369,9 @@ pub fn set_launch_target(
     );
     if let Some(workingdir) = &target.workingdir {
         launch_target.insert("workingdir".to_string(), Value::String(workingdir.clone()));
+    }
+    if let Some(arguments) = &target.arguments {
+        launch_target.insert("arguments".to_string(), Value::String(arguments.clone()));
     }
     record.insert("launchTarget".to_string(), Value::Object(launch_target));
     store.replace_bridge_record(app_id, Some(Value::Object(record)))
@@ -633,7 +646,7 @@ mod tests {
             "noticeAcknowledgedFor": "x",
             "limitedNoticeShown": true,
             "identityFallback": false,
-            "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w" },
+            "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w", "arguments": "-x" },
             "drm": "ceg",
             "mode": "steamclient-layer",
             "interfaceVersions": { "SteamUser": "SteamUser023" },
@@ -739,6 +752,7 @@ mod tests {
             executable: "a\\b.exe".to_string(),
             installdir: "G".to_string(),
             workingdir: workingdir.map(str::to_string),
+            arguments: None,
         }
     }
 
@@ -765,6 +779,21 @@ mod tests {
                 }
             }))
         );
+    }
+
+    #[test]
+    fn a_changed_argument_string_is_written_and_read_back() {
+        let store = Entries::with("70", json!({}));
+        let mut portal = target(None);
+        for arguments in [Some("-game portal"), Some("-game hl2"), None] {
+            portal.arguments = arguments.map(str::to_string);
+            assert_eq!(set_launch_target(&store, "70", &portal), Ok(true));
+            let read = read_bridge_verdict(&store, "70").expect("a record");
+            assert_eq!(read.launch_target.as_ref(), Some(&portal));
+        }
+        assert_eq!(store.writes(), 3);
+        assert_eq!(set_launch_target(&store, "70", &portal), Ok(true));
+        assert_eq!(store.writes(), 3);
     }
 
     #[test]

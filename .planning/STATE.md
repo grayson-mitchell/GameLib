@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T00:24:56.269Z"
+last_updated: "2026-12-30T00:25:51.214Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 2b2a5bc0fedf03116839e24312ddc56a3b5c95f9
+state_head: bdcc750baf781dfb67cdd93c8e492817cb3012a4
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2986,6 +2986,10 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-vij | Launch without Steam on Windows and Linux | 2026-12-29 | a329c45b8b | Needs Review | [261229-vij-launch-without-steam-on-windows-and-linu](./quick/261229-vij-launch-without-steam-on-windows-and-linu/) |
 | 261229-rcr | Rust code review: eleven fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows crash record, macOS sign-in retry, Windows test build) | 2026-12-29 | 1751803b | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
 | 261230-tdo | Open todos batch: twelve of thirteen ready-to-code todos closed (launch, Steam, bridge, vendored steam-vent); live checks in their own todo | 2026-12-30 | f4976f1f98 | Tests pass; not run live | [261230-tdo-open-todos-batch](./quick/261230-tdo-open-todos-batch/) |
+| 261230-cto | Cmd+Tab leaves a captured fullscreen game while the Steam overlay is open (new `overlay_cmdtab.dylib`) | 2026-12-30 | (this commit) | Live check owed | [261230-cto-cmd-tab-with-steam-overlay-open](./quick/261230-cto-cmd-tab-with-steam-overlay-open/) |
+| 261230-i41 | Bridge and bottled window raise follows game processes that start after the first match (Ranch Simulator's Unreal stub); overlay_pipeline=missing documented as expected | 2026-12-30 | 1367507c91 | live check passed | [261230-i41-bridge-window-raise-follows-late-game-pr](./quick/261230-i41-bridge-window-raise-follows-late-game-pr/) |
+| 261230-dbx | Bridge launches carry the arguments Steam starts the game with (Portal needs `-game portal`) | 2026-12-30 | (this commit) | Live check owed | [261230-dbx-bridge-launches-carry-steams-arguments](./quick/261230-dbx-bridge-launches-carry-steams-arguments/) |
+| 261230-f4k | The 32-bit Steam shim exports the eight names Portal and other Source engine games import | 2026-12-30 | (this commit) | Live check owed | [261230-f4k-x86-shim-source-engine-exports](./quick/261230-f4k-x86-shim-source-engine-exports/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 
 ## Deferred Items

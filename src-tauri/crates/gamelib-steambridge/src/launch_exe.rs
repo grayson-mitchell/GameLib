@@ -38,7 +38,7 @@ use gamelib_steaminstall::plan::STEAM_PICS_BULK_TIMEOUT_MS;
 use serde_json::Value;
 
 use crate::ports::BridgeCtx;
-use crate::verdict::{read_bridge_verdict, set_launch_target, LaunchTarget};
+use crate::verdict::{read_bridge_verdict, set_launch_target, zod_len_ok, LaunchTarget};
 
 /// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
 pub const DEFAULT_LAUNCH_BRANCH: &str = "public";
@@ -50,6 +50,8 @@ pub struct WindowsLaunch {
     pub installdir: Option<String>,
     /// PICS `config.launch.<n>.workingdir`: relative to the install dir, usually absent.
     pub workingdir: Option<String>,
+    /// PICS `config.launch.<n>.arguments`, raw. Portal needs its `-game portal`: without it the engine looks for `hl2`.
+    pub arguments: Option<String>,
 }
 
 /// `Object.values` over a PICS `config.launch`: integer-like keys ascending, then the rest. The member
@@ -150,6 +152,10 @@ pub fn pick_windows_launch(appinfo: Option<&Value>) -> Option<WindowsLaunch> {
         executable: chosen["executable"].as_str()?.to_string(),
         installdir: appinfo["config"]["installdir"].as_str().map(str::to_string),
         workingdir: non_empty(&chosen["workingdir"]),
+        // A control character or an oversized string is dropped, so it can neither reach the command line nor keep the rest
+        // of the target from being stored.
+        arguments: non_empty(&chosen["arguments"])
+            .filter(|a| !a.chars().any(char::is_control) && zod_len_ok(a)),
     })
 }
 
@@ -233,6 +239,7 @@ fn from_stored(target: LaunchTarget) -> WindowsLaunch {
         executable: target.executable,
         installdir: Some(target.installdir),
         workingdir: target.workingdir,
+        arguments: target.arguments,
     }
 }
 
@@ -248,6 +255,7 @@ fn record_launch(ctx: &BridgeCtx, app_id: &str, launch: &WindowsLaunch) -> bool 
         executable: launch.executable.clone(),
         installdir: installdir.to_string(),
         workingdir: launch.workingdir.clone(),
+        arguments: launch.arguments.clone(),
     };
     match set_launch_target(ctx.store.as_ref(), app_id, &target) {
         Ok(held) => held,
@@ -421,6 +429,42 @@ pub fn resolve_launch_working_dir(ctx: &BridgeCtx, app_id: &str) -> Option<PathB
             Some(install_root)
         }
     }
+}
+
+/// `splitLaunchArguments`: a whitespace split that honours double quotes. No shell semantics.
+pub fn split_launch_arguments(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_quote = false;
+    let mut has = false;
+    for ch in raw.chars() {
+        if ch == '"' {
+            in_quote = !in_quote;
+            has = true;
+        } else if !in_quote && ch.is_whitespace() {
+            if has {
+                out.push(std::mem::take(&mut cur));
+            }
+            cur.clear();
+            has = false;
+        } else {
+            cur.push(ch);
+            has = true;
+        }
+    }
+    if has {
+        out.push(cur);
+    }
+    out
+}
+/// The arguments Steam starts `app_id`'s exe with, from the stored target [`resolve_launch_exe`] recorded moments earlier.
+/// None for no stored target, no arguments, or a stored value with a control character.
+pub fn resolve_launch_arguments(ctx: &BridgeCtx, app_id: &str) -> Vec<String> {
+    stored_launch_target(ctx, app_id)
+        .and_then(|target| target.arguments)
+        .filter(|raw| !raw.chars().any(char::is_control))
+        .map(|raw| split_launch_arguments(&raw))
+        .unwrap_or_default()
 }
 
 /// `backfillBridgeLaunchTargets`: records a launch target for every installed bridge appId that lacks one,
@@ -756,6 +800,45 @@ mod tests {
             .join("Win32")
             .join("XComGame.exe");
         assert_eq!(exe, expected);
+    }
+
+    #[test]
+    fn the_picked_entrys_arguments_are_kept_and_an_unusable_string_is_dropped() {
+        let picked = |arguments: Value| {
+            let appinfo = json!({ "config": { "installdir": "Portal", "launch": {
+                "0": { "executable": "hl2.exe", "arguments": arguments, "config": { "oslist": "windows" } }
+            } } });
+            pick_windows_launch(Some(&appinfo))
+                .expect("an entry")
+                .arguments
+        };
+        assert_eq!(
+            picked(json!("-game portal")).as_deref(),
+            Some("-game portal")
+        );
+        for unusable in [
+            json!(""),
+            Value::Null,
+            json!(7),
+            json!("-a\n-b"),
+            json!("x".repeat(513)),
+        ] {
+            assert_eq!(picked(unusable.clone()), None, "{unusable}");
+        }
+    }
+
+    #[test]
+    fn the_stored_arguments_are_split_for_the_launch() {
+        let home = tempfile::tempdir().unwrap();
+        let mut portal = target("hl2.exe", "Portal");
+        portal["launchTarget"]["arguments"] = json!("-game portal");
+        let ctx = ctx_with(
+            home.path(),
+            &[("400", portal), ("70", target("g.exe", "G"))],
+        );
+        assert_eq!(resolve_launch_arguments(&ctx, "400"), ["-game", "portal"]);
+        assert!(resolve_launch_arguments(&ctx, "70").is_empty());
+        assert!(resolve_launch_arguments(&ctx, "71").is_empty());
     }
 
     #[test]

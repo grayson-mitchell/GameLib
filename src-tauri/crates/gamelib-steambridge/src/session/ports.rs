@@ -53,8 +53,21 @@ pub trait ProcessLister: Send + Sync + 'static {
     fn list(&self) -> BoxFuture<Result<String, &'static str>>;
 }
 
+/// The game's processes as one poll of the monitor matched them.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct GameProcesses {
+    /// The matched pids, as `ps` printed them.
+    pub pids: Vec<String>,
+    /// The distinct `.exe` names of the matched commands, in order of first appearance.
+    pub process_names: Vec<String>,
+}
+
+/// Answers the processes the monitor matched on its latest poll, `None` once the monitor is over. Called from any
+/// thread; quick, never blocking.
+pub type LatestProcesses = Arc<dyn Fn() -> Option<GameProcesses> + Send + Sync>;
+
 /// What the monitor hands the window raiser for a game it has just seen start.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct RaiseTarget {
     /// `bridge:<appId>` (`bottled-steam:<appId>` for a bottled session): the raiser's log context.
     pub context: String,
@@ -62,6 +75,9 @@ pub struct RaiseTarget {
     pub pids: Vec<String>,
     /// The distinct `.exe` names of the matched commands, in order of first appearance.
     pub process_names: Vec<String>,
+    /// The game's processes now. The first match can be a stub that never owns a window (Unreal's `<Game>.exe` starts
+    /// `<Game>-Win64-Shipping.exe` a second later), so a raiser that tries again reads this first (quick 261230-i41).
+    pub latest: LatestProcesses,
 }
 
 /// Brings the game's window to the front (quick/261024-g3m). Best effort: it never fails and never blocks the monitor.

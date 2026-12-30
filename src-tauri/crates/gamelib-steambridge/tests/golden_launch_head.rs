@@ -830,3 +830,74 @@ fn two_sequential_runs_hand_the_op_byte_equal_inputs() {
         "the two inputs are byte-equal"
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// Steam's launch arguments
+// ---------------------------------------------------------------------------------------------
+
+/// The command parts after the exe that `id`'s launch hands to the op when Steam's launch entry has `arguments`. The
+/// recordings predate the arguments, so only the op's input is read here, not the recorded differences.
+fn launched_args(id: &str, arguments: &str) -> Vec<String> {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    let mut case = cases.into_iter().find(|c| c.id == id).expect("the case");
+    let stores = &mut case.value["seed"]["stores"];
+    if stores.is_null() {
+        *stores = json!({});
+    }
+    stores["steam_metadata"] = json!({ "206060": {
+        "art_cover": "", "art_square": "", "extra": {},
+        "bridge": { "launchTarget": {
+            "executable": "LaunchFixture.exe",
+            "installdir": "Launch Fixture Game",
+            "arguments": arguments
+        } }
+    } });
+    let replayed = replay(&case);
+    assert_eq!(replayed.launched.len(), 1, "{id}: one launch");
+    replayed.launched[0]["commandParts"]
+        .as_array()
+        .expect("command parts")
+        .iter()
+        .skip(1)
+        .filter_map(|p| p.as_str().map(str::to_string))
+        .collect()
+}
+
+/// Portal is `hl2.exe -game portal`: without the arguments the engine looks for `hl2/gameinfo.txt` and stops.
+#[test]
+fn a_bridge_launch_carries_the_arguments_steam_starts_the_game_with() {
+    assert_eq!(launched_args(TRACER, "-game portal"), ["-game", "portal"]);
+    assert_eq!(
+        launched_args(TRACER, r#"-name "Oracle Player""#),
+        ["-name", "Oracle Player"]
+    );
+}
+
+#[test]
+fn a_known_fixs_arguments_follow_steams() {
+    assert_eq!(
+        launched_args("launch_head--known-fix-env-and-launch-args", "-game portal"),
+        ["-game", "portal", "-skipintro", "-windowed"]
+    );
+}
+
+/// They were written for the exe the fix replaces.
+#[test]
+fn an_overridden_exe_does_not_get_steams_arguments() {
+    assert_eq!(
+        launched_args(
+            "launch_head--known-fix-exe-override-applied",
+            "-game portal"
+        ),
+        ["-safe"]
+    );
+}
+
+/// A launch without Steam brings the same arguments in its verdict (`-windowed` here), so they must not come twice.
+#[test]
+fn a_launch_without_steam_does_not_get_the_arguments_twice() {
+    assert_eq!(
+        launched_args("launch_head--without-steam-applies", "-windowed"),
+        ["-windowed"]
+    );
+}
