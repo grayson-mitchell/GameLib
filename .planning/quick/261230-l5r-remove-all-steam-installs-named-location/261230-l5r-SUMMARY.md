@@ -192,7 +192,17 @@ None.
 ## Operator checks and notes
 
 **Live checks for the operator (macOS).** None blocks the merge. Start the app with `pnpm tauri:dev`. Use a small game that can be installed
-again and that has a Mac and a Windows version: install the Mac one in Steam and the Windows one in GameLib.
+again and that has a Mac and a Windows version. Order matters: install the Windows one in GameLib first (arrow beside Install, "Install with
+options…"), then the Mac one from Steam itself. The other way round does not work: once GameLib sees the Mac one, it offers no install.
+
+**Results, 2026-12-30 (macOS, WazHack 264160, Windows version first, then Mac version from Steam).**
+- 2 passed: the button showed with two installs (page speed not reported).
+- 3 and 4: the box's wording and paths were not reported back. The Desktop copy was still there after step 7.
+- 6 passed: started from Steam, the button stayed live, Yes gave the running notice, and the log says nothing was removed.
+- 7 passed: both folders, Steam's manifest and the bottle `GameLibSteamBridge-264160` were gone on disk, the other GameLib bottles stayed,
+  and Steam offered Install without a restart (log: UninstallApp accepted). The message count was not reported.
+- Still owed: 1, 5, 8, 9, 10, 11.
+
 1. Open a Steam game with one install, Install tab: there is no "Remove all Steam installs…". Uninstall is there.
 2. Open the game with two installs: the button is there, and the page opened as fast as before.
 3. Press it. The box shows both folders with their full paths, says that the bottle `GameLibSteamBridge-<number>` goes too, that mods go, and
