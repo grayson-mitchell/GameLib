@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-t3f: Verify says to restart Steam first for a game Steam has not loaded yet, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-t3f: Verify says to restart Steam first for a game Steam has not loaded yet, live check passed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3003,7 +3003,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-sgv | Delete the game page's dead invoke-timeout branches (nothing times out a renderer invoke any more) | 2026-12-30 | 8d2abedb9e | — | [261230-sgv-delete-dead-invoke-timeout-branches](./quick/261230-sgv-delete-dead-invoke-timeout-branches/) |
 | 261230-scz | Finish move removes, and Delete leftover no longer puts back, the partial temp file a killed rsync leaves; live check owed | 2026-12-30 | a6d1bfa167 | — | [261230-scz-clean-up-rsync-partial-temp-files-after-](./quick/261230-scz-clean-up-rsync-partial-temp-files-after-/) |
 | 261230-t3y | After a move, an Epic title's old folder is deleted although a DLC is recorded there, and the DLC's record follows the game; live check owed | 2026-12-30 | 3c3ec1c4f7 | — | [261230-t3y-epic-move-dlc-records-follow-the-game-an](./quick/261230-t3y-epic-move-dlc-records-follow-the-game-an/) |
-| 261230-t3f | Verify says to restart Steam first for a game GameLib installed that the running Steam has not loaded yet; live check owed | 2026-12-30 | c766c30c04 | — | [261230-t3f-verify-says-restart-steam-first-for-a-ga](./quick/261230-t3f-verify-says-restart-steam-first-for-a-ga/) |
+| 261230-t3f | Verify says to restart Steam first for a game GameLib installed that the running Steam has not loaded yet; live check passed | 2026-12-30 | c766c30c04 | — | [261230-t3f-verify-says-restart-steam-first-for-a-ga](./quick/261230-t3f-verify-says-restart-steam-first-for-a-ga/) |
 
 ## Deferred Items
 

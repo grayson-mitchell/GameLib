@@ -35,15 +35,15 @@ Verify reads the pending record first. While the running Steam has not loaded th
 "Steam hasn't picked up this game yet. Choose Restart Steam now on the game's page, then verify again.", or to sign in when
 Steam is signed out. Verify never restarts Steam by itself.
 
-## Live check (owed)
+## Live check: passed 2026-12-30 (operator, macOS)
 
-With a build that has the fix, Mac Steam open and signed in, and "steamExperimentalInstallApp" off (with it on, Steam may take
+The steps, with a build that has the fix, Mac Steam open and signed in, and "steamExperimentalInstallApp" off (with it on, Steam may take
 the install at once and nothing is pending):
 
 1. Uninstall WazHack, install it from GameLib. The game page shows "Restart Steam now"; without it the check proves nothing.
 2. Verify: the new message appears, not "Error Repairing".
 3. Press Restart Steam now, wait for Steam, Verify again: it finishes.
 
-Close this todo when all three pass.
+The operator reported a pass. Closed.
 
 Source: the `test: 32` gap entry in `98.5-UAT.md`. Kept out of Phase 98.5's gap closure by the operator (2026-12-22).

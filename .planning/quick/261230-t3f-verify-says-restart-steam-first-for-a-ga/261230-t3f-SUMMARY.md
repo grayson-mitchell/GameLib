@@ -37,5 +37,5 @@ replays unchanged. Clippy without warnings, `cargo fmt --check`, tsc, eslint (0 
 
 ## Not done
 
-- The live check is owed; its steps are in `todos/pending/2026-12-22-verify-refused-for-a-gamelib-installed-native-steam-game.md`.
+- Nothing owed: the live check passed on 2026-12-30 (operator, macOS); its steps are in `todos/completed/2026-12-22-verify-refused-for-a-gamelib-installed-native-steam-game.md`.
 - The work ran inline, without the planner and executor agents, in its own worktree: another session was editing the checkout.
