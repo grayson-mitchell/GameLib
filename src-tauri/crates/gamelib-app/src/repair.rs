@@ -45,6 +45,12 @@ pub const FAILED: Text = Text {
     default: "Error Repairing",
 };
 
+/// The computer is offline, so the verify did not finish.
+pub const OFFLINE: Text = Text {
+    key: "gamelib:gamepage.installTab.verifyResult.offline",
+    default: "You're offline. Verify needs an internet connection.",
+};
+
 /// The verify put damaged files right.
 pub const REPAIRED: Text = Text {
     key: "gamelib:steam.verify.repaired",
@@ -185,6 +191,9 @@ pub struct RepairLine {
 /// What a repair reaches. Every method may block; the caller runs [`repair`] on a plain thread.
 pub trait RepairPorts {
     fn is_online(&self) -> bool;
+    /// One fresh, bounded look at the connection: whether the computer is offline right now. [`repair`] takes it at most
+    /// once, and only after a failure. An implementation answers false when it cannot tell.
+    fn looks_offline(&self) -> bool;
     fn send_status(&self, update: &StatusUpdate);
     fn send_progress(&self, update: &ProgressUpdate);
     /// The game's title, for the notification.
@@ -628,6 +637,20 @@ pub fn repair<P: RepairPorts>(request: &RepairRequest, ports: &P) -> RepairRepor
             failed(Some(error));
             VerifyOutcome::Busy
         }
+        // A connection that dropped just before is no fault of the verify's.
+        Ended::Failed(error) if ports.looks_offline() => {
+            ports.notify(&title, &OFFLINE);
+            if let Some(error) = error {
+                app(RepairLevel::Error, &error);
+            }
+            app(
+                RepairLevel::Warning,
+                &format!(
+                    "The connection is down, so Verify could not finish for game '{app_name}'"
+                ),
+            );
+            VerifyOutcome::Offline
+        }
         Ended::Failed(error) => {
             failed(error);
             VerifyOutcome::Failed
@@ -665,6 +688,9 @@ mod tests {
     /// library when `native`.
     struct Fake {
         online: bool,
+        /// What the look at the connection after a failure finds.
+        down: bool,
+        looks: RefCell<u32>,
         native: bool,
         wait: Option<SteamWait>,
         validated: RefCell<u32>,
@@ -678,6 +704,8 @@ mod tests {
         fn answering(answer: Result<Value, String>) -> Self {
             Self {
                 online: true,
+                down: false,
+                looks: RefCell::default(),
                 native: false,
                 wait: None,
                 validated: RefCell::default(),
@@ -692,6 +720,10 @@ mod tests {
     impl RepairPorts for Fake {
         fn is_online(&self) -> bool {
             self.online
+        }
+        fn looks_offline(&self) -> bool {
+            *self.looks.borrow_mut() += 1;
+            self.down
         }
         fn send_status(&self, update: &StatusUpdate) {
             self.statuses.borrow_mut().push(update.status);
@@ -1203,6 +1235,118 @@ mod tests {
                 "{stderr}"
             );
         }
+    }
+
+    /// The three ways a verify fails: a call that answered nothing, an answered error and a helper's refusal line.
+    fn failures() -> [(Runner, Result<Value, String>); 3] {
+        [
+            (Runner::Gog, Err("gog_repair:failed".to_string())),
+            (Runner::Legendary, Ok(json!({ "error": "no" }))),
+            (
+                Runner::Gog,
+                Ok(json!({ "stderr": "Unable to repair game, no credentials", "stdout": "" })),
+            ),
+        ]
+    }
+
+    #[test]
+    fn repair_a_failure_with_the_connection_down_ends_as_offline() {
+        for (runner, answer) in failures() {
+            let shown = format!("{answer:?}");
+            let up = Fake::answering(answer.clone());
+            assert_eq!(run(runner, &up), of(VerifyOutcome::Failed), "{shown}");
+            assert_eq!(*up.notices.borrow(), [FAILED], "{shown}");
+
+            let mut down = Fake::answering(answer);
+            down.down = true;
+            assert_eq!(run(runner, &down), of(VerifyOutcome::Offline), "{shown}");
+            assert_eq!(*down.notices.borrow(), [OFFLINE], "{shown}");
+            assert_eq!(*down.statuses.borrow(), [REPAIRING, DONE], "{shown}");
+            // The failure's own text is still an error line.
+            assert_eq!(errors(&down), errors(&up), "{shown}");
+            assert!(!errors(&down).is_empty(), "{shown}");
+            let warnings: Vec<String> = down
+                .lines
+                .borrow()
+                .iter()
+                .filter(|line| line.level == RepairLevel::Warning)
+                .map(|line| line.message.clone())
+                .collect();
+            assert_eq!(
+                warnings,
+                [format!(
+                    "The connection is down, so Verify could not finish for game '{APP}'"
+                )],
+                "{shown}"
+            );
+        }
+    }
+
+    #[test]
+    fn repair_looks_at_the_connection_once_and_only_after_a_failure() {
+        for (runner, answer) in failures() {
+            for down in [false, true] {
+                let mut fake = Fake::answering(answer.clone());
+                fake.down = down;
+                run(runner, &fake);
+                assert_eq!(*fake.looks.borrow(), 1, "{answer:?}");
+            }
+        }
+
+        let stderr = |text: &str| Ok(json!({ "stderr": text, "stdout": "" }));
+        let damaged = lines_of(&[DAMAGED, ALL_DONE]);
+        for (runner, answer, outcome) in [
+            (Runner::Legendary, stderr(EPIC_OK), VerifyOutcome::Clean),
+            (Runner::Legendary, stderr(&damaged), VerifyOutcome::Repaired),
+            (
+                Runner::Gog,
+                stderr("[LINUX] INFO: Verifying files"),
+                VerifyOutcome::Finished,
+            ),
+            (Runner::Gog, stderr(""), VerifyOutcome::Unconfirmed),
+            (
+                Runner::Steam,
+                Ok(json!({ "partial": true })),
+                VerifyOutcome::PartlyChecked,
+            ),
+            (
+                Runner::Gog,
+                Err("gog_repair:already-running".to_string()),
+                VerifyOutcome::Busy,
+            ),
+            (
+                Runner::Steam,
+                Ok(json!({ "handedOffToSteam": true })),
+                VerifyOutcome::HandedOffToSteam,
+            ),
+            (
+                Runner::Steam,
+                Ok(json!({ "abort": true })),
+                VerifyOutcome::Stopped,
+            ),
+        ] {
+            let shown = format!("{answer:?}");
+            let mut fake = Fake::answering(answer);
+            fake.down = true;
+            assert_eq!(run(runner, &fake).outcome, outcome, "{shown}");
+            assert_eq!(*fake.looks.borrow(), 0, "{shown}");
+        }
+
+        let mut waiting = Fake::answering(Ok(json!({})));
+        waiting.down = true;
+        waiting.native = true;
+        waiting.wait = Some(SteamWait::Restart);
+        assert_eq!(
+            run(Runner::Steam, &waiting),
+            of(VerifyOutcome::NeedsSteamRestart)
+        );
+        assert_eq!(*waiting.looks.borrow(), 0);
+
+        let mut offline = Fake::answering(Err("unused".to_string()));
+        offline.down = true;
+        offline.online = false;
+        assert_eq!(run(Runner::Gog, &offline), of(VerifyOutcome::Offline));
+        assert_eq!(*offline.looks.borrow(), 0);
     }
 
     #[test]

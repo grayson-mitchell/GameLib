@@ -65,6 +65,8 @@ const SHUTTING_DOWN: &str = "repair:shutting-down";
 pub(crate) trait RepairShell: Send + Sync {
     /// Whether the online monitor says online.
     fn is_online(&self) -> bool;
+    /// One fresh, bounded look at the connection: whether the computer is offline right now.
+    fn looks_offline(&self) -> bool;
     /// The runner's library entry for the game, `None` for one it lacks.
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value>;
     /// The store's `<runner>_repair` op.
@@ -106,6 +108,10 @@ struct ProdPorts<'a> {
 impl RepairPorts for ProdPorts<'_> {
     fn is_online(&self) -> bool {
         self.env.shell.is_online()
+    }
+
+    fn looks_offline(&self) -> bool {
+        self.env.shell.looks_offline()
     }
 
     fn send_status(&self, update: &StatusUpdate) {
@@ -302,6 +308,10 @@ struct ProdShell {
 impl RepairShell for ProdShell {
     fn is_online(&self) -> bool {
         self.engine.is_online()
+    }
+
+    fn looks_offline(&self) -> bool {
+        tauri::async_runtime::block_on(crate::connectivity_native::looks_offline_now("verify"))
     }
 
     fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
@@ -861,6 +871,8 @@ mod tests {
     #[derive(Default)]
     struct Recording {
         offline: bool,
+        /// What the look at the connection after a failure finds.
+        down: bool,
         manifest: bool,
         wait: Option<SteamWait>,
         calls: Mutex<Vec<(&'static str, Value)>>,
@@ -875,6 +887,10 @@ mod tests {
     impl RepairShell for Recording {
         fn is_online(&self) -> bool {
             !self.offline
+        }
+
+        fn looks_offline(&self) -> bool {
+            self.down
         }
 
         fn library_entry(&self, _runner: &'static str, _app_name: &str) -> Option<Value> {
@@ -1120,6 +1136,23 @@ mod tests {
             refused,
             Err(invalid_args("repair", &["1"], &["invalid_value"]))
         );
+    }
+
+    #[test]
+    fn game_control_native_a_failure_with_the_connection_down_answers_offline() {
+        for (down, outcome) in [(true, "offline"), (false, "failed")] {
+            // Neither a bridge install nor a manifest: the verify fails.
+            let rig = rig(Recording {
+                down,
+                ..Recording::default()
+            });
+            let answered = tauri::async_runtime::block_on(repair_channel(
+                &[json!(APP), json!("steam")],
+                |request| repair_with(rig.env(), request),
+            ));
+            assert_eq!(answered, Ok(json!({ "outcome": outcome })), "{down}");
+            assert_eq!(rig.statuses(), FRAMES, "{down}");
+        }
     }
 
     #[test]

@@ -225,6 +225,11 @@ impl RepairPorts for Scripted<'_> {
         self.input["online"].as_bool().unwrap()
     }
 
+    /// The TypeScript never looked at the connection after a failure.
+    fn looks_offline(&self) -> bool {
+        false
+    }
+
     fn send_status(&self, update: &StatusUpdate) {
         self.is(json!({ "frontend": "gameStatusUpdate", "payload": update }));
     }
