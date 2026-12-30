@@ -17,10 +17,20 @@ use std::collections::HashSet;
 
 use gamelib_log::Level;
 use gamelib_store::json::{Json, Obj};
+use serde::Serialize;
 
 use crate::ctx::LegendaryCtx;
 use crate::disk::metadata::base_game_of;
 use crate::disk::{member, opt_member, read_json, Failure, Thrown};
+
+/// One game of the update list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Updateable {
+    pub app_name: String,
+    /// The version on offer, for a game and its installed DLC; `None` where the assets name no version.
+    pub target: Option<String>,
+}
 
 /// `String(value)` for a log argument: what the TS logger prints for a version, which is a string in every file
 /// legendary writes. A value that is not text is printed as JavaScript would, and an object or an array by its
@@ -173,6 +183,53 @@ fn dlc_as_their_games(
     games
 }
 
+/// The build version `assets` lists for the installed `app` on its installed platform, when it is a text or a number.
+fn offered_build(installed: &Json, assets: &Json, app: &str) -> Option<String> {
+    let platform = opt_member(installed.get(app), "platform")?.as_str()?;
+    let listed = assets.get(platform)?.as_array()?;
+    let asset = listed
+        .iter()
+        .find(|asset| opt_member(Some(asset), "app_name").and_then(Json::as_str) == Some(app))?;
+    let version = opt_member(Some(asset), "build_version")?;
+    matches!(version, Json::Str(_) | Json::Num(_)).then(|| js_text(Some(version)))
+}
+
+/// `games` with the version on offer of each: the game's build, then ` + <dlc>=<build>` for each installed DLC of it in
+/// the order of `installed.json`. Every installed DLC counts, outdated or not, so that the text stays the same when the
+/// game was updated and its DLC failed. The text is only compared and logged.
+fn with_versions(
+    ctx: &LegendaryCtx,
+    installed: &Json,
+    assets: &Json,
+    games: Vec<String>,
+) -> Vec<Updateable> {
+    // Each installed DLC with the game its metadata names; nothing is read when no game is listed.
+    let dlcs: Vec<(&str, String)> = match installed {
+        Json::Obj(records) if !games.is_empty() => records
+            .iter()
+            .filter(|(_, record)| opt_member(Some(record), "is_dlc") == Some(&Json::Bool(true)))
+            .filter_map(|(app, _)| Some((app.as_str(), base_game_of(&ctx.paths, app)?)))
+            .collect(),
+        _ => Vec::new(),
+    };
+    games
+        .into_iter()
+        .map(|app_name| {
+            let own = offered_build(installed, assets, &app_name);
+            let of_dlcs = dlcs
+                .iter()
+                .filter(|(_, base)| *base == app_name)
+                .filter_map(|(dlc, _)| {
+                    let build = offered_build(installed, assets, dlc)?;
+                    Some(format!("{dlc}={build}"))
+                });
+            let parts: Vec<String> = own.into_iter().chain(of_dlcs).collect();
+            let target = (!parts.is_empty()).then(|| parts.join(" + "));
+            Updateable { app_name, target }
+        })
+        .collect()
+}
+
 /// One file of the check: its document, or the warning `Failed to parse games from <file> with: <category>` and an
 /// empty object (the TS initial value).
 fn read_or_warn(ctx: &LegendaryCtx, path: &std::path::Path, file: &str) -> Json {
@@ -193,7 +250,8 @@ fn read_or_warn(ctx: &LegendaryCtx, path: &std::path::Path, file: &str) -> Json 
 
 /// The comparison over the two files of the config directory, the whole of `listUpdateableGames` after the run:
 /// `installed.json`, then `assets.json`, then the games (an outdated DLC is an update of its game), then the `Found N game(s) to update` line.
-pub fn check(ctx: &LegendaryCtx) -> Result<Vec<String>, Thrown> {
+/// Each game is answered with the version on offer.
+pub fn check(ctx: &LegendaryCtx) -> Result<Vec<Updateable>, Thrown> {
     let installed = read_or_warn(ctx, &ctx.paths.installed_json, "installed.json");
     let assets = read_or_warn(ctx, &ctx.paths.assets_json, "assets.json");
     let updateable = updateable_games(&installed, &assets, &mut |level, text| {
@@ -208,7 +266,7 @@ pub fn check(ctx: &LegendaryCtx) -> Result<Vec<String>, Thrown> {
             if updateable.len() != 1 { "s" } else { "" }
         ),
     );
-    Ok(updateable)
+    Ok(with_versions(ctx, &installed, &assets, updateable))
 }
 
 #[cfg(test)]

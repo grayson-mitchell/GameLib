@@ -1574,13 +1574,13 @@ pub enum UpdateCheckError {
     Thrown,
 }
 
-/// `listUpdateableGames()`: the app names with a newer build. Empty when not signed in, when the app is offline,
+/// `listUpdateableGames()`: the games with a newer build, each with the version on offer. Empty when not signed in, when the app is offline,
 /// when Epic is offline, when the run is aborted or fails (the failure is logged); otherwise `assets.json`, which
 /// `legendary list` has just refreshed, against `installed.json` ([`disk::assets::check`]).
 pub async fn list_updateable(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
-) -> Result<Vec<String>, UpdateCheckError> {
+) -> Result<Vec<disk::assets::Updateable>, UpdateCheckError> {
     list_updateable_bounded(ctx, host, &ReadBounds::DEFAULT).await
 }
 
@@ -1589,7 +1589,7 @@ pub async fn list_updateable_bounded(
     ctx: &LegendaryCtx,
     host: &RunnerHost,
     bounds: &ReadBounds,
-) -> Result<Vec<String>, UpdateCheckError> {
+) -> Result<Vec<disk::assets::Updateable>, UpdateCheckError> {
     if !disk::user::is_logged_in(&ctx.paths) || !ctx.launch.engine.is_online() {
         return Ok(Vec::new());
     }

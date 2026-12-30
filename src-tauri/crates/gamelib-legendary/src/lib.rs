@@ -370,12 +370,13 @@ async fn route(op: &str, args: &[Value], ctx: &LegendaryCtx) -> Result<Value, St
                 .map_err(|e| e.text().to_string())?;
             Ok(serde_json::json!({ "stderr": "", "stdout": "" }))
         }
-        // `listUpdateableGames()`: the app names with a newer build than the installed one. Arguments `[host]`.
-        // Answers an array of app names (empty when signed out, offline, aborted or failed).
+        // `listUpdateableGames()`: the games with a newer build than the installed one. Arguments `[host]`.
+        // Answers an array of `{ appName, target }`, the version on offer or null (empty when signed out, offline, aborted or
+        // failed).
         "legendary_list_updateable" => {
             let (host,) = decode::<(RunnerHost,)>(op, args)?;
             match library::list_updateable(ctx, &host).await {
-                Ok(names) => Ok(Value::Array(names.into_iter().map(Value::String).collect())),
+                Ok(games) => serde_json::to_value(games).map_err(|error| error.to_string()),
                 Err(library::UpdateCheckError::Run(e)) => Err(e.text().to_string()),
                 Err(library::UpdateCheckError::Thrown) => Err(format!("{op}:failed")),
             }

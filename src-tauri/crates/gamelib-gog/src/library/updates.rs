@@ -8,6 +8,7 @@
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::Json;
+use serde::Serialize;
 
 use super::branches::get_builds;
 use super::info_file::is_truthy;
@@ -32,14 +33,24 @@ pub struct MetaResponse {
     pub etag: Option<String>,
 }
 
+/// One game of the update list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Updateable {
+    pub app_name: String,
+    /// The version on offer: the etag of the served manifest, or the Linux installer's version. `None` where neither is
+    /// text.
+    pub target: Option<String>,
+}
+
 /// The answer of the Linux installer check. Only [`LinuxInstaller::Differs`] is an update: the TS counted an unanswered check
 /// (`false`) as one (delta `gog-linux-update-unknown-is-not-an-update`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinuxInstaller {
     /// GOG's Linux installer has the version the install has.
     Current,
-    /// GOG's Linux installer has another version.
-    Differs,
+    /// GOG's Linux installer has another version: that version, when it is text.
+    Differs(Option<String>),
     /// GOG did not answer, or lists no Linux installer.
     Unknown,
 }
@@ -102,16 +113,17 @@ pub async fn meta_response(
     })
 }
 
-/// `checkForGameUpdate`: the manifest answered 200 with an etag other than the install's.
+/// `checkForGameUpdate`: the manifest answered 200 with an etag other than the install's. That answer is the update;
+/// `None` is none.
 pub async fn check_for_game_update(
     ctx: &GogCtx,
     app_name: &str,
     platform: &str,
     etag: Option<&str>,
     token: Option<&Secret>,
-) -> Result<bool, GogHttpError> {
+) -> Result<Option<MetaResponse>, GogHttpError> {
     let meta = meta_response(ctx, app_name, platform, etag, token).await?;
-    Ok(meta.status == 200 && meta.etag.as_deref() != etag)
+    Ok((meta.status == 200 && meta.etag.as_deref() != etag).then_some(meta))
 }
 
 /// `checkForLinuxInstallerUpdate(appName, version)`: whether GOG's first Linux installer has the install's version.
@@ -125,10 +137,11 @@ pub async fn check_for_linux_installer_update(
     };
     for installer in installers_of(&response) {
         if installer.get("os").and_then(Json::as_str) == Some("linux") {
-            return if installer.get("version") == version {
+            let offered = installer.get("version");
+            return if offered == version {
                 LinuxInstaller::Current
             } else {
-                LinuxInstaller::Differs
+                LinuxInstaller::Differs(offered.and_then(Json::as_str).map(str::to_string))
             };
         }
     }
@@ -139,7 +152,7 @@ pub async fn check_for_linux_installer_update(
 pub async fn list_updateable(
     ctx: &GogCtx,
     host: &RunnerHost,
-) -> Result<Vec<String>, BuildsUnavailable> {
+) -> Result<Vec<Updateable>, BuildsUnavailable> {
     if !is_online(ctx) || !user::is_logged_in(ctx) {
         return Ok(Vec::new());
     }
@@ -171,12 +184,12 @@ pub async fn list_updateable(
         // an update (delta `gog-linux-update-unknown-is-not-an-update`).
         if platform == Some("linux") {
             let check = check_for_linux_installer_update(ctx, &app_name, game.get("version")).await;
-            if check == LinuxInstaller::Differs {
-                updateable.push(app_name);
+            if let LinuxInstaller::Differs(target) = check {
+                updateable.push(Updateable { app_name, target });
             }
             continue;
         }
-        let has_update = check_for_game_update(
+        let update = check_for_game_update(
             ctx,
             &app_name,
             platform.unwrap_or("undefined"),
@@ -185,8 +198,11 @@ pub async fn list_updateable(
         )
         .await
         .map_err(BuildsUnavailable)?;
-        if has_update {
-            updateable.push(app_name);
+        if let Some(meta) = update {
+            updateable.push(Updateable {
+                app_name,
+                target: meta.etag,
+            });
         }
     }
     log(

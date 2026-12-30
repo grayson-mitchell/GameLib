@@ -10,16 +10,19 @@
 //! queued it: the `updateGame` element with `unattended: true`, through the `downloads_enqueue` arm. A read that fails
 //! for a game queues nothing for it: the check never guesses that a game does not ignore updates.
 //!
-//! The auto-update attempt map ([`Attempts`]) is this module's: the check records each unattended Steam update it queued,
-//! and an attended one ([`clear_attempt`]) drops the record.
+//! The auto-update attempt records ([`Attempts`]) are this module's. The check records each unattended update it queued.
+//! An update the user starts drops the record of a Steam app ([`clear_attempt`]) and holds the auto-update of an Epic, GOG
+//! or Amazon game ([`hold_store_update`]).
 
 use super::*;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Mutex, MutexGuard};
 
 use gamelib_app::uninstall::Runner;
-use gamelib_app::updates::{check_updates, Level as LineLevel, Line, Scope, UpdatePorts};
+use gamelib_app::updates::{
+    check_updates, installed_version, Level as LineLevel, Line, Scope, StoreUpdate, UpdatePorts,
+};
 use gamelib_core::shutdown::Shutdown;
 use gamelib_downloads::element;
 use gamelib_engine::config::global_settings_merged;
@@ -121,12 +124,25 @@ impl UpdateShell for ProdShell {
 /// Recorded when the attempt had no known target build: it matches any target until cleared.
 const ANY_BUILD: &str = "*";
 
-/// The Steam apps an unattended update was queued for this session, each with the target build it was queued for. A
-/// queued update that fails leaves the game stale; without this the next check would queue the same build again. Process
-/// memory only, never persisted: a restart tries again.
+/// One Epic, GOG or Amazon game's attempts of this session.
+#[derive(Default)]
+struct StoreAttempt {
+    /// The installed version at the last attempt.
+    installed: Option<String>,
+    /// Every version tried, not only the last: a CDN that alternates between two would otherwise repeat a failed update.
+    tried: HashSet<String>,
+    /// The last attempt was for a version nobody has named yet.
+    unnamed: bool,
+}
+
+/// What was tried this session. A queued update that fails leaves the game out of date; without this the next check would
+/// queue it again. Process memory only, never persisted: a restart tries again.
 #[derive(Default)]
 pub(crate) struct Attempts {
+    /// The Steam apps an unattended update was queued for, each with the target build it was queued for.
     by_app: Mutex<HashMap<String, String>>,
+    /// The Epic, GOG and Amazon games an update was queued for, by runner word and app id.
+    by_game: Mutex<HashMap<(&'static str, String), StoreAttempt>>,
 }
 
 impl Attempts {
@@ -148,8 +164,53 @@ impl Attempts {
             .is_some_and(|build| build == ANY_BUILD || Some(build.as_str()) == target_build)
     }
 
+    /// Records an attempt at an Epic, GOG or Amazon update. Without a target it is one whose version is still to be named.
+    pub(crate) fn note_store_update(&self, update: &StoreUpdate) {
+        let mut games = self.games();
+        let record = games
+            .entry((update.runner.as_str(), update.app_id.to_string()))
+            .or_default();
+        record.installed = update.installed.map(str::to_string);
+        match update.target {
+            Some(target) => {
+                record.tried.insert(target.to_string());
+                record.unnamed = false;
+            }
+            None => record.unnamed = true,
+        }
+    }
+
+    /// Whether this Epic, GOG or Amazon update was already tried: its target was, or the installed version is the one of
+    /// the last attempt and that attempt or this listing names no version. A hold is settled here, for the version then on
+    /// offer. An empty or failed list reaches no record, so it forgets nothing.
+    pub(crate) fn store_update_tried(&self, update: &StoreUpdate) -> bool {
+        let mut games = self.games();
+        let key = (update.runner.as_str(), update.app_id.to_string());
+        let Some(record) = games.get_mut(&key) else {
+            return false;
+        };
+        // Only two known versions can differ: an unknown one is no proof that the game was updated.
+        let updated = matches!(
+            (record.installed.as_deref(), update.installed),
+            (Some(before), Some(now)) if before != now
+        );
+        let tried = update
+            .target
+            .is_some_and(|target| record.tried.contains(target))
+            || (!updated && (record.unnamed || update.target.is_none()));
+        if let (true, Some(target)) = (tried, update.target) {
+            record.tried.insert(target.to_string());
+            record.unnamed = false;
+        }
+        tried
+    }
+
     fn locked(&self) -> MutexGuard<'_, HashMap<String, String>> {
         self.by_app.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn games(&self) -> MutexGuard<'_, HashMap<(&'static str, String), StoreAttempt>> {
+        self.by_game.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
 
@@ -162,6 +223,17 @@ pub(crate) fn session_attempts() -> Arc<Attempts> {
 /// An attended update of a Steam app re-arms its auto-update.
 pub(crate) fn clear_attempt(app_id: &str) {
     session_attempts().clear(app_id);
+}
+
+/// An attended update of an Epic, GOG or Amazon game holds its auto-update for the version then on offer, so that a
+/// failure or a cancel is not followed by an automatic retry.
+pub(crate) fn hold_store_update(runner: Runner, app_id: &str, game_info: &Value) {
+    session_attempts().note_store_update(&StoreUpdate {
+        runner,
+        app_id,
+        installed: installed_version(game_info),
+        target: None,
+    });
 }
 
 /// What a check runs over.
@@ -228,6 +300,14 @@ impl UpdatePorts for ProdPorts<'_> {
 
     fn note_auto_update_attempt(&self, app_id: &str, target_build: Option<&str>) {
         self.attempts.note(app_id, target_build);
+    }
+
+    fn store_update_tried(&self, update: &StoreUpdate) -> bool {
+        self.attempts.store_update_tried(update)
+    }
+
+    fn note_store_update(&self, update: &StoreUpdate) {
+        self.attempts.note_store_update(update);
     }
 
     fn ignores_updates(&self, runner: Runner, app_id: &str) -> Result<bool, String> {
@@ -610,6 +690,267 @@ mod tests {
 
     fn input_of(case: &str) -> Value {
         goldens().remove(case).unwrap()["input"].clone()
+    }
+
+    /// A check input of the three stores alone: no Steam title, nothing listed yet.
+    fn stores_input() -> Value {
+        let mut input = input_of("on--each-runner");
+        input["steam"] = json!([]);
+        input["lists"] = json!({ "gog": [], "legendary": [], "nile": [] });
+        input["games"] = json!({});
+        input
+    }
+
+    /// Adds `entry` (a name, or a name with its target) to `runner`'s list, for a game installed at `version`.
+    fn list(input: &mut Value, runner: &str, entry: Value, version: &str) {
+        let app = entry
+            .as_str()
+            .or_else(|| entry["appName"].as_str())
+            .unwrap()
+            .to_string();
+        input["games"][format!("{runner}/{app}")] = json!({
+            "info": {
+                "runner": runner,
+                "app_name": app,
+                "title": format!("Title {app}"),
+                "art_cover": "",
+                "art_square": "",
+                "canRunOffline": true,
+                "is_installed": true,
+                "install": {
+                    "install_path": format!("/gamelib-golden/{runner}/{app}"),
+                    "platform": "windows",
+                    "version": version,
+                },
+            },
+            "ignoreGameUpdates": false,
+            "available": true,
+        });
+        input["lists"][runner].as_array_mut().unwrap().push(entry);
+    }
+
+    /// What one check over the three stores did.
+    struct Checked {
+        /// The queued games, each as `runner/app`.
+        queued: Vec<String>,
+        answer: Vec<String>,
+        effects: Vec<Value>,
+    }
+
+    /// One check over `input` in the session `attempts`. The queue holds nothing afterwards, which is what a failed or
+    /// cancelled update looks like to the next check.
+    fn store_check(attempts: &Arc<Attempts>, input: &Value) -> Checked {
+        let shell = Arc::new(fake(input.clone()));
+        let answer = check(&shell, &Shutdown::new(), attempts).unwrap();
+        let effects = shell.effects();
+        let queued = effects
+            .iter()
+            .filter_map(|effect| effect.pointer("/enqueue/params"))
+            .map(|params| {
+                let text = |key: &str| params[key].as_str().unwrap();
+                format!("{}/{}", text("runner"), text("appName"))
+            })
+            .collect();
+        Checked {
+            queued,
+            answer,
+            effects,
+        }
+    }
+
+    /// The update element of an update the user started for a listed game of `input`.
+    fn attended(input: &Value, runner: &str, app: &str) -> Value {
+        json!({
+            "type": "update",
+            "params": {
+                "appName": app,
+                "runner": runner,
+                "gameInfo": input["games"][format!("{runner}/{app}")]["info"],
+            },
+            "addToQueueTime": 1,
+            "startTime": 0,
+            "endTime": 0,
+        })
+    }
+
+    #[test]
+    fn updates_native_a_failed_store_update_is_queued_once() {
+        let mut input = input_of("on--each-runner");
+        input["steam"] = json!([]);
+        let attempts = Arc::new(Attempts::default());
+        let checks: Vec<Checked> = (0..5).map(|_| store_check(&attempts, &input)).collect();
+        let queued: Vec<&String> = checks.iter().flat_map(|checked| &checked.queued).collect();
+        assert_eq!(queued, ["gog/g1", "legendary/e1", "nile/n1"]);
+        for (index, checked) in checks.iter().enumerate() {
+            assert_eq!(checked.answer, ["g1", "e1", "n1"], "check {index}");
+            for (prefix, title) in [
+                ("Gog", "Title g1"),
+                ("Legendary", "Title e1"),
+                ("Nile", "Title n1"),
+            ] {
+                let skip = json!({
+                    "log": "info",
+                    "prefix": prefix,
+                    "message": format!(
+                        "Skipping auto-update for {title}: version ? already attempted this session"
+                    ),
+                });
+                let lines = checked.effects.iter().filter(|line| **line == skip).count();
+                assert_eq!(lines, usize::from(index > 0), "check {index}: {title}");
+            }
+        }
+    }
+
+    #[test]
+    fn updates_native_a_failed_attended_store_update_is_not_retried() {
+        // Ids of this test's own: the attempt map is the process's.
+        for (runner, app) in [
+            ("gog", "held-gog"),
+            ("legendary", "held-epic"),
+            ("nile", "held-amazon"),
+        ] {
+            let mut input = stores_input();
+            list(&mut input, runner, json!(app), "1");
+            downloads_native::note_queued_update(&attended(&input, runner, app));
+            for _ in 0..3 {
+                let checked = store_check(&session_attempts(), &input);
+                assert!(checked.queued.is_empty(), "queued {:?}", checked.queued);
+                assert_eq!(checked.answer, [app]);
+            }
+        }
+    }
+
+    /// The listing of `app` with the version on offer.
+    fn on_offer(app: &str, target: &str) -> Value {
+        json!({ "appName": app, "target": target })
+    }
+
+    /// One check over one listed game installed at `version`: whether it queued the game.
+    fn queues(attempts: &Arc<Attempts>, runner: &str, entry: Value, version: &str) -> bool {
+        let mut input = stores_input();
+        list(&mut input, runner, entry, version);
+        !store_check(attempts, &input).queued.is_empty()
+    }
+
+    /// The user starts an update of `app`, installed at `version`: the element the queue is handed, in the process's
+    /// attempt map.
+    fn user_updates(runner: &str, app: &str, version: &str) {
+        let mut input = stores_input();
+        list(&mut input, runner, json!(app), version);
+        downloads_native::note_queued_update(&attended(&input, runner, app));
+    }
+
+    #[test]
+    fn updates_native_a_failed_attended_update_after_a_failed_automatic_one_is_not_retried() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = session_attempts();
+        for (runner, app) in [("gog", "again-gog"), ("legendary", "again-epic")] {
+            assert!(queues(&attempts, runner, on_offer(app, "A"), "1"));
+            user_updates(runner, app, "1");
+            assert!(!queues(&attempts, runner, on_offer(app, "B"), "1"));
+            assert!(!queues(&attempts, runner, on_offer(app, "B"), "1"));
+        }
+        let app = "again-amazon";
+        assert!(queues(&attempts, "nile", json!(app), "1"));
+        user_updates("nile", app, "1");
+        assert!(!queues(&attempts, "nile", json!(app), "1"));
+    }
+
+    #[test]
+    fn updates_native_a_store_update_is_tried_again_for_another_version() {
+        for runner in ["gog", "legendary"] {
+            let attempts = Arc::new(Attempts::default());
+            let queued = ["A", "A", "B", "B", "A"]
+                .map(|to| queues(&attempts, runner, on_offer("g", to), "1"));
+            assert_eq!(queued, [true, false, true, false, false], "{runner}");
+        }
+    }
+
+    #[test]
+    fn updates_native_a_hold_is_settled_for_the_version_then_on_offer() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = session_attempts();
+        for (runner, app) in [("gog", "settled-gog"), ("legendary", "settled-epic")] {
+            user_updates(runner, app, "1");
+            assert!(!queues(&attempts, runner, on_offer(app, "A"), "1"));
+            assert!(queues(&attempts, runner, on_offer(app, "B"), "1"));
+        }
+    }
+
+    #[test]
+    fn updates_native_an_attended_update_that_worked_does_not_block_the_next_version() {
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = session_attempts();
+        for (runner, app) in [("gog", "worked-gog"), ("legendary", "worked-epic")] {
+            user_updates(runner, app, "1");
+            assert!(queues(&attempts, runner, on_offer(app, "C"), "2"));
+        }
+    }
+
+    #[test]
+    fn updates_native_an_amazon_update_that_worked_does_not_block_the_next_one() {
+        let attempts = Arc::new(Attempts::default());
+        assert!(queues(&attempts, "nile", json!("n"), "1"));
+        let mut failed = stores_input();
+        failed["lists"]["nile"] = json!({ "error": "offline" });
+        for not_listed in [stores_input(), failed] {
+            assert!(store_check(&attempts, &not_listed).queued.is_empty());
+            assert!(!queues(&attempts, "nile", json!("n"), "1"));
+        }
+        assert!(store_check(&attempts, &stores_input()).queued.is_empty());
+        assert!(queues(&attempts, "nile", json!("n"), "2"));
+        assert!(!queues(&attempts, "nile", json!("n"), "2"));
+    }
+
+    #[test]
+    fn updates_native_the_same_app_id_in_two_stores_is_two_games() {
+        let attempts = Arc::new(Attempts::default());
+        let mut input = stores_input();
+        list(&mut input, "gog", json!("x"), "1");
+        list(&mut input, "nile", json!("x"), "1");
+        assert_eq!(store_check(&attempts, &input).queued, ["gog/x", "nile/x"]);
+        assert!(store_check(&attempts, &input).queued.is_empty());
+
+        // Ids of this test's own: the attempt map is the process's.
+        user_updates("gog", "two-stores", "1");
+        let mut input = stores_input();
+        list(&mut input, "gog", json!("two-stores"), "1");
+        list(&mut input, "nile", json!("two-stores"), "1");
+        assert_eq!(
+            store_check(&session_attempts(), &input).queued,
+            ["nile/two-stores"]
+        );
+    }
+
+    /// A GOG attempt, or listing, of the game `g`.
+    fn gog_update<'a>(installed: Option<&'a str>, target: Option<&'a str>) -> StoreUpdate<'a> {
+        StoreUpdate {
+            runner: Runner::Gog,
+            app_id: "g",
+            installed,
+            target,
+        }
+    }
+
+    #[test]
+    fn updates_native_an_unknown_installed_version_is_no_proof_of_an_update() {
+        for (before, now) in [(None, Some("2")), (Some("1"), None), (None, None)] {
+            let attempts = Attempts::default();
+            attempts.note_store_update(&gog_update(before, None));
+            assert!(
+                attempts.store_update_tried(&gog_update(now, None)),
+                "{before:?} then {now:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn updates_native_a_listing_without_a_target_is_skipped_after_a_tried_named_one() {
+        let attempts = Attempts::default();
+        attempts.note_store_update(&gog_update(Some("1"), Some("A")));
+        assert!(attempts.store_update_tried(&gog_update(Some("1"), None)));
+        assert!(!attempts.store_update_tried(&gog_update(Some("2"), None)));
+        assert!(!attempts.store_update_tried(&gog_update(Some("1"), Some("B"))));
     }
 
     #[test]

@@ -9,6 +9,9 @@
 //! Steam has one detection pass for both of its lists: every stale title gets a badge, and only a stale bridge title
 //! that was not already tried for its target build is a candidate. An unattended Steam update is recorded as tried when
 //! it is queued (the TypeScript recorded it later, when the bridge ran it).
+//!
+//! Epic, GOG and Amazon updates are recorded too, by another rule that the port owns ([`StoreUpdate`]): a version that
+//! was already tried is not queued again, so a failed or cancelled update does not repeat with every check.
 
 use serde_json::Value;
 
@@ -39,11 +42,33 @@ pub struct Line {
     pub error: Option<String>,
 }
 
+/// One update of an Epic, GOG or Amazon game: an attempt at one, or the one a check could queue.
+#[derive(Debug, Clone, Copy)]
+pub struct StoreUpdate<'a> {
+    pub runner: Runner,
+    pub app_id: &'a str,
+    /// The installed version, from [`installed_version`].
+    pub installed: Option<&'a str>,
+    /// The version on offer, where the store names one.
+    pub target: Option<&'a str>,
+}
+
+/// The installed version of a game info: `install.versionEtag` when that is non-empty text (GOG, where two builds can
+/// carry the same version text), else `install.version` when that is non-empty text.
+pub fn installed_version(game_info: &Value) -> Option<&str> {
+    let install = game_info.get("install")?;
+    ["versionEtag", "version"].iter().find_map(|key| {
+        let version = install.get(key)?.as_str()?;
+        (!version.is_empty()).then_some(version)
+    })
+}
+
 /// Everything a check calls.
 pub trait UpdatePorts {
     /// The global `autoUpdateGames` setting.
     fn auto_update_games(&self) -> bool;
-    /// Epic, GOG and Amazon: the store's list of installed games with an update (a list of app names).
+    /// Epic, GOG and Amazon: the store's list of installed games with an update. An entry is an app name, or
+    /// `{ appName, target }` where the store names the version on offer.
     fn list_updateable(&self, runner: Runner) -> Result<Value, String>;
     /// One Steam update-detection pass: a list of update states.
     fn detect_steam_updates(&self) -> Result<Value, String>;
@@ -61,6 +86,10 @@ pub trait UpdatePorts {
     fn enqueue(&self, app_id: &str, game_info: &Value) -> Result<(), String>;
     /// Records that an unattended update of this Steam app was queued for `target_build`.
     fn note_auto_update_attempt(&self, app_id: &str, target_build: Option<&str>);
+    /// Whether this Epic, GOG or Amazon update was already tried this session, so that it is not queued again.
+    fn store_update_tried(&self, update: &StoreUpdate) -> bool;
+    /// Records that an unattended update of an Epic, GOG or Amazon game was queued.
+    fn note_store_update(&self, update: &StoreUpdate);
     /// Whether nothing more may be started (the app is exiting).
     fn stopped(&self) -> bool;
     fn log(&self, line: &Line);
@@ -122,9 +151,15 @@ fn say(ports: &dyn UpdatePorts, level: Level, scope: Scope, message: String, err
     });
 }
 
-/// Queues one candidate as an unattended update, unless the game ignores updates, is not on disk or is already queued.
-/// Answers whether it was queued.
-fn auto_update(ports: &dyn UpdatePorts, runner: Runner, app_id: &str) -> bool {
+/// Queues one candidate as an unattended update, unless the game ignores updates, is not on disk, is already queued or
+/// (Epic, GOG and Amazon) was already tried. `offered` is the version on offer of a store's listing; Steam passes none
+/// at all, as its attempts are filtered before this. Answers whether it was queued.
+fn auto_update(
+    ports: &dyn UpdatePorts,
+    runner: Runner,
+    app_id: &str,
+    offered: Option<Option<&str>>,
+) -> bool {
     let scope = Scope::Store(runner);
     let refused = |title: &str, error: &str| {
         let line = format!("Auto-update could not queue {title}: {error}");
@@ -162,6 +197,24 @@ fn auto_update(ports: &dyn UpdatePorts, runner: Runner, app_id: &str) -> bool {
         let line = format!("Skipping auto-update for {title}: already in the download queue");
         say(ports, Level::Info, scope, line, None);
     } else if wanted {
+        let update = offered.map(|target| StoreUpdate {
+            runner,
+            app_id,
+            installed: installed_version(&info),
+            target,
+        });
+        // Asked only for a game that would be queued now: a hold is not settled while the update is still in the queue.
+        if update
+            .as_ref()
+            .is_some_and(|update| ports.store_update_tried(update))
+        {
+            let line = format!(
+                "Skipping auto-update for {title}: version {} already attempted this session",
+                offered.flatten().unwrap_or("?")
+            );
+            say(ports, Level::Info, scope, line, None);
+            return false;
+        }
         say(
             ports,
             Level::Info,
@@ -170,7 +223,12 @@ fn auto_update(ports: &dyn UpdatePorts, runner: Runner, app_id: &str) -> bool {
             None,
         );
         match ports.enqueue(app_id, &info) {
-            Ok(()) => return true,
+            Ok(()) => {
+                if let Some(update) = &update {
+                    ports.note_store_update(update);
+                }
+                return true;
+            }
             Err(error) => refused(title, &error),
         }
     } else {
@@ -180,8 +238,31 @@ fn auto_update(ports: &dyn UpdatePorts, runner: Runner, app_id: &str) -> bool {
     false
 }
 
+/// One entry of a store's update list.
+struct Listed {
+    app_id: String,
+    /// The version on offer, where the store names one.
+    target: Option<String>,
+}
+
+/// One entry of a list reply (an app name, or `{ appName, target }`), or `None` when it is neither.
+fn listed_game(entry: &Value) -> Option<Listed> {
+    if let Some(app_id) = entry.as_str() {
+        return Some(Listed {
+            app_id: app_id.to_string(),
+            target: None,
+        });
+    }
+    let app_id = entry.get("appName")?.as_str()?.to_string();
+    let target = match entry.get("target") {
+        None | Some(Value::Null) => None,
+        Some(target) => Some(target.as_str()?.to_string()),
+    };
+    Some(Listed { app_id, target })
+}
+
 /// The store's list of games with an update.
-fn listed(ports: &dyn UpdatePorts, runner: Runner) -> Result<Vec<String>, String> {
+fn listed(ports: &dyn UpdatePorts, runner: Runner) -> Result<Vec<Listed>, String> {
     if runner == Runner::Sideload {
         let line = "listUpdateableGames not implemented on Sideload Library Manager".to_string();
         say(ports, Level::Warning, Scope::General, line, None);
@@ -190,18 +271,14 @@ fn listed(ports: &dyn UpdatePorts, runner: Runner) -> Result<Vec<String>, String
     let reply = ports.list_updateable(runner)?;
     reply
         .as_array()
-        .and_then(|list| {
-            list.iter()
-                .map(|app| app.as_str().map(str::to_string))
-                .collect()
-        })
+        .and_then(|list| list.iter().map(listed_game).collect())
         .ok_or_else(|| "the update list was not a list of app names".to_string())
 }
 
 /// Epic, GOG, Amazon and sideload: the badge list is also the candidate list.
 fn check_store(ports: &dyn UpdatePorts, runner: Runner, auto: bool) -> Vec<String> {
-    let badges = match listed(ports, runner) {
-        Ok(badges) => badges,
+    let games = match listed(ports, runner) {
+        Ok(games) => games,
         Err(error) => {
             let line = format!(
                 "checkGameUpdates: {} failed to list updateable games:",
@@ -212,14 +289,14 @@ fn check_store(ports: &dyn UpdatePorts, runner: Runner, auto: bool) -> Vec<Strin
         }
     };
     if auto {
-        for app_id in &badges {
+        for game in &games {
             if ports.stopped() {
                 break;
             }
-            auto_update(ports, runner, app_id);
+            auto_update(ports, runner, &game.app_id, Some(game.target.as_deref()));
         }
     }
-    badges
+    games.into_iter().map(|game| game.app_id).collect()
 }
 
 /// The candidates of a detection pass: the stale bridge titles not already tried for their target build, sorted.
@@ -286,7 +363,7 @@ fn check_steam(ports: &dyn UpdatePorts, auto: bool) -> Vec<String> {
                     if ports.stopped() {
                         break;
                     }
-                    if auto_update(ports, Runner::Steam, &state.app_id) {
+                    if auto_update(ports, Runner::Steam, &state.app_id, None) {
                         record_attempt(ports, state);
                     }
                 }
