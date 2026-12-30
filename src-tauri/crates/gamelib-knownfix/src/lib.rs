@@ -13,6 +13,7 @@
 
 pub mod catalogue;
 pub mod ctx;
+pub mod godot;
 pub mod jsvalue;
 pub mod launch;
 pub mod overlay;

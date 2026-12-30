@@ -881,7 +881,7 @@ impl RegistryRun for WineRegistryRun {
 }
 
 /// The launcher's [`WineRegistryRun`] over the context's wine core, or `None` when none is installed.
-fn wine_run(
+pub(crate) fn wine_run(
     ctx: &KnownFixCtx,
     game_settings: &Value,
     options: RunOptions,

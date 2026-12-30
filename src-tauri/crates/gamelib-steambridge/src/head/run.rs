@@ -63,7 +63,8 @@ use super::connectivity::check_now;
 use super::engine::{select_launch_engine_reasoned, EngineChoice, EngineRequest};
 use super::input::{HelperParts, LaunchParts};
 use super::known_fixes::{
-    apply, apply_dll_overrides, launch_command_parts, shim_feature_cfg_lines, with_user_game_env,
+    apply, apply_dll_overrides, apply_godot_default, launch_command_parts, shim_feature_cfg_lines,
+    with_user_game_env,
 };
 use super::notices::{
     normalise_cause, notify_already_launching, notify_bridge_limited, notify_drm_mode_failed,
@@ -1256,6 +1257,8 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         Some(&exe),
     )
     .await;
+    // Before the per-title table, so the bottle is read as earlier launches left it.
+    apply_godot_default(&*ctx.known_fix_ports, &ctx.known_fix, app_id, &fixed, &exe).await;
     // 53-19 (D-53-06): the measured per-title DLL override in this appId's own bridge bottle. Never fails either.
     let launch_settings =
         apply_dll_overrides(&*ctx.known_fix_ports, &ctx.known_fix, app_id, fixed).await;

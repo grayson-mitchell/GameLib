@@ -438,6 +438,17 @@ async fn launch_inner(
         }
     }
 
+    // The Godot default (`gamelib_knownfix::godot`), once the program that runs is known.
+    let program = program::launch_program(&launch_argv);
+    gamelib_knownfix::godot::apply_launch_default(
+        &ctx.launch.knownfix,
+        app_name,
+        gamelib_knownfix::types::Runner::Gog,
+        &settings,
+        program.as_deref(),
+    )
+    .await;
+
     send_game_status(ctx, app_name, "playing");
 
     // Comet runs beside the game when the rules allow it (D-17).

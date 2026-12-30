@@ -49,8 +49,8 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_steambridge::head::known_fixes::{
-    apply, apply_dll_overrides, launch_command_parts, settings_value, shim_feature_cfg_lines,
-    with_user_game_env,
+    apply, apply_dll_overrides, apply_godot_default, launch_command_parts, settings_value,
+    shim_feature_cfg_lines, with_user_game_env,
 };
 use gamelib_steambridge::head::ports::WineRun;
 use gamelib_store::host::StoreHost;
@@ -658,4 +658,47 @@ fn a_failed_dll_override_write_logs_its_code_and_never_its_stderr() {
         "Steam 3410180: DLL override nvapi64 did not confirm success (code=1)"
     );
     assert!(!line.contains(marker) && !line.contains(&home.text()));
+}
+
+/// The Godot default on the bridge: a Godot exe gets the one nvapi64 write through the bridge's own wine command, and an exe
+/// of another engine gets none.
+#[test]
+fn a_godot_exe_gets_the_nvapi64_override_in_the_bridge_bottle() {
+    let (cases, _) = family();
+    let case = case_named(
+        &cases,
+        "known_fixes--dll-override-other-apps-and-a-failed-write",
+    );
+    let home = FakeHome::for_case(case);
+    let log = ReplayLog::new();
+    let fix = build_ctx(&home, &log);
+    let ports = ReplayKnownFixPorts::new(Scripted::new(case, &home), Box::new(wine_ok));
+    let settings = settings_of(&home, &case.steps()[0].input()["settings"]);
+    let dir = PathBuf::from(home.text()).join("godot-default");
+    std::fs::create_dir_all(&dir).unwrap();
+    let other = dir.join("Other.exe");
+    std::fs::write(&other, "MZ nvapi_QueryInterface").unwrap();
+    let godot = dir.join("Some Godot Game.exe");
+    std::fs::write(&godot, "MZ Godot Engine v4.4 nvapi_QueryInterface").unwrap();
+
+    runtime().block_on(apply_godot_default(&ports, &fix, "999", &settings, &other));
+    assert!(ports.take_wine_commands().is_empty());
+    runtime().block_on(apply_godot_default(&ports, &fix, "999", &settings, &godot));
+    let commands = ports.take_wine_commands();
+    assert_eq!(commands.len(), 1, "{commands:?}");
+    assert_eq!(
+        commands[0]["commandParts"],
+        json!([
+            "reg",
+            "add",
+            "HKEY_CURRENT_USER\\Software\\Wine\\AppDefaults\\Some Godot Game.exe\\DllOverrides",
+            "/v",
+            "nvapi64",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "",
+            "/f"
+        ])
+    );
 }

@@ -797,6 +797,16 @@ async fn launch_inner(
         command = set_flag(command, "--ubisoft");
     }
 
+    // The Godot default (`gamelib_knownfix::godot`), once the program that runs is known.
+    gamelib_knownfix::godot::apply_launch_default(
+        &ctx.launch.knownfix,
+        app_name,
+        gamelib_knownfix::types::Runner::Legendary,
+        &settings,
+        game_program.as_deref(),
+    )
+    .await;
+
     send_game_status(ctx, app_name, "playing");
 
     // The capture is bounded and its text is never logged (quick 261111-8b5).
