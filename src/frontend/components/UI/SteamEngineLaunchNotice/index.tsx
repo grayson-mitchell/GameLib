@@ -66,6 +66,7 @@ type RequestKind =
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
   | 'uninstall-failed'
+  | 'uninstall-bottle-left'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
   | 'adopt-restart-quit-timeout'
@@ -88,6 +89,7 @@ const REQUEST_KINDS: readonly string[] = [
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
   'uninstall-failed',
+  'uninstall-bottle-left',
   'adopt-restart-game-running',
   'adopt-restart-busy',
   'adopt-restart-quit-timeout',
@@ -120,9 +122,15 @@ interface ShownRequest {
   /** 90.5 IN-06: the Undo write failed, so the notice now says to turn the setting on by hand */
   undoFailed?: boolean
   code?: number
+  /** quick 261230-l5r: the bridge bottle that could not be deleted */
+  bottle?: string
   seq: number
   phase: NoticePhase
 }
+// quick 261230-l5r: the left-bottle notice is persistent too. It is the only place
+// that says the bottle is still there, so it leaves on dismiss or replacement only.
+const isPersistentKind = (k: RequestKind): boolean =>
+  isBridgeWaitKind(k) || k === 'uninstall-bottle-left'
 
 const AUTO_HIDE_MS = 8000
 const TOAST_CLASS = 'steamEngineLaunchNotice'
@@ -452,6 +460,7 @@ export default function SteamEngineLaunchNotice() {
       title: typeof n.title === 'string' ? n.title : '',
       ...(n.launchWithoutSteam === true ? { launchWithoutSteam: true } : {}),
       ...(typeof n.code === 'number' ? { code: n.code } : {}),
+      ...(typeof n.bottle === 'string' ? { bottle: n.bottle } : {}),
       ...(n.kind === 'direct-launch-exit-steam-took-over'
         ? { turnedOff: n.turnedOff === true }
         : {}),
@@ -619,7 +628,7 @@ export default function SteamEngineLaunchNotice() {
   const requestPhase = shownRequest?.phase
   useEffect(() => {
     if (!shownRequest || shownRequest.phase !== 'in') return
-    if (isBridgeWaitKind(shownRequest.kind)) return
+    if (isPersistentKind(shownRequest.kind)) return
     if (hoveredRequest || waitingRequest) return
     const startedAt = Date.now()
     const id = setTimeout(
@@ -823,6 +832,12 @@ export default function SteamEngineLaunchNotice() {
           "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
           { game }
         )
+      case 'uninstall-bottle-left':
+        return t(
+          'steam.uninstall.bottleLeft',
+          'The CrossOver bottle {{bottle}} of {{game}} could not be deleted. You can delete it in CrossOver.',
+          { bottle: req.bottle, game }
+        )
       case 'adopt-restart-game-running':
         return t(
           'steam.adoptRestart.gameRunning',
@@ -954,13 +969,14 @@ export default function SteamEngineLaunchNotice() {
         overlay: false,
         paused: hoveredRequest,
         waiting: waitingRequest,
-        persistent: isBridgeWaitKind(shownRequest.kind),
+        persistent: isPersistentKind(shownRequest.kind),
         icon:
           isBridgeWaitKind(shownRequest.kind) ||
           shownRequest.kind === 'launch-steam-updating'
             ? faHourglassHalf
             : shownRequest.kind.startsWith('direct-launch-') ||
-                shownRequest.kind === 'launch-not-started'
+                shownRequest.kind === 'launch-not-started' ||
+                shownRequest.kind === 'uninstall-bottle-left'
               ? faTriangleExclamation
               : faRightToBracket,
         title: isBridgeWaitKind(shownRequest.kind)

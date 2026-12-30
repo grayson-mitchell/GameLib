@@ -53,13 +53,15 @@ const NOTICED_ERRORS = ['busy', 'game running', 'running check failed']
  * `refused` above zero means that something the box listed is still there. An
  * `error` shows it too, unless the shell has already said why in a notice of
  * its own. An install handed to Steam is no failure: Steam's own box decides
- * it.
+ * it. A bottle that stayed (`bottleLeft`, counted once in `refused`) has its
+ * own notice, and Retry cannot reach it, so alone it shows no line.
  */
 export function removeAllFailed(result: {
   removed: number
   refused: number
+  bottleLeft?: true
   error?: string
 }): boolean {
-  if (result.refused > 0) return true
+  if (result.refused > (result.bottleLeft ? 1 : 0)) return true
   return result.error !== undefined && !NOTICED_ERRORS.includes(result.error)
 }

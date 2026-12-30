@@ -1971,8 +1971,14 @@ fn the_route_query_and_the_uninstall_agree() {
 /// The arguments of the one removal the native leg sends.
 fn native_copy_removal(replay: &AdoptionReplay) -> (Value, uninstall_route::NativeCopyEnd) {
     let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
-    let end =
-        uninstall_route::uninstall_native_copy(&replay.ctx, &replay.host, ADOPTION_APP, &facts);
+    let seen = "/seen/steamapps/common/Game";
+    let end = uninstall_route::uninstall_native_copy(
+        &replay.ctx,
+        &replay.host,
+        ADOPTION_APP,
+        &facts,
+        seen,
+    );
     let mut removals = replay.terminals.take_removals();
     assert_eq!(removals.len(), 1, "one removal is sent: {removals:?}");
     let sent = removals.remove(0);
@@ -1980,6 +1986,7 @@ fn native_copy_removal(replay: &AdoptionReplay) -> (Value, uninstall_route::Nati
     expected.insert("appId".to_string(), json!(ADOPTION_APP));
     expected.insert("mode".to_string(), sent["mode"].clone());
     expected.insert("nativeCopy".to_string(), json!(true));
+    expected.insert("expectedPath".to_string(), json!(seen));
     assert_eq!(sent, Value::Object(expected), "the facts, unchanged");
     (sent, end)
 }

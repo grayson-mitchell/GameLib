@@ -62,6 +62,10 @@ pub struct UninstallArgs {
     /// module doc). Not allowed in mode `bottle`.
     #[serde(default)]
     pub native_copy: bool,
+    /// With `native_copy` only, and then always: where the user saw the native install. The manifest still names
+    /// the folder that is deleted; a manifest that names another one than this refuses the uninstall.
+    #[serde(default)]
+    pub expected_path: Option<String>,
     #[serde(flatten)]
     pub inputs: RemovalInputs,
 }
@@ -144,6 +148,16 @@ fn native_copy_path(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) -> O
         .map(str::to_string)
 }
 
+/// The refusal of a native install that is no longer where the user saw it.
+fn refuse_moved(app_id: &str) -> Value {
+    log::warn!(
+        "steaminstall_uninstall_native: the native install of {app_id} is not where it was listed, refused"
+    );
+    exec_refused(&format!(
+        "Refused to uninstall: the native install is not where it was listed for appId {app_id}"
+    ))
+}
+
 /// `startUninstallPollingAfterHandoff`: the Rust uninstall poll, after the uninstall was handed to
 /// Steam. A failed start is logged, never reported as a failed uninstall (80-REVIEW C-WR-03).
 fn start_uninstall_polling_after_handoff(ctx: &InstallCtx, app_id: &str, inputs: &RemovalInputs) {
@@ -205,6 +219,7 @@ fn uninstall_native_in_gamelib(
     ctx: &InstallCtx,
     app_id: &str,
     install_path: Option<&str>,
+    expected_path: Option<&str>,
     inputs: &RemovalInputs,
 ) -> Value {
     let refuse = |reason: String| {
@@ -219,6 +234,13 @@ fn uninstall_native_in_gamelib(
             exec_ok_handed_to_steam()
         }
         NativeDeleteDecision::Fallback { why } => {
+            // The running check and Steam's answer took time, and the remover reads the manifest for itself.
+            if expected_path.is_some()
+                && native_copy_path(ctx, app_id, inputs).as_deref() != expected_path
+            {
+                send_done(ctx, app_id);
+                return refuse_moved(app_id);
+            }
             log::info!("SteamGame: deleting appId {app_id} in GameLib ({why})");
             remove_native_install_directly(ctx, app_id, inputs)
         }
@@ -281,6 +303,9 @@ pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
                 "Refused to uninstall: no readable native install for appId {app_id}"
             ));
         };
+        if Some(path.as_str()) != args.expected_path.as_deref() {
+            return refuse_moved(app_id);
+        }
         Some(path)
     } else {
         entry_install_path(ctx, app_id)
@@ -309,9 +334,13 @@ pub fn uninstall_native(ctx: &InstallCtx, args: &UninstallArgs) -> Value {
         return exec_refused(&format!("Invalid appId: {app_id}"));
     }
     match args.mode {
-        UninstallMode::Gamelib => {
-            uninstall_native_in_gamelib(ctx, app_id, install_path.as_deref(), &args.inputs)
-        }
+        UninstallMode::Gamelib => uninstall_native_in_gamelib(
+            ctx,
+            app_id,
+            install_path.as_deref(),
+            args.expected_path.as_deref(),
+            &args.inputs,
+        ),
         UninstallMode::Direct => remove_native_install_directly(ctx, app_id, &args.inputs),
         UninstallMode::Delegate => {
             delegate_to_steam(ctx, app_id, install_path.as_deref(), &args.inputs)

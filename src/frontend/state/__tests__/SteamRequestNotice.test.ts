@@ -75,6 +75,28 @@ describe('SteamRequestNotice store', () => {
     }
   )
 
+  it('accepts uninstall-bottle-left with the bridge bottle it names', () => {
+    const payload = {
+      ...make({ kind: 'uninstall-bottle-left' }),
+      bottle: 'GameLibSteamBridge-730'
+    }
+    send(payload)
+    expect(useSteamRequestNotice.getState().latest).toEqual(payload)
+  })
+
+  it.each([
+    undefined,
+    '',
+    'GameLibSteam',
+    'GameLibSteamBridge-',
+    'GameLibSteamBridge-x',
+    '../GameLibSteamBridge-730',
+    730
+  ])('drops uninstall-bottle-left with bottle %p', (bottle) => {
+    send({ ...make({ kind: 'uninstall-bottle-left' }), bottle })
+    expect(useSteamRequestNotice.getState().latest).toBeNull()
+  })
+
   it('does not replace with a lower or equal seq', () => {
     send(make({ seq: 5, title: 'New' }))
     send(make({ seq: 5, title: 'Same' }))

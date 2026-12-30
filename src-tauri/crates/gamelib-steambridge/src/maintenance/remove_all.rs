@@ -30,7 +30,8 @@
 //!    else the first listed one: the notice names that source, and only a `bottle` or `bridge` source clears the
 //!    forced-Windows flag. An observation that fails answers the counts so far with `error: 'sweep failed'`.
 //!
-//! So `refused` above zero means that something that was listed is still there.
+//! So `refused` above zero means that something that was listed is still there. A listed bottle that stayed also
+//! answers `bottleLeft: true`: that entry's files are gone, and no later list can name the bottle.
 //!
 //! The facts only the shell holds (the poll roots, other stores' known installs, the protected roots and names,
 //! whether the bridge decides the install state) arrive as the op's arguments, decoded strictly. Rust never reads
@@ -200,6 +201,7 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
     };
     let (mut removed, mut refused) = (0u32, 0u32);
     let mut last_gone = None;
+    let mut bottle_left = false;
     for install in found {
         let Some(listed) = args
             .copies
@@ -219,7 +221,11 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
         let outcome = remove_copy(ictx, mctx, args, listed);
         match outcome {
             Outcome::Removed => removed += 1,
-            Outcome::BottleLeft | Outcome::Refused => refused += 1,
+            Outcome::BottleLeft => {
+                refused += 1;
+                bottle_left = true;
+            }
+            Outcome::Refused => refused += 1,
             Outcome::Absent => {}
         }
         if matches!(outcome, Outcome::Removed | Outcome::BottleLeft) {
@@ -235,7 +241,7 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
         ),
         _ => Ok(()),
     };
-    match observed {
+    let mut out = match observed {
         Ok(()) => {
             log::info!("{REMOVE_ALL_COPIES_OP}: {app} swept, removed {removed}, refused {refused}");
             tally(removed, refused, None)
@@ -244,7 +250,11 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
             log::warn!("{REMOVE_ALL_COPIES_OP}: the observation failed for {app}");
             tally(removed, refused, Some(SWEEP_FAILED))
         }
+    };
+    if bottle_left {
+        out["bottleLeft"] = json!(true);
     }
+    out
 }
 
 /// The `{ roots, appId }` of the enumeration.
@@ -1082,7 +1092,9 @@ mod tests {
         for answer in answers {
             let w = World::new();
             *locked(&w.rig.engine) = answer.clone();
-            assert_eq!(counts(&w.sweep()), (1, 1), "{answer:?}");
+            let out = w.sweep();
+            assert_eq!(counts(&out), (1, 1), "{answer:?}");
+            assert_eq!(out["bottleLeft"], json!(true), "{answer:?}");
             assert_eq!(w.rig.calls_of("engine_bottle_remove_bridge").len(), 1);
             // The install's files went, so it is still the observed one.
             assert_eq!(observed(&w), ["bridge"]);
@@ -1090,7 +1102,7 @@ mod tests {
         // A bottle that was already gone is not "still there".
         let w = World::new();
         *locked(&w.rig.engine) = Ok(json!({ "outcome": "absent" }));
-        assert_eq!(counts(&w.sweep()), (2, 0));
+        assert_eq!(w.sweep(), json!({ "removed": 2, "refused": 0 }));
     }
 
     #[test]

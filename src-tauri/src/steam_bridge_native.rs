@@ -11,9 +11,11 @@
 //!
 //! `steamRemoveAllCopies` is "Remove all Steam installs" (quick 261230-l5r). Its second argument is the list its
 //! confirmation named. It claims the game, reads the facts, builds the list again and keeps only the entries that
-//! are equal, member for member, to a confirmed one, asks whether the game runs, removes the bottle and bridge
-//! installs through `steambridge_remove_all_copies`, then the Steam library's install the way Uninstall does, and
-//! settles the entry without a message of its own.
+//! are equal, member for member, to a confirmed one. A confirmed install that is not listed any more counts as gone
+//! only when its own manifest reads absent; otherwise nothing at all is removed. It then asks whether the game
+//! runs, removes the bottle and bridge installs through `steambridge_remove_all_copies`, then the Steam library's
+//! install the way Uninstall does, and settles the entry without a message of its own. A bridge bottle that could
+//! not be deleted is said in a notice, after everything else.
 //!
 //! Recorded differences from the TypeScript, all on the side that deletes less:
 //!
@@ -43,7 +45,9 @@ use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::verdict::{set_notice_acknowledged, set_user_route, UserRoute};
 use gamelib_steamlaunch::route::NOTICE_REASONS;
 use gamelib_steamlaunch::uninstall_route::{NativeCopyEnd, RemovalFacts, SteamInstall};
-use gamelib_steampoll::acf_state::AcfSource;
+use gamelib_steampoll::acf_state::{
+    copy_confirmed_gone, read_acf_state, AcfSource, AcfState, PollRoots,
+};
 use gamelib_store::json::Json;
 use serde_json::{json, Value};
 
@@ -99,10 +103,19 @@ pub(crate) trait SteamBridgeShell: Send + Sync {
     fn running(&self, app_id: &str, installs: &[SteamInstall]) -> Option<bool>;
     /// The request notice `kind`, with no status update (a `done` would wipe `playing`).
     fn notify_refused(&self, app_id: &str, kind: &str);
+    /// The notice that the bridge bottle `bottle` could not be deleted.
+    fn notify_bottle_left(&self, app_id: &str, bottle: &str);
+    /// Whether `source`'s install of the game is shown to be gone ([`manifest_absent`]).
+    fn install_absent(&self, app_id: &str, source: AcfSource, roots: &Value) -> bool;
     /// `steambridge_remove_all_copies`: the sweep of the listed bottle and bridge installs.
     fn remove_all_copies(&self, args: &Value) -> Result<Value, String>;
-    /// Removes the Steam library's install the way Uninstall does.
-    fn uninstall_native_copy(&self, app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd;
+    /// Removes the Steam library's install the way Uninstall does, and refuses when it is not at `expected_path`.
+    fn uninstall_native_copy(
+        &self,
+        app_id: &str,
+        facts: &RemovalFacts,
+        expected_path: &str,
+    ) -> NativeCopyEnd;
     /// Drops the forced Windows-via-bottle flag of a game whose bottle or bridge install went.
     fn forget_forced_windows(&self, app_id: &str);
     /// Settles the library entry over what is on disk now, with no message.
@@ -316,11 +329,34 @@ fn tally(removed: u64, refused: u64, error: Option<&str>) -> Value {
     out
 }
 
+/// Whether `source`'s manifest of the game reads absent and can be believed. A library on an unplugged drive and
+/// a manifest that does not parse read absent too, so the manifest file must also be missing from every folder that
+/// could hold it, and for the Steam library every listed folder must be there.
+fn manifest_absent(roots: &Value, app_id: &str, source: AcfSource) -> bool {
+    let Ok(roots) = serde_json::from_value::<PollRoots>(roots.clone()) else {
+        return false;
+    };
+    if !matches!(read_acf_state(&roots, app_id, source), AcfState::Absent) {
+        return false;
+    }
+    let bottled = match source {
+        AcfSource::Native => return copy_confirmed_gone(&roots, app_id, source, None),
+        AcfSource::Bottle => &roots.bottle_steamapps_root,
+        AcfSource::Bridge => &roots.bridge_steamapps_root,
+    };
+    bottled.as_deref().is_some_and(|root| {
+        let manifest = PathBuf::from(root).join(format!("appmanifest_{app_id}.acf"));
+        matches!(manifest.try_exists(), Ok(false))
+    })
+}
+
 /// What the sweep op came to. Its reply when it is a tally; anything else is a sweep that did not complete,
 /// never a clean one.
 struct Swept {
     removed: u64,
     refused: u64,
+    /// A listed bridge bottle stayed, though that install's files went.
+    bottle_left: bool,
     error: Option<&'static str>,
 }
 
@@ -329,6 +365,7 @@ fn read_tally(reply: &Value) -> Swept {
     let failed = Swept {
         removed: 0,
         refused: 0,
+        bottle_left: false,
         error: Some(SWEEP_FAILED),
     };
     let (Some(removed), Some(refused)) = (count("removed"), count("refused")) else {
@@ -343,6 +380,7 @@ fn read_tally(reply: &Value) -> Swept {
     Swept {
         removed,
         refused,
+        bottle_left: reply.get("bottleLeft") == Some(&Value::Bool(true)),
         error,
     }
 }
@@ -384,27 +422,48 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
         return failed("the installs could not be read");
     };
 
-    // Only what is equal, member for member, to what was confirmed. An entry that differs counts refused, one
-    // that is gone counts neither way, and one that appeared since is in neither list.
+    // Only what is equal, member for member, to what was confirmed is removed. One that differs counts refused,
+    // one that is gone counts neither way, and one that appeared since is in neither list.
     let mut refused = 0u64;
     let mut bottled = Vec::new();
-    let mut native = false;
+    let mut native = None;
+    // Confirmed installs that are not listed now and are not shown to be gone: updating, or unreadable.
+    let mut unclear = 0u64;
+    // The running check looks under what is there now and under what was confirmed and is not gone. A confirmed
+    // path is only ever looked under, never deleted.
+    let mut watched = now.clone();
     for install in confirmed {
         match now.iter().find(|current| current.source == install.source) {
             Some(current) if current == install => match current.source {
-                AcfSource::Native => native = true,
+                AcfSource::Native => native = Some(current),
                 AcfSource::Bottle | AcfSource::Bridge => bottled.push(current),
             },
-            Some(_) => refused += 1,
-            None => {}
+            Some(current) => {
+                refused += 1;
+                if current.install_path != install.install_path {
+                    watched.push(install.clone());
+                }
+            }
+            None if shell.install_absent(app_id, install.source, &roots) => {}
+            None => unclear += 1,
         }
     }
-    if bottled.is_empty() && !native {
+    let there = refused + unclear + bottled.len() as u64 + u64::from(native.is_some());
+    // Nothing at all is removed then: the closing observation does not count an install it cannot read, so it
+    // would clear the entry over one that is still there.
+    if unclear > 0 {
+        line(
+            Level::Warning,
+            "a confirmed install cannot be read, nothing removed",
+        );
+        return tally(0, there, None);
+    }
+    if bottled.is_empty() && native.is_none() {
         line(Level::Info, "nothing confirmed is left to remove");
         return tally(0, refused, None);
     }
 
-    match shell.running(app_id, &now) {
+    match shell.running(app_id, &watched) {
         Some(false) => {}
         Some(true) => {
             line(Level::Warning, "the game is running, nothing removed");
@@ -419,7 +478,8 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
     }
 
     let mut removed = 0u64;
-    let mut swept_removed = false;
+    let mut files_went = false;
+    let mut left_bottle = None;
     let mut error = None;
     if !bottled.is_empty() {
         let copies: Vec<Value> = bottled
@@ -442,7 +502,7 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
             },
             "observe": { "roots": &roots, "bridgeAuthoritative": bridge_authoritative },
             "copies": copies,
-            "nativeFollows": native,
+            "nativeFollows": native.is_some(),
         });
         let swept = match shell.remove_all_copies(&args) {
             Ok(reply) => read_tally(&reply),
@@ -451,7 +511,11 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
                 read_tally(&Value::Null)
             }
         };
-        swept_removed = swept.removed > 0;
+        // An install whose bottle stayed counts refused, and its files are gone all the same.
+        files_went = swept.removed > 0 || swept.bottle_left;
+        if swept.bottle_left {
+            left_bottle = bottled.iter().find_map(|install| install.bottle.as_deref());
+        }
         removed += swept.removed;
         refused += swept.refused;
         error = swept.error;
@@ -459,7 +523,7 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
 
     // The Steam library's install goes last, and only after a sweep that completed.
     let mut handed_to_steam = false;
-    if native && error.is_none() {
+    if let (Some(native), None) = (native, error) {
         // The facts already read; the known installs carry no titles.
         let facts = RemovalFacts::from_value(&json!({
             "roots": &roots,
@@ -468,7 +532,7 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
             "protectedRoots": &protected_roots,
         }));
         let end = facts.map_or(NativeCopyEnd::Refused, |facts| {
-            shell.uninstall_native_copy(app_id, &facts)
+            shell.uninstall_native_copy(app_id, &facts, &native.install_path)
         });
         match end {
             NativeCopyEnd::Removed => removed += 1,
@@ -477,10 +541,14 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
         }
     }
 
-    if swept_removed {
+    if files_went {
         shell.forget_forced_windows(app_id);
     }
     shell.settle();
+    // Last, so that no notice of the native leg takes its place.
+    if let Some(bottle) = left_bottle {
+        shell.notify_bottle_left(app_id, bottle);
+    }
 
     line(
         Level::Info,
@@ -497,6 +565,9 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
     let mut out = tally(removed, refused, error);
     if handed_to_steam {
         out["handedToSteam"] = json!(true);
+    }
+    if left_bottle.is_some() {
+        out["bottleLeft"] = json!(true);
     }
     out
 }
@@ -663,12 +734,27 @@ impl SteamBridgeShell for ProdShell {
         }
     }
 
+    fn notify_bottle_left(&self, app_id: &str, bottle: &str) {
+        if let Some(ctx) = crate::steaminstall_dispatch::op_ctx() {
+            gamelib_steaminstall::delete::push_bottle_left_notice(&ctx, app_id, bottle);
+        }
+    }
+
+    fn install_absent(&self, app_id: &str, source: AcfSource, roots: &Value) -> bool {
+        manifest_absent(roots, app_id, source)
+    }
+
     fn remove_all_copies(&self, args: &Value) -> Result<Value, String> {
         crate::steambridge_dispatch::rpc_steambridge_remove_all_copies(std::slice::from_ref(args))
     }
 
-    fn uninstall_native_copy(&self, app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd {
-        crate::steamlaunch_dispatch::uninstall_native_copy_in_process(app_id, facts)
+    fn uninstall_native_copy(
+        &self,
+        app_id: &str,
+        facts: &RemovalFacts,
+        expected_path: &str,
+    ) -> NativeCopyEnd {
+        crate::steamlaunch_dispatch::uninstall_native_copy_in_process(app_id, facts, expected_path)
     }
 
     fn forget_forced_windows(&self, app_id: &str) {
@@ -739,6 +825,10 @@ mod tests {
         running: Option<bool>,
         /// What the native removal comes to; the default is refused.
         native_end: Option<NativeCopyEnd>,
+        /// The sources whose own manifest reads absent.
+        absent: Vec<AcfSource>,
+        /// The path each native removal was told to expect.
+        expected: Mutex<Vec<String>>,
         /// The folders each running check was given.
         checked: Mutex<Vec<Vec<String>>>,
         /// Every call that reached past the arguments, in order.
@@ -836,13 +926,29 @@ mod tests {
         fn notify_refused(&self, app_id: &str, kind: &str) {
             self.called(&format!("notice {app_id} {kind}"));
         }
+        fn notify_bottle_left(&self, app_id: &str, bottle: &str) {
+            self.called(&format!("bottle left {app_id} {bottle}"));
+        }
+        fn install_absent(&self, _app_id: &str, source: AcfSource, roots: &Value) -> bool {
+            assert!(roots.is_object());
+            self.absent.contains(&source)
+        }
         fn remove_all_copies(&self, args: &Value) -> Result<Value, String> {
             self.called("sweep");
             self.swept.lock().unwrap().push(args.clone());
             self.sweep.clone().expect("a scripted sweep answer")
         }
-        fn uninstall_native_copy(&self, _app_id: &str, facts: &RemovalFacts) -> NativeCopyEnd {
+        fn uninstall_native_copy(
+            &self,
+            _app_id: &str,
+            facts: &RemovalFacts,
+            expected_path: &str,
+        ) -> NativeCopyEnd {
             self.called("native");
+            self.expected
+                .lock()
+                .unwrap()
+                .push(expected_path.to_string());
             assert!(facts
                 .known_installs
                 .as_ref()
@@ -1179,6 +1285,7 @@ mod tests {
         // The bridge install went and nothing else was confirmed: no running check, nothing called.
         let fake = Fake {
             installs: Some(installs(&[AcfSource::Native, AcfSource::Bottle])),
+            absent: vec![AcfSource::Bridge],
             ..readable()
         };
         let (answer, calls, _) = removal(fake, &installs(&[AcfSource::Bridge])).await;
@@ -1189,6 +1296,141 @@ mod tests {
         let (answer, calls, fake) = removal(readable(), &installs(&[AcfSource::Native])).await;
         assert_eq!(answer, tally(1, 0, None));
         assert!(fake.swept.lock().unwrap().is_empty(), "{calls:?}");
+    }
+
+    /// An install that is missing from the list but whose manifest does not read absent may be updating or
+    /// unreadable. Nothing at all is removed then, so no closing observation clears the entry over it.
+    #[tokio::test]
+    async fn a_confirmed_install_that_cannot_be_read_removes_nothing() {
+        for unclear in ALL {
+            let left: Vec<AcfSource> = ALL.into_iter().filter(|s| *s != unclear).collect();
+            let fake = Fake {
+                installs: Some(installs(&left)),
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+            assert_eq!(answer, tally(0, 3, None), "{unclear:?}");
+            assert_eq!(calls, after_reads(&[]), "{unclear:?}");
+        }
+        // One gone and one unclear: the gone one is not counted.
+        let fake = Fake {
+            installs: Some(installs(&[AcfSource::Bridge])),
+            absent: vec![AcfSource::Bottle],
+            ..readable()
+        };
+        let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+        assert_eq!(answer, tally(0, 2, None));
+        assert_eq!(calls, after_reads(&[]));
+    }
+
+    /// A confirmed folder that is now somewhere else is looked under for processes too.
+    #[tokio::test]
+    async fn the_running_check_also_gets_the_confirmed_folders_that_are_not_gone() {
+        let mut now = installs(&ALL);
+        now[2].install_path = "/bridge/steamapps/common/Moved".to_string();
+        let fake = Fake {
+            installs: Some(now.clone()),
+            sweep: Some(Ok(json!({ "removed": 1, "refused": 0 }))),
+            ..readable()
+        };
+        let (_, _, fake) = removal(fake, &installs(&ALL)).await;
+        let mut every: Vec<String> = now.into_iter().map(|i| i.install_path).collect();
+        every.push(install(AcfSource::Bridge).install_path);
+        assert_eq!(*fake.checked.lock().unwrap(), [every]);
+    }
+
+    #[tokio::test]
+    async fn the_native_removal_is_told_the_confirmed_path() {
+        let (_, _, fake) = removal(readable(), &installs(&ALL)).await;
+        assert_eq!(
+            *fake.expected.lock().unwrap(),
+            [install(AcfSource::Native).install_path]
+        );
+    }
+
+    /// The box promised that the bottle goes. When it stays, a notice says so after everything else, and the answer
+    /// marks it. The install's files went, so the forced-Windows flag goes too.
+    #[tokio::test]
+    async fn a_bottle_that_was_left_is_said_and_drops_the_forced_windows_flag() {
+        let bottle = format!("bottle left {APP} GameLibSteamBridge-{APP}");
+        for (confirmed, legs) in [
+            (
+                installs(&ALL),
+                vec!["running", "sweep", "native", "forget", "settle"],
+            ),
+            (
+                installs(&[AcfSource::Bridge]),
+                vec!["running", "sweep", "forget", "settle"],
+            ),
+        ] {
+            let fake = Fake {
+                sweep: Some(Ok(
+                    json!({ "removed": 0, "refused": 1, "bottleLeft": true }),
+                )),
+                ..readable()
+            };
+            let (answer, calls, _) = removal(fake, &confirmed).await;
+            assert_eq!(answer["bottleLeft"], json!(true), "{answer}");
+            assert_eq!(answer["refused"], json!(1), "{answer}");
+            let mut want = after_reads(&legs);
+            want.push(bottle.clone());
+            assert_eq!(calls, want);
+        }
+        // Anything but `true` is no bottle left.
+        let fake = Fake {
+            sweep: Some(Ok(
+                json!({ "removed": 0, "refused": 1, "bottleLeft": "yes" }),
+            )),
+            ..readable()
+        };
+        let (answer, calls, _) = removal(fake, &installs(&ALL)).await;
+        assert!(answer.get("bottleLeft").is_none(), "{answer}");
+        assert!(!calls.iter().any(|c| c.starts_with("bottle left")));
+    }
+
+    #[test]
+    fn a_manifest_reads_absent_only_when_every_folder_that_could_hold_it_says_so() {
+        let home = gamelib_testutil::FakeHome::new("remove-all-absent-");
+        let steam = home.root().join("Steam");
+        let library = home.root().join("Library");
+        let bottle = home.root().join("Bottle/steamapps");
+        for dir in [
+            steam.join("steamapps"),
+            library.join("steamapps"),
+            bottle.clone(),
+        ] {
+            std::fs::create_dir_all(dir).expect("a steamapps folder");
+        }
+        std::fs::write(
+            steam.join("steamapps/libraryfolders.vdf"),
+            format!(
+                "\"libraryfolders\"\n{{\n \"1\"\n {{\n  \"path\"  \"{}\"\n }}\n}}\n",
+                library.display()
+            ),
+        )
+        .expect("the library list");
+        let roots = json!({
+            "steamRoot": steam.to_string_lossy(),
+            "bottleSteamappsRoot": bottle.to_string_lossy(),
+            "bridgeSteamappsRoot": home.root().join("Gone/steamapps").to_string_lossy(),
+        });
+        for source in ALL {
+            assert!(manifest_absent(&roots, APP, source), "{source:?}");
+        }
+        // A manifest that does not parse reads `absent`, but it is a file that is there.
+        for (dir, source) in [
+            (&library.join("steamapps"), AcfSource::Native),
+            (&bottle, AcfSource::Bottle),
+        ] {
+            let manifest = dir.join(format!("appmanifest_{APP}.acf"));
+            std::fs::write(&manifest, "not a manifest").expect("a manifest");
+            assert!(!manifest_absent(&roots, APP, source), "{source:?}");
+            std::fs::remove_file(&manifest).expect("removed");
+        }
+        // A library that is not there (an unplugged drive) cannot say that the native install is gone.
+        std::fs::remove_dir_all(&library).expect("the drive goes");
+        assert!(!manifest_absent(&roots, APP, AcfSource::Native));
+        assert!(!manifest_absent(&json!({}), APP, AcfSource::Bottle));
     }
 
     #[tokio::test]

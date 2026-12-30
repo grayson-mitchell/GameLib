@@ -282,6 +282,7 @@ fn expected(step: &Step) -> Expected {
                         if source == "bridge" && !engine_gone {
                             tally["removed"] = json!(count(&tally, "removed") - 1);
                             tally["refused"] = json!(count(&tally, "refused") + 1);
+                            tally["bottleLeft"] = json!(true);
                             applied.insert(Rule::BottleLeft);
                         }
                     }

@@ -618,6 +618,7 @@ pub(crate) fn steam_installs_in_process(app_id: &str) -> Option<Vec<SteamInstall
 pub(crate) fn uninstall_native_copy_in_process(
     app_id: &str,
     facts: &RemovalFacts,
+    expected_path: &str,
 ) -> NativeCopyEnd {
     if !gamelib_steamlaunch::ops::valid_app_id(app_id) {
         return NativeCopyEnd::Refused;
@@ -634,6 +635,7 @@ pub(crate) fn uninstall_native_copy_in_process(
         &installed.hosts.install,
         app_id,
         facts,
+        expected_path,
     )
 }
 

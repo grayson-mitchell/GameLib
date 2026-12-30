@@ -244,6 +244,8 @@ export interface SteamRequestNoticePayload {
   kind: SteamRequestNoticeToastKind | SteamDirectExitDialogKind
   /** only for uninstall-steam-error */
   code?: number
+  /** only for uninstall-bottle-left: the bridge bottle that could not be deleted */
+  bottle?: string
   /** only for adopt-restart-* kinds: the backend's direct-launch verdict applies (Phase 81 D-05) */
   launchWithoutSteam?: boolean
   /**
@@ -283,6 +285,8 @@ type SteamRequestNoticeToastKind =
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
   | 'uninstall-failed'
+  /** quick 261230-l5r: "Remove all Steam installs" deleted the bridge files and could not delete the bottle */
+  | 'uninstall-bottle-left'
   | 'adopt-restart-game-running'
   | 'adopt-restart-busy'
   | 'adopt-restart-quit-timeout'

@@ -1402,6 +1402,7 @@
             "notPermitted": "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself."
         },
         "uninstall": {
+            "bottleLeft": "The CrossOver bottle {{bottle}} of {{game}} could not be deleted. You can delete it in CrossOver.",
             "checkFailed": "Couldn't check whether {{game}} is running, so it was not uninstalled. Try again.",
             "cloudSavesKept": "Steam Cloud saves are not touched.",
             "copySource": {
@@ -1420,6 +1421,7 @@
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
             "removeAllInstallsBottle": "The whole bottle {{bottle}} is deleted too, with any saves and files inside it.",
             "removeAllInstallsFolderShared": "Another game uses this folder, so the folder stays. Only Steam's record of this game is removed.",
+            "removeAllInstallsFolderSharedNative": "Another game uses this folder. Steam may delete this game's files, or leave the folder in place.",
             "removeAllInstallsKept": "Copies of the game that you keep anywhere else stay.",
             "removeAllInstallsLabel": "Remove all Steam installs…",
             "removeAllInstallsLead": "This removes the installs below, with any mods and anything else inside them. It can't be undone.",

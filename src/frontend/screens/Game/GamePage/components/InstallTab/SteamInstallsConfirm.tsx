@@ -49,12 +49,19 @@ const SteamInstallsConfirm = ({ installs }: Props) => {
                 )}
               </span>
             )}
+            {/* Steam may remove the native install, and it does not keep a
+                shared folder back, so that line promises less. */}
             {install.folderShared && (
               <span>
-                {t(
-                  'gamelib:steam.uninstall.removeAllInstallsFolderShared',
-                  "Another game uses this folder, so the folder stays. Only Steam's record of this game is removed."
-                )}
+                {install.source === 'native'
+                  ? t(
+                      'gamelib:steam.uninstall.removeAllInstallsFolderSharedNative',
+                      "Another game uses this folder. Steam may delete this game's files, or leave the folder in place."
+                    )
+                  : t(
+                      'gamelib:steam.uninstall.removeAllInstallsFolderShared',
+                      "Another game uses this folder, so the folder stays. Only Steam's record of this game is removed."
+                    )}
               </span>
             )}
             {install.steamAsks && (

@@ -745,10 +745,31 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
     [
       { kind: 'uninstall-refused-running', title: '' },
       'Steam Steam is running. Quit it, then uninstall again.'
+    ],
+    [
+      {
+        kind: 'uninstall-bottle-left',
+        title: 'WazHack',
+        bottle: 'GameLibSteamBridge-730'
+      },
+      'WazHack The CrossOver bottle GameLibSteamBridge-730 of WazHack could not be deleted. You can delete it in CrossOver.'
     ]
   ])('renders refusal notice %j', (over, expected) => {
     requestState = req(over)
     expect(text(render())).toBe(expected)
+  })
+
+  // The one place the user learns that a bottle is still there, so it does not hide itself.
+  it('keeps the left-bottle notice until it is dismissed', () => {
+    requestState = req({
+      kind: 'uninstall-bottle-left',
+      bottle: 'GameLibSteamBridge-730'
+    })
+    const out = render()
+    expect(toast(out)).toBeDefined()
+    expect(
+      find(out, (e) => cls(e).includes('steamEngineLaunchNoticeBar'))
+    ).toBeUndefined()
   })
 
   it.each(['direct-launch-failed', 'direct-launch-needs-steam'])(

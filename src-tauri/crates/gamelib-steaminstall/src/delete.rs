@@ -166,13 +166,28 @@ pub(crate) fn notice_seq(ctx: &InstallCtx, app_id: &str) -> Value {
 
 /// `steamRequestNotice` with the next seq (`pushNotice` / `failUninstall`).
 pub fn push_request_notice(ctx: &InstallCtx, app_id: &str, kind: &str, code: Option<i64>) {
+    push_notice(ctx, app_id, kind, code.map(|code| ("code", json!(code))));
+}
+
+/// The `uninstall-bottle-left` notice: a removal of the game's installs took its files and could not delete the
+/// bridge bottle it had named. `bottle` is that name.
+pub fn push_bottle_left_notice(ctx: &InstallCtx, app_id: &str, bottle: &str) {
+    push_notice(
+        ctx,
+        app_id,
+        "uninstall-bottle-left",
+        Some(("bottle", json!(bottle))),
+    );
+}
+
+fn push_notice(ctx: &InstallCtx, app_id: &str, kind: &str, member: Option<(&str, Value)>) {
     let seq = notice_seq(ctx, app_id);
     let mut notice = Map::new();
     notice.insert("appId".into(), json!(app_id));
     notice.insert("title".into(), json!(title_of(ctx, app_id)));
     notice.insert("kind".into(), json!(kind));
-    if let Some(code) = code {
-        notice.insert("code".into(), json!(code));
+    if let Some((name, value)) = member {
+        notice.insert(name.into(), value);
     }
     notice.insert("seq".into(), seq);
     ctx.frontend.emit(

@@ -98,6 +98,8 @@ struct World {
     entry_folder: Mutex<Option<PathBuf>>,
     /// What the native manifest read answers; `None`: the scripted ports refuse the removal ops.
     native_acf: Mutex<Option<Result<Value, String>>>,
+    /// Takes the native manifest's place while the process list is read: a move made during the check.
+    moved_during_check: Mutex<Option<Result<Value, String>>>,
 }
 
 impl World {
@@ -111,6 +113,7 @@ impl World {
             calls: Mutex::new(Vec::new()),
             entry_folder: Mutex::new(None),
             native_acf: Mutex::new(None),
+            moved_during_check: Mutex::new(None),
         });
         fs::create_dir_all(world.game_folder()).expect("the game folder");
         fs::write(
@@ -409,6 +412,9 @@ impl HelperRun for World {
             "the one helper of an uninstall here is the process list"
         );
         self.note("ps", json!(argv));
+        if let Some(moved) = locked(&self.moved_during_check).take() {
+            *locked(&self.native_acf) = Some(moved);
+        }
         let line = |folder: PathBuf| format!("{}\n", folder.join("game").to_string_lossy());
         let (code, stdout) = match self.ps {
             Ps::Game => (0, line(self.game_folder())),
@@ -609,7 +615,8 @@ fn args_of(world: &World, mode: &str, native_copy: Value) -> Value {
         },
         "knownInstalls": [],
         "protectedRoots": [],
-        "nativeCopy": native_copy
+        "nativeCopy": native_copy,
+        "expectedPath": world.game_folder().to_string_lossy()
     })
 }
 
@@ -729,4 +736,61 @@ fn native_copy_is_a_bad_argument_with_bottle_mode_or_when_not_a_boolean() {
     )
     .expect("an answer");
     world.assert_handed_over(&answer, "dispatched");
+}
+
+/// The path the user confirmed is an expectation only: a manifest that names another folder is refused in every
+/// mode, and neither folder is deleted or handed to Steam.
+#[test]
+fn native_copy_is_refused_when_the_install_is_not_where_the_user_saw_it() {
+    for mode in ["gamelib", "direct", "delegate"] {
+        let world = several_installs(Ps::Nothing);
+        let elsewhere = world.root().join("Library2/steamapps/common/Oracle Game");
+        let mut args = args_of(&world, mode, json!(true));
+        args["expectedPath"] = json!(elsewhere.to_string_lossy());
+        let args: UninstallArgs = serde_json::from_value(args).expect("uninstall args");
+        let answer = uninstall_native(&world.ctx("darwin"), &args);
+        assert_eq!(answer["refused"], true, "{mode}: {answer}");
+        assert!(world.calls_to("open").is_empty(), "{mode}");
+        assert!(
+            world.calls_to("steampoll_acf_remove_copy").is_empty(),
+            "{mode}"
+        );
+        assert!(world.game_folder().is_dir(), "{mode}");
+    }
+}
+
+/// Mode `gamelib` asks Steam first. A move that lands before GameLib's own delete is still refused.
+#[test]
+fn native_copy_that_moves_during_the_running_check_is_not_deleted() {
+    let world = several_installs(Ps::Nothing);
+    *locked(&world.moved_during_check) = Some(installed_at(
+        world.root().join("Library2/steamapps/common/Oracle Game"),
+    ));
+    let answer = uninstall_native_copy(&world, "gamelib");
+    assert_eq!(answer["refused"], true, "{answer}");
+    assert!(world.calls_to("steampoll_acf_remove_copy").is_empty());
+}
+
+#[test]
+fn expected_path_and_native_copy_only_come_together() {
+    let world = several_installs(Ps::Nothing);
+    let ctx = world.ctx("darwin");
+    let settings = UpdateSettings {
+        default_steam_path: world.steam_root().to_string_lossy().into_owned(),
+        steam_bottle: None,
+    };
+    let op = "steaminstall_uninstall_native";
+    let bad =
+        |args: Value| dispatch(op, Some(&ctx), &settings, &[args]) == Err(format!("{op}:bad-args"));
+    let mut without = args_of(&world, "delegate", json!(true));
+    without.as_object_mut().map(|a| a.remove("expectedPath"));
+    assert!(bad(without), "nativeCopy without expectedPath");
+    for wrong in [json!(""), json!(1), Value::Null] {
+        let mut args = args_of(&world, "delegate", json!(true));
+        args["expectedPath"] = wrong.clone();
+        assert!(bad(args), "{wrong}");
+    }
+    let alone = args_of(&world, "delegate", json!(false));
+    assert!(bad(alone), "expectedPath without nativeCopy");
+    assert!(world.calls_to("open").is_empty());
 }

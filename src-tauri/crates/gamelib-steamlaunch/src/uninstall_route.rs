@@ -334,7 +334,7 @@ pub fn uninstall(
             gamelib_delete,
             facts,
             confirmed,
-            false,
+            None,
         )),
     }
 }
@@ -371,12 +371,14 @@ impl NativeCopyEnd {
 /// Removes the install in the Steam library, the way Uninstall removes a game there, whatever other
 /// installs the title has. It does not ask [`route::uninstall_route`]: with a bridge install that answers
 /// Bridge. [`native_rule`] stays the only rule. The caller holds the user's confirmation and has made the
-/// running-game check over every install.
+/// running-game check over every install. `expected_path` is where that confirmation saw the install: the
+/// terminal refuses when the manifest names another folder, and never deletes by this path.
 pub fn uninstall_native_copy(
     ctx: &LaunchCtx,
     host: &InstallHost,
     app_id: &str,
     facts: &RemovalFacts,
+    expected_path: &str,
 ) -> NativeCopyEnd {
     let _work = ctx.register("steam-uninstall");
     let reply = uninstall_native(
@@ -386,7 +388,7 @@ pub fn uninstall_native_copy(
         route::native_delete_enabled(ctx),
         facts,
         true,
-        true,
+        Some(expected_path),
     );
     NativeCopyEnd::from_reply(&reply)
 }
@@ -403,8 +405,8 @@ fn request_bottle_setup(ctx: &LaunchCtx, app_id: &str) -> Value {
     json!({ "stdout": "", "stderr": "", "refused": true })
 }
 
-/// The native terminal, in the mode the module table gives. `native_copy` adds `nativeCopy` to the
-/// terminal's inputs in every branch.
+/// The native terminal, in the mode the module table gives. `native_copy` is the path the user saw a
+/// native install at: it adds `nativeCopy` and `expectedPath` to the terminal's inputs in every branch.
 fn uninstall_native(
     ctx: &LaunchCtx,
     host: &InstallHost,
@@ -412,12 +414,13 @@ fn uninstall_native(
     gamelib_delete: bool,
     facts: &RemovalFacts,
     confirmed: bool,
-    native_copy: bool,
+    native_copy: Option<&str>,
 ) -> Value {
     let inputs = || {
         let mut inputs = facts.to_inputs();
-        if native_copy {
+        if let Some(expected) = native_copy {
             inputs.insert("nativeCopy".to_string(), Value::Bool(true));
+            inputs.insert("expectedPath".to_string(), json!(expected));
         }
         inputs
     };

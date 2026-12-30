@@ -851,7 +851,8 @@ export interface NativeAsync {
     acknowledgeReason?: SteamBridgeRouteReason
   }) => Promise<{ ok: boolean; error?: string }>
   // Removes the Steam installs the confirmation listed (quick 261230-l5r). `refused` above zero means that something
-  // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install.
+  // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install; `bottleLeft` that
+  // one of the refused is a bridge bottle that could not be deleted, which a notice has named.
   steamRemoveAllCopies: (
     appName: string,
     copies: SteamInstallCopy[]
@@ -859,6 +860,7 @@ export interface NativeAsync {
     removed: number
     refused: number
     handedToSteam?: true
+    bottleLeft?: true
     error?: string
   }>
   // Phase 98.2 (98.2-04): the game page's Steam actions, the same slice over `gamelib_app::steam_actions`. `appId` is

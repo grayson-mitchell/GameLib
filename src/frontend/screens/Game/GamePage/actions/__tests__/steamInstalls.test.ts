@@ -94,6 +94,14 @@ describe('removeAllFailed', () => {
     }
   )
 
+  // A bottle that stayed is said in a notice, and Retry cannot reach it.
+  it('shows no failure line when a left bottle is the only thing refused', () => {
+    const left = { removed: 1, refused: 1, bottleLeft: true as const }
+    expect(removeAllFailed(left)).toBe(false)
+    expect(removeAllFailed({ ...left, refused: 2 })).toBe(true)
+    expect(removeAllFailed({ ...left, error: 'sweep failed' })).toBe(true)
+  })
+
   it('fails when something listed is still there, and not for a clean answer', () => {
     expect(removeAllFailed({ removed: 1, refused: 1 })).toBe(true)
     expect(removeAllFailed({ removed: 2, refused: 0 })).toBe(false)

@@ -1021,7 +1021,8 @@ describe('Danger zone (WR-05)', () => {
       'running check failed',
       { removed: 0, refused: 0, error: 'running check failed' }
     ],
-    ['handed to Steam', { removed: 1, refused: 0, handedToSteam: true }]
+    ['handed to Steam', { removed: 1, refused: 0, handedToSteam: true }],
+    ['only a bottle left', { removed: 1, refused: 1, bottleLeft: true }]
   ])('shows no failure line for an answer of %s', async (_name, answer) => {
     const game = makeGame('steam')
     mockApi.steamRemoveAllCopies.mockResolvedValue(answer)
@@ -1051,6 +1052,20 @@ describe('Danger zone (WR-05)', () => {
       )
     }
   )
+
+  it('shows the failure line when more than the left bottle was refused', async () => {
+    const game = makeGame('steam')
+    mockApi.steamRemoveAllCopies.mockResolvedValue({
+      removed: 0,
+      refused: 2,
+      bottleLeft: true
+    })
+    await (
+      await openRemoveAllConfirm(game)
+    )()
+
+    expect(failuresOf(renderDanger(game))[0]?.props.message).toBe(REMOVE_FAILED)
+  })
 
   it('shows no failure for a clean sweep', async () => {
     const game = makeGame('steam')
@@ -1169,6 +1184,19 @@ describe('Danger zone (WR-05)', () => {
 
       expect(text).not.toContain(BOTTLE_GOES)
       expect(text).toContain(SHARED)
+    })
+
+    // Steam may do the native removal, and it does not keep a shared folder back.
+    it('does not promise that a shared native folder stays', () => {
+      const text = boxText([
+        steamInstall('native', { folderShared: true }),
+        steamInstall('bridge')
+      ])
+
+      expect(text).toContain(
+        "Another game uses this folder. Steam may delete this game's files, or leave the folder in place."
+      )
+      expect(text).not.toContain('so the folder stays')
     })
 
     it('says that Steam asks only for that install', () => {
