@@ -52,6 +52,9 @@ void i18next.use(initReactI18next).init({
 
 const APP = '1207658930'
 const FAILURE = "Couldn't load the install details. Details are in the log."
+const CERTIFICATE_FAILURE =
+  "Couldn't load the install details: the store's security certificate was rejected. Check that this computer's date and time are right."
+const refused = () => Promise.resolve({ failure: 'certificate' })
 const KEEP = 'buildsSelectorToggle'
 
 const build = (
@@ -114,6 +117,8 @@ interface RowsProps {
   hasUpdate?: boolean
   handleUpdate?: () => void
   installInfo?: GogInstallInfo | null
+  installInfoFailed?: boolean
+  installInfoFailureCause?: 'certificate'
 }
 
 function Rows({
@@ -121,7 +126,9 @@ function Rows({
   is = IDLE,
   hasUpdate = false,
   handleUpdate = () => undefined,
-  installInfo = details()
+  installInfo = details(),
+  installInfoFailed,
+  installInfoFailureCause
 }: RowsProps) {
   const gates = installActionGates({
     is,
@@ -138,6 +145,8 @@ function Rows({
     runner: gameInfo.runner,
     gameInfo,
     gameInstallInfo: installInfo,
+    installInfoFailed,
+    installInfoFailureCause,
     is
   } as unknown as GameContextType
 
@@ -449,6 +458,38 @@ describe('the version dialog', () => {
     }
   )
 
+  it('names a refused certificate for its first read, and drops the cause on the next failure', async () => {
+    mockGetInstallInfo.mockImplementation(refused)
+    await openVersions({ gameInfo: installed() })
+
+    expect(screen.getByRole('alert').textContent).toContain(CERTIFICATE_FAILURE)
+
+    mockGetInstallInfo.mockImplementation(() => Promise.resolve(null))
+    await press('Retry')
+
+    expect(screen.getByRole('alert').textContent).toContain(FAILURE)
+    expect(screen.getByRole('alert').textContent).not.toContain('certificate')
+
+    mockGetInstallInfo.mockImplementation(refused)
+    await press('Retry')
+    mockGetInstallInfo.mockResolvedValue(details())
+    await press('Retry')
+
+    expect(screen.getByText('Apply')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps a loaded form when the read for another channel is refused for a certificate', async () => {
+    await openVersions({ gameInfo: installed() })
+
+    mockGetInstallInfo.mockImplementation(refused)
+    await choose('modify-branches', 'beta')
+
+    expect(mockGetInstallInfo).toHaveBeenCalledTimes(2)
+    expect(screen.getByText('Apply')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('keeps a loaded form when the read for another channel fails', async () => {
     await openVersions({ gameInfo: installed() })
 
@@ -462,6 +503,18 @@ describe('the version dialog', () => {
 })
 
 describe('Modify… beside a version choice', () => {
+  it("is told the cause of the page's failed read", async () => {
+    await show({
+      gameInfo: installed(),
+      installInfo: null,
+      installInfoFailed: true,
+      installInfoFailureCause: 'certificate'
+    })
+    await press('Modify…')
+
+    expect(screen.getByRole('alert').textContent).toContain(CERTIFICATE_FAILURE)
+  })
+
   it('keeps a pinned game on its version when the language changes', async () => {
     await show({ gameInfo: onOld({ pinnedVersion: true }) })
     await press('Modify…')
