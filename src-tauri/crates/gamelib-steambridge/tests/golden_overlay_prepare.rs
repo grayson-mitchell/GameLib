@@ -380,6 +380,7 @@ fn run_tokens(home: &FakeHome, step: &common::Step) -> Result<Replayed, String> 
         app_id: text(&input, "appId")?.to_string(),
         shim_path: at("shim")?,
         steam_bin_dir: at("steamDir")?,
+        cmdtab_path: None,
         input_module_path: if input["inputModule"].as_bool() == Some(true) {
             Some(at("input")?)
         } else {

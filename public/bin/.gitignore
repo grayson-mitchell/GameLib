@@ -41,3 +41,4 @@
 # buildSteamBridgeShims.ts compile gate -- never committed, same rationale as
 # the shim rules above. Its .pdb/.lib byproducts are pruned by the build.
 **/steamclient64.dll
+**/overlay_cmdtab.dylib

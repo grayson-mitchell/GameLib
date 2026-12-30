@@ -565,6 +565,7 @@ export async function main(): Promise<void> {
   await compileOverlayShim()
   await compileOverlayInputProbe()
   await compileOverlayInput()
+  await compileOverlayCmdtab()
 }
 
 /**
@@ -876,6 +877,101 @@ async function compileOverlayInput(): Promise<void> {
       throw new Error(`overlay input is not universal: ${info.stdout}`)
     }
     console.log(`Overlay input built -> ${output}`)
+  } finally {
+    await rm(tmp, { recursive: true, force: true })
+    profile.dispose()
+  }
+}
+
+/**
+ * GameLib's Cmd+Tab fix for a captured fullscreen game with the overlay open, inserted
+ * before the Steam dylibs. Built beside overlay_shim.dylib with the same recipe.
+ */
+const OVERLAY_CMDTAB_SOURCE_PATH = join(
+  'native',
+  'steam-bridge',
+  'overlay-input',
+  'overlay_cmdtab.m'
+)
+
+export function buildOverlayCmdtabCompileArgv(
+  slice: 'arm64' | 'x86_64',
+  outPath: string
+): { command: string; args: string[] } {
+  return {
+    command: 'clang',
+    args: [
+      '-arch',
+      slice,
+      `-mmacosx-version-min=${OVERLAY_SHIM_MIN_MACOS}`,
+      '-dynamiclib',
+      '-O2',
+      '-Wall',
+      '-Wextra',
+      '-install_name',
+      '@rpath/overlay_cmdtab.dylib',
+      '-framework',
+      'AppKit',
+      '-framework',
+      'Foundation',
+      '-o',
+      outPath,
+      OVERLAY_CMDTAB_SOURCE_PATH
+    ]
+  }
+}
+
+export function overlayCmdtabOutputPath(
+  arch: string = resolveBridgeArch()
+): string {
+  return join(bundledBinDir(arch), 'overlay_cmdtab.dylib')
+}
+
+async function compileOverlayCmdtab(): Promise<void> {
+  if (process.platform !== 'darwin') {
+    console.log('Skipping overlay cmdtab build: not macOS')
+    return
+  }
+  const profile = createFakeHomeProfile({ prefix: 'gamelib-overlay-cmdtab-' })
+  const tmp = await mkdtemp(join(tmpdir(), 'overlay-cmdtab-'))
+  try {
+    const env = profile.childEnv(process.env)
+    const slices: string[] = []
+    for (const slice of OVERLAY_SHIM_SLICES) {
+      const out = join(tmp, `overlay_cmdtab.${slice}.dylib`)
+      const { command, args } = buildOverlayCmdtabCompileArgv(slice, out)
+      console.log(`Overlay cmdtab: ${command} ${args.join(' ')}`)
+      const r = await spawnArgv(command, args, { env })
+      if (r.code !== 0) {
+        throw new Error(
+          `overlay cmdtab ${slice} compile failed (${r.code}):\n${r.stderr}`
+        )
+      }
+      slices.push(out)
+    }
+    const output = overlayCmdtabOutputPath()
+    mkdirSync(bundledBinDir(), { recursive: true })
+    const lipo = await spawnArgv(
+      'lipo',
+      ['-create', ...slices, '-output', output],
+      { env }
+    )
+    if (lipo.code !== 0) {
+      throw new Error(`lipo -create failed (${lipo.code}):\n${lipo.stderr}`)
+    }
+    const sign = await spawnArgv('codesign', ['-fs', '-', output], { env })
+    if (sign.code !== 0) {
+      throw new Error(`codesign failed (${sign.code}):\n${sign.stderr}`)
+    }
+    const info = await spawnArgv('lipo', ['-info', output], { env })
+    if (
+      info.code !== 0 ||
+      !info.stdout.includes('arm64') ||
+      !info.stdout.includes('x86_64')
+    ) {
+      throw new Error(`overlay cmdtab is not universal: ${info.stdout}`)
+    }
+    console.log(`Overlay cmdtab built -> ${output}`)
   } finally {
     await rm(tmp, { recursive: true, force: true })
     profile.dispose()

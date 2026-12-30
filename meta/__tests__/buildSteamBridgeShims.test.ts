@@ -640,7 +640,8 @@ describe('buildSteamBridgeShims', () => {
         'compileShim64',
         'compileOverlayShim',
         'compileOverlayInputProbe',
-        'compileOverlayInput'
+        'compileOverlayInput',
+        'compileOverlayCmdtab'
       ])
     })
   })
