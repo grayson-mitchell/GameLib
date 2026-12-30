@@ -12,6 +12,8 @@ pub enum ContentLogEvent {
         app_id: String,
         download_done: f64,
         download_total: f64,
+        /// See [`ActiveUpdate::on_disk`].
+        on_disk: f64,
     },
     Phase {
         app_id: String,
@@ -59,6 +61,30 @@ fn parse_started_tail(s: &str) -> Option<(f64, f64)> {
     Some((s[..a].parse().ok()?, s2[..b].parse().ok()?))
 }
 
+/// The `<name> <a>/<b>` pair of an `update started` line.
+fn started_pair(s: &str, name: &str) -> Option<(f64, f64)> {
+    let field = s
+        .split(',')
+        .find_map(|part| part.trim().strip_prefix(name)?.strip_prefix(' '))?;
+    let (done, total) = field.split_once('/')?;
+    Some((done.parse().ok()?, total.parse().ok()?))
+}
+
+/// The share of the update's content that needs no download, from the `reuse` and `stage` pairs of
+/// an `update started` line; 0 when the line does not say. Steam takes the reused content from the
+/// installed files, and on a resume `stage` also holds what was downloaded before.
+fn share_on_disk(s: &str) -> f64 {
+    let Some((staged, stage_total)) = started_pair(s, "stage") else {
+        return 0.0;
+    };
+    let reused = started_pair(s, "reuse").map_or(0.0, |(_, total)| total);
+    if stage_total > 0.0 {
+        (staged.max(reused) / stage_total).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// content_log.txt is CRLF and `.` never matches `\r`, so strip it before matching.
 pub fn parse_content_log_line(raw: &str) -> Option<ContentLogEvent> {
     let line = raw.replace('\r', "");
@@ -77,6 +103,7 @@ pub fn parse_content_log_line(raw: &str) -> Option<ContentLogEvent> {
                 app_id: (*app_id).to_string(),
                 download_done: done,
                 download_total: total,
+                on_disk: share_on_disk(tail),
             });
         }
     }
@@ -202,6 +229,26 @@ pub struct ActiveUpdate {
     pub download_done: f64,
     pub download_total: f64,
     pub cum_at_start: f64,
+    /// The share (0..1) of the update's content that was on disk when it started or resumed.
+    pub on_disk: f64,
+}
+
+impl ActiveUpdate {
+    /// How far the whole update is at `bytes_done` downloaded bytes, 0..99, close to what the Steam
+    /// client shows: an update that reuses most of its content starts far above 0. `None` when
+    /// nothing was on disk: then the share of the download is the answer.
+    pub fn percent(&self, bytes_done: f64) -> Option<f64> {
+        if self.on_disk <= 0.0 {
+            return None;
+        }
+        let left = self.download_total - self.download_done;
+        let fetched = if left > 0.0 {
+            ((bytes_done - self.download_done) / left).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        Some(((self.on_disk + (1.0 - self.on_disk) * fetched) * 100.0).min(99.0))
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -223,6 +270,7 @@ pub fn apply_content_log_event(tracker: &mut UpdateTracker, event: &ContentLogEv
             app_id,
             download_done,
             download_total,
+            on_disk,
         } => {
             tracker.active.insert(
                 app_id.clone(),
@@ -230,6 +278,7 @@ pub fn apply_content_log_event(tracker: &mut UpdateTracker, event: &ContentLogEv
                     download_done: *download_done,
                     download_total: *download_total,
                     cum_at_start: cum_now,
+                    on_disk: *on_disk,
                 },
             );
         }

@@ -695,7 +695,7 @@ const GamePageContent = React.memo(function GamePageContent({
                           hasUpdate={hasUpdate}
                           playTimeLine={playTime.line}
                           playTimeTitle={playTime.title}
-                          whatsNew={<WhatsNewLink />}
+                          whatsNew={<WhatsNewLink lead=" · " />}
                         />
                         {isStore(runner, 'steam') && (
                           <AdoptionNote gameInfo={gameInfo} part="note" />

@@ -443,6 +443,8 @@ export interface GameStatus {
   /** True while the Steam client owns the download (steam://install hand-off):
    *  no queue element exists, and pause/cancel are not available from GameLib. */
   managedBySteam?: boolean
+  /** Set by the renderer on a `redist` entry that an update went into (the game's setup): its end is the update's end. */
+  endsUpdate?: boolean
 }
 
 export interface InstallProgress {

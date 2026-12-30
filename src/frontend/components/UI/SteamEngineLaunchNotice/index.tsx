@@ -797,7 +797,8 @@ export default function SteamEngineLaunchNotice() {
       case 'uninstall-not-started':
         return t(
           'steam.uninstall.notStarted',
-          "Steam didn't start the uninstall. Make sure Steam is signed in, then try again."
+          "Steam didn't uninstall {{game}}. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again.",
+          { game }
         )
       case 'uninstall-refused-running':
         return t(

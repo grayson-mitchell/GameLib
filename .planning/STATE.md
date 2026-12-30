@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T23:00:11.464Z"
+last_updated: "2026-12-31T09:43:57.035Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 5598654ee712ee2c4cc73cf96f5fcaa14b677ffa
+state_head: 4f6cf1709b5a821280ac29003f824a534bb46fc1
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-gjo: Downloads lists the updates Steam runs by itself
+Last activity: 2026-12-31 — Quick task 261231-vh8: the open live checks are one list, .planning/LIVE-CHECKS.md
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2993,6 +2993,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-f4k | The 32-bit Steam shim exports the eight names Portal and other Source engine games import | 2026-12-30 | (this commit) | Live check passed | [261230-f4k-x86-shim-source-engine-exports](./quick/261230-f4k-x86-shim-source-engine-exports/) |
 | 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check passed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
+| 261230-zbz | Clear the zbus, zvariant and zip advisories; the updater is built without its zip feature | 2026-12-30 | fb7fee5082 | Tests pass; not run live | [261230-zbz-zbus-zvariant-and-updater-zip](./quick/261230-zbz-zbus-zvariant-and-updater-zip/) |
 | 261230-l01 | Show an interrupted move on the Install tab, with Finish move and Delete leftover; uninstall cleans it up | 2026-12-30 | d592592a3e | Live check passed | [261230-l01-show-and-clean-up-an-interrupted-move-s-](./quick/261230-l01-show-and-clean-up-an-interrupted-move-s-/) |
 | 261230-l5r | Remove all Steam installs: names what goes, shows only with several installs, native install by the Uninstall rule | 2026-12-30 | d4ab1b1854 | live checks passed on macOS (shared-folder wording not run) | [261230-l5r-remove-all-steam-installs-named-location](./quick/261230-l5r-remove-all-steam-installs-named-location/) |
 | 261230-qzt | The finished notification of a Steam bridge game shows its name, live check owed | 2026-12-30 | 3560a330e0 | Live check owed | [261230-qzt-bridge-finished-notification-shows-the-a](./quick/261230-qzt-bridge-finished-notification-shows-the-a/) |
@@ -3014,12 +3015,19 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-cdj | Uninstall names what else a bridge bottle holds, can keep the bottle, and refuses if it changed; live checks owed | 2026-12-31 | af9968a1e5 | live checks owed | [261231-cdj-warn-before-uninstall-deletes-a-bridge-b](./quick/261231-cdj-warn-before-uninstall-deletes-a-bridge-b/) |
 | 340 | Say Steam is updating while it still prepares the update (todo 2026-12-30-steam-preparing-an-update) | 2026-12-31 | bebcd66efe | — | — |
 | 261231-f3g | The game page says that a bridged Auto-Cloud game's saves do not sync; look in the running app owed | 2026-12-31 | 9718af3225 | — | [261231-f3g-say-on-the-game-page-that-a-bridged-game](./quick/261231-f3g-say-on-the-game-page-that-a-bridged-game/) |
-| 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check owed | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
+| 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check passed on GOG | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
 | 261231-eq7 | Every Verify result shows in app, a system notification only while GameLib is not in front, and a failure with the connection down says offline; live checks owed | 2026-12-31 | 0c28bb66fe | live checks owed | [261231-eq7-verify-results-announced-in-one-consiste](./quick/261231-eq7-verify-results-announced-in-one-consiste/) |
-| 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks owed | 2026-12-31 | ef69d11064 | live checks owed | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
-| 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart; live check owed | 2026-12-31 | 0f78241863 | live check owed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
-| 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; live checks owed | 2026-12-31 | 32124e4e7d | live checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
+| 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks passed on macOS | 2026-12-31 | ef69d11064 | — | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
+| 261231-fqv | A game that was handed over or started through Steam is Playing again after a GameLib restart | 2026-12-31 | 0f78241863 | live checks passed | [261231-fqv-re-adopt-a-followed-or-steam-watched-run](./quick/261231-fqv-re-adopt-a-followed-or-steam-watched-run/) |
+| 261231-gjo | Downloads lists every update the Steam client runs, under Managed by Steam, with its progress; passed on macOS, the percent then corrected | 2026-12-31 | 2d036f28ab | Windows and Linux checks owed | [261231-gjo-show-updates-the-steam-client-runs-by-it](./quick/261231-gjo-show-updates-the-steam-client-runs-by-it/) |
+| 261231-ia7 | Bridged games sync the save folders Steam syncs itself (Auto-Cloud), and ask when both copies changed | 2026-12-31 | 8a92d04951 | Verified | [261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam](./quick/261231-ia7-sync-the-auto-cloud-saves-of-bridged-gam/) |
+| 261231-j1q | Stop closes the Paradox Launcher that a game opened | 2026-12-31 | 021b1a3816 | live checks passed | [261231-j1q-stop-closes-the-paradox-launcher-a-game-](./quick/261231-j1q-stop-closes-the-paradox-launcher-a-game-/) |
+| 261231-jk8 | Playing ends when GameLib offers to play a game with Steam after a failed launch without it | 2026-12-31 | 36f3963372 | live checks passed | [261231-jk8-end-playing-when-the-offer-to-play-with-](./quick/261231-jk8-end-playing-when-the-offer-to-play-with-/) |
+| fast | A GOG game changed to an older version is still offered its update: the version's own etag is recorded | 2026-12-31 | ac62e998de | live check passed | — |
+| fast | A finished Epic, GOG or Amazon update that ran the game's setup no longer stays on offer; What's new is separated on the status line | 2026-12-31 | 55fb5b7d22 | live check passed on GOG | — |
+| 261231-vh8 | The open live checks of 21 todos are one list, .planning/LIVE-CHECKS.md, with a column per system | 2026-12-31 | 4f6cf1709b | no check run yet | [261231-vh8-merge-the-live-check-todos-into-one-list](./quick/261231-vh8-merge-the-live-check-todos-into-one-list/) |
 | fast | The game page tab bar can never show a scroll bar: its own overflow-x is removed, MUI's scrollable Tabs handles wide labels | 2026-12-31 | 98f14220f5 | measured in Edge; look in the app owed | — |
+| 261231-dze | A test shows that a game started through PowerShell stays Playing until a handed-off child ends; real title look waived | 2026-12-31 | 3e1950619a | — | [261231-dze-a7-powershell-handoff-child-keeps-game-r](./quick/261231-dze-a7-powershell-handoff-child-keeps-game-r/) |
 
 ## Deferred Items
 
@@ -3213,7 +3221,6 @@ The 569 per-item evidence rows written by the 2026-10-16 v0.8 close (one row per
 | fast | Removed the dead `BoundedOutputCapture` type re-export from signInProbe/classify.ts (added by 4234aa0da). The knip ratchet flagged it as a new types finding, which blocked the push of spike 087. | 2026-11-17 | 067d4d62a | find-deadcode PASS (335 baselined); tsc --noEmit clean; prettier clean | — |
 | fast | Recorded the macOS compile and clippy pass for the rpc_humble_login_open split in its todo: Rust test run 43063757130 on cad0bd7d0, the first run carrying ea210b612, had cargo-test (macos-latest) green. The macOS and Windows live sign-in gates are still owed. | 2026-11-17 | 6c037d884 | prettier clean; todo-frontmatter gate PASS | — |
 | fast | Recorded the operator's Windows live sign-in pass (2026-11-17) for the rpc_humble_login_open split in its todo. The macOS live sign-in gate is still owed. | 2026-11-17 | 60c779698 | prettier clean; todo-frontmatter gate PASS | — |
-| 261231-dze | A test shows that a game started through PowerShell stays Playing until a handed-off child ends; real title look waived | 2026-12-31 | 3e1950619a | — | [261231-dze-a7-powershell-handoff-child-keeps-game-r](./quick/261231-dze-a7-powershell-handoff-child-keeps-game-r/) |
 | 261120-8hb | Launch without Steam follow-ups: started log line names route and binary; start failures and early exits (<15 s, DIRECT_LAUNCH_EARLY_EXIT_MS) show in-app notices via the steamRequestNotice slot instead of OS notifications; needsSteam in 48 locales. | 2026-11-20 | a36a40f7f, 5696823ed, f2c9da129 | jest 130+785+185 pass; codecheck, find-deadcode, i18n gates green; live checks OWED | [261120-8hb-launch-without-steam-follow-ups-success-](./quick/261120-8hb-launch-without-steam-follow-ups-success-/) |
 | 261120-uzn | Phase 82 UAT follow-ups: G-82-2 closed (RUST_SAFETY_REMOVE_TREE added to the dialogOptionForwarding unbounded-channel pin, CI Test red since c939280e5); GOG Windows uninstall now passes /VERYSILENT /ProductId /galaxyclient /KEEPSAVES /dir= through literal-safe elevated PowerShell (new gog/windowsElevation.ts; fixes the 'keep saved games?' dialog and paths with spaces); GOG setup steps (interpreter + redists) batched under one UAC prompt. | 2026-11-20 | 03533bd97, 6d3710cdf, afacd26ee | targeted jest 61/61 pass on Windows; codecheck, backend-di-ceilings, find-deadcode green; live UAC check OWED (todo 2026-11-20-gog-windows-elevation-live-check) | [261120-uzn-fix-g-82-2-unbounded-channel-pin-and-gog](./quick/261120-uzn-fix-g-82-2-unbounded-channel-pin-and-gog/) |
 

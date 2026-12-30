@@ -79,7 +79,7 @@ use gamelib_engine::launch::deadline::CancelReason;
 use gamelib_proc::kill_tree::{terminate_stamped_pids, StampedPid};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 
-use super::effects::forget_ended_session;
+use super::effects::{end_helper, forget_ended_session};
 use super::launch::{ledger_mark, LEDGER_STOPPED_OP};
 use super::monitor::{monitor_phase, stop_all_monitors, stop_monitor};
 use super::ports::QuitKill;
@@ -151,7 +151,12 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
             if quitting(ctx) {
                 return StopOutcome { stopped: true };
             }
-            ctx.helper.stop(app_id).await;
+            // A refused stop leaves the game running, so its saves are not final.
+            if matches!(answer, StopAnswer::Refused(_)) {
+                ctx.helper.stop(app_id).await;
+            } else if !end_helper(ctx, app_id, ended.generation).await {
+                return StopOutcome { stopped: true };
+            }
             // The engine session ends where the game ends (quick 261211-9uv, ported): a Stop cancels the monitor, whose
             // stop reaction never runs on a cancel, so the selection clear and the ledger stop are this arm's. A refused
             // bottle stop leaves the game running on that engine, so its selection and ledger entry stay true (marking it

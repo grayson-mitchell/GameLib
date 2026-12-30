@@ -20,7 +20,7 @@
 //!   owner creates entries, a bridge write replaces the `.bridge` sub-record only), so a write the
 //!   recording made for such an app is not made, and a backfill does not count it.
 //!
-//! `.bridge.autoCloud` (261231-f3g) is newer than the recording. [`CountingStore`] keeps it out of the comparison: a
+//! `.bridge.autoCloud` (261231-f3g) and `.bridge.saveFolders` (261231-ia7) are newer than the recording. [`CountingStore`] keeps it out of the comparison: a
 //! record with a launch target reads as one whose flag is already known, and a write of the flag alone is not
 //! counted or kept. The flag has its own tests in `launch_exe.rs`.
 //!
@@ -74,6 +74,7 @@ impl BridgeStore for CountingStore {
         let mut record = self.inner.bridge_record(app_id)?;
         if record.get("launchTarget").is_some() {
             record["autoCloud"] = json!(false);
+            record["saveFolders"] = json!([]);
         }
         Some(record)
     }
@@ -83,7 +84,7 @@ impl BridgeStore for CountingStore {
         let flagged = record
             .as_mut()
             .and_then(Value::as_object_mut)
-            .is_some_and(|r| r.remove("autoCloud").is_some());
+            .is_some_and(|r| r.remove("autoCloud").is_some() | r.remove("saveFolders").is_some());
         let held = self.inner.bridge_record(app_id).unwrap_or(json!({}));
         if flagged && record.as_ref() == Some(&held) {
             return Ok(true);

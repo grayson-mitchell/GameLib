@@ -11,6 +11,10 @@
 //! whose stamp moved is left alone (Pitfall 2, T-90.2-20). Steam notices the exit itself and runs cloud
 //! sync and playtime.
 //!
+//! A launcher the game's own files declare (Paradox's, which runs outside the install folder) is part of the game
+//! (quick 261231-j1q): the scan takes its processes too, but only those that started at or after the launch the
+//! cancelled watch followed ([`watch::WatchCancel::launch_stamp`]). A launcher that was open before is left alone.
+//!
 //! The 90.2-06 caller contract for Windows (the polite close before `TerminateProcess`) holds here per pid:
 //! the `taskkill` request is sent first, the grace runs on the ctx's clock, and only then does a rescanned
 //! survivor get [`Signal::Kill`].
@@ -43,7 +47,7 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 
-use crate::direct::{NoticeSeq, STEAM_REQUEST_NOTICE};
+use crate::direct::{self, NoticeSeq, STEAM_REQUEST_NOTICE};
 use crate::ports::{LaunchCtx, Signal, Signalled, SpawnRequest};
 use crate::procscan::{self, ProcFacts, StampedPid};
 use crate::watch::{self, WatchRegistry};
@@ -278,8 +282,16 @@ fn probe_round(ctx: &LaunchCtx, termed: &[StampedPid], gone: &mut HashSet<u32>) 
 /// `stopSteamLaunchedGame`: stops the app's processes under its install folder (see the module doc).
 /// Holds a shutdown registrant for its whole run; a shutdown during the grace ends the wait and skips the
 /// force step (the game is the user's and may outlive GameLib).
-pub fn stop_steam_launched(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
-    stop_with_grace(ctx, host, app_id, GRACE)
+///
+/// `launch_stamp` is the earliest start stamp known of the launch: a declared launcher's processes from then on are
+/// stopped with the game. `None` stops the install folder only.
+pub fn stop_steam_launched(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    app_id: &str,
+    launch_stamp: Option<u64>,
+) -> StopRun {
+    stop_with_grace(ctx, host, app_id, GRACE, launch_stamp)
 }
 
 /// What a quit does to a Steam game GameLib followed (98.5-32): the launch watch is cancelled (so nothing sends
@@ -289,14 +301,20 @@ pub fn stop_steam_launched(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> St
 /// resumes (D-01), so it is not run here. No `done` frame and no notice are sent. Steam itself is never signalled
 /// (the scan leaves its helpers out) and a game already gone is `NoProcess`, not a failure.
 pub fn stop_for_quit(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
-    watch::cancel_watch_for_quit(&host.watches, app_id);
-    stop_with_grace(ctx, host, app_id, QUIT_GRACE)
+    let watch = watch::cancel_watch_for_quit(&host.watches, app_id);
+    stop_with_grace(ctx, host, app_id, QUIT_GRACE, watch.launch_stamp)
 }
 
-fn stop_with_grace(ctx: &LaunchCtx, host: &StopHost, app_id: &str, grace: Duration) -> StopRun {
+fn stop_with_grace(
+    ctx: &LaunchCtx,
+    host: &StopHost,
+    app_id: &str,
+    grace: Duration,
+    launch_stamp: Option<u64>,
+) -> StopRun {
     let _registrant = ctx.register("steamlaunch-stop");
     let mut log = Logger(Vec::new());
-    let outcome = stop_inner(ctx, host, app_id, grace, &mut log);
+    let outcome = stop_inner(ctx, host, app_id, grace, launch_stamp, &mut log);
     StopRun {
         outcome,
         log: log.0,
@@ -308,12 +326,23 @@ fn stop_inner(
     host: &StopHost,
     app_id: &str,
     grace: Duration,
+    launch_stamp: Option<u64>,
     log: &mut Logger,
 ) -> StopOutcome {
     let Some(folder) = resolve_install_folder(ctx, host.libraries.as_ref(), app_id) else {
         return StopOutcome::NoFolder;
     };
-    let scan = || procscan::pids_running_from_folder(ctx, host.procs.as_ref(), &folder);
+    let launcher =
+        launch_stamp.and_then(|after| Some((direct::declared_launcher(ctx, &folder)?, after)));
+    let scan_root = |root: &str| procscan::pids_running_from_folder(ctx, host.procs.as_ref(), root);
+    let scan = || {
+        let mut pids = scan_root(&folder)?;
+        if let Some((launcher, after)) = &launcher {
+            let opened = scan_root(&launcher.root)?;
+            pids.extend(opened.into_iter().filter(|pid| pid.stamp >= *after));
+        }
+        Ok::<_, String>(pids)
+    };
     let pids = match scan() {
         Ok(pids) => pids,
         Err(error) => return StopOutcome::Failed { error },
@@ -363,12 +392,17 @@ fn stop_inner(
     }
     let termed_pids: Vec<u32> = termed.iter().map(|t| t.pid).collect();
     let listed = list(&termed_pids);
+    // The launcher goes by its name; its root is never logged.
+    let and_launcher = launcher
+        .as_ref()
+        .map(|(launcher, _)| format!(" and of its {}", launcher.name))
+        .unwrap_or_default();
     log.info(if win {
         format!(
-            "stopping Steam-launched appId {app_id}: asked pids [{listed}] to close under {folder}"
+            "stopping Steam-launched appId {app_id}: asked pids [{listed}] to close under {folder}{and_launcher}"
         )
     } else {
-        format!("stopping Steam-launched appId {app_id}: SIGTERM pids [{listed}] under {folder}")
+        format!("stopping Steam-launched appId {app_id}: SIGTERM pids [{listed}] under {folder}{and_launcher}")
     });
 
     let mut gone = HashSet::new();
@@ -639,7 +673,7 @@ fn after_bridge(
 ) -> PhaseResult {
     // Cancel the launch watch first, so exactly one `done` reaches the frontend whatever the outcome.
     let watch = watch::cancel_watch(&host.watches, app_id);
-    let run = stop_steam_launched(ctx, host, app_id);
+    let run = stop_steam_launched(ctx, host, app_id, watch.launch_stamp);
     if matches!(run.outcome, StopOutcome::Stopped { .. }) {
         send_done(ctx, app_id);
         return PhaseResult::Finished {
