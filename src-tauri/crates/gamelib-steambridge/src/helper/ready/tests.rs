@@ -1421,6 +1421,60 @@ fn the_steam_hold_downloads_before_each_respawn_without_spending_its_budget() {
     assert_eq!(hung_asks, 1);
 }
 
+/// Steam offline by the user's choice can sync nothing, so a download that said ready does not reach the helper.
+#[test]
+fn offline_by_choice_at_whoami_replaces_the_cloud_ready_helper_with_one_with_cloud_off() {
+    let r = ready_rig();
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    r.probe.for_spawn(1, vec![not_logged_on()]);
+    let guard_asks = Cell::new(0);
+    let mut guard = || {
+        guard_asks.set(guard_asks.get() + 1);
+        false
+    };
+    // The child ends as soon as the clock moves.
+    let spawner = r.spawner.clone();
+    r.clock.schedule(
+        600,
+        Box::new(move || {
+            spawner.exit(
+                0,
+                HelperExit {
+                    code: None,
+                    signal: Some(15),
+                },
+            );
+        }),
+    );
+    let (answer, asked) = call_cloud(&r, SYNCED, 0, Some(&mut guard), &|| {});
+    let answer = answer.expect("answers");
+    assert_eq!(answer.status, ReadyStatus::Ready);
+    assert_eq!(asked, 1, "not downloaded again");
+    assert_eq!(guard_asks.get(), 2, "once before each spawn");
+    assert_eq!(r.spawner.requests().len(), 2);
+    assert!(has_cloud_argument(&argv_of(&r, 0)), "{:?}", argv_of(&r, 0));
+    assert!(
+        !argv_of(&r, 1).iter().any(|a| a == "--cloud"),
+        "{:?}",
+        argv_of(&r, 1)
+    );
+    assert!(r.spawner.stop_tokens()[0].is_cancelled());
+    assert!(!r.spawner.stop_tokens()[1].is_cancelled());
+    assert_eq!(answer.secret.as_deref(), Some(secret_of(&r, 1).as_str()));
+    assert_eq!(answer.cloud, cloud_off(CloudOff::Offline));
+}
+
+/// The same arm with nothing downloaded keeps the one helper it has.
+#[test]
+fn offline_by_choice_with_cloud_off_already_spawns_once() {
+    let r = ready_rig();
+    r.probe.for_spawn(0, vec![not_logged_on()]);
+    let (answer, _) = call_cloud(&r, cloud_off(CloudOff::Refused), 0, None, &|| {});
+    assert!(answer.expect("answers").ready);
+    assert_eq!(r.spawner.requests().len(), 1);
+}
+
 #[test]
 fn the_launch_downloads_only_when_told_to_and_never_offline() {
     for (offline, download, runs) in [(false, false, 0), (true, true, 0), (false, true, 1)] {
