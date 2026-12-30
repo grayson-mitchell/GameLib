@@ -214,7 +214,7 @@ pub struct RemovalGuard {
     /// The title's own key among `known_installs` (its entry is not a sibling).
     pub self_key: String,
     /// The keys of records that are part of this title (an Epic DLC installs into its base game's folder and is recorded
-    /// on its own): the check before a move does not read them as another game.
+    /// on its own): neither the check before a move nor the delete of the old folder reads them as another game.
     pub same_game: Vec<String>,
     /// Every install this runner knows (`None`: the list could not be read, and the delete refuses).
     pub known_installs: Option<Vec<Known>>,
@@ -784,7 +784,13 @@ pub fn removal_request(
             trust_root: guard.trust_root.clone(),
             executable: None,
         }],
-        known_installs: guard.known_installs.clone(),
+        known_installs: guard.known_installs.as_ref().map(|known| {
+            known
+                .iter()
+                .filter(|other| !guard.same_game.contains(&other.key))
+                .cloned()
+                .collect()
+        }),
         self_key: Some(guard.self_key.clone()),
         protected_roots,
     }

@@ -1686,6 +1686,149 @@ fn the_games_own_dlc_record_does_not_refuse_the_move() {
     }
 }
 
+/// A `legendary move` run that prints nothing and exits `code`.
+fn move_step(code: i32) -> RunnerScriptStep {
+    RunnerScriptStep::for_subcommand("move", "inline").with_inline(Transcript {
+        case_id: "inline".to_string(),
+        chunks: Vec::new(),
+        meta: json!({ "source": "synthetic", "exit": { "code": code, "signal": null } }),
+    })
+}
+
+const DLC: &str = "oracleExtra";
+
+/// The tracer's rig with a DLC recorded at the game's folder, `codes` as the exits of the legendary runs, and
+/// `mover`.
+fn rig_with_dlc(top: &Value, codes: &[i32], mover: ScriptedMover) -> Rig {
+    let mut rig = build_rig(top, mover);
+    let runner = ScriptedRunner::new(codes.iter().map(|c| move_step(*c)).collect(), Vec::new());
+    rig.ctx = rig.ctx.clone().with_runner(runner.clone());
+    rig.runner = runner;
+    rig.ctx.library().installed_games.insert(
+        DLC.to_string(),
+        Json::from(json!({ "install_path": format!("/Games/Oracle/{APP}"), "is_dlc": true })),
+    );
+    rig
+}
+
+fn recorded_path(rig: &Rig, app: &str) -> String {
+    let state = rig.ctx.library();
+    let Some(Json::Obj(entry)) = state.installed_games.get(app) else {
+        panic!("no record of {app}")
+    };
+    entry
+        .get("install_path")
+        .and_then(Json::as_str)
+        .expect("an install path")
+        .to_string()
+}
+
+/// The app names of the `legendary move` runs, in order.
+fn moved_apps(rig: &Rig) -> Vec<String> {
+    rig.runner
+        .calls()
+        .iter()
+        .map(|call| {
+            let parts = strings(&call["commandParts"], rig);
+            assert_eq!(parts[0], "move", "{parts:?}");
+            assert_eq!(parts[2], rig.expand("<HOME>/Moved"), "{parts:?}");
+            assert!(parts.contains(&"--skip-move".to_string()), "{parts:?}");
+            parts[1].clone()
+        })
+        .collect()
+}
+
+fn move_to_moved(rig: &Rig, known: Value) -> Value {
+    let args = json!({
+        "appName": APP, "newInstallPath": rig.expand("<HOME>/Moved"), "knownInstalls": known
+    });
+    dispatch_sync(OP, &[args, host()], &rig.ctx).unwrap()
+}
+
+/// The records of a title's DLC follow it: legendary is told of each after the title, and the old folder's delete is
+/// not asked about them, whether this crate or the caller lists them. Another game's record stays in the request.
+#[test]
+fn a_dlc_record_follows_the_game_and_does_not_keep_the_old_folder() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig_with_dlc(&top, &[0, 0], mover_of(&top["input"]));
+    let gog = json!({ "key": "gog:1207658924", "path": "/Games/Other/The Witcher" });
+    let old = format!("/Games/Oracle/{APP}");
+    let listed = json!({ "key": format!("legendary:{DLC}"), "path": old });
+    assert_eq!(
+        move_to_moved(&rig, json!([gog, listed])),
+        json!({ "status": "done" })
+    );
+
+    let calls = rig.mover.calls();
+    let Some(MoveCall::Remove(request)) = calls.iter().find(|c| matches!(c, MoveCall::Remove(_)))
+    else {
+        panic!("the old folder was not removed: {calls:?}")
+    };
+    assert_eq!(
+        request["knownInstalls"],
+        json!([gog, { "key": format!("legendary:{APP}"), "path": old }])
+    );
+    assert_eq!(moved_apps(&rig), [APP, DLC]);
+    let new = rig.expand(&format!("<HOME>/Moved/{APP}"));
+    assert_eq!(recorded_path(&rig, APP), new);
+    assert_eq!(recorded_path(&rig, DLC), new);
+}
+
+/// A DLC that legendary could not record keeps its old path here as it does there; the game's move is done.
+#[test]
+fn a_dlc_legendary_could_not_record_keeps_its_path_and_the_move_is_done() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig_with_dlc(&top, &[0, 1], mover_of(&top["input"]));
+    assert_eq!(move_to_moved(&rig, json!([])), json!({ "status": "done" }));
+    assert_eq!(moved_apps(&rig), [APP, DLC]);
+    assert_eq!(
+        recorded_path(&rig, APP),
+        rig.expand(&format!("<HOME>/Moved/{APP}"))
+    );
+    assert_eq!(recorded_path(&rig, DLC), format!("/Games/Oracle/{APP}"));
+    let wanted = format!("Failed to set install path for {DLC}: ");
+    let lines = rig.recorder.lines.lock().unwrap();
+    assert!(
+        lines
+            .iter()
+            .any(|(level, _, text)| *level == Level::Error && text.starts_with(&wanted)),
+        "{lines:?}"
+    );
+}
+
+/// A game that could not be recorded goes back, and its DLC was never touched.
+#[test]
+fn a_game_that_could_not_be_recorded_leaves_its_dlc_record_alone() {
+    let top = golden_of(TRACER).to_value();
+    let back = with_back_move(
+        mover_of(&top["input"]),
+        &top["input"],
+        ScriptedRun::exiting(Some(0)),
+    );
+    let rig = rig_with_dlc(&top, &[1], back);
+    assert_eq!(move_to_moved(&rig, json!([]))["status"], json!("error"));
+    assert_eq!(moved_apps(&rig), [APP]);
+    let old = format!("/Games/Oracle/{APP}");
+    assert_eq!(recorded_path(&rig, APP), old);
+    assert_eq!(recorded_path(&rig, DLC), old);
+}
+
+/// A path the user recorded by hand (`legendary_change_install_path`) takes the DLC along too.
+#[test]
+fn a_path_recorded_by_hand_takes_the_dlc_along() {
+    let top = golden_of(TRACER).to_value();
+    let rig = rig_with_dlc(&top, &[0, 0], ScriptedMover::new());
+    let new = rig.expand(&format!("<HOME>/Moved/{APP}"));
+    dispatch_sync(
+        "legendary_change_install_path",
+        &[json!({ "appName": APP, "newPath": new }), host()],
+        &rig.ctx,
+    )
+    .unwrap();
+    assert_eq!(moved_apps(&rig), [APP, DLC]);
+    assert_eq!(recorded_path(&rig, DLC), new);
+}
+
 /// D-48 D: legendary could not record the new path, so the files are moved back, the record is put back, and the
 /// answer is an error (the replay compares the whole case; this reads the outcome).
 #[test]
@@ -1840,6 +1983,15 @@ fn an_old_folder_that_is_a_callers_protected_root_is_never_moved() {
             .replace(&format!("/Games/Oracle/{APP}"), &old.to_string_lossy());
         std::fs::write(&installed, record).unwrap();
         gamelib_legendary::library::init(&rig.ctx);
+        // A DLC recorded in the game's folder does not keep the old folder there.
+        rig.ctx.library().installed_games.insert(
+            DLC.to_string(),
+            Json::from(json!({ "install_path": old.to_string_lossy(), "is_dlc": true })),
+        );
+        rig.ctx = rig.ctx.clone().with_runner(ScriptedRunner::new(
+            vec![move_step(0).repeating()],
+            Vec::new(),
+        ));
         let new_base = rig.root.join("moved");
         std::fs::create_dir_all(&new_base).unwrap();
         for target in [&old, &new_base] {

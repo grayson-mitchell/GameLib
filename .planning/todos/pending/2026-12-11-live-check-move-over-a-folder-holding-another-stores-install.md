@@ -22,5 +22,8 @@ and started.
 The other half: moving an Epic title with an installed DLC must **not** be refused (99-UAT #12, not run). Needs: an installed
 Epic game that has a DLC; none was installed on the Mac.
 
-The same move also shows whether the DLC record keeps the old path
-(`2026-12-23-epic-dlc-record-keeps-the-old-path-after-a-move.md`), so run both at once.
+The same move checks the fix of quick 261230-t3y (3c3ec1c4f7). Restart the app first. After the move:
+
+- [ ] the move is not refused, and the game starts
+- [ ] the old folder is gone
+- [ ] in legendary's `installed.json`, the game and the DLC both have the new `install_path`
