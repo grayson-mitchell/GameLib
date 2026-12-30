@@ -38,6 +38,7 @@ const STRIPPED = stripHashComments(WORKFLOW)
 
 interface Step {
   name?: string
+  if?: string
   uses?: string
   with?: Record<string, unknown>
   env?: Record<string, string>
@@ -82,12 +83,21 @@ describe('build-patched-nile.yml shape', () => {
 
   test('builds the four platforms, and publishes only after all of them', () => {
     expect(job('build').strategy?.matrix).toEqual({
-      os: ['ubuntu-22.04', 'ubuntu-22.04-arm', 'windows-2025', 'macos-14']
+      os: ['ubuntu-22.04', 'ubuntu-22.04-arm', 'windows-2025', 'macos-15']
     })
     expect(job('build')['runs-on']).toBe('${{ matrix.os }}')
     expect(job('publish').needs).toBe('build')
     expect(STRIPPED).not.toContain('continue-on-error')
     expect(STRIPPED).not.toContain('always()')
+  })
+
+  test('Windows allows long paths before the checkout', () => {
+    const [first, second] = job('build').steps
+    expect(first).toMatchObject({
+      if: "runner.os == 'Windows'",
+      run: 'git config --system core.longpaths true'
+    })
+    expect(second?.uses).toMatch(/^actions\/checkout@/)
   })
 
   test('each leg builds with build.py and fails without an asset', () => {

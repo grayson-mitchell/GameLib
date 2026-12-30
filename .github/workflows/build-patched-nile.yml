@@ -24,10 +24,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-22.04 keeps upstream's glibc floor
-        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-2025, macos-14]
+        # ubuntu-22.04 keeps upstream's glibc floor. macos-15 is the oldest
+        # Apple Silicon image GitHub still has: macos-14 is retired.
+        os: [ubuntu-22.04, ubuntu-22.04-arm, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
     steps:
+      # Some tracked paths pass 260 characters with the runner's checkout prefix,
+      # and git on Windows then stops the checkout. Same step as rust-test.yml.
+      - name: Allow long paths in git (Windows leg only)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --system core.longpaths true
+
       - name: Checkout
         uses: actions/checkout@v6
         with:
