@@ -220,6 +220,7 @@
 // (IClientUser::BIsOtherSessionPlaying, read-only, registers no game); debug
 // play-here-other-device adds --steam-kick-other-session (BKickOtherPlayingSession).
 #include "gamelib_playingsession.h"
+#include "gamelib_cloudsync.h"
 // quick 261117-ubb: the compiled-in libsteam_api.dylib pin and the validator that gates a
 // caller-handed --steam-api-dylib path.
 #include "gamelib_steam_api_pin.h"
@@ -3239,6 +3240,10 @@ int main(int argc, char **argv) {
   if (argc > 1 && strcmp(argv[1], "--steam-appstate") == 0) {
     return gamelib_appstate_main(argc, argv);
   }
+  // quick 261230-vn4: download an app's Steam Cloud files before a bridged launch
+  // (download only, registers no game), same isolation.
+  if (argc > 1 && strcmp(argv[1], "--steam-cloud-sync") == 0)
+    return gamelib_cloudsync_main(argc, argv);
   // Debug bridged-launch-kicks-other-session: one-shot read of whether another
   // session of the account is playing, same isolation. Registers no game.
   if (argc > 1 && strcmp(argv[1], "--steam-playing-session") == 0) {
