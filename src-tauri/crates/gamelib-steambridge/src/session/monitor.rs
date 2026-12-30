@@ -51,7 +51,7 @@ use serde_json::json;
 use tokio::time::{timeout, Instant};
 use tokio_util::sync::CancellationToken;
 
-use super::ports::{RaiseTarget, RaisedSink};
+use super::ports::{GameProcesses, LatestProcesses, RaiseTarget, RaisedSink};
 use super::registry::{Generation, Kind, Phase, PidKind, SessionPid};
 use super::server_watch::{listed_pids, ServerState, ServerStep, ServerWatch};
 use super::{runtime, SessionCtx};
@@ -166,6 +166,8 @@ struct State {
     stopped_fired: bool,
     /// The pids already recorded on the session, so a repeated tick does not stamp them again.
     recorded_pids: HashSet<String>,
+    /// The game's processes on the latest poll that matched any, for the window raise.
+    latest: GameProcesses,
     /// What the dead-wineserver watch has learned.
     server: ServerState,
 }
@@ -567,6 +569,7 @@ fn start(
             terminal_sent: false,
             stopped_fired: false,
             recorded_pids: HashSet::new(),
+            latest: GameProcesses::default(),
             server: ServerState::default(),
         }),
     });
@@ -689,6 +692,7 @@ async fn poll_loop(ctx: Arc<SessionCtx>, shared: Arc<Shared>) {
                 // spawned) or whose stamp could not be read then is recorded now, so the quit stop reaches it. The
                 // `recorded_pids` set keeps a settled tick from stamping anything twice (96.2 WR-03).
                 record_pids(&ctx, &shared, &matches);
+                shared.state().latest = game_processes(&matches);
             }
         } else if shared.ever_matched() {
             game_gone(&ctx, &shared);
@@ -884,15 +888,8 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
         return;
     }
 
-    let mut process_names: Vec<String> = Vec::new();
-    for name in matches
-        .iter()
-        .filter_map(|m| windows_exe_name_from_command(&m.command))
-    {
-        if !process_names.contains(&name) {
-            process_names.push(name);
-        }
-    }
+    let found = game_processes(matches);
+    shared.state().latest = found.clone();
     // The raiser's log context names the kind of session (96.3-02): the bottled recording's is `bottled-steam:<appId>`.
     let label = match ctx.registry.kind_of(&shared.app_id) {
         Some(Kind::Bottled) => "bottled-steam",
@@ -902,11 +899,39 @@ fn first_match(ctx: &Arc<SessionCtx>, shared: &Arc<Shared>, matches: &[Matched])
         &shared.app_id,
         &RaiseTarget {
             context: format!("{label}:{}", shared.app_id),
-            pids: matches.iter().map(|m| m.pid.clone()).collect(),
-            process_names,
+            pids: found.pids,
+            process_names: found.process_names,
+            latest: latest_processes(shared),
         },
         raised_sink(ctx, shared),
     );
+}
+
+/// The pids and the distinct exe names of one poll's matches.
+fn game_processes(matches: &[Matched]) -> GameProcesses {
+    let mut process_names: Vec<String> = Vec::new();
+    for name in matches
+        .iter()
+        .filter_map(|m| windows_exe_name_from_command(&m.command))
+    {
+        if !process_names.contains(&name) {
+            process_names.push(name);
+        }
+    }
+    GameProcesses {
+        pids: matches.iter().map(|m| m.pid.clone()).collect(),
+        process_names,
+    }
+}
+
+/// What the raiser reads before it tries again. It holds the monitor weakly, so the raise task does not keep the session
+/// alive.
+fn latest_processes(shared: &Arc<Shared>) -> LatestProcesses {
+    let shared = Arc::downgrade(shared);
+    Arc::new(move || {
+        let shared = shared.upgrade()?;
+        shared.is_live().then(|| shared.state().latest.clone())
+    })
 }
 
 /// What the raiser calls when it raised a window: the game had one, so its quick exit is not by itself a failed start
@@ -1320,6 +1345,52 @@ mod tests {
         );
         handle.cancel();
         drop(child);
+    }
+
+    /// quick 261230-i41 (Ranch Simulator): the first poll sees only the Unreal stub, and the child that owns the window
+    /// starts later. The raiser is handed the stub, and reads the child from the next poll on.
+    #[tokio::test(start_paused = true)]
+    async fn the_raiser_can_read_a_game_process_that_started_after_the_first_match() {
+        #[derive(Default)]
+        struct Keep(Mutex<Option<RaiseTarget>>);
+        impl WindowRaiser for Keep {
+            fn raise(&self, _app_id: &str, target: &RaiseTarget, _raised: RaisedSink) {
+                *lock(&self.0) = Some(target.clone());
+            }
+        }
+        let stub = format!("  41 {}/Ranch.exe", install().display());
+        let child = format!(
+            "  42 {}/Ranch/Binaries/Win64/Ranch-Win64-Shipping.exe",
+            install().display()
+        );
+        let sent = Arc::new(Sent::default());
+        let keep = Arc::new(Keep::default());
+        let ctx = Arc::new(
+            SessionCtx::new(Shutdown::new())
+                .with_platform("darwin")
+                .with_raiser(keep.clone())
+                .with_lister(Script::new(vec![
+                    Ok(stub.clone()),
+                    Ok(format!("{stub}\n{child}")),
+                ]))
+                .with_task_handle(tokio::runtime::Handle::current()),
+        );
+        let generation = begin(&ctx);
+        let handle = start_monitor(&ctx, spec(generation), Arc::new(Rec(sent))).expect("started");
+        settle().await;
+        tick(POLL_INTERVAL_MS).await;
+        let target = lock(&keep.0).take().expect("raised at the first match");
+        assert_eq!(target.pids, ["41"]);
+        let now = (target.latest)().expect("live");
+        assert_eq!(now.pids, ["41"]);
+
+        tick(POLL_INTERVAL_MS).await;
+        let now = (target.latest)().expect("live");
+        assert_eq!(now.pids, ["41", "42"]);
+        assert_eq!(now.process_names, ["Ranch.exe", "Ranch-Win64-Shipping.exe"]);
+
+        handle.cancel();
+        assert!((target.latest)().is_none(), "an ended monitor answers none");
     }
 
     /// Pitfall 3: a listing in flight when the quit begins finds the game, and the monitor says nothing.

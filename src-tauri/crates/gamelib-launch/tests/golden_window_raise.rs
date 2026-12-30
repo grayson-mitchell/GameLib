@@ -35,8 +35,8 @@ use gamelib_engine::ctx::Platform;
 use gamelib_engine::testing::RecordingLog;
 use gamelib_launch::ctx::LaunchCtx;
 use gamelib_launch::raise::{
-    raise_wine_window, raise_wine_window_with, windows_exe_name_from_command, RaiseArgs,
-    RAISE_SCRIPT,
+    raise_wine_window, raise_wine_window_following, raise_wine_window_with,
+    windows_exe_name_from_command, GameTargets, RaiseArgs, RAISE_SCRIPT,
 };
 use gamelib_launch::runner::stream::LaunchLogSink;
 use gamelib_log::{Level, Prefix, TargetBatch};
@@ -625,4 +625,64 @@ fn twelve_misses_never_tell_the_caller() {
         raised_at((0..12).map(|_| said("none")).collect()),
         Vec::new()
     );
+}
+
+/// quick 261230-i41 (Ranch Simulator): the first match is an Unreal stub with no window, and the child that owns the window
+/// starts later. A retry aims at the processes of that moment, and so does the settle re-raise. An empty answer and
+/// `None` keep the last set.
+#[test]
+fn a_retry_aims_at_a_process_that_started_after_the_first_match() {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .expect("runtime");
+    rt.block_on(async {
+        let rig = Rig::new();
+        let events: Events = Arc::new(Mutex::new(Vec::new()));
+        let runner = Arc::new(TimedRunner {
+            inner: CaseRunner::new(vec![
+                said("none"),
+                said("none"),
+                said("none"),
+                said("Ranch-Win64-Shipping.exe pid=42"),
+                said("Ranch-Win64-Shipping.exe pid=42"),
+            ]),
+            events: Arc::clone(&events),
+            started: Instant::now(),
+        });
+        let ctx = rig.launch_ctx(Platform::Mac, runner, Arc::new(RecordingLog::new()));
+        let args = RaiseArgs {
+            context: "bridge:1119730".to_string(),
+            pids: Some(vec!["41".to_string()]),
+            process_names: Some(vec!["Ranch.exe".to_string()]),
+        };
+        let both = GameTargets {
+            pids: vec!["41".to_string(), "42".to_string()],
+            names: vec![
+                "Ranch.exe".to_string(),
+                "Ranch-Win64-Shipping.exe".to_string(),
+            ],
+        };
+        let answers = Mutex::new(std::collections::VecDeque::from([
+            None,
+            Some(GameTargets::default()),
+            Some(both),
+            None,
+        ]));
+        let latest = move || lock(&answers).pop_front().flatten();
+        raise_wine_window_following(&ctx, args, latest, || {}).await;
+
+        let argvs: Vec<Value> = lock(&events)
+            .iter()
+            .filter(|e| e["event"] == "spawn")
+            .map(|e| json!(e["argv"].as_array().expect("argv")[2..]))
+            .collect();
+        let stub = json!(["1", "41", "Ranch.exe"]);
+        let game = json!(["2", "41", "42", "Ranch.exe", "Ranch-Win64-Shipping.exe"]);
+        assert_eq!(
+            argvs,
+            [stub.clone(), stub.clone(), stub, game.clone(), game]
+        );
+    });
 }

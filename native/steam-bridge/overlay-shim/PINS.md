@@ -15,6 +15,13 @@ Human-readable record of the vendored NotProton overlay shim. The test
 `pnpm build-steam-bridge` compiles it to a universal (arm64 + x86_64), ad-hoc-signed
 `public/bin/<arch>/darwin/overlay_shim.dylib`. The dylib is git-ignored and never committed.
 
+## Reading its log
+
+`overlay_pipeline=missing` on the `hook_set_pixel_format` line is not a fault. It says Steam's overlay has no pipeline of
+its own for the layer's format (`RGB10A2Unorm` on D3DMetal, for example). The shim builds one the first time the overlay
+draws, and logs `variant_for: built ...` and `... substituted` then. The fault to look for is `variant_for: ... failed`.
+Spike 064 has a working overlay with this line (Manor Lords).
+
 ## Re-pin procedure
 
 1. Fetch `overlay-shim/overlay_shim.m` and `LICENSE` at the new commit into a scratch directory.

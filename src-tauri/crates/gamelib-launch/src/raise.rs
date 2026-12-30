@@ -132,6 +132,15 @@ pub fn clean_pids(pids: Option<&[String]>) -> Vec<String> {
         .collect()
 }
 
+/// The pids and names a raise can use, or `None` when neither is left.
+fn usable_targets(pids: &[String], names: &[String]) -> Option<GameTargets> {
+    let targets = GameTargets {
+        pids: clean_pids(Some(pids)),
+        names: names.iter().filter(|n| !n.is_empty()).cloned().collect(),
+    };
+    (!targets.pids.is_empty() || !targets.names.is_empty()).then_some(targets)
+}
+
 /// What one `osascript` attempt came to.
 enum Attempt {
     /// The matched process, `<name> pid=<pid>`.
@@ -210,26 +219,38 @@ pub async fn raise_wine_window_with(
     args: RaiseArgs,
     on_raised: impl FnOnce() + Send,
 ) {
+    raise_wine_window_following(ctx, args, || None, on_raised).await;
+}
+
+/// [`raise_wine_window_with`] for a game whose processes change while the raise runs. `latest` is asked before every
+/// attempt but the first, and before the settle re-raise, for the pids and names to try from then on; the last set stands
+/// when it answers `None` or a set with nothing usable. An Unreal game's `<Game>.exe` is a stub with no window, and the
+/// child that owns the window starts after it was matched (quick 261230-i41, Ranch Simulator).
+pub async fn raise_wine_window_following(
+    ctx: &LaunchCtx,
+    args: RaiseArgs,
+    latest: impl Fn() -> Option<GameTargets> + Send,
+    on_raised: impl FnOnce() + Send,
+) {
     if ctx.engine.platform != Platform::Mac {
         return;
     }
-    let pids = clean_pids(args.pids.as_deref());
-    let names: Vec<String> = args
-        .process_names
-        .iter()
-        .flatten()
-        .filter(|n| !n.is_empty())
-        .cloned()
-        .collect();
-    if pids.is_empty() && names.is_empty() {
+    let Some(mut targets) = usable_targets(
+        args.pids.as_deref().unwrap_or_default(),
+        args.process_names.as_deref().unwrap_or_default(),
+    ) else {
         return;
-    }
+    };
+    let refresh = |targets: &mut GameTargets| {
+        if let Some(fresh) = latest().and_then(|t| usable_targets(&t.pids, &t.names)) {
+            *targets = fresh;
+        }
+    };
 
     // Held only while the raise is in flight: the exit path waits for a running attempt (or cancels it).
     let _registrant = ctx.engine.shutdown.register(RAISE_LABEL);
     let token = ctx.engine.shutdown.token();
 
-    let argv = raise_argv(&pids, &names);
     let prefix = format!("raiseWineGameWindow [{}]:", args.context);
 
     let mut raised: Option<String> = None;
@@ -237,9 +258,13 @@ pub async fn raise_wine_window_with(
         if token.is_cancelled() {
             return;
         }
-        if attempt > 0 && !wait(&token, ATTEMPT_SPACING).await {
-            return;
+        if attempt > 0 {
+            if !wait(&token, ATTEMPT_SPACING).await {
+                return;
+            }
+            refresh(&mut targets);
         }
+        let argv = raise_argv(&targets.pids, &targets.names);
         match try_raise(ctx, &argv, &prefix, Prefix::Steam, &token).await {
             Attempt::Hit(found) => {
                 raised = Some(found);
@@ -261,6 +286,8 @@ pub async fn raise_wine_window_with(
             if !wait(&token, SETTLE).await {
                 return;
             }
+            refresh(&mut targets);
+            let argv = raise_argv(&targets.pids, &targets.names);
             // The re-raise's own answer is not read; a failure is its warning line.
             let _ = try_raise(ctx, &argv, &prefix, Prefix::Steam, &token).await;
         }
@@ -269,8 +296,8 @@ pub async fn raise_wine_window_with(
             Prefix::Steam,
             &format!(
                 "{prefix} no matching process after {MAX_ATTEMPTS} attempts (pids={} names={})",
-                pids.join(","),
-                names.join(",")
+                targets.pids.join(","),
+                targets.names.join(",")
             ),
         ),
     }
@@ -289,7 +316,7 @@ pub struct InstallRaiseArgs {
     pub install_path: String,
 }
 
-/// The Windows processes found under a game's install folder in one `ps` listing: the pids, then the exe names.
+/// A game's Windows processes in one `ps` listing: the pids, then the exe names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct GameTargets {
     pub pids: Vec<String>,
