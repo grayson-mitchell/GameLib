@@ -30,3 +30,4 @@ fix has run live. CR-01 and WR-04 add reasons to refuse an update, so a mistake 
 - 2026-12-31: `release-check.cjs` expects the 11 files (`4530790a71`). Step 3 is done.
 - Open: item 97 (Linux) before the next release, items 98 and 99 at the next release.
 - 2026-12-31: `ready: blocked`, because nothing is left to do on this Mac until the next release. Item 97 can be run on the Linux machine at any time.
+- 2026-12-31: item 97 (Linux) passed on Pop!_OS 24.04; see 99-UAT.md. Fedora was not tried. Only items 98 and 99 are left, at the next release.
