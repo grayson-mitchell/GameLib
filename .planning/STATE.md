@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T09:45:51.568Z"
-last_activity: 2026-12-30
+last_updated: "2026-12-30T20:04:10.821Z"
+last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 9eb8f3546ed1396ca9ffbc7cc562e4b0f66c710e
+state_head: ff5405e85b5297f746df528f1fd34742a41301ee
 progress:
   total_phases: 48
   completed_phases: 33
@@ -3009,6 +3009,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-v58 | macOS: the watch of a Steam launch reads Steam's game log, so a game with its own launcher shows Playing and gets no false notice; live check owed (Stellaris) | 2026-12-30 | 9eb8f3546e | — | [261230-v58-steam-launch-watch-reads-steam-s-game-lo](./quick/261230-v58-steam-launch-watch-reads-steam-s-game-lo/) |
 | 261230-vqa | The per-game launch arguments reach Steam games on every launch route; through the Steam app they go in the steam:// link; live check owed | 2026-12-30 | f761092832 | — | [261230-vqa-steam-per-game-launch-arguments](./quick/261230-vqa-steam-per-game-launch-arguments/) |
 | 261230-vn4 | Steam Cloud for bridged games: Steam downloads the game's cloud files before each launch, and cloud reads and writes work only after Steam reports that download OK; otherwise the game runs with cloud off and GameLib says so; live 2026-12-31 Portal read, wrote and uploaded its settings file, second-machine check owed | 2026-12-31 | f487fa6d35 | — | [261230-vn4-steam-cloud-for-bridged-games-launch-dow](./quick/261230-vn4-steam-cloud-for-bridged-games-launch-dow/) |
+| 337 | Build the macOS onedir runners on macos-15 (macos-14 retired); workflow not dispatched | 2026-12-31 | ff5405e85b | — | — |
 
 ## Deferred Items
 

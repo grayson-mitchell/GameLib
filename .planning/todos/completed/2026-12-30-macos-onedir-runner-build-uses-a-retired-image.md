@@ -19,3 +19,8 @@ for the same image. It is started by hand, only when a runner version changes, s
 ## Next
 
 Change the leg to `macos-15` (as `28a586a855` did for nile), with the header comment and the test that pins `{os: macos-14, arch: arm64}`.
+
+## Progress
+
+Fixed on 2026-12-31 in `ff5405e85b`: the leg, the comments and the test now say `macos-15`. The workflow was not dispatched, because a run
+replaces the published runner archives; the first real run is at the next runner version change.
