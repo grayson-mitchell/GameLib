@@ -66,13 +66,14 @@ Quick 261230-bsh closed the rest in code:
   the sign-in so the first Play reads the new manifest. The deferred install resumes then.
 - Progress: the notice shows Steam's own update as a percent with a bar, read from `Steam/logs/bootstrap_log.txt`.
 
-## Owed: one live run
+## Resolution: live run passed 2026-12-30
 
-On a Mac with no `GameLibSteam` bottle (move the existing one aside, do not delete it), fresh `pnpm tauri:dev`:
+Asguaard (332380) on the forced bottled route, no `GameLibSteam` bottle at the start, `pnpm tauri:dev` from the task's
+worktree. From `gamelib.log` and the bottle's Steam logs:
 
-1. Install a game on the forced bottled route (for example Grim Dawn) and confirm Setup. No installer window opens.
-2. The notice goes through installing, a download percent, then "Sign in to Steam", and the sign-in window is in front.
-3. Sign in. Steam closes by itself, the notice reads "Steam is ready", and the install starts.
-4. Play the game: Steam starts signed in and launches it.
+- 14:20:23 silent installer ended with code 0 and Steam was started; it updated itself twice (done 14:21:21).
+- 14:21:27 sign-in asked for, 14:21:29 its window raised, 14:21:40 signed in, 14:21:48 Steam closed, ended `Done`.
+- 14:21:51 the deferred install resumed by itself, finished 14:22:04 (manifest StateFlags 4).
+- 14:22:15 Play: Steam logged on with the stored sign-in and started the game (seen running 14:22:30).
 
-This also covers 96.3 UAT tests 8 and 9.
+The operator reported the run done. How the notice looked at each step was not reported in detail.

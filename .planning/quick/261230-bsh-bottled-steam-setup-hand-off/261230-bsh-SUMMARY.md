@@ -2,7 +2,7 @@
 quick_id: 261230-bsh
 status: complete
 date: 2026-12-30
-live_check: owed
+live_check: passed
 ---
 
 # Quick 261230-bsh: Bottled Steam Setup hands off after SteamSetup.exe
@@ -35,7 +35,7 @@ measurements are in the PLAN.
 - jest: one failure, not from this change: `genI18nGateScope` A-17, `ScriptsCard.tsx` in
   `meta/i18nForkTouchedFiles.json` is stale against main's history.
 
-## Owed
+## Live run
 
-A live first-time Setup with a real sign-in (see the todo). Not run: a real sign-in, the `-shutdown` after one, and the
-raise of the sign-in window.
+Passed 2026-12-30 with Asguaard (332380): a first-time Setup with a real sign-in, the window raise, the `-shutdown`, the
+resumed install and the first Play. Times are in the completed todo.
