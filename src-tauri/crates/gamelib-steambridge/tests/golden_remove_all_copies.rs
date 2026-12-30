@@ -162,7 +162,7 @@ fn listed_copies(home: &FakeHome, step: &Step) -> Vec<Value> {
         return vec![json!({
             "source": "bottle",
             "installPath": format!("{}/nowhere/steamapps/common/Hoard", home.text()),
-            "withBottle": false,
+            "bottleContents": null,
         })];
     }
     found
@@ -172,7 +172,9 @@ fn listed_copies(home: &FakeHome, step: &Step) -> Vec<Value> {
             json!({
                 "source": c["source"],
                 "installPath": home.expand(&c["installPath"]),
-                "withBottle": c["source"] == "bridge",
+                // The recordings' bottles hold nothing beyond the game, so the report shown is the empty one.
+                "bottleContents": (c["source"] == "bridge")
+                    .then(|| json!({ "found": [], "complete": true })),
             })
         })
         .collect()

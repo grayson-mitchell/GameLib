@@ -3149,6 +3149,7 @@ mod tests {
                 "source": "native",
                 "installPath": path,
                 "bottle": null,
+                "bottleContents": null,
                 "folderShared": false,
                 "steamAsks": false,
             }] })

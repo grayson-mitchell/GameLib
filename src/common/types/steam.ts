@@ -412,6 +412,8 @@ export interface SteamInstallCopy {
   installPath: string
   /** The bottle that is deleted with this install, or `null` when no bottle goes. */
   bottle: string | null
+  /** What that bottle holds beyond the game; set exactly when `bottle` is. */
+  bottleContents: BridgeBottleContents | null
   /** Another game uses the folder: only Steam's record of this game is removed. */
   folderShared: boolean
   /** Steam removes this install, after its own confirmation (`native` only). */

@@ -3169,7 +3169,7 @@ pub(crate) mod tests {
             "copies": [{
                 "source": "bottle",
                 "installPath": "/gamelib-steambridge-test-home/GameLibSteam/common/Game",
-                "withBottle": false
+                "bottleContents": null
             }],
             "nativeFollows": false
         })

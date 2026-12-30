@@ -14,13 +14,16 @@ interface BridgeBottleChoiceProps {
   /** Whether the bottle goes too. Off keeps it, and only the game is removed. */
   value: boolean
   onChange: (value: boolean) => void
+  /** The box around this one already says that the bottle goes, saves included: it is said once. */
+  savesSaidByCaller?: boolean
 }
 
 export default function BridgeBottleChoice({
   name,
   contents,
   value,
-  onChange
+  onChange,
+  savesSaidByCaller
 }: BridgeBottleChoiceProps) {
   const { t } = useTranslation('gamelib')
 
@@ -58,14 +61,15 @@ export default function BridgeBottleChoice({
         })}
         handleChange={() => onChange(!value)}
       />
-      {value ? (
+      {value && !savesSaidByCaller && (
         <p className="bridgeBottleChoice__warning">
           {t(
             'gamelib:uninstall.removeBottleWarning',
             "This can't be undone. Saves kept inside the bottle are deleted."
           )}
         </p>
-      ) : (
+      )}
+      {!value && (
         <p>
           {t(
             'gamelib:uninstall.bottleStays',

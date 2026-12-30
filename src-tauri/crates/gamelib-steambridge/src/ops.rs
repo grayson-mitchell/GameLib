@@ -853,7 +853,7 @@ mod tests {
                 "protectedNames": []
             },
             "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false },
-            "copies": [{ "source": "bottle", "installPath": "/b/common/G", "withBottle": false }],
+            "copies": [{ "source": "bottle", "installPath": "/b/common/G", "bottleContents": null }],
             "nativeFollows": false
         })
     }
@@ -887,7 +887,7 @@ mod tests {
             vec![with("copies", json!([]))],
             vec![with(
                 "copies",
-                json!([{ "source": "native", "installPath": "/n", "withBottle": false }]),
+                json!([{ "source": "native", "installPath": "/n", "bottleContents": null }]),
             )],
             vec![with("nativeFollows", json!(null))],
             vec![remove_all_call("70"), remove_all_call("70")],

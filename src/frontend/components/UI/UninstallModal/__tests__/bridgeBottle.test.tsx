@@ -13,6 +13,8 @@ import { initReactI18next } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import UninstallModal from '../index'
+import SteamInstallsConfirm from 'frontend/screens/Game/GamePage/components/InstallTab/SteamInstallsConfirm'
+import type { BridgeBottleContents, SteamInstallCopy } from 'common/types/steam'
 import { resetAllStores } from 'frontend/state/storeKit'
 
 void registerI18nPlugin(initReactI18next).init({
@@ -224,5 +226,72 @@ describe('the uninstall box of a Steam bridge game', () => {
 
     expect(api.getSteamDeleteRoute).not.toHaveBeenCalled()
     expect(document.querySelector('.bridgeBottleChoice')).toBeNull()
+  })
+})
+
+// The other box that deletes a bridge bottle shows the same findings and offers the same choice.
+describe('the "Remove all Steam installs" box', () => {
+  const GOES = `The whole bottle ${BOTTLE} is deleted too`
+  const install = (
+    source: SteamInstallCopy['source'],
+    bottleContents: BridgeBottleContents | null = null
+  ): SteamInstallCopy => ({
+    source,
+    installPath: `/installs/${source}/steamapps/common/G`,
+    bottle: bottleContents ? BOTTLE : null,
+    bottleContents,
+    folderShared: false,
+    steamAsks: false
+  })
+
+  const box = (contents: BridgeBottleContents | null) => {
+    const onRemoveBottleChange = jest.fn()
+    render(
+      <SteamInstallsConfirm
+        installs={[install('native'), install('bridge', contents)]}
+        onRemoveBottleChange={onRemoveBottleChange}
+      />
+    )
+    return onRemoveBottleChange
+  }
+
+  it('says once that a clean bottle goes, saves included', () => {
+    box({ found: [], complete: true })
+
+    expect(toggle().checked).toBe(true)
+    expect(text()).toContain(GOES)
+    expect(text()).not.toContain(SAVES)
+    expect(text()).not.toContain(STAYS)
+  })
+
+  it('names what else is there, preselects keeping, and reports a change', () => {
+    const change = box({ found: ['drive_c/Games'], complete: true })
+
+    expect(listed().filter((item) => item === 'drive_c/Games')).toHaveLength(1)
+    expect(text()).toContain(HOLDS_MORE)
+    expect(toggle().checked).toBe(false)
+    expect(text()).toContain(STAYS)
+    expect(text()).not.toContain(GOES)
+
+    fireEvent.click(toggle())
+
+    expect(toggle().checked).toBe(true)
+    expect(change).toHaveBeenLastCalledWith(true)
+    expect(text()).toContain(GOES)
+    expect(text()).not.toContain(STAYS)
+  })
+
+  it('says that it could not check', () => {
+    box({ found: [], complete: false })
+
+    expect(text()).toContain(NOT_CHECKED)
+    expect(toggle().checked).toBe(false)
+  })
+
+  it('offers no choice for an install without a bottle', () => {
+    const change = box(null)
+
+    expect(document.querySelector('.bridgeBottleChoice')).toBeNull()
+    expect(change).not.toHaveBeenCalled()
   })
 })

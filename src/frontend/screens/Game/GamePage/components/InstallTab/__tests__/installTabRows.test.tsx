@@ -264,6 +264,7 @@ const steamInstall = (
   source,
   installPath: `/installs/${source}/steamapps/common/Test Game`,
   bottle: source === 'bridge' ? 'GameLibSteamBridge-1234' : null,
+  bottleContents: source === 'bridge' ? { found: [], complete: true } : null,
   folderShared: false,
   steamAsks: false,
   ...extra
@@ -1380,7 +1381,47 @@ describe('Danger zone (WR-05)', () => {
     expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledTimes(1)
     expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledWith(
       '1234',
-      TWO_INSTALLS
+      TWO_INSTALLS,
+      false
+    )
+  })
+
+  // quick 261231-cdj: Yes sends the choice the box last showed, preselected the same way on both sides.
+  it.each([
+    ['a clean bottle', { found: [], complete: true }, undefined, false],
+    ['a clean bottle turned off', { found: [], complete: true }, false, true],
+    [
+      'a bottle holding more',
+      { found: ['drive_c/Games'], complete: true },
+      undefined,
+      true
+    ],
+    [
+      'a bottle holding more, turned on',
+      { found: ['drive_c/Games'], complete: true },
+      true,
+      false
+    ]
+  ])('sends the choice for %s', async (_n, bottleContents, change, keep) => {
+    const installs = [
+      steamInstall('native'),
+      steamInstall('bridge', { bottleContents })
+    ]
+    mockApi.getSteamInstallCopies.mockResolvedValue({ copies: installs })
+    const game = makeGame('steam')
+    const yes = await openRemoveAllConfirm(game)
+    if (change !== undefined) {
+      const box = lastBox().message.props as {
+        onRemoveBottleChange?: (value: boolean) => void
+      }
+      box.onRemoveBottleChange?.(change)
+    }
+    await yes()
+
+    expect(mockApi.steamRemoveAllCopies).toHaveBeenCalledWith(
+      '1234',
+      installs,
+      keep
     )
   })
 
@@ -1549,7 +1590,11 @@ describe('Danger zone (WR-05)', () => {
     it('claims no bottle for a GameLibSteam install or a shared bridge folder', () => {
       const text = boxText([
         steamInstall('bottle'),
-        steamInstall('bridge', { bottle: null, folderShared: true })
+        steamInstall('bridge', {
+          bottle: null,
+          bottleContents: null,
+          folderShared: true
+        })
       ])
 
       expect(text).not.toContain(BOTTLE_GOES)

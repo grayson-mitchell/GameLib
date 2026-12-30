@@ -43,6 +43,7 @@ use gamelib_safety::wire::Known;
 use gamelib_steambridge::ports::BridgeStore;
 use gamelib_steambridge::prod::OwnerBridgeStore;
 use gamelib_steambridge::verdict::{set_notice_acknowledged, set_user_route, UserRoute};
+use gamelib_steaminstall::bridge_contents::BottleContents;
 use gamelib_steamlaunch::route::NOTICE_REASONS;
 use gamelib_steamlaunch::uninstall_route::{NativeCopyEnd, RemovalFacts, SteamInstall};
 use gamelib_steampoll::acf_state::{
@@ -385,19 +386,65 @@ fn read_tally(reply: &Value) -> Swept {
     }
 }
 
-/// The confirmed list: one to three installs, decoded strictly, no source twice.
+/// The confirmed list: one to three installs, decoded strictly, no source twice, and a bottle report only for a
+/// bottle and within its bounds.
 fn confirmed_installs(value: &Value) -> Option<Vec<SteamInstall>> {
     let installs: Vec<SteamInstall> = serde_json::from_value(value.clone()).ok()?;
     let distinct = installs
         .iter()
         .enumerate()
         .all(|(at, install)| installs[..at].iter().all(|o| o.source != install.source));
-    ((1..=CONFIRMED_MAX).contains(&installs.len()) && distinct).then_some(installs)
+    let reports = installs.iter().all(|install| {
+        install
+            .bottle_contents
+            .as_ref()
+            .is_none_or(|report| install.bottle.is_some() && report.within_bounds())
+    });
+    ((1..=CONFIRMED_MAX).contains(&installs.len()) && distinct && reports).then_some(installs)
+}
+
+/// Whether the two say the same of an install, the bottle report apart: that one has its own rule.
+fn same_install(a: &SteamInstall, b: &SteamInstall) -> bool {
+    let bare = |install: &SteamInstall| SteamInstall {
+        bottle_contents: None,
+        ..install.clone()
+    };
+    bare(a) == bare(b)
+}
+
+/// The report the sweep may delete `current`'s bottle under: what the box showed of it. `Ok(None)` keeps the bottle,
+/// because none goes with this install or the user keeps it. `Err` is a bottle that holds more than was shown.
+fn bottle_to_delete(
+    current: &SteamInstall,
+    confirmed: &SteamInstall,
+    keep_bottle: bool,
+) -> Result<Option<BottleContents>, ()> {
+    if keep_bottle || current.bottle.is_none() {
+        return Ok(None);
+    }
+    let shown = confirmed
+        .bottle_contents
+        .clone()
+        .unwrap_or_else(BottleContents::nothing);
+    let now = current
+        .bottle_contents
+        .clone()
+        .unwrap_or_else(BottleContents::unchecked);
+    if shown.allows_deleting(&now) {
+        Ok(Some(shown))
+    } else {
+        Err(())
+    }
 }
 
 /// Removes the confirmed installs that are still what was confirmed. Nothing is removed unless every fact was read:
 /// an unknown census of the other installs refuses the whole removal (T-98.3-07).
-fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInstall]) -> Value {
+fn remove_all(
+    shell: &dyn SteamBridgeShell,
+    app_id: &str,
+    confirmed: &[SteamInstall],
+    keep_bottle: bool,
+) -> Value {
     let line = |level: Level, word: &str| {
         shell.log(
             level,
@@ -422,8 +469,9 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
         return failed("the installs could not be read");
     };
 
-    // Only what is equal, member for member, to what was confirmed is removed. One that differs counts refused,
-    // one that is gone counts neither way, and one that appeared since is in neither list.
+    // Only what is equal, member for member, to what was confirmed is removed, and a bottle only when it holds
+    // nothing beyond what was shown (quick 261231-cdj). One that differs counts refused, one that is gone counts
+    // neither way, and one that appeared since is in neither list.
     let mut refused = 0u64;
     let mut bottled = Vec::new();
     let mut native = None;
@@ -434,9 +482,20 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
     let mut watched = now.clone();
     for install in confirmed {
         match now.iter().find(|current| current.source == install.source) {
-            Some(current) if current == install => match current.source {
+            Some(current) if same_install(current, install) => match current.source {
                 AcfSource::Native => native = Some(current),
-                AcfSource::Bottle | AcfSource::Bridge => bottled.push(current),
+                AcfSource::Bottle | AcfSource::Bridge => {
+                    match bottle_to_delete(current, install, keep_bottle) {
+                        Ok(report) => bottled.push((current, report)),
+                        Err(()) => {
+                            line(
+                                Level::Warning,
+                                "a bridge bottle holds more than was shown, that install is left",
+                            );
+                            refused += 1;
+                        }
+                    }
+                }
             },
             Some(current) => {
                 refused += 1;
@@ -484,11 +543,11 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
     if !bottled.is_empty() {
         let copies: Vec<Value> = bottled
             .iter()
-            .map(|install| {
+            .map(|(install, report)| {
                 json!({
                     "source": install.source,
                     "installPath": install.install_path,
-                    "withBottle": install.bottle.is_some(),
+                    "bottleContents": report,
                 })
             })
             .collect();
@@ -514,7 +573,9 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
         // An install whose bottle stayed counts refused, and its files are gone all the same.
         files_went = swept.removed > 0 || swept.bottle_left;
         if swept.bottle_left {
-            left_bottle = bottled.iter().find_map(|install| install.bottle.as_deref());
+            left_bottle = bottled
+                .iter()
+                .find_map(|(install, _)| install.bottle.as_deref());
         }
         removed += swept.removed;
         refused += swept.refused;
@@ -572,16 +633,21 @@ fn remove_all(shell: &dyn SteamBridgeShell, app_id: &str, confirmed: &[SteamInst
     out
 }
 
-/// `steamRemoveAllCopies` over `env`: the app name and the installs its confirmation listed.
+/// `steamRemoveAllCopies` over `env`: the app name, the installs its confirmation listed, and whether the user keeps
+/// the bridge bottle.
 async fn remove_all_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value, String> {
-    let (name, copies) = match args {
-        [name, copies] => (name, copies),
+    let (name, copies, keep) = match args {
+        [name, copies, keep] => (name, copies, keep),
         [] => return Err(invalid_args(REMOVE_ALL, &["0"], &["invalid_type"])),
         [_] => return Err(invalid_args(REMOVE_ALL, &["1"], &["invalid_type"])),
+        [_, _] => return Err(invalid_args(REMOVE_ALL, &["2"], &["invalid_type"])),
         _ => return Err(invalid_args(REMOVE_ALL, &["(args)"], &["too_big"])),
     };
     let confirmed = confirmed_installs(copies)
         .ok_or_else(|| invalid_args(REMOVE_ALL, &["1"], &["invalid_type"]))?;
+    let keep_bottle = keep
+        .as_bool()
+        .ok_or_else(|| invalid_args(REMOVE_ALL, &["2"], &["invalid_type"]))?;
     let Some(app_id) = numeric_id(name, 64).map(str::to_string) else {
         env.shell.log(
             Level::Warning,
@@ -607,7 +673,7 @@ async fn remove_all_channel(env: SteamBridgeEnv, args: &[Value]) -> Result<Value
     }
     env.run(REMOVE_ALL, move |shell| {
         let _claim = claim;
-        remove_all(shell, &app_id, &confirmed)
+        remove_all(shell, &app_id, &confirmed, keep_bottle)
     })
     .await
 }
@@ -983,6 +1049,7 @@ mod tests {
         SteamInstall {
             source,
             install_path: format!("/{word}/steamapps/common/Game"),
+            bottle_contents: bottle.as_ref().map(|_| BottleContents::nothing()),
             bottle,
             folder_shared: false,
             steam_asks: source == AcfSource::Native,
@@ -993,8 +1060,9 @@ mod tests {
         sources.iter().copied().map(install).collect()
     }
 
-    fn call(confirmed: &[SteamInstall]) -> [Value; 2] {
-        [json!(APP), json!(confirmed)]
+    /// The channel's arguments for a box that deletes the bottle it lists.
+    fn call(confirmed: &[SteamInstall]) -> [Value; 3] {
+        [json!(APP), json!(confirmed), json!(false)]
     }
 
     const ALL: [AcfSource; 3] = [AcfSource::Native, AcfSource::Bottle, AcfSource::Bridge];
@@ -1134,7 +1202,11 @@ mod tests {
             });
             let answer = remove_all_channel(
                 env(&fake, &Shutdown::new()),
-                &[step["input"]["appName"].clone(), json!(confirmed)],
+                &[
+                    step["input"]["appName"].clone(),
+                    json!(confirmed),
+                    json!(false),
+                ],
             )
             .await;
             let swept = fake.swept.lock().unwrap().clone();
@@ -1156,8 +1228,9 @@ mod tests {
                 .map(|call| {
                     let mut args = call["args"][0].clone();
                     args["copies"] = json!([
-                        { "source": "bottle", "installPath": confirmed[0].install_path, "withBottle": false },
-                        { "source": "bridge", "installPath": confirmed[1].install_path, "withBottle": true },
+                        { "source": "bottle", "installPath": confirmed[0].install_path, "bottleContents": null },
+                        { "source": "bridge", "installPath": confirmed[1].install_path,
+                          "bottleContents": { "found": [], "complete": true } },
                     ]);
                     args["nativeFollows"] = json!(false);
                     args
@@ -1518,6 +1591,65 @@ mod tests {
         }
     }
 
+    /// A report naming `found` under `drive_c`.
+    fn report(found: &[&str]) -> BottleContents {
+        BottleContents {
+            found: found.iter().map(|name| format!("drive_c/{name}")).collect(),
+            complete: true,
+        }
+    }
+
+    /// Removes the three installs where the bridge bottle holds `now` and the box showed `shown`.
+    async fn removal_over(now: &[&str], shown: &[&str], keep_bottle: bool) -> (Value, Vec<Value>) {
+        let mut listed = installs(&ALL);
+        listed[2].bottle_contents = Some(report(now));
+        let mut confirmed = installs(&ALL);
+        confirmed[2].bottle_contents = Some(report(shown));
+        let fake = Arc::new(Fake {
+            installs: Some(listed),
+            ..readable()
+        });
+        let args = [json!(APP), json!(confirmed), json!(keep_bottle)];
+        let answer = remove_all_channel(env(&fake, &Shutdown::new()), &args)
+            .await
+            .expect("an answer");
+        let swept = fake.swept.lock().unwrap().clone();
+        let sent = swept
+            .iter()
+            .flat_map(|args| args["copies"].as_array().cloned().unwrap_or_default())
+            .collect();
+        (answer, sent)
+    }
+
+    fn sources(sent: &[Value]) -> Vec<&str> {
+        sent.iter().filter_map(|c| c["source"].as_str()).collect()
+    }
+
+    /// quick 261231-cdj: a bridge bottle that holds more than the box showed is not sent to the sweep; one that
+    /// holds as much or less is, with the report the box showed.
+    #[tokio::test]
+    async fn a_bridge_bottle_that_holds_more_than_was_shown_is_not_sent_to_the_sweep() {
+        let (answer, sent) = removal_over(&["A", "B"], &["A"], false).await;
+        assert_eq!(sources(&sent), ["bottle"]);
+        assert_eq!(answer["refused"], json!(1));
+        for now in [&["A"][..], &[][..]] {
+            let (answer, sent) = removal_over(now, &["A"], false).await;
+            assert_eq!(sources(&sent), ["bottle", "bridge"], "{now:?}");
+            assert_eq!(sent[1]["bottleContents"], json!(report(&["A"])), "{now:?}");
+            assert_eq!(answer["refused"], json!(0), "{now:?}");
+        }
+    }
+
+    /// With the bottle kept nothing of it can be lost, so what it holds does not matter and no report is sent.
+    #[tokio::test]
+    async fn a_kept_bottle_is_sent_with_no_report_whatever_it_holds() {
+        let (answer, sent) = removal_over(&["A", "B"], &[], true).await;
+        assert_eq!(sources(&sent), ["bottle", "bridge"]);
+        assert_eq!(sent[1]["bottleContents"], Value::Null);
+        assert_eq!(answer["refused"], json!(0));
+        assert_eq!(answer.get("bottleLeft"), None);
+    }
+
     /// The boundary the sidecar's schemas held: exactly one argument, and no unknown member in the route object.
     #[tokio::test]
     async fn a_wrong_argument_count_and_unknown_members_are_refused_unread() {
@@ -1536,7 +1668,8 @@ mod tests {
                 );
             }
         }
-        // `steamRemoveAllCopies` takes exactly two, and a list of one to three installs with no source twice.
+        // `steamRemoveAllCopies` takes exactly three: a list of one to three installs with no source twice, and
+        // whether the bottle stays. A report needs a bottle and stays within its bounds.
         let listed = json!(installs(&ALL));
         let mut four = installs(&ALL);
         four.push(install(AcfSource::Bridge));
@@ -1544,18 +1677,32 @@ mod tests {
         widened[0]["force"] = json!(true);
         let mut unknown_source = listed.clone();
         unknown_source[0]["source"] = json!("shared");
+        let mut report_without_bottle = listed.clone();
+        report_without_bottle[0]["bottleContents"] = json!({ "found": [], "complete": true });
+        let mut report_too_long = listed.clone();
+        report_too_long[2]["bottleContents"]["found"] = json!(vec!["drive_c/A"; 51]);
+        let mut report_widened = listed.clone();
+        report_widened[2]["bottleContents"]["path"] = json!("/x");
+        let keep = || json!(false);
         for args in [
             vec![json!(APP)],
-            vec![json!(APP), listed.clone(), listed.clone()],
-            vec![json!(APP), json!([])],
-            vec![json!(APP), json!(four)],
+            vec![json!(APP), listed.clone()],
+            vec![json!(APP), listed.clone(), json!("no")],
+            vec![json!(APP), listed.clone(), Value::Null],
+            vec![json!(APP), listed.clone(), keep(), keep()],
+            vec![json!(APP), json!([]), keep()],
+            vec![json!(APP), json!(four), keep()],
             vec![
                 json!(APP),
                 json!(installs(&[AcfSource::Bridge, AcfSource::Bridge])),
+                keep(),
             ],
-            vec![json!(APP), widened],
-            vec![json!(APP), unknown_source],
-            vec![json!(APP), json!({ "source": "native" })],
+            vec![json!(APP), widened, keep()],
+            vec![json!(APP), unknown_source, keep()],
+            vec![json!(APP), json!({ "source": "native" }), keep()],
+            vec![json!(APP), report_without_bottle, keep()],
+            vec![json!(APP), report_too_long, keep()],
+            vec![json!(APP), report_widened, keep()],
         ] {
             let error = remove_all_channel(env(&fake, &shutdown), &args)
                 .await
@@ -1567,7 +1714,7 @@ mod tests {
         }
         for name in [json!("../730"), json!(730)] {
             assert_eq!(
-                remove_all_channel(env(&fake, &shutdown), &[name, listed.clone()]).await,
+                remove_all_channel(env(&fake, &shutdown), &[name, listed.clone(), keep()]).await,
                 Ok(tally(0, 0, Some(INVALID_APP_ID)))
             );
         }

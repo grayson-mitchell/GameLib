@@ -779,7 +779,9 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         assert_eq!(scan_bridge_bottle(home.path(), APP), found(&[]));
         let b = Bottle::new();
-        fs::remove_dir_all(b.path("drive_c")).unwrap();
+        // Moved out of the bottle: this crate deletes no tree, its tests included.
+        let away = tempfile::tempdir().unwrap();
+        fs::rename(b.path("drive_c"), away.path().join("drive_c")).unwrap();
         assert_eq!(b.scan(), found(&[]));
         // An app id that names no bridge bottle.
         assert_eq!(scan_bridge_bottle(home.path(), "../440"), found(&[]));
@@ -791,10 +793,11 @@ mod tests {
         let elsewhere = tempfile::tempdir().unwrap();
         fs::create_dir_all(elsewhere.path().join("drive_c/Games/Foo")).unwrap();
         let b = Bottle::new();
-        fs::remove_dir_all(b.path("drive_c")).unwrap();
+        let away = tempfile::tempdir().unwrap();
+        fs::rename(b.path("drive_c"), away.path().join("drive_c")).unwrap();
         std::os::unix::fs::symlink(elsewhere.path().join("drive_c"), b.path("drive_c")).unwrap();
         assert_eq!(b.scan(), BottleContents::unchecked());
-        fs::remove_dir_all(b.root()).unwrap();
+        fs::rename(b.root(), away.path().join("bottle")).unwrap();
         std::os::unix::fs::symlink(elsewhere.path(), b.root()).unwrap();
         assert_eq!(b.scan(), BottleContents::unchecked());
     }

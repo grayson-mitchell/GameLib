@@ -7609,7 +7609,12 @@
         {
           "name": "copies",
           "type": "SteamInstallCopy[]",
-          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice; only one that is still equal, member for member, to the current list is removed"
+          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice, a bottle report only with a bottle; only one that is still equal to the current list, its bottle report apart, is removed, and a bridge bottle only when it holds nothing the report does not name"
+        },
+        {
+          "name": "keepBottle",
+          "type": "boolean",
+          "note": "the bridge bottle stays and only the game in it goes"
         }
       ],
       "returns": "{ removed: number, refused: number, handedToSteam?: true, bottleLeft?: true, error?: string }",
@@ -7621,10 +7626,15 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
-          ]
+          ],
+          false
         ],
         [
           "",
@@ -7633,10 +7643,15 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
-          ]
+          ],
+          false
         ],
         [
           "../570",
@@ -7645,10 +7660,15 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
-          ]
+          ],
+          false
         ],
         [
           570,
@@ -7657,17 +7677,16 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
-          ]
-        ]
-      ],
-      "invalid": [
-        [],
-        ["570"],
-        ["570", null],
-        ["570", []],
+          ],
+          false
+        ],
         [
           "570",
           [
@@ -7675,6 +7694,33 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          true
+        ]
+      ],
+      "invalid": [
+        [],
+        ["570"],
+        ["570", null],
+        ["570", [], false],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             },
@@ -7682,12 +7728,26 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
-          ]
+          ],
+          false
         ],
-        ["570", [{ "source": "shared", "installPath": "/x" }]],
+        [
+          "570",
+          [
+            {
+              "source": "shared",
+              "installPath": "/x"
+            }
+          ],
+          false
+        ],
         [
           "570",
           [
@@ -7695,11 +7755,100 @@
               "source": "bridge",
               "installPath": "/x/steamapps/common/G",
               "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false,
+          null
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ]
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          "no"
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
               "folderShared": false,
               "steamAsks": false
             }
           ],
           null
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": null,
+              "bottleContents": {
+                "found": [],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
+        ],
+        [
+          "570",
+          [
+            {
+              "source": "bridge",
+              "installPath": "/x/steamapps/common/G",
+              "bottle": "GameLibSteamBridge-570",
+              "bottleContents": {
+                "found": [7],
+                "complete": true
+              },
+              "folderShared": false,
+              "steamAsks": false
+            }
+          ],
+          false
         ]
       ]
     }

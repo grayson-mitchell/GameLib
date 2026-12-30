@@ -1,8 +1,13 @@
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import BridgeBottleChoice from 'frontend/components/UI/BridgeBottleChoice'
+import { deletesBottleByDefault } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import type { SteamInstallCopy } from 'common/types/steam'
 
 interface Props {
   installs: SteamInstallCopy[]
+  /** Told whether the bridge bottle goes too, as this box shows it. */
+  onRemoveBottleChange?: (value: boolean) => void
 }
 
 /**
@@ -11,9 +16,29 @@ interface Props {
  * folder by its full path, and a bottle only where the whole bottle goes too.
  * The paths are plain text children; none of them passes through a translation
  * parameter.
+ *
+ * quick 261231-cdj: under the bridge install whose bottle would go, the box also
+ * names what else that bottle holds and offers to keep it.
  */
-const SteamInstallsConfirm = ({ installs }: Props) => {
+const SteamInstallsConfirm = ({ installs, onRemoveBottleChange }: Props) => {
   const { t } = useTranslation('gamelib')
+  // One source each, so at most one entry has a bottle. `null` is the preselection.
+  const [choice, setChoice] = useState<boolean | null>(null)
+  const contents =
+    installs.find((install) => install.bottleContents !== null)
+      ?.bottleContents ?? null
+  const removeBottle =
+    choice ?? (contents !== null && deletesBottleByDefault(contents))
+
+  const change = (value: boolean) => {
+    setChoice(value)
+    onRemoveBottleChange?.(value)
+  }
+
+  // A box shown again starts from the preselection, and says so: what Yes sends is what is on screen.
+  useEffect(() => {
+    if (contents !== null) onRemoveBottleChange?.(removeBottle)
+  }, [removeBottle])
 
   // Literal keys, so the extractor sees each one.
   const sourceLabels: Record<SteamInstallCopy['source'], string> = {
@@ -40,7 +65,7 @@ const SteamInstallsConfirm = ({ installs }: Props) => {
             <span className="steamInstallsConfirm__path">
               {install.installPath}
             </span>
-            {install.bottle !== null && (
+            {install.bottle !== null && removeBottle && (
               <span>
                 {t(
                   'gamelib:steam.uninstall.removeAllInstallsBottle',
@@ -51,6 +76,15 @@ const SteamInstallsConfirm = ({ installs }: Props) => {
             )}
             {/* Steam may remove the native install, and it does not keep a
                 shared folder back, so that line promises less. */}
+            {install.bottle !== null && install.bottleContents !== null && (
+              <BridgeBottleChoice
+                name={install.bottle}
+                contents={install.bottleContents}
+                value={removeBottle}
+                onChange={change}
+                savesSaidByCaller
+              />
+            )}
             {install.folderShared && (
               <span>
                 {install.source === 'native'

@@ -869,10 +869,12 @@ export interface NativeAsync {
   }) => Promise<{ ok: boolean; error?: string }>
   // Removes the Steam installs the confirmation listed (quick 261230-l5r). `refused` above zero means that something
   // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install; `bottleLeft` that
-  // one of the refused is a bridge bottle that could not be deleted, which a notice has named.
+  // one of the refused is a bridge bottle that could not be deleted, which a notice has named. With `keepBottle` the
+  // bridge bottle stays and only the game in it goes (quick 261231-cdj).
   steamRemoveAllCopies: (
     appName: string,
-    copies: SteamInstallCopy[]
+    copies: SteamInstallCopy[],
+    keepBottle: boolean
   ) => Promise<{
     removed: number
     refused: number

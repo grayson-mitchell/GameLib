@@ -22,3 +22,15 @@ code (quick 261230-l5r), not reproduced.
 Before the bottle is deleted, look for content beyond the game GameLib installed (another folder under `steamapps/common`, a game folder
 elsewhere on `drive_c`) and warn in the uninstall confirmation, naming what was found. Offer to keep the bottle. An unreadable bottle
 warns too. "Remove all Steam installs" should use the same check.
+
+## Progress
+
+2026-12-31, quick 261231-cdj (`b8101140a5`, `59f60d3df4` and the commit that moved this file): both boxes, Uninstall and "Remove all
+Steam installs", name what else is in the bottle or say that it could not be checked, and offer to keep the bottle. The bottle is scanned
+again right before it is deleted, and one that holds more than was shown stays. An install dead end deletes only a bottle that holds
+nothing but the game. Saves are not detected: whenever the bottle goes, the box says that saves in it go.
+
+Live checks are owed, none was run: (1) open the uninstall box for several real bridge games, note anything normal that is listed, close
+with No; (2) in a throwaway bridge game with an extra folder in `steamapps/common`, uninstall with the bottle kept, look that the folder is
+there, reinstall; (3) add a folder while the box is open, press Yes, look for the notice and that nothing went; (4) the same box in
+"Remove all Steam installs".
