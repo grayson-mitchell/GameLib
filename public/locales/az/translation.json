@@ -440,8 +440,7 @@
     },
     "notify": {
         "error": {
-            "move": "Oyunu köçürərkən xəta",
-            "reparing": "Xəta Təmiri"
+            "move": "Oyunu köçürərkən xəta"
         },
         "finished": {
             "add": {

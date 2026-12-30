@@ -695,8 +695,7 @@
     },
     "notify": {
         "error": {
-            "move": "Earráid ag Bogadh an Chluiche",
-            "reparing": "Earráid á Deisiú"
+            "move": "Earráid ag Bogadh an Chluiche"
         },
         "finished": {
             "add": {

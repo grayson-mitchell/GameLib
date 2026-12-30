@@ -441,8 +441,7 @@
     },
     "notify": {
         "error": {
-            "move": "Eroare la mutarea jocului",
-            "reparing": "Eroare la reparare"
+            "move": "Eroare la mutarea jocului"
         },
         "finished": {
             "add": {

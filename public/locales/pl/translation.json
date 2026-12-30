@@ -451,8 +451,7 @@
     },
     "notify": {
         "error": {
-            "move": "Błąd przenoszenia gry",
-            "reparing": "Błąd naprawy"
+            "move": "Błąd przenoszenia gry"
         },
         "finished": {
             "add": {

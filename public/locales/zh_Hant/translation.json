@@ -440,8 +440,7 @@
     },
     "notify": {
         "error": {
-            "move": "移動遊戲時出現錯誤",
-            "reparing": "修復時出現錯誤"
+            "move": "移動遊戲時出現錯誤"
         },
         "finished": {
             "add": {

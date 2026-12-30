@@ -449,8 +449,7 @@
     },
     "notify": {
         "error": {
-            "move": "Oyunu Taşıma Hatası",
-            "reparing": "Onarım Hatası"
+            "move": "Oyunu Taşıma Hatası"
         },
         "finished": {
             "add": {

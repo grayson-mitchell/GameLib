@@ -441,8 +441,7 @@
     },
     "notify": {
         "error": {
-            "move": "Greška pri premještanju video igre",
-            "reparing": "Greška prilikom popravke"
+            "move": "Greška pri premještanju video igre"
         },
         "finished": {
             "add": {

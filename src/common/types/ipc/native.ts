@@ -325,7 +325,8 @@ export interface NativeAsync {
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
   // Phase 98.3 (98.3-08): verifies a game's files, answered by the Rust `app-shell` slice. It resolves once the whole
-  // verify has run and answers how it ended; a failed one sends its own notification and resolves too.
+  // verify has run and answers how it ended; a failed one resolves too. The renderer shows every result, and the shell
+  // also sends a notification while GameLib is not in front.
   repair: (appName: string, runner: Runner) => Promise<VerifyResult>
   // Phase 98.2 (98.2-22): checks every store for updates, answered by the Rust `app-shell` slice; it queues the
   // unattended updates when `autoUpdateGames` is on and resolves with the app names that have one.

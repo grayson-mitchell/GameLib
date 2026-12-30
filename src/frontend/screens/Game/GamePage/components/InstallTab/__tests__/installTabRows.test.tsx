@@ -430,6 +430,12 @@ describe('VersionRow', () => {
 
   describe('how a Verify ended (quick 261227-hqh)', () => {
     const notices = () => useActionOutcomeNotice.getState().notices
+    const verified = {
+      kind: 'verify',
+      appName: '1234',
+      runner: 'legendary',
+      title: 'Test Game'
+    }
 
     function press(game: GameInfo = makeGame('legendary')) {
       const row = renderVersion(game) as ReactElement<Props>
@@ -452,9 +458,7 @@ describe('VersionRow', () => {
       const { done, rerender } = press()
       await done
 
-      expect(notices()).toEqual([
-        { id: 1, kind: 'verify', title: 'Test Game', outcome }
-      ])
+      expect(notices()).toEqual([{ id: 1, ...verified, outcome }])
       const row = rerender() as ReactElement<Props>
       expect(row.props.failure).toBeUndefined()
       expect(findAction(row, 'Verify')?.props.busy).toBe(false)
@@ -484,7 +488,7 @@ describe('VersionRow', () => {
       ['a failed answer', () => Promise.resolve({ outcome: 'failed' })],
       ['a rejection', () => Promise.reject(new Error('repair blew up'))]
     ])(
-      'shows %s inline with Retry while the row is on screen, and pushes nothing',
+      'shows %s inline with Retry and pushes one notice for it',
       async (_name, answer) => {
         mockApi.repair.mockImplementation(answer)
         const { done, rerender } = press()
@@ -497,33 +501,23 @@ describe('VersionRow', () => {
             retryLabel: 'Retry'
           })
         )
-        expect(notices()).toEqual([])
+        expect(notices()).toEqual([{ id: 1, ...verified, outcome: 'failed' }])
       }
     )
 
-    it.each([
-      ['a failed answer', { outcome: 'failed' }, undefined],
-      ['a rejection', undefined, new Error('repair blew up')]
-    ])(
-      'pushes one notice for %s once the row is gone',
-      async (_name, result, error) => {
-        let end: () => void = () => undefined
-        mockApi.repair.mockImplementation(
-          () =>
-            new Promise((resolve, reject) => {
-              end = () => (error ? reject(error) : resolve(result))
-            })
-        )
-        const { done } = press()
-        harness.__unmount()
-        end()
-        await done
+    it('leaves one notice after a Retry that works', async () => {
+      mockApi.repair.mockResolvedValueOnce({ outcome: 'failed' })
+      mockApi.repair.mockResolvedValueOnce({ outcome: 'clean' })
+      const { done, rerender } = press()
+      await done
 
-        expect(notices()).toEqual([
-          { id: 1, kind: 'verify', title: 'Test Game', outcome: 'failed' }
-        ])
-      }
-    )
+      const row = rerender() as ReactElement<Props>
+      const failure = row.props.failure as { onRetry: () => Promise<void> }
+      await failure.onRetry()
+
+      expect(notices()).toEqual([{ id: 2, ...verified, outcome: 'clean' }])
+      expect((rerender() as ReactElement<Props>).props.failure).toBeUndefined()
+    })
 
     it('pushes a notice for a failure once the page shows another game', async () => {
       let end: () => void = () => undefined
@@ -541,9 +535,7 @@ describe('VersionRow', () => {
       end()
       await done
 
-      expect(notices()).toEqual([
-        expect.objectContaining({ title: 'Test Game', outcome: 'failed' })
-      ])
+      expect(notices()).toEqual([{ id: 1, ...verified, outcome: 'failed' }])
     })
   })
 

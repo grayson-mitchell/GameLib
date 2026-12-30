@@ -442,8 +442,7 @@
     },
     "notify": {
         "error": {
-            "move": "Problem vid flytt av spel",
-            "reparing": "Problem vid reparation"
+            "move": "Problem vid flytt av spel"
         },
         "finished": {
             "add": {

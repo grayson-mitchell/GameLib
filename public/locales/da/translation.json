@@ -332,8 +332,7 @@
     "notify": {
         "uninstalled": "Afinstalleret",
         "error": {
-            "move": "Fejl under flytning af spillet",
-            "reparing": "Fejl ved reparation"
+            "move": "Fejl under flytning af spillet"
         },
         "finished": {
             "add": {

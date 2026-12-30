@@ -27,8 +27,14 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
+const GOBLIN = {
+  appName: '1234',
+  runner: 'gog',
+  title: 'Trash Goblin'
+} as const
+
 const verify = (result: VerifyResult) =>
-  act(() => pushVerifyOutcome('Trash Goblin', result))
+  act(() => pushVerifyOutcome(GOBLIN, result))
 
 const body = () =>
   document.querySelector('.actionOutcomeNoticeBody')?.textContent
