@@ -66,6 +66,13 @@ Serving them means mapping that root to the bridge install: a separate piece of 
 **Do not delete a downloaded Auto-Cloud folder by hand.** Once a file is synced, Steam's exit sync may read its absence
 as a removal. Before the download the log said it skipped the removal only because the file was still pending.
 
+**The result comes as a callback, and only the callback is proof (added 2026-12-30, after review).** When the sync
+ends, Steam posts callback `1250001` to the caller's own pipe: 12 bytes, `{u32 app, i32 EResult, u32 0}`. Read with
+`Steam_BGetCallback` and `Steam_FreeLastCallback` from `steamclient.dylib`. Seen on 400 and 2371090, `EResult` 1, about
+0.3 s after the call, in the same poll where `IsAppSyncInProgress` fell to 0. The state and `HaveLatestFilesLocally`
+reads describe the last sync Steam knows of: on an app synced before, they read 2 and 1 even while a new sync runs, so
+they cannot show that a download failed. A failed result was never seen live.
+
 ## Not tested
 
 Offline, signed out, a real conflict, a write and its upload, flag 2, Intel Macs.
