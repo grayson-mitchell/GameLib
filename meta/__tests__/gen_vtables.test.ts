@@ -21,6 +21,7 @@ import {
   LIFECYCLE_NOOP_EXPORTS,
   MANUAL_DISPATCH_EXPORT_BODIES,
   LEGACY_CSTEAMWORKS_X64_EXPORTS,
+  X86_SOURCE_ENGINE_EXPORTS,
   isSretReturn,
   isRaxStructSize,
   isHiddenPointerFlatReturn,
@@ -2682,7 +2683,7 @@ describe('Phase 53 flat API', () => {
     expect(body).not.toContain('g_fx001_instance')
   })
 
-  it('every lifecycle export is x64-only, and ManualDispatch has real bodies that never touch the bridge (58-11)', () => {
+  it('every lifecycle export is x64-only bar the Source engine names, and ManualDispatch has real bodies that never touch the bridge (58-11)', () => {
     const c = generateShimC(real)
     const x64Start = c.indexOf('Steamworks.NET lifecycle no-ops')
     const guardOpen = c.indexOf('#if defined(__x86_64__)', x64Start)
@@ -2694,7 +2695,9 @@ describe('Phase 53 flat API', () => {
     for (const name of LIFECYCLE_NOOP_EXPORTS) {
       expect(block).toMatch(new RegExp(`[ *]${name}\\(`))
       expect(x64Def.split('\n')).toContain(name)
-      expect(x86Def.split('\n')).not.toContain(name)
+      expect(x86Def.split('\n').includes(name)).toBe(
+        X86_SOURCE_ENGINE_EXPORTS.includes(name)
+      )
     }
     for (const name of [
       'SteamAPI_ManualDispatch_GetNextCallback',
@@ -3509,16 +3512,16 @@ describe('quick 261025-t7i: x64-only legacy CSteamworks64 exports', () => {
     expect([...LEGACY_CSTEAMWORKS_X64_EXPORTS].sort()).toEqual([...SIX].sort())
   })
 
-  it('the x64 .def exports all six, the x86 .def none', () => {
+  it('the x64 .def exports all six, the x86 .def only SteamAPI_InitSafe (261230-f4k)', () => {
     const x64 = exportNames(generateDefFile(manifests, 'x64'))
     const x86 = exportNames(generateDefFile(manifests, 'x86'))
     for (const n of SIX) {
       expect(x64).toContain(n)
-      expect(x86).not.toContain(n)
+      expect(x86.includes(n)).toBe(n === 'SteamAPI_InitSafe')
     }
   })
 
-  it('the generated Rust export table names them (x64 only)', () => {
+  it('the generated Rust export table names them (x86: only SteamAPI_InitSafe)', () => {
     const rs = generateShimTablesRs(manifests)
     const x64Start = rs.indexOf('pub const SHIM64_EXPORTS: &[&str] = &[\n')
     const x64Body = rs.slice(x64Start, rs.indexOf('];', x64Start))
@@ -3526,7 +3529,7 @@ describe('quick 261025-t7i: x64-only legacy CSteamworks64 exports', () => {
     const x86Body = rs.slice(x86Start, rs.indexOf('];', x86Start))
     for (const n of SIX) {
       expect(x64Body).toContain(`"${n}"`)
-      expect(x86Body).not.toContain(`"${n}"`)
+      expect(x86Body.includes(`"${n}"`)).toBe(n === 'SteamAPI_InitSafe')
     }
   })
 
@@ -3551,6 +3554,41 @@ describe('quick 261025-t7i: x64-only legacy CSteamworks64 exports', () => {
       (pre.match(/^#if/gm) ?? []).length - (pre.match(/^#endif/gm) ?? []).length
     expect(depth).toBeGreaterThan(0)
     expect(pre.slice(pre.lastIndexOf('#if'))).toContain('__x86_64__')
+  })
+})
+
+describe('quick 261230-f4k: the x86 names a Source engine game imports', () => {
+  const manifests = loadAllManifests()
+  const c = generateShimC(manifests)
+  // Measured over every import table in Portal's install (appId 400).
+  const EIGHT = [
+    'SteamAPI_GetSteamInstallPath',
+    'SteamAPI_InitSafe',
+    'SteamAPI_SetBreakpadAppID',
+    'SteamAPI_SetMiniDumpComment',
+    'SteamAPI_SetTryCatchCallbacks',
+    'SteamAPI_UseBreakpadCrashHandler',
+    'SteamAPI_WriteMiniDump',
+    'SteamGameServer_GetIPCCallCount'
+  ]
+
+  it('the x86 .def exports each of the eight once', () => {
+    expect(X86_SOURCE_ENGINE_EXPORTS).toEqual(EIGHT)
+    const x86 = generateDefFile(manifests, 'x86').split('\n')
+    for (const n of EIGHT) expect(x86.filter((l) => l === n)).toHaveLength(1)
+  })
+
+  it('each has one body inside an i386 guard, and InitSafe says hello there', () => {
+    const at = c.indexOf('uint32_t SteamGameServer_GetIPCCallCount(void)')
+    const open = c.lastIndexOf('#if defined(', at)
+    expect(c.slice(open)).toMatch(/^#if defined\(__i386__\)/)
+    const block = c.slice(open, c.indexOf('#endif', open))
+    for (const n of EIGHT) {
+      expect(
+        block.match(new RegExp(`[ *]${n}\\(void\\) \\{`, 'g'))
+      ).toHaveLength(1)
+    }
+    expect(block).toContain('gamelib_bridge_hello()')
   })
 })
 

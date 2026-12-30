@@ -58,7 +58,7 @@
         "name": "an x86 miss of an x64-only symbol is not covered (CR-01)",
         "arch": "x86",
         "missingSymbols": [
-          "SteamAPI_GetSteamInstallPath"
+          "SteamAPI_ReleaseCurrentThreadMemory"
         ]
       },
       "result": false,
@@ -79,7 +79,7 @@
         "name": "the same x64-only symbol is covered on x64",
         "arch": "x64",
         "missingSymbols": [
-          "SteamAPI_GetSteamInstallPath"
+          "SteamAPI_ReleaseCurrentThreadMemory"
         ]
       },
       "result": true,

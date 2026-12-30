@@ -15,7 +15,7 @@
             "dlls": [
               "kernel32.dll"
             ],
-            "trailingAscii": "SteamAPI_RestartAppIfNecessary\u0000SteamAPI_InitSafe\u0000SteamAPI_GetHSteamPipe\u0000SteamAPI_GetHSteamUser\u0000SteamAPI_RunCallbacks\u0000"
+            "trailingAscii": "SteamAPI_RestartAppIfNecessary\u0000SteamAPI_ReleaseCurrentThreadMemory\u0000SteamAPI_GetHSteamPipe\u0000SteamAPI_GetHSteamUser\u0000SteamAPI_RunCallbacks\u0000"
           }
         },
         {
@@ -24,7 +24,7 @@
         },
         {
           "path": "steam_api.dll.gamelib-orig",
-          "text": "MZ\u0000SteamAPI_RestartAppIfNecessary\u0000SteamAPI_InitSafe\u0000SteamAPI_GetHSteamPipe\u0000SteamAPI_GetHSteamUser\u0000SteamAPI_RunCallbacks\u0000SteamAPI_WriteMiniDump\u0000"
+          "text": "MZ\u0000SteamAPI_RestartAppIfNecessary\u0000SteamAPI_ReleaseCurrentThreadMemory\u0000SteamAPI_GetHSteamPipe\u0000SteamAPI_GetHSteamUser\u0000SteamAPI_RunCallbacks\u0000SteamAPI_WriteMiniDump\u0000"
         }
       ],
       "builtShims": {
@@ -62,16 +62,16 @@
           "status": "miss",
           "arch": "x86",
           "missingSymbols": [
-            "SteamAPI_InitSafe"
+            "SteamAPI_ReleaseCurrentThreadMemory"
           ],
           "interfaceVersions": {},
           "stubbedInterfaces": [],
-          "shimExportSetVersion": "0fcaab82ed7d",
+          "shimExportSetVersion": "c1118e1117ca",
           "scannedAt": "2026-11-29T12:00:00.000Z",
           "originalFingerprints": {
             "drive_c/Program Files (x86)/Steam/steamapps/common/SyntheticGame/steam_api.dll": {
-              "size": 143,
-              "sha1": "7a2cb00f0dcc51f9b4b93417d9b6503189fe61c9"
+              "size": 161,
+              "sha1": "2ec481d5073469b3735b36e947d210c6372cfc57"
             }
           }
         },
@@ -147,17 +147,17 @@
       "tree": [
         {
           "path": "Game.exe",
-          "size": 33909
+          "size": 33927
         },
         {
           "path": "steam_api.dll",
-          "size": 143,
-          "sha1": "7a2cb00f0dcc51f9b4b93417d9b6503189fe61c9"
+          "size": 161,
+          "sha1": "2ec481d5073469b3735b36e947d210c6372cfc57"
         },
         {
           "path": "steam_api.dll.gamelib-orig",
-          "size": 143,
-          "sha1": "7a2cb00f0dcc51f9b4b93417d9b6503189fe61c9"
+          "size": 161,
+          "sha1": "2ec481d5073469b3735b36e947d210c6372cfc57"
         }
       ]
     }
