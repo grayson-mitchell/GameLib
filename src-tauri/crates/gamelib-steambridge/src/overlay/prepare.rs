@@ -27,6 +27,7 @@
 //! Built dark (D-13): nothing in `src-tauri/src` calls this until 97.3. The head's [`OverlaySeam`](crate::head::ports::OverlaySeam)
 //! wraps it in 97.2-05.
 
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -290,6 +291,15 @@ fn refused_input(outcome: CloneOutcome) -> PrepareFailure {
     }
 }
 
+/// `overlay_cmdtab.dylib` beside the built shim, when it is a regular file there (`lstat`: a link is not one). Absent, the
+/// overlay runs without the Cmd+Tab fix: naming a missing library would stop the game from starting.
+fn built_cmdtab(shim: &Path) -> Option<String> {
+    let path = shim.with_file_name("overlay_cmdtab.dylib");
+    fs::symlink_metadata(&path)
+        .is_ok_and(|m| m.is_file())
+        .then(|| path.to_string_lossy().into_owned())
+}
+
 fn env_args(
     ctx: &OverlayPrepareCtx,
     app_id: &str,
@@ -299,6 +309,7 @@ fn env_args(
     OverlayEnvArgs {
         app_id: app_id.to_string(),
         shim_path: ctx.context.shim.to_string_lossy().into_owned(),
+        cmdtab_path: built_cmdtab(&ctx.context.shim),
         steam_bin_dir: ctx.context.steam_bin_dir(),
         input_module_path: input_module.map(|p| p.to_string_lossy().into_owned()),
         probe,
@@ -611,6 +622,22 @@ mod tests {
             non_crossover,
             reason: reason.to_string(),
         }
+    }
+
+    #[test]
+    fn the_cmdtab_module_is_carried_only_when_it_is_a_file_beside_the_shim() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let shim = dir.path().join("overlay_shim.dylib");
+        let module = dir.path().join("overlay_cmdtab.dylib");
+        assert_eq!(built_cmdtab(&shim), None);
+        fs::create_dir(&module).expect("a folder in its place");
+        assert_eq!(built_cmdtab(&shim), None);
+        fs::remove_dir(&module).expect("removed");
+        fs::write(&module, b"x").expect("written");
+        assert_eq!(
+            built_cmdtab(&shim),
+            Some(module.to_string_lossy().into_owned())
+        );
     }
 
     #[test]

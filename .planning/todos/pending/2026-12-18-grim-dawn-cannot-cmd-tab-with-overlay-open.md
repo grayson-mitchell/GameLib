@@ -12,3 +12,8 @@ ready: live-gate
 With the overlay open in Grim Dawn (219990, DRM route) Cmd+Tab does nothing; with it closed it works, and it works in Avernum 6 (TCP route) with the overlay open. The overlay input fix logs `applied=false reason=route` on the DRM route, a likely but untested cause.
 
 Seen in the phase 97.3 live gate: `.planning/phases/97.3-steam-bridge-cutover-ts-deletion-and-live-gate/97.3-UAT.md`, Notes and Close-out.
+
+## Status 2026-12-30
+
+Fix built in quick `261230-cto`; the input-fix guess above was wrong (see its PLAN for the cause). Owed: the live check in
+`.planning/quick/261230-cto-cmd-tab-with-steam-overlay-open/261230-cto-SUMMARY.md`. Close this todo when it passes.
