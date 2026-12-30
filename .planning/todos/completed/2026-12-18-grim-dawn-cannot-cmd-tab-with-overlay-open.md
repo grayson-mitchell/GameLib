@@ -21,3 +21,8 @@ Fix built in quick `261230-cto`; the input-fix guess above was wrong (see its PL
 Live 2026-12-30: Cmd+Tab with the overlay open passed in Raft (648800, bridge, DRM route), by the operator. Its wine log has no
 `overlay_cmdtab switch`, so the displays were most likely not captured and the fix was not exercised. Grim Dawn also passed, but
 from the bottled Steam install, which does not load the fix. Still owed: a game that captures the displays.
+
+Closed 2026-12-30: passed live in Portal (400, bridge, TCP route) at 1920x1080 on a 3840x1600 desktop. In one run the wine log
+has `overlay_cmdtab switch` twice, both while the overlay was open; each time macOS went back to the desktop mode and GameLib
+came to the front, and the game took its input back after the overlay closed. Grim Dawn itself was not run through the bridge:
+its DRM route loads the same dylib.

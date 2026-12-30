@@ -2,7 +2,7 @@
 phase: quick-261230-dbx
 plan: 01
 status: complete
-live_gate: owed
+live_gate: passed
 ---
 
 # Summary: Steam's launch arguments on bridge launches
@@ -17,3 +17,5 @@ Live check: Play Portal through the bridge; it reaches its menu, and the log has
 Play must be online: a target stored before this change holds no arguments.
 
 Not done: the per-game launch arguments setting (`launcherArgs`) is not read by the Steam launch code either.
+
+Passed live 2026-12-30: Portal (400) logged `has 3 Steam launch argument(s)` and reached its menu.

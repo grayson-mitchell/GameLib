@@ -2,7 +2,7 @@
 phase: quick-261230-f4k
 plan: 01
 status: complete
-live_gate: owed
+live_gate: passed
 ---
 
 # Summary: Source engine exports on the 32-bit shim
@@ -19,3 +19,5 @@ Live check: Play Portal through the bridge; it reaches its menu.
 
 Still open: the scan listed these names as a miss before launch, and GameLib launched the game anyway.
 `genI18nGateScope` A-17 fails on `ScriptsCard.tsx`, a file this change does not touch.
+
+Passed live 2026-12-30: Portal (400) loaded past the crash and reached its menu.
