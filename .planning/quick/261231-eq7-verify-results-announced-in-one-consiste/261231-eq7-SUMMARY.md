@@ -115,6 +115,7 @@ Read from `gamelib.log` against the macOS log of which app was in front.
 | 12:38:49 | VS Code (since 12:38:40) | sent | yes |
 
 - Checks 1 and 2 passed.
-- Check 3 is still owed: Wi-Fi went off during the run, but that Verify still ended clean, so nothing failed and the
-  connection was not looked at. Turn Wi-Fi off first, then press Verify within a few seconds.
+- Check 3 passed at 12:42:05: the Verify failed, `Connectivity: fresh check (verify) -> offline` followed, and the app said
+  "You're offline. Verify needs an internet connection." GameLib's own periodic check noticed only at 12:42:10. No
+  notification was sent.
 - Check 6 cannot be done: the game page has no way to stop a Verify.
