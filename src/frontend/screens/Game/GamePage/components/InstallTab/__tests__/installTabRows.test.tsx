@@ -1042,6 +1042,14 @@ describe('Interrupted move line (quick 261230-l01)', () => {
   })
 })
 
+describe('Interrupted move list that is not one (quick 261230-l01)', () => {
+  it('shows no line when the read answers nothing', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue(null)
+
+    expect(await readLine(makeGame('legendary'))).toEqual([])
+  })
+})
+
 describe('Delete leftover (quick 261230-l01)', () => {
   const DELETE = 'Delete leftover'
   const FAILED = "Couldn't delete the leftover folder. Details are in the log."

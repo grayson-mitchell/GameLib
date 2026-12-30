@@ -193,7 +193,8 @@ const InterruptedMoves = ({ gameInfo, gates }: Props) => {
     let current = true
     window.api.getInterruptedMoves(appName, runner).then(
       (moves) => {
-        if (current) setHeld({ game, moves })
+        // No list reads as no leftover: nothing is offered on an answer that is not one.
+        if (current) setHeld({ game, moves: Array.isArray(moves) ? moves : [] })
       },
       (error: unknown) => {
         if (!current) return
