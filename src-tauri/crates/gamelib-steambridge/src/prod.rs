@@ -1938,9 +1938,11 @@ mod tests {
             port,
             secret,
             error: None,
-            cloud: CloudVerdict::Ready { has_cloud: true },
+            cloud: CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes,
+            },
         };
-        use crate::helper::cloud_sync::CloudVerdict;
+        use crate::helper::cloud_sync::{CloudVerdict, HasCloud};
         use crate::helper::ready::ReadyStatus;
         match session_answer(ready(
             ReadyStatus::Ready,
@@ -1953,7 +1955,12 @@ mod tests {
                 secret,
                 cloud,
             } => {
-                assert_eq!(cloud, CloudVerdict::Ready { has_cloud: true });
+                assert_eq!(
+                    cloud,
+                    CloudVerdict::Ready {
+                        has_cloud: HasCloud::Yes
+                    }
+                );
                 assert_eq!(status, ReadyStatus::Ready);
                 assert_eq!(port, 40123);
                 assert_eq!(secret.as_str(), minted.as_str());

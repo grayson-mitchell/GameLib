@@ -21,7 +21,7 @@ use std::time::Duration;
 use gamelib_steaminstall::ports::HelperOutput;
 use serde_json::Value;
 
-use super::other_session::{exit_word, is_one, result_is_ok, result_of, stderr_tail};
+use super::other_session::{exit_word, result_is_ok, result_of, stderr_tail};
 use super::ports::HelperCtx;
 use super::spawn::is_valid_app_id;
 
@@ -97,20 +97,42 @@ impl CloudOff {
     }
 }
 
+/// Whether the game keeps files in Steam Cloud, as far as the download could say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HasCloud {
+    /// The helper found the game's cloud.
+    Yes,
+    /// The helper looked and found none.
+    No,
+    /// Nobody could say: no result line carried the answer.
+    Unknown,
+}
+
+impl HasCloud {
+    /// The result line's `hasCloud`: `1`, `0`, or anything else.
+    fn of(value: Option<&Value>) -> HasCloud {
+        match value.and_then(Value::as_u64) {
+            Some(1) => HasCloud::Yes,
+            Some(0) => HasCloud::No,
+            _ => HasCloud::Unknown,
+        }
+    }
+}
+
 /// What the download said about one play session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CloudVerdict {
     /// This Mac holds the latest cloud files: the helper may serve cloud calls.
     Ready {
-        /// The game keeps files in Steam Cloud.
-        has_cloud: bool,
+        /// Whether the game keeps files in Steam Cloud.
+        has_cloud: HasCloud,
     },
     /// The helper serves no cloud calls.
     Off {
         /// Why.
         reason: CloudOff,
-        /// The game is known to keep files in Steam Cloud. `false` also when nobody could say.
-        has_cloud: bool,
+        /// Whether the game keeps files in Steam Cloud.
+        has_cloud: HasCloud,
     },
 }
 
@@ -122,7 +144,7 @@ impl CloudVerdict {
     pub const fn off(reason: CloudOff) -> CloudVerdict {
         CloudVerdict::Off {
             reason,
-            has_cloud: false,
+            has_cloud: HasCloud::Unknown,
         }
     }
 
@@ -131,32 +153,48 @@ impl CloudVerdict {
         matches!(self, CloudVerdict::Ready { .. })
     }
 
-    /// The game is known to keep files in Steam Cloud.
-    pub fn has_cloud(self) -> bool {
+    /// Whether the game keeps files in Steam Cloud.
+    pub fn has_cloud(self) -> HasCloud {
         match self {
             CloudVerdict::Ready { has_cloud } | CloudVerdict::Off { has_cloud, .. } => has_cloud,
         }
     }
 
-    /// Why the user is told the session has no cloud: the game keeps files there and the reason is not the user's own
-    /// switch. `None`: there is nothing to tell.
+    /// Why the user is told the session has no cloud, `None` when there is nothing to tell. The user's own switch is
+    /// never told, and neither is a game with no cloud. A game nobody could say that about is told when the download
+    /// itself failed to run (the helper unavailable, silent or missing), so a lasting failure is not silent; offline
+    /// is not told, since the user knows.
     pub fn to_tell(self) -> Option<CloudOff> {
         match self {
             CloudVerdict::Off {
+                reason: CloudOff::CloudDisabled,
+                ..
+            } => None,
+            CloudVerdict::Off {
                 reason,
-                has_cloud: true,
-            } if reason != CloudOff::CloudDisabled => Some(reason),
+                has_cloud: HasCloud::Yes,
+            } => Some(reason),
+            CloudVerdict::Off {
+                reason:
+                    reason @ (CloudOff::Unavailable | CloudOff::NoAnswer | CloudOff::HelperMissing),
+                has_cloud: HasCloud::Unknown,
+            } => Some(reason),
             _ => None,
         }
     }
 
     /// The verdict of the identity-only (480) helper that replaces the helper this one was for: never ready. The
-    /// user's switch and a conflict stay as they are, since both still want the same telling.
+    /// user's switch, a conflict and a download that could not run for a game nobody knows about stay as they are,
+    /// since each still wants the same telling.
     pub fn identity_only(self) -> CloudVerdict {
         match self {
             CloudVerdict::Off {
                 reason: CloudOff::CloudDisabled | CloudOff::Conflict,
                 ..
+            }
+            | CloudVerdict::Off {
+                reason: CloudOff::Unavailable | CloudOff::NoAnswer | CloudOff::HelperMissing,
+                has_cloud: HasCloud::Unknown,
             } => self,
             _ => CloudVerdict::Off {
                 reason: CloudOff::IdentityOnly,
@@ -177,7 +215,7 @@ fn verdict_of(out: &HelperOutput) -> CloudVerdict {
     if out.code != Some(0) || !result_is_ok(&parsed) {
         return CloudVerdict::off(CloudOff::NoAnswer);
     }
-    let has_cloud = is_one(parsed.get("hasCloud"));
+    let has_cloud = HasCloud::of(parsed.get("hasCloud"));
     let reason = parsed.get("reason").and_then(Value::as_str);
     let ready = parsed.get("ready").and_then(Value::as_u64);
     match (ready, reason) {

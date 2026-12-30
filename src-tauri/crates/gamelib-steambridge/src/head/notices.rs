@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 use super::ports::{AckResult, NoticePorts};
 use crate::coverage::uncovered;
-use crate::helper::cloud_sync::{CloudOff, CloudVerdict};
+use crate::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use crate::ports::BridgeStore;
 use crate::verdict::{
     mark_limited_notice_shown, mark_missing_imports_notice_shown, set_identity_fallback,
@@ -144,9 +144,15 @@ fn cloud_conflict_sentence(ports: &dyn NoticePorts) -> String {
     )
 }
 
-/// D-02: a bridged game that keeps saves in Steam Cloud is running with cloud off. One toast per launch, after the
-/// game started; nothing when cloud is on, when the game is not known to have cloud saves, or when the user switched
-/// Steam Cloud off themselves ([`CloudVerdict::to_tell`]).
+/// Whether a cloud toast goes out: every time for a game known to keep saves in Steam Cloud, and once per game per app
+/// run when nobody could say, so a lasting failure does not toast on every launch.
+fn cloud_toast_due(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) -> bool {
+    verdict.has_cloud() != HasCloud::Unknown
+        || ports.claim_drm_notice(&format!("cloud-unknown|{app_id}"))
+}
+
+/// D-02: a bridged game is running with Steam Cloud off. One toast per launch, after the game started; nothing when
+/// cloud is on or there is nothing to tell ([`CloudVerdict::to_tell`]).
 pub fn notify_cloud_off(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVerdict) {
     let Some(reason) = verdict.to_tell() else {
         return;
@@ -156,6 +162,9 @@ pub fn notify_cloud_off(ports: &dyn NoticePorts, app_id: &str, verdict: CloudVer
         log_id(app_id),
         reason.as_str()
     ));
+    if !cloud_toast_due(ports, app_id, verdict) {
+        return;
+    }
     let none = Map::new();
     let mut body = ports.copy(
         "gamelib:steam.bridge.cloudOff.body",
@@ -185,6 +194,9 @@ pub fn notify_drm_cloud_stale(ports: &dyn NoticePorts, app_id: &str, verdict: Cl
         log_id(app_id),
         reason.as_str()
     ));
+    if !cloud_toast_due(ports, app_id, verdict) {
+        return;
+    }
     let none = Map::new();
     let mut body = ports.copy(
         "gamelib:steam.bridge.cloudStale.body",

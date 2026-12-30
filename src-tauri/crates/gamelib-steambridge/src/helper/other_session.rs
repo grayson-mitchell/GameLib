@@ -161,7 +161,7 @@ pub(super) fn exit_word(code: Option<i32>) -> String {
     code.map_or_else(|| "null".to_string(), |c| c.to_string())
 }
 
-pub(super) fn is_one(value: Option<&Value>) -> bool {
+fn is_one(value: Option<&Value>) -> bool {
     value.and_then(Value::as_f64) == Some(1.0)
 }
 

@@ -3,7 +3,7 @@
 //! process.
 
 use super::*;
-use crate::helper::cloud_sync::CloudOff;
+use crate::helper::cloud_sync::{CloudOff, HasCloud};
 use crate::helper::lines::Pipe;
 use crate::helper::ports::{HelperClock, HelperExit};
 use crate::helper::spawn::ensure_spawned;
@@ -1098,12 +1098,14 @@ fn the_machines_own_replacements_never_overtake_their_own_call() {
 // The Steam Cloud download (261230-vn4)
 // ---------------------------------------------------------------------------------------------
 
-const SYNCED: CloudVerdict = CloudVerdict::Ready { has_cloud: true };
+const SYNCED: CloudVerdict = CloudVerdict::Ready {
+    has_cloud: HasCloud::Yes,
+};
 
 fn cloud_off(reason: CloudOff) -> CloudVerdict {
     CloudVerdict::Off {
         reason,
-        has_cloud: true,
+        has_cloud: HasCloud::Yes,
     }
 }
 

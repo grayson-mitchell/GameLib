@@ -929,6 +929,7 @@ mod tests {
 
     use super::*;
     use crate::bottle::stop::StopAnswer;
+    use crate::helper::cloud_sync::HasCloud;
     use crate::helper::ready::ReadyStatus;
     use crate::helper::secret::new_secret;
     use crate::session::ports::{BottleControl, HelperControl, SessionLibrary};
@@ -1069,7 +1070,9 @@ mod tests {
             status: ReadyStatus::Ready,
             port: 40123,
             secret,
-            cloud: CloudVerdict::Ready { has_cloud: true },
+            cloud: CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes,
+            },
         }
     }
 
@@ -1421,6 +1424,7 @@ mod tail_tests {
 
     use super::*;
     use crate::bottle::stop::StopAnswer;
+    use crate::helper::cloud_sync::HasCloud;
     use crate::helper::ports::HelperCtx;
     use crate::helper::ready::ReadyStatus;
     use crate::helper::ready::{ensure_for_launch, ReadyError};
@@ -1525,7 +1529,9 @@ mod tail_tests {
                 status: ReadyStatus::Ready,
                 port: 40123,
                 secret: new_secret().unwrap(),
-                cloud: CloudVerdict::Ready { has_cloud: true },
+                cloud: CloudVerdict::Ready {
+                    has_cloud: HasCloud::Yes,
+                },
             };
             Box::pin(async move { answer })
         }
@@ -1900,7 +1906,9 @@ mod tail_tests {
         assert_eq!(answer.helper, Some("ready"));
         assert_eq!(
             answer.cloud,
-            CloudVerdict::Ready { has_cloud: true },
+            CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes
+            },
             "the ensure's cloud verdict rides the launch's answer to the head"
         );
         assert_eq!(

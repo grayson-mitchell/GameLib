@@ -324,6 +324,7 @@ fn stop_entry(entry: &Entry) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::helper::cloud_sync::HasCloud;
     use crate::helper::secret::new_secret;
 
     fn entry(app_id: &str, identity_only: bool) -> Arc<Entry> {
@@ -445,10 +446,11 @@ mod tests {
         let reg = Registry::new();
         let (off, _) = reg.insert_if_absent("1", || entry("1", false));
         let (on, _) = reg.insert_if_absent("2", || {
-            Arc::new(
-                Entry::new("2", false, new_secret().unwrap())
-                    .with_cloud(CloudVerdict::Ready { has_cloud: true }),
-            )
+            Arc::new(Entry::new("2", false, new_secret().unwrap()).with_cloud(
+                CloudVerdict::Ready {
+                    has_cloud: HasCloud::Yes,
+                },
+            ))
         });
         let stamp = reg.stamp("2");
         assert!(!reg.stop_if_cloud_ready("1"));
