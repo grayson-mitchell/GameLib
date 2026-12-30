@@ -44,7 +44,7 @@ The full steps are under "Owed live checks" in the four summaries; this is the l
 - [x] GOG game moved by hand, and the Comet log lines (hqf): passed 2026-12-30
 - [x] `LastPlayed` against the clock (hqg): passed 2026-12-30, Mac Steam writes the true time
 - [x] Steam updating (hqg): passed 2026-12-30 while downloading and while paused. Not while Steam prepares the update, see
-      `2026-12-30-steam-preparing-an-update-reads-as-not-started.md`
+      `2026-12-30-steam-preparing-an-update-reads-as-not-started.md` in `completed/`, fixed in `bebcd66efe`, not checked live
 - [ ] Wrong account (hqg): the operator has a second account, for another day
 - [x] A game that runs outside its folder (hqg): failed 2026-12-30 with Stellaris, fixed in `9eb8f3546e`, passed 2026-12-31,
       see `2026-12-30-steam-launch-loses-a-game-with-its-own-launcher.md` in `completed/`
