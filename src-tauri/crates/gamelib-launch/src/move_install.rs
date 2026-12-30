@@ -51,6 +51,12 @@
 //! recorded. A folder the check lets through is filled by [`copy_into`] instead, and a file or a link there is refused.
 //! The TS asked nothing.
 //!
+//! **What a killed rsync had not finished is removed before an interrupted move goes on** (quick 261230-scz): rsync and
+//! the fallback's copy both leave a file they did not write where it is, so a temporary file of the run before would
+//! stay in the finished install. [`move_on_unix`] removes those [`crate::move_partial`] can tell apart, only where this
+//! same move's record says when it started, and before that record is written again. The delete goes through
+//! `gamelib-safety` with the destination as the trust root, and whatever it answers, the move goes on.
+//!
 //! **A destination inside another game's install folder is refused** (`move-refuses-a-destination-inside-another-install`),
 //! naming that game: uninstalling the outer game would take this one with it, so the removal guard refuses that from then
 //! on. A folder that only holds other installs is a library and stays allowed.
@@ -80,6 +86,7 @@ pub use gamelib_safety::tri::Tri;
 pub use gamelib_safety::wire::{Known, Outcome, Reason};
 
 use crate::ctx::LaunchCtx;
+use crate::move_partial::find_partials;
 use crate::move_record::MoveRecord;
 use crate::runner::spawn_async::{spawn_async, SpawnAsyncArgs};
 use crate::runner::stream::OutputSink;
@@ -1014,6 +1021,79 @@ impl<'a> Arrival<'a> {
         Some(refuse(sink, DESTINATION_OCCUPIED, "destination-occupied"))
     }
 
+    /// Removes what a killed rsync had not finished at the destination ([`find_partials`]), before this run moves
+    /// anything: [`Arrival::record_start`] refreshes the date those files are judged against, so this comes first.
+    /// Nothing happens unless the record of this same move says when it started, and no other known install is in the
+    /// destination: the way back alone does not let it in. The delete is one `remove_tree` call with the destination as
+    /// the trust root (D-30). Whatever it answers, the move goes on.
+    async fn remove_partials(
+        &self,
+        spawner: &dyn MoveSpawner,
+        sink: &dyn MoveSink,
+        input: &MoveInput<'_>,
+        install_path: &str,
+    ) {
+        let Some(started) = self.record.started() else {
+            return;
+        };
+        let destination = self.host.to_string_lossy().into_owned();
+        if holds_another_install(input.guard, &destination, input.new_install_path) {
+            return;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        // Dropped with this future: an aborted op stops the walk within one entry.
+        let _stop = CancelOnDrop(Arc::clone(&cancel));
+        let host = self.host.clone();
+        let source = PathBuf::from(install_path);
+        let found = tokio::task::spawn_blocking(move || {
+            find_partials(&host, &source, started, TREE_SIZE_ENTRY_CAP, &|| {
+                cancel.load(Ordering::Relaxed)
+            })
+        })
+        .await
+        .unwrap_or_default();
+        // A path that is not UTF-8 is left: a lossy copy of it would name something else.
+        let targets: Vec<Target> = found
+            .iter()
+            .filter_map(|path| path.to_str())
+            .enumerate()
+            .map(|(index, path)| Target {
+                id: format!("partial-{index}"),
+                path: path.to_string(),
+                kind: TargetKind::GameInstall,
+                trust_root: Some(destination.clone()),
+                executable: None,
+            })
+            .collect();
+        if targets.is_empty() {
+            return;
+        }
+        let count = targets.len();
+        let request = Request {
+            targets,
+            known_installs: input.guard.known_installs.clone(),
+            self_key: Some(input.guard.self_key.clone()),
+            protected_roots: input.guard.protected_roots.clone(),
+        };
+        let removed = spawner.remove_tree(&request).await;
+        if removed.outcome == Outcome::Removed {
+            sink.log(
+                Level::Info,
+                Prefix::Backend,
+                &format!("Removed unfinished temporary files from the destination: {count}"),
+            );
+        } else {
+            sink.log(
+                Level::Warning,
+                Prefix::Backend,
+                &format!(
+                    "Left unfinished temporary files at the destination: {}",
+                    reason_category(&removed.items)
+                ),
+            );
+        }
+    }
+
     /// Writes the record, before the first file moves. `Some` is the refusal of a move that cannot be recorded.
     fn record_start(&self, sink: &dyn MoveSink) -> Option<MoveOutcome> {
         match self.record.write() {
@@ -1090,6 +1170,9 @@ pub async fn move_on_unix(
     if let Some(refused) = arrival.refuse_occupied(sink.as_ref(), input) {
         return Ok(refused);
     }
+    arrival
+        .remove_partials(spawner, sink.as_ref(), input, install_path)
+        .await;
 
     // D-35-19-07: probe the implementation, not the existence (macOS 15 ships openrsync as rsync).
     let probe_args = vec!["--version".to_string()];
@@ -3488,6 +3571,273 @@ mod tests {
         let got = block_on(move_on_unix(&mover, &sink, &folders.input(&taken))).unwrap();
         assert_eq!(got, occupied_error());
         assert!(mover.calls().is_empty(), "{:?}", mover.calls());
+    }
+
+    /// Sets the date of the file at `path` to `seconds` after the epoch.
+    #[cfg(unix)]
+    fn dated(path: &Path, seconds: u64) {
+        std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds))
+            .unwrap();
+    }
+
+    /// The date the record of [`recorded`] has.
+    #[cfg(unix)]
+    const RECORDED_AT: u64 = 1_700_000_000;
+
+    /// Writes the record of this move of `folders`, dated [`RECORDED_AT`], and answers its file.
+    #[cfg(unix)]
+    fn recorded(folders: &Folders) -> PathBuf {
+        let destination = folders.destination();
+        let record = MoveRecord {
+            app_folder: folders.root.path(),
+            runner: "legendary",
+            app_name: "app",
+            from: &folders.old,
+            to: destination.to_str().unwrap(),
+        };
+        record.write().unwrap();
+        dated(&record.file(), RECORDED_AT);
+        record.file()
+    }
+
+    /// What a killed rsync left of `a.bin` in the destination of `folders`, written a minute after [`RECORDED_AT`].
+    #[cfg(unix)]
+    fn left_partial(folders: &Folders) -> PathBuf {
+        let partial = folders.destination().join(".a.bin.Tm0MBfH9zq");
+        std::fs::create_dir_all(folders.destination()).unwrap();
+        std::fs::write(&partial, "a").unwrap();
+        dated(&partial, RECORDED_AT + 60);
+        partial
+    }
+
+    #[cfg(unix)]
+    fn call_kinds(calls: &[MoveCall]) -> Vec<&'static str> {
+        calls
+            .iter()
+            .map(|call| match call {
+                MoveCall::Probe { .. } => "probe",
+                MoveCall::Spawn { .. } => "spawn",
+                MoveCall::Check(_) => "check",
+                MoveCall::Remove(_) => "remove",
+            })
+            .collect()
+    }
+
+    /// The request a delete or a check was asked with.
+    #[cfg(unix)]
+    fn asked(call: &MoveCall) -> Request {
+        let (MoveCall::Check(request) | MoveCall::Remove(request)) = call else {
+            panic!("{call:?}");
+        };
+        serde_json::from_value(request.clone()).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_resumed_move_removes_the_partial_file_before_anything_runs() {
+        let guard = guard();
+        let recorded_logs = Arc::new(Recorded::default());
+        let sink: Arc<dyn MoveSink> = recorded_logs.clone();
+        let folders = folders();
+        let partial = left_partial(&folders);
+        recorded(&folders);
+        let mover = ScriptedMover::new()
+            .probing(rsync_found())
+            .spawning(ScriptedRun::exiting(Some(0)));
+
+        let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+
+        assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+        let calls = mover.calls();
+        assert_eq!(
+            call_kinds(&calls),
+            ["remove", "probe", "spawn", "check", "remove"]
+        );
+        let destination = folders.destination().to_str().unwrap().to_string();
+        let removal = asked(&calls[0]);
+        assert_eq!(removal.targets.len(), 1);
+        assert_eq!(removal.targets[0].path, partial.to_str().unwrap());
+        assert_eq!(removal.targets[0].kind, TargetKind::GameInstall);
+        assert_eq!(
+            removal.targets[0].trust_root.as_deref(),
+            Some(destination.as_str())
+        );
+        assert_eq!(removal.self_key.as_deref(), Some("legendary:app"));
+        assert_eq!(removal.known_installs.map(|known| known.len()), Some(0));
+        assert!(matches!(&calls[2], MoveCall::Spawn { command, .. } if command == "rsync"));
+        assert_eq!(asked(&calls[4]).targets[0].path, folders.old);
+        let logs = recorded_logs.logs.lock().unwrap();
+        assert!(logs.iter().any(|(level, _, text)| *level == Level::Info
+            && text == "Removed unfinished temporary files from the destination: 1"));
+        assert!(logs.iter().all(|(level, _, _)| *level != Level::Warning));
+    }
+
+    /// [`ScriptedMover`], but its first delete answers `outcome` for `reason`.
+    #[cfg(unix)]
+    struct FirstRemoval {
+        inner: ScriptedMover,
+        answer: Mutex<Option<(Outcome, Reason)>>,
+    }
+
+    #[cfg(unix)]
+    impl MoveSpawner for FirstRemoval {
+        fn probe<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            timeout: Duration,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            self.inner.probe(command, args, timeout)
+        }
+
+        fn spawn<'a>(
+            &'a self,
+            command: &'a str,
+            args: &'a [String],
+            on_data: Option<OnData>,
+        ) -> MoveFuture<'a, Result<RunOutcome, StartFailure>> {
+            self.inner.spawn(command, args, on_data)
+        }
+
+        fn copy_complete<'a>(
+            &'a self,
+            source: &'a str,
+            destination: &'a str,
+        ) -> MoveFuture<'a, bool> {
+            self.inner.copy_complete(source, destination)
+        }
+
+        fn check_removal<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, Reply> {
+            self.inner.check_removal(request)
+        }
+
+        fn remove_tree<'a>(&'a self, request: &'a Request) -> MoveFuture<'a, RemoveReply> {
+            let scripted = self.inner.remove_tree(request);
+            let Some((outcome, reason)) = self.answer.lock().unwrap().take() else {
+                return scripted;
+            };
+            Box::pin(async move {
+                let mut reply = scripted.await;
+                reply.outcome = outcome;
+                reply.items[0].verdict = Tri::No;
+                reply.items[0].reason = reason;
+                reply
+            })
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_partial_file_that_cannot_be_removed_stops_nothing() {
+        let guard = guard();
+        for (outcome, reason, category) in [
+            (
+                Outcome::Refused,
+                Reason::OutsideTrustRoot,
+                "outside-trust-root",
+            ),
+            (Outcome::Failed, Reason::DeleteFailed, "delete-failed"),
+        ] {
+            let recorded_logs = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded_logs.clone();
+            let folders = folders();
+            left_partial(&folders);
+            recorded(&folders);
+            let mover = FirstRemoval {
+                inner: ScriptedMover::new()
+                    .probing(rsync_found())
+                    .spawning(ScriptedRun::exiting(Some(0))),
+                answer: Mutex::new(Some((outcome, reason))),
+            };
+
+            let got = block_on(move_on_unix(&mover, &sink, &folders.input(&guard))).unwrap();
+
+            assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+            assert_eq!(
+                call_kinds(&mover.inner.calls()),
+                ["remove", "probe", "spawn", "check", "remove"]
+            );
+            let logs = recorded_logs.logs.lock().unwrap();
+            let warnings: Vec<&str> = logs
+                .iter()
+                .filter(|(level, _, _)| *level == Level::Warning)
+                .map(|(_, _, text)| text.as_str())
+                .collect();
+            assert_eq!(
+                warnings,
+                [format!(
+                    "Left unfinished temporary files at the destination: {category}"
+                )]
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn nothing_is_removed_without_a_record_that_vouches_for_the_destination() {
+        for case in [
+            "no record",
+            "an unreadable record",
+            "another install in the destination",
+            "nothing left over",
+        ] {
+            let mut guard = guard();
+            let recorded_logs = Arc::new(Recorded::default());
+            let sink: Arc<dyn MoveSink> = recorded_logs.clone();
+            let folders = folders();
+            let partial = left_partial(&folders);
+            match case {
+                "an unreadable record" => {
+                    let file = recorded(&folders);
+                    std::fs::write(&file, "not json").unwrap();
+                    dated(&file, RECORDED_AT);
+                }
+                "another install in the destination" => {
+                    recorded(&folders);
+                    let inner = folders.destination().join("inner");
+                    std::fs::create_dir(&inner).unwrap();
+                    guard.known_installs = Some(vec![Known {
+                        key: "gog:inner".to_string(),
+                        path: inner.to_str().unwrap().to_string(),
+                    }]);
+                }
+                "nothing left over" => {
+                    recorded(&folders);
+                    std::fs::remove_file(&partial).unwrap();
+                    std::fs::write(folders.destination().join("a.bin"), "a").unwrap();
+                }
+                _ => {}
+            }
+            let mover = ScriptedMover::new()
+                .probing(rsync_found())
+                .spawning(ScriptedRun::exiting(Some(0)));
+            let input = MoveInput {
+                // The way back gets into an occupied folder with no record; the record cases do not need it.
+                putting_back: case != "nothing left over",
+                ..folders.input(&guard)
+            };
+
+            let got = block_on(move_on_unix(&mover, &sink, &input)).unwrap();
+
+            assert!(matches!(got, MoveOutcome::Done { .. }), "{case}: {got:?}");
+            assert_eq!(
+                call_kinds(&mover.calls()),
+                ["probe", "spawn", "check", "remove"],
+                "{case}"
+            );
+            assert_eq!(partial.exists(), case != "nothing left over", "{case}");
+            let logs = recorded_logs.logs.lock().unwrap();
+            assert!(
+                logs.iter()
+                    .all(|(_, _, text)| !text.contains("temporary files")),
+                "{case}: {logs:?}",
+                logs = *logs
+            );
+        }
     }
 
     /// Another store's game in `<root>/new`, and the guard of a move whose chosen folder is `folders.base`.

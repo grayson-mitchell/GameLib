@@ -20,10 +20,15 @@
 //! resumes), removes the game's record whose destination is X (the folder just left), and removes the one-per-game file
 //! of before. Records of other games and runners are left as they are. A failed move settles nothing but its own record
 //! ([`MoveRecord::clear`]).
+//!
+//! The date of a record's file is read ([`MoveRecord::started`], quick 261230-scz): a file at the destination that was
+//! last written before it is not what that move left unfinished. [`MoveRecord::write`] refreshes the date on purpose: a
+//! game file that a resume brings over must be older than the record that resume leaves behind.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::SystemTime;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -182,6 +187,14 @@ impl MoveRecord<'_> {
             .is_some_and(|held| held == self.value())
     }
 
+    /// When the move this record is of last started: the date of its file, when it [`matches`](MoveRecord::matches).
+    pub fn started(&self) -> Option<SystemTime> {
+        if !self.matches() {
+            return None;
+        }
+        std::fs::metadata(self.file()).ok()?.modified().ok()
+    }
+
     /// Writes the record, whole or not at all.
     pub fn write(&self) -> std::io::Result<()> {
         static SERIAL: AtomicU64 = AtomicU64::new(0);
@@ -265,6 +278,7 @@ impl MoveRecord<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, UNIX_EPOCH};
 
     fn record<'a>(app_folder: &'a Path, runner: &'a str, to: &'a str) -> MoveRecord<'a> {
         MoveRecord {
@@ -322,6 +336,32 @@ mod tests {
         };
         record.write().unwrap();
         record.file()
+    }
+
+    #[test]
+    fn started_is_the_date_of_a_record_that_matches() {
+        let dir = tempfile::tempdir().unwrap();
+        let own = record(dir.path(), "legendary", "/x/new/app");
+        assert_eq!(own.started(), None, "missing");
+
+        own.write().unwrap();
+        let when = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        std::fs::File::options()
+            .write(true)
+            .open(own.file())
+            .unwrap()
+            .set_modified(when)
+            .unwrap();
+        assert_eq!(own.started(), Some(when));
+
+        let other_source = MoveRecord {
+            from: "/y/somewhere/app",
+            ..record(dir.path(), "legendary", "/x/new/app")
+        };
+        assert_eq!(other_source.started(), None, "another source");
+
+        std::fs::write(own.file(), "not json").unwrap();
+        assert_eq!(own.started(), None, "not JSON");
     }
 
     #[test]

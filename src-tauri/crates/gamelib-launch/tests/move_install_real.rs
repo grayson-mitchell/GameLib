@@ -1123,6 +1123,108 @@ fn a_recorded_rsync_move_completes_into_what_it_left() {
     assert!(!record.file().exists());
 }
 
+/// Writes `bytes` to `path` and dates it `seconds` after the epoch.
+fn put_dated(path: &Path, bytes: &[u8], seconds: u64) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, bytes).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(seconds))
+        .unwrap();
+}
+
+/// Finishes a recorded move into a destination that holds the two shapes of partial file a killed rsync leaves (quick
+/// 261230-scz) and three files that only look like one. The two go; the three stay.
+fn finishes_without_the_partial_files(rig: &Rig, spawner: &dyn MoveSpawner) {
+    const RECORDED_AT: u64 = 1_700_000_000;
+    let after = RECORDED_AT + 60;
+    let tree = build_tree(rig);
+    // A file of the game whose name has the shape, in the source and cut short at the destination.
+    let of_the_game = Path::new("data").join(".pak0.bin.InSrc1");
+    fs::write(tree.old.join(&of_the_game), [3u8; 200]).unwrap();
+
+    let destination = tree.new_base.join("Oracle");
+    let data = destination.join("data");
+    let gnu = data.join("nested").join(".deep.txt.Ab3dE9");
+    let openrsync = data.join(".pak0.bin.Tm0MBfH9zq");
+    let older = data.join(".pak0.bin.0ld0000001");
+    let alone = data.join(".missing.bin.Ab3dE9XyZ0");
+    put_dated(&gnu, b"de", after);
+    put_dated(&openrsync, &[7u8; 100], after);
+    put_dated(&older, &[7u8; 100], RECORDED_AT - 1);
+    put_dated(&alone, b"mine", after);
+    put_dated(&destination.join(&of_the_game), &[3u8; 50], after);
+
+    let record = MoveRecord {
+        app_folder: &tree.app_folder,
+        runner: "legendary",
+        app_name: "oracle",
+        from: tree.old.to_str().unwrap(),
+        to: destination.to_str().unwrap(),
+    };
+    record.write().unwrap();
+    fs::File::options()
+        .write(true)
+        .open(record.file())
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + Duration::from_secs(RECORDED_AT))
+        .unwrap();
+    let guard = guard(rig, Vec::new());
+    let recorded = Arc::new(Recorded::default());
+    let sink: Arc<dyn MoveSink> = recorded.clone();
+
+    let got = block_on(move_on_unix(spawner, &sink, &input(&tree, &guard))).unwrap();
+
+    assert!(matches!(got, MoveOutcome::Done { .. }), "{got:?}");
+    assert!(!gnu.exists(), "the 6-character partial file is still there");
+    assert!(
+        !openrsync.exists(),
+        "the 10-character partial file is still there"
+    );
+    assert_eq!(fs::read(&older).unwrap(), [7u8; 100]);
+    assert_eq!(fs::read(&alone).unwrap(), b"mine");
+    assert_eq!(
+        fs::read(destination.join(&of_the_game)).unwrap(),
+        [3u8; 200]
+    );
+    assert_eq!(fs::read(data.join("pak0.bin")).unwrap(), vec![7u8; 4096]);
+    assert_eq!(
+        fs::read_to_string(data.join("nested").join("deep.txt")).unwrap(),
+        "deep\n"
+    );
+    assert!(destination.join("Game.sh").is_file());
+    assert_eq!(
+        fs::read_link(destination.join("outside-link")).unwrap(),
+        tree.outside_file
+    );
+    assert!(!tree.old.exists(), "the old install folder is still there");
+    assert!(!record.file().exists(), "a completed move kept its record");
+    assert!(warnings(&recorded).is_empty(), "{:?}", warnings(&recorded));
+    assert!(recorded.logs.lock().unwrap().iter().any(|(_, _, text)| {
+        text == "Removed unfinished temporary files from the destination: 2"
+    }));
+}
+
+#[test]
+fn finishing_a_move_over_rsync_takes_out_the_partial_files() {
+    let rig = Rig::new();
+    finishes_without_the_partial_files(&rig, &mover(&rig));
+}
+
+#[test]
+fn finishing_a_move_with_the_fallback_copy_takes_out_the_partial_files() {
+    let rig = Rig::new();
+    let fallback = FallbackMover::new(&rig);
+    finishes_without_the_partial_files(&rig, &fallback);
+    assert!(
+        fallback.spawned().is_empty(),
+        "mv ran: {:?}",
+        fallback.spawned()
+    );
+}
+
 /// What a cross-filesystem `mv` leaves when it is cut off is taken up by the fallback's copy, into the folder itself.
 #[test]
 fn an_interrupted_fallback_move_is_taken_up_again_into_the_folder_it_left() {

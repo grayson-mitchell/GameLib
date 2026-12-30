@@ -18,6 +18,7 @@ pub mod game;
 pub mod hooks;
 pub mod move_install;
 pub mod move_leftover;
+mod move_partial;
 pub mod move_record;
 pub mod prepare;
 pub mod raise;
