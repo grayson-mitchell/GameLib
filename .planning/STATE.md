@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-29T10:46:17.433Z"
+last_updated: "2026-12-30T00:24:56.269Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: a329c45b8b5d3c8c6735accf8abe62db908492b3
+state_head: 2b2a5bc0fedf03116839e24312ddc56a3b5c95f9
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2986,6 +2986,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-vij | Launch without Steam on Windows and Linux | 2026-12-29 | a329c45b8b | Needs Review | [261229-vij-launch-without-steam-on-windows-and-linu](./quick/261229-vij-launch-without-steam-on-windows-and-linu/) |
 | 261229-rcr | Rust code review: eleven fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows crash record, macOS sign-in retry, Windows test build) | 2026-12-29 | 1751803b | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
 | 261230-tdo | Open todos batch: twelve of thirteen ready-to-code todos closed (launch, Steam, bridge, vendored steam-vent); live checks in their own todo | 2026-12-30 | f4976f1f98 | Tests pass; not run live | [261230-tdo-open-todos-batch](./quick/261230-tdo-open-todos-batch/) |
+| 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 
 ## Deferred Items
 
