@@ -30,12 +30,16 @@ the same. The user chose to patch nile ourselves. The patch, its tests, the buil
 is `nile-v1.2.0-gamelib.1`, and its digests are pinned in `meta/nile/release.json`. The first run had failed before any build (long paths in the
 Windows checkout, retired macos-14 image; fixed in `28a586a855`). Releases up to 0.16.1 have the old nile, so users get the fix with the next release.
 
-**What is left**
+## Closed 2026-12-30: live check passed
 
-1. Live check, signed in to Amazon, after `pnpm download-helper-binaries`: install a game of a few GB, close GameLib in the middle of a large file, start
-   it again. Right: the percentage is near where it was within seconds (longer for a large game, because nile first checks the finished files), the
-   half-finished file keeps growing from its size, the install ends at 100% and Verify finds no damage.
-2. **Not known yet:** whether Amazon's server continues a file at all (HTTP Range). If it does not, half-finished files still start over and only
-   the progress is better. A `*.patch` file that shrinks to 0 after the restart shows that.
+Squirrel with a Gun (3.33 GB) on macOS, `pnpm tauri:dev`, stopped twice inside `pakchunk0-Windows.ucas` (3.2 GB):
+
+- **Amazon's server continues a file (HTTP Range).** The second run wrote about 267 MiB and the `*.patch` file was then 927 MiB, so it had kept the
+  bytes from before the stop.
+- **Progress:** the restarts opened at 29.31% and, after a stop at 36.70%, at 37.60%, each in the first second.
+- **Result:** 100%, no `*.patch` file left, 3572617539 bytes on disk as nile expected. The first 971546684 bytes of the finished file have the same
+  sha256 as the half-finished file had. Verify found no damage.
+
+Not live-checked on Linux or Windows; there the patched nile passed its tests in the build.
 
 Not changed: nile asks for free space for the whole game also when most of it is on disk, so a resume on a nearly full disk can be refused.
