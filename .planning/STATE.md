@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T03:39:13.299Z"
-last_activity: 2026-12-29
+last_updated: "2026-12-30T04:17:39.829Z"
+last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: d592592a3ef099d9e82abf5969cb83ce17b39477
+state_head: d4ab1b185421137f7e1be26ff02ef2894d1c2174
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-l01: interrupted-move leftover on the Install tab, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-l5r: Remove all Steam installs, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2994,6 +2994,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check passed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 | 261230-l01 | Show an interrupted move on the Install tab, with Finish move and Delete leftover; uninstall cleans it up (live check owed) | 2026-12-30 | d592592a3e | Live check owed | [261230-l01-show-and-clean-up-an-interrupted-move-s-](./quick/261230-l01-show-and-clean-up-an-interrupted-move-s-/) |
+| 261230-l5r | Remove all Steam installs: names what goes, shows only with several installs, native install by the Uninstall rule | 2026-12-30 | d4ab1b1854 | live check owed | [261230-l5r-remove-all-steam-installs-named-location](./quick/261230-l5r-remove-all-steam-installs-named-location/) |
 
 ## Deferred Items
 
