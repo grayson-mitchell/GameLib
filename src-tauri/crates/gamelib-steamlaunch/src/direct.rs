@@ -68,6 +68,7 @@ use gamelib_knownfix::reader::read_known_fixes;
 use gamelib_knownfix::types::Runner;
 use gamelib_launch::game::capture::{capture_file_labelled, create_capture, remove_capture};
 use gamelib_launch::game::end::{wait_end, Ended, GameEnd};
+use gamelib_launch::game::record::RecordMember;
 use gamelib_launch::game::registry::RunIds;
 use gamelib_launch::game::spawn::GameSpawn as FunnelGameSpawn;
 use gamelib_launch::CancellationToken;
@@ -1607,6 +1608,30 @@ pub fn launch_mac_native_without_steam(
     .is_ok()
 }
 
+/// Keeps the record of a game GameLib started itself, naming its process, so that a restart of GameLib finds it while it
+/// was never handed over (quick 261231-fqv, D-07). Not a Windows game under Proton: its processes run from Proton's
+/// folder, where neither the follow nor Stop looks.
+fn keep_record(host: &DirectHost, kind: DirectLaunchKind, app_id: &str, started: GameStarted) {
+    let (Some(follow), Some(stamp)) = (&host.follow, started.stamp) else {
+        return;
+    };
+    if kind == DirectLaunchKind::Proton {
+        return;
+    }
+    let leader = RecordMember {
+        pid: started.pid,
+        stamp,
+    };
+    follow.watch.stop.watches.keep(app_id, None, &[leader]);
+}
+
+/// Removes that record where no follow takes the game over.
+fn forget_record(host: &DirectHost, app_id: &str) {
+    if let Some(follow) = &host.follow {
+        follow.watch.stop.watches.forget(app_id, None);
+    }
+}
+
 /// The start every launch GameLib makes itself shares, after its caller built the run: the statuses, the
 /// exit report, the follow, the notices and the after script. `binary` is the game's binary, for the line.
 /// `Err` is what the port answered for a failed start.
@@ -1664,6 +1689,7 @@ pub(crate) fn start_direct(
             // second process (a Steam relaunch, a launcher), which the follow looks for (G-90.2-4-WATCH).
             let follow = host.follow.as_ref().filter(|_| !exit.killed_by_us);
             let Some(follow) = follow else {
+                forget_record(&host, &app_id);
                 send_status(&ctx, &app_id, "done");
                 if early {
                     report_early_exit(&ctx, &host, &app_id, kind, stopped_at - spawned_at);
@@ -1724,7 +1750,9 @@ pub(crate) fn start_direct(
                 follow.options,
                 handoff,
             );
+            // A follow that started removes the record when it ends.
             if started.status != WatchStatus::Started {
+                forget_record(&host, &app_id);
                 send_status(&ctx, &app_id, "done");
                 if defer_notice {
                     report_early_exit(&ctx, &host, &app_id, kind, elapsed_ms);
@@ -1740,6 +1768,7 @@ pub(crate) fn start_direct(
                 kind.as_str()
             );
             *locked(&leader) = Some(started);
+            keep_record(host, kind, app_id, started);
             host.scripts
                 .started(app_id, started.pid, started.stamp, install_path);
             send_status(ctx, app_id, "playing");

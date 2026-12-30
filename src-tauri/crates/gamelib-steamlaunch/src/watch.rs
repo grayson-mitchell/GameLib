@@ -136,6 +136,8 @@ struct RunState {
 pub struct WatchHandle {
     token: CancellationToken,
     shown: AtomicBool,
+    /// GameLib's quit cancelled the watch: its record stays for the next start.
+    quit: AtomicBool,
     state: Mutex<RunState>,
     changed: Condvar,
 }
@@ -448,6 +450,16 @@ pub struct WatchCancel {
 /// `cancelSteamLaunchWatch`: cancels `app_id`'s running watch, if any, and drops it from the registry.
 /// The watch sends nothing more; Stop owns the terminal frame.
 pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
+    cancel(registry, app_id, false)
+}
+
+/// [`cancel_watch`] as GameLib's quit does it (quick 261231-fqv): the watch keeps its record, because the quit may leave
+/// the game's launcher open, and a game it did end fails the proof at the next start.
+pub(crate) fn cancel_watch_for_quit(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
+    cancel(registry, app_id, true)
+}
+
+fn cancel(registry: &WatchRegistry, app_id: &str, quit: bool) -> WatchCancel {
     // A Stop ends the game, so it is no longer one handed to the poller either.
     locked(&registry.handed_over).remove(app_id);
     let Some(handle) = locked(&registry.watches).remove(app_id) else {
@@ -457,6 +469,8 @@ pub fn cancel_watch(registry: &WatchRegistry, app_id: &str) -> WatchCancel {
         };
     };
     let shown = handle.shown();
+    // Set before the token, so a watch that sees the cancel sees it.
+    handle.quit.store(quit, Ordering::SeqCst);
     handle.token.cancel();
     handle.notify();
     WatchCancel {
@@ -1282,6 +1296,17 @@ impl Watch {
                 < self.opts.no_successor_grace.as_millis() as u64
     }
 
+    /// Hands one look that saw the game up to the record.
+    fn keep_look(&self, kept: &mut Kept, found: &[RecordMember]) {
+        kept.look(
+            &self.ctx,
+            &self.host.stop.watches,
+            &self.app_id,
+            Some(&self.handle),
+            found,
+        );
+    }
+
     /// `runPosix`.
     fn run_posix(&self, folder: &str, mut log: Option<SteamLaunchLog>) {
         let app_id = &self.app_id;
@@ -1293,6 +1318,7 @@ impl Watch {
         // followed through the install folder instead of being handed back, so the card shows playing,
         // Stop's cancel finds the handle, and `done` follows the exit.
         let mut running_at_play = false;
+        let mut kept = Kept::new(&[]);
         loop {
             if !self.nap(self.opts.poll) {
                 return;
@@ -1324,6 +1350,7 @@ impl Watch {
             // Steam's game log, once per look whatever the scan found, so it is never behind the folder.
             if let Some(log) = log.as_mut() {
                 log.poll(self.ctx.files.as_ref());
+                kept.name(&self.ctx, log.take_new_pids());
             }
             let in_folder = scanned.as_ref().is_ok_and(|pids| !pids.is_empty());
             // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) counts
@@ -1360,6 +1387,11 @@ impl Watch {
                     }
                     Some("playing")
                 });
+                let found: Vec<RecordMember> = scanned
+                    .as_ref()
+                    .map(|pids| pids.iter().map(recorded_pid).collect())
+                    .unwrap_or_default();
+                self.keep_look(&mut kept, &found);
                 continue;
             }
             match scanned {
@@ -1402,6 +1434,7 @@ impl Watch {
         let wanted = app_id.parse::<u64>().ok();
         let mut tracked: Vec<StampedPid>;
         let mut empties = 0u32;
+        let mut kept = Kept::new(&[]);
 
         // Searching: a cheap RunningAppID read gates each CIM scan.
         loop {
@@ -1433,6 +1466,8 @@ impl Watch {
                             );
                             Some("playing")
                         });
+                        let found: Vec<RecordMember> = tracked.iter().map(recorded_pid).collect();
+                        self.keep_look(&mut kept, &found);
                         break;
                     }
                     empties += 1;
@@ -1493,6 +1528,8 @@ impl Watch {
                     Self::listed(&pids)
                 );
                 tracked = pids;
+                let found: Vec<RecordMember> = tracked.iter().map(recorded_pid).collect();
+                self.keep_look(&mut kept, &found);
                 continue;
             }
             log::info!("SteamGame.watch: appId {app_id} no longer running");
@@ -1655,10 +1692,11 @@ impl Watch {
             // removed, or one logged since the last look while the claim hook is still owed (a game that
             // exited between two looks still fires it once).
             let by_poller = self.poller_reports();
-            let log_state = hooks
-                .claim_log
-                .as_mut()
-                .map(|log| log.poll(self.ctx.files.as_ref()));
+            let log_state = hooks.claim_log.as_mut().map(|log| {
+                let state = log.poll(self.ctx.files.as_ref());
+                kept.name(&self.ctx, log.take_new_pids());
+                state
+            });
             // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) is a
             // claim only while Steam still runs; a probe that cannot tell keeps it (90.5 WR-04).
             // A resumed follow reads the run list instead: after a restart there is no launch of its own to claim,
@@ -1751,13 +1789,7 @@ impl Watch {
                 if proven {
                     fails = 0;
                 }
-                kept.look(
-                    &self.ctx,
-                    &self.host.stop.watches,
-                    app_id,
-                    Some(&self.handle),
-                    &found_pids,
-                );
+                self.keep_look(&mut kept, &found_pids);
                 if resumed {
                     if by_claim != claim || by_launcher != launcher_look {
                         log::info!(
@@ -1872,8 +1904,9 @@ impl Watch {
             )
         };
         self.handle.notify();
-        // The record goes with the watch, unless exit has begun: then the game may run on, and the next start follows it.
-        if !self.ctx.shutting_down() {
+        // The record goes with the watch, unless exit has begun or the quit cancelled it: then the game may run on, and
+        // the next start follows it.
+        if !self.ctx.shutting_down() && !self.handle.quit.load(Ordering::SeqCst) {
             self.host
                 .stop
                 .watches

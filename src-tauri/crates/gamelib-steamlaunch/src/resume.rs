@@ -72,6 +72,8 @@ pub(crate) fn recorded_pid(pid: &StampedPid) -> RecordMember {
 pub(crate) struct Kept {
     pids: Vec<RecordMember>,
     written_at: Option<u64>,
+    /// The processes Steam's log named, each stamped when its line was read.
+    named: Vec<RecordMember>,
 }
 
 impl Kept {
@@ -80,10 +82,26 @@ impl Kept {
         Kept {
             pids: recorded.to_vec(),
             written_at: None,
+            named: Vec::new(),
         }
     }
 
-    /// Takes one look that saw the game up, and writes the record when it is due. `owner` is the watch the look is of.
+    /// Stamps the pids Steam's log just named, at once and only now: a pid with no stamp is a process that has ended,
+    /// and the number may be another process later.
+    pub(crate) fn name(&mut self, ctx: &LaunchCtx, pids: Vec<u32>) {
+        for pid in pids {
+            let Some(stamp) = ctx.kill.stamp_of(pid) else {
+                continue;
+            };
+            self.named.retain(|had| had.pid != pid);
+            if self.named.len() < FOLLOWED_PIDS {
+                self.named.push(RecordMember { pid, stamp });
+            }
+        }
+    }
+
+    /// Takes one look that saw the game up, `found` by its scan plus what Steam's log named, and writes the record when
+    /// it is due. `owner` is the watch the look is of.
     pub(crate) fn look(
         &mut self,
         ctx: &LaunchCtx,
@@ -92,13 +110,22 @@ impl Kept {
         owner: Option<&Arc<WatchHandle>>,
         found: &[RecordMember],
     ) {
-        let now = ctx.clock.now_ms();
-        if !registry.keeps() || !due(&self.pids, self.written_at, found, now) {
+        if !registry.keeps() {
             return;
         }
-        let next = merged(&self.pids, found, |pid| {
-            ctx.kill.stamp_of(pid.pid) == Some(pid.stamp)
-        });
+        let answers = |pid: &RecordMember| ctx.kill.stamp_of(pid.pid) == Some(pid.stamp);
+        self.named.retain(answers);
+        let mut look = found.to_vec();
+        for named in &self.named {
+            if !look.iter().any(|pid| pid.pid == named.pid) {
+                look.push(*named);
+            }
+        }
+        let now = ctx.clock.now_ms();
+        if !due(&self.pids, self.written_at, &look, now) {
+            return;
+        }
+        let next = merged(&self.pids, &look, answers);
         registry.keep(app_id, owner, &next);
         // A write that failed waits like one that did not.
         self.pids = next;

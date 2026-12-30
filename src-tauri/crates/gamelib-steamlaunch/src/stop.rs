@@ -289,7 +289,7 @@ pub fn stop_steam_launched(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> St
 /// resumes (D-01), so it is not run here. No `done` frame and no notice are sent. Steam itself is never signalled
 /// (the scan leaves its helpers out) and a game already gone is `NoProcess`, not a failure.
 pub fn stop_for_quit(ctx: &LaunchCtx, host: &StopHost, app_id: &str) -> StopRun {
-    watch::cancel_watch(&host.watches, app_id);
+    watch::cancel_watch_for_quit(&host.watches, app_id);
     stop_with_grace(ctx, host, app_id, QUIT_GRACE)
 }
 

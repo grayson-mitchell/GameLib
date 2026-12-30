@@ -44,6 +44,8 @@ use crate::ports::Files;
 pub const MAX_READ: u64 = 256 * 1024;
 /// The most of an unfinished last line kept between reads; a longer one is dropped.
 pub const MAX_PARTIAL: usize = 64 * 1024;
+/// The most pids of tracked processes that wait for [`SteamLaunchLog::take_new_pids`].
+pub const MAX_NEW_PIDS: usize = 64;
 
 /// Where `gameprocess_log.txt` sits under the home, on macOS.
 const LOG_PATH: &str = "Library/Application Support/Steam/logs/gameprocess_log.txt";
@@ -130,6 +132,8 @@ pub struct SteamLaunchLog {
     launch_pid: Option<u32>,
     state: SteamLaunchState,
     run: RunList,
+    /// The pids of the app's tracked-process lines not yet handed out.
+    new_pids: Vec<u32>,
 }
 
 /// Steam's running list for the app since the mark, as the watch of a launch through Steam reads it
@@ -164,6 +168,7 @@ pub fn begin(
         launch_pid: None,
         state: SteamLaunchState::default(),
         run: RunList::default(),
+        new_pids: Vec::new(),
     })
 }
 
@@ -188,7 +193,7 @@ impl SteamLaunchLog {
 
     /// The pids of the app's tracked-process lines read since the last call.
     pub fn take_new_pids(&mut self) -> Vec<u32> {
-        Vec::new()
+        std::mem::take(&mut self.new_pids)
     }
 
     /// Reads what was appended since the last look (at most [`MAX_READ`] bytes) and returns the state. An
@@ -204,6 +209,7 @@ impl SteamLaunchLog {
             // A replaced log is a new Steam session's: a run the old one left open is over.
             self.state.running = false;
             self.run = RunList::default();
+            self.new_pids.clear();
         }
         let want = (stat.len - self.offset).min(MAX_READ);
         if want == 0 {
@@ -221,13 +227,15 @@ impl SteamLaunchLog {
         while let Some(at) = self.partial[start..].iter().position(|b| *b == b'\n') {
             let end = start + at;
             let text = String::from_utf8_lossy(&self.partial[start..end]);
+            let line = text.trim_end_matches('\r');
             apply(
                 &mut self.state,
                 &mut self.run,
                 &self.app_id,
                 self.launch_pid,
-                text.trim_end_matches('\r'),
+                line,
             );
+            collect_pid(&mut self.new_pids, &self.app_id, line);
             start = end + 1;
         }
         self.partial.drain(..start);
@@ -262,6 +270,26 @@ fn apply(
         _ => {}
     }
     run.apply(app_id, event);
+}
+
+/// Keeps the pid of a tracked-process line of the app, for [`SteamLaunchLog::take_new_pids`]. A new Steam session drops
+/// the earlier one's.
+fn collect_pid(pids: &mut Vec<u32>, app_id: &str, line: &str) {
+    let pid = match parse_line(line) {
+        Some(LogEvent::Launched {
+            app_id: id,
+            pid: Some(pid),
+        }) if id == app_id => pid,
+        Some(LogEvent::Attached { app_id: id, pid }) if id == app_id => pid,
+        Some(LogEvent::ClientStarted) => {
+            pids.clear();
+            return;
+        }
+        _ => return,
+    };
+    if pids.len() < MAX_NEW_PIDS && !pids.contains(&pid) {
+        pids.push(pid);
+    }
 }
 
 impl RunList {
