@@ -2,6 +2,7 @@ import {
   readSteamDeleteRoute,
   type BridgeBottle
 } from 'frontend/screens/Game/GamePage/actions/steamUninstallConfirm'
+import { deletesBottleByDefault } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import './index.scss'
 import React, { useEffect, useState } from 'react'
 import {
@@ -59,8 +60,9 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   const [gameTitle, setGameTitle] = useState('')
   // quick 261106-s3n: GameLib deletes this Steam game itself (setting ON)
   const [gamelibDelete, setGamelibDelete] = useState(false)
-  // quick 261231-cdj: set for a bridge install, whose whole bottle the uninstall deletes
+  // quick 261231-cdj: set for a bridge install, whose whole bottle the uninstall deletes unless the user keeps it
   const [bridgeBottle, setBridgeBottle] = useState<BridgeBottle | null>(null)
+  const [removeBridgeBottle, setRemoveBridgeBottle] = useState(false)
   const [installSize, setInstallSize] = useState('')
   // For a Steam game the box says who deletes the files only once the route has
   // answered, so Yes waits for that.
@@ -85,7 +87,11 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
       !isDlc && hasCapability(runner, 'installHandOffToClient')
         ? await readSteamDeleteRoute(appName)
         : null
-    setBridgeBottle(route?.bridgeBottle ?? null)
+    const bottle = route?.bridgeBottle ?? null
+    setBridgeBottle(bottle)
+    setRemoveBridgeBottle(
+      bottle !== null && deletesBottleByDefault(bottle.contents)
+    )
 
     const gameInfo = await window.api.getGameInfo(appName, runner)
 
@@ -160,9 +166,13 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   const uninstallGame = async () => {
     onClose()
 
-    // What this box showed about the bridge bottle. A bottle that holds more by now is not deleted.
-    const shown: [bridgeBottle?: { contents: BridgeBottleContents }] =
-      bridgeBottle ? [{ contents: bridgeBottle.contents }] : []
+    // What this box showed about the bridge bottle, and whether it stays. A bottle that holds more by now is not
+    // deleted.
+    const shown: [
+      bridgeBottle?: { contents: BridgeBottleContents; keep: boolean }
+    ] = bridgeBottle
+      ? [{ contents: bridgeBottle.contents, keep: !removeBridgeBottle }]
+      : []
 
     const uninstall = async () => {
       await window.api.uninstall(
@@ -302,6 +312,8 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
               <BridgeBottleChoice
                 name={bridgeBottle.name}
                 contents={bridgeBottle.contents}
+                value={removeBridgeBottle}
+                onChange={setRemoveBridgeBottle}
               />
             )}
             {showWineCheckbox && (

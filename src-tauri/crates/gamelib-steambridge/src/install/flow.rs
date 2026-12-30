@@ -13,8 +13,8 @@
 //! derived from it ([`resolve_bridge_game_install_root`]), the shim is placed, and the placement's dead ends
 //! run: a placement `error` and an x86 `shim-not-built` take the error exit; a win64 `shim-not-built` (no
 //! 64-bit shim was ever built to try) clears the spent forced route, persists the prescreen `x64`, stops the
-//! install poll, removes the per-game bottle with the facts the caller passed (a refusal is logged and the dead
-//! end carries on), sends `win64-no-shim` and takes the error exit. A placement that carries a scan verdict
+//! install poll, removes the per-game bottle with the facts the caller passed when it holds nothing but the game,
+//! and otherwise only the game (quick 261231-cdj; a refusal is logged and the dead end carries on), sends `win64-no-shim` and takes the error exit. A placement that carries a scan verdict
 //! then has it persisted.
 //!
 //! 95.2-08 continues in the TypeScript order ([`placement`]): the DRM signal ([`drm_signal`]: an absent member
@@ -40,7 +40,10 @@
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 
-use gamelib_steaminstall::bridge_facts::{bottle_dir, bottle_steamapps_dir};
+use gamelib_steaminstall::bridge_contents::scan_bridge_bottle;
+use gamelib_steaminstall::bridge_facts::{
+    bottle_dir, bottle_steam_root, bottle_steamapps_dir, bridge_bottle_name_for,
+};
 use gamelib_steaminstall::plan::CancelToken;
 use serde_json::{json, Value};
 
@@ -48,6 +51,8 @@ use super::finish::{owe, OwedKind};
 use super::root::{resolve_bridge_game_install_root, resolve_bridge_mode};
 use super::{InstallArgs, InstallCtx, RemovalFacts, FINISHING_CONTEXT};
 use crate::drm_stamp::{detect_exe_steam_drm, detect_launch_drm_wrapper, DrmSignal, Wrapper};
+use crate::maintenance::remove_all::remove_only_the_game;
+use crate::maintenance::MaintenanceCtx;
 use crate::place::PlaceArgs;
 use crate::ports::BridgeCtx;
 use crate::redist::RedistInstallArgs;
@@ -494,7 +499,14 @@ fn ceg_dead_end(ctx: &InstallCtx, args: &InstallArgs, forced: bool, markers: &[S
     if ctx.poll.op(POLL_STOP_OP, json!({ "appId": app })).is_err() {
         log::warn!("steambridge_install: the install poll was not stopped");
     }
-    remove_bridge_bottle(ctx, app, &args.removal, "detecting Steam CEG DRM");
+    let mctx = crate::maintenance::current();
+    remove_bridge_bottle(
+        ctx,
+        mctx.as_deref(),
+        app,
+        &args.removal,
+        "detecting Steam CEG DRM",
+    );
     let frame = setup_required(app, "drm-wrapped", None, forced);
     let text = format!(
         "Steam CEG DRM detected ({}): this game needs the Windows Steam client",
@@ -656,7 +668,8 @@ fn win64_no_shim(
     if ctx.poll.op(POLL_STOP_OP, json!({ "appId": app })).is_err() {
         log::warn!("steambridge_install: the install poll was not stopped");
     }
-    remove_bridge_bottle(ctx, app, &args.removal, "a win64-no-shim");
+    let mctx = crate::maintenance::current();
+    remove_bridge_bottle(ctx, mctx.as_deref(), app, &args.removal, "a win64-no-shim");
     let frame = setup_required(app, "win64-no-shim", Some(&["steam_api64.dll"]), forced);
     fail_exit_with(ctx, app, error_result(text), Some(frame))
 }
@@ -674,10 +687,22 @@ pub(crate) fn removal_request(app_id: &str, removal: &RemovalFacts) -> Value {
     })
 }
 
-/// Removes the app's own per-game bridge bottle. The request carries the app id and the caller's guard facts
+/// Removes the app's own per-game bridge bottle when it holds nothing but the game. A dead end asks no one, so a
+/// bottle with anything else in it, or one that could not be checked, stays and only the game goes (quick
+/// 261231-cdj): a bottle the user kept at an uninstall is not lost to the next install. The request carries the app id and the caller's guard facts
 /// only, never a bottle name or a path: the engine derives the bottle and runs the guard (T-95.2-14). A refusal
 /// or a failure is logged as a word and the dead end carries on.
-fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts, why: &str) {
+fn remove_bridge_bottle(
+    ctx: &InstallCtx,
+    mctx: Option<&MaintenanceCtx>,
+    app_id: &str,
+    removal: &RemovalFacts,
+    why: &str,
+) {
+    if !scan_bridge_bottle(&ctx.user_home, app_id).is_clean() {
+        remove_the_game_from_the_bottle(ctx, mctx, app_id, removal, why);
+        return;
+    }
     match ctx
         .engine
         .op(REMOVE_BRIDGE_OP, removal_request(app_id, removal))
@@ -698,11 +723,45 @@ fn remove_bridge_bottle(ctx: &InstallCtx, app_id: &str, removal: &RemovalFacts, 
     }
 }
 
+/// The dead end over a bottle that stays: only the game goes, held to the same safety check as the sweep's. Without
+/// that check the game stays too. Fixed words and the app id only.
+fn remove_the_game_from_the_bottle(
+    ctx: &InstallCtx,
+    mctx: Option<&MaintenanceCtx>,
+    app_id: &str,
+    removal: &RemovalFacts,
+    why: &str,
+) {
+    let gone = mctx.ok_or("no-safety-check").and_then(|mctx| {
+        let bottle = bridge_bottle_name_for(app_id).ok_or("unverified")?;
+        let root = bottle_steam_root(&ctx.user_home, &bottle);
+        let steamapps = bottle_steamapps_dir(&ctx.user_home, &bottle);
+        let roots = json!({
+            "steamRoot": root.to_str().ok_or("unverified")?,
+            "bridgeSteamappsRoot": steamapps.to_str().ok_or("unverified")?,
+        });
+        remove_only_the_game(ctx, mctx, app_id, removal, &roots, |_| Ok(()))
+            .map_err(|_| "unverified")
+    });
+    match gone {
+        Ok(_) => log::warn!(
+            "steambridge_install: the bottle of {app_id} may hold more than the game after {why}: it stays, the game is removed"
+        ),
+        Err(word) => log::warn!(
+            "steambridge_install: the bottle of {app_id} may hold more than the game after {why}: it stays, and so does the game ({word})"
+        ),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::super::test_fakes::{bridge_ctx, bridge_ctx_over, install_call, Fake, MemStore};
+    use super::super::test_fakes::{
+        bridge_ctx, bridge_ctx_over, bridge_steamapps, home_with_game, install_call,
+        write_manifest, DiskPoll, Fake, MemStore,
+    };
     use super::super::{install_op_with, InstallArgs};
     use super::*;
+    use crate::maintenance::test_fakes::MFake;
     use std::sync::Arc;
 
     fn args(app: &str) -> InstallArgs {
@@ -1218,6 +1277,118 @@ mod tests {
             json!({}),
         ] {
             assert_eq!(log_word(&bad, "reason"), "unspecified");
+        }
+    }
+
+    // ---- quick 261231-cdj: a dead end keeps a bottle that holds anything else ----
+
+    /// The dead end's removal over a real temp home, with or without the safety port.
+    fn dead_end_over(
+        app: &str,
+        home: &std::path::Path,
+        with_safety: bool,
+    ) -> (Arc<Fake>, Arc<DiskPoll>) {
+        let fake = Fake::new();
+        let poll = Arc::new(DiskPoll::default());
+        let mut ctx = fake.ctx("darwin");
+        ctx.user_home = home.to_path_buf();
+        ctx.poll = poll.clone();
+        let mctx = MFake::new().ctx();
+        remove_bridge_bottle(
+            &ctx,
+            with_safety.then_some(&mctx),
+            app,
+            &args(app).removal,
+            "a test",
+        );
+        (fake, poll)
+    }
+
+    fn game_and_folder(home: &std::path::Path, app: &str) -> (bool, bool, bool) {
+        let steamapps = bridge_steamapps(home, app);
+        let drive_c = bottle_dir(home, &format!("GameLibSteamBridge-{app}")).join("drive_c");
+        (
+            steamapps.join("common/Hoard").exists(),
+            steamapps.join(format!("appmanifest_{app}.acf")).exists(),
+            drive_c.join("Games/a").exists(),
+        )
+    }
+
+    #[test]
+    fn a_dead_end_removes_a_clean_bottle_as_before() {
+        let home = home_with_game("810000", &[]);
+        let (fake, poll) = dead_end_over("810000", home.path(), true);
+        assert_eq!(fake.engine_calls.lock().unwrap().len(), 1);
+        assert!(poll.sources("steampoll_acf_remove_copy").is_empty());
+    }
+
+    #[test]
+    fn a_dead_end_keeps_a_bottle_with_another_folder_and_removes_only_the_game() {
+        let home = home_with_game("810001", &["Games"]);
+        let (fake, poll) = dead_end_over("810001", home.path(), true);
+        assert!(fake.engine_calls.lock().unwrap().is_empty());
+        assert_eq!(poll.sources("steampoll_acf_remove_copy"), ["bridge"]);
+        assert_eq!(game_and_folder(home.path(), "810001"), (false, false, true));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_dead_end_keeps_a_bottle_that_could_not_be_checked() {
+        use std::os::unix::fs::PermissionsExt;
+        let home = home_with_game("810002", &["Locked"]);
+        let locked = bottle_dir(home.path(), "GameLibSteamBridge-810002").join("drive_c/Locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Root reads any folder, so there is nothing to test as root.
+        if std::fs::read_dir(&locked).is_err() {
+            let (fake, _) = dead_end_over("810002", home.path(), true);
+            assert!(fake.engine_calls.lock().unwrap().is_empty());
+            assert!(!bridge_steamapps(home.path(), "810002")
+                .join("common/Hoard")
+                .exists());
+        }
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
+
+    #[test]
+    fn a_dead_end_without_the_safety_check_or_with_a_game_it_cannot_remove_deletes_nothing() {
+        let home = home_with_game("810003", &["Games"]);
+        let (fake, poll) = dead_end_over("810003", home.path(), false);
+        assert!(fake.engine_calls.lock().unwrap().is_empty());
+        assert!(poll.sources("steampoll_acf_remove_copy").is_empty());
+        assert_eq!(game_and_folder(home.path(), "810003"), (true, true, true));
+
+        let home = home_with_game("810004", &["Games"]);
+        write_manifest(
+            &bridge_steamapps(home.path(), "810004"),
+            "810004",
+            "Hoard",
+            "1026",
+        );
+        let (fake, poll) = dead_end_over("810004", home.path(), true);
+        assert!(fake.engine_calls.lock().unwrap().is_empty());
+        assert!(poll.sources("steampoll_acf_remove_copy").is_empty());
+        assert_eq!(game_and_folder(home.path(), "810004"), (true, true, true));
+    }
+
+    #[test]
+    fn both_dead_ends_never_ask_the_engine_to_remove_a_bottle_with_another_folder() {
+        for placement in [
+            json!({ "status": "shim-not-built", "arch": "x64" }),
+            ceg_placement(json!([".bind"])),
+        ] {
+            let app = next_app();
+            let app = app.as_str();
+            let home = home_with_game(app, &["Games"]);
+            let fake = Fake::new();
+            set_place(&fake, placement);
+            let mut ctx = fake.ctx("darwin");
+            ctx.user_home = home.path().to_path_buf();
+            let out = install_op_with(&bridge_ctx(), &ctx, &args(app)).expect("answered");
+            assert_eq!(out["result"]["status"], "error");
+            assert!(fake.engine_calls.lock().unwrap().is_empty());
+            assert_eq!(frames(&fake, "steamBridgeSetupRequired").len(), 1);
+            let (_, _, other) = game_and_folder(home.path(), app);
+            assert!(other);
         }
     }
 

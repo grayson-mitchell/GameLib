@@ -1,19 +1,26 @@
 /**
  * quick 261231-cdj: what an uninstall box says about a Steam bridge game's bottle. Used by the uninstall box and
- * by "Remove all Steam installs". It renders the report and nothing else.
+ * by "Remove all Steam installs". It renders the report and the switch for whether the bottle goes; the box
+ * that holds it keeps the value.
  */
 import './index.scss'
 import { useTranslation } from 'react-i18next'
 import type { BridgeBottleContents } from 'common/types/steam'
+import ToggleSwitch from '../ToggleSwitch'
 
 interface BridgeBottleChoiceProps {
   name: string
   contents: BridgeBottleContents
+  /** Whether the bottle goes too. Off keeps it, and only the game is removed. */
+  value: boolean
+  onChange: (value: boolean) => void
 }
 
 export default function BridgeBottleChoice({
   name,
-  contents
+  contents,
+  value,
+  onChange
 }: BridgeBottleChoiceProps) {
   const { t } = useTranslation('gamelib')
 
@@ -42,12 +49,30 @@ export default function BridgeBottleChoice({
           })}
         </p>
       )}
-      <p className="bridgeBottleChoice__warning">
-        {t(
-          'gamelib:uninstall.removeBottleWarning',
-          "This can't be undone. Saves kept inside the bottle are deleted."
-        )}
-      </p>
+      <ToggleSwitch
+        htmlId="removeBridgeBottle"
+        value={value}
+        title={t('gamelib:uninstall.removeBottle', {
+          defaultValue: "Remove this game's bottle: {{bottle}}",
+          bottle: name
+        })}
+        handleChange={() => onChange(!value)}
+      />
+      {value ? (
+        <p className="bridgeBottleChoice__warning">
+          {t(
+            'gamelib:uninstall.removeBottleWarning',
+            "This can't be undone. Saves kept inside the bottle are deleted."
+          )}
+        </p>
+      ) : (
+        <p>
+          {t(
+            'gamelib:uninstall.bottleStays',
+            'The bottle and everything else in it stay. You can delete the bottle in CrossOver.'
+          )}
+        </p>
+      )}
     </div>
   )
 }

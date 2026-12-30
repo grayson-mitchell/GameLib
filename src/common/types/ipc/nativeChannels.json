@@ -1166,9 +1166,9 @@
         },
         {
           "name": "bridgeBottle",
-          "type": "{ contents: BridgeBottleContents }",
+          "type": "{ contents: BridgeBottleContents; keep: boolean }",
           "optional": true,
-          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete } }`, at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete }, keep }` (`keep`: the bottle stays and only the game goes), at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void",
@@ -1188,7 +1188,7 @@
           false,
           false,
           true,
-          { "contents": { "found": [], "complete": true } }
+          { "contents": { "found": [], "complete": true }, "keep": false }
         ],
         [
           "220",
@@ -1196,7 +1196,10 @@
           false,
           false,
           true,
-          { "contents": { "found": ["drive_c/Games/Foo"], "complete": false } }
+          {
+            "contents": { "found": ["drive_c/Games/Foo"], "complete": false },
+            "keep": true
+          }
         ]
       ],
       "invalid": [
@@ -1217,14 +1220,13 @@
         ["abc", "gog", false, false, "extra"],
         ["abc", "gog", false, false, true, true],
         ["220", "steam", false, false, true, {}],
-        ["220", "steam", false, false, true, { "contents": { "found": [] } }],
         [
           "220",
           "steam",
           false,
           false,
           true,
-          { "contents": { "found": [7], "complete": true } }
+          { "contents": { "found": [] }, "keep": false }
         ],
         [
           "220",
@@ -1232,7 +1234,7 @@
           false,
           false,
           true,
-          { "contents": { "found": [], "complete": true }, "name": "x" }
+          { "contents": { "found": [7], "complete": true }, "keep": false }
         ],
         [
           "220",
@@ -1240,7 +1242,11 @@
           false,
           false,
           true,
-          { "contents": { "found": [], "complete": true, "path": "/x" } }
+          {
+            "contents": { "found": [], "complete": true },
+            "keep": false,
+            "name": "x"
+          }
         ],
         [
           "220",
@@ -1248,7 +1254,34 @@
           false,
           false,
           true,
-          { "contents": { "found": [], "complete": true } },
+          {
+            "contents": { "found": [], "complete": true, "path": "/x" },
+            "keep": false
+          }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true } }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "keep": "no" }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "keep": false },
           null
         ]
       ]

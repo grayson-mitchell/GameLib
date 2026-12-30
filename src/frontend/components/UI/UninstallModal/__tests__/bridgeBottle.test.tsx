@@ -38,6 +38,7 @@ const api = {
 
 const BOTTLE = 'GameLibSteamBridge-440'
 const SAVES = 'Saves kept inside the bottle are deleted.'
+const STAYS = 'The bottle and everything else in it stay.'
 const HOLDS_MORE = `The bottle ${BOTTLE} holds more than the game:`
 const NOT_CHECKED = `GameLib couldn't check everything in the bottle ${BOTTLE}.`
 
@@ -97,6 +98,9 @@ async function accept() {
   await settle()
 }
 
+const toggle = () =>
+  document.getElementById('removeBridgeBottle') as HTMLInputElement
+
 const listed = () =>
   [...document.querySelectorAll('.bridgeBottleChoice li')].map(
     (item) => item.textContent
@@ -106,7 +110,12 @@ describe('the uninstall box of a Steam bridge game', () => {
   it('shows only the saves line for a bottle that holds nothing else', async () => {
     await open()
 
+    expect(toggle().checked).toBe(true)
+    expect(toggle().getAttribute('aria-label')).toBe(
+      `Remove this game's bottle: ${BOTTLE}`
+    )
     expect(text()).toContain(SAVES)
+    expect(text()).not.toContain(STAYS)
     expect(text()).not.toContain(HOLDS_MORE)
     expect(text()).not.toContain(NOT_CHECKED)
     expect(listed()).toEqual([])
@@ -121,7 +130,9 @@ describe('the uninstall box of a Steam bridge game', () => {
     expect(text()).toContain(HOLDS_MORE)
     expect(listed()).toEqual(found)
     expect(document.querySelector('.bridgeBottleChoice b')).toBeNull()
-    expect(text()).toContain(SAVES)
+    expect(toggle().checked).toBe(false)
+    expect(text()).toContain(STAYS)
+    expect(text()).not.toContain(SAVES)
     expect(text()).not.toContain(NOT_CHECKED)
   })
 
@@ -139,7 +150,9 @@ describe('the uninstall box of a Steam bridge game', () => {
     await open()
 
     expect(text()).toContain(NOT_CHECKED)
-    expect(text()).toContain(SAVES)
+    expect(toggle().checked).toBe(false)
+    expect(text()).toContain(STAYS)
+    expect(text()).not.toContain(SAVES)
   })
 
   it('still names the bottle when the box cannot read the game', async () => {
@@ -149,7 +162,7 @@ describe('the uninstall box of a Steam bridge game', () => {
     await open()
 
     expect(listed()).toEqual(['drive_c/Games'])
-    expect(text()).toContain(SAVES)
+    expect(toggle().checked).toBe(false)
   })
 
   it('sends the report it showed as the sixth argument', async () => {
@@ -165,9 +178,29 @@ describe('the uninstall box of a Steam bridge game', () => {
         false,
         true,
         true,
-        { contents: { found: ['drive_c/Games'], complete: false } }
+        { contents: { found: ['drive_c/Games'], complete: false }, keep: true }
       ]
     ])
+  })
+
+  it.each([
+    ['deletes a clean bottle', bridge([]), 0, false],
+    ['keeps a clean bottle when turned off', bridge([]), 1, true],
+    ['keeps a bottle with more in it', bridge(['drive_c/Games']), 0, true],
+    ['deletes it when turned on', bridge(['drive_c/Games']), 1, false]
+  ])('%s', async (_n, reply, clicks, keep) => {
+    api.getSteamDeleteRoute.mockResolvedValue(reply)
+
+    await open()
+    for (let click = 0; click < clicks; click++) {
+      fireEvent.click(toggle())
+    }
+
+    expect(toggle().checked).toBe(!keep)
+    expect(text().includes(STAYS)).toBe(keep)
+    expect(text().includes(SAVES)).toBe(!keep)
+    await accept()
+    expect(api.uninstall.mock.calls[0][5]).toMatchObject({ keep })
   })
 
   it.each([

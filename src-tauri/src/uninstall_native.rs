@@ -744,9 +744,9 @@ impl UninstallPorts for ProdPorts<'_> {
     fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String> {
         let mut payload = json!(request);
         // The op requires the report. With none shown it is the empty, complete one, so only a bottle that holds
-        // nothing beyond the game is deleted.
+        // nothing beyond the game is deleted, and nothing asked to keep it.
         if request.bottle.is_none() {
-            payload["bottle"] = json!({ "contents": BottleContents::nothing() });
+            payload["bottle"] = json!({ "contents": BottleContents::nothing(), "keep": false });
         }
         self.env.shell.remove_bridge_bottle(&[payload])
     }
@@ -954,9 +954,9 @@ pub(crate) fn is_plain_app_name(name: &str) -> bool {
     !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 
-/// The uninstall's sixth argument: `{ contents }`, the report the box showed about the game's bridge bottle
-/// (quick 261231-cdj). It is only ever compared with the shell's own scan (T-cdj-01), so the value goes on as it
-/// came; here it is held to the op's own shape and bounds. An array where an object belongs is refused, which the
+/// The uninstall's sixth argument: `{ contents, keep }`, the report the box showed about the game's bridge bottle
+/// and whether the bottle stays (quick 261231-cdj). The report is only ever compared with the shell's own scan
+/// (T-cdj-01), so the value goes on as it came; here it is held to the op's own shape and bounds. An array where an object belongs is refused, which the
 /// derived decode would take.
 fn shown_bottle(value: &Value) -> Result<ShownBottle, Rejection> {
     if !value.get("contents").is_some_and(Value::is_object) {
@@ -2028,8 +2028,9 @@ pub(crate) mod tests {
         let mut long = good();
         long.extend([json!(true), Value::Null, Value::Null]);
         let shown = |value: Value| [good(), vec![json!(true), value]].concat();
-        let report =
-            |found: Value| shown(json!({ "contents": { "found": found, "complete": true } }));
+        let report = |found: Value| {
+            shown(json!({ "contents": { "found": found, "complete": true }, "keep": false }))
+        };
         for (args, path, code) in [
             (vec![], "0", "invalid_type"),
             (long, "(args)", "too_big"),
@@ -2059,14 +2060,32 @@ pub(crate) mod tests {
                 "5",
                 "invalid_type",
             ),
-            (shown(json!({ "contents": { "found": [] } })), "5", "custom"),
             (
-                shown(json!({ "contents": { "found": [], "complete": true }, "name": "x" })),
+                shown(json!({ "contents": { "found": [] }, "keep": false })),
                 "5",
                 "custom",
             ),
             (
-                shown(json!({ "contents": { "found": [], "complete": true, "path": "/x" } })),
+                shown(json!({ "contents": { "found": [], "complete": true } })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(json!({ "contents": { "found": [], "complete": true }, "keep": "no" })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true }, "keep": false, "name": "x" }),
+                ),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true, "path": "/x" }, "keep": false }),
+                ),
                 "5",
                 "custom",
             ),
@@ -2123,9 +2142,10 @@ pub(crate) mod tests {
             assert_eq!(answer, Ok(Value::Null));
             rig.shell.called("bridge")[0]["bottle"].clone()
         };
-        let report = json!({ "contents": { "found": ["drive_c/Games"], "complete": false } });
+        let report =
+            json!({ "contents": { "found": ["drive_c/Games"], "complete": false }, "keep": true });
         assert_eq!(bridge_call(Some(report.clone())), report);
-        let none = json!({ "contents": { "found": [], "complete": true } });
+        let none = json!({ "contents": { "found": [], "complete": true }, "keep": false });
         for sixth in [None, Some(Value::Null)] {
             assert_eq!(bridge_call(sixth), none);
         }

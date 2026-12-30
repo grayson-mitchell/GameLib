@@ -3073,7 +3073,7 @@ pub(crate) mod tests {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
             },
-            "bottle": { "contents": { "found": [], "complete": true } }
+            "bottle": { "contents": { "found": [], "complete": true }, "keep": false }
         })
     }
 

@@ -1538,6 +1538,7 @@
     "uninstall": {
         "bottleHoldsMore": "The bottle {{bottle}} holds more than the game:",
         "bottleNotChecked": "GameLib couldn't check everything in the bottle {{bottle}}. It may hold more than the game.",
+        "bottleStays": "The bottle and everything else in it stay. You can delete the bottle in CrossOver.",
         "removeBottle": "Remove this game's bottle: {{bottle}}",
         "removeBottleWarning": "This can't be undone. Saves kept inside the bottle are deleted."
     },

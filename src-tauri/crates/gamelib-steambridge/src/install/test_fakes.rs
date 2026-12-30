@@ -182,6 +182,80 @@ impl DepotInstall for Fake {
     }
 }
 
+/// The two steampoll ops that removing only the game uses, run for real over the roots each call names (quick
+/// 261231-cdj), and recorded, so a test sees what left the disk. Every other op answers `{}`.
+#[derive(Default)]
+pub struct DiskPoll {
+    pub calls: Mutex<Vec<(String, Value)>>,
+}
+
+impl DiskPoll {
+    /// The `source` of each call on `channel`, in order.
+    pub fn sources(&self, channel: &str) -> Vec<String> {
+        locked(&self.calls)
+            .iter()
+            .filter(|(op, _)| op == channel)
+            .filter_map(|(_, args)| args["source"].as_str().map(str::to_string))
+            .collect()
+    }
+}
+
+impl InstallPollOps for DiskPoll {
+    fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+        use gamelib_steampoll::acf_state::{read_acf_state, AcfSource, PollRoots};
+        locked(&self.calls).push((op.to_string(), args.clone()));
+        if !matches!(op, "steampoll_acf_read_state" | "steampoll_acf_remove_copy") {
+            return Ok(json!({}));
+        }
+        let bad = |e: serde_json::Error| e.to_string();
+        let roots: PollRoots = serde_json::from_value(args["roots"].clone()).map_err(bad)?;
+        let source: AcfSource = serde_json::from_value(args["source"].clone()).map_err(bad)?;
+        let app = args["appId"].as_str().unwrap_or_default();
+        if op == "steampoll_acf_read_state" {
+            serde_json::to_value(read_acf_state(&roots, app, source)).map_err(bad)
+        } else {
+            let gone = gamelib_steampoll::acf_copies::remove_copy(&roots, app, source);
+            serde_json::to_value(gone).map_err(bad)
+        }
+    }
+}
+
+/// A temp home holding `app`'s bridge bottle with an installed game (`steamapps/common/Hoard` and its manifest)
+/// and a file in each of `folders` under `drive_c`.
+pub fn home_with_game(app: &str, folders: &[&str]) -> tempfile::TempDir {
+    let home = tempfile::tempdir().unwrap();
+    let steamapps = bridge_steamapps(home.path(), app);
+    let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+        home.path(),
+        &format!("GameLibSteamBridge-{app}"),
+    )
+    .join("drive_c");
+    std::fs::create_dir_all(steamapps.join("common/Hoard")).unwrap();
+    std::fs::write(steamapps.join("common/Hoard/Hoard.exe"), "x").unwrap();
+    write_manifest(&steamapps, app, "Hoard", "4");
+    for folder in folders {
+        std::fs::create_dir_all(drive_c.join(folder)).unwrap();
+        std::fs::write(drive_c.join(folder).join("a"), "x").unwrap();
+    }
+    home
+}
+
+/// The `steamapps` of `app`'s bridge bottle under `home`.
+pub fn bridge_steamapps(home: &std::path::Path, app: &str) -> PathBuf {
+    gamelib_steaminstall::bridge_facts::bottle_steamapps_dir(
+        home,
+        &format!("GameLibSteamBridge-{app}"),
+    )
+}
+
+/// `app`'s manifest in `steamapps`.
+pub fn write_manifest(steamapps: &std::path::Path, app: &str, installdir: &str, state_flags: &str) {
+    let manifest = format!(
+        "\"AppState\"\n{{\n\t\"appid\"\t\"{app}\"\n\t\"installdir\"\t\"{installdir}\"\n\t\"StateFlags\"\t\"{state_flags}\"\n}}\n"
+    );
+    std::fs::write(steamapps.join(format!("appmanifest_{app}.acf")), manifest).unwrap();
+}
+
 impl InstallPollOps for Fake {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
         locked(&self.poll_calls).push((op.to_string(), args));

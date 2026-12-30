@@ -770,7 +770,7 @@ mod tests {
                 "protectedNames": []
             },
             "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false },
-            "bottle": { "contents": { "found": [], "complete": true } }
+            "bottle": { "contents": { "found": [], "complete": true }, "keep": false }
         })
     }
 

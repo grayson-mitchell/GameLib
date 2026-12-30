@@ -46,6 +46,8 @@
 //! Secret hygiene (T-28-04): one log line per outcome, naming the app id (digits only) and a word. Nothing here
 //! logs an argument, a path or a record.
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -309,6 +311,80 @@ fn root_resolved(args: &RemoveAllCopiesArgs, source: ListedSource) -> bool {
         .is_some_and(|root| !root.is_empty())
 }
 
+/// Why the game stayed when only the game was to be removed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameStays {
+    /// The caller's own check said no, in its own word.
+    Gate(&'static str),
+    /// The manifest, the safety check or the remover did not clear the folder.
+    Unverified,
+}
+
+/// How the game went.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameGone {
+    Removed,
+    /// There was no manifest: nothing to remove.
+    Absent,
+}
+
+/// Removes the game in the app's bridge bottle and leaves the bottle and everything else in it (quick 261231-cdj),
+/// for an uninstall that keeps the bottle and for an install dead end over a bottle that holds more. It is the
+/// sweep's [`remove_copy`] over one entry with no bottle, so the path-changed test, the safety check, the
+/// shared-folder rule and the remover's own guards all apply. `roots` are the poll roots; `gate` is asked with the
+/// game's folder before anything is removed. A manifest that is neither installed nor absent is not removed.
+pub(crate) fn remove_only_the_game(
+    ictx: &InstallCtx,
+    mctx: &MaintenanceCtx,
+    app: &str,
+    removal: &RemovalFacts,
+    roots: &Value,
+    gate: impl FnOnce(&Path) -> Result<(), &'static str>,
+) -> Result<GameGone, GameStays> {
+    let args = RemoveAllCopiesArgs {
+        app_name: app.to_string(),
+        removal: removal.clone(),
+        observe: ObserveFacts {
+            roots: roots.clone(),
+            bridge_authoritative: false,
+        },
+        copies: Vec::new(),
+        native_follows: true,
+    };
+    // Without the bridge root a read would find no manifest, which is not the same as no game.
+    if !root_resolved(&args, ListedSource::Bridge) {
+        return Err(GameStays::Unverified);
+    }
+    let acf = ictx
+        .poll
+        .op(
+            "steampoll_acf_read_state",
+            copy_args(&args, ListedSource::Bridge.word()),
+        )
+        .map_err(|_| GameStays::Unverified)?;
+    match acf.get("state").and_then(Value::as_str) {
+        Some("absent") => return Ok(GameGone::Absent),
+        Some("installed") => {}
+        _ => return Err(GameStays::Unverified),
+    }
+    let install_path = acf
+        .get("installPath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .ok_or(GameStays::Unverified)?;
+    gate(Path::new(install_path)).map_err(GameStays::Gate)?;
+    let listed = ListedCopy {
+        source: ListedSource::Bridge,
+        install_path: install_path.to_string(),
+        with_bottle: false,
+    };
+    match remove_copy(ictx, mctx, &args, &listed) {
+        Outcome::Removed => Ok(GameGone::Removed),
+        Outcome::Absent => Ok(GameGone::Absent),
+        Outcome::Refused | Outcome::BottleLeft => Err(GameStays::Unverified),
+    }
+}
+
 /// `removeSteamInstallCopy` for one listed install: the safety pre-check, the removal, and the per-game bottle
 /// when the entry says it goes.
 fn remove_copy(
@@ -521,8 +597,6 @@ fn remove_bridge_bottle(ictx: &InstallCtx, args: &RemoveAllCopiesArgs) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::super::test_fakes::MFake;
     use super::*;
     use crate::install::ports::InstallPollOps;

@@ -24,6 +24,20 @@ const BUSY: &str = "steambridge_uninstall:busy";
 /// The bridge op's rejection when the bottle holds something the uninstall box did not show: it removed nothing.
 const CONTENTS_CHANGED: &str = "steambridge_uninstall:contents-changed";
 
+/// The bridge op's rejections when the bottle is kept and the game could not be removed from it: it removed nothing,
+/// or the remover could not finish. Each is a notice the Steam uninstall already has.
+const KEPT_BOTTLE_REFUSALS: [(&str, &str); 3] = [
+    ("steambridge_uninstall:running", "uninstall-refused-running"),
+    (
+        "steambridge_uninstall:check-failed",
+        "uninstall-check-failed",
+    ),
+    (
+        "steambridge_uninstall:unverified",
+        "uninstall-refused-unverified",
+    ),
+];
+
 /// Which copy of a game the poll roots are asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PollSource {
@@ -262,7 +276,17 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
             push_notice(request, ports, "uninstall-refused-bottle-contents");
             return RunEnd::Stopped;
         }
-        Err(_) => BridgeReply::Error,
+        Err(rejection) => {
+            let kept = KEPT_BOTTLE_REFUSALS
+                .iter()
+                .find(|(word, _)| *word == rejection);
+            if let Some((_, kind)) = kept {
+                ports.warn("uninstall: the game was not removed from its bridge bottle");
+                push_notice(request, ports, kind);
+                return RunEnd::Stopped;
+            }
+            BridgeReply::Error
+        }
     };
     match reply {
         BridgeReply::Gone => RunEnd::Uninstalled,

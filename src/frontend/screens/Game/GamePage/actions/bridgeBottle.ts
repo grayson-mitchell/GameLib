@@ -36,3 +36,14 @@ export function parseBottleContents(
   )
   return paths.length === found.length ? { found: paths, complete } : null
 }
+
+/**
+ * What an uninstall box preselects for a bridge bottle: the bottle goes only when it was checked in full and
+ * holds nothing beyond the game. Both boxes use this.
+ */
+export function deletesBottleByDefault({
+  found,
+  complete
+}: BridgeBottleContents): boolean {
+  return complete && found.length === 0
+}

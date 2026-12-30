@@ -463,6 +463,8 @@ fn uninstall_scenarios() -> Vec<Scenario> {
             ..base("uninstall-error-non-numeric-app-id", 46)
         },
         base("uninstall-refused-contents", 47),
+        // Keeping the bottle, with the poll ops failing: the game stays and one word says so.
+        base("uninstall-keep-unverified", 48),
     ]
 }
 
@@ -775,7 +777,10 @@ fn run_uninstall(s: &Scenario) -> Result<Value, String> {
             },
             "bridgeAuthoritative": true,
         },
-        "bottle": { "contents": { "found": [], "complete": true } },
+        "bottle": {
+            "contents": { "found": [], "complete": true },
+            "keep": s.name == "uninstall-keep-unverified",
+        },
     });
     let answer = ops::dispatch("steambridge_uninstall", Some(&bridge), &[args]);
     teardown();
@@ -962,6 +967,10 @@ fn no_log_line_of_a_bridge_uninstall_carries_a_path_a_removal_root_a_key_a_title
         outcome("uninstall-refused-contents"),
         Err("steambridge_uninstall:contents-changed".to_string())
     );
+    assert_eq!(
+        outcome("uninstall-keep-unverified"),
+        Err("steambridge_uninstall:unverified".to_string())
+    );
 
     assert_clean(
         &scenarios,
@@ -970,6 +979,7 @@ fn no_log_line_of_a_bridge_uninstall_carries_a_path_a_removal_root_a_key_a_title
             "uninstall-refused",
             "uninstall-observe-failed",
             "uninstall-refused-contents",
+            "uninstall-keep-unverified",
         ],
     );
 }

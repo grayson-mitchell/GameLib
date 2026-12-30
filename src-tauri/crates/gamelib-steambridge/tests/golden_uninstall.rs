@@ -120,7 +120,7 @@ fn op_args(home: &FakeHome, step: &Step) -> Value {
         }),
     };
     // No recording knows the report: it is what a caller that shows none sends.
-    let bottle = json!({ "contents": { "found": [], "complete": true } });
+    let bottle = json!({ "contents": { "found": [], "complete": true }, "keep": false });
     json!({ "appId": app, "removal": removal, "observe": observe, "bottle": bottle })
 }
 
@@ -324,7 +324,7 @@ fn the_op_arguments_built_from_every_recording_decode_within_bounds() {
         assert!(args.get("bottleName").is_none(), "{}", case.id);
         assert_eq!(
             args["bottle"],
-            json!({ "contents": { "found": [], "complete": true } }),
+            json!({ "contents": { "found": [], "complete": true }, "keep": false }),
             "{}: the bottle is never named",
             case.id
         );

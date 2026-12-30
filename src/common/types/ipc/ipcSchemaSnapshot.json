@@ -3153,9 +3153,9 @@
         },
         {
           "name": "bridgeBottle",
-          "type": "{ contents: BridgeBottleContents }",
+          "type": "{ contents: BridgeBottleContents; keep: boolean }",
           "optional": true,
-          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete } }`, at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete }, keep }` (`keep`: the bottle stays and only the game goes), at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void"
