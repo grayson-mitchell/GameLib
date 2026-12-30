@@ -920,6 +920,8 @@ impl NativeRouter {
         invoke.insert("moveInstall", move_native::move_install);
         // Quick 261230-l01: what an interrupted move left behind, listed for the Install tab.
         invoke.insert("getInterruptedMoves", move_native::get_interrupted_moves);
+        // Quick 261230-l01: and its delete. It takes a record's id, never a folder.
+        invoke.insert("deleteMoveLeftover", move_native::delete_move_leftover);
         // Phase 98.3 (98.3-08): the renderer's Verify for every store, `game_control_native` over `gamelib_app::repair`. It
         // rewrites a game's files; the sidecar no longer registers it (one owner).
         invoke.insert("repair", game_control_native::repair);

@@ -517,6 +517,56 @@ static COPY_SERIAL: AtomicU64 = AtomicU64::new(0);
 /// `false` for anything it could not do, for more than `cap` entries, and for a walk `cancel` stopped (checked before
 /// each entry and between 1 MiB chunks).
 pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBool) -> bool {
+    walk_copy(
+        source,
+        destination,
+        cap,
+        &|| cancel.load(Ordering::Relaxed),
+        Standing::Resume,
+    )
+}
+
+/// Puts back into the install folder whatever only the folder an interrupted move left behind still holds (quick
+/// 261230-l01): on unix `rsync --remove-source-files` takes each file out of the install once it has arrived.
+///
+/// As [`copy_into`], except that the install's own file is the current one: every file and every link that already stands
+/// there stays exactly as it is, whatever its size or target. A folder meets a folder or nothing, a file a file or
+/// nothing and a link a link or nothing; anything else stops it. `install` may be a link the user made, so it is
+/// resolved; no link below either root is followed. It deletes nothing but its own unfinished temporary file.
+///
+/// `false` for anything it could not do, for more than `cap` entries, and when `stopped` answered `true`.
+pub fn put_back_missing(
+    leftover: &Path,
+    install: &Path,
+    cap: u64,
+    stopped: &dyn Fn() -> bool,
+) -> bool {
+    if !std::fs::symlink_metadata(leftover).is_ok_and(|there| there.file_type().is_dir()) {
+        return false;
+    }
+    let Ok(install) = std::fs::canonicalize(install) else {
+        return false;
+    };
+    walk_copy(leftover, &install, cap, stopped, Standing::Keep)
+}
+
+/// What [`walk_copy`] does with a file or a link that already stands at the destination.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Standing {
+    /// The destination is an unfinished copy of the source: [`copy_into`].
+    Resume,
+    /// What stands at the destination is the current one: [`put_back_missing`].
+    Keep,
+}
+
+/// The one walk of [`copy_into`] and [`put_back_missing`].
+fn walk_copy(
+    source: &Path,
+    destination: &Path,
+    cap: u64,
+    stopped: &dyn Fn() -> bool,
+    rule: Standing,
+) -> bool {
     if !std::fs::symlink_metadata(destination).is_ok_and(|there| there.file_type().is_dir()) {
         return false;
     }
@@ -529,7 +579,7 @@ pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBoo
             return false;
         };
         for entry in entries {
-            if cancel.load(Ordering::Relaxed) {
+            if stopped() {
                 return false;
             }
             let Ok(entry) = entry else {
@@ -566,10 +616,12 @@ pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBoo
                 }
             } else if kind.is_file() {
                 match standing {
-                    None => copy_one_file(&entry.path(), &there, &metadata, cancel, &mut buffer),
+                    None => copy_one_file(&entry.path(), &there, &metadata, stopped, &mut buffer),
                     Some((there_kind, length)) if there_kind.is_file() => {
-                        if length < metadata.len() {
-                            copy_one_file(&entry.path(), &there, &metadata, cancel, &mut buffer)
+                        if rule == Standing::Keep {
+                            true
+                        } else if length < metadata.len() {
+                            copy_one_file(&entry.path(), &there, &metadata, stopped, &mut buffer)
                         } else {
                             length == metadata.len()
                         }
@@ -577,7 +629,12 @@ pub fn copy_into(source: &Path, destination: &Path, cap: u64, cancel: &AtomicBoo
                     Some(_) => false,
                 }
             } else if kind.is_symlink() {
-                copy_one_link(&entry.path(), &there, standing.map(|(kind, _)| kind))
+                match standing {
+                    Some((there_kind, _)) if rule == Standing::Keep => there_kind.is_symlink(),
+                    standing => {
+                        copy_one_link(&entry.path(), &there, standing.map(|(kind, _)| kind))
+                    }
+                }
             } else {
                 false
             };
@@ -598,7 +655,7 @@ fn copy_one_file(
     from: &Path,
     to: &Path,
     metadata: &std::fs::Metadata,
-    cancel: &AtomicBool,
+    stopped: &dyn Fn() -> bool,
     buffer: &mut [u8],
 ) -> bool {
     use std::io::{Read, Write};
@@ -619,7 +676,7 @@ fn copy_one_file(
     };
     let written = (|| {
         loop {
-            if cancel.load(Ordering::Relaxed) {
+            if stopped() {
                 return false;
             }
             match input.read(buffer) {

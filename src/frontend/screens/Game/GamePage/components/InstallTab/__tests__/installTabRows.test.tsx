@@ -294,6 +294,7 @@ const mockApi = {
   openDialog: jest.fn(),
   moveInstall: jest.fn(),
   getInterruptedMoves: jest.fn(),
+  deleteMoveLeftover: jest.fn(),
   changeInstallPath: jest.fn(),
   openFolder: jest.fn(),
   steamRemoveAllCopies: jest.fn(),
@@ -321,6 +322,7 @@ beforeEach(() => {
   mockApi.openDialog.mockResolvedValue('/new/place')
   mockApi.moveInstall.mockResolvedValue(undefined)
   mockApi.getInterruptedMoves.mockResolvedValue([])
+  mockApi.deleteMoveLeftover.mockResolvedValue(true)
   mockApi.changeInstallPath.mockResolvedValue(undefined)
   mockApi.steamRemoveAllCopies.mockResolvedValue({ removed: 1, refused: 0 })
   mockApi.getSteamDeleteRoute.mockResolvedValue({
@@ -1037,6 +1039,141 @@ describe('Interrupted move line (quick 261230-l01)', () => {
     await settle()
 
     expect(renderInterrupted(game())).toEqual([])
+  })
+})
+
+describe('Delete leftover (quick 261230-l01)', () => {
+  const DELETE = 'Delete leftover'
+  const FAILED = "Couldn't delete the leftover folder. Details are in the log."
+  const game = () => makeGame('legendary')
+
+  type Confirm = {
+    title: string
+    message: string
+    buttons: Array<{ text: string; onClick?: () => void }>
+  }
+
+  let showDialogModal: jest.Mock
+
+  beforeEach(() => {
+    mockApi.getInterruptedMoves.mockResolvedValue([LEFTOVER])
+    showDialogModal = jest.fn()
+    useUiState.setState({ showDialogModal })
+  })
+
+  const dialog = () => showDialogModal.mock.calls.at(-1)![0] as Confirm
+
+  // Delete leftover, then Yes, as the two buttons do.
+  async function confirmDelete(row: ReactElement<Props>) {
+    await press(row, DELETE)
+    dialog().buttons[0]!.onClick!()
+    await settle()
+  }
+
+  it('asks first, naming the folder, and calls nothing before Yes', async () => {
+    const [row] = await readLine(game())
+
+    await press(row!, DELETE)
+
+    expect(dialog().title).toBe('Delete the leftover folder?')
+    expect(dialog().message).toBe(
+      "This deletes /mnt/other/test. Any of the game's files that are only there are put back into its install folder first."
+    )
+    expect(dialog().buttons.map((button) => button.text)).toEqual([
+      'gamepage:box.yes',
+      'gamepage:box.no'
+    ])
+    expect(dialog().buttons[1]!.onClick).toBeUndefined()
+    expect(mockApi.deleteMoveLeftover).not.toHaveBeenCalled()
+  })
+
+  it('sends the id and never a path', async () => {
+    const [row] = await readLine(game())
+
+    await confirmDelete(row!)
+
+    expect(mockApi.deleteMoveLeftover.mock.calls).toEqual([
+      ['1234', 'legendary', LEFTOVER.id]
+    ])
+  })
+
+  it('offers it when the move cannot be finished, behind the Move gate', async () => {
+    mockApi.getInterruptedMoves.mockResolvedValue([
+      { ...LEFTOVER, resumeInto: null }
+    ])
+    const [row] = await readLine(game())
+    expect(actionLabels(row!)).toEqual([DELETE])
+
+    const [playing] = renderInterrupted(game(), { playing: true })
+    const action = findAction(playing!, DELETE) as ReactElement<Props>
+    expect(action.props.disabled).toBe(true)
+    expect(action.props.disabledReason).toBe('Quit the game first')
+  })
+
+  it('reads Deleting… and stays while the game reads moving, then reads the list again', async () => {
+    let answer: (deleted: boolean) => void = () => undefined
+    mockApi.deleteMoveLeftover.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve
+      })
+    )
+    const [row] = await readLine(game())
+    await confirmDelete(row!)
+
+    const [busy] = await readLine(game(), { moving: true })
+    const action = findAction(busy!, DELETE) as ReactElement<Props>
+    const button = FactAction(
+      action.props as unknown as Parameters<typeof FactAction>[0]
+    ) as ReactElement<Props>
+    expect(textOf(button)).toBe('Deleting…')
+
+    mockApi.getInterruptedMoves.mockResolvedValue([])
+    const reads = mockApi.getInterruptedMoves.mock.calls.length
+    answer(true)
+    await settle()
+
+    expect(await readLine(game())).toEqual([])
+    expect(mockApi.getInterruptedMoves.mock.calls.length).toBeGreaterThan(reads)
+  })
+
+  it.each([
+    ['an answer of false', () => Promise.resolve(false)],
+    ['a rejection', () => Promise.reject(new Error('moveInstall:busy'))]
+  ])('marks the line failed on %s, and Retry asks again', async (_, answer) => {
+    mockApi.deleteMoveLeftover.mockImplementation(answer)
+    const [row] = await readLine(game())
+    await confirmDelete(row!)
+
+    const [failed] = renderInterrupted(game())
+    const failure = failed!.props.failure as {
+      message: string
+      onRetry: () => void
+    }
+    expect(failure.message).toBe(FAILED)
+
+    failure.onRetry()
+    expect(mockApi.deleteMoveLeftover).toHaveBeenCalledTimes(1)
+    dialog().buttons[0]!.onClick!()
+    await settle()
+    expect(mockApi.deleteMoveLeftover).toHaveBeenCalledTimes(2)
+  })
+
+  it('drops the failure of one action when the other starts', async () => {
+    const messageNow = () =>
+      (renderInterrupted(game())[0]!.props.failure as { message: string })
+        .message
+    mockApi.moveInstall.mockRejectedValue(new Error('boom'))
+    mockApi.deleteMoveLeftover.mockResolvedValue(false)
+    const [row] = await readLine(game())
+
+    await press(row!, 'Finish move')
+    await confirmDelete(renderInterrupted(game())[0]!)
+    expect(messageNow()).toBe(FAILED)
+
+    await press(renderInterrupted(game())[0]!, 'Finish move')
+    expect(messageNow()).toBe(
+      "Couldn't finish the move. Details are in the log."
+    )
   })
 })
 

@@ -755,6 +755,47 @@
         ["abc", "gog", "extra"]
       ]
     },
+    "deleteMoveLeftover": {
+      "kind": "invoke",
+      "slice": "app-shell",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "maxLengthUnit": "utf16"
+        },
+        {
+          "name": "runner",
+          "type": "string",
+          "enum": ["legendary", "gog", "sideload", "nile", "steam"]
+        },
+        {
+          "name": "id",
+          "type": "string",
+          "pattern": "^[0-9a-f]{12}$",
+          "note": "names one of this game's own records of an unfinished move; no argument names a folder"
+        }
+      ],
+      "returns": "boolean",
+      "valid": [
+        ["1207658930", "gog", "0123456789ab"],
+        ["abc", "legendary", "ffffffffffff"],
+        ["abc", "nile", "000000000000"]
+      ],
+      "invalid": [
+        [],
+        ["abc", "gog"],
+        ["", "gog", "0123456789ab"],
+        ["abc", "epic", "0123456789ab"],
+        ["abc", "gog", ""],
+        ["abc", "gog", "0123456789AB"],
+        ["abc", "gog", "../../games"],
+        ["abc", "gog", 7],
+        ["abc", "gog", "0123456789ab", "extra"]
+      ]
+    },
     "importGame": {
       "kind": "invoke",
       "slice": "app-shell",

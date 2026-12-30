@@ -333,6 +333,13 @@ export interface NativeAsync {
     appName: string,
     runner: Runner
   ) => Promise<InterruptedMove[]>
+  // Quick 261230-l01: deletes the leftover `id` names, after putting back into the install folder what only it holds.
+  // Resolves true when the leftover is no longer there.
+  deleteMoveLeftover: (
+    appName: string,
+    runner: Runner,
+    id: string
+  ) => Promise<boolean>
   // Phase 98.2 (98.2-13): imports a game that is already on disk, answered by the Rust `app-shell` slice. A path that is
   // not a full folder path, or an Epic status check that could not be made, rejects.
   importGame: (args: ImportGameArgs) => StatusPromise

@@ -13,7 +13,8 @@
 //!   `steaminstall_cancel`, and a move Steam settles is followed by the in-process install-state reconcile (98.2-17).
 //!
 //! The same env answers what an interrupted move left behind (quick 261230-l01): [`interrupted_moves_with`] lists this
-//! game's unfinished moves for the Install tab.
+//! game's unfinished moves for the Install tab, and [`delete_leftover_with`] deletes one of them, shaped as a move: it
+//! holds the same claim and registrant and reads `moving` while it runs, because it may copy files back first.
 //!
 //! The move's log lines are the TypeScript's, which name the destination as `gamelib.log` always did; the shell adds no
 //! line of its own that names a path or a title.
@@ -33,9 +34,12 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_engine::config::{global_settings_merged, SettingsFacts};
 use gamelib_engine::ctx::EngineCtx;
 use gamelib_launch::move_install::resume_folder;
-use gamelib_launch::move_leftover::{leftover_state, LeftoverState};
+use gamelib_launch::move_leftover::{
+    leftover_state, remove_leftover, LeftoverGuard, LeftoverRemoval, LeftoverState,
+};
 use gamelib_launch::move_record::{unfinished_moves, HeldMove};
 use gamelib_log::Prefix;
+use gamelib_safety::wire::Known;
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 
@@ -43,7 +47,7 @@ use crate::game_in_flight::GamesInFlight;
 use crate::game_native::{parse_get_game_info, ProdReads, RunnerReads};
 use crate::in_app_dialog::{DialogFrame, RaisePolicy};
 use crate::native_router::{invalid_args, on_plain_thread, NativeCtx, NativeFuture};
-use crate::safety_dispatch::{inject_census_over, CensusStores};
+use crate::safety_dispatch::{census_all, inject_census_over, CensusStores};
 use crate::safety_native::protected_roots_from;
 use crate::settings_native::settings_barrier;
 use crate::sideload_dispatch::{non_empty_text, short_text};
@@ -137,6 +141,27 @@ impl MoveEnv {
         }
     }
 
+    /// The protected roots from the app paths and the settings, never from a game or a folder a move names.
+    fn protected_roots(&self) -> Vec<String> {
+        protected_roots_from(
+            &self.user_home,
+            &self.app_folder,
+            Some(&Value::Object(global_settings_merged(
+                &self.engine,
+                &self.facts,
+            ))),
+        )
+    }
+
+    /// Every installed game, none left out; `None` when the stores were not reached or one could not be read.
+    fn census_all(&self) -> Option<Vec<Known>> {
+        let mut out = None;
+        self.census.with_stores(&mut |stores: &CensusStores<'_>| {
+            out = census_all(stores);
+        });
+        out
+    }
+
     /// `op`'s arguments with the census of the other installs in them; `None` when the stores were not reached.
     fn with_census(&self, op: &str, args: &[Value]) -> Option<Vec<Value>> {
         let mut out = None;
@@ -190,14 +215,7 @@ impl MovePorts for ProdPorts<'_> {
     }
 
     fn protected_roots(&self) -> Vec<String> {
-        protected_roots_from(
-            &self.env.user_home,
-            &self.env.app_folder,
-            Some(&Value::Object(global_settings_merged(
-                &self.env.engine,
-                &self.env.facts,
-            ))),
-        )
+        self.env.protected_roots()
     }
 
     fn send_status(&self, update: &StatusUpdate) {
@@ -395,8 +413,11 @@ fn installed_at(env: &MoveEnv, runner: Runner, app_name: &str) -> Option<String>
     install_path_of(&entry).filter(|path| !path.is_empty())
 }
 
-/// This game's own unfinished moves.
+/// This game's own unfinished moves; none for a store whose movers write no record.
 fn held_moves(env: &MoveEnv, runner: Runner, app_name: &str) -> Vec<HeldMove> {
+    if !writes_move_records(runner) {
+        return Vec::new();
+    }
     let mut held = unfinished_moves(&env.app_folder);
     held.retain(|held| held.runner == runner.as_str() && held.app_name == app_name);
     held
@@ -412,9 +433,6 @@ pub(crate) fn interrupted_moves_with(
     runner: Runner,
     app_name: &str,
 ) -> Vec<InterruptedMove> {
-    if !writes_move_records(runner) {
-        return Vec::new();
-    }
     let Some(install) = installed_at(env, runner, app_name) else {
         return Vec::new();
     };
@@ -465,6 +483,125 @@ pub(crate) fn get_interrupted_moves(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> N
         Ok(json!(moves))
     })
 }
+
+/// Deletes the leftover `id` of this game, shaped as [`move_with`] (D-02, D-04): the claim (`BUSY`), the settings
+/// barrier, the move's registrant, so a quit asks about it as it does for a move, and one plain thread holding both.
+/// `true` when the leftover is no longer there.
+pub(crate) async fn delete_leftover_with(
+    env: MoveEnv,
+    runner: Runner,
+    app_name: String,
+    id: String,
+) -> Result<bool, String> {
+    let Some(claim) = env.in_flight.claim(runner, &app_name) else {
+        shell_log("move: refused, the game has a move or uninstall running");
+        return Err(BUSY.to_string());
+    };
+    if let Some(native) = &env.native {
+        settings_barrier(native).await?;
+    }
+    let registrant = env.shutdown.register(REGISTRANT);
+    if env.shutdown.token().is_cancelled() {
+        return Err(SHUTTING_DOWN.to_string());
+    }
+    on_plain_thread("deleteMoveLeftover", move || {
+        let _held = (registrant, claim);
+        delete_held_leftover(&env, runner, &app_name, &id)
+    })
+    .await
+}
+
+/// The body of [`delete_leftover_with`], under its claim. It reads `moving` from before the first file is copied back
+/// until the folder is gone, which every other action on the game already waits for. The id is looked up among this
+/// game's own records, and the folder to delete comes from the record alone.
+fn delete_held_leftover(env: &MoveEnv, runner: Runner, app_name: &str, id: &str) -> bool {
+    let status = |status: &'static str| {
+        let update = StatusUpdate {
+            app_name: app_name.to_string(),
+            runner: runner.as_str(),
+            status,
+        };
+        env.emitter.emit("gameStatusUpdate", vec![json!(update)]);
+    };
+    status("moving");
+    let held = held_moves(env, runner, app_name)
+        .into_iter()
+        .find(|held| held.id == id);
+    let gone = held.map_or(true, |held| {
+        let outcome = match installed_at(env, runner, app_name) {
+            // Without the install folder there is nowhere to put back what only the leftover holds.
+            None => LeftoverRemoval::Refused("no-install-path".to_string()),
+            Some(install) => {
+                let guard = LeftoverGuard {
+                    install_path: Some(install),
+                    known_installs: env.census_all(),
+                    protected_roots: env.protected_roots(),
+                };
+                let quit = env.shutdown.token();
+                remove_leftover(&env.app_folder, &held, &guard, &|| quit.is_cancelled())
+            }
+        };
+        match outcome {
+            LeftoverRemoval::Removed | LeftoverRemoval::Gone => {
+                held.record(&env.app_folder).clear();
+                true
+            }
+            LeftoverRemoval::Refused(reason) => {
+                shell_log(&leftover_line("refused", &reason));
+                false
+            }
+            LeftoverRemoval::Failed(reason) => {
+                shell_log(&leftover_line("failed", &reason));
+                false
+            }
+        }
+    });
+    status("done");
+    gone
+}
+
+/// The log line for a leftover that stayed: the outcome and the check, no path and no title.
+pub(crate) fn leftover_line(outcome: &str, reason: &str) -> String {
+    format!("[safety] move-leftover {outcome}: {reason}")
+}
+
+/// The arguments of `deleteMoveLeftover`: the game as `getInterruptedMoves` takes it, and the record's id.
+fn delete_leftover_request(args: &[Value]) -> Result<(String, Runner, String), Rejection> {
+    if args.len() > 3 {
+        return Err(("(args)", "too_big"));
+    }
+    let (app_name, word) = parse_get_game_info(&args[..args.len().min(2)])?;
+    let runner = Runner::parse(word).ok_or(("1", "invalid_value"))?;
+    let is_id = |id: &str| {
+        id.len() == 12
+            && id
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    };
+    match args.get(2) {
+        Some(Value::String(id)) if is_id(id) => Ok((app_name, runner, id.clone())),
+        Some(Value::String(_)) => Err(("2", "invalid_format")),
+        _ => Err(("2", "invalid_type")),
+    }
+}
+
+/// `deleteMoveLeftover`: the Install tab's "Delete leftover", after its confirmation.
+pub(crate) fn delete_move_leftover(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        let (app_name, runner, id) = delete_leftover_request(&args)
+            .map_err(|(path, code)| invalid_args("deleteMoveLeftover", &[path], &[code]))?;
+        let engine = engine_dispatch::engine_ctx()
+            .cloned()
+            .ok_or_else(|| DELETE_NOT_READY.to_string())?;
+        let env = MoveEnv::production(engine, NATIVE.get().cloned());
+        delete_leftover_with(env, runner, app_name, id)
+            .await
+            .map(Value::Bool)
+    })
+}
+
+/// What a delete answers when the engine context is not installed yet.
+const DELETE_NOT_READY: &str = "deleteMoveLeftover:not-ready";
 
 /// The native context the boot built, for a caller that has none of its own.
 static NATIVE: OnceLock<Arc<NativeCtx>> = OnceLock::new();
@@ -695,6 +832,8 @@ mod tests {
         running: Mutex<Vec<u64>>,
         /// Runs once, first thing in the next store op: a test's way to act while a move is mid-flight.
         mid_op: Mutex<Option<Hook>>,
+        /// As `mid_op`, in the next library read.
+        mid_read: Mutex<Option<Hook>>,
     }
 
     /// A one-shot action run inside a store op.
@@ -736,6 +875,10 @@ mod tests {
 
     impl MoveShell for TestShell {
         fn library_entry(&self, runner: &'static str, app_name: &str) -> Option<Value> {
+            let hook = self.mid_read.lock().unwrap().take();
+            if let Some(hook) = hook {
+                hook();
+            }
             let runner = [
                 RunnerName::Legendary,
                 RunnerName::Gog,
@@ -893,6 +1036,7 @@ mod tests {
                 held: Mutex::new(Vec::new()),
                 running: Mutex::new(Vec::new()),
                 mid_op: Mutex::new(None),
+                mid_read: Mutex::new(None),
             });
             Rig {
                 home,
@@ -1476,6 +1620,195 @@ mod tests {
             listed(&rig, Runner::Nile, "n1").as_array().unwrap().len(),
             1
         );
+    }
+
+    fn delete_with(env: MoveEnv, runner: Runner, app_name: &str, id: &str) -> Result<bool, String> {
+        tauri::async_runtime::block_on(delete_leftover_with(
+            env,
+            runner,
+            app_name.to_string(),
+            id.to_string(),
+        ))
+    }
+
+    fn delete(rig: &Rig, app_name: &str, id: &str) -> Result<bool, String> {
+        delete_with(rig.env(), Runner::Nile, app_name, id)
+    }
+
+    fn record_of(rig: &Rig, held: &HeldMove) -> PathBuf {
+        held.record(rig.home.root()).file()
+    }
+
+    #[test]
+    fn move_native_a_deleted_leftover_takes_its_own_record_only() {
+        let rig = Rig::new();
+        let (install, leftover, held) = interrupted_n1(&rig);
+        fs::write(leftover.join("moved.bin"), "only here").unwrap();
+        let second = rig.root().join("third/n1");
+        fs::create_dir_all(&second).unwrap();
+        fs::write(second.join("other.bin"), "another copy").unwrap();
+        let other = unfinished(&rig, "nile", "n1", &install, &second);
+
+        assert_eq!(delete(&rig, "n1", &held.id), Ok(true));
+
+        assert!(!leftover.exists());
+        assert_eq!(
+            fs::read_to_string(install.join("moved.bin")).unwrap(),
+            "only here"
+        );
+        assert!(!record_of(&rig, &held).exists());
+        assert!(second.join("other.bin").is_file());
+        assert!(record_of(&rig, &other).exists());
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+        assert!(!rig.in_flight.is_held(Runner::Nile, "n1"));
+        assert!(rig.shell.shutdown.drain(Duration::ZERO).is_empty());
+    }
+
+    #[test]
+    fn move_native_a_refused_delete_keeps_the_folder_and_its_record() {
+        let rig = Rig::new();
+        let (install, leftover, held) = interrupted_n1(&rig);
+        fs::write(leftover.join("moved.bin"), "only here").unwrap();
+        let other = rig.root().join("third/n1");
+        fs::create_dir_all(&other).unwrap();
+        let second = unfinished(&rig, "gog", "g1", &install, &other);
+        let inside = unfinished(
+            &rig,
+            "nile",
+            "n1",
+            &install,
+            &rig.root().join("Games/gog/n1"),
+        );
+        fs::create_dir_all(rig.root().join("Games/gog/n1")).unwrap();
+
+        // Inside the folder the census has GOG's game installed in.
+        assert_eq!(delete(&rig, "n1", &inside.id), Ok(false));
+
+        assert!(leftover.join("moved.bin").is_file());
+        assert!(!install.join("moved.bin").exists());
+        assert!(rig.root().join("Games/gog/n1").is_dir());
+        assert!(record_of(&rig, &inside).exists());
+        assert!(record_of(&rig, &held).exists());
+        assert!(record_of(&rig, &second).exists());
+        assert_eq!(rig.statuses(), ["moving", "done"]);
+    }
+
+    #[test]
+    fn move_native_a_delete_without_an_install_folder_or_a_census_deletes_nothing() {
+        let rig = Rig::new();
+        let (_, leftover, held) = interrupted_n1(&rig);
+        let mut env = rig.env();
+        env.census = Arc::new(NoStores);
+        assert_eq!(delete_with(env, Runner::Nile, "n1", &held.id), Ok(false));
+
+        rig.installed_at("n1", Path::new(""));
+        assert_eq!(delete(&rig, "n1", &held.id), Ok(false));
+
+        assert!(leftover.is_dir());
+        assert!(record_of(&rig, &held).exists());
+    }
+
+    #[test]
+    fn move_native_an_id_the_game_does_not_hold_deletes_nothing() {
+        let rig = Rig::new();
+        let (install, leftover, held) = interrupted_n1(&rig);
+        // Another game's record, and one whose fields do not compute its name.
+        let theirs = rig.root().join("third/gog");
+        fs::create_dir_all(&theirs).unwrap();
+        let other = unfinished(&rig, "gog", "g1", &install, &theirs);
+        let steam = unfinished(&rig, "steam", "440", &install, &theirs);
+        let hand_made = rig
+            .home
+            .root()
+            .join("moves-in-progress/nile-n1-000000000000.json");
+        fs::write(
+            &hand_made,
+            json!({ "runner": "nile", "appName": "n1", "from": install, "to": theirs }).to_string(),
+        )
+        .unwrap();
+
+        for id in [other.id.as_str(), "000000000000"] {
+            assert_eq!(delete(&rig, "n1", id), Ok(true), "{id}");
+        }
+        assert_eq!(
+            delete_with(rig.env(), Runner::Steam, "440", &steam.id),
+            Ok(true)
+        );
+
+        assert!(theirs.is_dir());
+        assert!(leftover.is_dir());
+        assert!(record_of(&rig, &held).exists());
+        assert!(record_of(&rig, &other).exists());
+        assert!(record_of(&rig, &steam).exists());
+        assert!(hand_made.exists());
+    }
+
+    #[test]
+    fn move_native_a_delete_and_a_move_of_one_game_exclude_each_other() {
+        let rig = Rig::new();
+        let (_, leftover, held) = interrupted_n1(&rig);
+        let claim = rig.in_flight.claim(Runner::Nile, "n1").unwrap();
+        assert_eq!(delete(&rig, "n1", &held.id), Err(BUSY.to_string()));
+        assert!(leftover.is_dir());
+        assert!(rig.statuses().is_empty());
+        drop(claim);
+
+        // A move of the game asked while the delete runs: the delete reads the library, and the move is tried then.
+        let answer: Arc<Mutex<Option<Result<(), String>>>> = Arc::default();
+        let (seen, env, request) = (
+            Arc::clone(&answer),
+            rig.fresh_env(),
+            rig.request(Runner::Nile, "n1", &rig.root().join("moved")),
+        );
+        *rig.shell.mid_read.lock().unwrap() = Some(Box::new(move || {
+            *seen.lock().unwrap() = Some(tauri::async_runtime::block_on(move_with(env, request)));
+        }));
+        assert_eq!(delete(&rig, "n1", &held.id), Ok(true));
+        assert_eq!(answer.lock().unwrap().take(), Some(Err(BUSY.to_string())));
+        assert!(rig.shell.called("nile_move_install").is_empty());
+    }
+
+    #[test]
+    fn move_native_no_delete_starts_once_exit_has_begun() {
+        let rig = Rig::new();
+        let (_, leftover, held) = interrupted_n1(&rig);
+        rig.shell.shutdown.drain(Duration::ZERO);
+
+        assert_eq!(delete(&rig, "n1", &held.id), Err(SHUTTING_DOWN.to_string()));
+
+        assert!(leftover.is_dir());
+        assert!(record_of(&rig, &held).exists());
+        assert!(rig.statuses().is_empty());
+        assert!(!rig.in_flight.is_held(Runner::Nile, "n1"));
+    }
+
+    #[test]
+    fn move_native_a_delete_takes_a_game_and_an_id_of_twelve_hex_digits() {
+        let args = |id: Value| vec![json!("abc"), json!("gog"), id];
+        assert_eq!(
+            delete_leftover_request(&args(json!("0123456789ab"))),
+            Ok(("abc".to_string(), Runner::Gog, "0123456789ab".to_string()))
+        );
+        for id in [
+            json!("0123456789a"),
+            json!("0123456789abc"),
+            json!("0123456789AB"),
+            json!("../../../etc"),
+            json!(""),
+        ] {
+            assert_eq!(
+                delete_leftover_request(&args(id.clone())),
+                Err(("2", "invalid_format")),
+                "{id}"
+            );
+        }
+        assert_eq!(
+            delete_leftover_request(&args(json!(12))),
+            Err(("2", "invalid_type"))
+        );
+        let mut extra = args(json!("0123456789ab"));
+        extra.push(json!(true));
+        assert_eq!(delete_leftover_request(&extra), Err(("(args)", "too_big")));
     }
 
     #[test]

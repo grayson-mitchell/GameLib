@@ -341,6 +341,11 @@
             },
             "installSize": "Install size",
             "interruptedMove": {
+                "delete": "Delete leftover",
+                "deleteFailed": "Couldn't delete the leftover folder. Details are in the log.",
+                "deleteMessage": "This deletes {{folder}}. Any of the game's files that are only there are put back into its install folder first.",
+                "deleteTitle": "Delete the leftover folder?",
+                "deleting": "Deleting…",
                 "finish": "Finish move",
                 "finishFailed": "Couldn't finish the move. Details are in the log.",
                 "message": "A move to {{folder}} was interrupted"
