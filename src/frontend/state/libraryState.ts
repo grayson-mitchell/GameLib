@@ -1070,6 +1070,12 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
     derive: () => ({ amazonLibrary: loadAmazonLibrary() })
   },
   {
+    // `addNewApp` is a send, so the refresh after it can read the list before the new game is stored.
+    subscribe: [(cb) => sideloadLibrary.onChange(cb)],
+    raw: () => [sideloadLibrary.get_nodefault('games')],
+    derive: () => ({ sideloadedLibrary: loadSideloadedLibrary() })
+  },
+  {
     subscribe: [(cb) => steamLibraryStore.onChange(cb)],
     raw: () => [steamLibraryStore.get('games')],
     derive: deriveSteamFromSnapshot,
@@ -1078,7 +1084,7 @@ const LIBRARY_FOLLOWERS: readonly LibraryFollower[] = [
 ]
 
 /**
- * Keeps the Epic, GOG, Amazon and Steam library arrays following the renderer's store snapshot, so a list
+ * Keeps the Epic, GOG, Amazon, sideload and Steam library arrays following the renderer's store snapshot, so a list
  * the backend writes becomes visible however its push is ordered against the RPC that caused it.
  *
  * Why this exists: `refresh()` reads each runner's cache from the snapshot, and a scoped

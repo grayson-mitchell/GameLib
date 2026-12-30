@@ -90,6 +90,9 @@ const mergedSettings = {
   launcherArgs: '--global'
 }
 
+/** The store's own refresh; `beforeEach` swaps in one that does nothing. */
+const realRefreshLibrary = useLibraryState.getState().refreshLibrary
+
 beforeEach(() => {
   calls = []
   answers = {
@@ -348,6 +351,17 @@ describe('SideloadDialog', () => {
       [{ appName: 'game', config: engineConfig }]
     ])
     expect(argsOf('getGameSettings')).toHaveLength(0)
+  })
+
+  test('Finish closes the dialog without waiting for a game update check', async () => {
+    useLibraryState.setState({ refreshLibrary: realRefreshLibrary })
+    answers.checkGameUpdates = () => new Promise(() => undefined)
+    const { view, backdropClick } = await mountSideload('automatic')
+    await press(view.getByText('Finish'))
+
+    expect(argsOf('refreshLibrary')).toEqual([['sideload', 'sideload-add-app']])
+    expect(argsOf('checkGameUpdates')).toHaveLength(0)
+    expect(backdropClick).toHaveBeenCalledTimes(1)
   })
 
   test('running an installer with a Wine choice saves only the prefix and version', async () => {

@@ -233,10 +233,12 @@ export default function SideloadDialog({
       launchFullScreen
     })
 
+    // No update check: it asks every store in turn (about 11 s) while the dialog waits here, and a
+    // sideloaded game has no updates.
     await refreshLibrary({
       library: 'sideload',
       runInBackground: true,
-      checkForUpdates: true,
+      checkForUpdates: false,
       origin: 'sideload-add-app'
     })
 
