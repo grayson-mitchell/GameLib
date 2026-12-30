@@ -57,10 +57,20 @@ object, and called `FileExists`, `GetFileSize`, `BeginFileWriteBatch`, `GetQuota
   `remotecache.vdf` then reads `syncstate 1` with the sha1 of the file on disk (`eadc8de1...`).
 - The mouse `sensitivity` went from 3 to 3.07 in that file.
 - Steam's exit pass left all 18 Auto-Cloud files alone ("un-modified").
-- Second machine: the user turned on "Reverse mouse" here (`m_pitch` 0.022 to -0.022) and saw it on in Portal there.
-- Still owed: a change made there comes back, replacing this Mac's older copy. Not seen as of 09:15: no Portal launch on this
-  Mac since 08:56, and `config.cfg` is still the 08:58 upload. Portal covers a settings file only; no
-  game has yet stored an actual save through this API.
+- Second machine: the user turned on "Reverse mouse" here (`m_pitch` 0.022 to -0.022) and saw it on in Portal there, with
+  `sensitivity` 3.07 as well.
+- And back: the user turned "Reverse mouse" off there. At 09:16 Portal on this Mac read the newer file (`FileRead
+  bytes=8596`), showed it off, and uploaded again on exit (change number 3).
+
+## Closed 2026-12-31, with limits
+
+- On the way back Steam fetched the newer file itself at 09:16:02, five seconds before Play in GameLib (trigger not logged).
+  GameLib's own download at 09:16:12 found nothing left to do. So the built helper has not yet been seen fetching a newer
+  file on its own; spike 099 showed the same call downloading Portal's 19 files.
+- Tested with a settings file only. No game has yet stored an actual save through this API.
+- Not tested live: a failed download, a conflict, Offline Mode, Intel.
+- Auto-Cloud games (Portal's saves among them) still do not sync through a bridge install.
+- On the DRM route Stop does nothing during the download, and cloud cannot be turned off.
 
 ## Done when
 
