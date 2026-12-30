@@ -1112,6 +1112,14 @@ export type InstallInfo =
   | GogInstallInfo
   | NileInstallInfo
 
+/**
+ * What `getInstallInfo` answers instead of `null` when GameLib knows why the read failed: the store's server
+ * certificate was refused.
+ */
+export interface InstallInfoFailure {
+  failure: 'certificate'
+}
+
 type KnownFixRegistryView = 32 | 64
 
 interface KnownFixRegistryEntry {

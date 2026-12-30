@@ -14,6 +14,14 @@ use crate::process::Pipe;
 /// The last line of an uncaught Python error for a full disk, on any helper's stderr.
 pub const PYTHON_DISK_FULL: &str = "OSError: [Errno 28]";
 
+/// The mark Python's `ssl` module puts in the text of a server certificate it refused. On its own it says nothing:
+/// a line must also start in one of the ways below (quick 261231-dm2, seen in the bundled helpers' output).
+pub const CERTIFICATE_VERIFY_FAILED: &str = "[SSL: CERTIFICATE_VERIFY_FAILED]";
+/// The last line of an uncaught Python error for a refused certificate, on any helper's stderr.
+pub const PYTHON_SSL_ERROR: &str = "ssl.SSLCertVerificationError:";
+/// The last line of the error `requests` raises over it, on any helper's stderr.
+pub const PYTHON_REQUESTS_SSL_ERROR: &str = "requests.exceptions.SSLError:";
+
 /// legendary's lines.
 ///
 /// `[cli] ERROR: Game "..." is not installed!` is not one of the failures: legendary prints it for a DLC that is not
@@ -44,6 +52,10 @@ pub mod legendary {
     pub const ERRNO_NO_SPACE: &str = "OSError(28,";
     /// `cli.py`, stdout: the check before the download found too little space.
     pub const NOT_ENOUGH_SPACE: &str = " ! Failure: Not enough available disk space!";
+    /// `core.py`, stderr: the login request got no answer. The reason follows on the same line.
+    pub const LOGIN_REQUEST_FAILED: &str = "[Core] ERROR: HTTP request for login failed:";
+    /// `core.py`, stderr: one manifest address got no answer. The reason follows on the same line.
+    pub const MANIFEST_DOWNLOAD_FAILED: &str = "[Core] WARNING: Unable to download manifest from ";
 }
 
 /// gogdl's lines.
@@ -90,7 +102,8 @@ pub enum Helper {
     Nile,
 }
 
-/// What was heard in a run's output. A caller lets `failed` win over `finished`.
+/// What was heard in a run's output. A caller lets `failed` win over `finished`, and reads `certificate` only for a
+/// run that gave no usable answer.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Heard {
     /// A line by which the helper says it gave up.
@@ -99,6 +112,8 @@ pub struct Heard {
     pub disk_full: bool,
     /// A line by which the helper says it ran to its end.
     pub finished: bool,
+    /// A line by which the helper says it refused a server's certificate.
+    pub certificate: bool,
 }
 
 /// Why a run failed, where GameLib knows.
@@ -124,6 +139,16 @@ impl FailCause {
             .into_iter()
             .find(|cause| cause.as_str() == word)
     }
+}
+
+/// The fixed word an install-info error ends in when a server's certificate was refused.
+pub const CERTIFICATE_REJECTED: &str = "certificate-rejected";
+
+/// Whether an op's error text ends with [`CERTIFICATE_REJECTED`] straight after a colon, with or without one space.
+pub fn is_certificate_rejection(error: &str) -> bool {
+    error
+        .strip_suffix(CERTIFICATE_REJECTED)
+        .is_some_and(|head| head.strip_suffix(' ').unwrap_or(head).ends_with(':'))
 }
 
 /// The key a store's answer carries a [`FileCheck`] under.
@@ -237,6 +262,15 @@ fn read_line(helper: Helper, pipe: Pipe, line: &str, heard: &mut Heard) {
     if pipe == Pipe::Stderr && line.starts_with(PYTHON_DISK_FULL) {
         heard.disk_full = true;
     }
+    if pipe == Pipe::Stderr && line.contains(CERTIFICATE_VERIFY_FAILED) {
+        let starts = |head: &str| line.starts_with(head);
+        // legendary's update check prints the mark too and carries on: only the two requests it gives up on count.
+        heard.certificate |= starts(PYTHON_SSL_ERROR)
+            || starts(PYTHON_REQUESTS_SSL_ERROR)
+            || (helper == Helper::Legendary
+                && (starts(legendary::LOGIN_REQUEST_FAILED)
+                    || starts(legendary::MANIFEST_DOWNLOAD_FAILED)));
+    }
     match helper {
         Helper::Legendary => read_legendary(pipe, line, heard),
         Helper::Gogdl => read_gogdl(pipe, line, heard),
@@ -307,6 +341,7 @@ mod tests {
         failed: false,
         disk_full: false,
         finished: false,
+        certificate: false,
     };
     const FAILED: Heard = Heard {
         failed: true,
@@ -320,6 +355,21 @@ mod tests {
         finished: true,
         ..NOTHING
     };
+    const CERTIFICATE: Heard = Heard {
+        certificate: true,
+        ..NOTHING
+    };
+
+    /// The last line of the first traceback gogdl and nile print for a refused certificate (seen live).
+    const SSL_LINE: &str = "ssl.SSLCertVerificationError: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)";
+    /// The last line of the second one (seen live).
+    const REQUESTS_LINE: &str = "requests.exceptions.SSLError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded with url: /api/distribution/v2/public (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1131)')))";
+    /// legendary's login, refused (seen live).
+    const LOGIN_LINE: &str = "[Core] ERROR: HTTP request for login failed: SSLError(MaxRetryError(\"HTTPSConnectionPool(host='account-public-service-prod03.ol.epicgames.com', port=443): Max retries exceeded (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed')))\"))";
+    /// legendary's manifest download, refused (read from its source).
+    const MANIFEST_LINE: &str = "[Core] WARNING: Unable to download manifest from \"download.epicgames.com\" (Exception: SSLError(MaxRetryError('[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed'))), trying next URL...";
+    /// legendary's own update check, refused: it prints this and carries on (seen live).
+    const UPDATE_CHECK_LINE: &str = "[Core] WARNING: Checking for Legendary updates failed: SSLError(MaxRetryError(\"HTTPSConnectionPool(host='api.legendary.gl', port=443): Max retries exceeded (Caused by SSLError(SSLCertVerificationError(1, '[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed')))\"))";
 
     fn heard(helper: Helper, pipe: Pipe, chunks: &[&str]) -> Heard {
         let mut watch = OutputWatch::new(helper);
@@ -463,6 +513,7 @@ mod tests {
                         failed: true,
                         disk_full: true,
                         finished: false,
+                        certificate: false,
                     },
                 ),
                 ("INFO [CLI]:\t Download complete", FINISHED),
@@ -485,6 +536,73 @@ mod tests {
                 Pipe::Stderr,
                 &[("OSError: [Errno 28] No space left on device", DISK_FULL)],
             );
+        }
+    }
+
+    #[test]
+    fn a_python_certificate_refusal_is_read_for_every_helper() {
+        for helper in [Helper::Legendary, Helper::Gogdl, Helper::Nile] {
+            check(
+                helper,
+                Pipe::Stderr,
+                &[
+                    (SSL_LINE, CERTIFICATE),
+                    (REQUESTS_LINE, CERTIFICATE),
+                    (
+                        "ssl.SSLCertVerificationError: hostname mismatch",
+                        NOTHING,
+                    ),
+                    (
+                        "requests.exceptions.SSLError: HTTPSConnectionPool(host='gaming.amazon.com', port=443): Max retries exceeded",
+                        NOTHING,
+                    ),
+                    (UPDATE_CHECK_LINE, NOTHING),
+                ],
+            );
+        }
+    }
+
+    #[test]
+    fn legendarys_certificate_lines_are_read_for_legendary_only() {
+        check(
+            Helper::Legendary,
+            Pipe::Stderr,
+            &[
+                (LOGIN_LINE, CERTIFICATE),
+                (MANIFEST_LINE, CERTIFICATE),
+                (
+                    "[Core] ERROR: HTTP request for login failed: ConnectionError()",
+                    NOTHING,
+                ),
+            ],
+        );
+        for helper in [Helper::Gogdl, Helper::Nile] {
+            check(
+                helper,
+                Pipe::Stderr,
+                &[(LOGIN_LINE, NOTHING), (MANIFEST_LINE, NOTHING)],
+            );
+        }
+    }
+
+    #[test]
+    fn an_error_text_ending_in_the_fixed_word_after_a_colon_is_a_certificate_rejection() {
+        for text in [
+            "nile_install_info:certificate-rejected",
+            "Failed to parse install info for X with: certificate-rejected",
+        ] {
+            assert!(is_certificate_rejection(text), "{text}");
+        }
+        for text in [
+            "",
+            "nile_install_info:bad-output",
+            "certificate-rejected",
+            "nile_install_info:certificate-rejected, then more",
+            "the certificate-rejected",
+            "nile_install_info:  certificate-rejected",
+            "nile_install_info:not-certificate-rejected",
+        ] {
+            assert!(!is_certificate_rejection(text), "{text}");
         }
     }
 
@@ -514,7 +632,8 @@ mod tests {
             Heard {
                 failed: true,
                 disk_full: true,
-                finished: false
+                finished: false,
+                certificate: false
             }
         );
     }

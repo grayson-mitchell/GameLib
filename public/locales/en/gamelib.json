@@ -333,6 +333,7 @@
             "engineBottle": "bottle \"{{bottle}}\"",
             "failure": {
                 "installInfo": "Couldn't load the install details. Details are in the log.",
+                "installInfoCertificate": "Couldn't load the install details: the store's security certificate was rejected. Check that this computer's date and time are right.",
                 "move": "Move failed. Details are in the log.",
                 "removeAllCopies": "Couldn't remove every Steam install. Details are in the log.",
                 "setFolder": "Couldn't set the install folder. Details are in the log.",

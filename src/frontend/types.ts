@@ -10,7 +10,8 @@ import {
   WikiInfo,
   ExtraInfo,
   Status,
-  InstallInfo
+  InstallInfo,
+  InstallInfoFailure
 } from 'common/types'
 import { NileLoginData, NileRegisterData } from 'common/types/nile'
 import { HumbleKey } from 'common/types/humble'
@@ -308,6 +309,8 @@ export interface GameContextType {
   gameInstallInfo: InstallInfo | null
   /** The read of the install details answered nothing or failed. */
   installInfoFailed?: boolean
+  /** Why it failed, where GameLib knows. */
+  installInfoFailureCause?: InstallInfoFailure['failure']
   /** Asks for the install details once more. */
   retryInstallInfo?: () => void
   is: {

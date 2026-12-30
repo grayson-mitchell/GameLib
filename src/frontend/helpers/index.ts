@@ -22,6 +22,7 @@ import {
   GameSettings,
   InstallPlatform,
   InstallInfo,
+  InstallInfoFailure,
   SyncDirection
 } from 'common/types'
 
@@ -83,13 +84,19 @@ const getGameSettings = async (
   return window.api.getGameSettings(appName, runner)
 }
 
-const getInstallInfo = async (
+/** Whether an install-info answer is a failure that names its cause. */
+const isInstallInfoFailure = (
+  info: InstallInfo | InstallInfoFailure | null
+): info is InstallInfoFailure => !!info && 'failure' in info
+
+/** The install details, or why they could not be read: for a screen that says the cause. */
+const readInstallInfo = async (
   appName: string,
   runner: Runner,
   installPlatform: InstallPlatform,
   build?: string,
   branch?: string
-): Promise<InstallInfo | null> => {
+): Promise<InstallInfo | InstallInfoFailure | null> => {
   const info = await window.api.getInstallInfo(
     appName,
     runner,
@@ -101,9 +108,26 @@ const getInstallInfo = async (
   return info
 }
 
+const getInstallInfo = async (
+  appName: string,
+  runner: Runner,
+  installPlatform: InstallPlatform,
+  build?: string,
+  branch?: string
+): Promise<InstallInfo | null> => {
+  const info = await readInstallInfo(
+    appName,
+    runner,
+    installPlatform,
+    build,
+    branch
+  )
+  return isInstallInfoFailure(info) ? null : info
+}
+
 /**
  * Drops, in place, every owned add-on with no app name. It has nothing to install, and an install call that carries a
- * null in its add-on list is refused. Every screen reads `owned_dlc` through `getInstallInfo`, so this is the one place.
+ * null in its add-on list is refused. Every screen reads `owned_dlc` through `readInstallInfo`, so this is the one place.
  */
 function leaveOutNamelessAddOns(game: {
   owned_dlc?: Array<{ app_name: string }>
@@ -180,6 +204,8 @@ export {
   getGameInfo,
   getGameSettings,
   getInstallInfo,
+  isInstallInfoFailure,
+  readInstallInfo,
   getLegendaryConfig,
   getProgress,
   handleQuit,

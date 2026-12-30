@@ -279,7 +279,8 @@ pub(crate) fn parse_get_install_info(args: &[Value]) -> Result<InstallRequest, R
 }
 
 /// The whole `getInstallInfo` flow over `reads`: the runner's read (when it has install info), then the shaping. It never rejects: a
-/// failed read answers `null` with one line in the runner's own log category.
+/// failed read answers `null`, or `{ "failure": "certificate" }` for a refused server certificate, with one line in the runner's own
+/// log category.
 pub(crate) async fn get_install_info_with(
     reads: &dyn RunnerReads,
     request: &InstallRequest,
@@ -303,7 +304,7 @@ pub(crate) async fn get_install_info_with(
 }
 
 /// `getInstallInfo` (invoke, slice `app-shell`): a runner's install size and manifest for a platform, or `null` when it has none or the
-/// read failed.
+/// read failed; `{ "failure": "certificate" }` when it failed for a refused server certificate.
 pub(crate) fn get_install_info(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         let request = parse_get_install_info(&args)
@@ -1576,6 +1577,20 @@ mod tests {
         assert_eq!(logged[0].prefix, "Nile");
         assert_eq!(logged[0].level, LogLevel::Error);
         assert!(!logged[0].text.contains('"'));
+    }
+
+    #[test]
+    fn a_rejected_certificate_passes_through_as_the_typed_reply_with_one_line() {
+        let mut reads = FakeReads::new();
+        reads.install = Err("nile_install_info:certificate-rejected".to_string());
+        assert_eq!(
+            install(&reads, &[json!("a"), json!("nile"), json!("Windows")]),
+            json!({ "failure": "certificate" })
+        );
+        let logged = reads.logged.lock().unwrap();
+        assert_eq!(logged.len(), 1);
+        assert_eq!(logged[0].prefix, "Nile");
+        assert_eq!(logged[0].level, LogLevel::Error);
     }
 
     #[test]

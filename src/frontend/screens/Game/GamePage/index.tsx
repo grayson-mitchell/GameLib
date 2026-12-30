@@ -16,7 +16,8 @@ import { Tab, Tabs } from '@mui/material'
 
 import {
   getGameInfo,
-  getInstallInfo,
+  isInstallInfoFailure,
+  readInstallInfo,
   launch,
   sendKill,
   updateGame
@@ -51,7 +52,8 @@ import {
   GameSettings,
   Runner,
   WikiInfo,
-  InstallInfo
+  InstallInfo,
+  InstallInfoFailure
 } from 'common/types'
 import type { GameAchievement } from 'common/types/gog'
 
@@ -172,6 +174,8 @@ const GamePageContent = React.memo(function GamePageContent({
   // A failed read of the install details is not the page's error: only what
   // needs those details says so, with Retry.
   const [installInfoFailed, setInstallInfoFailed] = useState(false)
+  const [installInfoFailureCause, setInstallInfoFailureCause] =
+    useState<InstallInfoFailure['failure']>()
   const [installInfoAttempt, setInstallInfoAttempt] = useState(0)
   const retryInstallInfo = useCallback(
     () => setInstallInfoAttempt((attempt) => attempt + 1),
@@ -327,14 +331,19 @@ const GamePageContent = React.memo(function GamePageContent({
   useEffect(() => {
     let superseded = false
     setInstallInfoFailed(false)
-    const failed = (error?: unknown) => {
+    setInstallInfoFailureCause(undefined)
+    const failed = (error?: unknown, cause?: InstallInfoFailure['failure']) => {
       if (superseded) return
-      const line = `Couldn't read the install details of ${gameInfo.title} (${runner})`
+      const line =
+        cause === 'certificate'
+          ? `Couldn't read the install details of ${gameInfo.title} (${runner}): the store's security certificate was rejected`
+          : `Couldn't read the install details of ${gameInfo.title} (${runner})`
       console.error(line, error)
       window.api.logError(
         error === undefined ? line : `${line}: ${String(error)}`
       )
       setInstallInfoFailed(true)
+      setInstallInfoFailureCause(cause)
     }
     if (
       hasStatusValue &&
@@ -345,9 +354,13 @@ const GamePageContent = React.memo(function GamePageContent({
       !thirdPartyManagedApp &&
       !isOffline
     ) {
-      getInstallInfo(appName, runner, installInfoPlatform)
+      readInstallInfo(appName, runner, installInfoPlatform)
         .then((info) => {
           if (superseded) return
+          if (isInstallInfoFailure(info)) {
+            failed(undefined, info.failure)
+            return
+          }
           if (!info) {
             failed()
             return
@@ -522,6 +535,7 @@ const GamePageContent = React.memo(function GamePageContent({
       gameSettings,
       gameInstallInfo,
       installInfoFailed,
+      installInfoFailureCause,
       retryInstallInfo,
       gameExtraInfo: extraInfo,
       is: {
