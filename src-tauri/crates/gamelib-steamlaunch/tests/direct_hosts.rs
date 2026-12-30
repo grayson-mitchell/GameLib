@@ -18,6 +18,7 @@ use common::FakeHome;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_launch::game::end::GameEnd;
+#[cfg(unix)]
 use gamelib_launch::game::followed::followed_games;
 use gamelib_steambridge::prod::InProcessScans;
 use gamelib_steambridge::session::ports::GameScripts;
@@ -664,6 +665,7 @@ impl Rig {
     }
 
     /// Each kept record: its appId and pids.
+    #[cfg(unix)]
     fn recorded(&self) -> Vec<(String, Vec<u32>)> {
         followed_games(&self.ctx.paths.app_folder)
             .into_iter()

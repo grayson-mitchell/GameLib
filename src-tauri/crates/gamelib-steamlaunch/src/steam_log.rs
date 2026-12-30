@@ -21,19 +21,25 @@
 //!
 //! The watch reads the same lines by another rule ([`SteamLaunchLog::run_open`]). After a launch through
 //! Steam every tracked process of the app is part of that launch, so a line without a launch command opens
-//! the run too (the launcher that took over from the first process). It stays no claim for the follow.
+//! the run too (the launcher that took over from the first process). It stays no claim for the follow. A follow
+//! resumed after a restart of GameLib reads by the watch's rule.
+//!
+//! The log also hands out the pids its tracked-process lines name ([`SteamLaunchLog::take_new_pids`], quick
+//! 261231-fqv), for the record a watch keeps for the next start and for nothing else. The log keeps the pids of
+//! processes that have ended, so each is stamped when its line is read, and one that has no stamp then is dropped.
 //!
 //! The two-signal rule, per platform: the follow's claim is the RunningAppID poller on Windows and Linux,
 //! and on macOS (where Mac Steam writes no RunningAppID) this log. A launch command on the tracked-process
 //! line is Steam's own launch; none is the game attaching itself. The log evidence is D-11 in
 //! `90.5-CONTEXT.md`, which also records why nothing else (a timestamp, a process scan) was used.
 //!
-//! The probe only reads. [`begin`] marks the log's length, for a direct launch when it spawns and for a
-//! launch through Steam before Steam is asked for the game (before the `steam://` URL is opened), [`SteamLaunchLog::poll`]
+//! The probe only reads. [`begin`] marks the log's length, for a direct launch when it spawns, for a
+//! launch through Steam before Steam is asked for the game (before the `steam://` URL is opened) and for a game
+//! followed again at boot. [`SteamLaunchLog::poll`]
 //! reads at most [`MAX_READ`] bytes appended after the mark per call, so a line from before the launch can
 //! never count and no timestamp is compared. Nothing here logs a line, a launch command or a path (the log
 //! carries the user's folders and launch options, T-90.5-35); [`LogEvent`] hands back only the event kind,
-//! the app id and (for an attach) the pid.
+//! the app id and the pid.
 
 use std::path::{Path, PathBuf};
 
@@ -54,7 +60,8 @@ const LOG_PATH: &str = "Library/Application Support/Steam/logs/gameprocess_log.t
 /// non-Steam shortcut's id is 20 digits).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LogEvent<'a> {
-    /// A tracked-process line for the app that carries a launch command: Steam created the process.
+    /// A tracked-process line for the app that carries a launch command: Steam created the process. `pid` is
+    /// `None` when it does not fit `u32`.
     Launched { app_id: &'a str, pid: Option<u32> },
     /// A tracked-process line for the app with no launch command: the game attached itself through the
     /// Steam API, naming `pid`. Never a claim (D-11); the proof the launch ran when `pid` is the one GameLib

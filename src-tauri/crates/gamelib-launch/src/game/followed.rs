@@ -1,5 +1,14 @@
 //! What a running watch of a Steam game keeps for the next start (quick 261231-fqv):
 //! `<appFolder>/launches/steam-<appId>-<hash>.followed`.
+//!
+//! The watch of a launch through Steam and the follow of a launch without Steam live in memory only. This file is what
+//! the next start knows of them: the appId and the pids the watch saw, each with its start stamp. It holds no path and no
+//! time, and its suffix keeps it out of the scans of the launch records ([`super::readopt`]) and the owed after scripts
+//! ([`super::owed`]). It goes through the same checked read and atomic write as they do. Who writes, removes and resumes
+//! from it is `gamelib_steamlaunch` (`watch` and `resume`).
+//!
+//! **A record is only a claim.** Any process of the same user can write this file, so nothing signals a process on its
+//! word.
 
 use std::path::{Path, PathBuf};
 

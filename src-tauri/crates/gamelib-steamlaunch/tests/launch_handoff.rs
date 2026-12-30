@@ -3334,3 +3334,138 @@ fn a_play_after_the_resume_joins_the_resumed_follow() {
     next.wait_follow_over(app);
     assert_eq!(next.world.statuses(), vec!["playing", "done"]);
 }
+
+// --- what a record must never do -----------------------------------------------------------------
+
+/// A record is only a claim: one that names a live process that is not the game (Steam itself here) shows Playing at
+/// most. Stop signals nothing on its word.
+#[test]
+fn a_forged_record_never_gets_the_process_it_names_signalled() {
+    let app = "950401";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(STEAM_PID, stamp(STEAM_PID))]);
+    let next = rig_keeping(app, folder.path());
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    let run = stop_button(&next, app);
+    assert_eq!(run.outcome.kind(), "no-process");
+    wait_watches_gone(&next);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert!(locked(&next.world.signals).is_empty());
+    assert!(locked(&next.world.alive).contains(&STEAM_PID));
+}
+
+#[test]
+fn a_record_whose_app_id_is_no_number_is_removed_and_starts_nothing() {
+    let app = "not-an-app";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(next.resume(), counts(0, 1, 0));
+    assert!(next.watch.stop.watches.get(app).is_none());
+    assert_eq!(next.world.statuses(), Vec::<String>::new());
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+/// Steam's libraries hold no app.
+struct NoLibraries;
+
+impl SteamLibraries for NoLibraries {
+    fn steam_libraries(&self) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+}
+
+/// A library that is not mounted yet is no proof that the game is gone.
+#[test]
+fn a_proven_record_with_no_install_folder_is_left() {
+    let app = "950402";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let mut next = rig_keeping(app, folder.path());
+    next.watch.stop.libraries = Arc::new(NoLibraries);
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(next.resume(), counts(0, 0, 1));
+    assert_eq!(next.world.statuses(), Vec::<String>::new());
+    assert_eq!(record_pids(folder.path(), app), Some(vec![5000]));
+}
+
+#[test]
+fn nothing_is_written_through_a_linked_launches_folder() {
+    let app = "950403";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    std::os::unix::fs::symlink(elsewhere.path(), folder.path().join("launches")).expect("a link");
+    let rig = rig_keeping(app, folder.path());
+    rig.game_runs(app, 0, 12_000);
+    rig.launch(app);
+    rig.leader_exits(500, false);
+    rig.wait_follow_over(app);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        std::fs::read_dir(elsewhere.path())
+            .expect("the other folder")
+            .count(),
+        0
+    );
+    let warnings: Vec<String> = lines_for(app)
+        .into_iter()
+        .filter(|l| l.starts_with("WARN"))
+        .collect();
+    assert_eq!(
+        warnings,
+        [format!(
+            "WARN SteamGame.follow: appId {app}: could not keep its record (not-regular)"
+        )]
+    );
+}
+
+#[test]
+fn the_shutdown_token_ends_a_resumed_follow_and_keeps_its_record() {
+    let app = "950404";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    assert_eq!(next.world.shutdown.held(), vec![watch::WATCH_REGISTRANT]);
+    close_gamelib(&next);
+    assert_eq!(next.world.statuses(), vec!["playing"]);
+    assert_eq!(record_pids(folder.path(), app), Some(vec![5000]));
+}
+
+/// A resumed follow's lines carry the appId and fixed words only: the record's pids and the folders are not logged,
+/// also when its scans fail.
+#[test]
+fn a_resumed_follow_logs_no_pid_and_no_path() {
+    let run = |app: &str, scans_fail: bool| {
+        let folder = tempfile::tempdir().expect("a temp app folder");
+        keep_record(folder.path(), app, &[(61_234, stamp(61_234))]);
+        let next = rig_keeping(app, folder.path());
+        next.declare_launcher();
+        next.world.ps_fails.store(scans_fail, Ordering::SeqCst);
+        next.world.script(61_234, PARADOX_LAUNCHER, 0, 20_000);
+        next.world.script(61_235, &stellaris(), 5_000, 10_000);
+        next.steam_attaches(12_000, app, 61_236);
+        next.steam_removes(30_000, app);
+        assert_eq!(next.resume(), counts(1, 0, 0));
+        next.wait_follow_over(app);
+        assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+        lines_for(app)
+    };
+    for (app, scans_fail) in [("950405", false), ("950406", true)] {
+        let lines = run(app, scans_fail);
+        assert!(has(&lines, "follow ended"), "{lines:?}");
+        assert_eq!(
+            has(&lines, "consecutive scan failures"),
+            scans_fail,
+            "{lines:?}"
+        );
+        for line in &lines {
+            assert!(!line.contains('/'), "a path in a line: {line}");
+            assert!(!line.contains("6123"), "a pid in a line: {line}");
+        }
+    }
+}

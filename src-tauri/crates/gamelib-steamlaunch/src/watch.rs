@@ -45,6 +45,18 @@
 //! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID. The watch reads the same log by its own
 //! rule: there any tracked-process line opens a run, while the follow claims only on Steam's launch line.
 //!
+//! A restart (quick 261231-fqv). A watch or follow that sees its game up leaves a record of it: the appId and the
+//! pids it saw under the install folder, under the launcher root or named by Steam's log, each with its start stamp
+//! ([`crate::resume`]). [`WatchRegistry`] is the one owner of the record's write and removal. The end of the watch
+//! or follow removes it, a Stop included. Exit keeps it, and so does a quit that cancels the watch, so the next
+//! start can follow the game again: [`crate::resume::resume_games`] starts a [`FollowKind::Resumed`] follow when a
+//! recorded process is proven to be the same one. That follow sends `playing` itself, holds the poller's claim, and
+//! counts the game as up while a proven pid lives, the folder or the launcher root shows a process, or Steam's log,
+//! read from the resume on by the watch's rule, has a run open. It brings no offer, notice or after script. Known
+//! limits: Stop on a resumed game reaches what it reached before, the install folder only, so with only a launcher
+//! open it signals nothing; and a game whose every recorded process ended while GameLib was closed is not found,
+//! even when it runs on in a new one.
+//!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
 //! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
 //! decision, bounded by `decideWaitMs`, so Play never blocks past it.
@@ -54,7 +66,7 @@
 //! at most [`CANCEL_SLICE`] on the ctx's [`Clock`]: a slice ends at once when the
 //! shutdown token fires, and a cancel ([`cancel_watch`]) is seen at the next slice. Every process run is a
 //! `Helper` spawn inside `procscan`; the watch signals nothing. At exit the thread is detached: it drops
-//! its registrant within one slice of the token, well inside `ExitBudget::DEFAULT`.
+//! its registrant within one slice of the token, well inside `ExitBudget::DEFAULT`, and leaves its record.
 //!
 //! 90.2-11 put the registry here first, because Stop cancels a watch: [`WatchRegistry`] holds one
 //! [`WatchHandle`] per appId (the TS `SteamLaunchWatchRegistry`), and [`cancel_watch`] is
@@ -1004,6 +1016,10 @@ struct FollowHooks {
 /// also dropped when Steam's game log shows it attached to the launched process (90.5-20, D-12 case (b):
 /// the launch worked), without counting as a claim (D-11).
 ///
+/// A [`FollowKind::Resumed`] follow has no direct launch before it (quick 261231-fqv): it sends `playing` itself,
+/// holds the poller's claim, starts as seen with the proven pids of [`Handoff::known`], and names no folder in its
+/// lines.
+///
 /// `AlreadyWatching` (a watch for the appId is running, left in place) and `NotStarted` mean no follow runs
 /// and the caller owes the `done` (and any notice it deferred into the [`Handoff`]).
 pub fn start_follow(
@@ -1883,7 +1899,8 @@ impl Watch {
         }
     }
 
-    /// The TS `finally`: the run is over, the registry forgets it, a watch that showed `launching` and
+    /// The TS `finally`: the run is over, its record is removed (unless exit has begun or the quit cancelled it),
+    /// the registry forgets it, a watch that showed `launching` and
     /// never resolved it ends Launching (as Playing on posix when the poller already reads the game),
     /// and the claim is released (`true` when the watch sent `done` or was cancelled). A `done` sent here
     /// after the start window ended the search is followed by the miss report.
