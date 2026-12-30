@@ -13,7 +13,9 @@ use std::fs;
 use std::path::PathBuf;
 
 use gamelib_app::uninstall::Runner;
-use gamelib_app::updates::{check_updates, Level, Line, Scope, UpdatePorts};
+use gamelib_app::updates::{
+    check_updates, installed_version, Level, Line, Scope, StoreUpdate, UpdatePorts,
+};
 use serde_json::{json, Value};
 
 /// The named departures from the TypeScript: for each case they name, the effects expected instead.
@@ -78,6 +80,8 @@ struct Replay<'a> {
     effects: RefCell<Vec<Value>>,
     /// The attempts the check recorded: the app and its target build.
     attempts: RefCell<Vec<(String, Option<String>)>>,
+    /// The Epic, GOG and Amazon updates the check noted: the runner and the app.
+    noted: RefCell<Vec<(String, String)>>,
 }
 
 impl Replay<'_> {
@@ -159,6 +163,17 @@ impl UpdatePorts for Replay<'_> {
             .push((app_id.to_string(), target_build.map(str::to_string)));
     }
 
+    fn store_update_tried(&self, _update: &StoreUpdate) -> bool {
+        false
+    }
+
+    fn note_store_update(&self, update: &StoreUpdate) {
+        let runner = update.runner.as_str().to_string();
+        self.noted
+            .borrow_mut()
+            .push((runner, update.app_id.to_string()));
+    }
+
     fn stopped(&self) -> bool {
         false
     }
@@ -210,12 +225,14 @@ fn check_updates_goldens_replay() {
 
     let mut deltas = deltas();
     let mut recorded = 0;
+    let mut noted = 0;
     let mut failures = Vec::new();
     for (name, golden) in &goldens {
         let ports = Replay {
             input: &golden["input"],
             effects: RefCell::default(),
             attempts: RefCell::default(),
+            noted: RefCell::default(),
         };
         let answer = json!(check_updates(&ports));
         let effects = ports.effects.into_inner();
@@ -244,6 +261,22 @@ fn check_updates_goldens_replay() {
             failures.push(format!("{name}: attempts {lines:?} != {named:?}"));
         }
         recorded += attempts.len();
+        // The noted store updates are the games of the other stores whose enqueue succeeded.
+        let queued: Vec<(String, String)> = wanted
+            .iter()
+            .filter_map(|effect| effect.get("enqueue"))
+            .filter_map(|element| {
+                let runner = element["gameInfo"]["runner"].as_str()?;
+                let app = element["appName"].as_str()?;
+                let refused = golden["input"]["enqueueErrors"][app].is_string();
+                (runner != "steam" && !refused).then(|| (runner.to_string(), app.to_string()))
+            })
+            .collect();
+        let store_updates = ports.noted.into_inner();
+        if store_updates != queued {
+            failures.push(format!("{name}: noted {store_updates:?} != {queued:?}"));
+        }
+        noted += store_updates.len();
         if effects != wanted {
             failures.push(format!(
                 "{name}: effects {} != {}",
@@ -262,6 +295,7 @@ fn check_updates_goldens_replay() {
         "deltas with no replayed case: {unused:?}"
     );
     assert!(recorded >= 1, "no case recorded an attempt");
+    assert!(noted >= 1, "no case noted a store update");
 }
 
 /// A store whose list is not a list of app names is that store's failure, and a game whose reads fail is that game's: the
@@ -324,6 +358,12 @@ impl UpdatePorts for Broken {
         self.effects.borrow_mut().push(format!("attempt {app_id}"));
     }
 
+    fn store_update_tried(&self, _update: &StoreUpdate) -> bool {
+        false
+    }
+
+    fn note_store_update(&self, _update: &StoreUpdate) {}
+
     fn stopped(&self) -> bool {
         self.stopped
     }
@@ -363,4 +403,156 @@ fn a_check_that_must_stop_starts_nothing() {
     };
     assert_eq!(check_updates(&ports), Vec::<String>::new());
     assert_eq!(ports.effects.into_inner(), Vec::<String>::new());
+}
+
+/// One GOG list reply, and nothing from the other stores. The port calls an update tried when its target is `old`.
+struct Listing {
+    reply: Value,
+    effects: RefCell<Vec<String>>,
+}
+
+impl UpdatePorts for Listing {
+    fn auto_update_games(&self) -> bool {
+        true
+    }
+
+    fn list_updateable(&self, runner: Runner) -> Result<Value, String> {
+        Ok(match runner {
+            Runner::Gog => self.reply.clone(),
+            _ => json!([]),
+        })
+    }
+
+    fn detect_steam_updates(&self) -> Result<Value, String> {
+        Ok(json!([]))
+    }
+
+    fn auto_update_attempted(&self, _app_id: &str, _target_build: Option<&str>) -> bool {
+        false
+    }
+
+    fn ignores_updates(&self, _runner: Runner, _app_id: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn game_info(&self, _runner: Runner, app_id: &str) -> Result<Value, String> {
+        Ok(json!({ "title": app_id, "install": { "version": "1" } }))
+    }
+
+    fn is_available(&self, _runner: Runner, _app_id: &str) -> Result<bool, String> {
+        Ok(true)
+    }
+
+    fn is_queued(&self, _runner: Runner, _app_id: &str) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn enqueue(&self, app_id: &str, _game_info: &Value) -> Result<(), String> {
+        self.effects.borrow_mut().push(format!("enqueue {app_id}"));
+        Ok(())
+    }
+
+    fn note_auto_update_attempt(&self, _app_id: &str, _target_build: Option<&str>) {}
+
+    fn store_update_tried(&self, update: &StoreUpdate) -> bool {
+        update.target == Some("old")
+    }
+
+    fn note_store_update(&self, update: &StoreUpdate) {
+        self.effects.borrow_mut().push(format!(
+            "note {}/{} at {:?} for {:?}",
+            update.runner.as_str(),
+            update.app_id,
+            update.installed,
+            update.target
+        ));
+    }
+
+    fn stopped(&self) -> bool {
+        false
+    }
+
+    fn log(&self, line: &Line) {
+        if line.scope == Scope::Store(Runner::Gog) || line.scope == Scope::Backend {
+            self.effects.borrow_mut().push(line.message.clone());
+        }
+    }
+}
+
+fn listing(reply: Value) -> (Vec<String>, Vec<String>) {
+    let ports = Listing {
+        reply,
+        effects: RefCell::default(),
+    };
+    let answer = check_updates(&ports);
+    (answer, ports.effects.into_inner())
+}
+
+#[test]
+fn a_list_may_mix_names_and_targets_and_a_tried_game_is_still_answered() {
+    let (answer, effects) = listing(json!([
+        "plain",
+        { "appName": "named", "target": "new" },
+        { "appName": "nulled", "target": null },
+        { "appName": "bare" },
+        { "appName": "held", "target": "old" },
+    ]));
+    assert_eq!(answer, vec!["plain", "named", "nulled", "bare", "held"]);
+    assert_eq!(
+        effects,
+        vec![
+            "Auto-Updating plain",
+            "enqueue plain",
+            r#"note gog/plain at Some("1") for None"#,
+            "Auto-Updating named",
+            "enqueue named",
+            r#"note gog/named at Some("1") for Some("new")"#,
+            "Auto-Updating nulled",
+            "enqueue nulled",
+            r#"note gog/nulled at Some("1") for None"#,
+            "Auto-Updating bare",
+            "enqueue bare",
+            r#"note gog/bare at Some("1") for None"#,
+            "Skipping auto-update for held: version old already attempted this session",
+        ]
+    );
+}
+
+#[test]
+fn a_wrong_list_entry_is_that_stores_failure() {
+    for reply in [
+        json!(["ok", 7]),
+        json!(["ok", ["a"]]),
+        json!([{ "target": "a" }]),
+        json!([{ "appName": 7, "target": "a" }]),
+        json!([{ "appName": "a", "target": 7 }]),
+    ] {
+        let (answer, effects) = listing(reply.clone());
+        assert!(answer.is_empty(), "{reply}: {answer:?}");
+        assert_eq!(
+            effects,
+            vec!["checkGameUpdates: gog failed to list updateable games:"],
+            "{reply}"
+        );
+    }
+}
+
+#[test]
+fn the_installed_version_is_the_etag_and_else_the_version_text() {
+    let installed = |install: Value| {
+        let info = json!({ "install": install });
+        installed_version(&info).map(str::to_string)
+    };
+    assert_eq!(
+        installed(json!({ "version": "1", "versionEtag": "\"a\"" })),
+        Some("\"a\"".to_string())
+    );
+    assert_eq!(
+        installed(json!({ "version": "1", "versionEtag": "" })),
+        Some("1".to_string())
+    );
+    assert_eq!(installed(json!({ "version": "" })), None);
+    assert_eq!(installed(json!({ "version": 1 })), None);
+    assert_eq!(installed(json!({})), None);
+    assert_eq!(installed_version(&json!({})), None);
 }

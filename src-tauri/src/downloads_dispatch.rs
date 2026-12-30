@@ -1158,6 +1158,39 @@ mod tests {
     }
 
     #[test]
+    fn an_attended_gog_update_holds_the_auto_update_on_both_paths() {
+        use gamelib_app::updates::StoreUpdate;
+        // Ids of this test's own: the attempt map is the process's.
+        let attempts = crate::updates_native::session_attempts();
+        let held = |app: &str| {
+            attempts.store_update_tried(&StoreUpdate {
+                runner: gamelib_app::uninstall::Runner::Gog,
+                app_id: app,
+                installed: None,
+                target: Some("\"etag\""),
+            })
+        };
+        let (slot, _ends) = filled(4);
+        let gog = |app: &str| {
+            let mut params = params();
+            params["appName"] = json!(app);
+            params
+        };
+        // The renderer's `updateGame`.
+        call(slot, Enqueueing::Update, vec![gog("93201")]).unwrap();
+        assert!(held("93201"));
+        // The `downloads_enqueue` arm: an unattended element holds nothing.
+        for (app, unattended) in [("93202", false), ("93203", true)] {
+            let mut queued = self::element();
+            queued["type"] = json!("update");
+            queued["params"] = gog(app);
+            queued["params"]["unattended"] = json!(unattended);
+            enqueue_in(slot, &[queued]).unwrap();
+            assert_eq!(held(app), !unattended, "{app}");
+        }
+    }
+
+    #[test]
     fn an_invalid_install_or_update_queues_nothing() {
         let (slot, mut ends) = filled(4);
         let mut unknown = params();

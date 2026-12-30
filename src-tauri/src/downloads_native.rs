@@ -14,8 +14,9 @@
 //! A verdict is a boolean: nothing here reports what was wrong, so no argument text can reach a log (T-93-12).
 //!
 //! [`note_queued_update`] is what a queued element changes besides the queue: an attended Steam update re-arms the game's
-//! auto-update (98.2-21).
+//! auto-update (98.2-21), and an attended Epic, GOG or Amazon update holds it.
 
+use gamelib_app::uninstall::Runner;
 use serde_json::Value;
 
 use crate::sideload_dispatch::{
@@ -23,7 +24,7 @@ use crate::sideload_dispatch::{
     short_text, strict_object, text_within, texts_4096, FieldCheck, EXTRA_INFO_FIELDS,
     INSTALLED_INFO_FIELDS,
 };
-use crate::updates_native::clear_attempt;
+use crate::updates_native::{clear_attempt, hold_store_update};
 
 type Field = (&'static str, bool, FieldCheck);
 
@@ -240,15 +241,26 @@ fn update_params(value: &Value) -> bool {
     strict_union(value, &[PARAMS, &placed(false), QUEUED_PARAMS]) && runner_matches(value)
 }
 
-/// An attended Steam update re-arms the game's auto-update: its recorded attempt is dropped. An unattended update, an
-/// install and another store's update change nothing. Called once an element is queued.
+/// What an update the user started does to the game's auto-update. A Steam one re-arms it: the recorded attempt is
+/// dropped. An Epic, GOG or Amazon one holds it: the version then on offer counts as tried. An unattended update, an
+/// install and a sideloaded game change nothing. Called once an element is queued, from async code too: it blocks on
+/// nothing.
 pub(crate) fn note_queued_update(element: &Value) {
     let text = |pointer: &str| element.pointer(pointer).and_then(Value::as_str);
     let attended = element.pointer("/params/unattended") != Some(&Value::Bool(true));
-    if text("/type") == Some("update") && text("/params/runner") == Some("steam") && attended {
-        if let Some(app_id) = text("/params/appName") {
-            clear_attempt(app_id);
+    if text("/type") != Some("update") || !attended {
+        return;
+    }
+    let Some(app_id) = text("/params/appName") else {
+        return;
+    };
+    match text("/params/runner").and_then(Runner::parse) {
+        Some(Runner::Steam) => clear_attempt(app_id),
+        Some(runner @ (Runner::Legendary | Runner::Gog | Runner::Nile)) => {
+            let game_info = element.pointer("/params/gameInfo").unwrap_or(&Value::Null);
+            hold_store_update(runner, app_id, game_info);
         }
+        Some(Runner::Sideload) | None => {}
     }
 }
 
