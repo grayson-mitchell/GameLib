@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T06:43:58.000Z"
+last_updated: "2026-12-30T06:49:35.244Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: fcfcc80e1fdd3561793da8d61bb8df36c49d142b
+state_head: e231d73aa965eb990f2f8821d46d64cf31763534
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-r7h: a warning before a bridge game that imports missing Steam functions starts, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-qo8: the Epic add-on and Comet dash fixes, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2997,6 +2997,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-l5r | Remove all Steam installs: names what goes, shows only with several installs, native install by the Uninstall rule | 2026-12-30 | d4ab1b1854 | live check owed | [261230-l5r-remove-all-steam-installs-named-location](./quick/261230-l5r-remove-all-steam-installs-named-location/) |
 | 261230-qzt | The finished notification of a Steam bridge game shows its name, live check owed | 2026-12-30 | 3560a330e0 | Live check owed | [261230-qzt-bridge-finished-notification-shows-the-a](./quick/261230-qzt-bridge-finished-notification-shows-the-a/) |
 | 261230-r7h | Warn before a bridge launch when a game file imports Steam functions the shim lacks | 2026-12-30 | fcfcc80e1f | Live check owed | [261230-r7h-warn-before-a-bridge-launch-when-a-game-](./quick/261230-r7h-warn-before-a-bridge-launch-when-a-game-/) |
+| 261230-qo8 | Epic games with a nameless add-on install, a refused install is shown and logged, and Comet starts when a GOG token begins with a dash | 2026-12-30 | 22127c4af1 | Live check owed | [261230-qo8-fix-the-epic-add-on-and-comet-dash-todos](./quick/261230-qo8-fix-the-epic-add-on-and-comet-dash-todos/) |
 
 ## Deferred Items
 
