@@ -197,7 +197,8 @@ options…"), then the Mac one from Steam itself. The other way round does not w
 
 **Results, 2026-12-30 (macOS, WazHack 264160, Windows version first, then Mac version from Steam).**
 - 2 passed: the button showed with two installs (page speed not reported).
-- 3 and 4: the box's wording and paths were not reported back. The Desktop copy was still there after step 7.
+- 3 passed: the box listed both folders and the bottle correctly.
+- 4 passed: the box listed only those two folders, and the Desktop copy was still there after step 7.
 - 6 passed: started from Steam, the button stayed live, Yes gave the running notice, and the log says nothing was removed.
 - 7 passed: both folders, Steam's manifest and the bottle `GameLibSteamBridge-264160` were gone on disk, the other GameLib bottles stayed,
   and Steam offered Install without a restart (log: UninstallApp accepted). The message count was not reported.
