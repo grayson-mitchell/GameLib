@@ -29,3 +29,8 @@ PowerShell `Start-Process -Wait` waiting for a game's descendants (assumption A7
 
 99-UAT #33 did not prove this. It used a Steam game, which the Steam client starts, not GameLib's `Start-Process`. Needs: a
 GOG, Epic or sideloaded game on Windows whose first program opens a second one and exits.
+
+**2026-12-31, quick 261231-dze:** A7 holds with a stub game through the real powershell.exe (`stub_game.rs`,
+`the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends`): the first program had exited, its child was running, and
+PowerShell and the run both stayed open until the child ended. The test fails without `-Wait`. What is left is one look with a
+real title started from the game page: Playing must stay after the launcher closes and go back to Play when the game is closed.
