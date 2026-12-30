@@ -372,7 +372,7 @@ describe('GameCard/index.tsx source gate -- right-click menu unchanged by Phase 
     ['Favourite', 'favouriteGames.add(appName, title)'],
     ['Unfavourite', 'favouriteGames.remove(appName)'],
     ['Edit', 'handleEdit'],
-    ['Uninstall', 'onUninstallClick'],
+    ['Uninstall', 'setShowUninstallModal(true)'],
     ['Remove from recent', 'window.api.removeRecentGame(appName)']
   ])('keeps the %s item', (_label, needle) => {
     expect(slice).toContain(needle)

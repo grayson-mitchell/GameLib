@@ -1,6 +1,5 @@
 import { createElement, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { hasCapability } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
 import type { SteamInstallCopy } from 'common/types/steam'
 import useLibraryState from 'frontend/state/libraryState'
@@ -10,17 +9,14 @@ import { deletesBottleByDefault } from './bridgeBottle'
 import { removeAllFailed } from './steamInstalls'
 import SteamInstallsConfirm from '../components/InstallTab/SteamInstallsConfirm'
 import type { SteamInstalls } from './useSteamInstalls'
-// The route classifier stays where the ⋮ menu keeps it; plan 09 moves it.
-import { uninstallNeedsConfirm } from './steamUninstallConfirm'
 
 /**
  * Phase 100 (D-01, D-11, D-13): the danger zone's Uninstall and Remove all
  * Steam installs handlers, moved here from the ⋮ menu, which Phase 100 removed.
  *
- * Both keep their confirmations (D-13, T-100-17, T-100-18). A non-Steam game
- * always opens UninstallModal. For a Steam game `uninstallNeedsConfirm` decides
- * between UninstallModal and Steam's own dialog; a rejected or malformed route
- * reply fails closed, so the modal opens.
+ * Both keep their confirmations (D-13, T-100-17, T-100-18). Uninstall always
+ * opens UninstallModal, also where Steam's own dialog asks after it: the box is
+ * where the user chooses whether the settings go (quick 261231-g7a).
  * Remove all Steam installs asks the list again, then asks "Remove all Steam
  * installs?" with that list in the box, and is the only path to
  * `steamRemoveAllCopies` (quick 261230-l5r). The box never shows an old list,
@@ -35,10 +31,8 @@ import { uninstallNeedsConfirm } from './steamUninstallConfirm'
  * (D-13), never straight to the invoke, and opens it for even one remaining
  * install.
  *
- * WR-05: Uninstall runs through a row on both routes. The delegated Steam
- * `window.api.uninstall` is awaited inside it, and UninstallModal runs its own
- * invoke through `runModalUninstall`. Retry is `startUninstall`, which asks
- * the route again.
+ * WR-05: UninstallModal runs its uninstall invoke through `runModalUninstall`,
+ * so a rejection shows under the danger zone. Retry opens the box again.
  */
 export function useUninstallActions(
   gameInfo: GameInfo,
@@ -49,42 +43,13 @@ export function useUninstallActions(
   const refresh = useLibraryState((s) => s.refresh)
   const showDialogModal = useUiState((s) => s.showDialogModal)
   const { app_name: appName, runner } = gameInfo
-  const isSteam = !hasCapability(runner, 'winePrefixToolsAvailable')
 
   const [showUninstallModal, setShowUninstallModal] = useState(false)
   const allCopiesRow = useRowAction('steamRemoveAllCopies', appName)
   const uninstallRow = useRowAction('uninstall', appName)
 
-  // The route query can take seconds (it looks for the Steam client), and the row
-  // is not busy before its answer: a second click must not start a second uninstall.
-  const starting = useRef(false)
+  const startUninstall = () => setShowUninstallModal(true)
 
-  async function startUninstall() {
-    if (starting.current) return
-    starting.current = true
-    try {
-      await askAndUninstall()
-    } finally {
-      starting.current = false
-    }
-  }
-
-  async function askAndUninstall() {
-    // D-05 (no GameLib confirm) applies only to the delegated steam://uninstall
-    // route, where Steam shows its own dialog. GameLib itself deletes the rest,
-    // so it must confirm them first (66.3 UAT test 5, quick 261112-90h). This
-    // call carries no confirmation: the user gave none.
-    if (isSteam && !(await uninstallNeedsConfirm(appName, runner))) {
-      await uninstallRow.run(() =>
-        window.api.uninstall(appName, runner, false, false)
-      )
-    } else {
-      setShowUninstallModal(true)
-    }
-  }
-
-  // The confirm-modal route runs its uninstall invoke through the same row, so
-  // its rejection shows under the danger zone too (WR-05).
   function runModalUninstall(uninstall: () => Promise<void>) {
     return uninstallRow.run(uninstall)
   }
@@ -158,8 +123,7 @@ export function useUninstallActions(
     startRemoveAllCopies: () => askAndRemoveAll(false),
     uninstallFailed: uninstallRow.phase === 'failed',
     uninstallBusy: uninstallRow.phase === 'busy',
-    // Retry asks the route again, so the modal still opens unless Steam's own
-    // dialog confirms (D-13).
+    // Retry goes back through the box (D-13).
     retryUninstall: startUninstall,
     runModalUninstall,
     removeAllCopiesFailed: allCopiesRow.phase === 'failed',

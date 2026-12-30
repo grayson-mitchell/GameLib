@@ -60,6 +60,8 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   const [gameTitle, setGameTitle] = useState('')
   // quick 261106-s3n: GameLib deletes this Steam game itself (setting ON)
   const [gamelibDelete, setGamelibDelete] = useState(false)
+  // quick 261231-g7a: Steam uninstalls this game, and asks in its own window after this box
+  const [steamAsksNext, setSteamAsksNext] = useState(false)
   // quick 261231-cdj: set for a bridge install, whose whole bottle the uninstall deletes unless the user keeps it
   const [bridgeBottle, setBridgeBottle] = useState<BridgeBottle | null>(null)
   const [removeBridgeBottle, setRemoveBridgeBottle] = useState(false)
@@ -87,6 +89,7 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
       !isDlc && hasCapability(runner, 'installHandOffToClient')
         ? await readSteamDeleteRoute(appName)
         : null
+    setSteamAsksNext(route?.delegated === true && !route.gamelibDelete)
     const bottle = route?.bridgeBottle ?? null
     setBridgeBottle(bottle)
     setRemoveBridgeBottle(
@@ -180,8 +183,8 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
         runner,
         deletePrefixChecked,
         deleteSettingsChecked && !isDlc,
-        // The user accepted this box: what lets GameLib delete a Steam game.
-        true,
+        // What lets GameLib delete a Steam game: the user accepted a box that did not say that Steam will.
+        !steamAsksNext,
         ...shown
       )
       if (isStore(runner, 'sideload') && location.pathname.match(/gamepage/)) {
@@ -305,6 +308,14 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
                 {t(
                   'gamelib:steam.uninstall.cloudSavesKept',
                   'Steam Cloud saves are not touched.'
+                )}
+              </div>
+            )}
+            {steamAsksNext && (
+              <div className="uninstallModalMessage">
+                {t(
+                  'gamelib:steam.uninstall.steamAsksNext',
+                  'Steam asks you to confirm next. If you cancel there, nothing is erased.'
                 )}
               </div>
             )}

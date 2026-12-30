@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-eq7: every Verify result is announced in app, with one wording
+Last activity: 2026-12-31 — Completed quick task 261231-g7a: GameLib's uninstall box opens before Steam's own window
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3016,6 +3016,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-f3g | The game page says that a bridged Auto-Cloud game's saves do not sync; look in the running app owed | 2026-12-31 | 9718af3225 | — | [261231-f3g-say-on-the-game-page-that-a-bridged-game](./quick/261231-f3g-say-on-the-game-page-that-a-bridged-game/) |
 | 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check owed | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
 | 261231-eq7 | Every Verify result shows in app, a system notification only while GameLib is not in front, and a failure with the connection down says offline; live checks owed | 2026-12-31 | 0c28bb66fe | live checks owed | [261231-eq7-verify-results-announced-in-one-consiste](./quick/261231-eq7-verify-results-announced-in-one-consiste/) |
+| 261231-g7a | GameLib's uninstall box, with the settings tick, opens before Steam's own uninstall window; live checks owed | 2026-12-31 | ef69d11064 | live checks owed | [261231-g7a-offer-to-erase-a-game-s-gamelib-settings](./quick/261231-g7a-offer-to-erase-a-game-s-gamelib-settings/) |
 
 ## Deferred Items
 

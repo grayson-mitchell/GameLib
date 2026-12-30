@@ -2,14 +2,7 @@ import { hasCapability, isStore } from 'common/storeCapabilities'
 import { asStoreGame } from 'common/gameInfoNarrowing'
 import './index.css'
 
-import {
-  useContext,
-  CSSProperties,
-  useMemo,
-  useRef,
-  useState,
-  useEffect
-} from 'react'
+import { useContext, CSSProperties, useMemo, useState, useEffect } from 'react'
 
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { faRepeat, faBan, faSyncAlt } from '@fortawesome/free-solid-svg-icons'
@@ -41,7 +34,6 @@ import RemoveCircleIcon from '@mui/icons-material/RemoveCircle'
 import classNames from 'classnames'
 import StoreLogos from 'frontend/components/UI/StoreLogos'
 import UninstallModal from 'frontend/components/UI/UninstallModal'
-import { uninstallNeedsConfirm } from 'frontend/screens/Game/GamePage/actions/steamUninstallConfirm'
 import { getCardStatus, getImageFormatting } from './constants'
 import { observeCardVisibility } from './cardVisibility'
 import { isSteamIncompleteCard } from './steamIncompleteCard'
@@ -376,43 +368,6 @@ const GameCard = ({
     )
   }, [favouriteGames, appName])
 
-  // The route query can take seconds (it looks for the Steam client): a second
-  // click meanwhile must not start a second uninstall.
-  const uninstallStarting = useRef(false)
-
-  const onUninstallClick = async function () {
-    if (uninstallStarting.current) return
-    uninstallStarting.current = true
-    try {
-      await askAndUninstall()
-    } finally {
-      uninstallStarting.current = false
-    }
-  }
-
-  const askAndUninstall = async function () {
-    // A game of another store opens the box at once.
-    if (
-      !hasCapability(runner, 'installHandOffToClient') ||
-      (await uninstallNeedsConfirm(appName, runner))
-    ) {
-      setShowUninstallModal(true)
-      return
-    }
-    // Steam's own window asks. No confirmation is sent: the user gave none.
-    try {
-      await window.api.uninstall(appName, runner, false, false)
-    } catch (error) {
-      window.api.logError(
-        `uninstall failed for ${appName}: ${
-          error instanceof Error
-            ? (error.stack ?? error.message)
-            : String(error)
-        }`
-      )
-    }
-  }
-
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
   const isSteam = hasCapability(runner, 'canBeDelisted')
   // 37-REVIEW W-01: mirrors filterEngine's canonical `isNoStorePageGame`
@@ -576,7 +531,7 @@ const GameCard = ({
     {
       // uninstall
       label: t('button.uninstall'),
-      onclick: onUninstallClick,
+      onclick: () => setShowUninstallModal(true),
       show: isInstalled && !isUpdating && !isPlaying,
       icon: <DeleteForever />
     }

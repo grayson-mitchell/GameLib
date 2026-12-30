@@ -1583,8 +1583,8 @@ fn bridge_bottle_value(bottle: Option<(String, BottleContents)>) -> Value {
     )
 }
 
-/// `getSteamDeleteRoute`'s closed reply: GameLib does not delete and Steam's own dialog does not confirm, so the
-/// renderer shows its modal. `bridge_bottle` is what that modal says about the game's bridge bottle.
+/// `getSteamDeleteRoute`'s closed reply: neither the direct delete of a native install nor Steam's own dialog.
+/// `bridge_bottle` is what the renderer's modal says about the game's bridge bottle.
 fn closed_delete_route(bridge_bottle: Value) -> Value {
     json!({ "gamelibDelete": false, "delegated": false, "bridgeBottle": bridge_bottle })
 }

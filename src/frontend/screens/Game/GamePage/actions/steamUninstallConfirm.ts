@@ -1,17 +1,12 @@
 /**
- * quick 261112-90h (66.3 UAT test 5). Whether an Uninstall must open GameLib's
- * UninstallModal first, from the game page and from the library card.
- *
- * D-05 (no GameLib confirm, Steam's own dialog confirms) holds only for the
- * delegated steam://uninstall route. Bridge, bottle, GameLib-deleted native and
- * unadopted installs are deleted by GameLib itself, so GameLib must confirm
- * them. Which route a native install takes also depends on whether Steam runs
- * (Windows and Linux, quick 261228-ue7), and Rust decides it: this file only
- * reads the answer. Fails closed: only a literal `delegated === true` skips the
- * box.
+ * Who uninstalls a Steam game, for GameLib's UninstallModal. The box always
+ * opens, for every route (quick 261231-g7a): it is where the user chooses
+ * whether the game's settings go. On the delegated steam://uninstall route
+ * Steam's own dialog asks after it. Which route an install takes also depends
+ * on whether Steam runs (Windows and Linux, quick 261228-ue7), and Rust
+ * decides it: this file only reads the answer. Fails closed: only a literal
+ * `delegated === true` counts as Steam's.
  */
-import { hasCapability } from 'common/storeCapabilities'
-import type { Runner } from 'common/types'
 import type { BridgeBottleContents } from 'common/types/steam'
 import { hasExactly, parseBottleContents } from './bridgeBottle'
 
@@ -24,16 +19,10 @@ export type SteamDeleteRoute = {
   bridgeBottle: BridgeBottle | null
 }
 
-/** Closed fallback for a failed route query: never delegated, so the modal opens. */
+/** Closed fallback for a failed route query: never delegated. */
 export const CLOSED_STEAM_DELETE_ROUTE = {
   gamelibDelete: false,
   delegated: false
-}
-
-export function steamUninstallNeedsConfirm(route: unknown): boolean {
-  if (typeof route !== 'object' || route === null) return true
-  const { delegated, gamelibDelete } = route as Record<string, unknown>
-  return !(delegated === true && gamelibDelete !== true)
 }
 
 /** `undefined` for a member that cannot be read, which is not the same as `null`: no bridge bottle. */
@@ -82,14 +71,4 @@ export async function readSteamDeleteRoute(
     bridgeBottle:
       bridgeBottle === undefined ? uncheckedBridgeBottle(appName) : bridgeBottle
   }
-}
-
-/** A game of a store that uninstalls in GameLib always confirms, unasked. */
-export async function uninstallNeedsConfirm(
-  appName: string,
-  runner: Runner
-): Promise<boolean> {
-  if (!hasCapability(runner, 'installHandOffToClient')) return true
-  const route = await readSteamDeleteRoute(appName)
-  return steamUninstallNeedsConfirm(route)
 }
