@@ -243,6 +243,30 @@ int main(void) {
           create("GameLibNoSuchInterface999") == NULL && find(1, NULL) == NULL,
           "unknown version or NULL did not answer NULL");
 
+  /* quick 261230-k7s: Portal (400) asks Steam to check client.dll's signature and loops on
+   * IsAPICallCompleted (slot 11) until the call is done. An empty stub (handle 0) hung it. The check
+   * must complete, and as a failed call: the bridge has verified nothing. */
+  int sig_done = 0;
+  uint8_t sig_failed = 0;
+  void *utils = find(1, "SteamUtils010");
+  if (utils) {
+    uint32_t call[2], poll[3];
+    args[0] = (uint32_t)(uintptr_t)"client.dll";
+    gl_thiscall_n(vslot(utils, 19), utils, args, 1, call);
+    poll[0] = call[0];
+    poll[1] = call[1];
+    poll[2] = (uint32_t)(uintptr_t)&sig_failed;
+    for (int i = 0; i < 100 && !sig_done; i++) {
+      gl_thiscall_n(vslot(utils, 11), utils, poll, 3, out);
+      sig_done = (out[0] & 0xff) != 0;
+      if (!sig_done) Sleep(1);
+    }
+    printf("INFO signature call=0x%08x%08x done=%d failed=%d\n", (unsigned)call[1],
+           (unsigned)call[0], sig_done, sig_failed);
+  }
+  verdict("check_file_signature_completes_failed", sig_done && sig_failed == 1,
+          "CheckFileSignature never completed, or did not complete as a failed call");
+
   char msg[1024];
   memset(msg, 0, sizeof(msg));
   int rc = steam_init(NULL, msg);

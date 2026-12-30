@@ -64,6 +64,7 @@ const CASES = [
   'cr_buffer_zeroed',
   'stub_cr_handle_mint',
   'stub_cr_no_eresult',
+  'stub_cr_io_failure',
   'md_broadcast',
   'md_callresult',
   'md_callresult_failed_flag',

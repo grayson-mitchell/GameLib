@@ -188,6 +188,7 @@ const NAMES = [
   'null_sret_slot',
   'esp_check_detects_mismatch',
   'unknown_version_null',
+  'check_file_signature_completes_failed',
   'steaminternal_init_fails_closed',
   'gameserver_init_v2_fails'
 ]

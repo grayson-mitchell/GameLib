@@ -3228,6 +3228,12 @@ export const CALL_RESULT_DRAIN_RESP_MAX_BYTES = 4 + 8 + 4 + 4 + 4 + 2572
  * size 16. SteamTimelineGamePhaseRecordingExists_t (6001): m_rgchPhaseID[64] @0,
  * m_ulRecordingMS u64 @64, m_ulLongestClipMS u64 @72, m_unClipCount u32 @80,
  * m_unScreenshotCount u32 @84, size 88.
+ *
+ * ISteamUtils::CheckFileSignature (Portal, 400) is asked for client.dll at boot, and the engine loops on
+ * IsAPICallCompleted until it is done (quick 261230-k7s). Its CheckFileSignature_t (705) is one enum,
+ * m_eCheckFileSignature u32 @0, where 0 already means "invalid signature". The bridge has checked
+ * nothing, so it must not claim any of the enum's answers: `ioFailure` completes the call with the
+ * failed flag set instead. Source then refuses VAC-secured servers and carries on.
  */
 export interface StubFailedCallResult {
   /** Callback id of the result struct. */
@@ -3236,6 +3242,14 @@ export interface StubFailedCallResult {
   size: number
   /** Byte offset of m_eResult inside it, or null when the struct has none. */
   eResultOffset: number | null
+  /** Completes the call itself as failed (pbFailed / bIOFailure). Needs a null eResultOffset. */
+  ioFailure?: true
+}
+const CHECK_FILE_SIGNATURE: StubFailedCallResult = {
+  id: 705,
+  size: 4,
+  eResultOffset: null,
+  ioFailure: true
 }
 const SUGC_QUERY_COMPLETED: StubFailedCallResult = {
   id: 3401,
@@ -3257,15 +3271,28 @@ export const STUB_FAILED_CALL_RESULTS: Readonly<
     id: 6001,
     size: 88,
     eResultOffset: null
-  }
+  },
+  'SteamUtils005.CheckFileSignature': CHECK_FILE_SIGNATURE,
+  'SteamUtils007.CheckFileSignature': CHECK_FILE_SIGNATURE,
+  'SteamUtils008.CheckFileSignature': CHECK_FILE_SIGNATURE,
+  'SteamUtils009.CheckFileSignature': CHECK_FILE_SIGNATURE,
+  'SteamUtils010.CheckFileSignature': CHECK_FILE_SIGNATURE
 }
 /** k_EResultFail. */
 const STUB_RESULT_FAIL = 2
 
 /** C expression minting a handle that completes at once as this failure. */
 function stubFailCallResultExpr(r: StubFailedCallResult): string {
-  const off =
-    r.eResultOffset === null ? 'GL_STUB_CR_NO_ERESULT' : `${r.eResultOffset}u`
+  if (r.ioFailure && r.eResultOffset !== null) {
+    throw new Error(
+      `stub call result ${r.id}: ioFailure and an eResultOffset exclude each other`
+    )
+  }
+  const off = r.ioFailure
+    ? 'GL_STUB_CR_IO_FAILURE'
+    : r.eResultOffset === null
+      ? 'GL_STUB_CR_NO_ERESULT'
+      : `${r.eResultOffset}u`
   return `gl_stub_fail_call_result(${r.id}, ${r.size}u, ${off})`
 }
 
@@ -4523,22 +4550,26 @@ static int gl_md_get_api_call_result(uint64_t h, void *out, int cub,
  * manual-dispatch mode, announced with a 703; without manual dispatch it is
  * also held so a CCallResult registered after this returns still gets it.
  * A struct with no m_eResult passes GL_STUB_CR_NO_ERESULT as the offset and
- * completes with an all-zero body (quick 261223-vkt).
+ * completes with an all-zero body (quick 261223-vkt). GL_STUB_CR_IO_FAILURE does
+ * the same with the failed flag set (quick 261230-k7s).
  * Called with NO lock held. Returns 0 only for an impossible layout. */
 #define GL_STUB_CR_NO_ERESULT 0xFFFFFFFFu
+#define GL_STUB_CR_IO_FAILURE 0xFFFFFFFEu
 static GL_CB_SEQ_T gl_stub_cr_seq;
 static uint64_t gl_stub_fail_call_result(int32_t id, uint32_t cub, uint32_t eresult_off) {
   uint8_t body[GL_CR_HELD_MAX_BYTES];
   uint32_t now = gl_cb_now_ms();
   uint32_t fail = ${STUB_RESULT_FAIL};
+  uint32_t failed = eresult_off == GL_STUB_CR_IO_FAILURE ? 1u : 0u;
   uint64_t h;
+  if (failed) eresult_off = GL_STUB_CR_NO_ERESULT;
   if (cub > GL_CR_HELD_MAX_BYTES) return 0;
   if (eresult_off != GL_STUB_CR_NO_ERESULT && (cub < 4 || eresult_off > cub - 4)) return 0;
   h = 0x474C000000000000ULL | (uint64_t)(uint32_t)GL_CB_ATOMIC_INC(&gl_stub_cr_seq);
   gl_cb_zero(body, (uint32_t)sizeof(body));
   if (eresult_off != GL_STUB_CR_NO_ERESULT) memcpy(body + eresult_off, &fail, 4);
-  gl_md_store_result(h, id, 0, cub, body, now);
-  if (!gl_md_enabled) gl_cr_hold(h, id, 0, cub, body, now);
+  gl_md_store_result(h, id, failed, cub, body, now);
+  if (!gl_md_enabled) gl_cr_hold(h, id, failed, cub, body, now);
   return h;
 }
 

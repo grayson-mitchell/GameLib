@@ -2991,6 +2991,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-dbx | Bridge launches carry the arguments Steam starts the game with (Portal needs `-game portal`) | 2026-12-30 | (this commit) | Live check owed | [261230-dbx-bridge-launches-carry-steams-arguments](./quick/261230-dbx-bridge-launches-carry-steams-arguments/) |
 | 261230-bsh | Bottled Steam Setup installs silently, starts Steam, shows its update and waits for the sign-in before the deferred install resumes | 2026-12-30 | (this commit) | live check passed | [261230-bsh-bottled-steam-setup-hand-off](./quick/261230-bsh-bottled-steam-setup-hand-off/) |
 | 261230-f4k | The 32-bit Steam shim exports the eight names Portal and other Source engine games import | 2026-12-30 | (this commit) | Live check owed | [261230-f4k-x86-shim-source-engine-exports](./quick/261230-f4k-x86-shim-source-engine-exports/) |
+| 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check owed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 
 ## Deferred Items
