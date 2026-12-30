@@ -22,6 +22,7 @@
 pub mod capture;
 pub(crate) mod console;
 pub mod end;
+pub mod followed;
 pub mod owed;
 pub mod readopt;
 pub mod record;

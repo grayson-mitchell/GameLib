@@ -73,6 +73,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
 use gamelib_core::shutdown::Registrant;
+use gamelib_launch::game::record::RecordMember;
 use serde_json::{json, Value};
 
 pub use gamelib_launch::CancellationToken;
@@ -229,6 +230,11 @@ pub struct WatchRegistry {
 
 impl WatchRegistry {
     pub fn new() -> WatchRegistry {
+        WatchRegistry::default()
+    }
+
+    /// The production registry, which keeps a record of each followed game under `app_folder`.
+    pub fn keeping(_app_folder: std::path::PathBuf) -> WatchRegistry {
         WatchRegistry::default()
     }
 
@@ -740,6 +746,8 @@ pub enum FollowKind {
     Early,
     /// The leader exited after the early window: one confirm scan, then follow what it finds or end.
     Late,
+    /// A game followed again at boot (quick 261231-fqv).
+    Resumed,
 }
 
 impl FollowKind {
@@ -747,6 +755,7 @@ impl FollowKind {
         match self {
             FollowKind::Early => "early",
             FollowKind::Late => "late",
+            FollowKind::Resumed => "resumed",
         }
     }
 }
@@ -822,6 +831,8 @@ pub struct Handoff {
     /// Called once when the follow is over and the game with it, a Stop included (quick 261229-txd: the after
     /// script). Not called when GameLib is quitting, nor by a follow that never started.
     pub on_end: Option<Box<dyn FnOnce() + Send + 'static>>,
+    /// The processes a resumed follow has proven ([`FollowKind::Resumed`]); empty for every other follow.
+    pub known: Vec<RecordMember>,
 }
 
 /// What the follow itself calls, taken out of the [`Handoff`] so the loop owns it (90.5-10).
@@ -1930,6 +1941,8 @@ mod tests {
         acf_args: Mutex<Vec<Value>>,
         /// Every `steamRequestNotice` payload, with the number of status frames sent before it.
         notices: Mutex<Vec<(usize, Value)>>,
+        /// The pids that are alive, each stamped its number plus 1000.
+        alive: Vec<u32>,
     }
 
     impl LaunchOwner for Fake {
@@ -2066,8 +2079,8 @@ mod tests {
         }
     }
     impl StampedKill for Fake {
-        fn stamp_of(&self, _pid: u32) -> Option<u64> {
-            None
+        fn stamp_of(&self, pid: u32) -> Option<u64> {
+            self.alive.contains(&pid).then(|| u64::from(pid) + 1_000)
         }
         fn signal(&self, _pid: u32, _stamp: u64, _sig: Signal) -> Result<Signalled, String> {
             Ok(Signalled::Gone)
@@ -2781,8 +2794,11 @@ mod tests {
         use gamelib_store::host::StoreHost;
         use gamelib_store::json::Json;
 
+        use gamelib_launch::game::followed::{write_followed, FollowedGame, FOLLOWED_VERSION};
+
         use crate::adoption::AcfParse;
-        use crate::ctx::{HostParts, Hosts};
+        use crate::ctx::{bind_shutdown_only, HostParts, Hosts, Installed};
+        use crate::ops::OpRegistry;
         use crate::direct::{
             push_notice, DirectGames, DirectHost, DirectRun, KnownFixDrm, LaunchPics, OnDirectExit,
             SteamBottle,
@@ -2866,10 +2882,14 @@ mod tests {
         }
 
         fn assembled(fake: &Arc<Fake>) -> Hosts {
+            assembled_over(fake, host(fake).stop)
+        }
+
+        fn assembled_over(fake: &Arc<Fake>, stop: StopHost) -> Hosts {
             let stubs = Arc::new(Unreached);
             Hosts::assemble(HostParts {
                 enricher: Enricher::new(stubs.clone(), stubs.clone()),
-                stop: host(fake).stop,
+                stop,
                 direct: DirectHost {
                     pics: stubs.clone(),
                     known_fix: stubs.clone(),
@@ -3063,6 +3083,42 @@ mod tests {
                 .iter()
                 .map(|(_, payload)| payload[field].clone())
                 .collect()
+        }
+
+        /// Quick 261231-fqv: the boot pass follows a recorded game again, over the hosts the app runs with.
+        #[test]
+        fn the_boot_pass_follows_a_recorded_game_again() {
+            let dir = tempfile::tempdir().expect("a temp app folder");
+            let fake = Arc::new(Fake {
+                alive: vec![4321],
+                ..Fake::default()
+            });
+            write_followed(
+                dir.path(),
+                &FollowedGame {
+                    version: FOLLOWED_VERSION,
+                    app_id: "900300".to_string(),
+                    pids: vec![RecordMember {
+                        pid: 4321,
+                        stamp: 5321,
+                    }],
+                },
+            )
+            .expect("a record");
+            let mut stop = host(&fake).stop;
+            stop.watches = Arc::new(WatchRegistry::keeping(dir.path().to_path_buf()));
+            let installed = Installed {
+                base: ctx(&fake, "darwin"),
+                hosts: assembled_over(&fake, stop),
+                bind: Arc::new(bind_shutdown_only),
+            };
+            let registry = OpRegistry::new(Shutdown::new());
+            assert_eq!(crate::ops::boot(&installed, &registry), Ok(0));
+            assert!(installed.hosts.watch.stop.watches.get("900300").is_some());
+            assert_eq!(
+                registry.exit_drain(Duration::from_secs(5)),
+                Vec::<&str>::new()
+            );
         }
 
         /// The only test of this binary that installs the process's Steam services.

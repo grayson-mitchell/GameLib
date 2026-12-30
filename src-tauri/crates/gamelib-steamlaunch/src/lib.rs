@@ -79,6 +79,8 @@ pub mod play_time;
 pub mod ports;
 // The process scan Stop reads (90.2-11).
 pub mod procscan;
+// What a running watch keeps for the next start, and the boot step that follows a game again (quick 261231-fqv).
+pub mod resume;
 // The Tauri-free production port implementations (90.2-05; 90.2-11 and 90.2-17 wire two methods).
 pub mod prod;
 // The route verdict (90.2-15).
