@@ -28,7 +28,8 @@ import { getInstallInfo } from 'frontend/helpers'
  * renderer.
  *
  * Quick 261230-qo8: the same harness also covers the add-on list an install sends. legendary answers `app_name: null`
- * for an owned add-on with nothing to install, and the shell refuses a call that carries one.
+ * for an owned add-on with nothing to install, and the shell refuses a call that carries one. Whatever the reason, a
+ * refused install is said to the user; the rejection itself can quote the call, so it is neither shown nor logged.
  */
 
 // Empty resources: t(key, default) returns the English default.
@@ -475,6 +476,88 @@ describe('a save that fails', () => {
     await press(view.getByText('Install'))
     expect(argsOf('install')).toHaveLength(1)
     expect(onDismiss).toHaveBeenCalled()
+  })
+})
+
+/** Quick 261230-qo8: the shell can refuse an install call; the user reads that the install did not start. */
+describe('an install call that is refused', () => {
+  const planted = 'PLANTED-MARKER'
+  const notStarted =
+    "GameLib couldn't start the install of A Game, so nothing was downloaded. Try again. If it keeps failing, the log has the details."
+
+  const refuse = () => Promise.reject(new Error(planted))
+  const accept = () => undefined
+
+  beforeEach(() => {
+    mockShowDialogModal.mockClear()
+    answers.install = refuse
+  })
+
+  test.each(dialogs)('$name says so in a dialog', async ({ mount, button }) => {
+    const { view } = await mount()
+    await press(view.getByText(button))
+
+    expect(argsOf('install')).toHaveLength(1)
+    expect(mockShowDialogModal.mock.calls).toEqual([
+      [
+        {
+          showDialog: true,
+          type: 'ERROR',
+          title: 'Installation Failed',
+          message: notStarted
+        }
+      ]
+    ])
+    expect(argsOf('logError')).toHaveLength(1)
+    const logged = JSON.stringify(argsOf('logError'))
+    expect(logged).toContain('game')
+    expect(logged).toContain('legendary')
+    expect(logged).not.toContain(planted)
+    expect(JSON.stringify(mockShowDialogModal.mock.calls)).not.toContain(
+      planted
+    )
+  })
+
+  // No DialogHandler is mounted under /console, so the overlay says it itself.
+  test('Console Mode says so in the overlay and stays open', async () => {
+    const { view, onDismiss } = await mountConsole()
+    expect(view.queryByRole('alert')).toBeNull()
+    await press(view.getByText('Install'))
+
+    expect(view.getByRole('alert').textContent).toBe(notStarted)
+    expect(onDismiss).not.toHaveBeenCalled()
+    expect(argsOf('logError')).toHaveLength(1)
+    expect(JSON.stringify(argsOf('logError'))).not.toContain(planted)
+
+    answers.install = accept
+    await press(view.getByText('Install'))
+    expect(argsOf('install')).toHaveLength(2)
+    expect(onDismiss).toHaveBeenCalled()
+    expect(view.queryByRole('alert')).toBeNull()
+  })
+
+  test.each(dialogs)(
+    '$name shows no dialog for an accepted install',
+    async ({ mount, button }) => {
+      answers.install = accept
+      const { view } = await mount()
+      await press(view.getByText(button))
+
+      expect(argsOf('install')).toHaveLength(1)
+      expect(mockShowDialogModal).not.toHaveBeenCalled()
+      expect(argsOf('logError')).toHaveLength(0)
+    }
+  )
+
+  test('Console Mode dismisses an accepted install with no line', async () => {
+    answers.install = accept
+    const { view, onDismiss } = await mountConsole()
+    await press(view.getByText('Install'))
+
+    expect(argsOf('install')).toHaveLength(1)
+    expect(onDismiss).toHaveBeenCalled()
+    expect(view.queryByRole('alert')).toBeNull()
+    expect(argsOf('logError')).toHaveLength(0)
   })
 })
 

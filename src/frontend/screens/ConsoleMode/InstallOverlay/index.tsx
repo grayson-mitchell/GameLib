@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import './index.scss'
 
 import { install, writeConfig } from 'frontend/helpers'
+import { installNotStartedMessage } from 'frontend/helpers/library'
 import { hasProgress } from 'frontend/hooks/hasProgress'
 
 import { useSteamBottleEligibility } from 'frontend/screens/Library/components/InstallModal/steamEligibilityProbe'
@@ -163,8 +164,10 @@ export default function InstallOverlay({
   const installButtonRef = useRef<HTMLButtonElement | null>(null)
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null)
   const setupSteamButtonRef = useRef<HTMLButtonElement | null>(null)
-  // No DialogHandler is mounted under /console, so a failed save is said here.
+  // No DialogHandler is mounted under /console, so a failed save and a refused
+  // install are said here.
   const [saveFailed, setSaveFailed] = useState(false)
+  const [installRefused, setInstallRefused] = useState(false)
   const [steamReady, setSteamReady] = useState(false)
   const [steamTargetPath, setSteamTargetPath] = useState<string | undefined>()
   const [steamBlocked, setSteamBlocked] =
@@ -331,6 +334,7 @@ export default function InstallOverlay({
     }
     try {
       setSaveFailed(false)
+      setInstallRefused(false)
       if (!isWin && wineVersion) {
         try {
           await writeConfig({
@@ -345,7 +349,7 @@ export default function InstallOverlay({
           return
         }
       }
-      void install({
+      const answer = await install({
         gameInfo: game,
         previousProgress: null,
         progress,
@@ -355,6 +359,10 @@ export default function InstallOverlay({
         t,
         showDialogModal: () => null
       })
+      if (answer?.status === 'error') {
+        setInstallRefused(true)
+        return
+      }
       onDismiss()
     } catch (err) {
       window.api.logError(`Console Mode install failed: ${String(err)}`)
@@ -601,9 +609,11 @@ export default function InstallOverlay({
               </div>
             </div>
 
-            {saveFailed && (
+            {(saveFailed || installRefused) && (
               <p className="consoleModalReason" role="alert">
-                {settingsSaveFailedMessage(game.title, tGamelib)}
+                {saveFailed
+                  ? settingsSaveFailedMessage(game.title, tGamelib)
+                  : installNotStartedMessage(game.title, tGamelib)}
               </p>
             )}
 

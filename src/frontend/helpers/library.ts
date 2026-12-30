@@ -17,6 +17,17 @@ import { isStore } from 'common/storeCapabilities'
 
 const storage: Storage = window.localStorage
 
+/**
+ * What the user is told when the backend refuses an install call. Nothing was queued, so nothing was downloaded.
+ */
+export function installNotStartedMessage(title: string, t: TFunction): string {
+  return t(
+    'gamelib:installFlows.installNotStartedMessage',
+    "GameLib couldn't start the install of {{title}}, so nothing was downloaded. Try again. If it keeps failing, the log has the details.",
+    { title }
+  )
+}
+
 type InstallArgs = {
   gameInfo: GameInfo
   installPath: string
@@ -89,18 +100,31 @@ async function install({
     storage.removeItem(appName)
   }
 
-  return window.api.install({
-    appName,
-    path: installPath,
-    installDlcs,
-    sdlList,
-    installLanguage,
-    runner,
-    platformToInstall,
-    gameInfo,
-    build,
-    branch
-  })
+  try {
+    await window.api.install({
+      appName,
+      path: installPath,
+      installDlcs,
+      sdlList,
+      installLanguage,
+      runner,
+      platformToInstall,
+      gameInfo,
+      build,
+      branch
+    })
+  } catch {
+    // The refusal can quote the call, so it is neither logged nor shown.
+    window.api.logError(`Install of ${appName} (${runner}) was refused`)
+    showDialogModal({
+      showDialog: true,
+      type: 'ERROR',
+      title: t('translation:notify.install.failed', 'Installation Failed'),
+      message: installNotStartedMessage(gameInfo.title, t)
+    })
+    const refused: LaunchResult = { status: 'error' }
+    return refused
+  }
 }
 
 function handleStopInstallation(

@@ -514,27 +514,40 @@ fn queued_element(kind: Enqueueing, mut params: Value, now_ms: u64) -> Value {
     })
 }
 
+/// Why an `install` or `updateGame` call was refused. These are the whole text of its `gamelib.log` line: nothing from the
+/// call goes into it, because the file is one users upload.
+const REFUSED_ARGS: &str = "the arguments are not valid";
+const REFUSED_NOT_READY: &str = "the download manager is not ready";
+const REFUSED_CLOSED: &str = "the download manager has stopped";
+const REFUSED_BUSY: &str = "the download manager is busy";
+
 /// The body of the native `install` and `updateGame` handlers: validates, builds the element and hands it to the actor. It
-/// answers once the element is queued, not once the game is installed.
+/// answers once the element is queued, not once the game is installed. Every refusal writes one warning through `log`.
 async fn enqueue_call(
     slot: &'static Slot,
     kind: Enqueueing,
     args: Vec<Value>,
+    log: impl Fn(&str) + Send,
 ) -> Result<Value, String> {
     let (channel, valid) = match kind {
         Enqueueing::Install => ("install", downloads_native::valid_install_args(&args)),
         Enqueueing::Update => ("updateGame", downloads_native::valid_update_args(&args)),
     };
+    let refused = |reason: &str| log(&format!("WARN: {channel} refused: {reason}"));
     if !valid {
-        shell_eprintln!("[shell] native invoke rejected: {channel}");
+        refused(REFUSED_ARGS);
         return Err(native_router::invalid_args(
             channel,
             &["0"],
             &["invalid_args"],
         ));
     }
-    let handle = slot.get().ok_or_else(|| not_ready(channel))?;
+    let Some(handle) = slot.get() else {
+        refused(REFUSED_NOT_READY);
+        return Err(not_ready(channel));
+    };
     let Some(params) = args.into_iter().next() else {
+        refused(REFUSED_ARGS);
         return Err(native_router::invalid_args(channel, &[], &["too_small"]));
     };
     let queued = queued_element(kind, params, now_ms());
@@ -544,19 +557,35 @@ async fn enqueue_call(
             downloads_native::note_queued_update(&queued);
             Ok(Value::Null)
         }
-        Ok(Err(_)) => Err([channel, ":closed"].concat()),
-        Err(_) => Err([channel, ":busy"].concat()),
+        Ok(Err(_)) => {
+            refused(REFUSED_CLOSED);
+            Err([channel, ":closed"].concat())
+        }
+        Err(_) => {
+            refused(REFUSED_BUSY);
+            Err([channel, ":busy"].concat())
+        }
     }
 }
 
 /// The native `install` handler.
 pub(crate) fn install_game(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(enqueue_call(&HANDLE, Enqueueing::Install, args))
+    Box::pin(enqueue_call(
+        &HANDLE,
+        Enqueueing::Install,
+        args,
+        crate::shell_log,
+    ))
 }
 
 /// The native `updateGame` handler.
 pub(crate) fn update_game(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
-    Box::pin(enqueue_call(&HANDLE, Enqueueing::Update, args))
+    Box::pin(enqueue_call(
+        &HANDLE,
+        Enqueueing::Update,
+        args,
+        crate::shell_log,
+    ))
 }
 
 fn queue_information_in(slot: &Slot, args: &[Value]) -> Result<Value, String> {
@@ -961,11 +990,101 @@ mod tests {
     }
 
     fn call(slot: &'static Slot, kind: Enqueueing, args: Vec<Value>) -> Result<Value, String> {
-        tokio::runtime::Builder::new_current_thread()
+        call_logged(slot, kind, args).0
+    }
+
+    /// [`call`] with the lines it logged, on a paused clock so a full channel is not waited out for real.
+    fn call_logged(
+        slot: &'static Slot,
+        kind: Enqueueing,
+        args: Vec<Value>,
+    ) -> (Result<Value, String>, Vec<String>) {
+        let lines = std::sync::Mutex::new(Vec::new());
+        let log = |line: &str| lines.lock().unwrap().push(line.to_owned());
+        let answer = tokio::runtime::Builder::new_current_thread()
             .enable_time()
+            .start_paused(true)
             .build()
             .expect("a runtime")
-            .block_on(enqueue_call(slot, kind, args))
+            .block_on(enqueue_call(slot, kind, args, log));
+        (answer, lines.into_inner().unwrap())
+    }
+
+    const BOTH_KINDS: [(Enqueueing, &str); 2] = [
+        (Enqueueing::Install, "install"),
+        (Enqueueing::Update, "updateGame"),
+    ];
+
+    /// Quick 261230-qo8: the refusal is in `gamelib.log`, with the channel and the reason and nothing from the call.
+    #[test]
+    fn a_call_with_a_null_add_on_is_refused_and_logged_without_its_content() {
+        let (slot, mut ends) = filled(4);
+        let mut planted = params();
+        planted["installDlcs"] = json!([null]);
+        planted["path"] = json!("/Users/planted-path/Games");
+        planted["gameInfo"]["title"] = json!("Planted Title");
+        for (kind, channel) in BOTH_KINDS {
+            let (answer, lines) = call_logged(slot, kind, vec![planted.clone()]);
+            assert_eq!(
+                answer,
+                Err(native_router::invalid_args(
+                    channel,
+                    &["0"],
+                    &["invalid_args"]
+                ))
+            );
+            assert_eq!(
+                lines,
+                [format!(
+                    "WARN: {channel} refused: the arguments are not valid"
+                )]
+            );
+            assert!(!lines[0].to_ascii_lowercase().contains("planted"));
+        }
+        assert!(drain(&mut ends).is_empty());
+    }
+
+    #[test]
+    fn each_other_refusal_logs_its_own_reason_once() {
+        let empty: &'static Slot = Box::leak(Box::new(Slot::new()));
+        let (closed, ends) = filled(4);
+        drop(ends);
+        let (full, _ends) = filled(1);
+        full.get().unwrap().try_send(Command::Pause).unwrap();
+        for (kind, channel) in BOTH_KINDS {
+            for (slot, error, reason) in [
+                (
+                    empty,
+                    not_ready(channel),
+                    "the download manager is not ready",
+                ),
+                (
+                    closed,
+                    [channel, ":closed"].concat(),
+                    "the download manager has stopped",
+                ),
+                (
+                    full,
+                    [channel, ":busy"].concat(),
+                    "the download manager is busy",
+                ),
+            ] {
+                let (answer, lines) = call_logged(slot, kind, vec![params()]);
+                assert_eq!(answer, Err(error));
+                assert_eq!(lines, [format!("WARN: {channel} refused: {reason}")]);
+            }
+        }
+    }
+
+    #[test]
+    fn an_accepted_call_logs_nothing_and_queues_one_element() {
+        let (slot, mut ends) = filled(4);
+        for (kind, _) in BOTH_KINDS {
+            let (answer, lines) = call_logged(slot, kind, vec![params()]);
+            assert_eq!(answer, Ok(Value::Null));
+            assert!(lines.is_empty(), "{lines:?}");
+            only_element(&mut ends);
+        }
     }
 
     fn only_element(ends: &mut ActorEnds) -> Value {
