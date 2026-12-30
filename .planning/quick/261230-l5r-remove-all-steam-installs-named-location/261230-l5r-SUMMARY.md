@@ -202,7 +202,10 @@ options…"), then the Mac one from Steam itself. The other way round does not w
 - 6 passed: started from Steam, the button stayed live, Yes gave the running notice, and the log says nothing was removed.
 - 7 passed: both folders, Steam's manifest and the bottle `GameLibSteamBridge-264160` were gone on disk, the other GameLib bottles stayed,
   and Steam offered Install without a restart (log: UninstallApp accepted). The message count was not reported.
-- Still owed: 1, 5, 8, 9, 10, 11.
+- 1, 5, 8, 9 and 10 passed in a second round the same evening (operator's report). For 8, the log says the Windows version was swept and
+  the Mac one handed to `steam://uninstall`; afterwards the bottle was gone on disk and the Mac install still there. For 9, the ordinary
+  Uninstall took the Windows version first, then the Mac one.
+- 11 not run: two games sharing a Mac folder is hard to set up, and it changes one line of the box. No live check is owed.
 
 1. Open a Steam game with one install, Install tab: there is no "Remove all Steam installs…". Uninstall is there.
 2. Open the game with two installs: the button is there, and the page opened as fast as before.
