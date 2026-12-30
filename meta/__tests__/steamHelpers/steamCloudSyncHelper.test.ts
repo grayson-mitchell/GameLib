@@ -221,7 +221,8 @@ describeDarwinOnly(
       itArm64Only.each([
         ['synchronized', '', 2],
         ['only local changes waiting to upload', 'state=5', 5],
-        ['a sync that stays busy for several polls', 'polls=8', 2]
+        ['a sync that stays busy for several polls', 'polls=8', 2],
+        ['a sync too short to be seen running', 'known=1 polls=0', 2]
       ])(
         'is ready after %s, with one Down sync and flags 0',
         (_name, scenario, state) => {
@@ -245,7 +246,19 @@ describeDarwinOnly(
         ['files not current', 'latest=0', 'not-synced'],
         ['state still pending in cloud', 'state=4', 'not-synced'],
         ['state still in progress', 'state=3', 'not-synced'],
-        ['SynchronizeApp returning false', 'accept=0', 'refused']
+        ['SynchronizeApp returning false', 'accept=0', 'refused'],
+        // An app synced earlier keeps reading state 2 / latest 1 (known=1), so
+        // only Steam's own result tells a failed download from a good one.
+        ['a failed result', 'known=1 polls=0 result=2', 'not-synced'],
+        ['no result at all', 'known=1 polls=0 result=0', 'not-synced'],
+        ["another app's result", 'known=1 cbapp=401', 'not-synced'],
+        ['a result of another size', 'known=1 cblen=8', 'not-synced'],
+        [
+          'only an OK queued before the sync',
+          'known=1 stale=1 result=0',
+          'not-synced'
+        ],
+        ['a logon lost during the sync', 'known=1 logon=2', 'not-synced']
       ])('is not ready on %s', (_name, scenario, reason) => {
         const res = sync(scenario)
         expect(res.status).toBe(0)
@@ -315,7 +328,13 @@ describeDarwinOnly(
 
       itArm64Only.each([
         ['Steam is not running', 'pipe=0', 'steam-not-running'],
-        ['nobody is signed in', 'user=0', 'not-signed-in']
+        ['nobody is signed in', 'user=0', 'not-signed-in'],
+        ['Steam is not logged on', 'known=1 logon=0', 'not-logged-on'],
+        [
+          'the logon read is missing',
+          'nologon=1',
+          'method-unverified:BLoggedOn'
+        ]
       ])('is unavailable when %s', (_name, scenario, reason) => {
         const res = sync(scenario)
         expect(res.status).toBe(2)

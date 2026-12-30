@@ -1659,9 +1659,9 @@ static uint64_t gl_rs_file_write_async(uint16_t ord, uint16_t slot, const char *
   return h;
 }
 
-/* Reads \`g_rs_req\` chunk by chunk (u32 offset at \`offsetAt\`) into a private
- * buffer; \`dst\` is written only when every byte arrived. Caller holds the lock. */
-static uint32_t gl_rs_read_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst) {
+/* One attempt of gl_rs_read_locked. \`*partial\` is 1 when it failed after the
+ * first chunk had arrived. */
+static uint32_t gl_rs_read_once_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst, int *partial) {
   uint8_t *tmp = NULL;
   uint32_t total = 0, off = 0, result = 0;
   for (;;) {
@@ -1686,7 +1686,19 @@ static uint32_t gl_rs_read_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, 
     }
   }
   free(tmp);
+  *partial = result == 0 && off > 0;
   return result;
+}
+
+/* Reads \`g_rs_req\` chunk by chunk (u32 offset at \`offsetAt\`) into a private
+ * buffer; \`dst\` is written only when every byte arrived. Caller holds the lock.
+ * A reconnect half way loses the helper's snapshot, and a read answered 0 looks
+ * like an empty save, so a read that broke off is started once more from 0. */
+static uint32_t gl_rs_read_locked(uint16_t ord, uint16_t slot, uint32_t reqLen, uint32_t offsetAt, uint32_t want, void *dst) {
+  int partial = 0;
+  uint32_t n = gl_rs_read_once_locked(ord, slot, reqLen, offsetAt, want, dst, &partial);
+  if (partial) n = gl_rs_read_once_locked(ord, slot, reqLen, offsetAt, want, dst, &partial);
+  return n;
 }
 
 static int32_t gl_rs_file_read(uint16_t ord, uint16_t slot, const char *name, void *data, int32_t len) {
@@ -1736,12 +1748,13 @@ static int gl_rs_stream_find_locked(uint64_t h) {
 }
 
 static uint64_t gl_rs_stream_open(uint16_t ord, uint16_t slot, const char *name) {
-  uint64_t h = 0;
+  uint64_t h = GL_RS_STREAM_INVALID; /* what a game tests for */
   uint32_t got = 0;
   AcquireSRWLockExclusive(&g_bridge_lock);
   uint32_t reqLen = gl_rs_put_name(0, name);
   if (gl_rs_send_once_locked(ord, slot, reqLen, &got) && got == 8) memcpy(&h, g_rs_reply, 8);
-  if (h != 0 && h != GL_RS_STREAM_INVALID) {
+  if (h == 0) h = GL_RS_STREAM_INVALID;
+  if (h != GL_RS_STREAM_INVALID) {
     int i;
     for (i = 0; i < GL_RS_STREAMS && g_rs_streams[i].used; i++) {}
     if (i < GL_RS_STREAMS) {

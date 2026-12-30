@@ -4048,6 +4048,7 @@ describe('bridge transport serialization (WR-04)', () => {
     // their callers hold; every call of each is checked for that below.
     const sendOnce = spanOf('static int gl_rs_send_once_locked(')
     const readLocked = spanOf('static uint32_t gl_rs_read_locked(')
+    const readOnce = spanOf('static uint32_t gl_rs_read_once_locked(')
     const lockedCalls = callsOutsideDefinition('bridge_transact_locked')
     // 58-12: a large-response stub (58-06 `large`) calls the locked path
     // directly, but only with the lock held across the call.
@@ -4059,20 +4060,31 @@ describe('bridge transport serialization (WR-04)', () => {
         (i) => !within(i, readLocked)
       )
     ]
+    // The single-attempt read has one caller, which runs under the lock.
+    for (const i of allIndices('gl_rs_read_once_locked(')) {
+      expect(within(i, readOnce) || within(i, readLocked)).toBe(true)
+    }
     expect(heldByCaller.length).toBeGreaterThan(0)
     for (const i of [
       ...lockedCalls.filter(
         (j) =>
-          !within(j, transact) && !within(j, sendOnce) && !within(j, readLocked)
+          !within(j, transact) && !within(j, sendOnce) && !within(j, readOnce)
       ),
       ...heldByCaller
     ]) {
       const fnStart = code.lastIndexOf('\nstatic ', i)
-      const held = code.slice(fnStart, i)
-      expect(held).toContain('AcquireSRWLockExclusive(&g_bridge_lock);')
-      expect(code.slice(i, code.indexOf('\n}', i))).toContain(
-        'ReleaseSRWLockExclusive(&g_bridge_lock);'
+      const before = code.slice(fnStart, i)
+      const acq = before.lastIndexOf('AcquireSRWLockExclusive(&g_bridge_lock);')
+      // Held AT the call: taken in this function and not released since.
+      expect(acq).toBeGreaterThan(-1)
+      expect(acq).toBeGreaterThan(
+        before.lastIndexOf('ReleaseSRWLockExclusive(&g_bridge_lock);')
       )
+      const after = code.slice(i, code.indexOf('\n}', i))
+      const rel = after.indexOf('ReleaseSRWLockExclusive(&g_bridge_lock);')
+      expect(rel).toBeGreaterThan(-1)
+      // No way out between them that would leave the lock held.
+      expect(before.slice(acq) + after.slice(0, rel)).not.toMatch(/\breturn\b/)
     }
 
     const onceCalls = callsOutsideDefinition('bridge_transact_once')
@@ -5788,7 +5800,10 @@ describe('58-06 extended wire kinds (in-buffer, in-struct, out-struct, capBytes,
     expect(wired).toBeGreaterThan(100)
     expect(cases).toHaveLength(wired)
     for (const block of cases) {
-      expect(block).toContain('if (!g_bd_cloud_ready) {')
+      const gate = block.indexOf('if (!g_bd_cloud_ready) {')
+      expect(gate).toBeGreaterThan(-1)
+      // The gate comes before anything that could reach Steam.
+      expect(block.indexOf('g_bd_flat_')).toBeGreaterThan(gate)
     }
   })
 

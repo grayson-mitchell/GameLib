@@ -30,9 +30,12 @@
  *       R: cloud-disabled | conflict | not-synced | refused | timeout
  *   {"result":"unavailable","reason":"..."}                                          exit 2
  *   {"result":"usage","error":"..."}                                                 exit 64
- * ready is 1 only when, after the sync stopped running, HaveLatestFilesLocally
- * reads 1, there are no conflicting timestamps and the sync state is 2
- * (synchronized) or 5 (only local changes waiting to upload).
+ * ready is 1 only when Steam posted its own "sync finished" callback for this
+ * app with result OK, was logged on before and after, and then
+ * HaveLatestFilesLocally reads 1, there are no conflicting timestamps and the
+ * sync state is 2 (synchronized) or 5 (only local changes waiting to upload).
+ * The callback is the evidence: the other reads describe the last sync Steam
+ * knows of, so they still look synchronized after a download that failed.
  *
  * --dry-run resolves everything and reads state, calls no sync, and prints
  * ready 0 / reason "not-synced" with "dryRun":true and the raw reads.
@@ -68,8 +71,15 @@
 #define GL_CS_WAIT_MAX_S 60
 /* alarm() margin above the wait: the getter scan cap plus the reads. */
 #define GL_CS_OVERHEAD_S (GL_IA_SCAN_CAP_MS / 1000 + 10)
-#define GL_CS_POLL_MS 200
-#define GL_CS_QUIET_POLLS 5
+#define GL_CS_POLL_MS 20
+/* No sync running and no callback for this long: it ended without a result. */
+#define GL_CS_SILENT_MS 5000
+/* Posted to every client pipe when an app's sync ends: {u32 app, i32 EResult,
+ * u32}. Measured live 2026-12-30 on two apps, in the poll where
+ * IsAppSyncInProgress fell to 0. */
+#define GL_CS_CB_SYNC_FINISHED 1250001
+#define GL_CS_CB_SYNC_FINISHED_BYTES 12
+#define GL_CS_RESULT_OK 1
 
 #if defined(__aarch64__)
 
@@ -202,6 +212,52 @@ static int gl_cs_has_cloud(const gl_cs_rs *rs, uint32_t app) {
   return 0;
 }
 
+/* steamclient's flat callback pump, on this run's own pipe. */
+typedef struct {
+  int32_t user;
+  int32_t id;
+  uint8_t *data;
+  int32_t len;
+} gl_cs_callback;
+typedef bool (*gl_cs_get_callback_t)(int32_t, gl_cs_callback *);
+typedef void (*gl_cs_free_callback_t)(int32_t);
+
+typedef struct {
+  int32_t pipe;
+  gl_cs_get_callback_t get;
+  gl_cs_free_callback_t release;
+} gl_cs_pump;
+
+static int gl_cs_pump_open(gl_cs_pump *pump, int32_t pipe, void *in_client) {
+  Dl_info di;
+  if (!dladdr(in_client, &di) || !di.dli_fname) return -1;
+  void *lib = dlopen(di.dli_fname, RTLD_NOW | RTLD_LOCAL | RTLD_NOLOAD);
+  if (!lib) return -1;
+  pump->pipe = pipe;
+  pump->get = (gl_cs_get_callback_t)dlsym(lib, "Steam_BGetCallback");
+  pump->release = (gl_cs_free_callback_t)dlsym(lib, "Steam_FreeLastCallback");
+  return pump->get && pump->release ? 0 : -1;
+}
+
+/* Drains the pipe. The EResult of the last sync-finished callback for `app`, or
+ * 0 (not an EResult) when there was none. */
+static int32_t gl_cs_pump_result(const gl_cs_pump *pump, uint32_t app) {
+  int32_t result = 0;
+  gl_cs_callback m = {0};
+  while (pump->get(pump->pipe, &m)) {
+    if (m.id == GL_CS_CB_SYNC_FINISHED && m.data != NULL &&
+        m.len == GL_CS_CB_SYNC_FINISHED_BYTES) {
+      uint32_t id = 0;
+      int32_t code = 0;
+      memcpy(&id, m.data, 4);
+      memcpy(&code, m.data + 4, 4);
+      if (id == app) result = code;
+    }
+    pump->release(pump->pipe);
+  }
+  return result;
+}
+
 static int gl_cs_emit(int ready, const char *reason, int has_cloud, int state,
                       long wait_ms) {
   gl_ia_emit(
@@ -263,6 +319,19 @@ static int gl_cs_run(uint32_t app, int wait_s, int dry_run) {
   rs.quota = gl_cs_find_unique(rs.vt, n, GL_CS_FN_GETQUOTA);
   rs.file_count = gl_cs_find_unique(rs.vt, n, GL_CS_FN_GETFILECOUNT);
 
+  gl_cs_pump pump = {0};
+  if (gl_cs_pump_open(&pump, s.pipe, rs.vt[rs.in_progress]) != 0)
+    return gl_ia_unavailable("no-callback-pump");
+  void *cu = gl_ia_call_getter(&s, GL_OA_ENGINE_SLOT_GETICLIENTUSER);
+  if (!cu || !strstr(gl_ia_rtti(cu), "IClientUser"))
+    return gl_ia_unavailable("no-iclientuser");
+  void **uvt = gl_ia_vt(cu);
+  int un = 0;
+  while (un < GL_OA_MAX_SLOTS && gl_oa_in_steamclient(uvt[un])) un++;
+  int s_on = gl_oa_find_unique(uvt, un, GL_OA_FN_BLOGGEDON);
+  if (s_on < 0) return gl_ia_unavailable("method-unverified:BLoggedOn");
+#define GL_CS_LOGGED_ON() ((((int (*)(void *))uvt[s_on])(cu) & 0xff) != 0)
+
   int has_cloud = gl_cs_has_cloud(&rs, app);
   int acct = (((int (*)(void *))rs.vt[rs.cloud_account])(rs.obj) & 0xff) != 0;
   int appc = gl_cs_bool1(&rs, rs.cloud_app, app);
@@ -285,25 +354,38 @@ static int gl_cs_run(uint32_t app, int wait_s, int dry_run) {
   if (!acct || !appc)
     return gl_cs_emit(0, "cloud-disabled", has_cloud, gl_cs_state(&rs, app), 0);
 
+  /* Without a logon Steam cannot ask the cloud, and may keep old good reads. */
+  if (!GL_CS_LOGGED_ON()) return gl_ia_unavailable("not-logged-on");
+
+  (void)gl_cs_pump_result(&pump, app); /* an earlier sync's result is not ours */
   long started = gl_ia_now_ms();
   typedef int (*sync_fn)(void *, uint32_t, int32_t, uint64_t);
   int accepted = (((sync_fn)rs.vt[rs.sync])(rs.obj, app, GL_CS_SYNC_DOWN,
                                             (uint64_t)0) &
                   0xff) != 0;
   if (!accepted)
-    return gl_cs_emit(0, "refused", has_cloud, gl_cs_state(&rs, app),
-                      gl_ia_now_ms() - started);
+    return gl_cs_emit(0, "refused", has_cloud || gl_cs_has_cloud(&rs, app),
+                      gl_cs_state(&rs, app), gl_ia_now_ms() - started);
 
-  int quiet = 0;
-  while (quiet < GL_CS_QUIET_POLLS) {
-    if (gl_ia_now_ms() - started >= (long)wait_s * 1000L)
-      return gl_cs_emit(0, "timeout", has_cloud, gl_cs_state(&rs, app),
-                        gl_ia_now_ms() - started);
+  int32_t result = 0;
+  long idle_since = started;
+  for (;;) {
+    int32_t got = gl_cs_pump_result(&pump, app);
+    if (got != 0) result = got;
+    int busy = gl_cs_bool1(&rs, rs.in_progress, app);
+    long now = gl_ia_now_ms();
+    if (busy) idle_since = now;
+    if (result != 0 && !busy) break;
+    if (now - started >= (long)wait_s * 1000L)
+      return gl_cs_emit(0, "timeout", has_cloud || gl_cs_has_cloud(&rs, app),
+                        gl_cs_state(&rs, app), now - started);
+    if (now - idle_since >= GL_CS_SILENT_MS) break;
     struct timespec nap = {0, GL_CS_POLL_MS * 1000000L};
     nanosleep(&nap, NULL);
-    quiet = gl_cs_bool1(&rs, rs.in_progress, app) ? 0 : quiet + 1;
   }
   long waited = gl_ia_now_ms() - started;
+  int logged_on = GL_CS_LOGGED_ON();
+#undef GL_CS_LOGGED_ON
 
   /* A sync downloads new files: an app with no cloud before may have it now. */
   if (!has_cloud) has_cloud = gl_cs_has_cloud(&rs, app);
@@ -312,8 +394,9 @@ static int gl_cs_run(uint32_t app, int wait_s, int dry_run) {
   int state = gl_cs_state(&rs, app);
   if (conflict || state == GL_CS_STATE_CONFLICT)
     return gl_cs_emit(0, "conflict", has_cloud, state, waited);
-  if (latest && (state == GL_CS_STATE_SYNCHRONIZED ||
-                 state == GL_CS_STATE_CHANGES_LOCALLY))
+  if (result == GL_CS_RESULT_OK && logged_on && latest &&
+      (state == GL_CS_STATE_SYNCHRONIZED ||
+       state == GL_CS_STATE_CHANGES_LOCALLY))
     return gl_cs_emit(1, "synced", has_cloud, state, waited);
   return gl_cs_emit(0, "not-synced", has_cloud, state, waited);
 }

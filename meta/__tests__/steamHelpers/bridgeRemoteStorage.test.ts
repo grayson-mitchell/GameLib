@@ -486,6 +486,17 @@ describeDarwinOnly(
         expect(steamCalls()).toEqual([])
       })
 
+      it('restarts a read whose connection dropped half way, instead of answering an empty save', async () => {
+        const lines = await scenario(h, 'roundtrip', { GL_CUT_READ: '3' })
+        expect(lines[1]).toBe(`read=${BIG} same=1 tail=1`)
+        // Two whole snapshots: the bytes never mix two reads.
+        const hash = fnv(pattern(BIG, 7))
+        expect(steamCalls().slice(1, 3)).toEqual([
+          `FileRead len=${BIG} hash=${hash}`,
+          `FileRead len=${BIG} hash=${hash}`
+        ])
+      })
+
       it('serves no second read chunk once the connection is gone', async () => {
         expect(await scenario(h, 'lostread')).toEqual([
           'write=1',

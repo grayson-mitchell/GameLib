@@ -29,6 +29,9 @@ static int opt(const char *key, int fallback) {
 
 static int g_synced;
 static int g_polls;
+static int g_posted;
+static uint32_t g_app;
+static int g_logons;
 
 static bool m_sync(void *self, uint32_t app, int32_t type, uint64_t flags) {
   FID(0x1111, 0x7b22);
@@ -43,6 +46,8 @@ static bool m_sync(void *self, uint32_t app, int32_t type, uint64_t flags) {
   if (!opt("accept", 1)) return false;
   g_synced = 1;
   g_polls = opt("polls", 1);
+  g_posted = 0;
+  g_app = app;
   return true;
 }
 static bool m_in_progress(void *self, uint32_t app) {
@@ -59,13 +64,14 @@ static int32_t m_state(void *self, uint32_t app) {
   FID(0x1111, 0x0a03);
   (void)self;
   (void)app;
-  return g_synced ? opt("state", 2) : 8;
+  // known=1: the app was synchronized before this run, as after an earlier play.
+  return g_synced ? opt("state", 2) : opt("known", 0) ? 2 : 8;
 }
 static bool m_latest(void *self, uint32_t app) {
   FID(0x1111, 0x0eba);
   (void)self;
   (void)app;
-  return g_synced && opt("latest", 1);
+  return (g_synced || opt("known", 0)) && opt("latest", 1);
 }
 static bool m_conflicts(void *self, uint32_t app, uint32_t *local, uint32_t *remote) {
   FID(0x1111, 0xa7fa);
@@ -102,6 +108,47 @@ static int32_t m_file_count(void *self, uint32_t app, bool flag) {
   return opt("files", 0);
 }
 
+// logon=0: never logged on. logon=2: logged on for the first read only.
+static bool m_logged_on(void *self) {
+  FID(0x1111, 0x6585);
+  (void)self;
+  int mode = opt("logon", 1);
+  return mode == 2 ? g_logons++ == 0 : mode != 0;
+}
+
+// The flat pump. Once the sync stopped it posts one sync-finished callback: result=N is its
+// EResult (0: none is posted), cbapp=N the app it names, cblen=N its length. stale=1 has an OK
+// for the same app already queued before SynchronizeApp.
+typedef struct {
+  int32_t user;
+  int32_t id;
+  uint8_t *data;
+  int32_t len;
+} callback_msg;
+static uint32_t g_payload[3];
+static bool post(callback_msg *m, uint32_t app, uint32_t result) {
+  g_payload[0] = app;
+  g_payload[1] = result;
+  m->user = 1;
+  m->id = 1250001;
+  m->data = (uint8_t *)g_payload;
+  m->len = opt("cblen", 12);
+  return true;
+}
+__attribute__((visibility("default"))) bool Steam_BGetCallback(int32_t pipe, callback_msg *m) {
+  static int stale_posted;
+  (void)pipe;
+  if (!g_synced) {
+    if (!opt("stale", 0) || stale_posted) return false;
+    stale_posted = 1;
+    return post(m, 400, 1);
+  }
+  if (g_posted || g_polls > 0 || opt("result", 1) == 0) return false;
+  g_posted = 1;
+  return post(m, (uint32_t)opt("cbapp", (int)g_app), (uint32_t)opt("result", 1));
+}
+__attribute__((visibility("default"))) void Steam_FreeLastCallback(int32_t pipe) { (void)pipe; }
+
 static void m_filler_a(void) { FID(0x1111, 0x0001); }
 static void m_filler_b(void) { FID(0x1111, 0x0002); }
 
@@ -110,11 +157,14 @@ typedef struct {
   const char *name;
 } type_info;
 static const type_info engine_ti = {NULL, "12CSteamClient"};
+static const type_info user_ti = {NULL, "14IClientUserMap"};
 static const type_info rs_ti = {NULL, "23IClientRemoteStorageMap"};
 
 // [0] is the RTTI pointer (vtable[-1]); the object points at [1].
 static const void *rs_table[16];
 static const void *rs_object[1];
+static const void *user_table[4];
+static const void *user_object[1];
 static const void *engine_table[34];
 static const void *engine_object[1];
 
@@ -132,6 +182,12 @@ static void *e_remote_storage(void *self, int32_t user, int32_t pipe) {
   (void)user;
   (void)pipe;
   return rs_object;
+}
+static void *e_client_user(void *self, int32_t user, int32_t pipe) {
+  (void)self;
+  (void)user;
+  (void)pipe;
+  return user_object;
 }
 static void *e_nothing(void *self, int32_t user, int32_t pipe) {
   (void)self;
@@ -161,10 +217,16 @@ __attribute__((visibility("default"))) void *CreateInterface(const char *name, i
   if (drop >= 0) rs_table[1 + drop] = (void *)m_filler_b;
   rs_object[0] = &rs_table[1];
 
+  user_table[0] = &user_ti;
+  user_table[1] = (void *)m_filler_a;
+  user_table[2] = opt("nologon", 0) ? (void *)m_filler_b : (void *)m_logged_on;
+  user_object[0] = &user_table[1];
+
   engine_table[0] = &engine_ti;
   for (int i = 0; i < 32; i++) engine_table[1 + i] = (void *)e_nothing;
   engine_table[1 + 0] = (void *)e_pipe;
   engine_table[1 + 3] = (void *)e_user;
+  engine_table[1 + 8] = (void *)e_client_user;
   engine_table[1 + 24] = (void *)e_remote_storage;
   engine_object[0] = &engine_table[1];
   return engine_object;

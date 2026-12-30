@@ -6,6 +6,8 @@
 //
 // Usage: host <port> <scenario>. The launch secret comes from GAMELIB_BRIDGE_SECRET.
 // GL_DROP_FRAME=N drops the Nth storage frame as a lost connection (nothing is sent).
+// GL_CUT_READ=N closes the connection before the Nth resendable storage frame; it is then sent on
+// a new one.
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <stdint.h>
@@ -88,9 +90,20 @@ static int gl_test_once(uint16_t ordinal, uint16_t slot, const uint8_t *argBuf, 
   return bridge_transact_once(ordinal, slot, argBuf, argLen, retBuf, retBufCap, retLenOut,
                               transportFailed);
 }
+static int g_cut_read, g_reads;
+static int gl_test_locked(uint16_t ordinal, uint16_t slot, const uint8_t *argBuf, uint32_t argLen,
+                          uint8_t *retBuf, uint32_t retBufCap, uint32_t *retLenOut) {
+  if (ordinal != BRIDGE_CONTROL_ORDINAL && ++g_reads == g_cut_read) {
+    close(g_bridge_sock);
+    g_bridge_sock = INVALID_SOCKET;
+  }
+  return bridge_transact_locked(ordinal, slot, argBuf, argLen, retBuf, retBufCap, retLenOut);
+}
 #define bridge_transact_once gl_test_once
+#define bridge_transact_locked gl_test_locked
 #include "rs_local.inc"
 #undef bridge_transact_once
+#undef bridge_transact_locked
 
 #define BIG 200000
 
@@ -136,6 +149,8 @@ int main(int argc, char **argv) {
   g_bridge_secret = getenv("GAMELIB_BRIDGE_SECRET");
   const char *drop = getenv("GL_DROP_FRAME");
   g_drop_frame = drop ? atoi(drop) : 0;
+  const char *cut = getenv("GL_CUT_READ");
+  g_cut_read = cut ? atoi(cut) : 0;
   const char *sc = argv[2];
   uint8_t *data = pattern(BIG, 7);
   uint8_t *back = malloc(BIG + 1000);
