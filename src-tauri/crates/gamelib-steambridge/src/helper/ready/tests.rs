@@ -94,6 +94,7 @@ fn call(
             offline_by_choice: offline,
             guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
             cloud: None,
+            game_running: false,
         },
     );
     Called { answer, waits }
@@ -838,7 +839,7 @@ fn a_hold_pushes_one_wait_notice_and_one_end_with_a_newer_seq_when_the_call_retu
     script_failed(&r, 1, APP, NOT_RUNNING);
     script_ready(&r, 2, APP);
     r.probe.for_spawn(2, vec![probe_ok()]);
-    let answer = ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    let answer = ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     assert_eq!(answer.status, ReadyStatus::Ready);
     assert_eq!(
         notices(&r),
@@ -865,7 +866,7 @@ fn a_signed_out_hold_has_its_own_notice_kind() {
     script_failed(&r, 0, APP, NOT_SIGNED_IN);
     script_ready(&r, 1, APP);
     r.probe.for_spawn(1, vec![probe_ok()]);
-    ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
     assert_eq!(
         kinds,
@@ -881,7 +882,7 @@ fn a_call_that_never_holds_pushes_no_notice() {
     let r = launch_rig();
     script_ready(&r, 0, APP);
     r.probe.for_spawn(0, vec![probe_ok()]);
-    ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     assert!(notices(&r).is_empty());
 }
 
@@ -894,7 +895,7 @@ fn the_notice_ends_when_the_budget_runs_out_and_when_shutdown_cuts_the_wait_shor
         interval_ms: 3_000,
     };
     script_failed(&r, 0, APP, NOT_RUNNING);
-    let answer = ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    let answer = ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     assert_eq!(answer.status, ReadyStatus::SteamNotRunning);
     let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
     assert_eq!(
@@ -910,7 +911,7 @@ fn the_notice_ends_when_the_budget_runs_out_and_when_shutdown_cuts_the_wait_shor
     let r = launch_rig();
     script_failed(&r, 0, APP, NOT_RUNNING);
     r.clock.schedule_shutdown(1_000);
-    let outcome = ensure_for_launch(&r.ctx, APP, false, None, false);
+    let outcome = ensure_for_launch(&r.ctx, APP, false, None, false, false);
     assert!(matches!(outcome, Err(ReadyError::ShuttingDown)));
     let kinds: Vec<Value> = notices(&r).iter().map(|n| n[0]["kind"].clone()).collect();
     assert_eq!(
@@ -929,7 +930,7 @@ fn offline_by_the_plays_own_reading_never_asks_the_offline_choice() {
     r.ctx.offline = choice.clone();
     script_ready(&r, 0, APP);
     r.probe.for_spawn(0, vec![not_logged_on()]);
-    let answer = ensure_for_launch(&r.ctx, APP, true, None, false).expect("answers");
+    let answer = ensure_for_launch(&r.ctx, APP, true, None, false, false).expect("answers");
     assert_eq!(answer.status, ReadyStatus::Ready);
     assert_eq!(choice.asked(), 0);
     assert!(notices(&r).is_empty());
@@ -945,7 +946,7 @@ fn online_asks_the_choice_once_and_only_a_known_false_holds() {
     script_ready(&r, 1, APP);
     r.probe.for_spawn(0, vec![not_logged_on()]);
     r.probe.for_spawn(1, vec![probe_ok()]);
-    let answer = ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    let answer = ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     assert_eq!(answer.status, ReadyStatus::Ready);
     assert_eq!(
         choice.asked(),
@@ -962,7 +963,7 @@ fn online_asks_the_choice_once_and_only_a_known_false_holds() {
         r.ctx.offline = choice.clone();
         script_ready(&r, 0, APP);
         r.probe.for_spawn(0, vec![not_logged_on()]);
-        let answer = ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+        let answer = ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
         assert_eq!(answer.status, ReadyStatus::Ready, "{answer_of_file:?}");
         assert_eq!(choice.asked(), 1);
         assert_eq!(r.spawner.requests().len(), 1);
@@ -976,7 +977,7 @@ fn a_call_that_is_never_not_logged_on_never_reads_the_choice() {
     r.ctx.offline = choice.clone();
     script_ready(&r, 0, APP);
     r.probe.for_spawn(0, vec![probe_ok()]);
-    ensure_for_launch(&r.ctx, APP, false, None, false).expect("answers");
+    ensure_for_launch(&r.ctx, APP, false, None, false, false).expect("answers");
     assert_eq!(choice.asked(), 0, "read lazily");
 }
 
@@ -988,7 +989,8 @@ fn the_guard_reaches_the_machine_and_a_playing_answer_pushes_no_notice() {
         asked.set(asked.get() + 1);
         true
     };
-    let answer = ensure_for_launch(&r.ctx, APP, false, Some(&mut guard), false).expect("answers");
+    let answer =
+        ensure_for_launch(&r.ctx, APP, false, Some(&mut guard), false, false).expect("answers");
     assert_eq!(answer.status, ReadyStatus::OtherSessionPlaying);
     assert_eq!(asked.get(), 1);
     assert!(r.spawner.requests().is_empty());
@@ -1105,9 +1107,21 @@ fn cloud_off(reason: CloudOff) -> CloudVerdict {
     }
 }
 
-/// One `ensure_ready` whose download answers `verdict` after `takes_ms` of virtual time, counting the asks.
+/// [`call_cloud_while`] with no game running, as a new Play after the last game ended.
 fn call_cloud(
     r: &Rig,
+    verdict: CloudVerdict,
+    takes_ms: u64,
+    guard: Option<&mut dyn FnMut() -> bool>,
+    during: &dyn Fn(),
+) -> (Result<EnsureAnswer, ReadyError>, u32) {
+    call_cloud_while(r, false, verdict, takes_ms, guard, during)
+}
+
+/// One `ensure_ready` whose download answers `verdict` after `takes_ms` of virtual time, counting the asks.
+fn call_cloud_while(
+    r: &Rig,
+    game_running: bool,
     verdict: CloudVerdict,
     takes_ms: u64,
     guard: Option<&mut dyn FnMut() -> bool>,
@@ -1130,6 +1144,7 @@ fn call_cloud(
             offline_by_choice: &mut offline,
             guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
             cloud: Some(&mut download),
+            game_running,
         },
     );
     (answer, asked)
@@ -1198,7 +1213,7 @@ fn the_download_follows_a_guard_that_passed_and_never_one_that_did_not() {
 }
 
 #[test]
-fn a_reused_live_entry_asks_nothing_and_keeps_the_verdict_it_was_spawned_with() {
+fn a_live_entry_with_cloud_off_is_reused_and_keeps_its_verdict() {
     let r = ready_rig();
     r.probe.for_spawn(0, vec![probe_ok(), probe_ok()]);
     let (first, _) = call_cloud(&r, cloud_off(CloudOff::Conflict), 0, None, &|| {});
@@ -1210,6 +1225,108 @@ fn a_reused_live_entry_asks_nothing_and_keeps_the_verdict_it_was_spawned_with() 
         second.expect("answers").cloud,
         cloud_off(CloudOff::Conflict)
     );
+}
+
+#[test]
+fn a_cloud_ready_entry_is_reused_while_its_game_is_running() {
+    let r = ready_rig();
+    r.probe.for_spawn(0, vec![probe_ok(), probe_ok()]);
+    let (first, _) = call_cloud(&r, SYNCED, 0, None, &|| {});
+    assert!(first.expect("answers").ready);
+    let (second, asked) = call_cloud_while(&r, true, SYNCED, 0, None, &|| {});
+    assert_eq!(asked, 0, "nothing is downloaded under a running game");
+    assert_eq!(r.spawner.requests().len(), 1);
+    assert!(!r.spawner.stop_tokens()[0].is_cancelled());
+    assert_eq!(second.expect("answers").cloud, SYNCED);
+}
+
+/// A leaked helper (no monitor, a launch that failed late, anything nobody thought of) must not hand the next Play the
+/// files as they were when it was spawned.
+#[test]
+fn a_cloud_ready_entry_with_no_running_game_is_stopped_then_guarded_downloaded_and_respawned() {
+    let r = ready_rig();
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let (first, _) = call_cloud(&r, SYNCED, 0, None, &|| {});
+    assert!(first.expect("answers").ready);
+    let leaked = r.ctx.registry.get(APP).expect("left registered");
+
+    // The child ends 200 ms after it is told to.
+    let spawner = r.spawner.clone();
+    r.clock.schedule(
+        r.clock.now_ms() + 200,
+        Box::new(move || {
+            spawner.exit(
+                0,
+                HelperExit {
+                    code: None,
+                    signal: Some(15),
+                },
+            );
+        }),
+    );
+    let events = std::cell::RefCell::new(Vec::new());
+    let mut guard = || {
+        events.borrow_mut().push((
+            "guard",
+            r.spawner.stop_tokens()[0].is_cancelled(),
+            leaked.snapshot().exited,
+        ));
+        false
+    };
+    let (second, asked) = call_cloud(&r, SYNCED, 0, Some(&mut guard), &|| {
+        events.borrow_mut().push((
+            "download",
+            r.spawner.stop_tokens()[0].is_cancelled(),
+            leaked.snapshot().exited,
+        ));
+        assert_eq!(r.spawner.requests().len(), 1, "before the respawn");
+    });
+    assert_eq!(
+        *events.borrow(),
+        [("guard", true, true), ("download", true, true)],
+        "stopped and gone, then the guard, then the download"
+    );
+    assert_eq!(asked, 1);
+    assert_eq!(r.spawner.requests().len(), 2);
+    assert!(has_cloud_argument(&argv_of(&r, 1)), "{:?}", argv_of(&r, 1));
+    assert_eq!(second.expect("answers").cloud, SYNCED);
+}
+
+#[test]
+fn a_stopped_helper_that_does_not_end_is_replaced_with_cloud_off() {
+    let r = ready_rig();
+    script_ready(&r, 1, APP);
+    r.probe.for_spawn(1, vec![probe_ok()]);
+    let (first, _) = call_cloud(&r, SYNCED, 0, None, &|| {});
+    assert!(first.expect("answers").ready);
+    let before = r.clock.now_ms();
+    let (second, asked) = call_cloud(&r, SYNCED, 0, None, &|| {});
+    let second = second.expect("answers");
+    assert!(r.clock.now_ms() - before >= 5_000, "it was waited for");
+    assert!(second.ready, "the game still starts");
+    assert_eq!(asked, 0, "Steam still has the app open");
+    assert!(!has_cloud_argument(&argv_of(&r, 1)), "{:?}", argv_of(&r, 1));
+    assert_eq!(second.cloud, cloud_off(CloudOff::NoAnswer));
+}
+
+#[test]
+fn an_unreachable_helper_is_not_left_registered() {
+    let r = rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![ProbeResult::default(); 6]);
+    let (answer, _) = call_cloud(&r, SYNCED, 0, None, &|| {});
+    assert_eq!(answer.expect("answers").status, ReadyStatus::Unreachable);
+    assert!(r.spawner.stop_tokens()[0].is_cancelled());
+    assert!(!r.ctx.registry.has_live());
+
+    // One with cloud off stays registered, as the recordings have it.
+    let r = rig();
+    script_ready(&r, 0, APP);
+    r.probe.for_spawn(0, vec![ProbeResult::default(); 6]);
+    let (answer, _) = call_cloud(&r, cloud_off(CloudOff::Refused), 0, None, &|| {});
+    assert_eq!(answer.expect("answers").status, ReadyStatus::Unreachable);
+    assert!(r.ctx.registry.has_live());
 }
 
 #[test]
@@ -1310,7 +1427,8 @@ fn the_launch_downloads_only_when_told_to_and_never_offline() {
         let mut r = ready_rig();
         let run = Arc::new(CountingRun::default());
         r.ctx.helper_run = run.clone();
-        let answer = ensure_for_launch(&r.ctx, APP, offline, None, download).expect("answers");
+        let answer =
+            ensure_for_launch(&r.ctx, APP, offline, None, download, false).expect("answers");
         assert!(answer.ready, "cloud never stops a launch");
         assert_eq!(run.0.load(std::sync::atomic::Ordering::SeqCst), runs);
         assert!(!has_cloud_argument(&argv_of(&r, 0)));

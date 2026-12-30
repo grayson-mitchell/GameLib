@@ -201,6 +201,8 @@ pub async fn stop_session(ctx: &SessionCtx, app_id: &str) -> StopOutcome {
             ctx.registry.end_if_current(app_id, generation);
             forget_ended_session(ctx, app_id, generation);
         }
+        // The session is over. A helper with cloud on must not stay up for a later launch to reuse (261230-vn4).
+        ctx.helper.stop_cloud(app_id).await;
         return StopOutcome { stopped: true };
     }
     StopOutcome { stopped: false }
@@ -433,9 +435,13 @@ mod tests {
     }
 
     impl HelperControl for Probe {
-        fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+        fn ensure(&self, app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
             self.note(format!("helper-ensure {app_id}"));
             Box::pin(async { EnsureAnswer::Rejected("probe-has-no-helper") })
+        }
+        fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool> {
+            self.note(format!("helper-stop-cloud {app_id}"));
+            Box::pin(async { true })
         }
         fn stop(&self, app_id: &str) -> BoxFuture<bool> {
             self.note(format!("helper-stop {app_id}"));
@@ -644,7 +650,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_monitor_with_no_launch_record_is_ended_alone_and_nothing_is_called() {
+    async fn a_monitor_with_no_launch_record_is_ended_and_only_a_cloud_helper_stopped() {
         let probe = Probe::new();
         let ctx = ctx_over(&probe);
         let g = begin(&ctx, "206060", "GameLibSteamBridge-206060", true);
@@ -656,8 +662,12 @@ mod tests {
         assert!(stop_session(&ctx, "206060").await.stopped);
         assert_eq!(
             probe.calls(),
-            vec!["cancel 206060 stopped", "frame gameStatusUpdate \"done\""],
-            "a monitor-only Stop cancels the armed launch deadline too (WR-01)"
+            vec![
+                "cancel 206060 stopped",
+                "frame gameStatusUpdate \"done\"",
+                "helper-stop-cloud 206060"
+            ],
+            "a monitor-only Stop cancels the armed launch deadline too (WR-01), and leaves no cloud helper behind"
         );
         assert_eq!(monitor_phase(&ctx, "206060"), None);
         assert!(!ctx.registry.has_live(), "the record goes with its monitor");

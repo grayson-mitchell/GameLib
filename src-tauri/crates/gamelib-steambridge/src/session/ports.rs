@@ -170,7 +170,13 @@ pub trait HelperControl: Send + Sync + 'static {
     /// Makes sure the helper of `app_id` is up and ready for a launch (`steambridge_helper_ensure`). The production
     /// port runs the readiness machine on a plain OS thread of its own (it waits, up to 60 s for Steam); a test port
     /// answers at once.
-    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer>;
+    /// `game_running`: a game process of the appId's last launch is alive, the one case in which a live helper with
+    /// cloud on may be reused (261230-vn4).
+    fn ensure(&self, app_id: &str, offline: bool, game_running: bool) -> BoxFuture<EnsureAnswer>;
+
+    /// Stops `app_id`'s helper only when it serves Steam Cloud ([`crate::helper::registry::Registry::stop_if_cloud_ready`]):
+    /// for a session that ends without the game having been ended.
+    fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool>;
     /// Stops the helper `app_id`'s session uses; `true` when one was stopped. A failure reads as `false`.
     fn stop(&self, app_id: &str) -> BoxFuture<bool>;
 }
@@ -431,7 +437,11 @@ impl BottleControl for NoBottleControl {
 pub(crate) struct NoHelperControl;
 
 impl HelperControl for NoHelperControl {
-    fn ensure(&self, _app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, _app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         Box::pin(async { EnsureAnswer::Rejected(crate::ops::NOT_READY) })
     }
     fn stop(&self, _app_id: &str) -> BoxFuture<bool> {

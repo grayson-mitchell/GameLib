@@ -420,6 +420,10 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         return Err(LaunchAnswer::refused_early());
     }
 
+    // Read before `begin` replaces the record: the last launch's game is the one proof that lets the helper it left
+    // keep its Steam Cloud verdict (261230-vn4).
+    let game_running = game_still_running(ctx, app_id);
+
     // 2. The session begins. A second Play of a live appId supersedes it: the old session's monitor ends silently, with no
     //    `on_stopped` and no `done`, before the new one starts (its late exit, stop and server events name the old
     //    generation and change nothing).
@@ -485,8 +489,12 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         });
     };
 
-    // 3. The helper is ensured.
-    let (status, port, secret, cloud) = match ctx.helper.ensure(app_id, input.offline).await {
+    // 3. The helper is ensured, unless a Stop or a newer launch has already taken the session.
+    if !ctx.registry.is_current(app_id, generation) {
+        return Err(ends_here(ctx, app_id, generation));
+    }
+    let ensured = ctx.helper.ensure(app_id, input.offline, game_running).await;
+    let (status, port, secret, cloud) = match ensured {
         // 96 IN-08: the one rejected word that is about this game's bridge. The helper is not there, so the player
         // gets the same setup notice and fallback offer as for an unreachable helper.
         EnsureAnswer::Rejected(word) if word == SpawnError::HelperMissing.word() => {
@@ -519,6 +527,14 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             cloud,
         } => (status, port, secret, cloud),
     };
+    // A Stop that landed before the ensure began its stop generation did not overtake it, so the helper it answers
+    // with is nobody's: it is ended here. A newer launch owns the appId's helper and keeps it.
+    if !ctx.registry.is_current(app_id, generation) {
+        if ctx.registry.generation_of(app_id).is_none() {
+            ctx.helper.stop(app_id).await;
+        }
+        return Err(ends_here(ctx, app_id, generation));
+    }
 
     // 4. The cfg is written with the helper's own secret.
     let shim_paths: Vec<PathBuf> = helper.shim_paths.iter().map(PathBuf::from).collect();
@@ -542,6 +558,10 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
             "Steam {app_id}: launch: failed to write gamelib_bridge.cfg ({}), not launching",
             error.as_str()
         );
+        // No game will use the helper, so with cloud on it must not be there for a later launch to reuse.
+        if cloud.is_ready() && ctx.registry.is_current(app_id, generation) {
+            ctx.helper.stop(app_id).await;
+        }
         ctx.library.mark_failed(app_id).await;
         send_setup_required(ctx, app_id, CFG_WRITE_FAILED_REASON, true);
         return Err(refuse());
@@ -552,6 +572,15 @@ pub async fn prepare(ctx: &SessionCtx, input: &LaunchInput) -> Result<Prepared, 
         helper: Some(status.as_str()),
         cloud,
     })
+}
+
+/// `true` only while a process the last launch's monitor matched as the game is alive under the start stamp it was
+/// matched with. Anything less (no monitor, a game already gone, a reused pid) is not proof.
+fn game_still_running(ctx: &SessionCtx, app_id: &str) -> bool {
+    ctx.registry
+        .game_pids(app_id)
+        .iter()
+        .any(|game| gamelib_proc::probe::start_time(game.pid) == Some(game.stamp))
 }
 
 /// `true` while `generation` is the session the launch is still running: the app is not quitting, the record is the
@@ -916,6 +945,8 @@ mod tests {
         ensure_answer: Mutex<Option<EnsureAnswer>>,
         /// The secret the ready answer carries, as text, so a test can look for it where it must not be.
         secret_text: Mutex<String>,
+        /// The `game_running` of every ensure, in order.
+        running_seen: Mutex<Vec<bool>>,
     }
 
     impl Probe {
@@ -959,7 +990,12 @@ mod tests {
     }
 
     impl HelperControl for Probe {
-        fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+        fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+            Box::pin(async { false })
+        }
+
+        fn ensure(&self, app_id: &str, offline: bool, running: bool) -> BoxFuture<EnsureAnswer> {
+            self.running_seen.lock().unwrap().push(running);
             let phase = self.registry.phase(app_id).map(|p| p.as_str());
             self.note(format!("ensure offline={offline} session={phase:?}"));
             let answer = self
@@ -970,7 +1006,8 @@ mod tests {
                 .expect("an ensure answer was scripted");
             Box::pin(async move { answer })
         }
-        fn stop(&self, _app_id: &str) -> BoxFuture<bool> {
+        fn stop(&self, app_id: &str) -> BoxFuture<bool> {
+            self.note(format!("helper-stop {app_id}"));
             Box::pin(async { true })
         }
     }
@@ -1013,6 +1050,7 @@ mod tests {
             registry: ctx.registry.clone(),
             ensure_answer: Mutex::new(answer),
             secret_text: Mutex::new(String::new()),
+            running_seen: Mutex::new(Vec::new()),
         });
         let ctx = ctx
             .with_platform("darwin")
@@ -1291,6 +1329,54 @@ mod tests {
         assert!(!frames[0].1.to_string().contains(&secret));
         assert!(!cfg_beside(&exe).exists());
         nothing_held(&ctx);
+        // The ready helper is stopped, not left for a later Play to reuse.
+        assert_eq!(
+            probe
+                .calls()
+                .iter()
+                .filter(|c| *c == "helper-stop 206060")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn the_ensure_is_told_the_game_runs_only_while_a_matched_process_is_alive() {
+        let (ctx, probe, _home, exe) = rig(Some(EnsureAnswer::Rejected("unused")));
+        let own = std::process::id();
+        let stamp = gamelib_proc::probe::start_time(own).expect("this process has a start time");
+        for (matched, running) in [
+            // No session before this Play.
+            (None, false),
+            // A game process still alive under the stamp it was matched with.
+            (Some(stamp), true),
+            // The pid now belongs to another process.
+            (Some(stamp + 1), false),
+        ] {
+            if let Some(stamp) = matched {
+                let begun = ctx.registry.begin(
+                    &ctx.shutdown,
+                    APP,
+                    "GameLibSteamBridge-206060",
+                    BottleFacts::default(),
+                );
+                assert!(ctx.registry.record_pid(
+                    APP,
+                    begun.generation,
+                    SessionPid {
+                        kind: PidKind::Game,
+                        pid: StampedPid { pid: own, stamp },
+                    }
+                ));
+            }
+            *probe.ensure_answer.lock().unwrap() = Some(EnsureAnswer::Rejected("unused"));
+            launch(&ctx, input(&exe, helper_with(&exe))).await;
+            assert_eq!(
+                probe.running_seen.lock().unwrap().pop(),
+                Some(running),
+                "{matched:?}"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1424,7 +1510,11 @@ mod tail_tests {
     }
 
     impl HelperControl for Tail {
-        fn ensure(&self, _app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+        fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+            Box::pin(async { false })
+        }
+
+        fn ensure(&self, _app_id: &str, _offline: bool, _r: bool) -> BoxFuture<EnsureAnswer> {
             self.note("ensure");
             let answer = EnsureAnswer::Ready {
                 status: ReadyStatus::Ready,

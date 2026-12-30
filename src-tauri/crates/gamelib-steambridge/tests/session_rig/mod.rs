@@ -355,7 +355,12 @@ impl BottleControl for Rig {
 }
 
 impl HelperControl for Rig {
-    fn ensure(&self, app_id: &str, _offline: bool) -> BoxFuture<EnsureAnswer> {
+    // No helper here serves Steam Cloud, so there is none to stop.
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, app_id: &str, _offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         self.note(format!("ensure {app_id}"));
         let hold = locked(&self.holds).get(app_id).cloned();
         let refuse = self.refuse_ensure_for.load(Ordering::SeqCst);

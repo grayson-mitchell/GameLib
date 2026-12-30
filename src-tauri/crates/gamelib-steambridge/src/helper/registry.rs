@@ -233,6 +233,21 @@ impl Registry {
         stop_taken(removed)
     }
 
+    /// [`Registry::stop`] only when the appId's helper was spawned with Steam Cloud on: the one kind that must not
+    /// outlive its session, because a later launch could reuse it without a download (261230-vn4).
+    pub fn stop_if_cloud_ready(&self, app_id: &str) -> bool {
+        let removed = {
+            let mut state = self.lock();
+            if find(&state.entries, app_id).is_some_and(|e| e.cloud.is_ready()) {
+                *state.app_generations.entry(app_id.to_string()).or_insert(0) += 1;
+                state.take(app_id)
+            } else {
+                None
+            }
+        };
+        stop_taken(removed)
+    }
+
     /// The readiness machine's own replacement of a helper it is done with (a failed InitFlat, the helper that
     /// reported a Steam hold, a helper about to give way to the 480 fallback): [`Registry::stop`] without the
     /// generation advance, because the call doing it must stay current.
@@ -396,6 +411,25 @@ mod tests {
         assert!(reg
             .insert_if_absent_at("5", stamp, || entry("5", false))
             .is_ok());
+    }
+
+    #[test]
+    fn only_a_cloud_ready_helper_is_stopped_by_the_cloud_stop() {
+        let reg = Registry::new();
+        let (off, _) = reg.insert_if_absent("1", || entry("1", false));
+        let (on, _) = reg.insert_if_absent("2", || {
+            Arc::new(
+                Entry::new("2", false, new_secret().unwrap())
+                    .with_cloud(CloudVerdict::Ready { has_cloud: true }),
+            )
+        });
+        let stamp = reg.stamp("2");
+        assert!(!reg.stop_if_cloud_ready("1"));
+        assert!(!off.stop.is_cancelled() && reg.get("1").is_some());
+        assert!(reg.stop_if_cloud_ready("2"));
+        assert!(on.stop.is_cancelled() && reg.get("2").is_none());
+        assert!(!reg.is_current("2", stamp), "it is an outside stop");
+        assert!(!reg.stop_if_cloud_ready("3"));
     }
 
     #[test]

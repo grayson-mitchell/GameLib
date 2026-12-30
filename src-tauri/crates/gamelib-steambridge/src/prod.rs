@@ -864,7 +864,7 @@ fn session_answer(answer: ReadyAnswer) -> EnsureAnswer {
 
 /// One ensure call over the installed helper context, blocking: the readiness machine waits (up to 60 s for Steam), so
 /// the caller runs it on a plain thread.
-fn ensure_blocking(app_id: &str, offline: bool) -> EnsureAnswer {
+fn ensure_blocking(app_id: &str, offline: bool, game_running: bool) -> EnsureAnswer {
     let Some(ctx) = crate::helper::current() else {
         return EnsureAnswer::Rejected(crate::ops::NOT_READY);
     };
@@ -874,7 +874,7 @@ fn ensure_blocking(app_id: &str, offline: bool) -> EnsureAnswer {
     if ctx.shutdown.token().is_cancelled() {
         return EnsureAnswer::Rejected(crate::ops::SHUTTING_DOWN);
     }
-    match ensure_guarded(&ctx, app_id, offline) {
+    match ensure_guarded(&ctx, app_id, offline, game_running) {
         Ok(answer) => session_answer(answer),
         Err(error) => EnsureAnswer::Rejected(ready_error_word(error)),
     }
@@ -897,12 +897,18 @@ impl ProdHelperControl {
 }
 
 impl HelperControl for ProdHelperControl {
-    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+    fn ensure(&self, app_id: &str, offline: bool, game_running: bool) -> BoxFuture<EnsureAnswer> {
         let app_id = app_id.to_string();
         let work = off_runtime(&self.shutdown, ENSURE_REGISTRANT, move || {
-            ensure_blocking(&app_id, offline)
+            ensure_blocking(&app_id, offline, game_running)
         });
         Box::pin(async move { work.await.unwrap_or(EnsureAnswer::Rejected(SESSION_THREAD)) })
+    }
+
+    fn stop_cloud(&self, app_id: &str) -> BoxFuture<bool> {
+        let stopped =
+            crate::helper::current().is_some_and(|ctx| ctx.registry.stop_if_cloud_ready(app_id));
+        Box::pin(async move { stopped })
     }
 
     fn stop(&self, app_id: &str) -> BoxFuture<bool> {
@@ -1997,7 +2003,7 @@ mod tests {
         let control = ProdHelperControl::new(Shutdown::new());
         block_on(async {
             assert!(matches!(
-                control.ensure("206060", false).await,
+                control.ensure("206060", false, false).await,
                 EnsureAnswer::Rejected(word) if word == crate::ops::NOT_READY
             ));
             assert!(!control.stop("206060").await);
