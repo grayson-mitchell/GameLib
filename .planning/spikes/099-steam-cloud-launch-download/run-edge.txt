@@ -1,0 +1,10 @@
+== 400 already synced / empty
+{"step":"before","t":0.00,"app":400,"acctCloud":1,"appCloud":1,"state":2,"lastKnown":2,"latestLocal":1,"inProgress":0,"conflict":0,"localTs":0,"remoteTs":0}
+{"step":"SynchronizeApp","type":"Down","flags":0,"returned":1}
+{"step":"poll","t":0.20,"app":400,"acctCloud":1,"appCloud":1,"state":3,"lastKnown":2,"latestLocal":1,"inProgress":1,"conflict":0,"localTs":0,"remoteTs":0}
+{"step":"after","t":1.22,"app":400,"acctCloud":1,"appCloud":1,"state":2,"lastKnown":2,"latestLocal":1,"inProgress":0,"conflict":0,"localTs":0,"remoteTs":0}
+== 2371090 already synced / empty
+{"step":"before","t":0.00,"app":2371090,"acctCloud":1,"appCloud":1,"state":2,"lastKnown":2,"latestLocal":1,"inProgress":0,"conflict":0,"localTs":0,"remoteTs":0}
+{"step":"SynchronizeApp","type":"Down","flags":0,"returned":1}
+{"step":"poll","t":0.20,"app":2371090,"acctCloud":1,"appCloud":1,"state":3,"lastKnown":2,"latestLocal":1,"inProgress":1,"conflict":0,"localTs":0,"remoteTs":0}
+{"step":"after","t":1.22,"app":2371090,"acctCloud":1,"appCloud":1,"state":2,"lastKnown":2,"latestLocal":1,"inProgress":0,"conflict":0,"localTs":0,"remoteTs":0}

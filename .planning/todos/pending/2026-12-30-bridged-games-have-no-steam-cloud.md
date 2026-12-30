@@ -28,6 +28,16 @@ object, and called `FileExists`, `GetFileSize`, `BeginFileWriteBatch`, `GetQuota
 - Games that use Steam's folder-based Auto-Cloud instead of this API are a separate case, not looked at.
 - x86 has no served 016; it needs one, not only the x64 wiring.
 
+## Settled 2026-12-30 (spike 099)
+
+- Steam runs the exit upload for a bridged game but never the launch download, so wiring the calls alone could overwrite
+  a cloud file the game never saw. `IClientRemoteStorage::SynchronizeApp(app, Down)` does the download on request.
+- Reads and writes are allowed only after that launch's download finishes and the state reads synchronized.
+- On a failed download or a conflict the game still starts, with cloud reported as off and a notice in GameLib. GameLib
+  never resolves a conflict.
+- Auto-Cloud is out of scope here. 18 of Portal's 19 cloud files are Auto-Cloud, and Steam downloads them into its own
+  `steamapps/common/Portal`, not the bridge install.
+
 ## Done when
 
 A bridged game reads a save made elsewhere, writes one back, and the other machine gets it. Or, if it is not built, the game page
