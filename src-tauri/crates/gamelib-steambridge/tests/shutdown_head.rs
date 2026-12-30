@@ -164,11 +164,14 @@ fn bridge_play_ends_on_quit_with_nothing_after() {
     let recorded_left = rig.scripted.recorded_left();
     let problems = rig.scripted.problems();
 
-    let held = shutdown.drain(Duration::ZERO);
+    // Read before the quit: the run is on its own thread, so once `drain` cancels, it may end and let go of its name before
+    // `drain` reads the names.
+    let held = shutdown.held();
     assert!(
         held.contains(&"steambridge-head"),
-        "the run in flight is named at the quit: {held:?}"
+        "the run in flight is named: {held:?}"
     );
+    let _ = shutdown.drain(Duration::ZERO);
     let bound = ExitBudget::DEFAULT.drain_budget();
     let began = Instant::now();
     while !waiter.is_finished() {
