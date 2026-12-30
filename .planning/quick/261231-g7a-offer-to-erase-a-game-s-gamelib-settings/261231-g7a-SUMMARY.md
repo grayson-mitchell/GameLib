@@ -30,10 +30,13 @@ Worked inline from the todo, without a separate PLAN. Code: ef69d11064. The box 
 ## Tests
 
 The Game, Library and UninstallModal jest suites, codecheck, eslint, prettier, cargo fmt and the translation check pass. The one
-Rust change is a comment. Not checked in the running app.
+Rust change is a comment.
 
-## Live checks owed
+## Live checks, macOS, 2026-12-31
 
-- Setting "Delete Steam games directly in GameLib" off: uninstall a game with the tick on, accept in Steam; its
-  `GamesConfig/<appId>.json` is gone.
-- The same, cancelled in Steam: the file stays.
+- Passed: LIMBO (48000), tick on, handed to Steam at 12:46:53 and removed: `GamesConfig/48000.json` is gone.
+- Passed: Avadon: The Black Fortress (112100), tick on, handed to Steam at 12:49:35 and not uninstalled: after the two-minute wait
+  the game and `GamesConfig/112100.json` are still there.
+- After a cancel GameLib says "Uninstalling" for about two minutes, then "Steam didn't start the uninstall". Known and kept
+  (261228-ue7, check 3).
+- Not checked: Windows and Linux.
