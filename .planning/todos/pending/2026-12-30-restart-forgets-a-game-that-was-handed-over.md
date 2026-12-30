@@ -30,5 +30,16 @@ Leave a small record for a followed or watched game (app id, start time, and the
 start the follow again when one of those processes is proven to be the same one. A record must never be enough to signal a
 process, as `readopt.rs` already says.
 
-**Live check:** start Stellaris, leave its launcher open, force quit GameLib and start it again: Playing, and Play after the
-launcher is closed. The same with a Mac game started through Steam.
+**Built in quick 261231-fqv (2026-12-31).** A watched or followed game leaves a `.followed` record (app id, pids with start
+stamps, no path), and the boot step follows it again when a recorded process is proven. A game launched without Steam that
+was never handed over was lost too, because it had no launch record at all; the same record covers it. Only the live check is
+left.
+
+**Live check** (macOS, a restarted `pnpm tauri:dev`):
+
+1. Stellaris with "Launch without Steam" on, launcher left open. Force quit GameLib and start it again: Playing. Close the
+   launcher: Play.
+2. A Mac game started through Steam: force quit GameLib and start it again: Playing. Stop ends the game.
+3. Stellaris through Steam with only its launcher open: Playing after the restart, then Play once it is closed.
+4. An ordinary game with "Launch without Steam" on: Playing after the restart, and Play when it is quit.
+5. Close a game while GameLib is closed, then start GameLib: Play, with no flicker of Playing.
