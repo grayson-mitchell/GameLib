@@ -1170,6 +1170,7 @@
                 "drmWrapped": "protected by DRM below the Steam API"
             },
             "limited": {
+                "autoCloud": "Steam Cloud does not sync this game's save folder via the bridge. Saves you make here stay on this Mac, and saves from your other computers do not appear here.",
                 "body": "Achievements and cloud saves do not sync for this game via the bridge.",
                 "bodyCloudOn": "Some Steam features do not work for this game via the bridge.",
                 "identityFallback": "Steam would not run this game under its own ID, so it runs with your Steam identity only.",

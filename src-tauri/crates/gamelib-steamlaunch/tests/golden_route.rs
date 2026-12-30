@@ -166,6 +166,14 @@ const REJECTED_DONOR: &str = "route--bridge-route-read-rejects-signed";
 /// The appId past u32 the [`DELTAS`] cases hold.
 const OVERFLOW_APP_ID: &str = "4294967296";
 
+/// A route answer without `autoCloud` (261231-f3g), a member newer than the recording. No recorded scenario holds the
+/// flag, so it must be there and `false`.
+fn without_auto_cloud(mut answer: Value) -> Value {
+    let removed = answer.as_object_mut().and_then(|a| a.remove("autoCloud"));
+    assert_eq!(removed, Some(json!(false)), "the answer's autoCloud");
+    answer
+}
+
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -610,16 +618,23 @@ impl Replay {
         let host = &self.host;
         let enricher = &self.enricher;
         match op {
-            "bridge-route" => route::bridge_route_verdict(
-                ctx,
-                host,
-                enricher,
-                &input["appId"],
-                input.get("windowsBuildChosen"),
-            )
-            .to_json(),
+            "bridge-route" => without_auto_cloud(
+                route::bridge_route_verdict(
+                    ctx,
+                    host,
+                    enricher,
+                    &input["appId"],
+                    input.get("windowsBuildChosen"),
+                )
+                .to_json(),
+            ),
             "bottle-eligible" => {
-                route::bottle_eligibility_verdict(ctx, host, enricher, &input["appId"])
+                let mut answer =
+                    route::bottle_eligibility_verdict(ctx, host, enricher, &input["appId"]);
+                if answer["bridgeRoute"].is_object() {
+                    answer["bridgeRoute"] = without_auto_cloud(answer["bridgeRoute"].take());
+                }
+                answer
             }
             "is-native" => {
                 let app_id = input["appId"].as_str().unwrap_or_default();
@@ -1114,7 +1129,7 @@ fn expected_case(mut case: GoldenCase) -> GoldenCase {
             let id = case.case.clone();
             assert_eq!(case.steps.len(), 1, "{id}: the steps this delta derives");
             let input = forced_windows_route_input(&case);
-            let nested = route::resolve_bridge_route(&input).to_json();
+            let nested = without_auto_cloud(route::resolve_bridge_route(&input).to_json());
             let step = &mut case.steps[0];
             assert_eq!(step.op, "bottle-eligible", "{id}: the recorded op");
             assert_eq!(step.result["answer"]["eligible"], true, "{id}");

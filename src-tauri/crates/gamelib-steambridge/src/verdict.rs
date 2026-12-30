@@ -187,6 +187,10 @@ pub struct BridgeVerdict {
     pub limited_notice_shown: Option<bool>,
     #[serde(default)]
     pub identity_fallback: Option<bool>,
+    /// Steam's app info lists save folders Steam syncs itself (Auto-Cloud), which a bridged game misses. Absent until
+    /// a full PICS answer was read.
+    #[serde(default)]
+    pub auto_cloud: Option<bool>,
     #[serde(default)]
     pub launch_target: Option<LaunchTarget>,
     #[serde(default)]
@@ -199,13 +203,14 @@ pub struct BridgeVerdict {
     pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
 }
 
-const VERDICT_OPTIONALS: [&str; 11] = [
+const VERDICT_OPTIONALS: [&str; 12] = [
     "scan",
     "steamApi",
     "userRoute",
     "noticeAcknowledgedFor",
     "limitedNoticeShown",
     "identityFallback",
+    "autoCloud",
     "launchTarget",
     "drm",
     "mode",
@@ -628,6 +633,19 @@ pub fn set_identity_fallback(
     })
 }
 
+/// Records whether Steam's app info lists Auto-Cloud save folders for this game, as `.bridge.autoCloud`. Same write
+/// rules as [`set_identity_fallback`]: the `.bridge` sub-record only, and no write for a value already stored.
+pub fn set_auto_cloud(
+    store: &dyn BridgeStore,
+    app_id: &str,
+    auto_cloud: bool,
+) -> Result<bool, String> {
+    write_bridge_record(store, "setBridgeAutoCloud", app_id, |record| {
+        record.insert("autoCloud".to_string(), Value::Bool(auto_cloud));
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -676,6 +694,7 @@ mod tests {
             "noticeAcknowledgedFor": "x",
             "limitedNoticeShown": true,
             "identityFallback": false,
+            "autoCloud": true,
             "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w", "arguments": "-x" },
             "drm": "ceg",
             "mode": "steamclient-layer",
@@ -1019,6 +1038,26 @@ mod tests {
         assert_eq!(set_user_route(&bare, "70", None), Ok(false));
         assert_eq!(bare.entry("70"), Some(json!({ "mac_arch": "64" })));
         assert_eq!(bare.writes(), 0);
+    }
+
+    #[test]
+    fn set_auto_cloud_writes_the_flag_once_and_only_in_the_bridge_record() {
+        let store = Entries::with(
+            "400",
+            json!({ "mac_arch": "64", "bridge": { "steamApi": "x86" } }),
+        );
+        assert_eq!(set_auto_cloud(&store, "400", true), Ok(true));
+        assert_eq!(set_auto_cloud(&store, "400", true), Ok(true));
+        assert_eq!(store.writes(), 1);
+        assert_eq!(
+            store.entry("400"),
+            Some(json!({ "mac_arch": "64", "bridge": { "steamApi": "x86", "autoCloud": true } }))
+        );
+        assert_eq!(
+            read_bridge_verdict(&store, "400").and_then(|v| v.auto_cloud),
+            Some(true)
+        );
+        assert_eq!(set_auto_cloud(&store, "401", true), Ok(false));
     }
 
     #[test]

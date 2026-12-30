@@ -27,6 +27,7 @@ function makeVerdict(
     noticeRequired: false,
     stubbedInterfaces: [],
     identityFallback: false,
+    autoCloud: false,
     userRoute: null,
     installedIn: null,
     ...overrides

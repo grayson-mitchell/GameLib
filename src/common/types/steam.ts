@@ -199,6 +199,10 @@ export interface SteamBridgeRouteVerdict {
   /** D-51-04: true when the bridge helper fell back to AppID 480
    * identity-only for this game (real-AppID init failed). */
   identityFallback: boolean
+  /** Steam's app info lists save folders Steam syncs itself (Auto-Cloud). The
+   * bridge does not sync them, so the game page says so. `false` also means
+   * "not read yet". */
+  autoCloud: boolean
   /** D-51-10/11: the user's own override, persisted beside the scan verdict
    * (`bridge.userRoute` on `SteamMetadataCacheEntry`) — `null` means no
    * override has ever been set. */

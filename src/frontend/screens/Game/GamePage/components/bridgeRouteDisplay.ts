@@ -131,6 +131,9 @@ export function resolveBridgeRouteDisplay(
     if (verdict.identityFallback) {
       limitedLineKeys.push('steam.bridge.limited.identityFallback')
     }
+    if (verdict.autoCloud) {
+      limitedLineKeys.push('steam.bridge.limited.autoCloud')
+    }
   }
 
   return {

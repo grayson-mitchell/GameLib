@@ -439,6 +439,8 @@ pub struct RouteVerdict {
     pub notice_required: bool,
     pub stubbed_interfaces: Vec<String>,
     pub identity_fallback: bool,
+    /// Steam syncs this game's save folder itself (Auto-Cloud), which a bridged install misses.
+    pub auto_cloud: bool,
     pub user_route: Option<UserRoute>,
     pub installed_in: Option<InstalledIn>,
 }
@@ -454,6 +456,7 @@ impl RouteVerdict {
             notice_required: false,
             stubbed_interfaces: Vec::new(),
             identity_fallback: false,
+            auto_cloud: false,
             user_route: None,
             installed_in: None,
         }
@@ -516,6 +519,7 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             .map(|s| s.stubbed_interfaces.clone())
             .unwrap_or_default(),
         identity_fallback: verdict.and_then(|v| v.identity_fallback).unwrap_or(false),
+        auto_cloud: verdict.and_then(|v| v.auto_cloud).unwrap_or(false),
         user_route,
         ..RouteVerdict::rejected()
     };

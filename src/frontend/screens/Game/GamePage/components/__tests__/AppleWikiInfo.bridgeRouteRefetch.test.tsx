@@ -55,6 +55,7 @@ const VISIBLE: SteamBridgeRouteVerdict = {
   noticeRequired: false,
   stubbedInterfaces: [],
   identityFallback: false,
+  autoCloud: false,
   userRoute: 'bottle',
   installedIn: 'bottle'
 }
@@ -67,6 +68,7 @@ const NOT_ELIGIBLE: SteamBridgeRouteVerdict = {
   noticeRequired: false,
   stubbedInterfaces: [],
   identityFallback: false,
+  autoCloud: false,
   userRoute: null,
   installedIn: null
 }

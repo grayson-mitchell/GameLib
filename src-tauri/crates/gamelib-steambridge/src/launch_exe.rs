@@ -38,7 +38,9 @@ use gamelib_steaminstall::plan::STEAM_PICS_BULK_TIMEOUT_MS;
 use serde_json::Value;
 
 use crate::ports::BridgeCtx;
-use crate::verdict::{read_bridge_verdict, set_launch_target, zod_len_ok, LaunchTarget};
+use crate::verdict::{
+    read_bridge_verdict, set_auto_cloud, set_launch_target, zod_len_ok, LaunchTarget,
+};
 
 /// The branch a launch entry is resolved for when no installed branch is known (`DEFAULT_LAUNCH_BRANCH`).
 pub const DEFAULT_LAUNCH_BRANCH: &str = "public";
@@ -159,8 +161,48 @@ pub fn pick_windows_launch(appinfo: Option<&Value>) -> Option<WindowsLaunch> {
     })
 }
 
-/// One PICS read's answer: the Windows launch entry (if any) and whether the token-gated half was withheld.
+/// Whether an app's `ufs.savefiles` names a folder Steam syncs for the Windows build (Auto-Cloud). A rule with no
+/// `platforms` applies everywhere; one that names only other systems does not count.
+pub fn uses_auto_cloud(appinfo: &Value) -> bool {
+    let names_windows = |platform: &Value| {
+        platform
+            .as_str()
+            .is_some_and(|p| ["windows", "all"].contains(&p.to_ascii_lowercase().as_str()))
+    };
+    appinfo["ufs"]["savefiles"]
+        .as_object()
+        .is_some_and(|rules| {
+            rules
+                .values()
+                .filter(|rule| rule.is_object())
+                .any(|rule| match &rule["platforms"] {
+                    Value::Object(platforms) if !platforms.is_empty() => {
+                        platforms.values().any(names_windows)
+                    }
+                    _ => true,
+                })
+        })
+}
+
+/// `uses_auto_cloud` of one PICS entry; `None` when the entry holds no app info or only its public half, where a
+/// missing `ufs` says nothing.
+fn auto_cloud_of(entry: Option<&Value>) -> Option<bool> {
+    let appinfo = entry?.get("appinfo").filter(|a| a.is_object())?;
+    (!is_public_only_entry(entry)).then(|| uses_auto_cloud(appinfo))
+}
+
+/// Records the Auto-Cloud answer. Never fails the caller, as [`record_launch`].
+fn record_auto_cloud(ctx: &BridgeCtx, app_id: &str, auto_cloud: Option<bool>) {
+    let Some(auto_cloud) = auto_cloud else { return };
+    if set_auto_cloud(ctx.store.as_ref(), app_id, auto_cloud).is_err() {
+        log::warn!("resolveBridgeLaunchExe: recording Auto-Cloud failed for appId {app_id}");
+    }
+}
+
+/// One PICS read's answer: the Windows launch entry (if any), whether the token-gated half was withheld, and
+/// whether the game uses Auto-Cloud (`None`: not known).
 struct LaunchAnswer {
+    auto_cloud: Option<bool>,
     launch: Option<WindowsLaunch>,
     public_only: bool,
 }
@@ -173,6 +215,7 @@ fn read_launch(reply: Result<Value, String>, key: &str, app_id: &str) -> LaunchA
         _ => {
             log::warn!("resolveBridgeLaunchExe: getProductInfo failed for appId {app_id}");
             return LaunchAnswer {
+                auto_cloud: None,
                 launch: None,
                 public_only: true,
             };
@@ -180,6 +223,7 @@ fn read_launch(reply: Result<Value, String>, key: &str, app_id: &str) -> LaunchA
     };
     let entry = result["apps"].get(key).filter(|e| !e.is_null());
     LaunchAnswer {
+        auto_cloud: auto_cloud_of(entry),
         launch: pick_windows_launch(entry.and_then(|e| e.get("appinfo"))),
         public_only: is_public_only_entry(entry),
     }
@@ -289,6 +333,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
 
     let mut launch: Option<WindowsLaunch> = None;
     let mut from_pics = false;
+    let mut auto_cloud: Option<bool> = None;
 
     if offline {
         if let Some(stored) = stored_launch_target(ctx, app_id) {
@@ -307,6 +352,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
             app_id,
         );
         if answer.launch.is_some() && !answer.public_only {
+            auto_cloud = answer.auto_cloud;
             launch = answer.launch;
             from_pics = true;
         }
@@ -324,6 +370,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
                     app_id,
                 );
                 if answer.launch.is_some() {
+                    auto_cloud = answer.auto_cloud;
                     launch = answer.launch;
                     from_pics = true;
                 }
@@ -356,6 +403,7 @@ pub fn resolve_launch_exe(ctx: &BridgeCtx, app_id: &str, offline: bool) -> Optio
     // G-95-2: the `.bridge` write is never started once shutdown has begun.
     if from_pics && !quitting() {
         record_launch(ctx, app_id, &launch);
+        record_auto_cloud(ctx, app_id, auto_cloud);
     }
     let mut path = steamapps.join("common").join(safe.installdir);
     for segment in safe.segments {
@@ -485,7 +533,10 @@ pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String
     let missing: Vec<(u32, &str)> = app_ids
         .iter()
         .filter_map(|id| Some((pics_app_id(id)?, id.as_str())))
-        .filter(|(_, id)| stored_launch_target(ctx, id).is_none())
+        .filter(|(_, id)| {
+            read_bridge_verdict(ctx.store.as_ref(), id)
+                .is_none_or(|v| v.launch_target.is_none() || v.auto_cloud.is_none())
+        })
         .collect();
     if missing.is_empty() {
         return 0;
@@ -512,6 +563,7 @@ pub fn backfill_launch_targets(ctx: &BridgeCtx, lease_id: u32, app_ids: &[String
             break;
         }
         let entry = result["apps"].get(numeric.to_string());
+        record_auto_cloud(ctx, id, auto_cloud_of(entry));
         let Some(launch) = pick_windows_launch(entry.and_then(|e| e.get("appinfo"))) else {
             continue;
         };
@@ -576,7 +628,7 @@ pub fn executable_segments(executable: &str) -> Option<Vec<&str>> {
 mod tests {
     use super::*;
     use crate::ports::{BridgePaths, BridgeStore};
-    use serde_json::{json, Value};
+    use serde_json::{json, Map, Value};
     use std::collections::BTreeMap;
     use std::fs;
     use std::path::Path;
@@ -620,16 +672,24 @@ mod tests {
         json!({ "launchTarget": { "executable": executable, "installdir": installdir } })
     }
 
-    /// A CM that counts every PICS read and session acquire it is asked for, and answers all of them as down.
+    /// A CM that counts every PICS read and session acquire it is asked for. PICS reads answer `pics` when it is set;
+    /// everything else answers as down.
     #[derive(Default)]
-    struct CountingCm(std::sync::atomic::AtomicUsize);
+    struct CountingCm {
+        calls: std::sync::atomic::AtomicUsize,
+        pics: Option<Value>,
+    }
 
     impl CountingCm {
         fn calls(&self) -> usize {
-            self.0.load(std::sync::atomic::Ordering::SeqCst)
+            self.calls.load(std::sync::atomic::Ordering::SeqCst)
         }
         fn hit(&self) {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
+        fn pics(&self) -> Result<Value, String> {
+            self.hit();
+            self.pics.clone().ok_or_else(|| "down".to_string())
         }
     }
 
@@ -657,8 +717,7 @@ mod tests {
             _: bool,
             _: Option<std::time::Duration>,
         ) -> Result<Value, String> {
-            self.hit();
-            Err("down".to_string())
+            self.pics()
         }
         fn depot_key(&self, _: u32, _: u32, _: u32) -> Result<Value, String> {
             self.hit();
@@ -686,8 +745,7 @@ mod tests {
             _: bool,
             _: Option<std::time::Duration>,
         ) -> Result<Value, String> {
-            self.hit();
-            Err("down".to_string())
+            self.pics()
         }
         fn ensure_client_ready(&self, _: &str) -> Value {
             self.hit();
@@ -767,6 +825,119 @@ mod tests {
         ctx.cm = cm.clone();
         assert!(resolve_launch_exe(&ctx, "70", false).is_some());
         assert_eq!(cm.calls(), 2);
+    }
+
+    /// A store that keeps what is written.
+    struct Writable(Mutex<BTreeMap<String, Value>>);
+
+    impl BridgeStore for Writable {
+        fn bridge_record(&self, app_id: &str) -> Option<Value> {
+            self.0.lock().unwrap().get(app_id).cloned()
+        }
+        fn replace_bridge_record(
+            &self,
+            app_id: &str,
+            record: Option<Value>,
+        ) -> Result<bool, String> {
+            let record = record.unwrap_or(Value::Null);
+            self.0.lock().unwrap().insert(app_id.to_string(), record);
+            Ok(true)
+        }
+    }
+
+    /// Portal's rules as PICS answered them on 2026-12-31.
+    fn portal_ufs() -> Value {
+        json!({ "savefiles": {
+            "0": { "root": "gameinstall", "path": "portal/save", "pattern": "*.sav", "platforms": { "1": "all" } },
+            "1": { "root": "gameinstall", "path": "portal/save", "pattern": "bonus_maps_data.bmd",
+                   "platforms": { "1": "all" } }
+        } })
+    }
+
+    fn pics_answer(app_id: &str, ufs: Value, public_only: bool) -> Value {
+        let mut appinfo = json!({
+            "config": { "installdir": "G", "launch": { "0": { "executable": "g.exe" } } },
+            "ufs": ufs
+        });
+        if public_only {
+            appinfo["public_only"] = json!("1");
+        }
+        let mut apps = Map::new();
+        apps.insert(app_id.to_string(), json!({ "appinfo": appinfo }));
+        json!({ "ok": true, "result": { "apps": apps } })
+    }
+
+    /// A context whose PICS reads answer `pics`, over a store holding `record` for app 400.
+    fn answering(home: &Path, record: Value, pics: Value) -> (BridgeCtx, Arc<CountingCm>) {
+        let cm = Arc::new(CountingCm {
+            pics: Some(pics),
+            ..CountingCm::default()
+        });
+        let mut ctx = ctx_with(home, &[]);
+        ctx.store = Arc::new(Writable(Mutex::new(BTreeMap::from([(
+            "400".to_string(),
+            record,
+        )]))));
+        ctx.cm = cm.clone();
+        (ctx, cm)
+    }
+
+    fn stored_auto_cloud(ctx: &BridgeCtx) -> Option<bool> {
+        read_bridge_verdict(ctx.store.as_ref(), "400")?.auto_cloud
+    }
+
+    #[test]
+    fn auto_cloud_is_a_save_rule_that_applies_to_windows() {
+        let uses = |ufs: Value| uses_auto_cloud(&json!({ "ufs": ufs }));
+        let rule = |platforms: Value| json!({ "savefiles": { "0": { "root": "WinMyDocuments", "platforms": platforms } } });
+        assert!(uses(portal_ufs()));
+        assert!(uses(
+            json!({ "savefiles": { "0": { "root": "WinAppDataLocal" } } })
+        ));
+        assert!(uses(rule(json!({ "1": "Windows" }))));
+        assert!(uses(rule(json!({ "1": "Linux", "2": "windows" }))));
+        assert!(!uses(rule(json!({ "1": "Linux" }))));
+        assert!(!uses(rule(json!({ "1": "MacOS" }))));
+        // Cloud through the API only: a quota and no folder rules.
+        assert!(!uses(json!({ "quota": "1000", "maxnumfiles": "10" })));
+        assert!(!uses(json!({ "savefiles": {} })));
+        assert!(!uses_auto_cloud(&json!({})));
+    }
+
+    #[test]
+    fn a_resolve_records_auto_cloud_from_pics_either_way() {
+        for (ufs, expected) in [(portal_ufs(), true), (json!({ "quota": "1" }), false)] {
+            let home = tempfile::tempdir().unwrap();
+            let (ctx, _) = answering(home.path(), json!({}), pics_answer("400", ufs, false));
+            assert!(resolve_launch_exe(&ctx, "400", false).is_some());
+            assert_eq!(stored_auto_cloud(&ctx), Some(expected));
+        }
+    }
+
+    /// The public half of an app's info may leave `ufs` out, so it must not record "no Auto-Cloud".
+    #[test]
+    fn a_public_only_answer_records_no_auto_cloud() {
+        let home = tempfile::tempdir().unwrap();
+        let mut record = target("g.exe", "G");
+        record["autoCloud"] = json!(true);
+        let pics = pics_answer("400", json!({}), true);
+        let (ctx, _) = answering(home.path(), record, pics);
+        assert!(resolve_launch_exe(&ctx, "400", false).is_some());
+        assert_eq!(backfill_launch_targets(&ctx, 7, &["400".to_string()]), 0);
+        assert_eq!(stored_auto_cloud(&ctx), Some(true));
+    }
+
+    /// A game installed before the flag existed holds a launch target already: Refresh still fills the flag in, once.
+    #[test]
+    fn a_backfill_adds_auto_cloud_to_a_game_with_a_stored_target_once() {
+        let home = tempfile::tempdir().unwrap();
+        let pics = pics_answer("400", portal_ufs(), false);
+        let (ctx, cm) = answering(home.path(), target("g.exe", "G"), pics);
+        let ids = ["400".to_string()];
+        backfill_launch_targets(&ctx, 7, &ids);
+        assert_eq!(stored_auto_cloud(&ctx), Some(true));
+        backfill_launch_targets(&ctx, 7, &ids);
+        assert_eq!(cm.calls(), 1, "a known answer is not asked for again");
     }
 
     fn bottles(home: &Path) -> PathBuf {

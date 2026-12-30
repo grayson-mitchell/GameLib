@@ -20,6 +20,10 @@
 //!   owner creates entries, a bridge write replaces the `.bridge` sub-record only), so a write the
 //!   recording made for such an app is not made, and a backfill does not count it.
 //!
+//! `.bridge.autoCloud` (261231-f3g) is newer than the recording. [`CountingStore`] keeps it out of the comparison: a
+//! record with a launch target reads as one whose flag is already known, and a write of the flag alone is not
+//! counted or kept. The flag has its own tests in `launch_exe.rs`.
+//!
 //! Every step of every case must be an op this file knows: an unknown op fails the replay, so a recorded
 //! step can never be skipped. Unix only: a recorded path is `/`-separated.
 #![cfg(unix)]
@@ -67,10 +71,23 @@ struct CountingStore {
 
 impl BridgeStore for CountingStore {
     fn bridge_record(&self, app_id: &str) -> Option<Value> {
-        self.inner.bridge_record(app_id)
+        let mut record = self.inner.bridge_record(app_id)?;
+        if record.get("launchTarget").is_some() {
+            record["autoCloud"] = json!(false);
+        }
+        Some(record)
     }
 
     fn replace_bridge_record(&self, app_id: &str, record: Option<Value>) -> Result<bool, String> {
+        let mut record = record;
+        let flagged = record
+            .as_mut()
+            .and_then(Value::as_object_mut)
+            .is_some_and(|r| r.remove("autoCloud").is_some());
+        let held = self.inner.bridge_record(app_id).unwrap_or(json!({}));
+        if flagged && record.as_ref() == Some(&held) {
+            return Ok(true);
+        }
         let wrote = self.inner.replace_bridge_record(app_id, record)?;
         if wrote {
             self.writes.fetch_add(1, Ordering::SeqCst);
