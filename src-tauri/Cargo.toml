@@ -155,7 +155,10 @@ url = "2"
 # (package-legitimacy check OK, 84-RESEARCH).
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
-tauri-plugin-updater = "2"
+# Without its default `zip` feature: that only unpacks a zipped Windows installer or a `.tar.gz` AppImage, and
+# GameLib publishes a plain `-setup.exe` and a plain AppImage. macOS unpacks `.app.tar.gz` without it. The
+# feature's zip 4.x carries open advisories, a critical one included (quick 261230-zbz).
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls"] }
 tauri-plugin-clipboard-manager = "2"
 # Phase 35 plan 07 (D-07, REQ-35-05/REQ-35-16): registers `gamelib://` with the OS, replacing
 # `src/backend/main.ts:501-507`'s `protocol.handle('gamelib', ...)` +

@@ -511,6 +511,7 @@ fn apply_tick(
             bytes_done: o.get("bytesDone").and_then(Value::as_f64).unwrap_or(0.0),
             bytes_total: o.get("bytesTotal").and_then(Value::as_f64).unwrap_or(0.0),
             speed_bytes_per_sec: o.get("speedBytesPerSec").and_then(Value::as_f64),
+            percent: None,
         });
         monitor.inject_reading(app_id, reading);
     }

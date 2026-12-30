@@ -147,3 +147,10 @@ orchestrator records these in a pending todo (`ready: live-gate`).
 ## Self-Check: PASSED
 
 The three commits are ancestors of HEAD, the created files are in them, and no file was deleted.
+
+## Live results (macOS, 2026-12-31)
+
+The operator reported that every check passes, except that the percent was far from Steam's (14 % against about 80 %). Steam's
+log for that update: `download 0/17938656, reuse 48359168/48359168, stage 48359168/68781008`. The percent now starts at the
+share already on disk and the download fills the rest (`2d036f28ab`), for watched updates and for those GameLib handed to Steam. It
+has not been looked at live again.

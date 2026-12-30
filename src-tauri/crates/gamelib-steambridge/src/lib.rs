@@ -23,6 +23,8 @@
 extern crate self as gamelib_steambridge;
 
 mod app_id;
+/// Copies the save folders Steam syncs itself between Mac Steam and the bottle (quick 261231-ia7).
+pub mod auto_cloud;
 /// The per-game bridge bottle's lifecycle: the guard chain and the one session end (Phase 96.1, STM-04).
 pub mod bottle;
 /// Bottled Steam in Rust: the narrow CEG-only fallback of D-04, over the 96.2 session machinery (Phase 96.3, STM-04).

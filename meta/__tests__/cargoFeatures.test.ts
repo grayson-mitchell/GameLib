@@ -192,7 +192,8 @@ describe('Phase 34.4.2 Plan 13 (operator decision D-A) objc2-app-kit NSGraphicsC
  * (gamelib-signin alone: gamelib-core, serde, serde_json and tokio, all already locked), and by Phase 92.2-14
  * (gamelib-sideload alone: workspace crates and the dependency set gamelib-gog locks, all already locked), and by Phase 92.2-17
  * (json5 1.3.8, the lenient `fuel.json` reader gamelib-nile needs because the TypeScript used JSON5.parse, and its one new
- * dependency ucd-trie; research Package Legitimacy Audit verdict OK).
+ * dependency ucd-trie; research Package Legitimacy Audit verdict OK), and by quick 261230-zbz (zcheapstr, a string type
+ * zvariant 5.15 needs, by zbus's own author; zip, arbitrary and derive_arbitrary leave with the updater's `zip` feature).
  */
 const CARGO_LOCK_PATH = join(__dirname, '..', '..', 'src-tauri', 'Cargo.lock')
 
@@ -212,7 +213,7 @@ function extractLockfileCrateNames(source: string): string[] {
 // prettier-ignore
 const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "adler2", "aes", "aho-corasick", "alloc-no-stdlib", "alloc-stdlib", "android_system_properties",
-  "another-steam-totp", "anyhow", "arbitrary", "arboard", "array-init", "async-broadcast",
+  "another-steam-totp", "anyhow", "arboard", "array-init", "async-broadcast",
   "async-channel", "async-compression", "async-executor", "async-io", "async-lock", "async-process", "async-recursion",
   "async-signal", "async-stream", "async-stream-impl", "async-task", "async-trait", "atk",
   "atk-sys", "atomic-waker", "autocfg", "aws-lc-rs", "aws-lc-sys", "base64",
@@ -227,7 +228,7 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "cpufeatures", "crc", "crc-catalog", "crc32fast", "crossbeam-channel", "crossbeam-utils",
   "crunchy", "crypto-common", "cssparser", "cssparser-macros", "ctor", "ctor-proc-macro",
   "darling", "darling_core", "darling_macro", "dashmap", "data-encoding", "dbus",
-  "dbus-secret-service", "der", "deranged", "derive_arbitrary", "derive_more", "derive_more-impl",
+  "dbus-secret-service", "der", "deranged", "derive_more", "derive_more-impl",
   "digest", "directories", "dirs", "dirs-sys", "dispatch2", "displaydoc",
   "dlopen2", "dlopen2_derive", "dlv-list", "dom_query", "downcast-rs", "dpi",
   "dtoa", "dtoa-short", "dtor", "dtor-proc-macro", "dunce", "dyn-clone",
@@ -308,9 +309,9 @@ const EXPECTED_LOCKFILE_CRATE_NAMES = [
   "windows_i686_gnullvm", "windows_i686_msvc", "windows_x86_64_gnu", "windows_x86_64_gnullvm", "windows_x86_64_msvc", "winnow",
   "winreg", "wit-bindgen", "wl-clipboard-rs", "writeable", "wry", "x11",
   "x11-dl", "x11rb", "x11rb-protocol", "xattr", "xz2", "yoke",
-  "yoke-derive", "zbus", "zbus_macros", "zbus_names", "zerocopy", "zerocopy-derive",
+  "yoke-derive", "zbus", "zbus_macros", "zbus_names", "zcheapstr", "zerocopy", "zerocopy-derive",
   "zerofrom", "zerofrom-derive", "zeroize", "zeroize_derive", "zerotrie", "zerovec",
-  "zerovec-derive", "zip", "zlib-rs", "zmij", "zstd", "zstd-safe",
+  "zerovec-derive", "zlib-rs", "zmij", "zstd", "zstd-safe",
   "zstd-sys", "zune-core", "zune-jpeg", "zvariant", "zvariant_derive", "zvariant_utils",
 ]
 

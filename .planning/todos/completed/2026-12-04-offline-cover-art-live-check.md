@@ -10,7 +10,11 @@ severity: minor
 platform: windows
 ready: live-gate
 found_by: "Owed by quick 261204-pn0, 2026-12-04: unit-tested, never seen in a live offline launch"
+merged_into: .planning/LIVE-CHECKS.md
 ---
+
+> **Merged 2026-12-31, not finished.** The checks still open here moved to `.planning/LIVE-CHECKS.md`, which holds their results.
+> This file keeps the background and the full steps.
 
 ## Problem
 

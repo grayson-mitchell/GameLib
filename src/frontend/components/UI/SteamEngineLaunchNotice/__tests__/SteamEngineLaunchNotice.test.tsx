@@ -681,7 +681,7 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
   it('renders the uninstall sentence for uninstall-not-started', () => {
     requestState = req({ kind: 'uninstall-not-started' })
     expect(text(render())).toBe(
-      "7 Days to Die Steam didn't start the uninstall. Make sure Steam is signed in, then try again."
+      "7 Days to Die Steam didn't uninstall 7 Days to Die. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."
     )
   })
 

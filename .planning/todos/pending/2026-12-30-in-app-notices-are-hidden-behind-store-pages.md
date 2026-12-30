@@ -4,7 +4,7 @@ title: In-app notices are hidden behind an open store page
 area: ui
 severity: medium
 platform: any
-ready: live-gate
+ready: code
 files:
   - src/frontend/components/UI/NoticeStack/index.tsx
   - src/frontend/components/UI/NoticeStack/index.scss
@@ -34,3 +34,6 @@ bottom. The slot's size already drives the native view. Hiding the whole page, a
 does not block and can stay up until it is dismissed.
 
 Settle this together with `2026-12-30-verify-results-are-announced-in-different-places.md`.
+
+Re-filed 2026-12-31: not fixed yet, so it is code work. The Verify todo named above is done (quick 261231-eq7). After the fix, look at a
+notice over a store page with the frameless window on and off, and on Windows and Linux; that also covers check 6 of 261227-hqh.

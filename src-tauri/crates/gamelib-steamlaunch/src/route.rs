@@ -20,8 +20,8 @@ use std::sync::{Arc, OnceLock};
 
 use gamelib_steambridge::coverage::{is_scan_verdict_now_covered, uncovered};
 use gamelib_steambridge::verdict::{
-    parse_bridge_verdict, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi, UserRoute,
-    VerdictDrm,
+    parse_bridge_verdict, BridgeMode, BridgeVerdict, DrmWrapper, ScanArch, ScanStatus, SteamApi,
+    UserRoute, VerdictDrm,
 };
 use gamelib_steaminstall::bridge_facts::{
     bottle_steam_root, bottle_steamapps_dir, bridge_bottle_name_for, find_bridge_install_bottle,
@@ -519,7 +519,12 @@ pub fn resolve_bridge_route(input: &BridgeRouteInput) -> RouteVerdict {
             .map(|s| s.stubbed_interfaces.clone())
             .unwrap_or_default(),
         identity_fallback: verdict.and_then(|v| v.identity_fallback).unwrap_or(false),
-        auto_cloud: verdict.and_then(|v| v.auto_cloud).unwrap_or(false),
+        // In DRM mode there is no helper to hold Steam's exit sync back, so GameLib copies no save folders there.
+        auto_cloud: verdict.is_some_and(|v| {
+            v.auto_cloud == Some(true)
+                || (v.mode == Some(BridgeMode::SteamclientLayer)
+                    && v.save_folders.as_ref().is_some_and(|f| !f.is_empty()))
+        }),
         user_route,
         ..RouteVerdict::rejected()
     };

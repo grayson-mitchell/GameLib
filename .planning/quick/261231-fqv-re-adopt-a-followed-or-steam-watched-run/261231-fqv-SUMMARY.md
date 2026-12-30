@@ -116,7 +116,7 @@ The `.followed` record covers it (D-07).
 A Play that joins a resumed follow gets no second `playing`, the same as for the other follows. A posix watch
 of a Steam launch sends it again. The page shows Stop while a game is Playing, so only a link reaches this.
 
-## Live check still owed
+## Live check (passed 2026-12-31 on macOS)
 
 The todo stays pending (`ready: live-gate`). macOS, a restarted `pnpm tauri:dev`:
 

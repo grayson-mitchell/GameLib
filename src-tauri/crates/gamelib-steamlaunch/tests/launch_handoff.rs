@@ -1240,10 +1240,10 @@ fn with_grace(window_ms: u64, grace_ms: u64) -> WatchOptions {
     }
 }
 
-/// D-07: nothing takes the game over and it declares no launcher: the offer to play goes out at the grace,
-/// the follow keeps looking, and its one `done` comes at the window end with no second push.
+/// D-07: nothing takes the game over and it declares no launcher: the offer to play goes out at the grace
+/// with the one `done` (quick 261231-jk8), and the follow keeps looking until the window end with no second push.
 #[test]
-fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
+fn no_successor_offers_play_and_ends_playing_at_the_grace() {
     let rig = rig_with(
         "910030",
         vec![vec![]],
@@ -1292,6 +1292,55 @@ fn no_successor_offers_play_at_the_grace_and_ends_done_at_the_window() {
     );
 }
 
+/// Avadon 2, seen live 2026-12-31: the page said Playing for the rest of the window after the message. Playing ends with
+/// the offer, while the follow still looks.
+#[test]
+fn playing_ends_with_the_offer_and_not_at_the_window_end() {
+    let rig = rig_with(
+        "910034",
+        vec![vec![]],
+        vec![false],
+        with_grace(u64::MAX / 4, 1_000),
+    );
+    rig.launch("910034");
+    rig.leader_exits(1_000, false);
+    rig.wait_statuses(2);
+    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(rig.notice_kinds(), vec!["direct-launch-exit-offer-play"]);
+    let watch = rig.watch.stop.watches.get("910034").expect("still looking");
+    assert!(
+        !watch.is_playing(),
+        "a page that loads now is not told Playing"
+    );
+    close_gamelib(&rig);
+}
+
+/// "Play with Steam" from the offer joins the follow that still looks: Launching at once, then Playing when Steam starts it.
+#[test]
+fn a_play_after_the_offer_is_launching_then_playing() {
+    let rig = rig_with(
+        "910035",
+        vec![vec![]],
+        vec![false],
+        with_grace(u64::MAX / 4, 1_000),
+    );
+    rig.launch("910035");
+    rig.leader_exits(1_000, false);
+    rig.wait_statuses(2);
+    assert_eq!(
+        rig.watch_steam_quick("910035").status,
+        WatchStatus::AlreadyWatching
+    );
+    assert_eq!(rig.world.statuses(), vec!["playing", "done", "launching"]);
+    rig.game_runs("910035", 0, rig.world.elapsed() + 20_000);
+    rig.wait_statuses(5);
+    wait_watches_gone(&rig);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "launching", "playing", "done"]
+    );
+}
+
 /// D-07: a successor that shows up after the grace is still followed; the offer already went out and is
 /// retracted.
 #[test]
@@ -1307,7 +1356,11 @@ fn a_successor_after_the_grace_is_still_followed() {
     rig.launch("910031");
     let origin = rig.leader_exits(1_000, false);
     rig.wait_follow_over("910031");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1530,7 +1583,11 @@ fn claim_after_the_offer_closes_it_and_turns_the_setting_off() {
     rig.launch("910042");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910042");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1561,7 +1618,11 @@ fn claim_after_the_offer_with_the_setting_off_retracts() {
     rig.launch("910043");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910043");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1815,7 +1876,11 @@ fn a_launch_line_split_across_two_reads_counts_once_it_is_whole() {
     rig.launch("910056");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910056");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1917,7 +1982,7 @@ fn another_process_before_the_grace_offers_nothing() {
 }
 
 /// D-07: the offer to play went out at the grace, then another process takes the launch over: the shown
-/// offer is retracted, and the follow still ends with its one `done`.
+/// offer is retracted, and the game is Playing again until it ends.
 #[test]
 fn another_process_after_the_offer_retracts() {
     let rig = rig_with(
@@ -1931,7 +1996,11 @@ fn another_process_after_the_offer_retracts() {
     rig.launch("910046");
     rig.leader_exits(1_000, false);
     rig.wait_follow_over("910046");
-    assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(
+        rig.world.statuses(),
+        vec!["playing", "done", "playing", "done"],
+        "done with the offer, Playing again when the game came after all"
+    );
     assert_eq!(
         rig.world.raises(),
         1,
@@ -1981,10 +2050,10 @@ fn rig_watch_handle() -> Arc<gamelib_steamlaunch::watch::WatchHandle> {
     gamelib_steamlaunch::watch::WatchHandle::new()
 }
 
-/// Stop during a launcher follow ends it with one `done`; it signals only the stamped pid under the install
-/// folder and never the launcher outside it.
+/// Stop during a launcher follow ends it with one `done`; it signals the stamped pid under the install
+/// folder and the declared launcher, which started after the launch.
 #[test]
-fn stop_during_a_launcher_follow_ends_it_and_signals_only_the_install_folder() {
+fn stop_during_a_launcher_follow_closes_the_game_and_its_launcher() {
     let rig = rig("910023", vec![vec![]], vec![false]);
     rig.declare_launcher();
     rig.world
@@ -2021,8 +2090,8 @@ fn stop_during_a_launcher_follow_ends_it_and_signals_only_the_install_folder() {
     assert_eq!(rig.world.statuses(), vec!["playing", "done"]);
     assert_eq!(
         *locked(&rig.world.signals),
-        vec![(5088, "term")],
-        "only the stamped pid under the install folder is signalled, never the launcher"
+        vec![(5088, "term"), (5000, "term")],
+        "the game and the launcher that started after the launch"
     );
     assert_eq!(rig.notice_kinds(), Vec::<String>::new());
 }
@@ -2817,11 +2886,10 @@ fn failing_scans_do_not_end_a_game_steam_lists() {
     assert!(ended > 60_000 && ended <= 80_100, "ended {ended}");
 }
 
-/// A known limit: with only the launcher open, Stop finds no process under the install folder and signals
-/// nothing, because Stop never signals outside that folder. It still sends `done`, since the watch had shown
+/// A known limit: with only a launcher open that the game does not declare, Stop finds no process it may signal. It still sends `done`, since the watch had shown
 /// Playing, so the button goes back to Play while the launcher stays open.
 #[test]
-fn stop_with_only_the_launcher_open_signals_nothing_and_ends_playing() {
+fn stop_with_only_an_undeclared_launcher_open_signals_nothing_and_ends_playing() {
     let app = "940301";
     let rig = rig(app, vec![vec![]], vec![false]);
     rig.world.script(82, PARADOX_LAUNCHER, 3_000, u64::MAX);
@@ -2853,6 +2921,39 @@ fn stop_with_only_the_launcher_open_signals_nothing_and_ends_playing() {
         locked(&rig.world.alive).contains(&82),
         "the launcher still runs"
     );
+}
+
+/// Steam's log names the launcher, so Stop knows it belongs to this launch and closes it (quick 261231-j1q).
+#[test]
+fn stop_closes_the_declared_launcher_of_a_steam_launch() {
+    let app = "940302";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.declare_launcher();
+    rig.world.script(82, PARADOX_LAUNCHER, 3_000, u64::MAX);
+    rig.steam_launches(2_300, app);
+    rig.steam_attaches(3_300, app, 82);
+    let watch = rig.watch_steam(app, WatchOptions::default());
+    let start = Instant::now();
+    while !rig.world.statuses().iter().any(|s| s == "playing") {
+        assert!(start.elapsed() < LIMIT, "the watch never showed Playing");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let phase = stop::stop_native(
+        &rig.ctx,
+        &rig.watch.stop,
+        &NoticeSeq::new(),
+        app,
+        StopPhase::AfterBridge,
+    );
+    let PhaseResult::Finished { run, done_sent } = phase else {
+        panic!("the stop did not finish");
+    };
+    assert_eq!(run.outcome.kind(), "stopped");
+    assert!(done_sent);
+    wait_settled(&watch);
+    assert_eq!(rig.world.statuses(), vec!["launching", "playing", "done"]);
+    assert_eq!(*locked(&rig.world.signals), vec![(82, "term")]);
+    assert_eq!(rig.misses(), Vec::<String>::new());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3224,7 +3325,7 @@ fn a_record_beside_a_running_watch_goes_when_that_watch_ends() {
 // --- Stop, quit, Play ----------------------------------------------------------------------------
 
 #[test]
-fn stop_on_a_resumed_game_signals_only_the_install_folder_and_removes_the_record() {
+fn stop_on_a_resumed_game_closes_the_game_and_its_launcher_and_removes_the_record() {
     let app = "950301";
     let folder = tempfile::tempdir().expect("a temp app folder");
     keep_record(
@@ -3241,12 +3342,66 @@ fn stop_on_a_resumed_game_signals_only_the_install_folder_and_removes_the_record
     stop_button(&next, app);
     wait_watches_gone(&next);
     assert_eq!(next.world.statuses(), vec!["playing", "done"]);
-    assert_eq!(*locked(&next.world.signals), vec![(5088, "term")]);
+    assert_eq!(
+        *locked(&next.world.signals),
+        vec![(5088, "term"), (5000, "term")]
+    );
     assert_eq!(record_pids(folder.path(), app), None);
 }
 
 #[test]
-fn stop_on_a_resumed_game_with_only_the_launcher_open_signals_nothing() {
+fn stop_on_a_resumed_game_with_only_its_launcher_open_closes_it() {
+    let app = "950306";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let next = rig_keeping(app, folder.path());
+    next.declare_launcher();
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    let run = stop_button(&next, app);
+    assert_eq!(run.outcome.kind(), "stopped");
+    wait_watches_gone(&next);
+    assert_eq!(next.world.statuses(), vec!["playing", "done"]);
+    assert_eq!(*locked(&next.world.signals), vec![(5000, "term")]);
+    assert_eq!(record_pids(folder.path(), app), None);
+}
+
+/// A launcher the user had open before the launch is not the game's: Stop leaves it.
+#[test]
+fn stop_leaves_a_launcher_that_was_open_before_the_launch() {
+    let app = "950307";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5088, stamp(5088))]);
+    let next = rig_keeping(app, folder.path());
+    next.declare_launcher();
+    next.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    next.world.script(5088, &stellaris(), 0, u64::MAX);
+    assert_eq!(next.resume(), counts(1, 0, 0));
+    next.wait_statuses(1);
+    stop_button(&next, app);
+    wait_watches_gone(&next);
+    assert_eq!(*locked(&next.world.signals), vec![(5088, "term")]);
+}
+
+#[test]
+fn a_quit_that_stops_the_game_closes_its_launcher() {
+    let app = "950308";
+    let folder = tempfile::tempdir().expect("a temp app folder");
+    keep_record(folder.path(), app, &[(5000, stamp(5000))]);
+    let rig = rig_keeping(app, folder.path());
+    rig.declare_launcher();
+    rig.world.script(5000, PARADOX_LAUNCHER, 0, u64::MAX);
+    assert_eq!(rig.resume(), counts(1, 0, 0));
+    rig.wait_statuses(1);
+    let run = stop::stop_for_quit(&rig.ctx, &rig.watch.stop, app);
+    assert_eq!(run.outcome.kind(), "stopped");
+    wait_watches_gone(&rig);
+    assert_eq!(*locked(&rig.world.signals), vec![(5000, "term")]);
+}
+
+#[test]
+fn stop_on_a_resumed_game_with_an_undeclared_launcher_open_signals_nothing() {
     let app = "950302";
     let folder = tempfile::tempdir().expect("a temp app folder");
     keep_record(folder.path(), app, &[(5000, stamp(5000))]);
@@ -3262,7 +3417,7 @@ fn stop_on_a_resumed_game_with_only_the_launcher_open_signals_nothing() {
     assert_eq!(record_pids(folder.path(), app), None);
 }
 
-/// A quit may leave the launcher open, so it keeps the record.
+/// A quit leaves a launcher the game does not declare open, so it keeps the record.
 #[test]
 fn a_quit_keeps_the_record_and_the_next_start_is_playing() {
     let app = "950303";

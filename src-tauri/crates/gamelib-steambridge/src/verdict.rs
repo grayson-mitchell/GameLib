@@ -12,6 +12,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::auto_cloud::rules::{SaveFolder, SaveRules};
 use crate::ports::BridgeStore;
 
 /// Serialises every read-modify-write of a `.bridge` record in this process. The writers read the record,
@@ -187,10 +188,13 @@ pub struct BridgeVerdict {
     pub limited_notice_shown: Option<bool>,
     #[serde(default)]
     pub identity_fallback: Option<bool>,
-    /// Steam's app info lists save folders Steam syncs itself (Auto-Cloud), which a bridged game misses. Absent until
-    /// a full PICS answer was read.
+    /// Steam's app info lists save folders (Auto-Cloud) that Mac Steam has no place for, so a bridged game's saves
+    /// there do not sync. Absent until a full PICS answer was read.
     #[serde(default)]
     pub auto_cloud: Option<bool>,
+    /// The Auto-Cloud save folders GameLib copies between Mac Steam and the bottle. Absent as `auto_cloud` is.
+    #[serde(default)]
+    pub save_folders: Option<Vec<SaveFolder>>,
     #[serde(default)]
     pub launch_target: Option<LaunchTarget>,
     #[serde(default)]
@@ -203,7 +207,7 @@ pub struct BridgeVerdict {
     pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
 }
 
-const VERDICT_OPTIONALS: [&str; 12] = [
+const VERDICT_OPTIONALS: [&str; 13] = [
     "scan",
     "steamApi",
     "userRoute",
@@ -211,6 +215,7 @@ const VERDICT_OPTIONALS: [&str; 12] = [
     "limitedNoticeShown",
     "identityFallback",
     "autoCloud",
+    "saveFolders",
     "launchTarget",
     "drm",
     "mode",
@@ -633,15 +638,18 @@ pub fn set_identity_fallback(
     })
 }
 
-/// Records whether Steam's app info lists Auto-Cloud save folders for this game, as `.bridge.autoCloud`. Same write
-/// rules as [`set_identity_fallback`]: the `.bridge` sub-record only, and no write for a value already stored.
-pub fn set_auto_cloud(
+/// Records a game's Auto-Cloud rules: `.bridge.saveFolders`, the folders GameLib copies, and `.bridge.autoCloud`,
+/// whether some saves do not sync. Same write rules as [`set_identity_fallback`]: the `.bridge` sub-record only, and no
+/// write for values already stored.
+pub fn set_save_rules(
     store: &dyn BridgeStore,
     app_id: &str,
-    auto_cloud: bool,
+    rules: &SaveRules,
 ) -> Result<bool, String> {
-    write_bridge_record(store, "setBridgeAutoCloud", app_id, |record| {
-        record.insert("autoCloud".to_string(), Value::Bool(auto_cloud));
+    let folders = serde_json::to_value(&rules.folders).map_err(|e| e.to_string())?;
+    write_bridge_record(store, "setBridgeSaveRules", app_id, |record| {
+        record.insert("autoCloud".to_string(), Value::Bool(rules.unsynced));
+        record.insert("saveFolders".to_string(), folders);
         Ok(())
     })
 }
@@ -695,6 +703,10 @@ mod tests {
             "limitedNoticeShown": true,
             "identityFallback": false,
             "autoCloud": true,
+            "saveFolders": [{
+                "steamRoot": "appSupport", "steamPath": "com.g", "gameRoot": "localLow", "gamePath": "S/G",
+                "pattern": "*.sav", "siblings": ["tga"], "recursive": true
+            }],
             "launchTarget": { "executable": "a\\b.exe", "installdir": "G", "workingdir": "w", "arguments": "-x" },
             "drm": "ceg",
             "mode": "steamclient-layer",
@@ -1041,23 +1053,31 @@ mod tests {
     }
 
     #[test]
-    fn set_auto_cloud_writes_the_flag_once_and_only_in_the_bridge_record() {
+    fn set_save_rules_writes_both_members_once_and_only_in_the_bridge_record() {
         let store = Entries::with(
             "400",
             json!({ "mac_arch": "64", "bridge": { "steamApi": "x86" } }),
         );
-        assert_eq!(set_auto_cloud(&store, "400", true), Ok(true));
-        assert_eq!(set_auto_cloud(&store, "400", true), Ok(true));
+        let rules = SaveRules {
+            folders: Vec::new(),
+            unsynced: true,
+        };
+        assert_eq!(set_save_rules(&store, "400", &rules), Ok(true));
+        assert_eq!(set_save_rules(&store, "400", &rules), Ok(true));
         assert_eq!(store.writes(), 1);
         assert_eq!(
             store.entry("400"),
-            Some(json!({ "mac_arch": "64", "bridge": { "steamApi": "x86", "autoCloud": true } }))
+            Some(json!({
+                "mac_arch": "64",
+                "bridge": { "steamApi": "x86", "autoCloud": true, "saveFolders": [] }
+            }))
         );
+        let read = read_bridge_verdict(&store, "400").expect("a record");
         assert_eq!(
-            read_bridge_verdict(&store, "400").and_then(|v| v.auto_cloud),
-            Some(true)
+            (read.auto_cloud, read.save_folders),
+            (Some(true), Some(vec![]))
         );
-        assert_eq!(set_auto_cloud(&store, "401", true), Ok(false));
+        assert_eq!(set_save_rules(&store, "401", &rules), Ok(false));
     }
 
     #[test]
