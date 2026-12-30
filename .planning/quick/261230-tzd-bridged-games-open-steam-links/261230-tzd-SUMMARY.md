@@ -21,5 +21,5 @@ A game that opens `steam://run/...` itself now reaches Mac Steam too, where it d
 
 **Checks:** `cargo test -p gamelib-steambridge` 1899 passed, 0 failed; clippy with `-D warnings` and `cargo fmt --check` clean.
 
-**Owed:** the live check in All Will Fall (2706020): click the Workshop button, Mac Steam opens the game's Workshop page.
-The todo stays open until then.
+**Live check, passed 2026-12-30:** All Will Fall (2706020) registered the handler at launch (22:34:33), and its Workshop
+button opened `steam://openurl/https://steamcommunity.com/app/2706020/workshop/` in Mac Steam (22:35:59).

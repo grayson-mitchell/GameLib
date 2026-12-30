@@ -28,5 +28,5 @@ actions a game may trigger: `openurl` is what this game needs.
 ## Progress
 
 2026-12-30, quick 261230-tzd (`b697d26666`): cause confirmed and fixed. Both engines pass a `steam://` link on to Mac Steam once
-the bottle has the handler, and every bridge launch now adds it when it is missing. Owed: the live check in All Will Fall,
-clicking the Workshop button.
+the bottle has the handler, and every bridge launch now adds it when it is missing. Live check passed
+in All Will Fall: the launch registered the handler and the Workshop button opened the page in Mac Steam.
