@@ -56,6 +56,7 @@ SteamAPI_SteamMatchmakingServers_v002
 SteamAPI_SteamNetworking_v005
 SteamAPI_SteamRemoteStorage_v010
 SteamAPI_SteamApps_v008
+SteamAPI_SteamRemoteStorage_v016
 SteamAPI_SteamFriends_v017
 SteamAPI_SteamUtils_v010
 SteamAPI_SteamUserStats_v012

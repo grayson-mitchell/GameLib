@@ -1141,6 +1141,42 @@ export const CALLBACK_LAYOUTS = {
         m_rgchNextCursor: 21
       }
     }
+  },
+  RemoteStorageFileWriteAsyncComplete_t: {
+    id: 1331,
+    x64: { size: 4, fields: { m_eResult: 0 } },
+    x86: { size: 4, fields: { m_eResult: 0 } },
+    mac: { size: 4, fields: { m_eResult: 0 } }
+  },
+  RemoteStorageFileReadAsyncComplete_t: {
+    id: 1332,
+    x64: {
+      size: 24,
+      fields: {
+        m_hFileReadAsync: 0,
+        m_eResult: 8,
+        m_nOffset: 12,
+        m_cubRead: 16
+      }
+    },
+    x86: {
+      size: 24,
+      fields: {
+        m_hFileReadAsync: 0,
+        m_eResult: 8,
+        m_nOffset: 12,
+        m_cubRead: 16
+      }
+    },
+    mac: {
+      size: 20,
+      fields: {
+        m_hFileReadAsync: 0,
+        m_eResult: 8,
+        m_nOffset: 12,
+        m_cubRead: 16
+      }
+    }
   }
 } as const
 

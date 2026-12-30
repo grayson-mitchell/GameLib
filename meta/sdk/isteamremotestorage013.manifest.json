@@ -6,6 +6,7 @@
   "arches": ["x64"],
   "mode": "stub",
   "complete": true,
+  "helperInterface": "SteamAPI_SteamRemoteStorage_v016",
   "flatAccessor": "SteamAPI_SteamRemoteStorage_v013",
   "source": {
     "kind": "proton-lsteamclient",
@@ -32,7 +33,11 @@
           "name": "cubData",
           "type": "int32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWrite",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_write"
     },
     {
       "slot": 1,
@@ -53,7 +58,11 @@
           "name": "cubDataToRead",
           "type": "int32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileRead",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read"
     },
     {
       "slot": 2,
@@ -74,7 +83,11 @@
           "name": "cubData",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteAsync",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_write_async"
     },
     {
       "slot": 3,
@@ -95,7 +108,11 @@
           "name": "cubToRead",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileReadAsync",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read_async"
     },
     {
       "slot": 4,
@@ -116,7 +133,11 @@
           "name": "cubToRead",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileReadAsyncComplete",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_read_async_complete"
     },
     {
       "slot": 5,
@@ -127,9 +148,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileForget"
     },
     {
       "slot": 6,
@@ -140,9 +164,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileDelete"
     },
     {
       "slot": 7,
@@ -166,13 +193,16 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         },
         {
           "name": "eRemoteStoragePlatform",
           "type": "uint32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_SetSyncPlatforms"
     },
     {
       "slot": 9,
@@ -185,7 +215,11 @@
           "name": "pchFile",
           "type": "const char*"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamOpen",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_open"
     },
     {
       "slot": 10,
@@ -206,7 +240,11 @@
           "name": "cubData",
           "type": "int32"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamWriteChunk",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_chunk"
     },
     {
       "slot": 11,
@@ -219,7 +257,11 @@
           "name": "writeHandle",
           "type": "uint64"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamClose",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_close"
     },
     {
       "slot": 12,
@@ -232,7 +274,11 @@
           "name": "writeHandle",
           "type": "uint64"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileWriteStreamCancel",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_stream_cancel"
     },
     {
       "slot": 13,
@@ -243,9 +289,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FileExists"
     },
     {
       "slot": 14,
@@ -256,9 +305,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_FilePersisted"
     },
     {
       "slot": 15,
@@ -269,9 +321,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileSize"
     },
     {
       "slot": 16,
@@ -282,9 +337,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileTimestamp"
     },
     {
       "slot": 17,
@@ -295,9 +353,12 @@
       "params": [
         {
           "name": "pchFile",
-          "type": "const char*"
+          "type": "const char*",
+          "kind": "in-string"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetSyncPlatforms"
     },
     {
       "slot": 18,
@@ -305,7 +366,9 @@
       "returns": "int32",
       "returnKind": "int32",
       "stackBytes": 0,
-      "params": []
+      "params": [],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileCount"
     },
     {
       "slot": 19,
@@ -322,7 +385,11 @@
           "name": "pnFileSizeInBytes",
           "type": "int32*"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetFileNameAndSize",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_file_name_and_size"
     },
     {
       "slot": 20,
@@ -339,7 +406,11 @@
           "name": "puAvailableBytes",
           "type": "int32*"
         }
-      ]
+      ],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_GetQuota",
+      "shimLocal": true,
+      "helperCustom": "gl_rs_get_quota"
     },
     {
       "slot": 21,
@@ -347,7 +418,9 @@
       "returns": "bool",
       "returnKind": "int32",
       "stackBytes": 0,
-      "params": []
+      "params": [],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForAccount"
     },
     {
       "slot": 22,
@@ -355,7 +428,9 @@
       "returns": "bool",
       "returnKind": "int32",
       "stackBytes": 0,
-      "params": []
+      "params": [],
+      "mode": "wire",
+      "helperFlat": "SteamAPI_ISteamRemoteStorage_IsCloudEnabledForApp"
     },
     {
       "slot": 23,

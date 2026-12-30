@@ -659,6 +659,26 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 128, 160, 168]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileWriteAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:32
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileReadAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:192
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128]>
 === triple: i686-pc-windows-msvc zig 0.16.0 ===
 
 *** Dumping AST Record Layout
@@ -1320,6 +1340,26 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 128, 160, 168]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileWriteAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:32
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileReadAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:192
+  Alignment:64
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128]>
 === triple: arm64-apple-macosx zig 0.16.0 ===
 
 *** Dumping AST Record Layout
@@ -2026,3 +2066,25 @@ Layout: <ASTRecordLayout
   BaseOffsets: []>
   VBaseOffsets: []>
   FieldOffsets: [0, 64, 96, 128, 160, 168]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileWriteAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:32
+  DataSize:32
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0]>
+
+*** Dumping AST Record Layout
+Type: struct RemoteStorageFileReadAsyncComplete_t
+
+Layout: <ASTRecordLayout
+  Size:160
+  DataSize:160
+  Alignment:32
+  BaseOffsets: []>
+  VBaseOffsets: []>
+  FieldOffsets: [0, 64, 96, 128]>
