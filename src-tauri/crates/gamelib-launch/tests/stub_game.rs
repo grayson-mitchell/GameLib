@@ -355,6 +355,99 @@ async fn launch_tails_output_and_waits_for_the_grandchild() {
     assert_eq!(written, expected_lines(20));
 }
 
+/// A launcher that hands off to its game, through the real powershell.exe (quick 261231-dze, assumption A7 of phase
+/// 88). The test above has no PowerShell on its `PATH`, so it takes the direct spawn. Here the call is
+/// `Start-Process -Wait`: once the first program is gone and only its child lives, PowerShell is still waiting and
+/// the run is still open, and the run ends when the child does.
+#[cfg(windows)]
+#[tokio::test]
+async fn the_powershell_form_keeps_the_run_open_until_a_handed_off_child_ends() {
+    let system_root = std::env::var("SystemRoot").expect("SystemRoot");
+    let powershell_dir = format!("{system_root}\\System32\\WindowsPowerShell\\v1.0");
+    assert!(
+        Path::new(&powershell_dir).join("powershell.exe").is_file(),
+        "no powershell.exe in {powershell_dir}"
+    );
+    let home = FakeHome::new("stub-game-handoff-");
+    let recorded = Arc::new(Recorded::default());
+    let ctx = ctx_over(home.root(), recorded.clone());
+    let pids_file = home.root().join("pids.txt");
+    let mut strays = Strays(Vec::new());
+
+    let pids = pids_file.to_string_lossy().into_owned();
+    let call = game_call(
+        "handoff",
+        &[
+            "game",
+            "--pids",
+            &pids,
+            "--child",
+            "--child-exit-ms",
+            "4000",
+            "--lines",
+            "2",
+            "--exit-after-ms",
+            "300",
+        ],
+    );
+    let path = format!("{powershell_dir};{system_root}\\System32");
+    // powershell.exe does not start without SystemRoot and windir.
+    let mut env: BTreeMap<String, String> = home
+        .env()
+        .into_iter()
+        .map(|(key, dir)| (key.to_string(), dir.to_string_lossy().into_owned()))
+        .collect();
+    env.insert("PATH".to_string(), path.clone());
+    env.insert("SystemRoot".to_string(), system_root.clone());
+    env.insert("windir".to_string(), system_root);
+    let host = RunnerHost { env, path };
+    let run = {
+        let (ctx, recorded) = (ctx.clone(), recorded.clone());
+        tokio::spawn(async move { call_runner(&ctx, call, &host, recorded).await })
+    };
+
+    wait_async("the first program to publish both pids", || {
+        recorded_pids(&pids_file, 2).is_some()
+    })
+    .await;
+    let game = recorded_pids(&pids_file, 2).expect("pids");
+    strays.add(game[0]);
+    strays.add(game[1]);
+    let powershell = lock(&recorded.pids)[0];
+    strays.add(powershell);
+    assert_ne!(
+        powershell, game[0],
+        "the runner spawned the game itself, not PowerShell"
+    );
+
+    wait_async("the first program to exit", || !probe::is_alive(game[0])).await;
+    // Long enough for a PowerShell that waits for the first program only to have ended.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    let (waiting, open) = (probe::is_alive(powershell), !run.is_finished());
+    assert!(
+        probe::is_alive(game[1]),
+        "the child ended too early for this test to mean anything"
+    );
+    assert!(
+        waiting,
+        "PowerShell stopped waiting while the game's child was running"
+    );
+    assert!(open, "the run ended while the game's child was running");
+
+    let result = finished(run).await;
+    assert_eq!(result.error, None, "the call failed: {result:?}");
+    assert_eq!(result.abort, None);
+    assert!(
+        result.full_command.contains("Start-Process"),
+        "{}",
+        result.full_command
+    );
+    assert!(
+        !probe::is_alive(game[1]),
+        "the call resolved while the game's child was still running"
+    );
+}
+
 /// The todo `launch-command-log-line-carries-the-raw-home-path-and-env` (quick 261129-21r): a launch's command
 /// line in `gamelib.log` (uploadable) carries no home path, no env value and no argument text. The argv is the
 /// shape a Linux Proton launch really has: `getWineFlags` builds the `--wrapper` value as ONE element,
