@@ -41,6 +41,10 @@
 //! (`gamelib-safety` `check_removal`, the protected roots) still decides, and known installs that could
 //! not be read (`null`) are refused there as unknown.
 //!
+//! The native leg of a several-installs removal (quick 261230-l5r) is [`uninstall_native_copy`]: the
+//! same terminals, confirmed, with `nativeCopy` so that the install crate reads the native install's own
+//! path instead of the library entry's.
+//!
 //! Shutdown (D-19): the op holds a Registrant while it runs. Nothing here spawns or sleeps except
 //! through the process probe and the adoption read (bounded `Helper` probes).
 
@@ -330,8 +334,61 @@ pub fn uninstall(
             gamelib_delete,
             facts,
             confirmed,
+            false,
         )),
     }
+}
+
+/// How the native leg of a several-installs removal ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NativeCopyEnd {
+    Removed,
+    /// Steam was asked, so whether the files go is decided in Steam's own window.
+    HandedToSteam,
+    Refused,
+}
+
+impl NativeCopyEnd {
+    /// A narrowed `ExecResult`. An unreadable one already says `failed`; anything that is not an object
+    /// is refused too, never a removal.
+    fn from_reply(reply: &Value) -> Self {
+        let flag = |name: &str| reply.get(name) == Some(&Value::Bool(true));
+        if !reply.is_object()
+            || flag("refused")
+            || flag("failed")
+            || flag("abort")
+            || reply.get("error").is_some()
+        {
+            Self::Refused
+        } else if flag("handedOffToSteam") {
+            Self::HandedToSteam
+        } else {
+            Self::Removed
+        }
+    }
+}
+
+/// Removes the install in the Steam library, the way Uninstall removes a game there, whatever other
+/// installs the title has. It does not ask [`route::uninstall_route`]: with a bridge install that answers
+/// Bridge. [`native_rule`] stays the only rule. The caller holds the user's confirmation and has made the
+/// running-game check over every install.
+pub fn uninstall_native_copy(
+    ctx: &LaunchCtx,
+    host: &InstallHost,
+    app_id: &str,
+    facts: &RemovalFacts,
+) -> NativeCopyEnd {
+    let _work = ctx.register("steam-uninstall");
+    let reply = uninstall_native(
+        ctx,
+        host,
+        app_id,
+        route::native_delete_enabled(ctx),
+        facts,
+        true,
+        true,
+    );
+    NativeCopyEnd::from_reply(&reply)
 }
 
 /// `requestBottleSetupForUninstall`: a bottle-eligible title whose CrossOver bottle was never provisioned has
@@ -346,7 +403,8 @@ fn request_bottle_setup(ctx: &LaunchCtx, app_id: &str) -> Value {
     json!({ "stdout": "", "stderr": "", "refused": true })
 }
 
-/// The native terminal, in the mode the module table gives.
+/// The native terminal, in the mode the module table gives. `native_copy` adds `nativeCopy` to the
+/// terminal's inputs in every branch.
 fn uninstall_native(
     ctx: &LaunchCtx,
     host: &InstallHost,
@@ -354,10 +412,17 @@ fn uninstall_native(
     gamelib_delete: bool,
     facts: &RemovalFacts,
     confirmed: bool,
+    native_copy: bool,
 ) -> Value {
-    let terminal = |mode: &str| {
-        adoption::uninstall_native(ctx, &host.adoption, app_id, mode, facts.to_inputs())
+    let inputs = || {
+        let mut inputs = facts.to_inputs();
+        if native_copy {
+            inputs.insert("nativeCopy".to_string(), Value::Bool(true));
+        }
+        inputs
     };
+    let terminal =
+        |mode: &str| adoption::uninstall_native(ctx, &host.adoption, app_id, mode, inputs());
     let mac = ctx.platform == "darwin";
     // Nothing the rule could say would make GameLib delete here, so it is not asked and no process is
     // started.
@@ -368,7 +433,6 @@ fn uninstall_native(
         NativeRule::GameLib => terminal("gamelib"),
         NativeRule::UnadoptedOrSteam => {
             let roots = facts.roots_value();
-            let inputs = || facts.to_inputs();
             // `direct` is the macOS removal. Windows and Linux have no helper, so `gamelib` deletes there,
             // after the running-game check that `direct` does not make.
             let mode = if mac { "direct" } else { "gamelib" };
@@ -409,6 +473,36 @@ mod tests {
             }
             .to_json(),
             json!({ "route": "bridge", "bottle": "GameLibSteamBridge-70" })
+        );
+    }
+
+    #[test]
+    fn native_copy_end_is_a_removal_only_for_a_clean_reply() {
+        let clean = json!({ "stdout": "", "stderr": "" });
+        assert_eq!(NativeCopyEnd::from_reply(&clean), NativeCopyEnd::Removed);
+        let mut handed = clean.clone();
+        handed["handedOffToSteam"] = json!(true);
+        assert_eq!(
+            NativeCopyEnd::from_reply(&handed),
+            NativeCopyEnd::HandedToSteam
+        );
+        for (key, value) in [
+            ("refused", json!(true)),
+            ("failed", json!(true)),
+            ("abort", json!(true)),
+            ("error", json!("unreadable")),
+        ] {
+            let mut reply = handed.clone();
+            reply[key] = value;
+            assert_eq!(
+                NativeCopyEnd::from_reply(&reply),
+                NativeCopyEnd::Refused,
+                "{key}"
+            );
+        }
+        assert_eq!(
+            NativeCopyEnd::from_reply(&Value::Null),
+            NativeCopyEnd::Refused
         );
     }
 

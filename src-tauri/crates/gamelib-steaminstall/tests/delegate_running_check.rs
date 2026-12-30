@@ -15,11 +15,13 @@ use gamelib_core::clock::Clock;
 use gamelib_core::shutdown::Shutdown;
 use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
+use gamelib_steaminstall::ops::dispatch;
 use gamelib_steaminstall::ports::{
     Acquired, Frontend, HelperOutput, HelperRun, InstallCm, InstallCtx, InstallPaths, JobRunner,
     LibOwner, Opener, PollOps, PromptAcks, SafetyOps, Sleeper,
 };
 use gamelib_steaminstall::uninstall::{uninstall_native, UninstallArgs};
+use gamelib_steaminstall::update::UpdateSettings;
 use serde_json::{json, Value};
 
 const APP: &str = "730";
@@ -81,6 +83,7 @@ enum Read {
 #[derive(Clone, Copy, Debug)]
 enum Ps {
     Game,
+    EntryFolder,
     Nothing,
     Fails,
 }
@@ -91,6 +94,10 @@ struct World {
     ps: Ps,
     /// Every effect, in order, as `(what, argument)`.
     calls: Mutex<Vec<(String, Value)>>,
+    /// A title with several installs: the library entry names this folder, not the native one.
+    entry_folder: Mutex<Option<PathBuf>>,
+    /// What the native manifest read answers; `None`: the scripted ports refuse the removal ops.
+    native_acf: Mutex<Option<Result<Value, String>>>,
 }
 
 impl World {
@@ -102,6 +109,8 @@ impl World {
             read,
             ps,
             calls: Mutex::new(Vec::new()),
+            entry_folder: Mutex::new(None),
+            native_acf: Mutex::new(None),
         });
         fs::create_dir_all(world.game_folder()).expect("the game folder");
         fs::write(
@@ -299,12 +308,18 @@ impl InstallCm for World {
 impl LibOwner for World {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
         self.note(op, args);
+        if op == "steamlib_uninstall_observe" && locked(&self.native_acf).is_some() {
+            return Ok(Value::Null);
+        }
         Err("unused".to_string())
     }
     fn entry(&self, _app_id: &str) -> Option<Value> {
+        let folder = locked(&self.entry_folder)
+            .clone()
+            .unwrap_or_else(|| self.game_folder());
         Some(json!({
             "title": "Oracle Game",
-            "install": { "install_path": self.game_folder().to_string_lossy() }
+            "install": { "install_path": folder.to_string_lossy() }
         }))
     }
 }
@@ -321,6 +336,17 @@ impl PollOps for World {
                 }
             }
             "steampoll_next_notice_seq" => Ok(json!(7)),
+            "steampoll_acf_read_state" => {
+                assert_eq!(args["source"], "native", "only the native manifest is read");
+                locked(&self.native_acf).clone().unwrap_or(Ok(Value::Null))
+            }
+            "steampoll_acf_remove_copy" => {
+                assert_eq!(
+                    args["source"], "native",
+                    "only the native install is removed"
+                );
+                Ok(json!({ "status": "removed", "manifestOnly": false, "bridgeBottle": null }))
+            }
             _ => Ok(Value::Null),
         }
     }
@@ -328,8 +354,28 @@ impl PollOps for World {
 
 impl SafetyOps for World {
     fn op(&self, op: &str, args: Value) -> Result<Value, String> {
-        self.note(op, args);
-        Err("unused".to_string())
+        self.note(op, args.clone());
+        if locked(&self.native_acf).is_none() {
+            return Err("unused".to_string());
+        }
+        let items: Vec<Value> = args["targets"]
+            .as_array()
+            .map(|targets| {
+                targets
+                    .iter()
+                    .map(|t| {
+                        json!({
+                            "id": t["id"],
+                            "verdict": "yes",
+                            "reason": "ok",
+                            "isLink": false,
+                            "absent": false,
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(json!({ "overall": "yes", "items": items }))
     }
 }
 
@@ -366,6 +412,11 @@ impl HelperRun for World {
         let line = |folder: PathBuf| format!("{}\n", folder.join("game").to_string_lossy());
         let (code, stdout) = match self.ps {
             Ps::Game => (0, line(self.game_folder())),
+            // A program running from the folder the library entry names.
+            Ps::EntryFolder => (
+                0,
+                line(locked(&self.entry_folder).clone().unwrap_or_default()),
+            ),
             // A folder whose name only starts with the game's.
             Ps::Nothing => (0, line(self.game_folder().with_file_name("Oracle Game 2"))),
             Ps::Fails => (1, String::new()),
@@ -519,4 +570,163 @@ fn gamelib_refuses_to_delete_when_the_check_fails() {
         );
         world.assert_stopped(platform);
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// `nativeCopy`: the native install's own path (quick 261230-l5r)
+// ---------------------------------------------------------------------------------------------
+
+/// What the native manifest reads for the game in the Steam library.
+fn installed_at(folder: PathBuf) -> Result<Value, String> {
+    Ok(json!({
+        "state": "installed",
+        "stateFlags": 4,
+        "installPath": folder.to_string_lossy(),
+        "sizeOnDisk": "0",
+        "buildid": "1",
+    }))
+}
+
+/// A title with several installs: the library entry names the bridge bottle's folder, the native
+/// manifest the Steam library's.
+fn several_installs(ps: Ps) -> Arc<World> {
+    let world = World::new(Read::Id(0), ps);
+    *locked(&world.entry_folder) = Some(world.root().join(
+        "Library/Application Support/CrossOver/Bottles/GameLibSteamBridge-730/drive_c/steamapps/common/Oracle Game",
+    ));
+    *locked(&world.native_acf) = Some(installed_at(world.game_folder()));
+    world
+}
+
+fn args_of(world: &World, mode: &str, native_copy: Value) -> Value {
+    json!({
+        "appId": APP,
+        "mode": mode,
+        "roots": {
+            "steamRoot": world.steam_root().to_string_lossy(),
+            "bottleSteamappsRoot": null,
+            "bridgeSteamappsRoot": null
+        },
+        "knownInstalls": [],
+        "protectedRoots": [],
+        "nativeCopy": native_copy
+    })
+}
+
+fn uninstall_native_copy(world: &Arc<World>, mode: &str) -> Value {
+    let args: UninstallArgs =
+        serde_json::from_value(args_of(world, mode, json!(true))).expect("uninstall args");
+    uninstall_native(&world.ctx("darwin"), &args)
+}
+
+fn assert_removed_native(world: &World, answer: &Value, at: &str) {
+    assert!(answer.get("refused").is_none(), "{at}: {answer}");
+    assert!(answer.get("failed").is_none(), "{at}: {answer}");
+    let removed = world.calls_to("steampoll_acf_remove_copy");
+    assert_eq!(removed.len(), 1, "{at}");
+    assert_eq!(removed[0]["source"], "native", "{at}");
+}
+
+/// Mode `gamelib`: the process check asks for the native folder, so a program in the folder the
+/// entry names does not stop it (the sweep's own check covers every install), and one in the
+/// native folder does.
+#[test]
+fn native_copy_in_gamelib_checks_and_removes_the_native_install() {
+    let world = several_installs(Ps::EntryFolder);
+    let answer = uninstall_native_copy(&world, "gamelib");
+    assert_removed_native(&world, &answer, "gamelib");
+    assert_eq!(world.calls_to("ps").len(), 1);
+
+    let world = several_installs(Ps::Game);
+    let answer = uninstall_native_copy(&world, "gamelib");
+    assert_eq!(answer["refused"], true, "{answer}");
+    assert!(world.calls_to("steampoll_acf_remove_copy").is_empty());
+    assert_eq!(world.notices(), [json!("uninstall-refused-running")]);
+}
+
+#[test]
+fn native_copy_in_delegate_opens_steam_where_the_plain_uninstall_refuses() {
+    let world = several_installs(Ps::Nothing);
+    let answer = uninstall_native_copy(&world, "delegate");
+    world.assert_handed_over(&answer, "nativeCopy");
+
+    let world = several_installs(Ps::Nothing);
+    let answer = world.uninstall("darwin", "delegate");
+    assert_eq!(answer["refused"], true, "{answer}");
+    assert!(world.calls_to("open").is_empty());
+}
+
+#[test]
+fn native_copy_in_direct_removes_the_native_install() {
+    let world = several_installs(Ps::Nothing);
+    let answer = uninstall_native_copy(&world, "direct");
+    assert_removed_native(&world, &answer, "direct");
+}
+
+#[test]
+fn native_copy_is_refused_when_the_manifest_cannot_name_the_folder() {
+    for acf in [
+        Ok(json!({ "state": "absent" })),
+        Ok(json!({ "state": "downloading", "installPath": "/x/steamapps/common/G" })),
+        Ok(json!({ "state": "unknown" })),
+        Ok(json!({ "state": "installed", "installPath": "" })),
+        Ok(json!({ "state": "installed" })),
+        Err("scripted: unreadable".to_string()),
+    ] {
+        for mode in ["gamelib", "direct", "delegate"] {
+            let at = format!("{mode} {acf:?}");
+            let world = several_installs(Ps::Nothing);
+            *locked(&world.native_acf) = Some(acf.clone());
+            let answer = uninstall_native_copy(&world, mode);
+            assert_eq!(answer["refused"], true, "{at}: {answer}");
+            assert!(world.calls_to("open").is_empty(), "{at}");
+            assert!(
+                world.calls_to("steampoll_acf_remove_copy").is_empty(),
+                "{at}"
+            );
+            assert!(world.game_folder().is_dir(), "{at}");
+        }
+    }
+}
+
+#[test]
+fn native_copy_outside_every_steam_library_is_refused() {
+    let world = several_installs(Ps::Nothing);
+    *locked(&world.native_acf) = Some(installed_at(
+        world.root().join("Elsewhere/steamapps/common/Oracle Game"),
+    ));
+    let answer = uninstall_native_copy(&world, "delegate");
+    assert_eq!(answer["refused"], true, "{answer}");
+    assert!(world.calls_to("open").is_empty());
+}
+
+#[test]
+fn native_copy_is_a_bad_argument_with_bottle_mode_or_when_not_a_boolean() {
+    let world = several_installs(Ps::Nothing);
+    let ctx = world.ctx("darwin");
+    let settings = UpdateSettings {
+        default_steam_path: world.steam_root().to_string_lossy().into_owned(),
+        steam_bottle: None,
+    };
+    let op = "steaminstall_uninstall_native";
+    let refused = |mode: &str, native_copy: Value| {
+        let args = [args_of(&world, mode, native_copy)];
+        dispatch(op, Some(&ctx), &settings, &args) == Err(format!("{op}:bad-args"))
+    };
+    assert!(refused("bottle", json!(true)));
+    assert!(refused("bottle", json!(false)));
+    for bad in [json!("true"), json!(1), Value::Null] {
+        assert!(refused("delegate", bad.clone()), "{bad}");
+    }
+    assert!(locked(&world.calls).is_empty(), "nothing was asked");
+
+    // The op takes the member through its key list.
+    let answer = dispatch(
+        op,
+        Some(&ctx),
+        &settings,
+        &[args_of(&world, "delegate", json!(true))],
+    )
+    .expect("an answer");
+    world.assert_handed_over(&answer, "dispatched");
 }

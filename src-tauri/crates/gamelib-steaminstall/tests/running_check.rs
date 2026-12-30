@@ -18,7 +18,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_depot::JobHost;
 use gamelib_i18n::Catalog;
 use gamelib_steaminstall::delete::{
-    decide_native_delete, is_process_running_from_folder, NativeDeleteDecision,
+    decide_native_delete, game_running, is_process_running_from_folder, NativeDeleteDecision,
 };
 use gamelib_steaminstall::plan::CancelToken;
 use gamelib_steaminstall::ports::{
@@ -540,4 +540,90 @@ fn update_and_verify_refuse_a_running_game_while_a_game_with_a_lower_app_id_also
     // Neither running game is this one.
     assert!(!update(THIRD.0).contains("before updating it"));
     assert!(!verify(THIRD.0).contains("before verifying it"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// `game_running`: the one running check over every install of a game (quick 261230-l5r)
+// ---------------------------------------------------------------------------------------------
+
+/// Two install folders under the temp home.
+fn two_folders(world: &Arc<World>) -> [String; 2] {
+    [
+        world.folder(),
+        world
+            .root()
+            .join("Bottles/GameLibSteam/drive_c/Steam/steamapps/common/Test Game")
+            .to_string_lossy()
+            .into_owned(),
+    ]
+}
+
+#[test]
+fn game_running_answers_by_app_id_and_by_the_second_macos_read() {
+    for replies in [
+        vec![Ok(json!(264160))],
+        vec![Ok(json!(107100)), Ok(json!(264160))],
+    ] {
+        let world = World::answering(ok_reply(String::new()));
+        let asked = replies.len();
+        world.replies.lock().unwrap().extend(replies);
+        let folders = two_folders(&world);
+        assert_eq!(game_running(&world.ctx(), WAZHACK.0, &folders), Ok(true));
+        assert_eq!(reads(&world).len(), asked);
+    }
+}
+
+#[test]
+fn game_running_looks_under_every_folder_it_is_given() {
+    for found in [0, 1] {
+        let world = World::answering(ok_reply(String::new()));
+        let folders = two_folders(&world);
+        *world.reply.lock().unwrap() = ok_reply(format!("{}/game\n", folders[found]));
+        world.replies.lock().unwrap().push_back(Ok(json!(0)));
+        assert_eq!(
+            game_running(&world.ctx(), WAZHACK.0, &folders),
+            Ok(true),
+            "folder {found}"
+        );
+    }
+    let world = World::answering(ok_reply("/bin/sleep 1\n".to_string()));
+    world.replies.lock().unwrap().push_back(Ok(json!(0)));
+    let folders = two_folders(&world);
+    assert_eq!(game_running(&world.ctx(), WAZHACK.0, &folders), Ok(false));
+}
+
+#[test]
+fn game_running_cannot_tell_is_an_error() {
+    let folders = |world: &Arc<World>| two_folders(world).to_vec();
+
+    let world = World::answering(ok_reply(String::new()));
+    world
+        .replies
+        .lock()
+        .unwrap()
+        .push_back(Err("scripted: unreadable".to_string()));
+    assert!(game_running(&world.ctx(), WAZHACK.0, &folders(&world)).is_err());
+
+    let world = World::answering(HelperOutput {
+        code: Some(1),
+        ..HelperOutput::default()
+    });
+    world.replies.lock().unwrap().push_back(Ok(json!(0)));
+    assert!(game_running(&world.ctx(), WAZHACK.0, &folders(&world)).is_err());
+
+    let world = World::answering(ok_reply(String::new()));
+    world.replies.lock().unwrap().push_back(Ok(json!(0)));
+    assert_eq!(
+        game_running(&world.ctx(), WAZHACK.0, &[]),
+        Err("no install folder to check".to_string())
+    );
+}
+
+#[test]
+fn game_running_on_windows_has_no_process_check() {
+    let world = World::answering(ok_reply(String::new()));
+    world.replies.lock().unwrap().push_back(Ok(json!(0)));
+    let mut ctx = world.ctx();
+    ctx.platform = "win32";
+    assert_eq!(game_running(&ctx, WAZHACK.0, &[]), Ok(false));
 }

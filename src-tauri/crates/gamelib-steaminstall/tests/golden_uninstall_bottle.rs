@@ -114,6 +114,7 @@ fn args_for(case: &Case, home: &FakeHome, step: &Step) -> UninstallArgs {
         .unwrap_or_default();
     UninstallArgs {
         mode: UninstallMode::Bottle,
+        native_copy: false,
         inputs: RemovalInputs {
             roots: PollRoots {
                 steam_root,

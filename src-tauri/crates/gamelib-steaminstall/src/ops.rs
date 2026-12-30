@@ -578,6 +578,7 @@ fn route(
                     "bridgeAuthoritative",
                     "knownInstalls",
                     "protectedRoots",
+                    "nativeCopy",
                 ],
             )?;
             if let Some(roots) = map.get("roots").and_then(Value::as_object) {
@@ -588,6 +589,13 @@ fn route(
                 )?;
             }
             let a: UninstallArgs = decode(op, args)?;
+            // The bottle leg has no native install to name. The raw word is read, so that this refusal
+            // is not a mention of the bottled mode's variant (its callers are gated, D-04).
+            if map.contains_key("nativeCopy")
+                && map.get("mode").and_then(Value::as_str) == Some("bottle")
+            {
+                return Err(bad_args(op));
+            }
             Ok(uninstall::uninstall_native(ctx, &a))
         }
         "steaminstall_update_native" => {

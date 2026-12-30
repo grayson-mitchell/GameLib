@@ -993,6 +993,15 @@ impl Owner {
         }
     }
 
+    /// Clears the forced Windows-via-bottle flag and pushes the entry, only when the flag was set. For a
+    /// caller that removed the bottle or bridge install and has another one settle the entry, so that no
+    /// bottle or bridge observation follows to clear it (quick 261230-l5r).
+    pub fn forget_forced_windows(&self, app_id: &str) {
+        if self.clear_forced_windows(app_id) {
+            self.push_held(app_id);
+        }
+    }
+
     /// Re-pushes the entry as held when the owner holds one, and does nothing otherwise. Nothing in the entry
     /// changed, so `rev` and `steam_library` are untouched (quick 261204-nnf).
     pub(crate) fn push_held(&self, app_id: &str) {

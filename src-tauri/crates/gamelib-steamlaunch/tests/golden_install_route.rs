@@ -1963,3 +1963,74 @@ fn the_route_query_and_the_uninstall_agree() {
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// `uninstall_native_copy`: the native leg of a several-installs removal (quick 261230-l5r)
+// ---------------------------------------------------------------------------------------------
+
+/// The arguments of the one removal the native leg sends.
+fn native_copy_removal(replay: &AdoptionReplay) -> (Value, uninstall_route::NativeCopyEnd) {
+    let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
+    let end =
+        uninstall_route::uninstall_native_copy(&replay.ctx, &replay.host, ADOPTION_APP, &facts);
+    let mut removals = replay.terminals.take_removals();
+    assert_eq!(removals.len(), 1, "one removal is sent: {removals:?}");
+    let sent = removals.remove(0);
+    let mut expected = facts.to_inputs();
+    expected.insert("appId".to_string(), json!(ADOPTION_APP));
+    expected.insert("mode".to_string(), sent["mode"].clone());
+    expected.insert("nativeCopy".to_string(), json!(true));
+    assert_eq!(sent, Value::Object(expected), "the facts, unchanged");
+    (sent, end)
+}
+
+#[test]
+fn the_native_copy_removal_goes_by_the_one_rule_and_marks_its_path_source() {
+    for (setting, record, mode) in [
+        (true, Record::None, "gamelib"),
+        (false, Record::None, "delegate"),
+        (false, Record::NeverAdopted, "direct"),
+    ] {
+        let at = format!("setting {setting} {record:?}");
+        let (replay, _probe) = rule_world("darwin", setting, Steam::Running, record);
+        let (sent, _end) = native_copy_removal(&replay);
+        assert_eq!(sent["mode"], json!(mode), "{at}");
+    }
+}
+
+#[test]
+fn the_native_copy_removal_reaches_the_native_terminal_of_a_bridge_title() {
+    use gamelib_steaminstall::bridge_facts::{bottle_dir, bottle_steamapps_dir};
+
+    let (replay, _probe) = rule_world("darwin", true, Steam::Running, Record::None);
+    let bottle = format!("GameLibSteamBridge-{ADOPTION_APP}");
+    let home = replay.ctx.paths.home.clone();
+    let steamapps = bottle_steamapps_dir(&home, &bottle);
+    std::fs::create_dir_all(&steamapps).expect("the bridge library");
+    std::fs::write(bottle_dir(&home, &bottle).join("cxbottle.conf"), "").expect("a bottle");
+    std::fs::write(
+        steamapps.join(format!("appmanifest_{ADOPTION_APP}.acf")),
+        "",
+    )
+    .expect("a bridge manifest");
+
+    // With a bridge install the ordinary route answers Bridge and sends no native removal.
+    let facts = removal_facts(&replay.ctx, &replay.host, ADOPTION_APP);
+    let ordinary =
+        uninstall_route::uninstall(&replay.ctx, &replay.host, ADOPTION_APP, &facts, true);
+    assert!(
+        matches!(ordinary, UninstallAnswer::Bridge { .. }),
+        "{ordinary:?}"
+    );
+    assert!(replay.terminals.take_removals().is_empty());
+
+    let (sent, _end) = native_copy_removal(&replay);
+    assert_eq!(sent["mode"], json!("gamelib"));
+}
+
+#[test]
+fn the_ordinary_uninstall_never_carries_native_copy() {
+    let (replay, _probe) = rule_world("darwin", true, Steam::Running, Record::None);
+    // `removal_mode` asserts the arguments are exactly the facts, the app id and the mode.
+    assert_eq!(removal_mode(&replay, true), "gamelib");
+}

@@ -13,6 +13,7 @@
 //! answer and no args type derives `Debug` (T-28-04, T-96.2-27).
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::sync::mpsc;
 
 use serde::Deserialize;
@@ -27,6 +28,9 @@ pub const SESSION_STOP_OP: &str = "steambridge_session_stop";
 
 /// The op: the phase of one app's live bridged session.
 pub const SESSION_PHASE_OP: &str = "steambridge_session_phase";
+
+/// The name [`installs_open`]'s runtime task goes by (it is no wire op).
+const INSTALLS_OPEN: &str = "steambridge_installs_open";
 
 /// What an op answers when the session runtime could not be built.
 const SESSION_RUNTIME: &str = "steambridge:session-runtime";
@@ -98,6 +102,37 @@ pub fn session_phase_op(args: &[Value]) -> Result<Value, String> {
     phase_read(&app_id)
 }
 
+/// Whether anything of `app_id` is open among `installs` (game folders inside bottles), for the shell's removal of every
+/// install (quick 261230-l5r), on a plain thread. It waits for the boot scan (at most its bound), then answers open for a
+/// live monitor phase or a running launch, and otherwise [`super::adopt::any_open`] on the session runtime. `None` is
+/// "cannot tell": no session context, shutdown, or a listing that failed. It starts no process of its own. Blocks.
+pub fn installs_open(app_id: &str, installs: &[PathBuf]) -> Option<bool> {
+    super::adopt::wait_for_boot_scan();
+    installs_open_over(app_id, installs, phase_read(app_id))
+}
+
+/// [`installs_open`] over a phase read the caller made.
+fn installs_open_over(
+    app_id: &str,
+    installs: &[PathBuf],
+    phase: Result<Value, String>,
+) -> Option<bool> {
+    let phase = phase.ok()?;
+    // Only a null phase that is not launching says nothing of the app is up.
+    if !phase["phase"].is_null() || phase["launching"] != json!(false) {
+        return Some(true);
+    }
+    let ctx = super::current()?;
+    let task_ctx = ctx.clone();
+    let app_id = app_id.to_string();
+    let installs = installs.to_vec();
+    run_on_session_runtime(INSTALLS_OPEN, &ctx, async move {
+        super::adopt::any_open(&task_ctx, &app_id, &installs).await
+    })
+    .ok()
+    .flatten()
+}
+
 /// What `steambridge_session_phase` answers for a validated app id, for the bridge orchestrator (98.3): the op's own
 /// two reads, so the two never disagree.
 pub fn phase_read(app_id: &str) -> Result<Value, String> {
@@ -117,7 +152,6 @@ fn phase_over(app_id: &str, launching: impl FnOnce(&str) -> bool) -> Result<Valu
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
     use std::sync::Arc;
 
     use gamelib_core::shutdown::Shutdown;
@@ -236,6 +270,40 @@ mod tests {
             session_phase_op(&phase_args("206060")),
             Ok(json!({ "phase": null, "launching": false }))
         );
+        reset_for_test();
+    }
+
+    #[test]
+    fn installs_open_cannot_tell_without_a_context_or_a_listing() {
+        let _turn = slot_turn();
+        reset_for_test();
+        let game = PathBuf::from("/b/GameLibSteam/drive_c/steamapps/common/Game");
+        assert_eq!(installs_open("206060", std::slice::from_ref(&game)), None);
+        assert_eq!(installs_open("206060", &[]), None);
+
+        // The default context's lister fails.
+        installed(Shutdown::new());
+        assert_eq!(installs_open("206060", &[game]), None);
+        assert_eq!(installs_open("206060", &[]), Some(false));
+        reset_for_test();
+    }
+
+    #[test]
+    fn installs_open_is_open_for_any_phase_or_a_running_launch() {
+        let _turn = slot_turn();
+        installed(Shutdown::new());
+        for (phase, launching) in [("starting", false), ("running", false), ("", true)] {
+            let phase = match phase {
+                "" => Value::Null,
+                word => json!(word),
+            };
+            let read = Ok(json!({ "phase": phase, "launching": launching }));
+            assert_eq!(installs_open_over("206060", &[], read), Some(true));
+        }
+        let idle = Ok(json!({ "phase": null, "launching": false }));
+        assert_eq!(installs_open_over("206060", &[], idle), Some(false));
+        let failed = Err(SHUTTING_DOWN.to_string());
+        assert_eq!(installs_open_over("206060", &[], failed), None);
         reset_for_test();
     }
 

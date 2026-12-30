@@ -301,22 +301,30 @@ async fn adopt_one(
 /// Whether a bridged game of `app_id` is open: it has a session, or a process of the listing carries its path. The path is the
 /// same in every bottle, so a bottled copy counts too. `None` when the processes could not be listed.
 pub async fn is_open(ctx: &SessionCtx, app_id: &str) -> Option<bool> {
+    let games = match bridge_bottle_name_for(app_id) {
+        Some(_) if ctx.platform == "darwin" => installed_games(&ctx.user_home, app_id),
+        _ => Vec::new(),
+    };
+    any_open(ctx, app_id, &games).await
+}
+
+/// Whether anything of `app_id` is open: a session of the app, or a process of one listing that carries the path of one of
+/// `installs`, game folders inside some bottle's `drive_c` (quick 261230-l5r). `None` is "cannot tell": an install outside
+/// any `drive_c`, or a listing that failed.
+pub async fn any_open(ctx: &SessionCtx, app_id: &str, installs: &[PathBuf]) -> Option<bool> {
     if ctx.registry.generation_of(app_id).is_some() {
         return Some(true);
     }
-    let prefixes = match bridge_bottle_name_for(app_id) {
-        Some(bottle) if ctx.platform == "darwin" => {
-            let dir = bottle_dir(&ctx.user_home, &bottle);
-            let mut prefixes = Vec::new();
-            for game in installed_games(&ctx.user_home, app_id) {
-                prefixes.extend(derive_prefixes(&dir, &game).unwrap_or_default());
-            }
-            prefixes
-        }
-        _ => Vec::new(),
-    };
-    if prefixes.is_empty() {
+    if installs.is_empty() {
         return Some(false);
+    }
+    let mut prefixes = Vec::new();
+    for install in installs {
+        let bottle = install
+            .ancestors()
+            .find(|path| path.file_name().is_some_and(|name| name == "drive_c"))?
+            .parent()?;
+        prefixes.extend(derive_prefixes(bottle, install)?);
     }
     let listing = ctx.lister.list().await.ok()?;
     Some(!matched_processes(&listing, &prefixes).is_empty())
@@ -526,6 +534,57 @@ mod tests {
         assert_eq!(is_open(&ctx, APP).await, Some(true));
         ctx.registry.take(APP);
         assert_eq!(is_open(&ctx, APP).await, Some(false));
+    }
+
+    #[tokio::test]
+    async fn any_install_of_a_game_with_a_process_under_it_is_open() {
+        let (home, fake, ctx) = rig(game_line(), own_game());
+        let in_bottle = |bottle: &str| {
+            bottle_steamapps_dir(home.path(), bottle)
+                .join("common")
+                .join(GAME)
+        };
+        let bridge = in_bottle(BOTTLE);
+        let shared = in_bottle("GameLibSteam");
+        let other = bridge.with_file_name("Another Game");
+
+        for installs in [vec![bridge.clone()], vec![shared.clone()]] {
+            assert_eq!(any_open(&ctx, APP, &installs).await, Some(true));
+        }
+        let second = vec![other.clone(), shared.clone()];
+        assert_eq!(any_open(&ctx, APP, &second).await, Some(true));
+        assert_eq!(any_open(&ctx, APP, &[other]).await, Some(false));
+        assert_eq!(any_open(&ctx, APP, &[]).await, Some(false));
+
+        // A plain Wine engine prints the Mac path it was launched with.
+        *fake.listing.lock().unwrap() = format!("4242 {}/Planet Crafter.exe", shared.display());
+        assert_eq!(any_open(&ctx, APP, &[shared]).await, Some(true));
+        assert_eq!(any_open(&ctx, APP, &[bridge]).await, Some(false));
+    }
+
+    #[tokio::test]
+    async fn any_open_cannot_tell_without_a_drive_c_or_a_listing() {
+        let (home, _fake, ctx) = rig(game_line(), own_game());
+        let bridge = bottle_steamapps_dir(home.path(), BOTTLE)
+            .join("common")
+            .join(GAME);
+        let outside = home.path().join("Steam/steamapps/common").join(GAME);
+        assert_eq!(any_open(&ctx, APP, &[bridge.clone(), outside]).await, None);
+        let deaf = (*ctx)
+            .clone()
+            .with_lister(Arc::new(crate::session::ports::NoLister));
+        assert_eq!(any_open(&deaf, APP, &[bridge]).await, None);
+        assert_eq!(any_open(&deaf, APP, &[]).await, Some(false));
+    }
+
+    #[tokio::test]
+    async fn any_open_answers_open_for_a_live_session_without_a_listing() {
+        let (_home, _fake, ctx) = rig(game_line(), own_game());
+        assert_eq!(adopt_open_games(&ctx, BottleFacts::default()).await, 1);
+        let deaf = (*ctx)
+            .clone()
+            .with_lister(Arc::new(crate::session::ports::NoLister));
+        assert_eq!(any_open(&deaf, APP, &[]).await, Some(true));
     }
 
     #[tokio::test]

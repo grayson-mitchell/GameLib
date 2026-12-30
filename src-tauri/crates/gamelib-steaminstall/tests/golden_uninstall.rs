@@ -139,6 +139,7 @@ fn args_for(case: &Case, home: &FakeHome, input: &Value) -> UninstallArgs {
         .collect();
     UninstallArgs {
         mode,
+        native_copy: false,
         inputs: RemovalInputs {
             roots: PollRoots {
                 steam_root,
