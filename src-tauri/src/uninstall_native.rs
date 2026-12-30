@@ -41,7 +41,7 @@ use gamelib_app::uninstall::steam::{
 };
 use gamelib_app::uninstall::{
     Blocked, BottleRequest, KnownInstall, Refusal, Removal, Runner, RunnerCall, SafetyRequest,
-    StatusUpdate, UninstallPorts, UninstallRequest,
+    ShownBottle, StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use gamelib_core::emitter::FrontendEmitter;
 use gamelib_core::shutdown::Shutdown;
@@ -59,6 +59,8 @@ use gamelib_safety::census::known_install_key;
 use gamelib_safety::tri::Tri;
 use gamelib_safety::wire::{Item, Known, Outcome, RemoveReply, Reply};
 use gamelib_shortcuts::game::{ShortcutGame, ShortcutSettings};
+use gamelib_steambridge::maintenance::uninstall::ShownBottle as BridgeShownBottle;
+use gamelib_steaminstall::bridge_contents::BottleContents;
 use serde_json::{json, Map, Value};
 
 use crate::game_in_flight::GamesInFlight;
@@ -740,7 +742,13 @@ impl UninstallPorts for ProdPorts<'_> {
     }
 
     fn remove_bridge_bottle(&self, request: &BridgeRequest) -> Result<Value, String> {
-        self.env.shell.remove_bridge_bottle(&[json!(request)])
+        let mut payload = json!(request);
+        // The op requires the report. With none shown it is the empty, complete one, so only a bottle that holds
+        // nothing beyond the game is deleted, and nothing asked to keep it.
+        if request.bottle.is_none() {
+            payload["bottle"] = json!({ "contents": BottleContents::nothing(), "keep": false });
+        }
+        self.env.shell.remove_bridge_bottle(&[payload])
     }
 
     fn protected_bottle_names(&self) -> Vec<String> {
@@ -946,11 +954,28 @@ pub(crate) fn is_plain_app_name(name: &str) -> bool {
     !name.contains(['/', '\\', '\0']) && name != "." && name != ".."
 }
 
-/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting, confirmed?]`, strictly: the app name is a plain
+/// The uninstall's sixth argument: `{ contents, keep }`, the report the box showed about the game's bridge bottle
+/// and whether the bottle stays (quick 261231-cdj). The report is only ever compared with the shell's own scan
+/// (T-cdj-01), so the value goes on as it came; here it is held to the op's own shape and bounds. An array where an object belongs is refused, which the
+/// derived decode would take.
+fn shown_bottle(value: &Value) -> Result<ShownBottle, Rejection> {
+    if !value.get("contents").is_some_and(Value::is_object) {
+        return Err(("5", "invalid_type"));
+    }
+    let read: BridgeShownBottle =
+        serde_json::from_value(value.clone()).map_err(|_| ("5", "custom"))?;
+    if !read.contents.within_bounds() {
+        return Err(("5", "too_big"));
+    }
+    Ok(ShownBottle(value.clone()))
+}
+
+/// Decodes `[appName, runner, shouldRemovePrefix, shouldRemoveSetting, confirmed?, bridgeBottle?]`, strictly: the app name is a plain
 /// name (1 to 4096 UTF-16 units, [`is_plain_app_name`]), the runner one of the five, both flags booleans. `confirmed`
 /// says that the user accepted GameLib's own uninstall box: a boolean, and `false` when absent or `null`.
+/// `bridgeBottle` is what that box showed ([`shown_bottle`]); absent or `null` is "no report shown".
 fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejection> {
-    if args.len() > 5 {
+    if args.len() > 6 {
         return Err(("(args)", "too_big"));
     }
     let (app_name, runner) = parse_get_game_info(&args[..args.len().min(2)])?;
@@ -966,6 +991,10 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
         Some(Value::Bool(confirmed)) => *confirmed,
         Some(_) => return Err(("4", "invalid_type")),
     };
+    let bottle = match args.get(5) {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(shown_bottle(value)?),
+    };
     Ok(UninstallRequest {
         app_name,
         runner: match runner {
@@ -979,6 +1008,7 @@ fn uninstall_channel_request(args: &[Value]) -> Result<UninstallRequest, Rejecti
         should_remove_prefix: flag(2, "2")?,
         should_remove_setting: flag(3, "3")?,
         confirmed,
+        bottle,
     })
 }
 
@@ -1427,6 +1457,7 @@ pub(crate) mod tests {
                 should_remove_prefix: prefix,
                 should_remove_setting: settings,
                 confirmed: false,
+                bottle: None,
             };
             tauri::async_runtime::block_on(uninstall_with(self.env(), request))
                 .expect("the uninstall ran");
@@ -1509,6 +1540,7 @@ pub(crate) mod tests {
                 should_remove_prefix: true,
                 should_remove_setting: true,
                 confirmed: false,
+                bottle: None,
             };
             assert_eq!(
                 tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1854,6 +1886,7 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: true,
             confirmed: false,
+            bottle: None,
         };
         assert_eq!(
             tauri::async_runtime::block_on(uninstall_with(rig.env(), request)),
@@ -1871,6 +1904,7 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: false,
             confirmed: false,
+            bottle: None,
         }
     }
 
@@ -1954,6 +1988,7 @@ pub(crate) mod tests {
             should_remove_prefix: false,
             should_remove_setting: false,
             confirmed: false,
+            bottle: None,
         };
         let (game, settings): (ShortcutGame, ShortcutSettings) = ProdPorts {
             env: &env,
@@ -1991,7 +2026,11 @@ pub(crate) mod tests {
             args
         };
         let mut long = good();
-        long.extend([json!(true), json!(true)]);
+        long.extend([json!(true), Value::Null, Value::Null]);
+        let shown = |value: Value| [good(), vec![json!(true), value]].concat();
+        let report = |found: Value| {
+            shown(json!({ "contents": { "found": found, "complete": true }, "keep": false }))
+        };
         for (args, path, code) in [
             (vec![], "0", "invalid_type"),
             (long, "(args)", "too_big"),
@@ -2009,6 +2048,51 @@ pub(crate) mod tests {
             (good()[..3].to_vec(), "3", "invalid_type"),
             ([good(), vec![json!("yes")]].concat(), "4", "invalid_type"),
             ([good(), vec![json!(1)]].concat(), "4", "invalid_type"),
+            (shown(json!(true)), "5", "invalid_type"),
+            (shown(json!({})), "5", "invalid_type"),
+            (
+                shown(json!([{ "found": [], "complete": true }])),
+                "5",
+                "invalid_type",
+            ),
+            (
+                shown(json!({ "contents": [[], true] })),
+                "5",
+                "invalid_type",
+            ),
+            (
+                shown(json!({ "contents": { "found": [] }, "keep": false })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(json!({ "contents": { "found": [], "complete": true } })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(json!({ "contents": { "found": [], "complete": true }, "keep": "no" })),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true }, "keep": false, "name": "x" }),
+                ),
+                "5",
+                "custom",
+            ),
+            (
+                shown(
+                    json!({ "contents": { "found": [], "complete": true, "path": "/x" }, "keep": false }),
+                ),
+                "5",
+                "custom",
+            ),
+            (report(json!("drive_c/A")), "5", "custom"),
+            (report(json!([7])), "5", "custom"),
+            (report(json!(vec!["drive_c/A"; 51])), "5", "too_big"),
+            (report(json!(["p".repeat(1025)])), "5", "too_big"),
         ] {
             let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |_| async {
                 panic!("a refused request ran")
@@ -2034,6 +2118,37 @@ pub(crate) mod tests {
         assert!(confirmed(Some(json!(true))));
         assert!(!confirmed(Some(json!(false))));
         assert!(!confirmed(Some(Value::Null)));
+    }
+
+    /// quick 261231-cdj: the sixth argument is the report the box showed, and the bridge op gets it as it came.
+    /// Without one it gets the empty, complete report.
+    #[test]
+    fn uninstall_native_the_shown_bottle_report_reaches_the_bridge_op() {
+        let bridge_call = |sixth: Option<Value>| {
+            let rig = Rig::new();
+            *rig.shell.route_reply.lock().unwrap() =
+                json!({ "route": "bridge", "bottle": "GameLibSteamBridge-440" });
+            let mut args = vec![
+                json!("440"),
+                json!("steam"),
+                json!(false),
+                json!(false),
+                json!(true),
+            ];
+            args.extend(sixth);
+            let answer = tauri::async_runtime::block_on(uninstall_channel(&args, |request| {
+                uninstall_with(rig.env(), request)
+            }));
+            assert_eq!(answer, Ok(Value::Null));
+            rig.shell.called("bridge")[0]["bottle"].clone()
+        };
+        let report =
+            json!({ "contents": { "found": ["drive_c/Games"], "complete": false }, "keep": true });
+        assert_eq!(bridge_call(Some(report.clone())), report);
+        let none = json!({ "contents": { "found": [], "complete": true }, "keep": false });
+        for sixth in [None, Some(Value::Null)] {
+            assert_eq!(bridge_call(sixth), none);
+        }
     }
 
     /// From the renderer's arguments to the Steam route call: only a fifth `true` reaches it, and the

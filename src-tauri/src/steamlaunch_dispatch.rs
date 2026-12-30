@@ -32,6 +32,8 @@ use gamelib_steambridge::bottled::provision::{
 use gamelib_steambridge::ops::{
     NOT_READY as BRIDGE_NOT_READY, SHUTTING_DOWN as BRIDGE_SHUTTING_DOWN,
 };
+use gamelib_steaminstall::bridge_contents::{scan_bridge_bottle, BottleContents};
+use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use gamelib_steamlaunch::ctx::{Installed, Production, ShellContexts, ShellPorts, ShellReaders};
 use gamelib_steamlaunch::ops::OpRegistry;
 use gamelib_steamlaunch::ports::{
@@ -1573,29 +1575,55 @@ fn install_app_targets_reply(
     )
 }
 
+/// A bridge bottle in `getSteamDeleteRoute`'s reply (quick 261231-cdj): `{ name, contents }`, or `null` for none.
+fn bridge_bottle_value(bottle: Option<(String, BottleContents)>) -> Value {
+    bottle.map_or(
+        Value::Null,
+        |(name, contents)| json!({ "name": name, "contents": contents }),
+    )
+}
+
 /// `getSteamDeleteRoute`'s closed reply: GameLib does not delete and Steam's own dialog does not confirm, so the
-/// renderer shows its modal.
-fn closed_delete_route() -> Value {
-    json!({ "gamelibDelete": false, "delegated": false })
+/// renderer shows its modal. `bridge_bottle` is what that modal says about the game's bridge bottle.
+fn closed_delete_route(bridge_bottle: Value) -> Value {
+    json!({ "gamelibDelete": false, "delegated": false, "bridgeBottle": bridge_bottle })
+}
+
+/// The reply of a route query that failed or did not run. On macOS a numeric app id may have a bridge bottle that
+/// nobody looked into, so the reply names it and says it was not checked, never that nothing was found (T-cdj-05).
+fn failed_delete_route(platform: &str, app_id: &str) -> Value {
+    let unchecked = (platform == "darwin")
+        .then(|| bridge_bottle_name_for(app_id))
+        .flatten()
+        .map(|name| (name, BottleContents::unchecked()));
+    closed_delete_route(bridge_bottle_value(unchecked))
 }
 
 /// `getSteamDeleteRoute`'s decision (quick 261106-s3n + 261112-90h), each fact read only when the earlier ones let
 /// it through: a bridge-bottle copy, or one whose install path is not in a native library (the Steam bottle, or
-/// no known root), is closed. A native copy goes by `rule`, which the uninstall asks too
-/// (`uninstall_route::native_rule`): `GameLib` is `gamelibDelete`; a pending adoption record is closed (GameLib
-/// may remove it itself); otherwise only Steam's own `steam://uninstall` dialog confirms (`delegated`).
+/// no known root), is closed, the bridge one with its bottle and what that bottle holds. A native copy goes by
+/// `rule`, which the uninstall asks too (`uninstall_route::native_rule`): `GameLib` is `gamelibDelete`; a pending
+/// adoption record is closed (GameLib may remove it itself); otherwise only Steam's own `steam://uninstall` dialog
+/// confirms (`delegated`).
 fn delete_route_answer(
-    in_bridge_bottle: impl FnOnce() -> bool,
+    bridge_bottle: impl FnOnce() -> Option<(String, BottleContents)>,
     install_root: impl FnOnce() -> Option<&'static str>,
     rule: impl FnOnce() -> NativeRule,
 ) -> Value {
-    if in_bridge_bottle() || install_root() != Some("native") {
-        return closed_delete_route();
+    if let Some(bottle) = bridge_bottle() {
+        return closed_delete_route(bridge_bottle_value(Some(bottle)));
+    }
+    if install_root() != Some("native") {
+        return closed_delete_route(Value::Null);
     }
     match rule() {
-        NativeRule::GameLib => json!({ "gamelibDelete": true, "delegated": false }),
-        NativeRule::UnadoptedOrSteam => closed_delete_route(),
-        NativeRule::Steam => json!({ "gamelibDelete": false, "delegated": true }),
+        NativeRule::GameLib => {
+            json!({ "gamelibDelete": true, "delegated": false, "bridgeBottle": null })
+        }
+        NativeRule::UnadoptedOrSteam => closed_delete_route(Value::Null),
+        NativeRule::Steam => {
+            json!({ "gamelibDelete": false, "delegated": true, "bridgeBottle": null })
+        }
     }
 }
 
@@ -1603,8 +1631,9 @@ fn delete_route_answer(
 /// install root the library entry's `install_path` resolves inside (`route::install_root_of`), the native-delete
 /// setting, the Steam client probe and the pending adoption record. A read-only route query with no platforms
 /// capture. On Windows and Linux, with the setting on, it probes for the Steam client, bounded by the probe's 5 s
-/// (the handler runs on a plain thread, which the process spawner needs); macOS makes no probe. A non-numeric
-/// appName and every failure answer the closed reply.
+/// (the handler runs on a plain thread, which the process spawner needs); macOS makes no probe. For a bridge
+/// install it also scans the bottle (`scan_bridge_bottle`: read only, bounded, no process). A non-numeric appName
+/// answers the closed reply, and every failure [`failed_delete_route`].
 pub(crate) fn get_steam_delete_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
     Box::pin(async move {
         const CHANNEL: &str = "getSteamDeleteRoute";
@@ -1612,13 +1641,14 @@ pub(crate) fn get_steam_delete_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> 
             .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
         drop(args);
         let Some(app_id) = numeric_app_name(app_name.as_deref()).map(str::to_string) else {
-            return Ok(closed_delete_route());
+            return Ok(closed_delete_route(Value::Null));
         };
+        let failed = failed_delete_route(launch_platform(), &app_id);
         let out = run_native(CHANNEL, move |ctx, installed| {
             delete_route_reply(ctx, installed, &app_id)
         })
         .await;
-        Ok(or_closed(out, closed_delete_route()))
+        Ok(or_closed(out, failed))
     })
 }
 
@@ -1667,8 +1697,9 @@ fn install_copies_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) ->
 fn delete_route_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
     delete_route_answer(
         || {
+            // Exactly when this answers a bottle, the uninstall takes the bridge route and deletes it.
             gamelib_steaminstall::bridge_facts::find_bridge_install_bottle(&ctx.paths.home, app_id)
-                .is_some()
+                .map(|name| (name, scan_bridge_bottle(&ctx.paths.home, app_id)))
         },
         || gamelib_steamlaunch::route::install_root_of(ctx, &installed.hosts.route, app_id),
         || {
@@ -2979,9 +3010,9 @@ mod tests {
     /// when the earlier ones let it through.
     #[test]
     fn steamlaunch_dispatch_delete_route_answers_as_the_ts_handler_did() {
-        let closed = closed_delete_route();
-        let delegated = json!({ "gamelibDelete": false, "delegated": true });
-        let gamelib = json!({ "gamelibDelete": true, "delegated": false });
+        let closed = closed_delete_route(Value::Null);
+        let delegated = json!({ "gamelibDelete": false, "delegated": true, "bridgeBottle": null });
+        let gamelib = json!({ "gamelibDelete": true, "delegated": false, "bridgeBottle": null });
         // A native root and no bridge bottle: the rule decides.
         for (rule, reply) in [
             (NativeRule::GameLib, &gamelib),
@@ -2989,19 +3020,30 @@ mod tests {
             (NativeRule::Steam, &delegated),
         ] {
             assert_eq!(
-                &delete_route_answer(|| false, || Some("native"), || rule),
+                &delete_route_answer(|| None, || Some("native"), || rule),
                 reply,
                 "{rule:?}"
             );
         }
         // A bridge bottle copy: closed whatever the setting, nothing else read.
+        let report = BottleContents {
+            found: vec!["drive_c/Games".to_string()],
+            complete: true,
+        };
         assert_eq!(
-            delete_route_answer(|| true, || panic!(), || panic!()),
-            closed
+            delete_route_answer(
+                || Some(("GameLibSteamBridge-570".to_string(), report)),
+                || panic!(),
+                || panic!()
+            ),
+            json!({ "gamelibDelete": false, "delegated": false, "bridgeBottle": {
+                "name": "GameLibSteamBridge-570",
+                "contents": { "found": ["drive_c/Games"], "complete": true },
+            } })
         );
         // The bottle root or no known root: closed.
         for root in [Some("bottle"), None] {
-            assert_eq!(delete_route_answer(|| false, || root, || panic!()), closed);
+            assert_eq!(delete_route_answer(|| None, || root, || panic!()), closed);
         }
         // A bad appName, or none: closed before anything is read (no boot needed).
         for args in [
@@ -3018,11 +3060,31 @@ mod tests {
             "0",
             "invalid_type",
         );
-        // Never rejects: not ready is the closed reply.
+        // Never rejects: not ready is the failed query's reply.
         assert_eq!(
             native(get_steam_delete_route, vec![json!("570")]),
-            Ok(closed)
+            Ok(failed_delete_route(launch_platform(), "570"))
         );
+    }
+
+    /// quick 261231-cdj (T-cdj-05): a failed query never reads as "nothing found". On macOS a numeric id answers
+    /// its bridge bottle as unchecked; another platform, or a name that names no bottle, answers none.
+    #[test]
+    fn steamlaunch_dispatch_delete_route_that_failed_says_the_bottle_was_not_checked() {
+        assert_eq!(
+            failed_delete_route("darwin", "570"),
+            json!({ "gamelibDelete": false, "delegated": false, "bridgeBottle": {
+                "name": "GameLibSteamBridge-570",
+                "contents": { "found": [], "complete": false },
+            } })
+        );
+        for (platform, app) in [("linux", "570"), ("win32", "570"), ("darwin", "5;70")] {
+            assert_eq!(
+                failed_delete_route(platform, app),
+                closed_delete_route(Value::Null),
+                "{platform} {app}"
+            );
+        }
     }
 
     /// quick 261230-l5r: `getSteamInstallCopies` decodes exactly one string and fails closed to no install.
@@ -3087,6 +3149,7 @@ mod tests {
                 "source": "native",
                 "installPath": path,
                 "bottle": null,
+                "bottleContents": null,
                 "folderShared": false,
                 "steamAsks": false,
             }] })
@@ -3141,16 +3204,16 @@ mod tests {
         };
         assert_eq!(
             run(native_copy(json!({ "enableSteamNativeDelete": true }))),
-            json!({ "gamelibDelete": true, "delegated": false })
+            json!({ "gamelibDelete": true, "delegated": false, "bridgeBottle": null })
         );
         // Unset follows enableSteamNativeInstall.
         assert_eq!(
             run(native_copy(json!({ "enableSteamNativeInstall": true }))),
-            json!({ "gamelibDelete": true, "delegated": false })
+            json!({ "gamelibDelete": true, "delegated": false, "bridgeBottle": null })
         );
         assert_eq!(
             run(native_copy(json!({ "enableSteamNativeInstall": false }))),
-            json!({ "gamelibDelete": false, "delegated": true })
+            json!({ "gamelibDelete": false, "delegated": true, "bridgeBottle": null })
         );
         let pending_record = || {
             json!({ "570": {
@@ -3161,9 +3224,9 @@ mod tests {
         };
         let mut pending = native_copy(json!({ "enableSteamNativeDelete": false }));
         pending.pending = Some(pending_record());
-        assert_eq!(run(pending), closed_delete_route());
-        let gamelib = json!({ "gamelibDelete": true, "delegated": false });
-        let delegated = json!({ "gamelibDelete": false, "delegated": true });
+        assert_eq!(run(pending), closed_delete_route(Value::Null));
+        let gamelib = json!({ "gamelibDelete": true, "delegated": false, "bridgeBottle": null });
+        let delegated = json!({ "gamelibDelete": false, "delegated": true, "bridgeBottle": null });
         // macOS makes no probe, whatever the setting.
         let fake = native_copy(json!({ "enableSteamNativeDelete": true }));
         let spawns = Arc::clone(&fake.spawns);
@@ -3194,19 +3257,53 @@ mod tests {
         assert_eq!(windows(true, closed_steam(), false), (gamelib, 1));
         assert_eq!(windows(true, running(), false), (delegated.clone(), 1));
         assert_eq!(windows(true, unknown(), false), (delegated.clone(), 1));
-        assert_eq!(windows(true, running(), true), (closed_delete_route(), 1));
+        assert_eq!(
+            windows(true, running(), true),
+            (closed_delete_route(Value::Null), 1)
+        );
         // The setting off: no probe.
         assert_eq!(windows(false, running(), false), (delegated, 0));
         assert_eq!(
             windows(false, closed_steam(), true),
-            (closed_delete_route(), 0)
+            (closed_delete_route(Value::Null), 0)
         );
         let mut elsewhere = native_copy(json!({ "enableSteamNativeDelete": true }));
         elsewhere.install_path = Some("/somewhere/else/Dota".into());
-        assert_eq!(run(elsewhere), closed_delete_route());
+        assert_eq!(run(elsewhere), closed_delete_route(Value::Null));
         let mut no_path = Fake::new(Join::Launched);
         no_path.settings = Some(json!({ "enableSteamNativeDelete": true }));
-        assert_eq!(run(no_path), closed_delete_route());
+        assert_eq!(run(no_path), closed_delete_route(Value::Null));
+
+        // quick 261231-cdj: a bridge bottle holding the manifest answers its name and what else it holds.
+        let drive_c =
+            gamelib_steaminstall::bridge_facts::bottle_dir(home.root(), "GameLibSteamBridge-570")
+                .join("drive_c");
+        let steamapps = drive_c.join("Program Files (x86)/Steam/steamapps");
+        std::fs::create_dir_all(&steamapps).expect("a bottle");
+        std::fs::write(drive_c.join("../cxbottle.conf"), "").expect("a cxbottle.conf");
+        std::fs::write(
+            steamapps.join("appmanifest_570.acf"),
+            "\"AppState\"\n{\n\t\"installdir\"\t\t\"Dota\"\n}\n",
+        )
+        .expect("a manifest");
+        std::fs::create_dir_all(drive_c.join("Games")).expect("a folder");
+        std::fs::write(drive_c.join("Games/a"), "x").expect("a file");
+        let mut installed = scripted_over(native_copy(json!({ "enableSteamNativeDelete": true })));
+        installed.base.paths.home = home.root().to_path_buf();
+        assert_eq!(
+            run_native_core(
+                "getSteamDeleteRoute",
+                Some(&installed),
+                &registry,
+                |ctx, i| delete_route_reply(ctx, i, "570"),
+            ),
+            Ok(
+                json!({ "gamelibDelete": false, "delegated": false, "bridgeBottle": {
+                    "name": "GameLibSteamBridge-570",
+                    "contents": { "found": ["drive_c/Games"], "complete": true },
+                } })
+            )
+        );
         assert_eq!(registry.in_flight(), 0);
     }
 

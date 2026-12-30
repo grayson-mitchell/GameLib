@@ -4,7 +4,7 @@
 //! that one last, the way Uninstall does, through Steam where it can.
 //!
 //! **Why a list.** The caller sends the installs the confirmation named, as `copies`: a source (`bottle` or
-//! `bridge`), the folder, and whether the whole bottle goes with it. A removal cannot be taken back, so what is
+//! `bridge`), the folder, and, when the whole bottle goes with it, what the confirmation showed the bottle to hold. A removal cannot be taken back, so what is
 //! deleted can never be more than what was shown. The list only narrows: every check below still decides, and no
 //! path or bottle name from it reaches a remover.
 //!
@@ -22,9 +22,11 @@
 //!      over the caller's known installs, protected roots and this game's own key;
 //!    - the removal (`steampoll_acf_remove_copy`, which owns the deletion and its own guards): `removed` counts
 //!      removed, `absent` counts neither, `refused` or an unreachable op counts refused;
-//!    - for an entry with `withBottle`, this app's own per-game bottle is then removed through the engine's guarded
-//!      op (`engine_bottle_remove_bridge`, the removal facts only, never a bottle name). A bottle that is still there
-//!      afterwards makes the entry count refused, not removed;
+//!    - for an entry with `bottleContents`, the bottle is scanned before the removal (one that holds more refuses
+//!      the entry with nothing gone, and answers `contentsChanged: true`) and again after it. This app's own
+//!      per-game bottle is then removed through the engine's guarded op (`engine_bottle_remove_bridge`, the removal
+//!      facts only, never a bottle name). A bottle that is still there afterwards makes the entry count refused,
+//!      not removed; one kept because the second scan found more also answers `bottleChanged: true`;
 //! 4. with `nativeFollows` there is no closing observation, because the removal that follows settles the entry.
 //!    Without it there is one (`steamlib_uninstall_observe`), with the source of the last install whose files went,
 //!    else the first listed one: the notice names that source, and only a `bottle` or `bridge` source clears the
@@ -46,11 +48,15 @@
 //! Secret hygiene (T-28-04): one log line per outcome, naming the app id (digits only) and a word. Nothing here
 //! logs an argument, a path or a record.
 
+use std::path::Path;
+
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use gamelib_steaminstall::bridge_contents::{scan_bridge_bottle, BottleContents};
 use gamelib_steaminstall::bridge_facts::bridge_bottle_name_for;
 use gamelib_steaminstall::delete::{copy_install_root, is_numeric_app_id};
+use gamelib_steampoll::acf_state::{copy_confirmed_gone, AcfSource, PollRoots};
 
 use crate::flight::{single_flight, FlightKind};
 use crate::install::flow::{log_word, removal_request, REMOVE_BRIDGE_OP};
@@ -99,8 +105,10 @@ pub struct ListedCopy {
     pub source: ListedSource,
     /// The folder as the confirmation named it: an install found anywhere else is refused.
     pub install_path: String,
-    /// The confirmation said that the whole per-game bottle goes too. Only for `bridge`.
-    pub with_bottle: bool,
+    /// Set when the whole per-game bottle goes too: what the confirmation showed it to hold, which the bottle is
+    /// held to (quick 261231-cdj). `None` keeps the bottle. Only for `bridge`. Required, `null` included.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub bottle_contents: Option<BottleContents>,
 }
 
 /// `steambridge_remove_all_copies`'s one argument object. The bottle is not an argument: the engine derives the
@@ -131,7 +139,9 @@ impl RemoveAllCopiesArgs {
             && self.copies.iter().enumerate().all(|(at, copy)| {
                 !copy.install_path.is_empty()
                     && utf16_len(&copy.install_path) <= REMOVAL_PATH_MAX
-                    && (!copy.with_bottle || copy.source == ListedSource::Bridge)
+                    && copy.bottle_contents.as_ref().is_none_or(|report| {
+                        copy.source == ListedSource::Bridge && report.within_bounds()
+                    })
                     && self.copies[..at].iter().all(|o| o.source != copy.source)
             });
         utf16_len(&self.app_name) <= ID_MAX
@@ -186,10 +196,16 @@ fn tally(removed: u32, refused: u32, error: Option<&str>) -> Value {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Outcome {
     Removed,
-    /// The install's files went and the bottle listed with it is still there.
+    /// The install's files went and the bottle listed with it could not be removed.
     BottleLeft,
+    /// The install's files went and the bottle was kept: it holds more than was shown.
+    BottleChanged,
     Absent,
     Refused,
+    /// The bottle holds more than was shown, so nothing of the entry was touched.
+    ContentsChanged,
+    /// A delete failed part-way: some of the files are gone.
+    PartlyRemoved,
 }
 
 /// The sweep, once the flight is led. Never fails: a failure is a count or the `sweep failed` word.
@@ -201,7 +217,7 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
     };
     let (mut removed, mut refused) = (0u32, 0u32);
     let mut last_gone = None;
-    let mut bottle_left = false;
+    let (mut bottle_left, mut bottle_changed, mut contents_changed) = (false, false, false);
     for install in found {
         let Some(listed) = args
             .copies
@@ -225,10 +241,21 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
                 refused += 1;
                 bottle_left = true;
             }
-            Outcome::Refused => refused += 1,
+            Outcome::BottleChanged => {
+                refused += 1;
+                (bottle_left, bottle_changed) = (true, true);
+            }
+            Outcome::ContentsChanged => {
+                refused += 1;
+                contents_changed = true;
+            }
+            Outcome::Refused | Outcome::PartlyRemoved => refused += 1,
             Outcome::Absent => {}
         }
-        if matches!(outcome, Outcome::Removed | Outcome::BottleLeft) {
+        if matches!(
+            outcome,
+            Outcome::Removed | Outcome::BottleLeft | Outcome::BottleChanged
+        ) {
             last_gone = Some(listed.source);
         }
     }
@@ -251,8 +278,14 @@ fn sweep(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &RemoveAllCopiesArgs) -
             tally(removed, refused, Some(SWEEP_FAILED))
         }
     };
-    if bottle_left {
-        out["bottleLeft"] = json!(true);
+    for (member, said) in [
+        ("bottleLeft", bottle_left),
+        ("bottleChanged", bottle_changed),
+        ("contentsChanged", contents_changed),
+    ] {
+        if said {
+            out[member] = json!(true);
+        }
     }
     out
 }
@@ -309,6 +342,102 @@ fn root_resolved(args: &RemoveAllCopiesArgs, source: ListedSource) -> bool {
         .is_some_and(|root| !root.is_empty())
 }
 
+/// Why the game stayed when only the game was to be removed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameStays {
+    /// The caller's own check said no, in its own word.
+    Gate(&'static str),
+    /// The manifest, the safety check or the remover did not clear the folder.
+    Unverified,
+    /// The manifest says that a download or an update is not finished.
+    Unfinished,
+    /// A delete failed part-way: some of the game's files are gone.
+    PartlyRemoved,
+}
+
+/// How the game went.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GameGone {
+    Removed,
+    /// The manifest file is not there: nothing to remove.
+    Absent,
+}
+
+/// Removes the game in the app's bridge bottle and leaves the bottle and everything else in it (quick 261231-cdj),
+/// for an uninstall that keeps the bottle and for an install dead end over a bottle that holds more. It is the
+/// sweep's [`remove_copy`] over one entry with no bottle, so the path-changed test, the safety check, the
+/// shared-folder rule and the remover's own guards all apply. `roots` are the poll roots; `gate` is asked with the
+/// game's folder before anything is removed. A manifest that is neither installed nor really gone is not removed.
+pub(crate) fn remove_only_the_game(
+    ictx: &InstallCtx,
+    mctx: &MaintenanceCtx,
+    app: &str,
+    removal: &RemovalFacts,
+    roots: &Value,
+    gate: impl FnOnce(&Path) -> Result<(), &'static str>,
+) -> Result<GameGone, GameStays> {
+    let args = RemoveAllCopiesArgs {
+        app_name: app.to_string(),
+        removal: removal.clone(),
+        observe: ObserveFacts {
+            roots: roots.clone(),
+            bridge_authoritative: false,
+        },
+        copies: Vec::new(),
+        native_follows: true,
+    };
+    // Without the bridge root a read would find no manifest, which is not the same as no game.
+    if !root_resolved(&args, ListedSource::Bridge) {
+        return Err(GameStays::Unverified);
+    }
+    let acf = ictx
+        .poll
+        .op(
+            "steampoll_acf_read_state",
+            copy_args(&args, ListedSource::Bridge.word()),
+        )
+        .map_err(|_| GameStays::Unverified)?;
+    // `absent` also stands for a manifest that does not parse, so it counts only when the file is not there.
+    let gone = || {
+        let roots: PollRoots =
+            serde_json::from_value(roots.clone()).map_err(|_| GameStays::Unverified)?;
+        if copy_confirmed_gone(&roots, app, AcfSource::Bridge, None) {
+            Ok(GameGone::Absent)
+        } else {
+            Err(GameStays::Unverified)
+        }
+    };
+    match acf.get("state").and_then(Value::as_str) {
+        Some("absent") => return gone(),
+        Some("installed") => {}
+        // A state that is a number was read from a sound manifest.
+        Some("downloading") if acf.get("stateFlags").is_some_and(Value::is_u64) => {
+            return Err(GameStays::Unfinished)
+        }
+        _ => return Err(GameStays::Unverified),
+    }
+    let install_path = acf
+        .get("installPath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .ok_or(GameStays::Unverified)?;
+    gate(Path::new(install_path)).map_err(GameStays::Gate)?;
+    let listed = ListedCopy {
+        source: ListedSource::Bridge,
+        install_path: install_path.to_string(),
+        bottle_contents: None,
+    };
+    match remove_copy(ictx, mctx, &args, &listed) {
+        Outcome::Removed => Ok(GameGone::Removed),
+        Outcome::Absent => gone(),
+        Outcome::PartlyRemoved => Err(GameStays::PartlyRemoved),
+        Outcome::Refused
+        | Outcome::ContentsChanged
+        | Outcome::BottleLeft
+        | Outcome::BottleChanged => Err(GameStays::Unverified),
+    }
+}
+
 /// `removeSteamInstallCopy` for one listed install: the safety pre-check, the removal, and the per-game bottle
 /// when the entry says it goes.
 fn remove_copy(
@@ -327,6 +456,14 @@ fn remove_copy(
         log::warn!("{REMOVE_ALL_COPIES_OP}: {app} {source} copy refused ({reason})");
         return Outcome::Refused;
     }
+    // A bottle that holds more than was shown refuses its entry before any file goes.
+    let shown = listed.bottle_contents.as_ref();
+    let holds_more =
+        |shown: &BottleContents| !shown.allows_deleting(&scan_bridge_bottle(&ictx.user_home, app));
+    if shown.is_some_and(holds_more) {
+        log::warn!("{REMOVE_ALL_COPIES_OP}: {app} {source} copy refused (contents-changed)");
+        return Outcome::ContentsChanged;
+    }
     let Ok(reply) = ictx
         .poll
         .op("steampoll_acf_remove_copy", copy_args(args, source))
@@ -343,7 +480,11 @@ fn remove_copy(
                 "{REMOVE_ALL_COPIES_OP}: {app} {source} copy refused by the remover ({})",
                 log_word(&reply, "reason")
             );
-            return Outcome::Refused;
+            return if reply.get("deleteFailed") == Some(&json!(true)) {
+                Outcome::PartlyRemoved
+            } else {
+                Outcome::Refused
+            };
         }
         Some("removed") => {}
         _ => {
@@ -354,9 +495,9 @@ fn remove_copy(
         }
     }
     log::info!("{REMOVE_ALL_COPIES_OP}: {app} {source} copy removed");
-    if !listed.with_bottle {
+    let Some(shown) = shown else {
         return Outcome::Removed;
-    }
+    };
     // The caller-side bottle step: the remover returns only the per-game candidate, and none after a manifest-only
     // removal. A name that is not this app's own `GameLibSteamBridge-<appId>` is never removed.
     let candidate = reply
@@ -364,7 +505,12 @@ fn remove_copy(
         .and_then(Value::as_str)
         .filter(|_| reply.get("manifestOnly") != Some(&json!(true)));
     let own = candidate.is_some() && candidate == bridge_bottle_name_for(app).as_deref();
-    if own && remove_bridge_bottle(ictx, args) {
+    // Looked at again right before the bottle goes: it may have changed while the game's files went. The manifest
+    // is gone by now, which the scan reads as no own folder, so an unchanged bottle still matches.
+    if holds_more(shown) {
+        log::warn!("{REMOVE_ALL_COPIES_OP}: the bottle of {app} is kept (contents-changed)");
+        Outcome::BottleChanged
+    } else if own && remove_bridge_bottle(ictx, args) {
         Outcome::Removed
     } else {
         log::warn!("{REMOVE_ALL_COPIES_OP}: the listed bottle of {app} is still there");
@@ -521,12 +667,12 @@ fn remove_bridge_bottle(ictx: &InstallCtx, args: &RemoveAllCopiesArgs) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
     use super::super::test_fakes::MFake;
     use super::*;
     use crate::install::ports::InstallPollOps;
-    use crate::install::test_fakes::{bridge_ctx, Fake};
+    use crate::install::test_fakes::{
+        bridge_ctx, bridge_steamapps, home_with_game, DiskPoll, Fake,
+    };
     use crate::ports::BridgeEngine;
     use gamelib_steaminstall::ports::SafetyOps;
     use std::collections::{BTreeMap, VecDeque};
@@ -549,6 +695,8 @@ mod tests {
         remove: Mutex<BTreeMap<String, Result<Value, String>>>,
         safety: Mutex<VecDeque<Result<Value, String>>>,
         engine: Mutex<Result<Value, String>>,
+        /// A `drive_c` that gains a folder while the bridge install's files are removed.
+        on_remove: Mutex<Option<std::path::PathBuf>>,
     }
 
     fn installed(path: &str) -> Value {
@@ -568,7 +716,9 @@ mod tests {
 
     /// One listed install, as the confirmation named it.
     fn listed(source: &str, with_bottle: bool) -> Value {
-        json!({ "source": source, "installPath": folder(source), "withBottle": with_bottle })
+        // An entry whose bottle goes carries what the box showed it to hold; here, nothing beyond the game.
+        let report = with_bottle.then(BottleContents::nothing);
+        json!({ "source": source, "installPath": folder(source), "bottleContents": report })
     }
 
     fn yes() -> Value {
@@ -593,6 +743,7 @@ mod tests {
                 remove: Mutex::new(BTreeMap::new()),
                 safety: Mutex::new(VecDeque::new()),
                 engine: Mutex::new(Ok(json!({ "outcome": "removed" }))),
+                on_remove: Mutex::new(None),
             };
             for source in ["native", "bottle", "bridge"] {
                 locked(&rig.state).insert(source.to_string(), Ok(installed(&folder(source))));
@@ -629,10 +780,17 @@ mod tests {
                     .get(&source)
                     .cloned()
                     .unwrap_or_else(|| Err("unscripted".to_string())),
-                "steampoll_acf_remove_copy" => locked(&self.remove)
-                    .get(&source)
-                    .cloned()
-                    .unwrap_or_else(|| Err("unscripted".to_string())),
+                "steampoll_acf_remove_copy" => {
+                    if source == "bridge" {
+                        if let Some(drive_c) = locked(&self.on_remove).as_ref() {
+                            add_folder(drive_c, "Arrived");
+                        }
+                    }
+                    locked(&self.remove)
+                        .get(&source)
+                        .cloned()
+                        .unwrap_or_else(|| Err("unscripted".to_string()))
+                }
                 _ => Err("unscripted".to_string()),
             }
         }
@@ -797,6 +955,150 @@ mod tests {
             }
             assert_eq!(sources_of(&w, channel), [json!("bottle"), json!("bridge")]);
         }
+    }
+
+    /// A temp home holding the world's bridge bottle with a file under each of `folders` in its `drive_c`.
+    fn bottle_home(w: &mut World, folders: &[&str]) -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+            home.path(),
+            &format!("GameLibSteamBridge-{}", w.app),
+        )
+        .join("drive_c");
+        std::fs::create_dir_all(&drive_c).unwrap();
+        for folder in folders {
+            add_folder(&drive_c, folder);
+        }
+        w.ictx.user_home = home.path().to_path_buf();
+        home
+    }
+
+    fn add_folder(drive_c: &Path, folder: &str) {
+        std::fs::create_dir_all(drive_c.join(folder)).unwrap();
+        std::fs::write(drive_c.join(folder).join("a"), "x").unwrap();
+    }
+
+    /// quick 261231-cdj: a bottle that holds more than its entry listed refuses the entry before its files go.
+    #[test]
+    fn a_bottle_holding_more_than_listed_refuses_its_entry_before_any_file_goes() {
+        let mut w = World::new();
+        let _home = bottle_home(&mut w, &["Games"]);
+        assert_eq!(
+            w.sweep(),
+            json!({ "removed": 1, "refused": 1, "contentsChanged": true })
+        );
+        assert_eq!(
+            sources_of(&w, "steampoll_acf_remove_copy"),
+            [json!("bottle")]
+        );
+        assert!(w.rig.calls_of("engine_bottle_remove_bridge").is_empty());
+    }
+
+    /// The bottle is looked at again after the game's files went: one that changed meanwhile stays.
+    #[test]
+    fn a_bottle_that_changes_while_the_games_files_go_stays() {
+        let mut w = World::new();
+        let home = bottle_home(&mut w, &[]);
+        let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+            home.path(),
+            &format!("GameLibSteamBridge-{}", w.app),
+        )
+        .join("drive_c");
+        *locked(&w.rig.on_remove) = Some(drive_c);
+        // WR-04: kept for what it holds, which is not the same as a deletion that failed.
+        assert_eq!(
+            w.sweep(),
+            json!({ "removed": 1, "refused": 1, "bottleLeft": true, "bottleChanged": true })
+        );
+        assert_eq!(
+            sources_of(&w, "steampoll_acf_remove_copy"),
+            [json!("bottle"), json!("bridge")]
+        );
+        assert!(w.rig.calls_of("engine_bottle_remove_bridge").is_empty());
+    }
+
+    /// The enumeration of one bridge install; its manifest and its removal are the real ones on disk.
+    struct OnDisk {
+        install_path: String,
+        disk: DiskPoll,
+    }
+
+    impl InstallPollOps for OnDisk {
+        fn op(&self, op: &str, args: Value) -> Result<Value, String> {
+            match op {
+                "steampoll_acf_enumerate_copies" => Ok(json!([
+                    { "source": "bridge", "installPath": self.install_path }
+                ])),
+                _ => self.disk.op(op, args),
+            }
+        }
+    }
+
+    /// IN-04: the second scan runs after the game and its manifest are really gone, and an unchanged bottle still
+    /// matches what was listed.
+    #[test]
+    fn a_bottle_goes_after_its_real_game_and_manifest_went() {
+        let mut w = World::new();
+        let home = home_with_game(&w.app, &["Games"]);
+        let steamapps = bridge_steamapps(home.path(), &w.app);
+        let install_path = steamapps
+            .join("common/Hoard")
+            .to_string_lossy()
+            .into_owned();
+        w.ictx.user_home = home.path().to_path_buf();
+        w.ictx.poll = Arc::new(OnDisk {
+            install_path: install_path.clone(),
+            disk: DiskPoll::default(),
+        });
+        let mut payload = w.call();
+        payload["observe"]["roots"]["bridgeSteamappsRoot"] = json!(steamapps);
+        payload["copies"] = json!([{
+            "source": "bridge",
+            "installPath": install_path,
+            "bottleContents": { "found": ["drive_c/Games"], "complete": true }
+        }]);
+        assert_eq!(
+            w.run(payload).unwrap(),
+            json!({ "removed": 1, "refused": 0 })
+        );
+        assert!(!steamapps.join("common/Hoard").exists());
+        assert!(!steamapps
+            .join(format!("appmanifest_{}.acf", w.app))
+            .exists());
+        assert_eq!(w.rig.calls_of("engine_bottle_remove_bridge").len(), 1);
+    }
+
+    /// An entry without a report never removes a bottle, whatever the remover names.
+    #[test]
+    fn an_entry_without_a_report_removes_the_files_and_no_bottle() {
+        let mut w = World::new();
+        let _home = bottle_home(&mut w, &["Games"]);
+        let mut payload = w.call();
+        payload["copies"] = json!([listed("bridge", false)]);
+        assert_eq!(
+            w.run(payload).unwrap(),
+            json!({ "removed": 1, "refused": 0 })
+        );
+        assert!(w.rig.calls_of("engine_bottle_remove_bridge").is_empty());
+    }
+
+    /// A report is only for the bridge entry, and stays within its bounds.
+    #[test]
+    fn a_report_on_another_source_or_over_its_bounds_is_bad_args() {
+        let w = World::new();
+        for (source, found) in [("bottle", 0), ("bridge", 51)] {
+            let mut payload = w.call();
+            let mut entry = listed(source, false);
+            entry["bottleContents"] =
+                json!({ "found": vec!["drive_c/A"; found], "complete": true });
+            payload["copies"] = json!([entry]);
+            assert_eq!(
+                w.run(payload),
+                Err("steambridge_remove_all_copies:bad-args".to_string()),
+                "{source}"
+            );
+        }
+        assert!(w.rig.names().is_empty());
     }
 
     #[test]
@@ -1260,7 +1562,7 @@ mod tests {
             with(&["copies"], json!(null)),
             with(
                 &["copies"],
-                json!([{ "source": "native", "installPath": "/x", "withBottle": false }]),
+                json!([{ "source": "native", "installPath": "/x", "bottleContents": null }]),
             ),
             with(
                 &["copies"],
@@ -1268,7 +1570,7 @@ mod tests {
             ),
             with(
                 &["copies"],
-                json!([{ "source": "bottle", "installPath": "/x", "withBottle": false, "bottle": "B" }]),
+                json!([{ "source": "bottle", "installPath": "/x", "bottleContents": null, "bottle": "B" }]),
             ),
         ];
         for v in undecodable {
@@ -1306,11 +1608,11 @@ mod tests {
             with(&["copies"], json!([listed("bottle", true)])),
             with(
                 &["copies"],
-                json!([{ "source": "bottle", "installPath": "", "withBottle": false }]),
+                json!([{ "source": "bottle", "installPath": "", "bottleContents": null }]),
             ),
             with(
                 &["copies"],
-                json!([{ "source": "bottle", "installPath": "p".repeat(4097), "withBottle": false }]),
+                json!([{ "source": "bottle", "installPath": "p".repeat(4097), "bottleContents": null }]),
             ),
         ] {
             let a = args(v.clone());

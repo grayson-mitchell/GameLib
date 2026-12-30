@@ -180,6 +180,17 @@ pub fn push_bottle_left_notice(ctx: &InstallCtx, app_id: &str, bottle: &str) {
     );
 }
 
+/// The `uninstall-bottle-kept` notice: a removal took the game's files and kept the bridge bottle, because it holds
+/// more than was shown. `bottle` is that name.
+pub fn push_bottle_kept_notice(ctx: &InstallCtx, app_id: &str, bottle: &str) {
+    push_notice(
+        ctx,
+        app_id,
+        "uninstall-bottle-kept",
+        Some(("bottle", json!(bottle))),
+    );
+}
+
 fn push_notice(ctx: &InstallCtx, app_id: &str, kind: &str, member: Option<(&str, Value)>) {
     let seq = notice_seq(ctx, app_id);
     let mut notice = Map::new();

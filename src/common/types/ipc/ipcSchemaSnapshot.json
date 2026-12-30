@@ -1166,7 +1166,7 @@
           "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
         }
       ],
-      "returns": "{ gamelibDelete: boolean, delegated: boolean }"
+      "returns": "{ gamelibDelete: boolean, delegated: boolean, bridgeBottle: { name: string, contents: BridgeBottleContents } | null }"
     },
     {
       "channel": "getSteamInstallAppTargets",
@@ -2743,7 +2743,12 @@
         {
           "name": "copies",
           "type": "SteamInstallCopy[]",
-          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice; only one that is still equal, member for member, to the current list is removed"
+          "note": "the installs the confirmation listed: one to three, decoded strictly, no source twice, a bottle report only with a bottle; only one that is still equal to the current list, its bottle report apart, is removed, and a bridge bottle only when it holds nothing the report does not name"
+        },
+        {
+          "name": "keepBottle",
+          "type": "boolean",
+          "note": "the bridge bottle stays and only the game in it goes"
         }
       ],
       "returns": "{ removed: number, refused: number, handedToSteam?: true, bottleLeft?: true, error?: string }"
@@ -3150,6 +3155,12 @@
           "type": "boolean",
           "optional": true,
           "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        },
+        {
+          "name": "bridgeBottle",
+          "type": "{ contents: BridgeBottleContents; keep: boolean }",
+          "optional": true,
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete }, keep }` (`keep`: the bottle stays and only the game goes), at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void"

@@ -11,8 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    push_refusal, self_key, settle, Blocked, KnownInstall, RunEnd, StoreReply, UninstallPorts,
-    UninstallRequest, REMOVAL_REASONS,
+    push_refusal, self_key, settle, Blocked, KnownInstall, RunEnd, ShownBottle, StoreReply,
+    UninstallPorts, UninstallRequest, REMOVAL_REASONS,
 };
 
 /// The bridge op's rejection for a removed bottle it could not then observe.
@@ -20,6 +20,28 @@ const OBSERVE_FAILED: &str = "steambridge_uninstall:observe-failed";
 
 /// The bridge op's rejection when another bridge op holds the title: it removed nothing.
 const BUSY: &str = "steambridge_uninstall:busy";
+
+/// The bridge op's rejection when the bottle holds something the uninstall box did not show: it removed nothing.
+const CONTENTS_CHANGED: &str = "steambridge_uninstall:contents-changed";
+
+/// The bridge op's rejections when the bottle is kept and the game could not be removed from it, with nothing gone,
+/// and the notice of each. `steambridge_uninstall:delete-failed` is not one: files are gone by then, so it ends like
+/// any removal that did not complete, with `uninstall-failed`.
+const KEPT_BOTTLE_REFUSALS: [(&str, &str); 4] = [
+    ("steambridge_uninstall:running", "uninstall-refused-running"),
+    (
+        "steambridge_uninstall:check-failed",
+        "uninstall-check-failed",
+    ),
+    (
+        "steambridge_uninstall:unverified",
+        "uninstall-refused-unverified",
+    ),
+    (
+        "steambridge_uninstall:unfinished",
+        "uninstall-refused-unfinished",
+    ),
+];
 
 /// Which copy of a game the poll roots are asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +112,9 @@ pub struct BridgeRequest {
     pub app_id: String,
     pub removal: BridgeRemoval,
     pub observe: ObserveFacts,
+    /// The report the user saw, left out when none was shown: the shell then sends the empty, complete one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottle: Option<ShownBottle>,
 }
 
 /// A `steamRequestNotice` payload for a bridge uninstall that did not complete.
@@ -234,6 +259,7 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
             roots,
             bridge_authoritative: ports.bridge_authoritative(),
         },
+        bottle: request.bottle.clone(),
     });
     let reply = match reply {
         Ok(reply) => BridgeReply::parse(&reply),
@@ -247,7 +273,25 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
             push_notice(request, ports, "uninstall-refused-installing");
             return RunEnd::Stopped;
         }
-        Err(_) => BridgeReply::Error,
+        // The notice says to uninstall again, which shows the new list.
+        Err(rejection) if rejection == CONTENTS_CHANGED => {
+            ports.warn(
+                "uninstall: the bridge bottle holds more than was shown; nothing was removed",
+            );
+            push_notice(request, ports, "uninstall-refused-bottle-contents");
+            return RunEnd::Stopped;
+        }
+        Err(rejection) => {
+            let kept = KEPT_BOTTLE_REFUSALS
+                .iter()
+                .find(|(word, _)| *word == rejection);
+            if let Some((_, kind)) = kept {
+                ports.warn("uninstall: the game was not removed from its bridge bottle");
+                push_notice(request, ports, kind);
+                return RunEnd::Stopped;
+            }
+            BridgeReply::Error
+        }
     };
     match reply {
         BridgeReply::Gone => RunEnd::Uninstalled,

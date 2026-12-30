@@ -1350,6 +1350,9 @@ pub(crate) struct SteambridgeUninstallArgs {
     pub(crate) app_id: String,
     pub(crate) removal: Value,
     pub(crate) observe: SteambridgeUninstallArgsObserve,
+    /// What the uninstall box showed (quick 261231-cdj). This decode runs first, so a member it lacked would be
+    /// dropped before the crate's strict one.
+    pub(crate) bottle: Value,
 }
 
 impl std::fmt::Debug for SteambridgeUninstallArgs {
@@ -1358,6 +1361,7 @@ impl std::fmt::Debug for SteambridgeUninstallArgs {
             .field("app_id", &self.app_id)
             .field("removal", &"<redacted>")
             .field("observe", &"<redacted>")
+            .field("bottle", &"<redacted>")
             .finish()
     }
 }

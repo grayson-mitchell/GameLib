@@ -1,0 +1,28 @@
+.bridgeBottleChoice {
+  /* Amber, risk-only warning, over the theme's own warning token, as
+     `uninstallModal__riskWarning`. */
+  .bridgeBottleChoice__warning {
+    margin: var(--space-xs) 0 var(--space-sm);
+    padding: var(--space-xs) var(--space-sm);
+    border-radius: var(--space-3xs);
+    color: var(--text-default);
+    background: color-mix(in srgb, var(--status-warning) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--status-warning) 40%, transparent);
+  }
+
+  /* Where a kept bottle lies: one long path. */
+  .bridgeBottleChoice__path {
+    overflow-wrap: anywhere;
+    user-select: text;
+  }
+
+  /* The paths can be long and there can be fifty. */
+  .bridgeBottleChoice__found {
+    max-height: 10em;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    margin: var(--space-2xs) 0 0;
+    padding-inline-start: var(--space-md);
+    text-align: start;
+  }
+}

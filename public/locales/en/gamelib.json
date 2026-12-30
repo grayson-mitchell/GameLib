@@ -1436,7 +1436,8 @@
             "notPermitted": "{{game}} is still running. GameLib isn't allowed to stop it, so quit it from the game itself."
         },
         "uninstall": {
-            "bottleLeft": "The CrossOver bottle {{bottle}} of {{game}} could not be deleted. You can delete it in CrossOver.",
+            "bottleKept": "GameLib kept the bottle {{bottle}} of {{game}}, because it holds something that was not in the list you confirmed, or GameLib couldn't check all of it. Look inside it here:",
+            "bottleLeft": "The bottle {{bottle}} of {{game}} could not be deleted. You can delete it yourself. It is here:",
             "checkFailed": "Couldn't check whether {{game}} is running, so it was not uninstalled. Try again.",
             "cloudSavesKept": "Steam Cloud saves are not touched.",
             "copySource": {
@@ -1451,7 +1452,9 @@
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
             "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
+            "refusedBottleContents": "The Steam bridge install of {{game}} was not removed. GameLib found something new in its bottle, or couldn't check all of it. Uninstall again to see what it found.",
             "refusedInstalling": "Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.",
+            "refusedUnfinished": "{{game}} has an unfinished download or update, so it was not uninstalled. Finish it first, then uninstall again.",
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
             "removeAllInstallsBottle": "The whole bottle {{bottle}} is deleted too, with any saves and files inside it.",
             "removeAllInstallsFolderShared": "Another game uses this folder, so the folder stays. Only Steam's record of this game is removed.",
@@ -1539,6 +1542,9 @@
         "save": "Save"
     },
     "uninstall": {
+        "bottleHoldsMore": "The bottle {{bottle}} holds more than the game:",
+        "bottleNotChecked": "GameLib couldn't check everything in the bottle {{bottle}}. It may hold more than the game.",
+        "bottleStays": "The bottle and everything else in it stay. GameLib does not delete it later. It is here:",
         "removeBottle": "Remove this game's bottle: {{bottle}}",
         "removeBottleWarning": "This can't be undone. Saves kept inside the bottle are deleted."
     },

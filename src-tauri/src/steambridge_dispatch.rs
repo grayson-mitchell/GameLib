@@ -2523,7 +2523,7 @@ pub(crate) fn rpc_steambridge_bridge_bottle_settings(args: &[Value]) -> Result<V
 /// quick 261230-l5r). The generated decode runs first; the crate decodes strictly again, then removes the listed
 /// installs in turn (the safety pre-check over the gathered facts, the removal, the app's own per-game bridge bottle
 /// through the engine's guarded op) and, unless a native removal follows, makes the owner's one closing observe. The
-/// bottle is never an argument. Answers `{ removed, refused, bottleLeft?, error? }`; a second sweep or uninstall of
+/// bottle is never an argument. Answers `{ removed, refused, bottleLeft?, bottleChanged?, contentsChanged?, error? }`; a second sweep or uninstall of
 /// the same app answers `steambridge_uninstall:busy`.
 pub(crate) fn rpc_steambridge_remove_all_copies(args: &[Value]) -> Result<Value, String> {
     SteambridgeRemoveAllCopiesArgs::from_args(args)?;
@@ -3072,7 +3072,8 @@ pub(crate) mod tests {
             "observe": {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "bottle": { "contents": { "found": [], "complete": true }, "keep": false }
         })
     }
 
@@ -3168,7 +3169,7 @@ pub(crate) mod tests {
             "copies": [{
                 "source": "bottle",
                 "installPath": "/gamelib-steambridge-test-home/GameLibSteam/common/Game",
-                "withBottle": false
+                "bottleContents": null
             }],
             "nativeFollows": false
         })

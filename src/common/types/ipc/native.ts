@@ -74,6 +74,7 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  BridgeBottleContents,
   SteamBottleFirstRun,
   SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
@@ -310,13 +311,16 @@ export interface NativeAsync {
   // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
   // has run; a refused or failed removal sends its own notice and resolves too. `confirmed` says that the user
   // accepted GameLib's own uninstall box: on Windows and Linux GameLib deletes a Steam game only with it (without
-  // it Steam uninstalls), and macOS and the other stores ignore it.
+  // it Steam uninstalls), and macOS and the other stores ignore it. `bridgeBottle` is what that box showed about a
+  // Steam bridge game's bottle (quick 261231-cdj): a bottle that holds more than that is not deleted, and with
+  // `keep` only the game goes and the bottle stays.
   uninstall: (
     appName: string,
     runner: Runner,
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean,
-    confirmed?: boolean
+    confirmed?: boolean,
+    bridgeBottle?: { contents: BridgeBottleContents; keep: boolean }
   ) => Promise<void>
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
@@ -865,10 +869,12 @@ export interface NativeAsync {
   }) => Promise<{ ok: boolean; error?: string }>
   // Removes the Steam installs the confirmation listed (quick 261230-l5r). `refused` above zero means that something
   // listed is still there; `handedToSteam` that Steam was asked to remove the Mac Steam install; `bottleLeft` that
-  // one of the refused is a bridge bottle that could not be deleted, which a notice has named.
+  // one of the refused is a bridge bottle that could not be deleted, which a notice has named. With `keepBottle` the
+  // bridge bottle stays and only the game in it goes (quick 261231-cdj).
   steamRemoveAllCopies: (
     appName: string,
-    copies: SteamInstallCopy[]
+    copies: SteamInstallCopy[],
+    keepBottle: boolean
   ) => Promise<{
     removed: number
     refused: number
@@ -936,9 +942,12 @@ export interface NativeAsync {
     installAppRoute: boolean
     libraries: SteamLibraryTarget[]
   }>
-  getSteamDeleteRoute: (
-    appName?: string | null
-  ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
+  // `bridgeBottle` is set for a bridge install, with what its bottle holds beyond the game (quick 261231-cdj).
+  getSteamDeleteRoute: (appName?: string | null) => Promise<{
+    gamelibDelete: boolean
+    delegated: boolean
+    bridgeBottle: { name: string; contents: BridgeBottleContents } | null
+  }>
   // The Steam installs of a title (native, GameLibSteam bottle, own bridge bottle), for "Remove all Steam
   // installs" (macOS only). Anything that cannot be read answers `{ copies: [] }`.
   getSteamInstallCopies: (

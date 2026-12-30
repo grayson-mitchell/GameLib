@@ -1698,6 +1698,7 @@ fn the_steam_installs_are_listed_in_order_and_only_the_own_bridge_bottle_goes() 
             "source": "bridge",
             "installPath": game_folder(&home, 2).to_string_lossy(),
             "bottle": "GameLibSteamBridge-900200",
+            "bottleContents": { "found": [], "complete": true },
             "folderShared": false,
             "steamAsks": false,
         })
@@ -1706,6 +1707,32 @@ fn the_steam_installs_are_listed_in_order_and_only_the_own_bridge_bottle_goes() 
         !format!("{:?}", installs[2]).contains("common"),
         "the Debug form holds no path (T-28-04)"
     );
+}
+
+/// quick 261231-cdj: the entry whose bottle goes says what else that bottle holds; no other entry says anything.
+#[test]
+fn the_bridge_install_says_what_its_bottle_holds_beyond_the_game() {
+    let (replay, _, _) = installs_world(
+        "darwin",
+        true,
+        Record::None,
+        |home| Ok(three_copies(home)),
+        |_| Vec::new(),
+    );
+    let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+        replay.home.path(),
+        "GameLibSteamBridge-900200",
+    )
+    .join("drive_c");
+    std::fs::create_dir_all(drive_c.join("Games")).expect("a folder in the bottle");
+    std::fs::write(drive_c.join("Games/a"), "x").expect("a file in it");
+    let installs = listed(&replay).expect("a readable list");
+    let found: Vec<Option<Vec<String>>> = installs
+        .iter()
+        .map(|i| i.bottle_contents.as_ref().map(|c| c.found.clone()))
+        .collect();
+    assert_eq!(found, [None, None, Some(vec!["drive_c/Games".to_string()])]);
+    assert!(!format!("{:?}", installs[2]).contains("Games"));
 }
 
 #[test]

@@ -50,6 +50,7 @@
 
 use std::path::{Component, Path};
 
+use gamelib_steaminstall::bridge_contents::{scan_bridge_bottle, BottleContents};
 use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
 use gamelib_steaminstall::delete::copy_install_root;
 use gamelib_steampoll::acf_state::AcfSource;
@@ -184,6 +185,8 @@ pub struct SteamInstall {
     /// The bottle's name when the whole bottle goes with this install. Only for a `bridge` install whose
     /// folder is not shared and lies inside the title's own bottle; the shared Steam bottle always stays.
     pub bottle: Option<String>,
+    /// What that bottle holds beyond the game (quick 261231-cdj): set exactly when `bottle` is.
+    pub bottle_contents: Option<BottleContents>,
     /// Another manifest of the same library uses the folder: only Steam's record of this game goes, and the
     /// folder and any bottle stay.
     pub folder_shared: bool,
@@ -196,6 +199,7 @@ impl std::fmt::Debug for SteamInstall {
         f.debug_struct("SteamInstall")
             .field("source", &self.source)
             .field("bottle", &self.bottle)
+            .field("bottle_contents", &self.bottle_contents.is_some())
             .field("folder_shared", &self.folder_shared)
             .field("steam_asks", &self.steam_asks)
             .finish_non_exhaustive()
@@ -283,6 +287,10 @@ fn steam_install(
             !folder.components().any(|c| c == Component::ParentDir)
                 && folder.starts_with(bottle_dir(&ctx.paths.home, own))
         });
+    // Read only for a bottle that would go: what the box must name, and the removal hold it to.
+    let bottle_contents = bottle
+        .as_ref()
+        .map(|_| scan_bridge_bottle(&ctx.paths.home, app_id));
     let steam_asks = source == AcfSource::Native
         && native_rule(
             ctx,
@@ -294,6 +302,7 @@ fn steam_install(
         source,
         install_path: install_path.to_string(),
         bottle,
+        bottle_contents,
         folder_shared,
         steam_asks,
     })

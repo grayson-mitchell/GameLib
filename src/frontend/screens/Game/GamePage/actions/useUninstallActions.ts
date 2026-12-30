@@ -6,6 +6,7 @@ import type { SteamInstallCopy } from 'common/types/steam'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
 import { useRowAction } from './rowAction'
+import { deletesBottleByDefault } from './bridgeBottle'
 import { removeAllFailed } from './steamInstalls'
 import SteamInstallsConfirm from '../components/InstallTab/SteamInstallsConfirm'
 import type { SteamInstalls } from './useSteamInstalls'
@@ -90,9 +91,16 @@ export function useUninstallActions(
 
   // quick-260821-le0 (Task 3): sweeps every Steam install of this title in one
   // confirmed action. `installs` is the list the box showed, never a later one.
-  async function onRemoveAllCopiesYesClick(installs: SteamInstallCopy[]) {
+  async function onRemoveAllCopiesYesClick(
+    installs: SteamInstallCopy[],
+    keepBottle: boolean
+  ) {
     await allCopiesRow.run(async () => {
-      const result = await window.api.steamRemoveAllCopies(appName, installs)
+      const result = await window.api.steamRemoveAllCopies(
+        appName,
+        installs,
+        keepBottle
+      )
       await refresh(runner)
       await steamInstalls.refresh()
       return result
@@ -100,17 +108,28 @@ export function useUninstallActions(
   }
 
   function confirmRemoveAll(installs: SteamInstallCopy[]) {
+    // What the box preselects for the bridge bottle; it reports what it shows from then on (quick 261231-cdj).
+    const contents = installs.find(
+      (install) => install.bottleContents !== null
+    )?.bottleContents
+    let removeBottle = !!contents && deletesBottleByDefault(contents)
     showDialogModal({
       showDialog: true,
       title: tGamelib(
         'gamelib:steam.uninstall.removeAllInstallsTitle',
         'Remove all Steam installs?'
       ),
-      message: createElement(SteamInstallsConfirm, { installs }),
+      message: createElement(SteamInstallsConfirm, {
+        installs,
+        onRemoveBottleChange: (value: boolean) => {
+          removeBottle = value
+        }
+      }),
       buttons: [
         {
           text: t('box.yes'),
-          onClick: async () => onRemoveAllCopiesYesClick(installs)
+          onClick: async () =>
+            onRemoveAllCopiesYesClick(installs, !removeBottle)
         },
         { text: t('box.no') }
       ]

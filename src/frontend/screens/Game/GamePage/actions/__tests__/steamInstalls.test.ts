@@ -10,6 +10,7 @@ const native: SteamInstallCopy = {
   source: 'native',
   installPath: '/Users/u/Library/Application Support/Steam/steamapps/common/G',
   bottle: null,
+  bottleContents: null,
   folderShared: false,
   steamAsks: true
 }
@@ -17,6 +18,7 @@ const bottle: SteamInstallCopy = {
   source: 'bottle',
   installPath: '/Users/u/Bottles/GameLibSteam/steamapps/common/G',
   bottle: null,
+  bottleContents: null,
   folderShared: true,
   steamAsks: false
 }
@@ -24,6 +26,7 @@ const bridge: SteamInstallCopy = {
   source: 'bridge',
   installPath: '/Users/u/Bottles/GameLibSteamBridge-70/steamapps/common/G',
   bottle: 'GameLibSteamBridge-70',
+  bottleContents: { found: ['drive_c/Games'], complete: true },
   folderShared: false,
   steamAsks: false
 }
@@ -48,6 +51,7 @@ describe('parseSteamInstalls', () => {
     ['source'],
     ['installPath'],
     ['bottle'],
+    ['bottleContents'],
     ['folderShared'],
     ['steamAsks']
   ] as const)('answers nothing when %s is missing', (member) => {
@@ -64,7 +68,16 @@ describe('parseSteamInstalls', () => {
     ['a source twice', [native, native]],
     ['more than three entries', [native, bottle, bridge, native]],
     ['an entry that is not an object', [native, null]],
-    ['copies that are not an array', { 0: native }]
+    ['copies that are not an array', { 0: native }],
+    ['a bottle with no report', [native, { ...bridge, bottleContents: null }]],
+    [
+      'a report that cannot be read whole',
+      [native, { ...bridge, bottleContents: { found: [7], complete: true } }]
+    ],
+    [
+      'a report without a bottle',
+      [{ ...native, bottleContents: { found: [], complete: true } }]
+    ]
   ])('answers nothing for %s', (_name, copies) => {
     expect(parseSteamInstalls({ copies })).toEqual([])
   })

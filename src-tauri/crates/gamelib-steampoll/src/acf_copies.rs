@@ -172,7 +172,7 @@ pub fn find_other_manifests_with_installdir(
 /// that cannot be read off it: empty, absolute, any `..` segment, a drive or ADS marker, or NUL.
 /// Both `/` and `\` separate on every OS, since a Wine prefix's manifests use either. Win32
 /// strips trailing dots and spaces from a name, so `Studio.` is `Studio` there.
-fn top_level_segment(installdir: &str) -> Option<String> {
+pub fn top_level_segment(installdir: &str) -> Option<String> {
     if installdir.starts_with(['/', '\\']) || installdir.contains([':', '\0']) {
         return None;
     }

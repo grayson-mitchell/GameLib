@@ -1433,6 +1433,7 @@ mod tests {
                     should_remove_prefix: false,
                     should_remove_setting: false,
                     confirmed: false,
+                    bottle: None,
                 },
             )));
         });
@@ -1469,6 +1470,7 @@ mod tests {
                 should_remove_prefix: false,
                 should_remove_setting: false,
                 confirmed: false,
+                bottle: None,
             },
         ))
         .unwrap();

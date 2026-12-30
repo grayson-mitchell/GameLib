@@ -5,6 +5,7 @@
  * half-read list could show the button, or name fewer folders than there are.
  */
 import type { SteamInstallCopy } from 'common/types/steam'
+import { parseBottleContents } from './bridgeBottle'
 
 const SOURCES: ReadonlyArray<SteamInstallCopy['source']> = [
   'native',
@@ -17,7 +18,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function parseInstall(entry: unknown): SteamInstallCopy | undefined {
   if (!isRecord(entry)) return undefined
-  const { installPath, bottle, folderShared, steamAsks } = entry
+  const { installPath, bottle, bottleContents, folderShared, steamAsks } = entry
   const source = SOURCES.find((known) => known === entry.source)
   if (!source) return undefined
   if (typeof installPath !== 'string' || installPath === '') return undefined
@@ -25,7 +26,18 @@ function parseInstall(entry: unknown): SteamInstallCopy | undefined {
     return undefined
   if (typeof folderShared !== 'boolean' || typeof steamAsks !== 'boolean')
     return undefined
-  return { source, installPath, bottle, folderShared, steamAsks }
+  // The report is there exactly when a bottle goes, and one that cannot be read whole is no list.
+  const contents = bottle === null ? null : parseBottleContents(bottleContents)
+  if (bottle === null ? bottleContents !== null : contents === null)
+    return undefined
+  return {
+    source,
+    installPath,
+    bottle,
+    bottleContents: contents,
+    folderShared,
+    steamAsks
+  }
 }
 
 /**

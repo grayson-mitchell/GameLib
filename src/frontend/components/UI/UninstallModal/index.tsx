@@ -1,4 +1,8 @@
-import { CLOSED_STEAM_DELETE_ROUTE } from 'frontend/screens/Game/GamePage/actions/steamUninstallConfirm'
+import {
+  readSteamDeleteRoute,
+  type BridgeBottle
+} from 'frontend/screens/Game/GamePage/actions/steamUninstallConfirm'
+import { deletesBottleByDefault } from 'frontend/screens/Game/GamePage/actions/bridgeBottle'
 import './index.scss'
 import React, { useEffect, useState } from 'react'
 import {
@@ -10,6 +14,8 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Runner } from 'common/types'
 import ToggleSwitch from '../ToggleSwitch'
+import BridgeBottleChoice from '../BridgeBottleChoice'
+import type { BridgeBottleContents } from 'common/types/steam'
 import { useNavigate, useLocation } from 'react-router-dom'
 import useLibraryState, {
   selectInstallingEpicGame
@@ -54,6 +60,9 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   const [gameTitle, setGameTitle] = useState('')
   // quick 261106-s3n: GameLib deletes this Steam game itself (setting ON)
   const [gamelibDelete, setGamelibDelete] = useState(false)
+  // quick 261231-cdj: set for a bridge install, whose whole bottle the uninstall deletes unless the user keeps it
+  const [bridgeBottle, setBridgeBottle] = useState<BridgeBottle | null>(null)
+  const [removeBridgeBottle, setRemoveBridgeBottle] = useState(false)
   const [installSize, setInstallSize] = useState('')
   // For a Steam game the box says who deletes the files only once the route has
   // answered, so Yes waits for that.
@@ -71,6 +80,18 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
     // if we add option to install windows games even if native is available
 
     setShowUninstallModal(true)
+
+    // Asked before anything about the game is read, so that a box that cannot read the game still says what
+    // the bridge bottle holds.
+    const route =
+      !isDlc && hasCapability(runner, 'installHandOffToClient')
+        ? await readSteamDeleteRoute(appName)
+        : null
+    const bottle = route?.bridgeBottle ?? null
+    setBridgeBottle(bottle)
+    setRemoveBridgeBottle(
+      bottle !== null && deletesBottleByDefault(bottle.contents)
+    )
 
     const gameInfo = await window.api.getGameInfo(appName, runner)
 
@@ -91,12 +112,9 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
     setGameTitle(gameInfo.overrides?.title || gameInfo.title)
 
     const { install } = gameInfo
-    if (hasCapability(runner, 'installHandOffToClient')) {
+    if (route) {
       // Backend-authoritative: true only for a native-root install with the
       // "Delete Steam games directly in GameLib" setting ON.
-      const route = await window.api
-        .getSteamDeleteRoute(appName)
-        .catch(() => CLOSED_STEAM_DELETE_ROUTE)
       setGamelibDelete(route.gamelibDelete)
       setInstallSize(install?.install_size ?? '')
     }
@@ -148,6 +166,14 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
   const uninstallGame = async () => {
     onClose()
 
+    // What this box showed about the bridge bottle, and whether it stays. A bottle that holds more by now is not
+    // deleted.
+    const shown: [
+      bridgeBottle?: { contents: BridgeBottleContents; keep: boolean }
+    ] = bridgeBottle
+      ? [{ contents: bridgeBottle.contents, keep: !removeBridgeBottle }]
+      : []
+
     const uninstall = async () => {
       await window.api.uninstall(
         appName,
@@ -155,7 +181,8 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
         deletePrefixChecked,
         deleteSettingsChecked && !isDlc,
         // The user accepted this box: what lets GameLib delete a Steam game.
-        true
+        true,
+        ...shown
       )
       if (isStore(runner, 'sideload') && location.pathname.match(/gamepage/)) {
         navigate('/#library')
@@ -280,6 +307,14 @@ const UninstallModal: React.FC<UninstallModalProps> = function ({
                   'Steam Cloud saves are not touched.'
                 )}
               </div>
+            )}
+            {bridgeBottle && !isDlc && (
+              <BridgeBottleChoice
+                name={bridgeBottle.name}
+                contents={bridgeBottle.contents}
+                value={removeBridgeBottle}
+                onChange={setRemoveBridgeBottle}
+              />
             )}
             {showWineCheckbox && (
               <ToggleSwitch
