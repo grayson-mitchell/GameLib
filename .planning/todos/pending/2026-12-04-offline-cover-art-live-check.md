@@ -1,13 +1,13 @@
 ---
 created: 2026-12-04T18:00:00Z
-title: "Live-check that library cover art shows on an offline launch, on every store"
+title: "Live-check on Windows that library cover art shows on an offline launch (passed on macOS)"
 area: library-ui
 files:
   - src-tauri/crates/gamelib-info/src/art_cache.rs
   - src-tauri/src/art_scheme.rs
   - src/frontend/components/UI/CachedImage/index.tsx
 severity: minor
-platform: any
+platform: windows
 ready: live-gate
 found_by: "Owed by quick 261204-pn0, 2026-12-04: unit-tested, never seen in a live offline launch"
 ---
@@ -16,19 +16,31 @@ found_by: "Owed by quick 261204-pn0, 2026-12-04: unit-tested, never seen in a li
 
 Quick 261204-pn0 added a GameLib-owned art cache: library art loads through the shell's `gamelib-art` URI scheme, which
 answers from `<userData>/art-cache/` or fetches, stores and serves the art. The Rust cache, the scheme's request and
-response mapping, the CSP token and `CachedImage`'s routing are unit-tested, but no live launch was run, online or
-offline, and neither URL form (`gamelib-art://localhost/...` on macOS and Linux, `http://gamelib-art.localhost/...` on
-Windows) was seen loading in a real webview. The source todo is
+response mapping, the CSP token and `CachedImage`'s routing are unit-tested, but at filing no live launch had been run,
+online or offline, and neither URL form (`gamelib-art://localhost/...` on macOS and Linux, `http://gamelib-art.localhost/...` on
+Windows) had been seen loading in a real webview. The source todo is
 `.planning/todos/completed/2026-11-25-offline-library-shows-no-cover-art.md`.
 
-## What to check
+## macOS: passed 2026-12-30
 
-Run in `pnpm tauri:dev`.
+Live run in `pnpm tauri:dev`, operator-observed ("pass"), cross-checked against the log and the cache on disk.
 
-1. Online launch: GOG, Epic, Amazon and Steam tiles show art, and `<userData>/art-cache/` gains entries.
-2. Quit, disconnect the network and relaunch: those tiles show the same art, and the BLANKPROBE line no longer reports
-   `usingFallback` for them.
-3. Open a game page offline: its picture shows.
-4. Reconnect: art still loads, and a never-cached game's art appears.
-5. On Windows, confirm the `http://gamelib-art.localhost` form loads. On the Mac, confirm the `gamelib-art://localhost`
-   form loads under the CSP.
+- Online: the cache held 503 entries before the run, with library art for all four stores (GOG 9 of 10, Epic 11 of 20,
+  Amazon 3 of 3, Steam 384 of 402). The `gamelib-art://localhost` form therefore loads under the CSP.
+- Offline launch at 19:13:23: every connectivity probe host failed from 19:13:24, and the app stayed offline until
+  19:16:24. The operator saw the covers on all four stores, and the pictures on the game pages of Alan Wake (GOG), SOMA
+  (Epic), Kiborg (Amazon) and Portal (Steam).
+- Reconnect: Tyranny (Steam), never cached before, showed a placeholder offline and its cover once online. Its cache entry
+  was written at 19:17:13.
+- The BLANKPROBE line only samples the element at the window's centre, so it is weak evidence about tiles. No probe line
+  in the run mentions `usingFallback`; the pass rests on what the operator saw.
+
+## What is left: Windows
+
+Run in `pnpm tauri:dev` on the Windows machine.
+
+1. Online launch: tiles show art and `<userData>/art-cache/` gains entries. This proves the
+   `http://gamelib-art.localhost/...` form loads in WebView2.
+2. Close GameLib, disconnect the network and relaunch: the same tiles show the same art, and a game page opened while
+   online still shows its picture.
+3. Reconnect: a never-cached game's art appears.
