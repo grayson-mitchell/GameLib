@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T06:49:35.244Z"
+last_updated: "2026-12-30T07:19:36.513Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: e231d73aa965eb990f2f8821d46d64cf31763534
+state_head: da6f187ad7ca5c5fccf6450215cc0d3ca89083d5
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2998,6 +2998,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-qzt | The finished notification of a Steam bridge game shows its name, live check owed | 2026-12-30 | 3560a330e0 | Live check owed | [261230-qzt-bridge-finished-notification-shows-the-a](./quick/261230-qzt-bridge-finished-notification-shows-the-a/) |
 | 261230-r7h | Warn before a bridge launch when a game file imports Steam functions the shim lacks | 2026-12-30 | fcfcc80e1f | Live check owed | [261230-r7h-warn-before-a-bridge-launch-when-a-game-](./quick/261230-r7h-warn-before-a-bridge-launch-when-a-game-/) |
 | 261230-qo8 | Epic games with a nameless add-on install, a refused install is shown and logged, and Comet starts when a GOG token begins with a dash | 2026-12-30 | 22127c4af1 | Live check owed | [261230-qo8-fix-the-epic-add-on-and-comet-dash-todos](./quick/261230-qo8-fix-the-epic-add-on-and-comet-dash-todos/) |
+| 326 | Keep the game page tab bar from shrinking under a long Achievements list | 2026-12-30 | da6f187ad7 | — | — |
 
 ## Deferred Items
 
