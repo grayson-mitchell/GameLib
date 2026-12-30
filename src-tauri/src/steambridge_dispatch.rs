@@ -3072,7 +3072,8 @@ pub(crate) mod tests {
             "observe": {
                 "roots": { "steamRoot": "/gamelib-steambridge-test-home/Steam" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "bottle": { "contents": { "found": [], "complete": true } }
         })
     }
 

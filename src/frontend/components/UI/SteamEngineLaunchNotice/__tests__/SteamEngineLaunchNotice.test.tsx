@@ -703,6 +703,10 @@ describe('SteamEngineLaunchNotice request slot (quick 261106-pvk)', () => {
       'WazHack Another operation is running for WazHack, so it was not uninstalled. Try again when that finishes.'
     ],
     [
+      { kind: 'uninstall-refused-bottle-contents', title: 'WazHack' },
+      'WazHack WazHack was not uninstalled. Its bottle holds something that was not in the list you confirmed. Uninstall the game again to see the list.'
+    ],
+    [
       { kind: 'uninstall-refused-unverified', title: 'WazHack' },
       "WazHack GameLib couldn't confirm WazHack's install folder is safe to remove, so nothing was deleted."
     ],

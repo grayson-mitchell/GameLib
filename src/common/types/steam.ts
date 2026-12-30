@@ -284,6 +284,8 @@ type SteamRequestNoticeToastKind =
   | 'verify-helper-failed'
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
+  /** quick 261231-cdj: the bridge bottle holds something the uninstall box did not show; nothing was removed */
+  | 'uninstall-refused-bottle-contents'
   | 'uninstall-failed'
   /** quick 261230-l5r: "Remove all Steam installs" deleted the bridge files and could not delete the bottle */
   | 'uninstall-bottle-left'
@@ -389,6 +391,16 @@ interface SteamExtraInfo extends ExtraInfo {
   steamPlaytimeMinutes?: number
   /** Unix-seconds timestamp of the last play session from getUserOwnedApps(); undefined/0 when never played */
   steamLastPlayed?: number
+}
+
+/**
+ * quick 261231-cdj: what a game's bridge bottle holds beyond the game GameLib installed, as the Rust scan answers
+ * it. `found` are paths relative to the bottle, as `drive_c/Games/Foo`; `complete: false` means that not
+ * everything could be checked. The renderer shows it and sends back the one it showed.
+ */
+export interface BridgeBottleContents {
+  found: string[]
+  complete: boolean
 }
 
 /**

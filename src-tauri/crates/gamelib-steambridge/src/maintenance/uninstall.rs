@@ -3,6 +3,8 @@
 //!
 //! The flow, in the TypeScript order:
 //!
+//! 0. the bottle is scanned (`scan_bridge_bottle`, quick 261231-cdj) and compared with the report the user saw
+//!    (`bottle`). A bottle that holds more answers [`CONTENTS_CHANGED`] with nothing called;
 //! 1. the removal of the app's own per-game bottle through the engine's guarded op (`engine_bottle_remove_bridge`
 //!    over [`BridgeEngine`], D-02). The request is the install's own ([`removal_request`]): the app id and the
 //!    caller's guard facts, never a bottle name or a path. The engine derives `GameLibSteamBridge-<appId>`, and its
@@ -22,6 +24,7 @@
 //! Secret hygiene (T-28-04, T-95.3-15): one log line per outcome, naming the app id (digits only) and a word.
 //! Nothing here logs an argument, a path or a record.
 
+use gamelib_steaminstall::bridge_contents::{scan_bridge_bottle, BottleContents};
 use gamelib_steamlib::dispatch::MAX_PATH_LEN;
 use gamelib_steampoll::acf_state::PollRoots;
 use serde::Deserialize;
@@ -44,6 +47,9 @@ pub const NOT_MACOS: &str = "steambridge_uninstall:not-macos";
 /// What the op answers when the owner's observation failed after a removed or absent bottle.
 pub const OBSERVE_FAILED: &str = "steambridge_uninstall:observe-failed";
 
+/// What the op answers when the bottle holds something the user was not shown: it removed nothing.
+pub const CONTENTS_CHANGED: &str = "steambridge_uninstall:contents-changed";
+
 /// The reply text the TypeScript mapped an unreadable removal reply to (`UNEXPECTED_REMOVE_REPLY`).
 pub const UNEXPECTED_REMOVE_REPLY: &str = "Bottle removal answered unexpectedly";
 
@@ -65,8 +71,17 @@ pub struct ObserveFacts {
     pub bridge_authoritative: bool,
 }
 
-/// `steambridge_uninstall`'s one argument object. The bottle is not an argument: the engine derives it from the
-/// app id.
+/// What the uninstall box showed about the bottle (quick 261231-cdj). A caller that showed nothing sends an empty,
+/// complete report, which allows only a bottle that scans complete and empty.
+///
+/// The `Debug` derive is deliberately absent (T-28-04): the report holds the user's names.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShownBottle {
+    pub contents: BottleContents,
+}
+
+/// `steambridge_uninstall`'s one argument object. No bottle is named: the engine derives it from the app id.
 ///
 /// The `Debug` derive is deliberately absent (T-28-04): the facts hold paths.
 #[derive(Clone, Deserialize)]
@@ -77,6 +92,8 @@ pub struct UninstallArgs {
     pub removal: RemovalFacts,
     /// The observation's facts.
     pub observe: ObserveFacts,
+    /// What the user saw in the bottle. Only ever compared with this process's own scan (T-cdj-01).
+    pub bottle: ShownBottle,
 }
 
 impl UninstallArgs {
@@ -86,6 +103,7 @@ impl UninstallArgs {
         utf16_len(&self.app_id) <= ID_MAX
             && self.removal.within_bounds()
             && observe_roots(&self.observe.roots).is_some()
+            && self.bottle.contents.within_bounds()
     }
 }
 
@@ -134,6 +152,15 @@ pub fn uninstall_op_with(
 
 /// The flow, once the flight is led.
 fn run(ictx: &InstallCtx, mctx: &MaintenanceCtx, args: &UninstallArgs) -> Result<Value, String> {
+    // The last look before the bottle goes (T-cdj-02): it goes only when it holds nothing the user was not shown.
+    let now = scan_bridge_bottle(&ictx.user_home, &args.app_id);
+    if !args.bottle.contents.allows_deleting(&now) {
+        log::warn!(
+            "{UNINSTALL_OP}: refused for {} (contents-changed)",
+            log_id(&args.app_id)
+        );
+        return Err(CONTENTS_CHANGED.to_string());
+    }
     let answer = map_remove_reply(
         &args.app_id,
         ictx.engine.op(
@@ -220,6 +247,7 @@ mod tests {
     use super::*;
     use crate::install::test_fakes::{bridge_ctx, Fake};
     use crate::ports::BridgeEngine;
+    use std::path::Path;
     use std::sync::atomic::Ordering;
     use std::sync::mpsc::{channel, Receiver, Sender};
     use std::sync::{Arc, Mutex};
@@ -237,7 +265,8 @@ mod tests {
             "observe": {
                 "roots": { "steamRoot": "/steam", "bridgeSteamappsRoot": "/bridge/steamapps" },
                 "bridgeAuthoritative": false
-            }
+            },
+            "bottle": { "contents": { "found": [], "complete": true } }
         })
     }
 
@@ -532,6 +561,11 @@ mod tests {
         };
         let undecodable = vec![
             with(&["bottle"], json!("../x")),
+            with(&["bottle"], json!(null)),
+            with(&["bottle", "name"], json!("GameLibSteamBridge")),
+            with(&["bottle", "contents", "path"], json!("/x")),
+            with(&["bottle", "contents", "found"], json!("drive_c/A")),
+            with(&["bottle", "contents", "complete"], json!("yes")),
             with(&["bottleName"], json!("GameLibSteamBridge")),
             with(&["removal", "bottle"], json!("x")),
             with(&["observe", "source"], json!("native")),
@@ -550,6 +584,11 @@ mod tests {
         assert!(serde_json::from_value::<UninstallArgs>(missing).is_err());
         for v in [
             with(&["appId"], json!("9".repeat(ID_MAX + 1))),
+            with(
+                &["bottle", "contents", "found"],
+                json!(vec!["drive_c/A"; 51]),
+            ),
+            with(&["bottle", "contents", "found"], json!(["p".repeat(1025)])),
             with(&["observe", "roots"], json!("/steam")),
             with(&["observe", "roots"], json!(["/steam"])),
             // 95.3 WR-01: roots the owner's observation would refuse are refused before the removal.
@@ -578,6 +617,73 @@ mod tests {
             );
             assert_eq!(rig.engine_count(), 0);
         }
+    }
+
+    /// A temp home holding the app's bridge bottle with `folders` under its `drive_c`.
+    fn bottle_home(app: &str, folders: &[&str]) -> tempfile::TempDir {
+        let home = tempfile::tempdir().unwrap();
+        let drive_c = gamelib_steaminstall::bridge_facts::bottle_dir(
+            home.path(),
+            &format!("GameLibSteamBridge-{app}"),
+        )
+        .join("drive_c");
+        std::fs::create_dir_all(&drive_c).unwrap();
+        for folder in folders {
+            std::fs::create_dir_all(drive_c.join(folder)).unwrap();
+            std::fs::write(drive_c.join(folder).join("a"), "x").unwrap();
+        }
+        home
+    }
+
+    /// Runs the op over `home` with `shown` as the report the user saw.
+    fn run_over(
+        app: &str,
+        home: &Path,
+        shown: &[&str],
+        complete: bool,
+    ) -> (Rig, Result<Value, String>) {
+        let rig = Rig::new(Ok(json!({ "outcome": "removed" })));
+        let mut ictx = rig.fake.ctx("darwin");
+        ictx.user_home = home.to_path_buf();
+        let found: Vec<String> = shown.iter().map(|name| format!("drive_c/{name}")).collect();
+        let mut payload = call(app);
+        payload["bottle"] = json!({ "contents": { "found": found, "complete": complete } });
+        let answer = uninstall_op_with(&ictx, &rig.m.ctx(), &args(payload));
+        (rig, answer)
+    }
+
+    #[test]
+    fn a_bottle_holding_what_was_shown_or_less_goes_once() {
+        for (app, shown) in [
+            ("800020", &["A", "B"][..]),
+            ("800021", &["A", "B", "Gone"][..]),
+        ] {
+            let home = bottle_home(app, &["A", "B"]);
+            let (rig, answer) = run_over(app, home.path(), shown, true);
+            assert_eq!(answer, Ok(json!({ "outcome": "removed" })), "{shown:?}");
+            assert_eq!(rig.engine_count(), 1);
+            assert_eq!(rig.m.observe_count(), 1);
+        }
+    }
+
+    #[test]
+    fn a_bottle_holding_more_than_was_shown_is_refused_with_nothing_touched() {
+        for (app, shown) in [("800022", &["A"][..]), ("800023", &[][..])] {
+            let home = bottle_home(app, &["A", "B"]);
+            let (rig, answer) = run_over(app, home.path(), shown, true);
+            assert_eq!(answer, Err(CONTENTS_CHANGED.to_string()), "{shown:?}");
+            assert_eq!(rig.engine_count(), 0);
+            assert_eq!(rig.m.observe_count(), 0);
+        }
+        assert_eq!(CONTENTS_CHANGED, "steambridge_uninstall:contents-changed");
+    }
+
+    #[test]
+    fn a_complete_empty_bottle_goes_without_a_shown_report() {
+        let home = bottle_home("800024", &[]);
+        let (rig, answer) = run_over("800024", home.path(), &[], true);
+        assert_eq!(answer, Ok(json!({ "outcome": "removed" })));
+        assert_eq!(rig.engine_count(), 1);
     }
 
     #[test]

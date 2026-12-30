@@ -212,6 +212,8 @@ fn reinstall<P: Mac32Ports + ?Sized>(offer: &Offer, ports: &P) -> Result<(), Str
         should_remove_prefix: false,
         should_remove_setting: false,
         confirmed: true,
+        // No box showed the bottle. A native 32-bit Mac copy is what is reinstalled here.
+        bottle: None,
     })?;
 
     let after = ports.game_info(true)?.unwrap_or(Value::Null);

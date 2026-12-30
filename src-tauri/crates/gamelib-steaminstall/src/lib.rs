@@ -43,6 +43,8 @@
 
 // The beta branch read (90.1-09).
 pub mod beta;
+// What a bridge bottle holds beyond its game (quick 261231-cdj).
+pub mod bridge_contents;
 // The bottled uninstall (96.3-11).
 pub mod bottle_delete;
 // Bridge-bottle facts (90.1-09).

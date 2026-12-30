@@ -105,6 +105,18 @@ impl Runner {
     }
 }
 
+/// What the uninstall box showed about a Steam bridge bottle (quick 261231-cdj), carried to the bridge op unread:
+/// this crate takes no Steam crate. `Debug` is hand-written, since the value holds the user's folder names.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct ShownBottle(pub Value);
+
+impl std::fmt::Debug for ShownBottle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShownBottle(<redacted>)")
+    }
+}
+
 /// One Uninstall press.
 #[derive(Debug, Clone)]
 pub struct UninstallRequest {
@@ -114,6 +126,9 @@ pub struct UninstallRequest {
     pub should_remove_setting: bool,
     /// The user accepted GameLib's own uninstall box. Only the Steam route reads it.
     pub confirmed: bool,
+    /// What that box showed about the game's bridge bottle; `None` when it showed none, and then only a bottle
+    /// holding nothing beyond the game is deleted. Only the bridge route reads it.
+    pub bottle: Option<ShownBottle>,
 }
 
 /// Another installed game, which no removal may overlap.

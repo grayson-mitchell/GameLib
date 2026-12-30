@@ -11,8 +11,8 @@ use serde::Serialize;
 use serde_json::Value;
 
 use super::{
-    push_refusal, self_key, settle, Blocked, KnownInstall, RunEnd, StoreReply, UninstallPorts,
-    UninstallRequest, REMOVAL_REASONS,
+    push_refusal, self_key, settle, Blocked, KnownInstall, RunEnd, ShownBottle, StoreReply,
+    UninstallPorts, UninstallRequest, REMOVAL_REASONS,
 };
 
 /// The bridge op's rejection for a removed bottle it could not then observe.
@@ -20,6 +20,9 @@ const OBSERVE_FAILED: &str = "steambridge_uninstall:observe-failed";
 
 /// The bridge op's rejection when another bridge op holds the title: it removed nothing.
 const BUSY: &str = "steambridge_uninstall:busy";
+
+/// The bridge op's rejection when the bottle holds something the uninstall box did not show: it removed nothing.
+const CONTENTS_CHANGED: &str = "steambridge_uninstall:contents-changed";
 
 /// Which copy of a game the poll roots are asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,6 +93,9 @@ pub struct BridgeRequest {
     pub app_id: String,
     pub removal: BridgeRemoval,
     pub observe: ObserveFacts,
+    /// The report the user saw, left out when none was shown: the shell then sends the empty, complete one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bottle: Option<ShownBottle>,
 }
 
 /// A `steamRequestNotice` payload for a bridge uninstall that did not complete.
@@ -234,6 +240,7 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
             roots,
             bridge_authoritative: ports.bridge_authoritative(),
         },
+        bottle: request.bottle.clone(),
     });
     let reply = match reply {
         Ok(reply) => BridgeReply::parse(&reply),
@@ -245,6 +252,14 @@ fn uninstall_bridge<P: UninstallPorts>(request: &UninstallRequest, ports: &P) ->
         Err(rejection) if rejection == BUSY => {
             ports.warn("uninstall: another bridge operation holds the title; nothing was removed");
             push_notice(request, ports, "uninstall-refused-installing");
+            return RunEnd::Stopped;
+        }
+        // The notice says to uninstall again, which shows the new list.
+        Err(rejection) if rejection == CONTENTS_CHANGED => {
+            ports.warn(
+                "uninstall: the bridge bottle holds more than was shown; nothing was removed",
+            );
+            push_notice(request, ports, "uninstall-refused-bottle-contents");
             return RunEnd::Stopped;
         }
         Err(_) => BridgeReply::Error,

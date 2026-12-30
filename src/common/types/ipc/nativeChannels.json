@@ -1163,6 +1163,12 @@
           "type": "boolean",
           "optional": true,
           "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        },
+        {
+          "name": "bridgeBottle",
+          "type": "{ contents: BridgeBottleContents }",
+          "optional": true,
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete } }`, at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void",
@@ -1174,7 +1180,24 @@
         ["220", "steam", false, false],
         ["220", "steam", false, false, true],
         ["220", "steam", false, false, false],
-        ["220", "steam", false, false, null]
+        ["220", "steam", false, false, null],
+        ["220", "steam", false, false, true, null],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true } }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": ["drive_c/Games/Foo"], "complete": false } }
+        ]
       ],
       "invalid": [
         [],
@@ -1192,7 +1215,42 @@
         ["abc", "gog", "true", false],
         ["abc", "gog", false, null],
         ["abc", "gog", false, false, "extra"],
-        ["abc", "gog", false, false, true, true]
+        ["abc", "gog", false, false, true, true],
+        ["220", "steam", false, false, true, {}],
+        ["220", "steam", false, false, true, { "contents": { "found": [] } }],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [7], "complete": true } }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true }, "name": "x" }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true, "path": "/x" } }
+        ],
+        [
+          "220",
+          "steam",
+          false,
+          false,
+          true,
+          { "contents": { "found": [], "complete": true } },
+          null
+        ]
       ]
     },
     "getGameInfo": {
@@ -5231,7 +5289,7 @@
           "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
         }
       ],
-      "returns": "{ gamelibDelete: boolean, delegated: boolean }",
+      "returns": "{ gamelibDelete: boolean, delegated: boolean, bridgeBottle: { name: string, contents: BridgeBottleContents } | null }",
       "valid": [[], [null], ["570"], ["abc"], [""]],
       "invalid": [
         [42],

@@ -120,6 +120,8 @@ const CEG_MARKER: &str = "SECRETCEGMARKER7f3a";
 const TITLE: &str = "SECRETTITLE7f3a Deluxe Edition";
 const POLL_ERROR: &str = "SECRETPOLL7f3a";
 const NON_NUMERIC_APP: &str = "SECRETAPP7f3a";
+/// A folder the bridge bottle holds beyond its game, as the bottle scan names it.
+const FOUND_FOLDER: &str = "SECRETFOUND7f3a";
 
 /// Every marker a log line must not carry, lower-cased.
 fn secrets() -> Vec<String> {
@@ -162,6 +164,7 @@ fn secrets() -> Vec<String> {
         "SECRETTITLE7f3a",
         POLL_ERROR,
         NON_NUMERIC_APP,
+        FOUND_FOLDER,
         "/users/someone",
     ]
     .into_iter()
@@ -221,6 +224,8 @@ struct Scenario {
     observe_fails: bool,
     /// Whether the store refuses the verdict writes.
     store_fails: bool,
+    /// The home the bridge bottle is looked for under.
+    user_home: std::path::PathBuf,
 }
 
 fn good_context(app: &str) -> Value {
@@ -300,6 +305,7 @@ fn base(name: &'static str, n: u32) -> Scenario {
         library_fails: false,
         observe_fails: false,
         store_fails: false,
+        user_home: std::path::PathBuf::from(HOME),
     }
 }
 
@@ -456,6 +462,7 @@ fn uninstall_scenarios() -> Vec<Scenario> {
             engine: Ok(json!({ "outcome": "invalid", "reason": ENGINE_REASON })),
             ..base("uninstall-error-non-numeric-app-id", 46)
         },
+        base("uninstall-refused-contents", 47),
     ]
 }
 
@@ -664,7 +671,7 @@ fn setup(s: &Scenario) -> gamelib_steambridge::ports::BridgeCtx {
         fixes: world.clone(),
         notifier: world.clone(),
         frontend: world.clone(),
-        user_home: std::path::PathBuf::from(HOME),
+        user_home: s.user_home.clone(),
         platform: "darwin",
         shutdown: global().clone(),
     }));
@@ -768,6 +775,7 @@ fn run_uninstall(s: &Scenario) -> Result<Value, String> {
             },
             "bridgeAuthoritative": true,
         },
+        "bottle": { "contents": { "found": [], "complete": true } },
     });
     let answer = ops::dispatch("steambridge_uninstall", Some(&bridge), &[args]);
     teardown();
@@ -901,7 +909,22 @@ fn no_log_line_of_a_bridge_verify_carries_a_path_a_setting_a_build_a_depot_a_tit
 fn no_log_line_of_a_bridge_uninstall_carries_a_path_a_removal_root_a_key_a_title_or_an_error_text()
 {
     let _turn = turn();
-    let scenarios = uninstall_scenarios();
+    let mut scenarios = uninstall_scenarios();
+    // A real bottle on disk, holding a folder that no report showed: its name must reach no log line.
+    let home = tempfile::tempdir().expect("a temp home");
+    for s in &mut scenarios {
+        if s.name == "uninstall-refused-contents" {
+            let folder = home
+                .path()
+                .join("Library/Application Support/CrossOver/Bottles")
+                .join(format!("GameLibSteamBridge-{}", s.app_id))
+                .join("drive_c")
+                .join(FOUND_FOLDER);
+            std::fs::create_dir_all(&folder).expect("a folder in the bottle");
+            std::fs::write(folder.join("a"), "x").expect("a file in it");
+            s.user_home = home.path().to_path_buf();
+        }
+    }
     let mut answers = Vec::new();
     for s in &scenarios {
         answers.push((s.name, run_uninstall(s)));
@@ -935,6 +958,10 @@ fn no_log_line_of_a_bridge_uninstall_carries_a_path_a_removal_root_a_key_a_title
         outcome("uninstall-observe-failed"),
         Err("steambridge_uninstall:observe-failed".to_string())
     );
+    assert_eq!(
+        outcome("uninstall-refused-contents"),
+        Err("steambridge_uninstall:contents-changed".to_string())
+    );
 
     assert_clean(
         &scenarios,
@@ -942,6 +969,7 @@ fn no_log_line_of_a_bridge_uninstall_carries_a_path_a_removal_root_a_key_a_title
             "uninstall-removed",
             "uninstall-refused",
             "uninstall-observe-failed",
+            "uninstall-refused-contents",
         ],
     );
 }

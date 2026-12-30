@@ -38,6 +38,8 @@ const REQUEST_KINDS: ReadonlySet<string> = new Set([
   'verify-helper-failed',
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
+  // quick 261231-cdj: the bridge bottle holds more than the uninstall box showed.
+  'uninstall-refused-bottle-contents',
   'uninstall-failed',
   // quick 261230-l5r: a removal could not delete the bridge bottle it had named.
   'uninstall-bottle-left',

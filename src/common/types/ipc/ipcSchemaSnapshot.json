@@ -1166,7 +1166,7 @@
           "note": "a name that is not all digits answers the closed reply and reads nothing; every failure is the closed reply"
         }
       ],
-      "returns": "{ gamelibDelete: boolean, delegated: boolean }"
+      "returns": "{ gamelibDelete: boolean, delegated: boolean, bridgeBottle: { name: string, contents: BridgeBottleContents } | null }"
     },
     {
       "channel": "getSteamInstallAppTargets",
@@ -3150,6 +3150,12 @@
           "type": "boolean",
           "optional": true,
           "note": "the user accepted GameLib's own uninstall box; absent or `null` is `false`"
+        },
+        {
+          "name": "bridgeBottle",
+          "type": "{ contents: BridgeBottleContents }",
+          "optional": true,
+          "note": "what that box showed about a Steam bridge game's bottle: `{ contents: { found, complete } }`, at most 50 paths of at most 1024 UTF-16 units, no other member; absent or `null` is no report shown"
         }
       ],
       "returns": "void"

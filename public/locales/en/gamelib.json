@@ -1447,6 +1447,7 @@
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
             "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
             "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
+            "refusedBottleContents": "{{game}} was not uninstalled. Its bottle holds something that was not in the list you confirmed. Uninstall the game again to see the list.",
             "refusedInstalling": "Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.",
             "refusedUnverified": "GameLib couldn't confirm {{game}}'s install folder is safe to remove, so nothing was deleted.",
             "removeAllInstallsBottle": "The whole bottle {{bottle}} is deleted too, with any saves and files inside it.",
@@ -1535,6 +1536,8 @@
         "save": "Save"
     },
     "uninstall": {
+        "bottleHoldsMore": "The bottle {{bottle}} holds more than the game:",
+        "bottleNotChecked": "GameLib couldn't check everything in the bottle {{bottle}}. It may hold more than the game.",
         "removeBottle": "Remove this game's bottle: {{bottle}}",
         "removeBottleWarning": "This can't be undone. Saves kept inside the bottle are deleted."
     },

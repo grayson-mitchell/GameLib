@@ -74,6 +74,7 @@ import type {
   SteamAdoptionRestartOutcome,
   SteamAdoptionStatus,
   SteamBottleEligibilityVerdict,
+  BridgeBottleContents,
   SteamBottleFirstRun,
   SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
@@ -310,13 +311,15 @@ export interface NativeAsync {
   // Phase 98.2 (98.2-11): uninstalls a game, answered by the Rust `app-shell` slice. It resolves once the whole body
   // has run; a refused or failed removal sends its own notice and resolves too. `confirmed` says that the user
   // accepted GameLib's own uninstall box: on Windows and Linux GameLib deletes a Steam game only with it (without
-  // it Steam uninstalls), and macOS and the other stores ignore it.
+  // it Steam uninstalls), and macOS and the other stores ignore it. `bridgeBottle` is what that box showed about a
+  // Steam bridge game's bottle (quick 261231-cdj): a bottle that holds more than that is not deleted.
   uninstall: (
     appName: string,
     runner: Runner,
     shouldRemovePrefix: boolean,
     shouldRemoveSetting: boolean,
-    confirmed?: boolean
+    confirmed?: boolean,
+    bridgeBottle?: { contents: BridgeBottleContents }
   ) => Promise<void>
   // Phase 98.3 (98.3-10): stops a game, or the run that answers to its app name, answered by the Rust `app-shell` slice.
   kill: (appName: string, runner: Runner) => Promise<void>
@@ -936,9 +939,12 @@ export interface NativeAsync {
     installAppRoute: boolean
     libraries: SteamLibraryTarget[]
   }>
-  getSteamDeleteRoute: (
-    appName?: string | null
-  ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
+  // `bridgeBottle` is set for a bridge install, with what its bottle holds beyond the game (quick 261231-cdj).
+  getSteamDeleteRoute: (appName?: string | null) => Promise<{
+    gamelibDelete: boolean
+    delegated: boolean
+    bridgeBottle: { name: string; contents: BridgeBottleContents } | null
+  }>
   // The Steam installs of a title (native, GameLibSteam bottle, own bridge bottle), for "Remove all Steam
   // installs" (macOS only). Anything that cannot be read answers `{ copies: [] }`.
   getSteamInstallCopies: (

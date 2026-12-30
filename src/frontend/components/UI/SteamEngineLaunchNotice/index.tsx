@@ -65,6 +65,7 @@ type RequestKind =
   | 'verify-helper-failed'
   | 'uninstall-refused-unverified'
   | 'uninstall-refused-installing'
+  | 'uninstall-refused-bottle-contents'
   | 'uninstall-failed'
   | 'uninstall-bottle-left'
   | 'adopt-restart-game-running'
@@ -88,6 +89,7 @@ const REQUEST_KINDS: readonly string[] = [
   'verify-helper-failed',
   'uninstall-refused-unverified',
   'uninstall-refused-installing',
+  'uninstall-refused-bottle-contents',
   'uninstall-failed',
   'uninstall-bottle-left',
   'adopt-restart-game-running',
@@ -812,6 +814,12 @@ export default function SteamEngineLaunchNotice() {
         return t(
           'steam.uninstall.refusedInstalling',
           'Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.',
+          { game }
+        )
+      case 'uninstall-refused-bottle-contents':
+        return t(
+          'steam.uninstall.refusedBottleContents',
+          '{{game}} was not uninstalled. Its bottle holds something that was not in the list you confirmed. Uninstall the game again to see the list.',
           { game }
         )
       case 'uninstall-refused-unverified':

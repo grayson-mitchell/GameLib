@@ -19,7 +19,7 @@ use gamelib_app::uninstall::steam::{
 };
 use gamelib_app::uninstall::{
     finish_steam_uninstall, uninstall, Blocked, BottleRequest, KnownInstall, Refusal, Removal,
-    Runner, RunnerCall, SafetyRequest, StatusUpdate, UninstallPorts, UninstallRequest,
+    Runner, RunnerCall, SafetyRequest, ShownBottle, StatusUpdate, UninstallPorts, UninstallRequest,
 };
 use serde_json::{json, Value};
 
@@ -427,6 +427,7 @@ fn request_of(input: &Value, runner: Runner) -> UninstallRequest {
         should_remove_prefix: input["shouldRemovePrefix"].as_bool().unwrap(),
         should_remove_setting: input["shouldRemoveSetting"].as_bool().unwrap(),
         confirmed: false,
+        bottle: None,
     }
 }
 
@@ -599,6 +600,41 @@ fn an_unreadable_route_answer_never_reaches_a_removal() {
         let expected = [effects[0].clone(), route, error_notification(), done()];
         run_on(&golden, &expected, Host::default(), false);
     }
+}
+
+/// quick 261231-cdj: the report the box showed reaches the bridge op as it came.
+#[test]
+fn the_shown_bottle_report_reaches_the_bridge_op() {
+    let (golden, mut effects) = case("steam--bridge-removed");
+    let shown = json!({ "contents": { "found": ["drive_c/Games"], "complete": true } });
+    effects[2]["args"][0]["bottle"] = shown.clone();
+    let effects = Value::Array(effects);
+    let port = Scripted::new("a shown report", &golden["input"], &effects);
+    let mut request = request_of(&golden["input"], Runner::Steam);
+    request.bottle = Some(ShownBottle(shown));
+    assert!(!format!("{request:?}").contains("drive_c"));
+    uninstall(&request, &port);
+    assert_eq!(*port.remaining.borrow(), VecDeque::<Value>::new());
+}
+
+/// quick 261231-cdj: a bottle that holds more than was shown removes nothing, says why and ends stopped.
+#[test]
+fn a_bottle_that_holds_more_than_was_shown_ends_with_its_own_notice() {
+    let (golden, effects) = case("steam--bridge-removed");
+    let mut bridge = effects[2].clone();
+    bridge.as_object_mut().unwrap().remove("reply");
+    bridge["reject"] = json!("steambridge_uninstall:contents-changed");
+    let expected = [
+        effects[0].clone(),
+        effects[1].clone(),
+        bridge,
+        json!({ "rust": "steampoll_next_notice_seq", "args": [], "reply": 7 }),
+        json!({ "frontend": "steamRequestNotice", "payload": {
+            "appId": "999000111", "title": "Test Game",
+            "kind": "uninstall-refused-bottle-contents", "seq": 7 } }),
+        done(),
+    ];
+    run_on(&golden, &expected, Host::default(), false);
 }
 
 #[test]

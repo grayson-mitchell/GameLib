@@ -769,7 +769,8 @@ mod tests {
                 "protectedRoots": ["/home/u"],
                 "protectedNames": []
             },
-            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false }
+            "observe": { "roots": { "steamRoot": "/steam" }, "bridgeAuthoritative": false },
+            "bottle": { "contents": { "found": [], "complete": true } }
         })
     }
 

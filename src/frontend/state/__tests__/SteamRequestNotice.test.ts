@@ -48,6 +48,7 @@ describe('SteamRequestNotice store', () => {
     ['verify-helper-failed', undefined],
     ['uninstall-refused-unverified', undefined],
     ['uninstall-refused-installing', undefined],
+    ['uninstall-refused-bottle-contents', undefined],
     ['uninstall-failed', undefined],
     ['adopt-restart-game-running', undefined],
     ['adopt-restart-busy', undefined],
