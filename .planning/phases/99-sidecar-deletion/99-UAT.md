@@ -1413,7 +1413,7 @@ steps:
 4. Start a fresh copy, begin a Wine version download, then press "Install".
 
 expected: step 2 shows a notice that the update is downloading and GameLib comes back as 0.16.1; step 3 offers no update and the log says `cannot update in place`; step 4 asks before the Wine download is cut off.
-result: pending
+result: pass — on 2026-12-31 with a debug build of `bbe739394a` as version 0.7.9 and its own home folder. Step 2: `updater: 0.16.1 offered`, "Install", the macOS notification log shows a GameLib banner presented at 09:17:50, and the app came back by itself as 0.16.1 (`codesign --verify --deep --strict` and `spctl` accept it, notarized). Step 3, from a read-only disk image: `updater: skipped (cannot update in place)`. Step 4: Game-Porting-Toolkit-latest was downloading when "Install" was pressed; GameLib asked, the operator kept it running, the download went on and finished (`09:22:16`), and the app stayed a whole 0.7.9. Not covered: answering Yes to that question.
 rule: before the next release
 source: 99-VERIFICATION.md, 99-REVIEW-FIX.md WR-01 to WR-04
 

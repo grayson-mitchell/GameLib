@@ -23,3 +23,9 @@ fix has run live. CR-01 and WR-04 add reasons to refuse an update, so a mistake 
 1. Before the next release: 99-UAT items 96 (Mac) and 97 (Linux), with a test build that calls itself 0.7.9.
 2. At the next release: 99-UAT items 98 (marks and feed) and 99 (a link start on the Mac).
 3. Before using `release-check.cjs` again: it expects 8 release files, and the three `checks-passed-<platform>.txt` marks make it 11.
+
+## Progress
+
+- 2026-12-31: item 96 (Mac) passed; see 99-UAT.md.
+- 2026-12-31: `release-check.cjs` expects the 11 files (`4530790a71`). Step 3 is done.
+- Open: item 97 (Linux) before the next release, items 98 and 99 at the next release.
