@@ -1794,7 +1794,11 @@ pub fn play_gate(
             if !is_numeric_app_id(app_id) {
                 return PlayGate::Refused;
             }
-            let url = format!("steam://rungameid/{app_id}");
+            let url = crate::play::launch_url(
+                format!("steam://rungameid/{app_id}"),
+                app_id,
+                &crate::user_args::read_or_none(ctx, app_id),
+            );
             let outcome = restart_steam(ctx, host, app_id, true, &Relaunch::RunGame(url));
             if outcome == RestartResult::Relaunched {
                 clear_and_unwatch(ctx, host, app_id, ClearCause::PlayRelaunched);

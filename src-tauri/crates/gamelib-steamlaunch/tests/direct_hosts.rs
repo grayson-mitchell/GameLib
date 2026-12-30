@@ -152,6 +152,8 @@ struct World {
     runs: Mutex<Vec<DirectRun>>,
     exits: Mutex<Vec<OnDirectExit>>,
     start_error: Mutex<Option<String>>,
+    /// The game's `launcherArgs` setting.
+    launcher_args: Mutex<Option<&'static str>>,
     statuses: Mutex<Vec<String>>,
     notices: Mutex<Vec<String>>,
     /// `before <prefix>` and `after`, in order.
@@ -326,7 +328,11 @@ impl LaunchStore for World {
         Some(json!({ "defaultSteamPath": root }))
     }
     fn game_settings(&self, _: &str) -> Option<Value> {
-        Some(json!({ "launchWithoutSteam": true }))
+        let mut settings = json!({ "launchWithoutSteam": true });
+        if let Some(text) = *locked(&self.launcher_args) {
+            settings["launcherArgs"] = json!(text);
+        }
+        Some(settings)
     }
     fn bridge_record(&self, _: &str) -> Option<Value> {
         None
@@ -474,6 +480,7 @@ fn rig(platform: &'static str, app_id: &str) -> Rig {
         runs: Mutex::new(Vec::new()),
         exits: Mutex::new(Vec::new()),
         start_error: Mutex::new(None),
+        launcher_args: Mutex::new(None),
         statuses: Mutex::new(Vec::new()),
         notices: Mutex::new(Vec::new()),
         scripts: Mutex::new(Vec::new()),
@@ -720,6 +727,19 @@ fn a_clean_windows_game_applies_launches_its_exe_and_is_cached() {
     assert_eq!(rig.statuses(), ["playing", "done"]);
     assert_eq!(rig.scripts(), ["before no prefix", "after"]);
     assert!(rig.notices().is_empty());
+}
+
+/// Quick 261230-vqa: the user's launch arguments follow the launch entry's.
+#[test]
+fn the_users_launch_arguments_come_after_the_launch_entrys() {
+    let rig = rig("win32", "920041");
+    rig.windows_game(&clean_exe());
+    *locked(&rig.world.launcher_args) = Some("-mine 'a b'");
+    assert_eq!(rig.launch(), DirectLaunchOutcome::Started);
+    assert_eq!(
+        rig.run().argv[1..],
+        ["-windowed", "-name", "two words", "-mine", "a b"]
+    );
 }
 
 #[test]

@@ -976,6 +976,7 @@
                     "unterminatedQuote": "A quote here is never closed. Add the closing quote."
                 },
                 "help": "Passed to the game executable after its own arguments, for example -nolauncher to skip the launcher in some games.",
+                "helpSteam": "When the game starts through the Steam app, Steam may ask you to allow these arguments.",
                 "label": "Launch arguments"
             },
             "offline": {
@@ -1375,6 +1376,7 @@
             "otherAccount": "{{game}} doesn't seem to have started: Steam is signed in to a different account than GameLib. Switch accounts in Steam, then press Play again.",
             "updating": "Steam is updating {{game}}. Press Play when the update finishes."
         },
+        "launchArgumentsUnreadable": "The launch arguments have an unclosed quote or end in a lone backslash. Fix them in the game's settings, then press Play again.",
         "optInDlc": {
             "finished": "Optional content updated",
             "steamManaged": "Steam manages this copy's optional content. Turn it on or off in Steam."

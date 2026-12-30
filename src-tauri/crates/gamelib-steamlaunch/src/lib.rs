@@ -93,5 +93,6 @@ pub mod stop;
 pub mod uninstall_route;
 // The update route (90.2-18).
 pub mod update_route;
+pub mod user_args;
 // The per-launch watch (90.2-10).
 pub mod watch;

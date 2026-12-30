@@ -95,6 +95,7 @@ fn both_arms_hold_the_page_probe_from_before_their_session_end_until_the_run_ans
         });
         let opts = HeadOptions {
             without_steam: head_rig::without_steam_args(&rig.step),
+            ..HeadOptions::default()
         };
         runtime.block_on(run(&rig.ctx, &rig.app_id, opts));
 

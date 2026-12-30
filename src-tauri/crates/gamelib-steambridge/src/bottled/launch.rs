@@ -6,7 +6,7 @@
 //! sends the `launching` frame and registers the phase the launch route reads, **before** the wine command is spawned.
 //! A second click on Play therefore finds a live monitor and starts no second `-applaunch` (quick/261024-gvu).
 //!
-//! **What the wine spawn is.** The command parts are `[<bottle's steam.exe>, -silent, -applaunch, <appId>]`, `wait` false
+//! **What the wine spawn is.** The command parts are `[<bottle's steam.exe>, -silent, -applaunch, <appId>, <the user's launch arguments>]`, `wait` false
 //! (the Play never waits for the game), `proton_verb` `run`, the prefix check skipped (the Steam bottle is not a
 //! per-game bottle, so the check would refuse it; the TypeScript passed `skipPrefixCheckIKnowWhatImDoing`), no start
 //! folder. The settings are the bottle's own ([`super::facts::settings`]): CrossOver's wine, because the bottle was
@@ -146,11 +146,11 @@ fn dispatch_failed(word: &str) -> String {
 
 /// The bottled Play over the installed contexts: `Err` carries `steambridge:not-ready` before the shell installed
 /// either context and `steambridge:shutting-down` once the quit began; otherwise [`play_with`].
-pub fn play(app_id: &str) -> Result<bool, String> {
+pub fn play(app_id: &str, user_args: &[String]) -> Result<bool, String> {
     let (Some(session), Some(bottled)) = (crate::session::current(), super::current()) else {
         return Err(NOT_READY.to_string());
     };
-    play_with(&session, &bottled, app_id)
+    play_with(&session, &bottled, app_id, user_args)
 }
 
 /// The bottled Play over the contexts it is handed: `Ok(true)` when the wine launcher was spawned ([`BottledAnswer::Done`]),
@@ -159,11 +159,12 @@ pub fn play_with(
     session: &Arc<SessionCtx>,
     bottled: &BottledCtx,
     app_id: &str,
+    user_args: &[String],
 ) -> Result<bool, String> {
     if session.shutdown.token().is_cancelled() || bottled.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
-    match dispatch_with(session, bottled, app_id) {
+    match dispatch_with(session, bottled, app_id, user_args) {
         BottledAnswer::Done => Ok(true),
         BottledAnswer::Error(text) => {
             log::warn!("Steam bottled: launch: not started ({text})");
@@ -177,6 +178,7 @@ pub fn dispatch_with(
     session: &Arc<SessionCtx>,
     bottled: &BottledCtx,
     app_id: &str,
+    user_args: &[String],
 ) -> BottledAnswer {
     if !is_app_id(app_id) {
         log::warn!("Steam bottled: launch: rejected an appId that is not a Steam appId, nothing dispatched");
@@ -301,12 +303,16 @@ pub fn dispatch_with(
         app_id: app_id.to_string(),
         generation,
         settings,
-        command_parts: vec![
+        // `steam.exe` hands everything after the appId to the game.
+        command_parts: [
             steam_exe.to_string_lossy().into_owned(),
             "-silent".to_string(),
             "-applaunch".to_string(),
             app_id.to_string(),
-        ],
+        ]
+        .into_iter()
+        .chain(user_args.iter().cloned())
+        .collect(),
         start_folder: String::new(),
         wait: false,
         proton_verb: "run",
@@ -992,7 +998,12 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_ready_bottle_begins_the_session_and_the_monitor_before_it_spawns_steam_exe() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        // The user's launch arguments follow the appId, which is where `steam.exe` reads the game's own.
+        let user_args = ["-name".to_string(), "two words".to_string()];
+        assert_eq!(
+            play_with(&w.session, &w.bottled, "200510", &user_args),
+            Ok(true)
+        );
         settle().await;
 
         assert_eq!(w.log.events(), vec!["frame launching", "spawn"]);
@@ -1009,7 +1020,9 @@ mod tests {
                 exe.to_string_lossy().into_owned(),
                 "-silent".to_string(),
                 "-applaunch".to_string(),
-                "200510".to_string()
+                "200510".to_string(),
+                "-name".to_string(),
+                "two words".to_string()
             ]
         );
         assert!(!spec.wait);
@@ -1033,7 +1046,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_launcher_is_a_game_spawn() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
         assert_eq!(spec.class, WineSpawnClass::Game);
@@ -1059,7 +1072,7 @@ mod tests {
     async fn the_bottled_launch_stops_the_pre_flights_leftover_wineserver_before_it_spawns_the_launcher(
     ) {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         let asked = kills(&w);
@@ -1092,7 +1105,7 @@ mod tests {
             "  202 C:\\Program Files (x86)\\Steam\\steam.exe -silent",
         ]
         .join("\n");
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         assert!(kills(&w).is_empty(), "{:?}", kills(&w));
@@ -1104,11 +1117,11 @@ mod tests {
     {
         let w = world(Some("Fixture Game"), true);
         // The first Play stops the server (nothing else is live); its session stays live (monitor attached).
-        assert_eq!(play_with(&w.session, &w.bottled, "999999"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "999999", &[]), Ok(true));
         settle().await;
         assert_eq!(kills(&w).len(), 1);
 
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         assert_eq!(
@@ -1125,7 +1138,7 @@ mod tests {
     {
         let w = world(Some("Fixture Game"), true);
         *w.log.listing_fails.lock().unwrap() = true;
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         assert!(kills(&w).is_empty(), "{:?}", kills(&w));
@@ -1151,7 +1164,7 @@ mod tests {
         }
         let mut w = world(Some("Fixture Game"), true);
         w.bottled = w.bottled.with_config(Arc::new(OtherBottle));
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         assert!(kills(&w).is_empty(), "{:?}", kills(&w));
@@ -1169,7 +1182,7 @@ mod tests {
             shutdown.drain(Duration::ZERO);
         });
         let began = std::time::Instant::now();
-        let _ = play_with(&w.session, &w.bottled, "200510");
+        let _ = play_with(&w.session, &w.bottled, "200510", &[]);
         quit.join().unwrap();
         assert!(
             began.elapsed() < LISTING_BOUND / 2,
@@ -1183,7 +1196,7 @@ mod tests {
     async fn the_bottled_launch_still_spawns_the_launcher_when_the_engine_refuses_the_kill() {
         let w = world(Some("Fixture Game"), true);
         *w.log.engine_refuses.lock().unwrap() = true;
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         assert_eq!(kills(&w).len(), 1);
@@ -1222,7 +1235,7 @@ mod tests {
         let file = logs.join("bottled-200510.wine.log");
         std::fs::write(&file, "the last launch's output").unwrap();
 
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
@@ -1240,7 +1253,7 @@ mod tests {
         // A support directory with no `logs` yet gets one (0700 on unix).
         let fresh = world_with_support(Some("Fixture Game"), true);
         assert_eq!(
-            play_with(&fresh.session, &fresh.bottled, "200510"),
+            play_with(&fresh.session, &fresh.bottled, "200510", &[]),
             Ok(true)
         );
         settle().await;
@@ -1261,7 +1274,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn with_no_support_dir_the_play_runs_without_a_wine_log() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
         assert_eq!(spec.log_path, None);
@@ -1278,7 +1291,7 @@ mod tests {
         std::fs::write(&elsewhere, "keep me").unwrap();
         std::os::unix::fs::symlink(&elsewhere, logs.join("bottled-200510.wine.log")).unwrap();
 
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
 
         let spec = w.log.spawn.lock().unwrap().take().expect("one spawn");
@@ -1300,7 +1313,7 @@ mod tests {
                 error: Some(word.to_string()),
             });
             assert_eq!(
-                dispatch_with(&w.session, &w.bottled, "200510"),
+                dispatch_with(&w.session, &w.bottled, "200510", &[]),
                 BottledAnswer::Done
             );
             settle().await;
@@ -1317,7 +1330,7 @@ mod tests {
         for code in [Some(1), Some(0), None] {
             let w = world(Some("Fixture Game"), true);
             *w.log.exit_script.lock().unwrap() = Some(WineExit { code, error: None });
-            assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+            assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
             settle().await;
 
             assert_eq!(
@@ -1336,7 +1349,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_exit_watcher_ends_on_the_shutdown_token() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
         assert_eq!(
             Arc::strong_count(&w.log.pending_guard),
@@ -1396,7 +1409,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_record_ends_with_the_games_exit_and_holds_no_registrant_after() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
         // `Shutdown::drain` cancels the token, so the held registrant is only checked once the game is gone.
         assert_eq!(w.session.registry.phase("200510"), Some(Phase::Starting));
@@ -1420,7 +1433,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn with_no_install_path_it_spawns_without_a_monitor_and_keeps_no_session() {
         let w = world(None, true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         assert_eq!(
             w.log.events(),
             vec!["spawn"],
@@ -1436,7 +1449,7 @@ mod tests {
         let w = world(Some("Fixture Game"), true);
         *w.log.refuse.lock().unwrap() = true;
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Error(
                 "Failed to dispatch launch to bottled Steam: scripted-refused".to_string()
             )
@@ -1453,7 +1466,7 @@ mod tests {
         let again = world(Some("Fixture Game"), true);
         *again.log.refuse.lock().unwrap() = true;
         assert_eq!(
-            play_with(&again.session, &again.bottled, "200510"),
+            play_with(&again.session, &again.bottled, "200510", &[]),
             Ok(false)
         );
     }
@@ -1463,7 +1476,7 @@ mod tests {
         let w = world(None, true);
         *w.log.refuse.lock().unwrap() = true;
         assert!(matches!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Error(_)
         ));
         settle().await;
@@ -1480,20 +1493,20 @@ mod tests {
     async fn a_play_that_cannot_start_answers_the_typescript_words_and_spawns_nothing() {
         let w = world(Some("Fixture Game"), false);
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Error("Steam bottle is not ready yet".to_string()),
             "bottle not ready"
         );
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(false));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(false));
         let ready = world(Some("Fixture Game"), true);
         for bad in ["", "abc", "20 0", "../1", "-1", "+5", "\u{0665}"] {
             assert_eq!(
-                dispatch_with(&ready.session, &ready.bottled, bad),
+                dispatch_with(&ready.session, &ready.bottled, bad, &[]),
                 BottledAnswer::Error(format!("Invalid appId: \"{bad}\"")),
                 "{bad:?}"
             );
             assert_eq!(
-                play_with(&ready.session, &ready.bottled, bad),
+                play_with(&ready.session, &ready.bottled, bad, &[]),
                 Ok(false),
                 "{bad:?}"
             );
@@ -1532,7 +1545,7 @@ mod tests {
     async fn an_app_id_above_u32_max_dispatches_nothing_and_sends_no_frame() {
         let w = world(Some("Fixture Game"), true);
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "99999999999"),
+            dispatch_with(&w.session, &w.bottled, "99999999999", &[]),
             BottledAnswer::Error("Invalid appId: \"99999999999\"".to_string())
         );
         settle().await;
@@ -1545,15 +1558,15 @@ mod tests {
     async fn play_answers_true_only_for_done() {
         let w = world(Some("Fixture Game"), true);
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Done
         );
         let w2 = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w2.session, &w2.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w2.session, &w2.bottled, "200510", &[]), Ok(true));
         let refused = world(Some("Fixture Game"), true);
         *refused.log.refuse.lock().unwrap() = true;
         assert_eq!(
-            play_with(&refused.session, &refused.bottled, "200510"),
+            play_with(&refused.session, &refused.bottled, "200510", &[]),
             Ok(false)
         );
         let _ = held_but_the_raise(&w);
@@ -1563,7 +1576,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn the_play_starts_the_raise_loop_before_the_monitor_and_the_spawn() {
         let w = world(Some("Fixture Game"), true);
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         // The loop holds its registrant from the Play on: taken before the monitor and the spawn.
         let held = w.session.shutdown.drain(Duration::ZERO);
         assert!(
@@ -1614,7 +1627,7 @@ mod tests {
         let (w, raiser) = world_counting(Some("Fixture Game"));
         *w.log.refuse.lock().unwrap() = true;
         assert!(matches!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Error(_)
         ));
         settle().await;
@@ -1631,7 +1644,7 @@ mod tests {
             session: w.session.clone(),
         }));
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Error(
                 "Failed to dispatch launch to bottled Steam: session-ended".to_string()
             )
@@ -1651,7 +1664,7 @@ mod tests {
             error: Some("wine-not-run".to_string()),
         });
         assert_eq!(
-            dispatch_with(&w.session, &w.bottled, "200510"),
+            dispatch_with(&w.session, &w.bottled, "200510", &[]),
             BottledAnswer::Done
         );
         settle().await;
@@ -1665,7 +1678,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_waiting_play_keeps_looking_past_the_first_rounds_until_its_record_ends() {
         let (w, raiser) = world_counting(Some("Fixture Game"));
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         settle().await;
         for _ in 0..20 {
             tokio::time::advance(Duration::from_millis(1_500)).await;
@@ -1688,7 +1701,7 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_play_whose_game_runs_makes_no_late_run() {
         let (w, raiser) = world_counting(Some("Fixture Game"));
-        assert_eq!(play_with(&w.session, &w.bottled, "200510"), Ok(true));
+        assert_eq!(play_with(&w.session, &w.bottled, "200510", &[]), Ok(true));
         let generation = w
             .session
             .registry
@@ -1714,7 +1727,7 @@ mod tests {
         let w = world(Some("Fixture Game"), true);
         w.session.shutdown.token().cancel();
         assert_eq!(
-            play_with(&w.session, &w.bottled, "200510"),
+            play_with(&w.session, &w.bottled, "200510", &[]),
             Err(SHUTTING_DOWN.to_string())
         );
         assert!(w.log.events().is_empty());
@@ -1727,10 +1740,10 @@ mod tests {
         let _bottled_turn = crate::bottled::slot_turn();
         crate::session::reset_for_test();
         crate::bottled::reset_for_test();
-        assert_eq!(play("200510"), Err(NOT_READY.to_string()));
+        assert_eq!(play("200510", &[]), Err(NOT_READY.to_string()));
         crate::session::install_for_test(Arc::new(SessionCtx::new(Shutdown::new())));
         assert_eq!(
-            play("200510"),
+            play("200510", &[]),
             Err(NOT_READY.to_string()),
             "only one is installed"
         );

@@ -114,6 +114,7 @@ fn replay(
     let rig = head_rig::rig(case, Shutdown::new());
     let opts = HeadOptions {
         without_steam: head_rig::without_steam_args(&rig.step),
+        ..HeadOptions::default()
     };
     let plays = rig.step.input()["plays"].as_u64().unwrap_or(1);
     runtime.block_on(async {

@@ -395,9 +395,15 @@ fn is_drm_case(step: &Step) -> bool {
 
 /// Runs `case`'s step through `head::run` and holds it to the recording.
 fn replay(case: &Case) -> Replayed {
+    replay_with(case, &[])
+}
+
+/// [`replay`] with the user's launch arguments, which no recording has.
+fn replay_with(case: &Case, user_args: &[&str]) -> Replayed {
     let rig = rig(case);
     let opts = HeadOptions {
         without_steam: without_steam_args(&rig.step),
+        user_args: user_args.iter().map(|a| a.to_string()).collect(),
     };
     let plays = rig.step.input()["plays"].as_u64().unwrap_or(1);
     let outcomes = block_on(async {
@@ -838,6 +844,11 @@ fn two_sequential_runs_hand_the_op_byte_equal_inputs() {
 /// The command parts after the exe that `id`'s launch hands to the op when Steam's launch entry has `arguments`. The
 /// recordings predate the arguments, so only the op's input is read here, not the recorded differences.
 fn launched_args(id: &str, arguments: &str) -> Vec<String> {
+    launched_args_with(id, arguments, &[])
+}
+
+/// [`launched_args`] when the user typed `user_args` for the game.
+fn launched_args_with(id: &str, arguments: &str, user_args: &[&str]) -> Vec<String> {
     let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
     let mut case = cases.into_iter().find(|c| c.id == id).expect("the case");
     let stores = &mut case.value["seed"]["stores"];
@@ -852,7 +863,7 @@ fn launched_args(id: &str, arguments: &str) -> Vec<String> {
             "arguments": arguments
         } }
     } });
-    let replayed = replay(&case);
+    let replayed = replay_with(&case, user_args);
     assert_eq!(replayed.launched.len(), 1, "{id}: one launch");
     replayed.launched[0]["commandParts"]
         .as_array()
@@ -902,6 +913,40 @@ fn a_launch_without_steam_does_not_get_the_arguments_twice() {
     );
 }
 
+/// Quick 261230-vqa: after Steam's and the known fix's on a normal launch, also when the fix names another exe, and
+/// after the verdict's on a launch without Steam.
+#[test]
+fn the_users_arguments_come_last_on_every_arm() {
+    for (id, steams, want) in [
+        (
+            TRACER,
+            "-game portal",
+            vec!["-game", "portal", "-mine", "a b"],
+        ),
+        (
+            "launch_head--known-fix-env-and-launch-args",
+            "-game portal",
+            vec!["-game", "portal", "-skipintro", "-windowed", "-mine", "a b"],
+        ),
+        (
+            "launch_head--known-fix-exe-override-applied",
+            "-game portal",
+            vec!["-safe", "-mine", "a b"],
+        ),
+        (
+            "launch_head--without-steam-applies",
+            "-windowed",
+            vec!["-windowed", "-mine", "a b"],
+        ),
+    ] {
+        assert_eq!(
+            launched_args_with(id, steams, &["-mine", "a b"]),
+            want,
+            "{id}"
+        );
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // The missing-imports warning
 // ---------------------------------------------------------------------------------------------
@@ -923,6 +968,7 @@ fn a_stored_missing_import_warns_and_the_launch_goes_on() {
         &rig.app_id,
         HeadOptions {
             without_steam: None,
+            ..HeadOptions::default()
         },
     ));
     assert!(outcome.started());

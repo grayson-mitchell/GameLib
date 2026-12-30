@@ -450,7 +450,7 @@ async fn replay_step(case: &str, index: usize, step: &Step, rig: &mut Rig) -> Ve
                 rig.lister.push_text(String::new());
                 rig.stop_listings += 1;
             }
-            let answered = answer_json(&dispatch_with(&rig.session, &rig.bottled, app));
+            let answered = answer_json(&dispatch_with(&rig.session, &rig.bottled, app, &[]));
             let want = without_js_error_prefix(&recorded);
             if answered != want {
                 found.push(format!(

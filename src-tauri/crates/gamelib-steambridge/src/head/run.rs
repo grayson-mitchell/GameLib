@@ -128,6 +128,8 @@ pub struct HeadOptions {
     /// `Some(args)` is the launch without Steam: no shim, no helper, no overlay, no steamclient-layer DRM mode, and `args`
     /// appended to the wine command (quick 261117-p38).
     pub without_steam: Option<Vec<String>>,
+    /// The user's launch arguments for the game. They come last on the game's command line, on every arm.
+    pub user_args: Vec<String>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1349,7 +1351,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             steam_args.len()
         ));
     }
-    let (drm_trace, command_parts) = match drm {
+    let (drm_trace, mut command_parts) = match drm {
         // The helper starts the game with the rest of its own command line.
         Some((trace, mut command_parts)) => {
             command_parts.extend(steam_args);
@@ -1366,6 +1368,14 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
             ),
         ),
     };
+
+    // The user's arguments go last. The op appends a launch without Steam's own after the command parts, so there they
+    // follow those instead.
+    let mut without_steam = opts.without_steam.clone();
+    without_steam
+        .as_mut()
+        .unwrap_or(&mut command_parts)
+        .extend(opts.user_args.iter().cloned());
 
     // A head step that fails before the op began a session: only the engine selection the head registered is left to drop.
     let facts = match ctx.ops.bottle_facts(app_id) {
@@ -1389,7 +1399,7 @@ async fn fire(ctx: &HeadCtx, app_id: &str, opts: &HeadOptions, fire: Fire) -> He
         command_parts,
         start_folder: launch_cwd.to_string_lossy().into_owned(),
         facts,
-        without_steam: opts.without_steam.clone(),
+        without_steam,
         drm: drm_trace.is_some(),
         overlay: overlay_lines,
         wine_log,

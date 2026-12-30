@@ -41,6 +41,7 @@ use crate::enrich::Enricher;
 use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnOutput, SpawnRequest};
 use crate::route::{self, LaunchRoute, RouteHost};
 use crate::steam_log::{self, SteamLaunchLog};
+use crate::user_args;
 use crate::watch::{self, WatchHost, WatchOptions};
 
 /// The single-flight runner every Steam launch and restart shares.
@@ -186,8 +187,8 @@ impl PlayTerminals for RustTerminals {
         direct::launch_without_steam(ctx, &self.direct, app_id)
     }
 
-    fn bottled_steam(&self, _ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
-        gamelib_steambridge::bottled::launch::play(app_id)
+    fn bottled_steam(&self, ctx: &LaunchCtx, app_id: &str) -> Result<bool, String> {
+        gamelib_steambridge::bottled::launch::play(app_id, &user_args::read_or_none(ctx, app_id))
     }
 
     fn crossover_required(&self, _ctx: &LaunchCtx, app_id: &str, preflight: &Value) {
@@ -196,7 +197,7 @@ impl PlayTerminals for RustTerminals {
 
     fn bridge_launch(
         &self,
-        _ctx: &LaunchCtx,
+        ctx: &LaunchCtx,
         app_id: &str,
         without_steam: Option<Vec<String>>,
     ) -> Result<BridgeOutcome, String> {
@@ -209,7 +210,11 @@ impl PlayTerminals for RustTerminals {
             );
             return Ok(BridgeOutcome::Started);
         }
-        Ok(match bridge_play(app_id, HeadOptions { without_steam })? {
+        let opts = HeadOptions {
+            without_steam,
+            user_args: user_args::read_or_none(ctx, app_id),
+        };
+        Ok(match bridge_play(app_id, opts)? {
             HeadOutcome::Started { .. } => BridgeOutcome::Started,
             HeadOutcome::NotStarted => BridgeOutcome::NotStarted,
             HeadOutcome::NeedsSteam => BridgeOutcome::NeedsSteam,
@@ -357,6 +362,10 @@ pub fn launch_without_steam_once(
 
 /// The one-shot's body: the verdict, the launch, then the recent game after a launch.
 fn once_without_steam(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    if user_args::refused(ctx, app_id) {
+        send_launch_done(ctx, app_id);
+        return Ok(Ran::Done(false));
+    }
     let ran = match host.terminals.direct_verdict(ctx, app_id) {
         DirectLaunchVerdict::Answered(Verdict::No(reason)) => {
             log::info!(
@@ -567,6 +576,10 @@ fn lead(
 /// `runDispatch`: the per-game `launchWithoutSteam` setting picks the launch (unreadable settings count
 /// as off, D-06: the one decision point), and a launch that started goes first in the recent games.
 fn run_dispatch(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
+    if user_args::refused(ctx, app_id) {
+        send_launch_done(ctx, app_id);
+        return Ok(Ran::Done(false));
+    }
     let ran = if ctx.store.launch_without_steam(app_id) {
         without_steam(ctx, host, app_id)?
     } else {
@@ -695,16 +708,18 @@ fn send_launch_done(ctx: &LaunchCtx, app_id: &str) {
 /// The native route: the per-OS URL, the adoption gate, the background open and the watch. No update
 /// prompt (ruling 8: the TS native path never asked one).
 fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String> {
-    let Some(url) = protocol_url(ctx.platform, app_id) else {
+    let Some(bare_url) = protocol_url(ctx.platform, app_id) else {
         return Ok(Ran::Done(false));
     };
-    log::info!("SteamGame: launching appId {app_id} via {url}");
+    // The bare URL only: the user's arguments are never logged.
+    log::info!("SteamGame: launching appId {app_id} via {bare_url}");
     // Phase 81 D-14: an install the running Steam never adopted restarts Steam once first.
     match host.terminals.adoption_gate(ctx, app_id)? {
         PlayGate::Launched => return Ok(Ran::Done(true)),
         PlayGate::OpenedSteam | PlayGate::Refused => return Ok(Ran::Done(false)),
         PlayGate::Proceed => {}
     }
+    let url = launch_url(bare_url, app_id, &user_args::read_or_none(ctx, app_id));
     // The mark goes before the open: the open can block while Steam already logs the launch.
     let log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
     // 90.5-06 todo 21: an open that failed to start launches nothing, so no watch waits on it.
@@ -736,16 +751,34 @@ pub fn protocol_url(platform: &str, app_id: &str) -> Option<String> {
     })
 }
 
+/// The start of a link that carries launch arguments.
+const RUN_WITH_ARGS: &str = "steam://run/";
+
+/// The link that launches `app_id` with the user's arguments (quick 261230-vqa): `bare_url` when there are none,
+/// else `steam://run/<id>//<args>/`, the one form that takes them. `app_id` is the one `bare_url` was built from,
+/// so it is digits, and the arguments are one encoded segment ([`user_args::url_segment`]).
+pub(crate) fn launch_url(bare_url: String, app_id: &str, args: &[String]) -> String {
+    if args.is_empty() {
+        return bare_url;
+    }
+    format!("{RUN_WITH_ARGS}{app_id}//{}/", user_args::url_segment(args))
+}
+
 /// `openExternal(url, { activate: false })`: macOS spawns a detached `/usr/bin/open -g <url>` helper
-/// (Steam is not brought forward), the other hosts hand the URL to the Rust opener. Answers whether the
+/// (Steam is not brought forward, except for a link with launch arguments: Steam may ask the user to allow them, and
+/// that question must not open behind GameLib), the other hosts hand the URL to the Rust opener. Answers whether the
 /// open started: the TS fired and forgot, but a helper that cannot spawn or exits non-zero launched
 /// nothing, so the launch must not report one (90.5-06 todo 21). A failure is logged, never with the URL.
 pub(crate) fn open_in_background(ctx: &LaunchCtx, url: &str) -> bool {
     if ctx.platform == "darwin" {
-        let out = ctx.spawner.spawn(SpawnRequest::helper_detached(
-            OPEN_LABEL,
-            vec![MAC_OPENER.to_string(), "-g".to_string(), url.to_string()],
-        ));
+        let mut argv = vec![MAC_OPENER.to_string()];
+        if !url.starts_with(RUN_WITH_ARGS) {
+            argv.push("-g".to_string());
+        }
+        argv.push(url.to_string());
+        let out = ctx
+            .spawner
+            .spawn(SpawnRequest::helper_detached(OPEN_LABEL, argv));
         let started = background_open_started(&out);
         if !started {
             log::warn!("[host] openExternal: background open failed");
@@ -921,6 +954,16 @@ mod tests {
         ] {
             assert_eq!(protocol_url("darwin", bad), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_link_carries_the_users_arguments_and_is_unchanged_without_any() {
+        let bare = || protocol_url("win32", "900200").expect("a url");
+        assert_eq!(launch_url(bare(), "900200", &[]), bare());
+        assert_eq!(
+            launch_url(bare(), "900200", &["-a".to_string(), "b/c".to_string()]),
+            "steam://run/900200//-a%20b%2Fc/"
+        );
     }
 
     /// The launch-route read names every route kind `route::launch_route` answers.
