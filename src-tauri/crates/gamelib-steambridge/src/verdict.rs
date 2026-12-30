@@ -81,6 +81,13 @@ pub struct ScanVerdict {
     pub managed_scan: Option<ManagedScan>,
     #[serde(default)]
     pub original_fingerprints: Option<std::collections::BTreeMap<String, Fingerprint>>,
+    /// The entries of `missing_symbols` that a PE of the game really imports (quick 261230-r7h): a likely crash, where a
+    /// name found only as a string or a lazy P/Invoke is not. Absent when there is none.
+    #[serde(default)]
+    pub missing_imports: Option<Vec<String>>,
+    /// The missing-imports notice was shown for this scan. It lives in the scan, so a new scan warns again.
+    #[serde(default)]
+    pub missing_imports_notice_shown: Option<bool>,
 }
 
 /// `scan.drmWrapper`.
@@ -206,7 +213,13 @@ const VERDICT_OPTIONALS: [&str; 11] = [
     "originalFingerprints",
 ];
 
-const SCAN_OPTIONALS: [&str; 3] = ["drmWrapper", "managedScan", "originalFingerprints"];
+const SCAN_OPTIONALS: [&str; 5] = [
+    "drmWrapper",
+    "managedScan",
+    "originalFingerprints",
+    "missingImports",
+    "missingImportsNoticeShown",
+];
 
 /// A present member that is `null` (zod's `optional()` takes `undefined`, never `null`).
 fn has_null(object: &Map<String, Value>, keys: &[&str]) -> bool {
@@ -579,6 +592,21 @@ pub fn mark_limited_notice_shown(store: &dyn BridgeStore, app_id: &str) -> Resul
     })
 }
 
+/// Marks the missing-imports notice as shown for the stored scan, as `.bridge.scan.missingImportsNoticeShown = true`
+/// (quick 261230-r7h). A record with no scan is left alone.
+pub fn mark_missing_imports_notice_shown(
+    store: &dyn BridgeStore,
+    app_id: &str,
+) -> Result<bool, String> {
+    write_bridge_record(store, "markMissingImportsNoticeShown", app_id, |record| {
+        let Some(Value::Object(scan)) = record.get_mut("scan") else {
+            return Err("no-stored-scan");
+        };
+        scan.insert("missingImportsNoticeShown".to_string(), Value::Bool(true));
+        Ok(())
+    })
+}
+
 /// `setBridgeIdentityFallback` (D-51-04): records whether the bridge helper fell back to AppID 480
 /// identity-only for this game, as `.bridge.identityFallback` (a boolean, `false` is stored as `false`).
 ///
@@ -639,7 +667,9 @@ mod tests {
                 "scannedAt": "2026-01-01T00:00:00.000Z",
                 "drmWrapper": "steamstub",
                 "managedScan": { "kind": "mono", "assemblies": 3.0, "unservedFamilyImports": 0.0 },
-                "originalFingerprints": { "a.dll": { "size": 1.0, "sha1": "ab" } }
+                "originalFingerprints": { "a.dll": { "size": 1.0, "sha1": "ab" } },
+                "missingImports": ["A"],
+                "missingImportsNoticeShown": true
             },
             "steamApi": "both",
             "userRoute": "bridge",

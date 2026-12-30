@@ -901,3 +901,35 @@ fn a_launch_without_steam_does_not_get_the_arguments_twice() {
         ["-windowed"]
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// The missing-imports warning
+// ---------------------------------------------------------------------------------------------
+
+/// Quick 261230-r7h: an `already-placed` shim whose stored scan names a missing import warns, and the game still starts.
+#[test]
+fn a_stored_missing_import_warns_and_the_launch_goes_on() {
+    let (cases, _) = load_family(FAMILY).expect("load the launch_head family");
+    let mut case = cases
+        .into_iter()
+        .find(|c| c.id == "launch_head--already-placed-reuses-persisted-versions")
+        .expect("the case");
+    let scan = &mut case.value["seed"]["stores"]["steam_metadata"]["206060"]["bridge"]["scan"];
+    assert!(scan.is_object(), "the case seeds a scan");
+    scan["missingImports"] = json!(["NotInTheShim"]);
+    let rig = rig(&case);
+    let outcome = block_on(run(
+        &rig.ctx,
+        &rig.app_id,
+        HeadOptions {
+            without_steam: None,
+        },
+    ));
+    assert!(outcome.started());
+    assert!(rig
+        .notices
+        .take_logs()
+        .iter()
+        .any(|(level, line)| level == "warn"
+            && line == "[bridge-notice] appId=206060 reason=missing-imports:NotInTheShim"));
+}

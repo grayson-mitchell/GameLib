@@ -1064,6 +1064,8 @@ mod tests {
                 drm_wrapper: Some(DrmWrapper::Steamstub),
                 managed_scan: None,
                 original_fingerprints: None,
+                missing_imports: None,
+                missing_imports_notice_shown: None,
             }),
             ..BridgeVerdict::default()
         };

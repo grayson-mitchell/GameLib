@@ -154,6 +154,8 @@ fn verdict_of(raw: &Value) -> Option<BridgeVerdict> {
             drm_wrapper: None,
             managed_scan: None,
             original_fingerprints: None,
+            missing_imports: None,
+            missing_imports_notice_shown: None,
         });
     }
     verdict.limited_notice_shown = object.get("limitedNoticeShown").and_then(Value::as_bool);
