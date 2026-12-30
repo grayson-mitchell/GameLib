@@ -1,0 +1,13 @@
+{
+  "title": "Our Free World Demo",
+  "evidence": ".planning/debug/resolved/our-free-world-demo-crashes.md",
+  "notes": {
+    "nvapi": "Godot 4's OpenGL (Compatibility) startup writes an NVIDIA driver profile whenever nvapi64.dll loads, and calls the functions it looks up without checking for NULL. CrossOver 26.3's nvapi64 answers the init call but not the later profile calls, so the game jumps to address 0 right after the 'Godot Engine' line. With nvapi64 disabled for this exe, Godot skips that step and the game reaches its welcome screen (measured 2026-12-30). Same crash and same override as Overlooting (3410180)."
+  },
+  "dllOverrides": [
+    {
+      "exe": "Our Free World Demo.exe",
+      "dlls": { "nvapi64": "disabled" }
+    }
+  ]
+}

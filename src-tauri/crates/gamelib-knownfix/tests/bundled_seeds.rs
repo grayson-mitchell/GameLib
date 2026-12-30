@@ -16,6 +16,7 @@ use gamelib_engine::ctx::{EngineCtx, EnginePaths, Platform};
 use gamelib_engine::testing::RecordingLog;
 use gamelib_knownfix::ctx::KnownFixCtx;
 use gamelib_knownfix::reader;
+use gamelib_knownfix::registry;
 use gamelib_knownfix::types::{FixLayer, KnownFixesInfo, Runner};
 use gamelib_store::host::StoreHost;
 use gamelib_testutil::FakeHome;
@@ -195,5 +196,36 @@ fn no_bundled_file_is_silently_dropped_by_the_allow_list() {
         read.len() >= BUNDLED_FILES_FLOOR,
         "bundled files read: {}, below the floor of {BUNDLED_FILES_FLOOR}",
         read.len()
+    );
+}
+
+/// Our Free World Demo (Epic): a Godot 4 OpenGL game that crashes in CrossOver's nvapi64 at startup. The
+/// profile must compile to the one per-exe override that was measured to start the game.
+#[test]
+fn our_free_world_demo_disables_nvapi64_for_its_own_exe_only() {
+    const ID: &str = "a65a0afe57db4cd1ae1d3f38e5c536a2";
+    let rig = Rig::new();
+    let profile = reader::read_known_fix_profile(&rig.ctx, ID, Runner::Legendary)
+        .expect("the bundled Epic profile is read");
+    let raw = registry::profile_registry_fixes(&rig.ctx, &profile, ID);
+    let fixes = registry::validate_registry_fixes(&rig.ctx, raw.as_ref(), ID);
+    assert!(rig.log.lines().is_empty(), "{:?}", rig.log.lines());
+    assert_eq!(fixes.len(), 1);
+    assert_eq!(fixes[0].views, [64]);
+    assert_eq!(
+        registry::command_parts(&fixes[0], 64),
+        [
+            "reg",
+            "add",
+            "HKCU\\Software\\Wine\\AppDefaults\\Our Free World Demo.exe\\DllOverrides",
+            "/v",
+            "nvapi64",
+            "/t",
+            "REG_SZ",
+            "/d",
+            "",
+            "/reg:64",
+            "/f"
+        ]
     );
 }

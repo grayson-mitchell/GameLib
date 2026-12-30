@@ -28,3 +28,10 @@ both launches, so it is a title-compatibility matter, not a GameLib port defect.
 2. Whether N1 stays a sound capture title for gates that score a launch. It installs, verifies, moves and imports well, but a
    launch check on it can only prove the launch path, never a running game. A later gate that needs a running Windows Epic
    title should name one that reaches its title screen, or the native N2.
+
+## Resolved 2026-12-30: known fix, live check passed (operator, macOS)
+
+1. Godot's OpenGL startup crashes in CrossOver's nvapi64. A bundled Epic known fix now disables nvapi64 for this exe only, and a
+   launch through GameLib reaches the welcome screen on CrossOver 26.3. Wine-Staging was not needed and not tried. Record:
+   `.planning/debug/resolved/our-free-world-demo-crashes.md`.
+2. N1 stays a sound capture title, and with this fix a launch check on it can prove a running game on macOS.
