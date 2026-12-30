@@ -20,3 +20,8 @@ full run on 2026-12-30.
 ## Fix
 
 Regenerate the snapshot with `pnpm gen-i18n-gate-scope`, check that the diff is only this file, and update any count the test pins.
+
+## Progress
+
+Fixed on 2026-12-30 by quick 261230-iaw (`e77a0f4db7`), before this todo was picked up. Checked 2026-12-31: regenerating the snapshot
+changes only its timestamp, and the `genI18nGateScope` suite passes, `A-17 ANTI-ROT` included.
