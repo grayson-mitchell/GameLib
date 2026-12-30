@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-29T10:46:17.433Z"
+last_updated: "2026-12-30T00:25:51.214Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: a329c45b8b5d3c8c6735accf8abe62db908492b3
+state_head: bdcc750baf781dfb67cdd93c8e492817cb3012a4
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2987,6 +2987,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261229-rcr | Rust code review: eleven fixes (store view hole on Windows, lost GOG and Amazon records, Steam repair, shared prefix, cut-off Wine install and first launch, leftover helper, Windows crash record, macOS sign-in retry, Windows test build) | 2026-12-29 | 1751803b | Tests pass; not run live | [261229-rcr-rust-code-review-fixes](./quick/261229-rcr-rust-code-review-fixes/) |
 | 261230-tdo | Open todos batch: twelve of thirteen ready-to-code todos closed (launch, Steam, bridge, vendored steam-vent); live checks in their own todo | 2026-12-30 | f4976f1f98 | Tests pass; not run live | [261230-tdo-open-todos-batch](./quick/261230-tdo-open-todos-batch/) |
 | 261230-cto | Cmd+Tab leaves a captured fullscreen game while the Steam overlay is open (new `overlay_cmdtab.dylib`) | 2026-12-30 | (this commit) | Live check owed | [261230-cto-cmd-tab-with-steam-overlay-open](./quick/261230-cto-cmd-tab-with-steam-overlay-open/) |
+| 261230-i41 | Bridge and bottled window raise follows game processes that start after the first match (Ranch Simulator's Unreal stub); overlay_pipeline=missing documented as expected | 2026-12-30 | 1367507c91 | live check owed | [261230-i41-bridge-window-raise-follows-late-game-pr](./quick/261230-i41-bridge-window-raise-follows-late-game-pr/) |
 
 ## Deferred Items
 
