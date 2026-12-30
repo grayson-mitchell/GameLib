@@ -493,7 +493,8 @@ pub struct WatchOptions {
     pub decide_wait: Duration,
     /// `noSuccessorGraceMs`: how long a follow with no declared launcher looks for a successor before the
     /// early exit's offer to play goes out (90.5-10, D-07: 10000). A game that declares a launcher waits for
-    /// the whole start window instead (D-10).
+    /// the whole start window instead (D-10). The posix watch of a Steam launch waits this long for a
+    /// successor when Steam's game log closed a run that may be handing over, inside the start window.
     pub no_successor_grace: Duration,
 }
 
@@ -1124,11 +1125,25 @@ impl Watch {
             .join(", ")
     }
 
+    /// Whether `done` waits because the run the log just closed may be handing over to another process. On
+    /// 2026-11-27 Steam logged `Remove` at :18 and the launcher's attach at :20, wider than two looks. An
+    /// ordinary short game writes the same lines, so only time tells them apart: the wait holds for a run
+    /// Steam's launch line opened and nothing attached to, until the start window has passed or
+    /// `noSuccessorGraceMs` has passed since `down_since`, the first look that saw the game down.
+    fn may_be_handing_over(&self, log: Option<&SteamLaunchLog>, down_since: u64) -> bool {
+        log.is_some_and(SteamLaunchLog::may_hand_over)
+            && !self.window_passed()
+            && self.ctx.clock.now_ms().saturating_sub(down_since)
+                < self.opts.no_successor_grace.as_millis() as u64
+    }
+
     /// `runPosix`.
     fn run_posix(&self, folder: &str, mut log: Option<SteamLaunchLog>) {
         let app_id = &self.app_id;
         let mut gone = 0u32;
         let mut fails = 0u32;
+        // The clock of the first look in a row that saw the game down.
+        let mut down_since = None;
         // The game was already running at Play (the poller reports it and this watch sent nothing): it is
         // followed through the install folder instead of being handed back, so the card shows playing,
         // Stop's cancel finds the handle, and `done` follows the exit.
@@ -1157,21 +1172,7 @@ impl Watch {
                 log::info!("SteamGame.watch: appId {app_id} was already running at Play; following it through {folder}");
             }
             self.reassert();
-            let pids = match self.scan(folder) {
-                Ok(pids) => Some(pids),
-                Err(e) => {
-                    fails += 1;
-                    if self.stopped() {
-                        return;
-                    }
-                    if self.playing_sent() && fails >= self.opts.max_scan_failures {
-                        log::warn!("SteamGame.watch: appId {app_id}: {fails} consecutive scan failures ({e}); ending watch");
-                        self.send_done();
-                        return;
-                    }
-                    None
-                }
-            };
+            let scanned = self.scan(folder);
             if self.stopped() {
                 return;
             }
@@ -1179,7 +1180,7 @@ impl Watch {
             if let Some(log) = log.as_mut() {
                 log.poll(self.ctx.files.as_ref());
             }
-            let in_folder = pids.as_ref().is_some_and(|pids| !pids.is_empty());
+            let in_folder = scanned.as_ref().is_ok_and(|pids| !pids.is_empty());
             // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) counts
             // only while Steam still runs; a probe that cannot tell keeps it, as in [`Self::follow`].
             let by_log = !in_folder
@@ -1190,7 +1191,12 @@ impl Watch {
             }
             if in_folder || by_log {
                 gone = 0;
-                let listed = Self::listed(pids.as_deref().unwrap_or_default());
+                fails = 0;
+                down_since = None;
+                let listed = scanned
+                    .as_ref()
+                    .map(|pids| Self::listed(pids))
+                    .unwrap_or_default();
                 let shown = &self.handle;
                 self.transition(|st| {
                     if st.playing_sent {
@@ -1209,20 +1215,29 @@ impl Watch {
                     }
                     Some("playing")
                 });
-            }
-            if pids.is_some() {
-                fails = 0;
-            }
-            if in_folder || by_log {
                 continue;
             }
-            if pids.is_some() {
-                if self.playing_sent() {
-                    gone += 1;
-                    if gone >= self.opts.gone_scans {
-                        log::info!("SteamGame.watch: appId {app_id} no longer running");
+            match scanned {
+                Err(e) => {
+                    fails += 1;
+                    if self.playing_sent() && fails >= self.opts.max_scan_failures {
+                        log::warn!("SteamGame.watch: appId {app_id}: {fails} consecutive scan failures ({e}); ending watch");
                         self.send_done();
                         return;
+                    }
+                }
+                Ok(_) => {
+                    fails = 0;
+                    if self.playing_sent() {
+                        gone += 1;
+                        let since = *down_since.get_or_insert_with(|| self.ctx.clock.now_ms());
+                        if gone >= self.opts.gone_scans
+                            && !self.may_be_handing_over(log.as_ref(), since)
+                        {
+                            log::info!("SteamGame.watch: appId {app_id} no longer running");
+                            self.send_done();
+                            return;
+                        }
                     }
                 }
             }

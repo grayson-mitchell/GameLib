@@ -180,6 +180,10 @@ struct World {
     misses: Mutex<Vec<String>>,
     /// Whether `/usr/bin/open` appends Steam's launch line to the game log at once.
     open_launches: AtomicBool,
+    /// Whether every `ps` fails.
+    ps_fails: AtomicBool,
+    /// How many times `pgrep` ran.
+    pgrep_runs: AtomicU64,
     shutdown: Shutdown,
 }
 
@@ -217,6 +221,8 @@ impl World {
             notices: AtomicU64::new(0),
             misses: Mutex::new(Vec::new()),
             open_launches: AtomicBool::new(false),
+            ps_fails: AtomicBool::new(false),
+            pgrep_runs: AtomicU64::new(0),
             shutdown: Shutdown::new(),
         })
     }
@@ -428,6 +434,7 @@ impl NetworkState for World {
 impl ProcSpawn for World {
     fn spawn(&self, req: SpawnRequest) -> SpawnOutput {
         if req.argv.first().is_some_and(|a| a == "/usr/bin/pgrep") {
+            self.pgrep_runs.fetch_add(1, Ordering::SeqCst);
             return if self.steam_alive.load(Ordering::SeqCst) {
                 SpawnOutput {
                     code: Some(0),
@@ -457,6 +464,12 @@ impl ProcSpawn for World {
             };
         }
         let n = self.scan_count.fetch_add(1, Ordering::SeqCst);
+        if self.ps_fails.load(Ordering::SeqCst) {
+            return SpawnOutput {
+                code: Some(1),
+                ..SpawnOutput::default()
+            };
+        }
         let folder = folder_of("");
         let mut out = format!(
             "{STEAM_PID} /Applications/Steam.app/Contents/MacOS/steam_osx\n60 /Applications/Launcher.app/Contents/MacOS/launcher\n"
@@ -863,6 +876,22 @@ impl Rig {
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         started
+    }
+
+    /// The game of `app_id` runs from its install folder between the two times.
+    fn game_runs(&self, app_id: &str, from_ms: u64, until_ms: u64) {
+        let binary = format!("{}/Game.app/Contents/MacOS/Game", folder_of(app_id));
+        self.world.script(77, &binary, from_ms, until_ms);
+    }
+
+    /// Watches a launch through Steam with the default options to its end, which is Launching, one Playing,
+    /// one done and no miss, and answers the clock it ended at.
+    fn played_once(&self, app_id: &str) -> u64 {
+        let watch = self.watch_steam(app_id, WatchOptions::default());
+        wait_settled(&watch);
+        assert_eq!(self.world.statuses(), vec!["launching", "playing", "done"]);
+        assert_eq!(self.misses(), Vec::<String>::new());
+        self.world.elapsed()
     }
 
     /// The appId of every miss reported so far.
@@ -2656,4 +2685,92 @@ fn an_unreadable_log_leaves_the_watch_as_it_was() {
     wait_settled(&watch);
     assert_eq!(rig.world.statuses(), vec!["launching", "done"]);
     assert_eq!(rig.misses(), vec![app.to_string()]);
+}
+
+/// The handover of 2026-11-27 at its widest: the first process ends, Steam logs the removal, and the
+/// launcher attaches more than two looks later. The looks at 12 s and 14 s see nothing.
+#[test]
+fn a_handover_after_the_removal_keeps_one_playing() {
+    let app = "940201";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.steam_launches(2_100, app);
+    rig.game_runs(app, 2_100, 11_000);
+    rig.steam_removes(11_100, app);
+    rig.steam_attaches(14_050, app, 82);
+    rig.steam_removes(85_050, app);
+    let ended = rig.played_once(app);
+    // No second wait: the run that ended had an attach.
+    assert!(ended > 85_050 && ended <= 90_000, "ended {ended}");
+}
+
+/// The play of 2026-12-30 that Steam updated first.
+#[test]
+fn a_launch_after_an_update_is_playing_until_the_removal() {
+    let app = "940202";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.steam_launches(16_000, app);
+    rig.game_runs(app, 16_000, 22_500);
+    rig.steam_attaches(19_000, app, 82);
+    rig.steam_removes(76_000, app);
+    let ended = rig.played_once(app);
+    assert!(ended > 76_000 && ended <= 80_100, "ended {ended}");
+}
+
+/// A game quit after the start window ends at the same look as with no log to read, and Steam is never
+/// probed while the folder shows the game.
+#[test]
+fn a_game_quit_after_the_window_ends_as_it_did_without_the_log() {
+    let run = |app: &str, unreadable: bool| {
+        let rig = rig(app, vec![vec![]], vec![false]);
+        rig.world
+            .steam_log_unreadable
+            .store(unreadable, Ordering::SeqCst);
+        rig.steam_launches(2_100, app);
+        rig.game_runs(app, 2_100, 120_500);
+        rig.steam_removes(120_600, app);
+        let ended = rig.played_once(app);
+        (ended, rig.world.pgrep_runs.load(Ordering::SeqCst))
+    };
+    let (with_log, probes) = run("940203", false);
+    let (without_log, _) = run("940204", true);
+    assert_eq!(with_log, without_log);
+    assert_eq!(probes, 0);
+}
+
+/// The cost of waiting for a handover: an ordinary short game looks the same in the log, so one quit inside
+/// the start window is done 10 s after the first look that saw nothing (at 32 s).
+#[test]
+fn a_game_quit_inside_the_window_is_done_after_the_grace() {
+    let app = "940205";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.steam_launches(2_100, app);
+    rig.game_runs(app, 2_100, 30_500);
+    rig.steam_removes(30_600, app);
+    let ended = rig.played_once(app);
+    assert!((40_000..=44_000).contains(&ended), "ended {ended}");
+}
+
+/// A Steam that crashed logs no removal: with Steam gone, the run it left open holds nothing.
+#[test]
+fn a_crashed_steam_does_not_hold_playing() {
+    let app = "940206";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.world.steam_alive.store(false, Ordering::SeqCst);
+    rig.steam_launches(2_100, app);
+    rig.game_runs(app, 2_100, 20_500);
+    let ended = rig.played_once(app);
+    assert!(ended > 20_500 && ended <= 24_100, "ended {ended}");
+}
+
+/// Scans that keep failing do not end a game Steam's log lists; after the removal they do.
+#[test]
+fn failing_scans_do_not_end_a_game_steam_lists() {
+    let app = "940207";
+    let rig = rig(app, vec![vec![]], vec![false]);
+    rig.world.ps_fails.store(true, Ordering::SeqCst);
+    rig.steam_launches(2_100, app);
+    rig.steam_attaches(3_000, app, 82);
+    rig.steam_removes(60_000, app);
+    let ended = rig.played_once(app);
+    assert!(ended > 60_000 && ended <= 80_100, "ended {ended}");
 }
