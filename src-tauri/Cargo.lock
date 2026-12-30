@@ -1909,6 +1909,7 @@ dependencies = [
  "gamelib-store",
  "gamelib-testutil",
  "gamelib-wine",
+ "memchr",
  "serde",
  "serde_json",
  "sha2",
