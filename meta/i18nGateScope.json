@@ -308,6 +308,7 @@
     "src/frontend/screens/Settings/components/WrappersTable.tsx",
     "src/frontend/screens/Settings/components/index.ts",
     "src/frontend/screens/Settings/index.tsx",
+    "src/frontend/screens/Settings/sections/GamesSettings/ScriptsCard.tsx",
     "src/frontend/screens/Settings/sections/GamesSettings/SettingsCard.tsx",
     "src/frontend/screens/Settings/sections/GeneralSettings/index.tsx",
     "src/frontend/screens/Settings/sections/LogSettings/index.tsx",
