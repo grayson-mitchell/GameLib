@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-t3f: Verify says to restart Steam first for a game Steam has not loaded yet, live check passed
+Last activity: 2026-12-30 — Completed quick task 261230-tzd: bridged games can open steam:// links, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3005,6 +3005,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-t3y | After a move, an Epic title's old folder is deleted although a DLC is recorded there, and the DLC's record follows the game; live check owed | 2026-12-30 | 3c3ec1c4f7 | — | [261230-t3y-epic-move-dlc-records-follow-the-game-an](./quick/261230-t3y-epic-move-dlc-records-follow-the-game-an/) |
 | 261230-t3f | Verify says to restart Steam first for a game GameLib installed that the running Steam has not loaded yet; live check passed | 2026-12-30 | c766c30c04 | — | [261230-t3f-verify-says-restart-steam-first-for-a-ga](./quick/261230-t3f-verify-says-restart-steam-first-for-a-ga/) |
 | 261230-vmk | Godot games get nvapi64 disabled for their own exe under CrossOver, on every launch path; live check passed on Our Free World Demo, Overlooting owed | 2026-12-30 | f6f8440d76 | — | [261230-vmk-detect-godot-games-and-disable-nvapi64](./quick/261230-vmk-detect-godot-games-and-disable-nvapi64/) |
+| 261230-tzd | Bridged games can open steam:// links: every bridge launch registers winebrowser.exe for steam in a bottle without a handler; live check owed (All Will Fall Workshop button) | 2026-12-30 | b697d26666 | — | [261230-tzd-bridged-games-open-steam-links](./quick/261230-tzd-bridged-games-open-steam-links/) |
 
 ## Deferred Items
 
