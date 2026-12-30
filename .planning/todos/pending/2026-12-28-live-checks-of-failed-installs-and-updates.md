@@ -69,3 +69,17 @@ on offer)
 
 - Cancel, pause and resume an install; quit GameLib in the middle of one and start it again. Everything is as before: no
   failure is reported and the download carries on.
+
+## Results
+
+**2026-12-31, macOS, GOG (Racine, Windows build, a 2 GB test disk filled by a script during the download)**
+
+- Install with a full disk: passed. The notification named the full disk, the game was not recorded as installed, its files stayed.
+- Install again with space free (1.0.3), then Verify: passed, nothing wrong found.
+- Update 1.0.3 to 1.0.7 with a full disk: the notification named the full disk, the game stayed on 1.0.3 and the update stayed on offer.
+  `data.win` was left half-written, the known follow-up of 261228-8i2.
+- Found: with the auto-update on, the failed update was started again about every 10 seconds until there was space. Fixed in quick
+  261231-f25; its live check is still owed.
+- Update again with space free: ended as finished on 1.0.7. Verify and a start of the game are still owed.
+
+Still open: Epic and Amazon on macOS, cancel, pause and quit for each store, the Amazon Verify checks, and all of Windows and Linux.

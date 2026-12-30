@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T22:04:17.916Z"
+last_updated: "2026-12-30T22:13:19.837Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: 9718af3225b7f69d8e0db54846ca95d707df7ed4
+state_head: d4b32aac1e0843cf54ef49bf8dfb3fc8aba109c1
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-31 — Completed quick task 261231-f3g: the game page says a bridged Auto-Cloud game's saves do not sync
+Last activity: 2026-12-31 — Completed quick task 261231-f25: a failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -3014,6 +3014,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261231-cdj | Uninstall names what else a bridge bottle holds, can keep the bottle, and refuses if it changed; live checks owed | 2026-12-31 | af9968a1e5 | live checks owed | [261231-cdj-warn-before-uninstall-deletes-a-bridge-b](./quick/261231-cdj-warn-before-uninstall-deletes-a-bridge-b/) |
 | 340 | Say Steam is updating while it still prepares the update (todo 2026-12-30-steam-preparing-an-update) | 2026-12-31 | bebcd66efe | — | — |
 | 261231-f3g | The game page says that a bridged Auto-Cloud game's saves do not sync; look in the running app owed | 2026-12-31 | 9718af3225 | — | [261231-f3g-say-on-the-game-page-that-a-bridged-game](./quick/261231-f3g-say-on-the-game-page-that-a-bridged-game/) |
+| 261231-f25 | A failed or cancelled Epic, GOG or Amazon update is no longer started again by the auto-update | 2026-12-31 | d4b32aac1e | live check owed | [261231-f25-stop-the-endless-auto-update-loop-after-](./quick/261231-f25-stop-the-endless-auto-update-loop-after-/) |
 
 ## Deferred Items
 
