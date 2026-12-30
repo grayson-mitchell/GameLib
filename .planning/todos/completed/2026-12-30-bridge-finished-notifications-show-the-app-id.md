@@ -34,7 +34,7 @@ Read the library record first and then the metadata record, as the `title` near 
 shared function. With neither, use the "A game" text of quick 261227-hqe and never the app id. Test with a metadata
 record that has no title.
 
-## Fixed 2026-12-30 in `3560a330e0` (quick 261230-qzt), live check owed
+## Fixed 2026-12-30 in `3560a330e0` (quick 261230-qzt), live check passed
 
 The title comes from the library record, then the metadata record; with neither the notification says "A game". The two
 places in `steambridge_dispatch.rs` call the same function, so they are fixed too: the waiting notice had an empty title,
@@ -42,3 +42,7 @@ and the launch head's notices and dialogs had the app id.
 
 **Live check (macOS):** install or update any bridge game and let it finish. The "finished" notification must show the
 game's name. Under `pnpm tauri:dev` notifications can be hidden, because they go to Terminal.
+
+## Closed 2026-12-30: the live check passed on macOS
+
+The operator installed Avernum 6 (206060) over the bridge; the "finished" notification showed its name.
