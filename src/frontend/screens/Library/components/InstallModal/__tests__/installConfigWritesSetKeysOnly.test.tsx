@@ -17,6 +17,7 @@ import SideloadDialog from '../SideloadDialog'
 import InstallOverlay from 'frontend/screens/ConsoleMode/InstallOverlay'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
+import { getInstallInfo } from 'frontend/helpers'
 
 /**
  * D-981-01 (98.1-08): an install dialog saves only the keys its own controls set, so every global setting it did not
@@ -25,6 +26,9 @@ import useUiState from 'frontend/state/uiState'
  * Nothing is mocked. The real stores, helpers and preload run, and the backend is faked at the one seam the Tauri
  * runtime injects, `__TAURI_INTERNALS__.invoke`, so each assertion is on the channel and arguments that leave the
  * renderer.
+ *
+ * Quick 261230-qo8: the same harness also covers the add-on list an install sends. legendary answers `app_name: null`
+ * for an owned add-on with nothing to install, and the shell refuses a call that carries one.
  */
 
 // Empty resources: t(key, default) returns the English default.
@@ -472,4 +476,77 @@ describe('a save that fails', () => {
     expect(argsOf('install')).toHaveLength(1)
     expect(onDismiss).toHaveBeenCalled()
   })
+})
+
+/** Quick 261230-qo8: an owned add-on with no app name has nothing to install, and `[null]` is refused by the shell. */
+describe('an add-on with no app name', () => {
+  const namelessTitle = "Spacer's Choice Upgrade Path audience"
+  const nameless = { app_name: null, title: namelessTitle, installable: [] }
+  const named = { app_name: 'addon', title: 'A Named Add-on' }
+
+  const installInfoWith = (owned_dlc: unknown[]) => () => ({
+    game: { owned_dlc },
+    manifest: { disk_size: 100, download_size: 50 }
+  })
+
+  const sentDlcs = () =>
+    argsOf('install').map(
+      (args) => (args[0] as { installDlcs: unknown[] }).installDlcs
+    )
+
+  const allDlcsSwitch = () =>
+    document.getElementById('allDlcsSwitch') as HTMLInputElement | null
+
+  test('is neither listed nor sent, and the named one is selected', async () => {
+    answers.getInstallInfo = installInfoWith([nameless, named])
+    const { view } = await mountDownload()
+
+    expect(view.getByText(named.title)).toBeTruthy()
+    expect(view.queryByText(namelessTitle)).toBeNull()
+    expect(allDlcsSwitch()?.checked).toBe(true)
+
+    await press(view.getByText('button.install'))
+    expect(sentDlcs()).toEqual([['addon']])
+  })
+
+  test('on its own shows no add-on list and sends an empty selection', async () => {
+    answers.getInstallInfo = installInfoWith([nameless])
+    const { view } = await mountDownload()
+
+    expect(allDlcsSwitch()).toBeNull()
+    expect(view.queryByText(namelessTitle)).toBeNull()
+
+    await press(view.getByText('button.install'))
+    expect(sentDlcs()).toEqual([[]])
+  })
+
+  test('getInstallInfo leaves out an empty or missing app name too', async () => {
+    const other = { app_name: 'other', title: 'Another' }
+    answers.getInstallInfo = installInfoWith([
+      named,
+      nameless,
+      { app_name: '', title: 'Empty' },
+      { title: 'Missing' },
+      other
+    ])
+
+    await expect(
+      getInstallInfo('game', 'legendary', 'Windows')
+    ).resolves.toEqual(installInfoWith([named, other])())
+  })
+
+  test.each([
+    ['null', null],
+    ['no game', { manifest: { disk_size: 1 } }],
+    ['no owned_dlc', { game: { title: 'A Game' } }]
+  ])(
+    'getInstallInfo returns an answer with %s as it was',
+    async (_arm, info) => {
+      answers.getInstallInfo = () => info
+
+      await expect(
+        getInstallInfo('game', 'legendary', 'Windows')
+      ).resolves.toEqual(info)
+    }
+  )
 })

@@ -90,12 +90,27 @@ const getInstallInfo = async (
   build?: string,
   branch?: string
 ): Promise<InstallInfo | null> => {
-  return window.api.getInstallInfo(
+  const info = await window.api.getInstallInfo(
     appName,
     runner,
     handleRunnersPlatforms(installPlatform, runner),
     build,
     branch
+  )
+  if (info && 'game' in info) leaveOutNamelessAddOns(info.game)
+  return info
+}
+
+/**
+ * Drops, in place, every owned add-on with no app name. It has nothing to install, and an install call that carries a
+ * null in its add-on list is refused. Every screen reads `owned_dlc` through `getInstallInfo`, so this is the one place.
+ */
+function leaveOutNamelessAddOns(game: {
+  owned_dlc?: Array<{ app_name: string }>
+}): void {
+  if (!game.owned_dlc) return
+  game.owned_dlc = game.owned_dlc.filter(
+    (dlc) => typeof dlc.app_name === 'string' && dlc.app_name !== ''
   )
 }
 
