@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T00:25:51.214Z"
+last_updated: "2026-12-30T03:38:28.449Z"
 last_activity: 2026-12-29
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: bdcc750baf781dfb67cdd93c8e492817cb3012a4
+state_head: fb7fee5082af8627b339dfe3e45e19535f1fe2dc
 progress:
   total_phases: 48
   completed_phases: 33
@@ -2993,6 +2993,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-f4k | The 32-bit Steam shim exports the eight names Portal and other Source engine games import | 2026-12-30 | (this commit) | Live check passed | [261230-f4k-x86-shim-source-engine-exports](./quick/261230-f4k-x86-shim-source-engine-exports/) |
 | 261230-k7s | `CheckFileSignature` completes as a failed call, so Portal no longer freezes at startup | 2026-12-30 | (this commit) | Live check passed | [261230-k7s-check-file-signature-completes](./quick/261230-k7s-check-file-signature-completes/) |
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
+| 261230-zbz | Clear the zbus, zvariant and zip advisories; the updater is built without its zip feature | 2026-12-30 | fb7fee5082 | Tests pass; not run live | [261230-zbz-zbus-zvariant-and-updater-zip](./quick/261230-zbz-zbus-zvariant-and-updater-zip/) |
 
 ## Deferred Items
 
