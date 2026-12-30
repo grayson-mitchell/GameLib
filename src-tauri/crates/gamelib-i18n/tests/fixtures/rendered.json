@@ -129,12 +129,12 @@
   {
     "language": "",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "",
@@ -565,12 +565,12 @@
   {
     "language": "ar",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ar",
@@ -1001,12 +1001,12 @@
   {
     "language": "az",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "az",
@@ -1437,12 +1437,12 @@
   {
     "language": "be",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "be",
@@ -1873,12 +1873,12 @@
   {
     "language": "bg",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "bg",
@@ -2309,12 +2309,12 @@
   {
     "language": "bs",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "bs",
@@ -2745,12 +2745,12 @@
   {
     "language": "ca",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ca",
@@ -3181,12 +3181,12 @@
   {
     "language": "cs",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "cs",
@@ -3617,12 +3617,12 @@
   {
     "language": "de",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "de",
@@ -4053,12 +4053,12 @@
   {
     "language": "el",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "el",
@@ -4489,12 +4489,12 @@
   {
     "language": "en",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "en",
@@ -4925,12 +4925,12 @@
   {
     "language": "es",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "es",
@@ -5361,12 +5361,12 @@
   {
     "language": "et",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "et",
@@ -5797,12 +5797,12 @@
   {
     "language": "eu",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "eu",
@@ -6233,12 +6233,12 @@
   {
     "language": "fa",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "fa",
@@ -6669,12 +6669,12 @@
   {
     "language": "fi",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "fi",
@@ -7105,12 +7105,12 @@
   {
     "language": "fr",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "fr",
@@ -7541,12 +7541,12 @@
   {
     "language": "ga",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ga",
@@ -7977,12 +7977,12 @@
   {
     "language": "gl",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "gl",
@@ -8413,12 +8413,12 @@
   {
     "language": "he",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "he",
@@ -8849,12 +8849,12 @@
   {
     "language": "hr",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "hr",
@@ -9285,12 +9285,12 @@
   {
     "language": "hu",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "hu",
@@ -9721,12 +9721,12 @@
   {
     "language": "id",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "id",
@@ -10157,12 +10157,12 @@
   {
     "language": "it",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "it",
@@ -10593,12 +10593,12 @@
   {
     "language": "ja",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ja",
@@ -11029,12 +11029,12 @@
   {
     "language": "ko",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ko",
@@ -11465,12 +11465,12 @@
   {
     "language": "lt",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "lt",
@@ -11901,12 +11901,12 @@
   {
     "language": "ml",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ml",
@@ -12337,12 +12337,12 @@
   {
     "language": "nb_NO",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "nb_NO",
@@ -12773,12 +12773,12 @@
   {
     "language": "nb-NO",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "nb-NO",
@@ -13209,12 +13209,12 @@
   {
     "language": "nl",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "nl",
@@ -13645,12 +13645,12 @@
   {
     "language": "pl",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "pl",
@@ -14081,12 +14081,12 @@
   {
     "language": "pt",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "pt",
@@ -14517,12 +14517,12 @@
   {
     "language": "pt_BR",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "pt_BR",
@@ -14953,12 +14953,12 @@
   {
     "language": "pt-BR",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "pt-BR",
@@ -15389,12 +15389,12 @@
   {
     "language": "ro",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ro",
@@ -15825,12 +15825,12 @@
   {
     "language": "ru",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ru",
@@ -16261,12 +16261,12 @@
   {
     "language": "sk",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "sk",
@@ -16697,12 +16697,12 @@
   {
     "language": "sr",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "sr",
@@ -17133,12 +17133,12 @@
   {
     "language": "sv",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "sv",
@@ -17569,12 +17569,12 @@
   {
     "language": "ta",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "ta",
@@ -18005,12 +18005,12 @@
   {
     "language": "tr",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "tr",
@@ -18441,12 +18441,12 @@
   {
     "language": "uk",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "uk",
@@ -18877,12 +18877,12 @@
   {
     "language": "vi",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "vi",
@@ -19313,12 +19313,12 @@
   {
     "language": "xx",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "xx",
@@ -19749,12 +19749,12 @@
   {
     "language": "zh_Hans",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "zh_Hans",
@@ -20185,12 +20185,12 @@
   {
     "language": "zh_Hant",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "zh_Hant",
@@ -20621,12 +20621,12 @@
   {
     "language": "zh-Hans",
     "key": "gamelib:steam.uninstall.copySurvives",
-    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+    "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
     "params": {
       "removed": "Mac Steam",
       "survivor": "Steam bridge"
     },
-    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too."
+    "rendered": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again."
   },
   {
     "language": "zh-Hans",

@@ -583,9 +583,6 @@
             "resumeInstallHint": "Instalace není dokončena — pokračujte ve stahování v GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Tímto se odstraní každá nainstalovaná kopie této hry ve všech umístěních instalace. Tuto akci nelze vrátit zpět.",
-            "removeAllCopiesConfirmTitle": "Odstranit všechny kopie?",
-            "removeAllCopiesLabel": "Odstranit všechny kopie…"
         },
         "update": {
             "branchUnknown": "GameLib nevidí větev {{branch}} hry {{title}}, takže ji nemůže aktualizovat.",

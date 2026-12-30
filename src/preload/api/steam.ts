@@ -16,6 +16,9 @@ export const listSteamLibraryTargets = makeHandlerInvoker('listSteamLibraryTarge
 export const getSteamInstallAppTargets = makeHandlerInvoker('getSteamInstallAppTargets')
 // quick 261106-s3n: backend-authoritative "GameLib deletes this Steam game" verdict.
 export const getSteamDeleteRoute = makeHandlerInvoker('getSteamDeleteRoute')
+// quick 261230-l5r: the Steam installs of a title, for "Remove all Steam installs".
+/** @public reached only as `window.api.getSteamInstallCopies` through the preload api bundle, which knip cannot trace */
+export const getSteamInstallCopies = makeHandlerInvoker('getSteamInstallCopies')
 export const logoutSteam = makeListenerCaller('logoutSteam')
 
 // Phase 17 (17-04): dedicated Steam CrossOver bottle provisioning + status.

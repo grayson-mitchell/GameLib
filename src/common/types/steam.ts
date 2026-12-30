@@ -387,6 +387,21 @@ interface SteamExtraInfo extends ExtraInfo {
   steamLastPlayed?: number
 }
 
+/**
+ * One Steam install of a title, as `getSteamInstallCopies` lists it and `steamRemoveAllCopies` takes it back.
+ */
+export interface SteamInstallCopy {
+  source: 'native' | 'bottle' | 'bridge'
+  /** The folder on disk. */
+  installPath: string
+  /** The bottle that is deleted with this install, or `null` when no bottle goes. */
+  bottle: string | null
+  /** Another game uses the folder: only Steam's record of this game is removed. */
+  folderShared: boolean
+  /** Steam removes this install, after its own confirmation (`native` only). */
+  steamAsks: boolean
+}
+
 /** @public Declared here and pinned to this file by common/__tests__/typesHomes.test.ts. */
 export interface SteamInstalledInfo extends InstalledInfo {
   // steam-startup-resume-crash (2026-07-18) / D-04 softened: set true when

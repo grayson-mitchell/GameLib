@@ -336,3 +336,21 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+/* The body of "Remove all Steam installs?", shown in the app's dialog. */
+.steamInstallsConfirm {
+  text-align: start;
+}
+
+.steamInstallsConfirm__list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.steamInstallsConfirm__path {
+  overflow-wrap: anywhere;
+  font-family: monospace;
+  user-select: text;
+}

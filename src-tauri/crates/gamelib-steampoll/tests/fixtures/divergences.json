@@ -1,1 +1,62 @@
-[]
+[
+  {
+    "dv": "DV-80-03",
+    "scenario": "uninstall-copy-survives",
+    "recordIndex": 3,
+    "tsRecord": {
+      "notify": {
+        "title": "Test Game",
+        "body": "Removed the Mac Steam copy. A Windows Steam (CrossOver) copy is still installed — use Remove all copies… to remove it too.",
+        "key": "gamelib:steam.uninstall.copySurvives",
+        "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+        "params": {
+          "removed": "Mac Steam",
+          "survivor": "Windows Steam (CrossOver)"
+        }
+      }
+    },
+    "rustRecord": {
+      "notify": {
+        "title": "Test Game",
+        "body": "Removed the Mac Steam copy. A Windows Steam (CrossOver) copy is still installed. To remove it too, uninstall the game again.",
+        "key": "gamelib:steam.uninstall.copySurvives",
+        "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
+        "params": {
+          "removed": "Mac Steam",
+          "survivor": "Windows Steam (CrossOver)"
+        }
+      }
+    },
+    "reason": "quick 261230-l5r: the survivor notice no longer names a button. It sent the user to \"Remove all copies\", which is now \"Remove all Steam installs\" and shows only with more than one install, so after an ordinary uninstall that leaves one it is hidden. Uninstalling again removes the survivor, because the library entry then points at it."
+  },
+  {
+    "dv": "DV-80-03",
+    "scenario": "uninstall-bridge-authoritative",
+    "recordIndex": 3,
+    "tsRecord": {
+      "notify": {
+        "title": "Test Game",
+        "body": "Removed the Mac Steam copy. A Steam bridge copy is still installed — use Remove all copies… to remove it too.",
+        "key": "gamelib:steam.uninstall.copySurvives",
+        "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed — use Remove all copies… to remove it too.",
+        "params": {
+          "removed": "Mac Steam",
+          "survivor": "Steam bridge"
+        }
+      }
+    },
+    "rustRecord": {
+      "notify": {
+        "title": "Test Game",
+        "body": "Removed the Mac Steam copy. A Steam bridge copy is still installed. To remove it too, uninstall the game again.",
+        "key": "gamelib:steam.uninstall.copySurvives",
+        "default": "Removed the {{removed}} copy. A {{survivor}} copy is still installed. To remove it too, uninstall the game again.",
+        "params": {
+          "removed": "Mac Steam",
+          "survivor": "Steam bridge"
+        }
+      }
+    },
+    "reason": "quick 261230-l5r: the survivor notice no longer names a button. It sent the user to \"Remove all copies\", which is now \"Remove all Steam installs\" and shows only with more than one install, so after an ordinary uninstall that leaves one it is hidden. Uninstalling again removes the survivor, because the library entry then points at it."
+  }
+]

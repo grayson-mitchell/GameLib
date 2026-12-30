@@ -565,9 +565,6 @@
             "resumeInstallHint": "インストールが未完了です — GameLibでダウンロードを再開してください"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "すべてのインストール先にあるこのゲームのインストール済みコピーがすべて削除されます。この操作は元に戻せません。",
-            "removeAllCopiesConfirmTitle": "すべてのコピーを削除しますか？",
-            "removeAllCopiesLabel": "すべてのコピーを削除…"
         },
         "update": {
             "branchUnknown": "GameLibは{{title}}の{{branch}}ブランチを参照できないため、アップデートできません。",

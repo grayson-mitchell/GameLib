@@ -544,9 +544,6 @@
             "resumeInstallHint": "Paigaldamine pooleli — jätkake allalaadimist GameLib'is"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "See eemaldab kõik selle mängu paigaldatud koopiad kõigist paigalduskohtadest. Seda ei saa tagasi võtta.",
-            "removeAllCopiesConfirmTitle": "Eemaldada kõik koopiad?",
-            "removeAllCopiesLabel": "Eemalda kõik koopiad…"
         },
         "update": {
             "branchUnknown": "GameLib ei näe mängu {{title}} haru {{branch}}, seega ei saa seda uuendada.",

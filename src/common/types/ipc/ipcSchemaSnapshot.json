@@ -1,6 +1,6 @@
 {
   "generatedBy": "meta/genIpcContract.ts",
-  "channelCount": 228,
+  "channelCount": 229,
   "channels": [
     {
       "channel": "abort",
@@ -1125,6 +1125,21 @@
         }
       ],
       "returns": "{ installAppRoute: boolean, libraries: SteamLibraryTarget[] }"
+    },
+    {
+      "channel": "getSteamInstallCopies",
+      "kind": "invoke",
+      "owner": "native",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed reply and reads nothing; so do every platform but macOS and every failure"
+        }
+      ],
+      "returns": "{ copies: SteamInstallCopy[] }"
     },
     {
       "channel": "getSteamInstallSize",

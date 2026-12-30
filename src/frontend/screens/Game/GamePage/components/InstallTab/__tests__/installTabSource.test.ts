@@ -313,10 +313,17 @@ describe('Install tab source gates', () => {
     expect(decision).toContain('.getSteamDeleteRoute(appName)')
     expect(decision).toContain('.catch(() => CLOSED_STEAM_DELETE_ROUTE)')
     expect(decision).toContain('steamUninstallNeedsConfirm(route)')
-    expect(hook).toMatch(
-      /showDialogModal\(\{[\s\S]*removeAllCopiesConfirmTitle/
-    )
+    expect(hook).toMatch(/showDialogModal\(\{[\s\S]*removeAllInstallsTitle/)
+    expect(hook).toContain('createElement(SteamInstallsConfirm')
     expect(hook).toContain('steamRemoveAllCopies')
+  })
+
+  it('the tab asks for the Steam installs on a Mac only and gates the button on their count (quick 261230-l5r)', () => {
+    const tab = read(TAB_DIR, 'index.tsx')
+    expect(tab).toMatch(
+      /useSteamInstalls\(gameInfo, \{\s*enabled:\s*is\.mac &&/
+    )
+    expect(tab).toContain('steamInstallCount: steamInstalls.installs.length')
   })
 
   it('no fact or switch row calls window.api.uninstall; the danger zone hook alone does (D-01)', () => {

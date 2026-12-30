@@ -574,9 +574,6 @@
             "resumeInstallHint": "ההתקנה לא הושלמה — המשך את ההורדה ב-GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "פעולה זו תסיר את כל העותקים המותקנים של משחק זה מכל מיקומי ההתקנה. לא ניתן לבטל פעולה זו.",
-            "removeAllCopiesConfirmTitle": "להסיר את כל העותקים?",
-            "removeAllCopiesLabel": "הסר את כל העותקים…"
         },
         "update": {
             "branchUnknown": "GameLib לא רואה את הענף {{branch}} של {{title}}, ולכן לא יכול לעדכן אותו.",

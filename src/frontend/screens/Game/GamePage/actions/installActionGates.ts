@@ -64,6 +64,8 @@ export interface InstallActionGateInput {
   hasChangelog: boolean
   cloudSavesAvailable: boolean
   settingFolder?: boolean
+  /** How many Steam installs `getSteamInstallCopies` read; 0 while unknown. */
+  steamInstallCount: number
 }
 
 /**
@@ -99,7 +101,8 @@ export function installActionGates({
   hasWinePrefix,
   hasChangelog,
   cloudSavesAvailable,
-  settingFolder
+  settingFolder,
+  steamInstallCount
 }: InstallActionGateInput): Record<InstallActionId, InstallActionGate> {
   // The same two derivations the old ⋮ menu used.
   const isSideloaded = !hasCapability(runner, 'hasStoreCatalog')
@@ -163,7 +166,11 @@ export function installActionGates({
     syncNow: conflicting(isInstalled && cloudSavesAvailable),
     openSaves: unaffected(isInstalled && cloudSavesAvailable),
     uninstall: conflicting(isInstalled),
-    removeAllCopies: conflicting(isInstalled && isSteam),
+    // quick 261230-l5r: only with more than one Steam install (native, GameLibSteam bottle, own
+    // bridge bottle). With one, Uninstall removes it.
+    removeAllCopies: conflicting(
+      isInstalled && isSteam && steamInstallCount > 1
+    ),
     locate,
     // Third-party managed games are not excluded: their rows render too.
     optInDlc: conflicting(isInstalled && isSteam)

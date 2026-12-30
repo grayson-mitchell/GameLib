@@ -565,9 +565,6 @@
             "resumeInstallHint": "ติดตั้งไม่เสร็จสมบูรณ์ — ดำเนินการดาวน์โหลดต่อใน GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "การดำเนินการนี้จะลบสำเนาที่ติดตั้งไว้ของเกมนี้ทั้งหมดในทุกตำแหน่งติดตั้ง ไม่สามารถย้อนกลับได้",
-            "removeAllCopiesConfirmTitle": "ลบทุกสำเนาหรือไม่?",
-            "removeAllCopiesLabel": "ลบทุกสำเนา…"
         },
         "update": {
             "branchUnknown": "GameLib มองไม่เห็นสาขา {{branch}} ของ {{title}} จึงอัปเดตไม่ได้",

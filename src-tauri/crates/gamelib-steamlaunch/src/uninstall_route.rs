@@ -44,6 +44,11 @@
 //! Shutdown (D-19): the op holds a Registrant while it runs. Nothing here spawns or sleeps except
 //! through the process probe and the adoption read (bounded `Helper` probes).
 
+use std::path::{Component, Path};
+
+use gamelib_steaminstall::bridge_facts::{bottle_dir, bridge_bottle_name_for};
+use gamelib_steaminstall::delete::copy_install_root;
+use gamelib_steampoll::acf_state::AcfSource;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -160,6 +165,134 @@ pub fn native_rule(
     } else {
         NativeRule::Steam
     }
+}
+
+/// One Steam install of a title, as [`steam_installs`] found it.
+///
+/// `Debug` is written by hand: the path holds the user's name (T-28-04).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SteamInstall {
+    /// Which of the three: the Steam library, the shared `GameLibSteam` bottle or the title's bridge bottle.
+    pub source: AcfSource,
+    /// The folder, as the manifest places it: what the confirmation names and what the sweep compares.
+    pub install_path: String,
+    /// The bottle's name when the whole bottle goes with this install. Only for a `bridge` install whose
+    /// folder is not shared and lies inside the title's own bottle; the shared Steam bottle always stays.
+    pub bottle: Option<String>,
+    /// Another manifest of the same library uses the folder: only Steam's record of this game goes, and the
+    /// folder and any bottle stay.
+    pub folder_shared: bool,
+    /// Steam removes this install, after its own box (`native` only).
+    pub steam_asks: bool,
+}
+
+impl std::fmt::Debug for SteamInstall {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SteamInstall")
+            .field("source", &self.source)
+            .field("bottle", &self.bottle)
+            .field("folder_shared", &self.folder_shared)
+            .field("steam_asks", &self.steam_asks)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The one list of the Steam installs of a title: the button, its confirmation and the sweep all use it, so
+/// that what is shown and what is deleted cannot drift apart. It reads and starts no process (on macOS,
+/// which is the only place with anything to list).
+///
+/// Off macOS there are no bottles, so the answer is empty before anything is read. `None` when the list
+/// could not be read at all (no poll roots, a failed or unreadable enumeration): that is never "no
+/// installs". An entry that cannot be read, that is not `<steamapps>/common/<one folder>`, or whose
+/// shared-folder question fails is left out: an unreadable fact never adds an install and never widens a
+/// deletion.
+pub fn steam_installs(
+    ctx: &LaunchCtx,
+    host: &InstallHost,
+    app_id: &str,
+) -> Option<Vec<SteamInstall>> {
+    if ctx.platform != "darwin" {
+        return Some(Vec::new());
+    }
+    let roots = route::poll_roots(ctx, &host.route, app_id)?;
+    let reply = ctx
+        .poll
+        .op(
+            "steampoll_acf_enumerate_copies",
+            json!({ "roots": roots, "appId": app_id }),
+        )
+        .ok()?;
+    let mut installs = Vec::new();
+    for entry in reply.as_array()? {
+        match steam_install(ctx, host, app_id, entry) {
+            Ok(install) => installs.push(install),
+            Err(why) => log::warn!("steam-installs: {app_id} one install left out ({why})"),
+        }
+    }
+    Some(installs)
+}
+
+/// One enumerated entry as a [`SteamInstall`], or a fixed word saying why it is left out.
+fn steam_install(
+    ctx: &LaunchCtx,
+    host: &InstallHost,
+    app_id: &str,
+    entry: &Value,
+) -> Result<SteamInstall, &'static str> {
+    let source = entry
+        .get("source")
+        .and_then(|source| AcfSource::deserialize(source).ok())
+        .ok_or("source")?;
+    let install_path = entry
+        .get("installPath")
+        .and_then(Value::as_str)
+        .filter(|path| !path.is_empty())
+        .ok_or("path")?;
+    // The same placement the remover's pre-check demands: what cannot be removed is not listed.
+    copy_install_root(install_path).ok_or("placement")?;
+    let folder = Path::new(install_path);
+    let (Some(steamapps), Some(name)) = (
+        folder.parent().and_then(Path::parent),
+        folder.file_name().and_then(|name| name.to_str()),
+    ) else {
+        return Err("placement");
+    };
+    let others = ctx
+        .poll
+        .op(
+            "steampoll_acf_find_other_manifests",
+            json!({
+                "steamappsDir": steamapps.to_string_lossy(),
+                "installdir": name,
+                "appId": app_id,
+            }),
+        )
+        .map_err(|_| "shared-folder")?;
+    let folder_shared = !others.as_array().ok_or("shared-folder")?.is_empty();
+    let bottle = (source == AcfSource::Bridge && !folder_shared)
+        .then(|| bridge_bottle_name_for(app_id))
+        .flatten()
+        .filter(|own| {
+            // Component by component: a sibling bottle's name may start with this one's, and a `..` would
+            // leave the bottle.
+            !folder.components().any(|c| c == Component::ParentDir)
+                && folder.starts_with(bottle_dir(&ctx.paths.home, own))
+        });
+    let steam_asks = source == AcfSource::Native
+        && native_rule(
+            ctx,
+            &host.adoption,
+            app_id,
+            route::native_delete_enabled(ctx),
+        ) == NativeRule::Steam;
+    Ok(SteamInstall {
+        source,
+        install_path: install_path.to_string(),
+        bottle,
+        folder_shared,
+        steam_asks,
+    })
 }
 
 /// `uninstall(game, args)` for the native root (see the module table). `host` is the per-boot host the

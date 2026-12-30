@@ -574,9 +574,6 @@
             "resumeInstallHint": "Instalacija nedovršena — nastavi preuzimanje u GameLib-u"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Ovo uklanja svaku instaliranu kopiju ove igre na svim lokacijama instalacije. Ova radnja se ne može poništiti.",
-            "removeAllCopiesConfirmTitle": "Ukloniti sve kopije?",
-            "removeAllCopiesLabel": "Ukloni sve kopije…"
         },
         "update": {
             "branchUnknown": "GameLib ne vidi granu {{branch}} igre {{title}}, pa je ne može ažurirati.",

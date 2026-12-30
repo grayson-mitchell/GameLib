@@ -565,9 +565,6 @@
             "resumeInstallHint": "ინსტალაცია არასრულია — გააგრძელეთ ჩამოტვირთვა GameLib-ში"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "ეს წაშლის ამ თამაშის ყველა დაინსტალირებულ ასლს ყველა ინსტალაციის მდებარეობიდან. ამის დაბრუნება შეუძლებელია.",
-            "removeAllCopiesConfirmTitle": "წავშალო ყველა ასლი?",
-            "removeAllCopiesLabel": "ყველა ასლის წაშლა…"
         },
         "update": {
             "branchUnknown": "GameLib ვერ ხედავს {{title}}-ის {{branch}} ბრანჩს, ამიტომ ვერ განაახლებს მას.",

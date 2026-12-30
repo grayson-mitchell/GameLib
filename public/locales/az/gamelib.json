@@ -565,9 +565,6 @@
             "resumeInstallHint": "Quraşdırma tamamlanmayıb — yükləməni GameLib-də davam etdirin"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Bu, bütün quraşdırma yerlərindəki bu oyunun hər bir quraşdırılmış nüsxəsini siləcək. Bu geri qaytarıla bilməz.",
-            "removeAllCopiesConfirmTitle": "Bütün nüsxələr silinsin?",
-            "removeAllCopiesLabel": "Bütün nüsxələri sil…"
         },
         "update": {
             "branchUnknown": "GameLib {{title}} oyununun {{branch}} budağını görə bilmir, ona görə onu yeniləyə bilmir.",

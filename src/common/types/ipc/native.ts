@@ -77,6 +77,7 @@ import type {
   SteamBridgeRouteReason,
   SteamBridgeRouteVerdict,
   SteamDirectLaunchView,
+  SteamInstallCopy,
   SteamOptInDlcInfo,
   SteamUpdateInfo,
   SteamUserData
@@ -915,6 +916,11 @@ export interface NativeAsync {
   getSteamDeleteRoute: (
     appName?: string | null
   ) => Promise<{ gamelibDelete: boolean; delegated: boolean }>
+  // The Steam installs of a title (native, GameLibSteam bottle, own bridge bottle), for "Remove all Steam
+  // installs" (macOS only). Anything that cannot be read answers `{ copies: [] }`.
+  getSteamInstallCopies: (
+    appName: string
+  ) => Promise<{ copies: SteamInstallCopy[] }>
   // Phase 92.3 (92.3-11): the save-sync dialog's default save location for a title, answered by the Rust `app-shell` slice. Legendary
   // answers the path legendary computes (an empty text when it stored none), GOG answers the title's `{ name, location }` list (the
   // Documents folder is read by the shell, never sent), and every other runner answers `''`. `alreadyDefinedGogSaves` is read only for GOG.

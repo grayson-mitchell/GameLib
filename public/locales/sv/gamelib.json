@@ -565,9 +565,6 @@
             "resumeInstallHint": "Installationen är ofullständig — återuppta nedladdningen i GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Detta tar bort varje installerad kopia av spelet på alla installationsplatser. Detta kan inte ångras.",
-            "removeAllCopiesConfirmTitle": "Ta bort alla kopior?",
-            "removeAllCopiesLabel": "Ta bort alla kopior …"
         },
         "update": {
             "branchUnknown": "GameLib kan inte se {{branch}}-grenen för {{title}} och kan därför inte uppdatera det.",

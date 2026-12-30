@@ -565,9 +565,6 @@
             "resumeInstallHint": "Installation ikke fuldført — genoptag downloaden i GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Dette fjerner alle installerede kopier af dette spil på alle installationssteder. Dette kan ikke fortrydes.",
-            "removeAllCopiesConfirmTitle": "Fjern alle kopier?",
-            "removeAllCopiesLabel": "Fjern alle kopier…"
         },
         "update": {
             "branchUnknown": "GameLib kan ikke se {{branch}}-grenen af {{title}}, så spillet kan ikke opdateres.",

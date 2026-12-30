@@ -1568,6 +1568,48 @@ pub(crate) fn get_steam_delete_route(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> 
     })
 }
 
+/// `getSteamInstallCopies`'s closed reply: no install, so the button that needs two is not shown.
+fn closed_install_copies() -> Value {
+    json!({ "copies": [] })
+}
+
+/// `getSteamInstallCopies`'s tuple: exactly one string of at most 64 UTF-16 units.
+fn decode_install_copies_app_name(args: &[Value]) -> Result<String, ArgRejection> {
+    match args {
+        [] => Err(("(args)", "too_small")),
+        [Value::String(text)] if utf16_len(text) > 64 => Err(("0", "too_big")),
+        [Value::String(text)] => Ok(text.clone()),
+        [_] => Err(("0", "invalid_type")),
+        _ => Err(("(args)", "too_big")),
+    }
+}
+
+/// The native `getSteamInstallCopies` handler: the Steam installs of a title
+/// (`uninstall_route::steam_installs`, the one list), for the "Remove all Steam installs" button and its
+/// confirmation. Read only, and no process is started on macOS. A name that is not a numeric app id, any other
+/// platform and every failure answer the closed reply.
+pub(crate) fn get_steam_install_copies(_ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
+    Box::pin(async move {
+        const CHANNEL: &str = "getSteamInstallCopies";
+        let app_name = decode_install_copies_app_name(&args)
+            .map_err(|(path, code)| invalid_args(CHANNEL, &[path], &[code]))?;
+        drop(args);
+        let Some(app_id) = numeric_app_name(Some(&app_name)).map(str::to_string) else {
+            return Ok(closed_install_copies());
+        };
+        let out = run_native(CHANNEL, move |ctx, installed| {
+            install_copies_reply(ctx, installed, &app_id)
+        })
+        .await;
+        Ok(or_closed(out, closed_install_copies()))
+    })
+}
+
+fn install_copies_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
+    gamelib_steamlaunch::uninstall_route::steam_installs(ctx, &installed.hosts.install, app_id)
+        .map_or_else(closed_install_copies, |copies| json!({ "copies": copies }))
+}
+
 fn delete_route_reply(ctx: &LaunchCtx, installed: &Installed, app_id: &str) -> Value {
     delete_route_answer(
         || {
@@ -1639,6 +1681,8 @@ mod tests {
         probe: SpawnOutput,
         /// How many helpers were spawned.
         spawns: Arc<AtomicUsize>,
+        /// What the copy enumeration answers; `None`: every poll op fails.
+        copies: Option<Value>,
     }
 
     impl Fake {
@@ -1653,6 +1697,7 @@ mod tests {
                 settings: None,
                 probe: SpawnOutput::default(),
                 spawns: Arc::default(),
+                copies: None,
             }
         }
     }
@@ -1679,8 +1724,12 @@ mod tests {
         }
     }
     impl PollOps for Fake {
-        fn op(&self, _op: &str, _args: Value) -> Result<Value, String> {
-            Err("fake:poll".to_string())
+        fn op(&self, op: &str, _args: Value) -> Result<Value, String> {
+            match (op, &self.copies) {
+                ("steampoll_acf_enumerate_copies", Some(copies)) => Ok(copies.clone()),
+                ("steampoll_acf_find_other_manifests", Some(_)) => Ok(json!([])),
+                _ => Err("fake:poll".to_string()),
+            }
         }
     }
     impl InstallOps for Fake {
@@ -2252,6 +2301,7 @@ mod tests {
                 settings: None,
                 probe: SpawnOutput::default(),
                 spawns: Arc::default(),
+                copies: None,
             });
             ctx
         });
@@ -2919,6 +2969,76 @@ mod tests {
             native(get_steam_delete_route, vec![json!("570")]),
             Ok(closed)
         );
+    }
+
+    /// quick 261230-l5r: `getSteamInstallCopies` decodes exactly one string and fails closed to no install.
+    #[test]
+    fn steamlaunch_dispatch_install_copies_refuses_and_fails_closed() {
+        let closed = json!({ "copies": [] });
+        // Not a numeric app id: closed before anything is read (no boot needed).
+        for name in ["abc", "", "5;70"] {
+            assert_eq!(
+                native(get_steam_install_copies, vec![json!(name)]),
+                Ok(closed.clone()),
+                "{name}"
+            );
+        }
+        for (args, path, code) in [
+            (vec![json!(570)], "0", "invalid_type"),
+            (vec![Value::Null], "0", "invalid_type"),
+            (vec![], "(args)", "too_small"),
+            (vec![json!("570"), json!("570")], "(args)", "too_big"),
+            (vec![json!("1".repeat(65))], "0", "too_big"),
+        ] {
+            assert_refused(
+                native(get_steam_install_copies, args),
+                "getSteamInstallCopies",
+                path,
+                code,
+            );
+        }
+        // Never rejects: not ready is the closed reply.
+        assert_eq!(
+            native(get_steam_install_copies, vec![json!("570")]),
+            Ok(closed)
+        );
+    }
+
+    /// `getSteamInstallCopies` over the scripted hosts answers the crate's one list.
+    #[test]
+    fn steamlaunch_dispatch_install_copies_answers_the_list() {
+        let registry = OpRegistry::new(Shutdown::new());
+        let run = |platform: &'static str, copies: Option<Value>| {
+            let mut fake = Fake::new(Join::Launched);
+            fake.copies = copies;
+            fake.settings = Some(json!({
+                "defaultSteamPath": "/lib/Steam",
+                "enableSteamNativeDelete": true,
+            }));
+            let mut installed = scripted_over(fake);
+            installed.base.platform = platform;
+            run_native_core(
+                "getSteamInstallCopies",
+                Some(&installed),
+                &registry,
+                |ctx, i| install_copies_reply(ctx, i, "570"),
+            )
+            .expect("a reply")
+        };
+        let path = "/lib/Steam/steamapps/common/Dota";
+        let copies = json!([{ "source": "native", "installPath": path, "sizeOnDisk": "0" }]);
+        assert_eq!(
+            run("darwin", Some(copies.clone())),
+            json!({ "copies": [{
+                "source": "native",
+                "installPath": path,
+                "bottle": null,
+                "folderShared": false,
+                "steamAsks": false,
+            }] })
+        );
+        assert_eq!(run("darwin", None), json!({ "copies": [] }));
+        assert_eq!(run("linux", Some(copies)), json!({ "copies": [] }));
     }
 
     /// `getSteamDeleteRoute` over the scripted hosts: the library entry's install path in a library that the

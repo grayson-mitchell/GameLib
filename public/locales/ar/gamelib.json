@@ -601,9 +601,6 @@
             "resumeInstallHint": "التثبيت غير مكتمل — استأنف التنزيل في GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "يؤدي هذا إلى إزالة كل نسخة مثبتة من هذه اللعبة في جميع مواقع التثبيت. لا يمكن التراجع عن هذا الإجراء.",
-            "removeAllCopiesConfirmTitle": "إزالة جميع النسخ؟",
-            "removeAllCopiesLabel": "إزالة جميع النسخ…"
         },
         "update": {
             "branchUnknown": "لا يستطيع GameLib رؤية فرع {{branch}} للعبة {{title}}، لذلك لا يمكنه تحديثها.",

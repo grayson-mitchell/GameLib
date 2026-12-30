@@ -565,9 +565,6 @@
             "resumeInstallHint": "Installatie onvolledig — hervat de download in GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Dit verwijdert elke geïnstalleerde kopie van deze game op alle installatielocaties. Dit kan niet ongedaan worden gemaakt.",
-            "removeAllCopiesConfirmTitle": "Alle kopieën verwijderen?",
-            "removeAllCopiesLabel": "Alle kopieën verwijderen…"
         },
         "update": {
             "branchUnknown": "GameLib kan de {{branch}}-branch van {{title}} niet zien en kan het dus niet bijwerken.",

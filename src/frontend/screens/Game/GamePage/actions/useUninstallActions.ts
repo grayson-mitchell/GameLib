@@ -1,36 +1,44 @@
-import { useRef, useState } from 'react'
+import { createElement, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { hasCapability } from 'common/storeCapabilities'
 import type { GameInfo } from 'common/types'
+import type { SteamInstallCopy } from 'common/types/steam'
 import useLibraryState from 'frontend/state/libraryState'
 import useUiState from 'frontend/state/uiState'
 import { useRowAction } from './rowAction'
+import SteamInstallsConfirm from '../components/InstallTab/SteamInstallsConfirm'
+import type { SteamInstalls } from './useSteamInstalls'
 // The route classifier stays where the ⋮ menu keeps it; plan 09 moves it.
 import { uninstallNeedsConfirm } from './steamUninstallConfirm'
 
 /**
  * Phase 100 (D-01, D-11, D-13): the danger zone's Uninstall and Remove all
- * handlers, moved here from the ⋮ menu, which Phase 100 removed.
+ * Steam installs handlers, moved here from the ⋮ menu, which Phase 100 removed.
  *
  * Both keep their confirmations (D-13, T-100-17, T-100-18). A non-Steam game
  * always opens UninstallModal. For a Steam game `uninstallNeedsConfirm` decides
  * between UninstallModal and Steam's own dialog; a rejected or malformed route
  * reply fails closed, so the modal opens.
- * Remove all copies asks "Remove all copies?" and is the only path to
- * `steamRemoveAllCopies`.
+ * Remove all Steam installs asks the list again, then asks "Remove all Steam
+ * installs?" with that list in the box, and is the only path to
+ * `steamRemoveAllCopies` (quick 261230-l5r). The box never shows an old list.
  *
- * WR-05: Remove all copies runs through `useRowAction`, so a rejection, an
- * `error` answer or a refused root shows a failure under the danger zone and
- * reaches the log instead of becoming an unhandled rejection. A partial sweep
- * counts as a failure: a copy is still on disk (D-18). Retry goes back through
- * "Remove all copies?" (D-13), never straight to the invoke.
+ * WR-05: the sweep runs through `useRowAction`, so a rejection, an `error`
+ * answer or a refused root shows a failure under the danger zone and reaches the
+ * log instead of becoming an unhandled rejection. A partial sweep counts as a
+ * failure: an install is still on disk (D-18). Retry goes back through the box
+ * (D-13), never straight to the invoke, and opens it for even one remaining
+ * install.
  *
  * WR-05: Uninstall runs through a row on both routes. The delegated Steam
  * `window.api.uninstall` is awaited inside it, and UninstallModal runs its own
  * invoke through `runModalUninstall`. Retry is `startUninstall`, which asks
  * the route again.
  */
-export function useUninstallActions(gameInfo: GameInfo) {
+export function useUninstallActions(
+  gameInfo: GameInfo,
+  steamInstalls: SteamInstalls
+) {
   const { t } = useTranslation('gamepage')
   const { t: tGamelib } = useTranslation('gamelib')
   const refresh = useLibraryState((s) => s.refresh)
@@ -76,30 +84,28 @@ export function useUninstallActions(gameInfo: GameInfo) {
     return uninstallRow.run(uninstall)
   }
 
-  // quick-260821-le0 (Task 3): sweeps EVERY recorded install root for this
-  // Steam title in one confirmed action.
+  // quick-260821-le0 (Task 3): sweeps every Steam install of this title in one
+  // confirmed action.
   async function onRemoveAllCopiesYesClick() {
     await allCopiesRow.run(
       async () => {
         const result = await window.api.steamRemoveAllCopies(appName)
         await refresh(runner)
+        await steamInstalls.refresh()
         return result
       },
       (result) => Boolean(result.error) || result.refused > 0
     )
   }
 
-  function startRemoveAllCopies() {
+  function confirmRemoveAll(installs: SteamInstallCopy[]) {
     showDialogModal({
       showDialog: true,
       title: tGamelib(
-        'gamelib:steam.uninstall.removeAllCopiesConfirmTitle',
-        'Remove all copies?'
+        'gamelib:steam.uninstall.removeAllInstallsTitle',
+        'Remove all Steam installs?'
       ),
-      message: tGamelib(
-        'gamelib:steam.uninstall.removeAllCopiesConfirmMessage',
-        'This removes every installed copy of this game across all install locations. This cannot be undone.'
-      ),
+      message: createElement(SteamInstallsConfirm, { installs }),
       buttons: [
         { text: t('box.yes'), onClick: onRemoveAllCopiesYesClick },
         { text: t('box.no') }
@@ -107,9 +113,26 @@ export function useUninstallActions(gameInfo: GameInfo) {
     })
   }
 
+  // The list is asked before the box opens: a second click must not open two.
+  const asking = useRef(false)
+
+  async function askAndRemoveAll(retry: boolean) {
+    if (asking.current) return
+    asking.current = true
+    try {
+      const installs = await steamInstalls.refresh()
+      // The button needs two installs. Retry after a failure takes one: a
+      // partial sweep can leave just that.
+      if (installs.length >= (retry ? 1 : 2)) confirmRemoveAll(installs)
+      else if (retry && installs.length === 0) allCopiesRow.dismiss()
+    } finally {
+      asking.current = false
+    }
+  }
+
   return {
     startUninstall,
-    startRemoveAllCopies,
+    startRemoveAllCopies: () => askAndRemoveAll(false),
     uninstallFailed: uninstallRow.phase === 'failed',
     uninstallBusy: uninstallRow.phase === 'busy',
     // Retry asks the route again, so the modal still opens unless Steam's own
@@ -118,8 +141,8 @@ export function useUninstallActions(gameInfo: GameInfo) {
     runModalUninstall,
     removeAllCopiesFailed: allCopiesRow.phase === 'failed',
     removingAllCopies: allCopiesRow.phase === 'busy',
-    // Retry re-asks "Remove all copies?" (D-13).
-    retryRemoveAllCopies: startRemoveAllCopies,
+    // Retry asks the list again and reopens the box (D-13).
+    retryRemoveAllCopies: () => askAndRemoveAll(true),
     showUninstallModal,
     closeUninstallModal: () => setShowUninstallModal(false)
   }

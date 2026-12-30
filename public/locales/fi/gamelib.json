@@ -565,9 +565,6 @@
             "resumeInstallHint": "Asennus kesken — jatka latausta GameLibissä"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Tämä poistaa kaikki tämän pelin asennetut kopiot kaikista asennussijainneista. Tätä ei voi kumota.",
-            "removeAllCopiesConfirmTitle": "Poistetaanko kaikki kopiot?",
-            "removeAllCopiesLabel": "Poista kaikki kopiot…"
         },
         "update": {
             "branchUnknown": "GameLib ei näe pelin {{title}} {{branch}}-haaraa, joten se ei voi päivittää sitä.",

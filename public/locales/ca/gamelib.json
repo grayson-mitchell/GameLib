@@ -574,9 +574,6 @@
             "resumeInstallHint": "Instal·lació incompleta — reprèn la descàrrega a GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Això elimina totes les còpies instal·lades d'aquest joc a totes les ubicacions d'instal·lació. Aquesta acció no es pot desfer.",
-            "removeAllCopiesConfirmTitle": "Vols eliminar totes les còpies?",
-            "removeAllCopiesLabel": "Elimina totes les còpies…"
         },
         "update": {
             "branchUnknown": "GameLib no pot veure la branca {{branch}} de {{title}}, així que no el pot actualitzar.",

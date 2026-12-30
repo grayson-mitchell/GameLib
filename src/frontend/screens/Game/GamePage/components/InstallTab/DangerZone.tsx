@@ -7,22 +7,25 @@ import type {
   InstallActionId
 } from '../../actions/installActionGates'
 import { useUninstallActions } from '../../actions/useUninstallActions'
+import type { SteamInstalls } from '../../actions/useSteamInstalls'
 import { gateReasonText } from './gateReasonText'
 import { RowFailure } from './SwitchRow'
 
 interface Props {
   gameInfo: GameInfo
   gates: Record<InstallActionId, InstallActionGate>
+  steamInstalls: SteamInstalls
 }
 
 /**
  * Phase 100 (D-01, D-11, D-13): the last block of an installed game's Install
- * tab. One line of consequence text, a red Uninstall… and, for Steam, Remove
- * all copies…. Both stay behind their confirmations and are disabled with a
- * reason (not removed from the focus ring) while the game plays or another long
- * action runs. DangerZone owns the UninstallModal it opens.
+ * tab. One line of consequence text, a red Uninstall… and, for a Steam title
+ * with more than one install, Remove all Steam installs… (quick 261230-l5r).
+ * Both stay behind their confirmations and are disabled with a reason (not
+ * removed from the focus ring) while the game plays or another long action
+ * runs. DangerZone owns the UninstallModal it opens.
  */
-const DangerZone = ({ gameInfo, gates }: Props) => {
+const DangerZone = ({ gameInfo, gates, steamInstalls }: Props) => {
   const { t } = useTranslation('gamelib')
   const { app_name: appName, runner } = gameInfo
   const {
@@ -37,7 +40,7 @@ const DangerZone = ({ gameInfo, gates }: Props) => {
     retryRemoveAllCopies,
     showUninstallModal,
     closeUninstallModal
-  } = useUninstallActions(gameInfo)
+  } = useUninstallActions(gameInfo, steamInstalls)
 
   if (!gates.uninstall.show) return null
 
@@ -91,17 +94,17 @@ const DangerZone = ({ gameInfo, gates }: Props) => {
           title={reasonOf(allCopiesGate)}
           onClick={() => {
             if (allCopiesGate.disabled || removingAllCopies) return
-            startRemoveAllCopies()
+            void startRemoveAllCopies()
           }}
         >
           {removingAllCopies
             ? t(
                 'gamelib:gamepage.installTab.busy.removingAllCopies',
-                'Removing copies…'
+                'Removing Steam installs…'
               )
             : t(
-                'gamelib:steam.uninstall.removeAllCopiesLabel',
-                'Remove all copies…'
+                'gamelib:steam.uninstall.removeAllInstallsLabel',
+                'Remove all Steam installs…'
               )}
         </button>
       )}
@@ -121,12 +124,14 @@ const DangerZone = ({ gameInfo, gates }: Props) => {
         <RowFailure
           message={t(
             'gamelib:gamepage.installTab.failure.removeAllCopies',
-            "Couldn't remove every copy. Details are in the log."
+            "Couldn't remove every Steam install. Details are in the log."
           )}
           retryLabel={t('gamelib:gamepage.installTab.retry', 'Retry')}
-          onRetry={retryRemoveAllCopies}
-          retryDisabled={allCopiesGate.disabled}
-          retryDisabledReason={reasonOf(allCopiesGate)}
+          onRetry={() => void retryRemoveAllCopies()}
+          // The Uninstall gate: a partial sweep can leave one install, and
+          // then the button's own gate is hidden.
+          retryDisabled={uninstallGate.disabled}
+          retryDisabledReason={reasonOf(uninstallGate)}
         />
       )}
       {showUninstallModal && (

@@ -5165,6 +5165,29 @@
         ["11111111111111111111111111111111111111111111111111111111111111111"]
       ]
     },
+    "getSteamInstallCopies": {
+      "kind": "invoke",
+      "slice": "steamlaunch",
+      "args": [
+        {
+          "name": "appName",
+          "type": "string",
+          "maxLength": 64,
+          "maxLengthUnit": "utf16",
+          "note": "a name that is not all digits answers the closed reply and reads nothing; so do every platform but macOS and every failure"
+        }
+      ],
+      "returns": "{ copies: SteamInstallCopy[] }",
+      "valid": [["570"], ["abc"], [""], ["5;70"]],
+      "invalid": [
+        [],
+        [null],
+        [42],
+        [{}],
+        ["570", "extra"],
+        ["11111111111111111111111111111111111111111111111111111111111111111"]
+      ]
+    },
     "getUserInfo": {
       "kind": "invoke",
       "slice": "legendary",

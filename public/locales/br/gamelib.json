@@ -592,9 +592,6 @@
             "resumeInstallHint": "Staliadur diglok — kenderc'hel ar pellgargañ e GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Kement-mañ a zilamo pep eilskrid staliet eus ar c'hoarigell-mañ e pep lec'h staliañ. Ne c'hell ket bezañ dizoueret.",
-            "removeAllCopiesConfirmTitle": "Dilemel an holl eilskridoù?",
-            "removeAllCopiesLabel": "Dilemel an holl eilskridoù…"
         },
         "update": {
             "branchUnknown": "Ne c'hall ket GameLib gwelout skourr {{branch}} {{title}}, setu ne c'hall ket hec'h hizivaat.",

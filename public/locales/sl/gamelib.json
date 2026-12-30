@@ -583,9 +583,6 @@
             "resumeInstallHint": "Namestitev ni dokončana — nadaljujte prenos v GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "To odstrani vse nameščene kopije te igre na vseh mestih namestitve. Tega dejanja ni mogoče razveljaviti.",
-            "removeAllCopiesConfirmTitle": "Odstranim vse kopije?",
-            "removeAllCopiesLabel": "Odstrani vse kopije …"
         },
         "update": {
             "branchUnknown": "GameLib ne vidi veje {{branch}} igre {{title}}, zato je ne more posodobiti.",

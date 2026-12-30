@@ -565,9 +565,6 @@
             "resumeInstallHint": "Ημιτελής εγκατάσταση — συνεχίστε τη λήψη στο GameLib"
         },
         "uninstall": {
-            "removeAllCopiesConfirmMessage": "Αυτό αφαιρεί κάθε εγκατεστημένο αντίγραφο αυτού του παιχνιδιού σε όλες τις θέσεις εγκατάστασης. Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.",
-            "removeAllCopiesConfirmTitle": "Αφαίρεση όλων των αντιγράφων;",
-            "removeAllCopiesLabel": "Αφαίρεση όλων των αντιγράφων…"
         },
         "update": {
             "branchUnknown": "Το GameLib δεν βλέπει τον κλάδο {{branch}} του {{title}}, επομένως δεν μπορεί να το ενημερώσει.",

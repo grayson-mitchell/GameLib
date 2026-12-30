@@ -1509,6 +1509,11 @@ impl NativeRouter {
             "getSteamDeleteRoute",
             steamlaunch_dispatch::get_steam_delete_route,
         );
+        // quick 261230-l5r: the Steam installs of a title, for "Remove all Steam installs" and its confirmation.
+        invoke.insert(
+            "getSteamInstallCopies",
+            steamlaunch_dispatch::get_steam_install_copies,
+        );
         // Phase 98.3 (98.3-03): the three small Steam bridge channels, `steam_bridge_native`: the pre-install size, the
         // bridge or bottle override and the remove-all-copies sweep (it deletes files). The sidecar no longer registers
         // any of them (one owner).
@@ -2654,6 +2659,7 @@ mod tests {
         "listSteamLibraryTargets",
         "getSteamInstallAppTargets",
         "getSteamDeleteRoute",
+        "getSteamInstallCopies",
         // 98.3-03: the three small Steam bridge channels (`steam_bridge_native`).
         "getSteamInstallSize",
         "setSteamBridgeUserRoute",
