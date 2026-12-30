@@ -36,3 +36,11 @@ With the update downloading, and with it paused, the right notice came (19:01:15
 When the manifest says an update is required (0x2), take it as updating without asking for bytes left. Keep it after the
 account comparison, as now: an account that does not own the game also leaves an update pending. Pin the first row above
 as a test, and an up-to-date manifest (StateFlags 4, equal counters) as still not updating.
+
+## Closed 2026-12-31: fixed
+
+`notice_kind` takes StateFlags 0x2 as updating with no bytes left asked for, still after the account comparison. An update
+known only by its target build or its schedule still needs bytes left. The first row of the table is a test, and an
+up-to-date manifest (4, equal counters) still reads as not started.
+
+Not checked live: the stage is short unless the download is slow, so the tests stand in for it.
