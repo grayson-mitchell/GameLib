@@ -52,3 +52,9 @@ Evidence: `.planning/spikes/099-steam-cloud-launch-download/README.md`. Earlier 
 
 A bridged Auto-Cloud game loads a save made on another machine, and a save made in it reaches that machine. Or, if it is not built,
 the game page says that this game's saves do not sync.
+
+## Closed 2026-12-31 (quick 261231-f3g), message only
+
+The user chose the message, not syncing. The game page's Steam route tooltip now says that a bridged Auto-Cloud game's saves do
+not sync. Code: 9718af3225. A look at it in the running app is still owed. Syncing the saves:
+`.planning/todos/pending/2026-12-31-sync-auto-cloud-saves-of-bridged-games.md`.
