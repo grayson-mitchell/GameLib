@@ -44,9 +44,21 @@ object, and called `FileExists`, `GetFileSize`, `BeginFileWriteBatch`, `GetQuota
   "sync finished, OK" for that app. A new Play never reuses an earlier session's helper.
 - All six versions are wired, and x86 now serves 016. `SetCloudEnabledForApp`, `FileShare` and the UGC and Workshop
   calls are still stubs.
-- Proven against real Steam: the download check only. No game has read or written a cloud file through the bridge yet.
+- Proven against real Steam before the live test: the download check only. See the live test below for a real game.
 - Portal is the first test (x86, 016). Its settings file `cfg/config.cfg` goes through this API; its saves are Auto-Cloud.
 - Still open: Stop does nothing during the download on the DRM route, and that route cannot turn cloud off.
+
+## Live test 2026-12-31, Portal (400) on this Mac
+
+- Launch: `Steam Cloud download for appId 400: finished, cloud is on`, helper `CLOUD gate=ready`.
+- Read: `FileRead bytes=7449`, the size of the `cfg/config.cfg` that was in the cloud, dated January 2015.
+- Write: seven `FileWrite` calls, all `result=1`, the last 8597 bytes.
+- Upload: on exit Steam's `cloud_log.txt` shows `Upload OK for file cfg/config.cfg` and `Upload complete, result OK`.
+  `remotecache.vdf` then reads `syncstate 1` with the sha1 of the file on disk (`eadc8de1...`).
+- The mouse `sensitivity` went from 3 to 3.07 in that file.
+- Steam's exit pass left all 18 Auto-Cloud files alone ("un-modified").
+- Still owed: another machine gets the change, and a change made there comes back. Portal covers a settings file only; no
+  game has yet stored an actual save through this API.
 
 ## Done when
 
