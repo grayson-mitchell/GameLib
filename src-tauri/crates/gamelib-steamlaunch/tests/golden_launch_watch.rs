@@ -32,8 +32,9 @@
 //!   (`join` outside the `try`); the Rust's library list is typed, so the replay answers such a list as
 //!   unreadable, which takes the same no-folder path to the same frames.
 //!
-//! The watch touches no file, so `<HOME>` in a recording is replaced by a fixed posix path before the
-//! replay: the posix rules stay posix on any host.
+//! `<HOME>` in a recording is replaced by a fixed posix path before the replay: the posix rules stay posix
+//! on any host. The one file the watch reads is Steam's game log under the home (macOS), and there is none
+//! there, so a macOS case here is a watch with no Steam log.
 
 mod common;
 
@@ -49,6 +50,7 @@ use gamelib_steamlaunch::ports::{
     Clock, LaunchCtx, ProcSpawn, Signal, Signalled, SpawnOutput, SpawnRequest, StampedKill,
 };
 use gamelib_steamlaunch::procscan::ProcFacts;
+use gamelib_steamlaunch::steam_log;
 use gamelib_steamlaunch::stop::{SteamLibraries, StopHost, TrackedRuns};
 use gamelib_steamlaunch::watch::{
     self, ClaimTicket, PollRunningClaims, RunningClaims, WatchHost, WatchOptions, WatchRegistry,
@@ -362,7 +364,13 @@ impl Run {
         match op {
             "start" => {
                 let opts = WatchOptions::from_json(&input["opts"]);
-                let started = watch::start_watch(&self.ctx, &self.host, &app_id, opts);
+                let log = steam_log::begin(
+                    self.ctx.files.as_ref(),
+                    &self.ctx.paths.home,
+                    self.ctx.platform,
+                    &app_id,
+                );
+                let started = watch::start_watch(&self.ctx, &self.host, &app_id, opts, log);
                 let status = started.status.as_str();
                 if self.watch.is_none() {
                     self.watch = Some(started);

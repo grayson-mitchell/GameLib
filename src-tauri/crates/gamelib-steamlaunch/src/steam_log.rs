@@ -1,5 +1,5 @@
-//! Steam's own record of a game it launched, read by the direct launch's follow on macOS (90.5-15,
-//! G-90.5-2, D-11).
+//! Steam's own record of a game it launched, read on macOS by the direct launch's follow (90.5-15,
+//! G-90.5-2, D-11) and by the watch of a launch through Steam (quick 261230-v58).
 //!
 //! Why it exists. The follow decides "Steam took the launch over" from the RunningAppID poller, and Mac
 //! Steam writes no RunningAppID, so on macOS that claim never fired. `gameprocess_log.txt` in Steam's
@@ -19,12 +19,17 @@
 //! the user made). An attach of another pid, or of another app, proves nothing. `Remove <id> from running
 //! list` ends the run.
 //!
+//! The watch reads the same lines by another rule ([`SteamLaunchLog::run_open`]). After a launch through
+//! Steam every tracked process of the app is part of that launch, so a line without a launch command opens
+//! the run too (the launcher that took over from the first process). It stays no claim for the follow.
+//!
 //! The two-signal rule, per platform: the follow's claim is the RunningAppID poller on Windows and Linux,
 //! and on macOS (where Mac Steam writes no RunningAppID) this log. A launch command on the tracked-process
 //! line is Steam's own launch; none is the game attaching itself. The log evidence is D-11 in
 //! `90.5-CONTEXT.md`, which also records why nothing else (a timestamp, a process scan) was used.
 //!
-//! The probe only reads. [`begin`] marks the log's length when the launch spawns, [`SteamLaunchLog::poll`]
+//! The probe only reads. [`begin`] marks the log's length, for a direct launch when it spawns and for a
+//! launch through Steam before Steam is asked for the game (before the `steam://` URL is opened), [`SteamLaunchLog::poll`]
 //! reads at most [`MAX_READ`] bytes appended after the mark per call, so a line from before the launch can
 //! never count and no timestamp is compared. Nothing here logs a line, a launch command or a path (the log
 //! carries the user's folders and launch options, T-90.5-35); [`LogEvent`] hands back only the event kind,
@@ -121,10 +126,22 @@ pub struct SteamLaunchLog {
     /// The pid GameLib spawned for the launch; `None` until [`SteamLaunchLog::set_launch_pid`].
     launch_pid: Option<u32>,
     state: SteamLaunchState,
+    run: RunList,
 }
 
-/// Marks Steam's game log at the launch's spawn: `Some` on macOS only (other platforms have the
-/// RunningAppID poller). The mark is the file's length now, 0 when it does not exist.
+/// Steam's running list for the app since the mark, as the watch of a launch through Steam reads it
+/// (quick 261230-v58). The follow reads [`SteamLaunchState`] instead.
+#[derive(Clone, Copy, Debug, Default)]
+struct RunList {
+    /// Steam lists the app.
+    open: bool,
+    /// Steam's own launch line opened the latest run and no process has attached to it.
+    launched_alone: bool,
+}
+
+/// Marks Steam's game log for one launch: `Some` on macOS only (other platforms have the
+/// RunningAppID poller). The mark is the file's length now, 0 when it does not exist. A launch through Steam
+/// calls this before it opens the `steam://` URL, or Steam's launch line can land before the mark.
 pub fn begin(
     files: &dyn Files,
     home: &Path,
@@ -143,6 +160,7 @@ pub fn begin(
         app_id: app_id.to_string(),
         launch_pid: None,
         state: SteamLaunchState::default(),
+        run: RunList::default(),
     })
 }
 
@@ -151,6 +169,18 @@ impl SteamLaunchLog {
     /// before the log is next polled (an attach read earlier, with no pid known, is not kept).
     pub fn set_launch_pid(&mut self, pid: u32) {
         self.launch_pid = Some(pid);
+    }
+
+    /// Whether Steam has a run of the app open, as of the last [`SteamLaunchLog::poll`]: a tracked-process
+    /// line of either shape opened it and nothing has closed it.
+    pub fn run_open(&self) -> bool {
+        self.run.open
+    }
+
+    /// Whether the run that just ended may be handing over to another process: Steam's launch line opened
+    /// it, no process attached to it, and `Remove` closed it. As of the last [`SteamLaunchLog::poll`].
+    pub fn may_hand_over(&self) -> bool {
+        !self.run.open && self.run.launched_alone
     }
 
     /// Reads what was appended since the last look (at most [`MAX_READ`] bytes) and returns the state. An
@@ -165,6 +195,7 @@ impl SteamLaunchLog {
             self.partial.clear();
             // A replaced log is a new Steam session's: a run the old one left open is over.
             self.state.running = false;
+            self.run = RunList::default();
         }
         let want = (stat.len - self.offset).min(MAX_READ);
         if want == 0 {
@@ -184,6 +215,7 @@ impl SteamLaunchLog {
             let text = String::from_utf8_lossy(&self.partial[start..end]);
             apply(
                 &mut self.state,
+                &mut self.run,
                 &self.app_id,
                 self.launch_pid,
                 text.trim_end_matches('\r'),
@@ -198,19 +230,53 @@ impl SteamLaunchLog {
     }
 }
 
-/// Applies one line's event to the state, for the app the log was begun for only.
-fn apply(state: &mut SteamLaunchState, app_id: &str, launch_pid: Option<u32>, line: &str) {
-    match parse_line(line) {
-        Some(LogEvent::Attached { app_id: id, pid }) if id == app_id && launch_pid == Some(pid) => {
+/// Applies one line's event to the state and the running list, for the app the log was begun for only.
+fn apply(
+    state: &mut SteamLaunchState,
+    run: &mut RunList,
+    app_id: &str,
+    launch_pid: Option<u32>,
+    line: &str,
+) {
+    let Some(event) = parse_line(line) else {
+        return;
+    };
+    match event {
+        LogEvent::Attached { app_id: id, pid } if id == app_id && launch_pid == Some(pid) => {
             state.attached = true;
         }
-        Some(LogEvent::Launched { app_id: id }) if id == app_id => {
+        LogEvent::Launched { app_id: id } if id == app_id => {
             state.launched = true;
             state.running = true;
         }
-        Some(LogEvent::Removed { app_id: id }) if id == app_id => state.running = false,
-        Some(LogEvent::ClientStarted) => state.running = false,
+        LogEvent::Removed { app_id: id } if id == app_id => state.running = false,
+        LogEvent::ClientStarted => state.running = false,
         _ => {}
+    }
+    run.apply(app_id, event);
+}
+
+impl RunList {
+    fn apply(&mut self, app_id: &str, event: LogEvent<'_>) {
+        match event {
+            LogEvent::Launched { app_id: id } if id == app_id => {
+                if !self.open {
+                    *self = RunList {
+                        open: true,
+                        launched_alone: true,
+                    };
+                }
+            }
+            LogEvent::Attached { app_id: id, .. } if id == app_id => {
+                *self = RunList {
+                    open: true,
+                    launched_alone: false,
+                };
+            }
+            LogEvent::Removed { app_id: id } if id == app_id => self.open = false,
+            LogEvent::ClientStarted => *self = RunList::default(),
+            _ => {}
+        }
     }
 }
 
@@ -665,5 +731,88 @@ mod tests {
         file.write_all(remove_line(APP).as_bytes()).unwrap();
         file.flush().unwrap();
         assert_eq!(log.poll(&files), REMOVED);
+    }
+
+    /// Appends one line, polls, and answers `(run_open, may_hand_over)`.
+    fn after(files: &MemFiles, log: &mut SteamLaunchLog, line: &str) -> (bool, bool) {
+        files.append(line.as_bytes());
+        log.poll(files);
+        (log.run_open(), log.may_hand_over())
+    }
+
+    const NEW_SESSION: &str = "[2026-10-23 17:17:53] Client version: 1792618285\n";
+    const OPEN: (bool, bool) = (true, false);
+    const CLOSED: (bool, bool) = (false, false);
+    const HANDING_OVER: (bool, bool) = (false, true);
+
+    #[test]
+    fn either_tracked_process_line_opens_the_run() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        assert!(!log.run_open());
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+
+        // No launch pid is set, so the follow's state sees nothing; the run is open all the same.
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        assert_eq!(after(&files, &mut log, &attach_line(APP, 67868)), OPEN);
+        assert_eq!(log.poll(&files), SteamLaunchState::default());
+    }
+
+    #[test]
+    fn a_removal_a_new_session_or_a_replaced_log_closes_the_run() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        assert_eq!(after(&files, &mut log, &launch_line("26416")), CLOSED);
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, &attach_line("26416", 1)), OPEN);
+        assert_eq!(after(&files, &mut log, &remove_line("26416")), OPEN);
+        assert!(!after(&files, &mut log, &remove_line(APP)).0);
+        assert!(
+            after(&files, &mut log, &attach_line(APP, 2)).0,
+            "open again"
+        );
+        assert_eq!(after(&files, &mut log, NEW_SESSION), CLOSED);
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        files.replace(Some(b"x\n"));
+        log.poll(&files);
+        assert!(!log.run_open());
+    }
+
+    #[test]
+    fn only_a_run_steam_launched_and_nothing_attached_to_may_be_handing_over() {
+        let files = MemFiles::new(Some(b""));
+        let mut log = begun(&files, APP);
+        assert_eq!(
+            after(&files, &mut log, &remove_line(APP)),
+            CLOSED,
+            "a stale removal"
+        );
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, &remove_line(APP)), HANDING_OVER);
+        assert_eq!(after(&files, &mut log, &attach_line(APP, 2)), OPEN);
+        assert_eq!(after(&files, &mut log, &remove_line(APP)), CLOSED);
+
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, &attach_line(APP, 2)), OPEN);
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(
+            after(&files, &mut log, &remove_line(APP)),
+            CLOSED,
+            "a second launch line on an open run does not undo the attach"
+        );
+
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, NEW_SESSION), CLOSED);
+
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, &remove_line(APP)), HANDING_OVER);
+        assert_eq!(after(&files, &mut log, NEW_SESSION), CLOSED);
+
+        assert_eq!(after(&files, &mut log, &launch_line(APP)), OPEN);
+        assert_eq!(after(&files, &mut log, &remove_line(APP)), HANDING_OVER);
+        files.replace(Some(b"x\n"));
+        log.poll(&files);
+        assert!(!log.may_hand_over());
     }
 }

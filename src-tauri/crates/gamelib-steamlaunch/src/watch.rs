@@ -2,15 +2,26 @@
 //! launched through Steam (`steam://rungameid` on macOS and Linux, `steam://launch` on Windows).
 //!
 //! macOS `registry.vdf` carries no RunningAppID, so this watch is what moves a Steam launch from
-//! `launching` to `playing` to `done` and keeps Stop reachable. It is the only status sender for a Steam
-//! launch between the click and these frames (Steam launches bypass the launcher), and it holds Launching.
+//! `launching` to `playing` to `done` and keeps Stop reachable. It reads the install folder and, on macOS,
+//! Steam's own game log ([`crate::steam_log`]), which also lists a game whose own launcher runs outside that
+//! folder. It is the only status sender for a Steam launch between the click and these frames (Steam
+//! launches bypass the launcher), and it holds Launching.
 //!
 //! - posix (darwin, linux): every `pollMs` it asks the RunningAppID poller whether it reports the appId
 //!   (the hand-back), then scans the install folder ([`procscan::pids_running_from_folder_within`]). It
 //!   sends `playing` when pids appear and one `done` once `goneScans` scans in a row find none. A watch
 //!   that has sent nothing when the poller first reports the appId (the game was already running at Play)
 //!   does not hand back: it follows the game through the folder the same way, and ends silently at the
-//!   start window when no process is under it.
+//!   start window when the game is never seen up.
+//! - darwin, the second source: given the launch's mark, each look also reads Steam's game log. The game is
+//!   up when pids run under the folder, or when the log has a run of the app open and Steam still runs.
+//!   `done` needs `goneScans` looks in a row that are not up. One case waits longer: when the log closed a
+//!   run Steam's launch line opened and nothing attached to, inside the start window, it may be handing over
+//!   to a launcher, so `done` waits for `noSuccessorGraceMs` from the first of those looks (the end of the
+//!   start window ends the wait). A look that is up also clears the failed-scan count, and a run open in the
+//!   log is never a launch that did not start. With no log to read, the folder alone decides. Known limit:
+//!   Stop ends only processes under the install folder, so with only a launcher open it signals nothing,
+//!   and its `done` puts the button back to Play while the launcher stays open.
 //! - win32, Searching: every `pollMs` it reads Steam's RunningAppID (`steampoll_read_running_app_id`) and
 //!   runs one CIM scan only once Steam reports the appId. `maxEmptyWhileReported` empty scans while Steam
 //!   reports it end the watch with no status of its own (the game lives outside the install folder).
@@ -31,7 +42,8 @@
 //!
 //! The direct launch's follow ([`FollowHooks`]) takes Steam's claim from two places: the RunningAppID
 //! poller (the only signal on Windows and Linux) and, on macOS only, Steam's own game log
-//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID.
+//! ([`crate::steam_log`]), because Mac Steam writes no RunningAppID. The watch reads the same log by its own
+//! rule: there any tracked-process line opens a run, while the follow claims only on Steam's launch line.
 //!
 //! `launching` is decided once: as the watch starts on posix, once the claim has landed on win32 (after
 //! the install folder is resolved). [`WatchStart::wait_decided`] lets the launch op wait for that
@@ -493,7 +505,8 @@ pub struct WatchOptions {
     pub decide_wait: Duration,
     /// `noSuccessorGraceMs`: how long a follow with no declared launcher looks for a successor before the
     /// early exit's offer to play goes out (90.5-10, D-07: 10000). A game that declares a launcher waits for
-    /// the whole start window instead (D-10).
+    /// the whole start window instead (D-10). The posix watch of a Steam launch waits this long for a
+    /// successor when Steam's game log closed a run that may be handing over, inside the start window.
     pub no_successor_grace: Duration,
 }
 
@@ -654,12 +667,15 @@ impl WatchStart {
 
 /// `startSteamLaunchWatch`: starts the per-launch watch for `app_id`, or hands a second Play to the one
 /// already running. Never blocks: the watch runs on its own thread; [`WatchStart::wait_decided`] waits
-/// for its `launching` decision.
+/// for its `launching` decision. `log` is the launch's mark on Steam's game log ([`crate::steam_log::begin`],
+/// macOS only), which the posix watch reads beside the folder; a Play that joins a running watch drops its own,
+/// because the running watch reads on from its mark.
 pub fn start_watch(
     ctx: &LaunchCtx,
     host: &WatchHost,
     app_id: &str,
     opts: WatchOptions,
+    log: Option<SteamLaunchLog>,
 ) -> WatchStart {
     let clock = ctx.clock.clone();
     let now = clock.now_ms();
@@ -690,7 +706,7 @@ pub fn start_watch(
         .collect();
     let spawned = std::thread::Builder::new()
         .name(format!("steamlaunch-watch-{name}"))
-        .spawn(move || watch.run(registrant));
+        .spawn(move || watch.run(registrant, log));
     if let Err(e) = spawned {
         log::warn!("SteamGame.watch: could not start for {app_id}: {e}");
         host.stop.watches.remove_if(app_id, &handle);
@@ -918,7 +934,7 @@ struct Watch {
 impl Watch {
     /// The thread: the claim (win32), the search and the tracking, then [`Watch::finish`]. The
     /// registrant is held until the thread ends.
-    fn run(self: Arc<Self>, registrant: Registrant) {
+    fn run(self: Arc<Self>, registrant: Registrant, log: Option<SteamLaunchLog>) {
         log::info!(
             "SteamGame.watch: watching Steam-launched appId {}",
             self.app_id
@@ -927,7 +943,7 @@ impl Watch {
             .win
             .then(|| self.host.claims.hold(&self.ctx, &self.app_id));
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            self.clone().search(ticket.as_ref())
+            self.clone().search(ticket.as_ref(), log)
         }));
         if ran.is_err() {
             log::warn!(
@@ -939,7 +955,7 @@ impl Watch {
         drop(registrant);
     }
 
-    fn search(self: Arc<Self>, ticket: Option<&ClaimTicket>) {
+    fn search(self: Arc<Self>, ticket: Option<&ClaimTicket>, log: Option<SteamLaunchLog>) {
         if ticket.is_none() {
             // posix takes no claim and decides at once.
             self.decide_launching();
@@ -970,6 +986,8 @@ impl Watch {
             self.app_id,
             if self.win {
                 "Steam's RunningAppID, then the folder"
+            } else if log.is_some() {
+                "the RunningAppID poller, then the folder and Steam's game log"
             } else {
                 "the RunningAppID poller, then the folder"
             }
@@ -977,7 +995,7 @@ impl Watch {
         if self.win {
             self.run_win32(&folder);
         } else {
-            self.run_posix(&folder);
+            self.run_posix(&folder, log);
         }
     }
 
@@ -1030,7 +1048,7 @@ impl Watch {
     }
 
     /// `pollerReports`: the RunningAppID poller reads this appId now. A failed read is `false`. The poller
-    /// only: the macOS claim from Steam's game log is read separately in [`Self::follow`].
+    /// only: Steam's game log on macOS is read separately, by [`Self::run_posix`] and [`Self::follow`].
     fn poller_reports(&self) -> bool {
         self.ctx
             .poll
@@ -1119,11 +1137,25 @@ impl Watch {
             .join(", ")
     }
 
+    /// Whether `done` waits because the run the log just closed may be handing over to another process. On
+    /// 2026-11-27 Steam logged `Remove` at :18 and the launcher's attach at :20, wider than two looks. An
+    /// ordinary short game writes the same lines, so only time tells them apart: the wait holds for a run
+    /// Steam's launch line opened and nothing attached to, until the start window has passed or
+    /// `noSuccessorGraceMs` has passed since `down_since`, the first look that saw the game down.
+    fn may_be_handing_over(&self, log: Option<&SteamLaunchLog>, down_since: u64) -> bool {
+        log.is_some_and(SteamLaunchLog::may_hand_over)
+            && !self.window_passed()
+            && self.ctx.clock.now_ms().saturating_sub(down_since)
+                < self.opts.no_successor_grace.as_millis() as u64
+    }
+
     /// `runPosix`.
-    fn run_posix(&self, folder: &str) {
+    fn run_posix(&self, folder: &str, mut log: Option<SteamLaunchLog>) {
         let app_id = &self.app_id;
         let mut gone = 0u32;
         let mut fails = 0u32;
+        // The clock of the first look in a row that saw the game down.
+        let mut down_since = None;
         // The game was already running at Play (the poller reports it and this watch sent nothing): it is
         // followed through the install folder instead of being handed back, so the card shows playing,
         // Stop's cancel finds the handle, and `done` follows the exit.
@@ -1152,49 +1184,72 @@ impl Watch {
                 log::info!("SteamGame.watch: appId {app_id} was already running at Play; following it through {folder}");
             }
             self.reassert();
-            let pids = match self.scan(folder) {
-                Ok(pids) => Some(pids),
+            let scanned = self.scan(folder);
+            if self.stopped() {
+                return;
+            }
+            // Steam's game log, once per look whatever the scan found, so it is never behind the folder.
+            if let Some(log) = log.as_mut() {
+                log.poll(self.ctx.files.as_ref());
+            }
+            let in_folder = scanned.as_ref().is_ok_and(|pids| !pids.is_empty());
+            // A run the log leaves open (Steam crashed or was force quit, so no `Remove` line came) counts
+            // only while Steam still runs; a probe that cannot tell keeps it, as in [`Self::follow`].
+            let by_log = !in_folder
+                && log.as_ref().is_some_and(SteamLaunchLog::run_open)
+                && crate::adoption::mac_steam_running(&self.ctx) != Some(false);
+            if self.stopped() {
+                return;
+            }
+            if in_folder || by_log {
+                gone = 0;
+                fails = 0;
+                down_since = None;
+                let listed = scanned
+                    .as_ref()
+                    .map(|pids| Self::listed(pids))
+                    .unwrap_or_default();
+                let shown = &self.handle;
+                self.transition(|st| {
+                    if st.playing_sent {
+                        return None;
+                    }
+                    st.playing_sent = true;
+                    shown.mark_shown();
+                    if in_folder {
+                        log::info!(
+                            "SteamGame.watch: appId {app_id} running: pids [{listed}] under {folder}"
+                        );
+                    } else {
+                        log::info!(
+                            "SteamGame.watch: appId {app_id} running: Steam's game log lists it as running"
+                        );
+                    }
+                    Some("playing")
+                });
+                continue;
+            }
+            match scanned {
                 Err(e) => {
                     fails += 1;
-                    if self.stopped() {
-                        return;
-                    }
                     if self.playing_sent() && fails >= self.opts.max_scan_failures {
                         log::warn!("SteamGame.watch: appId {app_id}: {fails} consecutive scan failures ({e}); ending watch");
                         self.send_done();
                         return;
                     }
-                    None
                 }
-            };
-            if self.stopped() {
-                return;
-            }
-            if let Some(pids) = pids {
-                fails = 0;
-                if !pids.is_empty() {
-                    gone = 0;
-                    let listed = Self::listed(&pids);
-                    let shown = &self.handle;
-                    self.transition(|st| {
-                        if st.playing_sent {
-                            return None;
+                Ok(_) => {
+                    fails = 0;
+                    if self.playing_sent() {
+                        gone += 1;
+                        let since = *down_since.get_or_insert_with(|| self.ctx.clock.now_ms());
+                        if gone >= self.opts.gone_scans
+                            && !self.may_be_handing_over(log.as_ref(), since)
+                        {
+                            log::info!("SteamGame.watch: appId {app_id} no longer running");
+                            self.send_done();
+                            return;
                         }
-                        st.playing_sent = true;
-                        shown.mark_shown();
-                        log::info!(
-                            "SteamGame.watch: appId {app_id} running: pids [{listed}] under {folder}"
-                        );
-                        Some("playing")
-                    });
-                    continue;
-                }
-                if self.playing_sent() {
-                    gone += 1;
-                    if gone >= self.opts.gone_scans {
-                        log::info!("SteamGame.watch: appId {app_id} no longer running");
-                        self.send_done();
-                        return;
                     }
                 }
             }
@@ -2175,7 +2230,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         assert_eq!(*locked(&fake.statuses), vec!["launching"]);
@@ -2211,7 +2266,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         std::thread::sleep(Duration::from_millis(150));
         let at = Instant::now();
@@ -2237,7 +2292,7 @@ mod tests {
             ..WatchOptions::default()
         };
         let at = Instant::now();
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         let took = at.elapsed();
         assert!(
@@ -2263,7 +2318,7 @@ mod tests {
             ..WatchOptions::default()
         };
         let (ctx_late, host_late) = (ctx(&late, "win32"), host(&late));
-        let started = start_watch(&ctx_late, &host_late, "900300", opts);
+        let started = start_watch(&ctx_late, &host_late, "900300", opts, None);
         started.wait_decided();
         std::thread::sleep(Duration::from_millis(50));
         locked(&late.held)
@@ -2283,7 +2338,7 @@ mod tests {
             ..Fake::default()
         });
         let (ctx_early, host_early) = (ctx(&early, "win32"), host(&early));
-        let started = start_watch(&ctx_early, &host_early, "900300", opts);
+        let started = start_watch(&ctx_early, &host_early, "900300", opts, None);
         wait_until("the hold to be taken", || locked(&early.held).is_some());
         locked(&early.held)
             .as_ref()
@@ -2305,8 +2360,8 @@ mod tests {
             poll: Duration::from_secs(60),
             ..WatchOptions::default()
         };
-        let first = start_watch(&ctx, &host, "900300", opts);
-        let second = start_watch(&ctx, &host, "900300", opts);
+        let first = start_watch(&ctx, &host, "900300", opts, None);
+        let second = start_watch(&ctx, &host, "900300", opts, None);
         assert_eq!(second.status, WatchStatus::AlreadyWatching);
         assert!(second.decided());
         assert!(Arc::ptr_eq(
@@ -2329,7 +2384,7 @@ mod tests {
             decide_wait: LONG,
             ..WatchOptions::default()
         };
-        let started = start_watch(&ctx, &host, "900300", opts);
+        let started = start_watch(&ctx, &host, "900300", opts, None);
         started.wait_decided();
         assert_eq!(*locked(&fake.statuses), vec!["launching"]);
         // The poller now reports the game: the watch ends at its next look.
@@ -2386,7 +2441,7 @@ mod tests {
         meanwhile: impl FnOnce(),
     ) {
         let ctx = ctx(fake, platform);
-        let started = start_watch(&ctx, host, "900300", whole_watch(start_window));
+        let started = start_watch(&ctx, host, "900300", whole_watch(start_window), None);
         assert_eq!(started.status, WatchStatus::Started);
         started.wait_decided();
         meanwhile();
@@ -2574,7 +2629,7 @@ mod tests {
                 max_empty_while_reported: u32::MAX,
                 ..whole_watch(SHORT)
             };
-            let started = start_watch(&ctx, &host, "900300", opts);
+            let started = start_watch(&ctx, &host, "900300", opts, None);
             wait_until("the watch to settle", || started.settled());
             assert_eq!(*locked(&fake.statuses), ["launching", "done"]);
             assert_eq!(

@@ -40,6 +40,7 @@ use crate::direct::{
 use crate::enrich::Enricher;
 use crate::ports::{EndOnDrop, FlightBegin, LaunchCtx, SpawnOutput, SpawnRequest};
 use crate::route::{self, LaunchRoute, RouteHost};
+use crate::steam_log::{self, SteamLaunchLog};
 use crate::watch::{self, WatchHost, WatchOptions};
 
 /// The single-flight runner every Steam launch and restart shares.
@@ -89,8 +90,10 @@ pub trait PlayTerminals: Send + Sync + 'static {
         Ok(PlayGate::Proceed)
     }
     /// `watchSteamLaunch`: starts the per-launch watch and returns once it decided on `launching`. Never
-    /// fails a launch.
-    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str);
+    /// fails a launch. `log` is the mark on Steam's game log (macOS only), which the caller takes with
+    /// [`steam_log::begin`] before it asks Steam for the game: the `steam://` URL, or the adoption gate's
+    /// own relaunch. A mark taken later can come after Steam's launch line.
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str, log: Option<SteamLaunchLog>);
     /// `getSteamDirectLaunchVerdict`.
     fn direct_verdict(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict;
     /// `launchWithoutSteam`.
@@ -142,10 +145,12 @@ impl PlayTerminals for RustTerminals {
                 DirectLaunchVerdict::Answered(Verdict::Applies { .. })
             )
         };
+        // Before the gate: its own relaunch starts the game.
+        let log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
         let gate = adoption::play_gate(ctx, &self.adoption, app_id, &applies);
         if gate == PlayGate::Launched {
             // `gatePlayOnAdoption` watched the relaunch itself before it answered `launched`.
-            self.launch_watch(ctx, app_id);
+            self.launch_watch(ctx, app_id, log);
         }
         Ok(gate)
     }
@@ -169,8 +174,8 @@ impl PlayTerminals for RustTerminals {
         )
     }
 
-    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str) {
-        watch::start_watch(ctx, &self.watch, app_id, self.watch_options).wait_decided();
+    fn launch_watch(&self, ctx: &LaunchCtx, app_id: &str, log: Option<SteamLaunchLog>) {
+        watch::start_watch(ctx, &self.watch, app_id, self.watch_options, log).wait_decided();
     }
 
     fn direct_verdict(&self, ctx: &LaunchCtx, app_id: &str) -> DirectLaunchVerdict {
@@ -700,13 +705,15 @@ fn native(ctx: &LaunchCtx, host: &PlayHost, app_id: &str) -> Result<Ran, String>
         PlayGate::OpenedSteam | PlayGate::Refused => return Ok(Ran::Done(false)),
         PlayGate::Proceed => {}
     }
+    // The mark goes before the open: the open can block while Steam already logs the launch.
+    let log = steam_log::begin(ctx.files.as_ref(), &ctx.paths.home, ctx.platform, app_id);
     // 90.5-06 todo 21: an open that failed to start launches nothing, so no watch waits on it.
     if !open_in_background(ctx, &url) {
         send_launch_done(ctx, app_id);
         return Ok(Ran::Done(false));
     }
     // The launch answers only once the watch has decided on `launching` (quick 261119-p3z).
-    host.terminals.launch_watch(ctx, app_id);
+    host.terminals.launch_watch(ctx, app_id, log);
     Ok(Ran::Done(true))
 }
 

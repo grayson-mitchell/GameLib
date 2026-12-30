@@ -55,6 +55,7 @@ use gamelib_steamlaunch::prod::FunnelFlights;
 use gamelib_steamlaunch::route::{
     AuthLease, BottleMonitors, LeaseRelease, RouteHost, SteamBottleFacts,
 };
+use gamelib_steamlaunch::steam_log::SteamLaunchLog;
 use serde_json::{json, Value};
 
 /// Cases the oracle ran as an Intel Mac (`appleSilicon: false`), not recorded in their seed.
@@ -176,7 +177,7 @@ impl PlayTerminals for Terminals {
         }
     }
 
-    fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str) {
+    fn launch_watch(&self, _ctx: &LaunchCtx, app_id: &str, _log: Option<SteamLaunchLog>) {
         // The oracle's stub was handed `(deps, appId)` and recorded the appId.
         self.record("launch-watch", app_id);
     }
