@@ -1452,7 +1452,7 @@
             "failed": "Couldn't finish uninstalling {{game}}. Some files may remain; try uninstalling again.",
             "gameRunning": "{{game}} is running. Quit it, then uninstall again.",
             "noInstallPath": "Refused to uninstall: no install folder is recorded for appId {{appId}}.",
-            "notStarted": "Steam didn't start the uninstall. Make sure Steam is signed in, then try again.",
+            "notStarted": "Steam didn't uninstall {{game}}. If you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again.",
             "refusedBottleContents": "The Steam bridge install of {{game}} was not removed. GameLib found something new in its bottle, or couldn't check all of it. Uninstall again to see what it found.",
             "refusedInstalling": "Another operation is running for {{game}}, so it was not uninstalled. Try again when that finishes.",
             "refusedUnfinished": "{{game}} has an unfinished download or update, so it was not uninstalled. Finish it first, then uninstall again.",

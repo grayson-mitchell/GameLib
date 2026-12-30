@@ -38,5 +38,6 @@ Rust change is a comment.
 - Passed: Avadon: The Black Fortress (112100), tick on, handed to Steam at 12:49:35 and not uninstalled: after the two-minute wait
   the game and `GamesConfig/112100.json` are still there.
 - After a cancel GameLib says "Uninstalling" for about two minutes, then "Steam didn't start the uninstall". Known and kept
-  (261228-ue7, check 3).
+  (261228-ue7, check 3). The notice was reworded afterwards, because a cancel is not a failure: "Steam didn't uninstall <game>. If
+  you cancelled, nothing was changed. Otherwise, make sure Steam is signed in, then try again."
 - Not checked: Windows and Linux.

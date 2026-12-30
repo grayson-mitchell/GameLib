@@ -29,7 +29,7 @@ unless a check says otherwise.
 1. Steam running and signed in. Uninstall from the game page: GameLib's box says that Steam asks next, then Steam's window asks. Accept both: the game leaves
    GameLib, and Steam no longer lists it as installed, without a restart. (The reported bug: Steam kept listing it.)
 2. The same from the library card's right-click menu.
-3. Press Cancel in Steam's window: the game stays installed, and after about two minutes GameLib says "Steam didn't start the
+3. Press Cancel in Steam's window: the game stays installed, and after about two minutes GameLib says "Steam didn't
    uninstall ...". Known and kept.
 4. Steam closed. Uninstall: GameLib's box says that it deletes the files, and Yes can be pressed only once it says so. Accept: the folder
    under `steamapps/common` and the manifest are gone. Start Steam: it does not list the game as installed.
