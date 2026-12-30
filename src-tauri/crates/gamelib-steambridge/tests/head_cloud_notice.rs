@@ -14,7 +14,7 @@ use gamelib_core::shutdown::Shutdown;
 use gamelib_i18n::Catalog;
 use gamelib_steambridge::head::notices::{notify_cloud_off, notify_drm_cloud_stale};
 use gamelib_steambridge::head::run::{run, HeadOptions};
-use gamelib_steambridge::helper::cloud_sync::{CloudOff, CloudVerdict};
+use gamelib_steambridge::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use head_ports::ReplayNoticePorts;
 use serde_json::{json, Value};
 
@@ -76,28 +76,64 @@ fn each_verdict_is_one_notice_or_none_on_both_routes() {
     for (notify, title, body) in routes {
         for catalog in catalogs() {
             for reason in REASONS {
-                for has_cloud in [true, false] {
+                for has_cloud in [HasCloud::Yes, HasCloud::No, HasCloud::Unknown] {
                     let got = toasts(
                         catalog.clone(),
                         notify,
                         CloudVerdict::Off { reason, has_cloud },
                     );
-                    let want = if !has_cloud || reason == CloudOff::CloudDisabled {
+                    let failed_to_run = matches!(
+                        reason,
+                        CloudOff::Unavailable | CloudOff::NoAnswer | CloudOff::HelperMissing
+                    );
+                    let told = match has_cloud {
+                        HasCloud::Yes => reason != CloudOff::CloudDisabled,
+                        HasCloud::No => false,
+                        HasCloud::Unknown => failed_to_run,
+                    };
+                    let want = if !told {
                         vec![]
                     } else if reason == CloudOff::Conflict {
                         vec![json!({ "title": title, "body": format!("{body} {CONFLICT}") })]
                     } else {
                         vec![json!({ "title": title, "body": body })]
                     };
-                    assert_eq!(got, want, "{reason:?} has_cloud={has_cloud}");
+                    assert_eq!(got, want, "{reason:?} has_cloud={has_cloud:?}");
                 }
             }
-            for has_cloud in [true, false] {
+            for has_cloud in [HasCloud::Yes, HasCloud::No, HasCloud::Unknown] {
                 let ready = CloudVerdict::Ready { has_cloud };
                 assert_eq!(toasts(catalog.clone(), notify, ready), Vec::<Value>::new());
             }
         }
     }
+}
+
+/// A lasting failure does not toast on every launch; a game known to keep saves in the cloud is told every time.
+#[test]
+fn a_game_nobody_knows_about_is_told_once_per_app_run() {
+    let case = head_rig::case_named(head_rig::TRACER);
+    let home = FakeHome::for_case(&case);
+    let scripted = Scripted::new(&case, &home);
+    let ports = ReplayNoticePorts::new(
+        Arc::clone(&scripted),
+        Catalog::default(),
+        "Fixture".to_string(),
+    );
+    let unknown = CloudVerdict::off(CloudOff::Unavailable);
+    notify_cloud_off(&ports, APP, unknown);
+    notify_cloud_off(&ports, APP, unknown);
+    notify_drm_cloud_stale(&ports, APP, CloudVerdict::off(CloudOff::NoAnswer));
+    assert_eq!(scripted.notifies().len(), 1, "one per game, either route");
+    notify_cloud_off(&ports, "620", unknown);
+    assert_eq!(scripted.notifies().len(), 2, "another game has its own");
+    let known = CloudVerdict::Off {
+        reason: CloudOff::Unavailable,
+        has_cloud: HasCloud::Yes,
+    };
+    notify_cloud_off(&ports, APP, known);
+    notify_cloud_off(&ports, APP, known);
+    assert_eq!(scripted.notifies().len(), 4);
 }
 
 /// One recorded TCP Play with the launch op answering `verdict`: the cloud toasts it ends with.
@@ -131,7 +167,7 @@ fn play(verdict: CloudVerdict, refuse: bool) -> (bool, Vec<Value>) {
 fn a_started_bridged_game_with_cloud_off_is_told_once() {
     let off = CloudVerdict::Off {
         reason: CloudOff::NotSynced,
-        has_cloud: true,
+        has_cloud: HasCloud::Yes,
     };
     assert_eq!(
         play(off, false),
@@ -144,7 +180,12 @@ fn a_started_bridged_game_with_cloud_off_is_told_once() {
         )
     );
     assert_eq!(
-        play(CloudVerdict::Ready { has_cloud: true }, false),
+        play(
+            CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes
+            },
+            false
+        ),
         (true, vec![])
     );
     assert_eq!(play(off, true), (false, vec![]), "no game, no notice");

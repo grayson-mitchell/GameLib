@@ -360,7 +360,7 @@ fn replay_step(world: &mut World, op: &str, step: &Value) -> Result<(), String> 
             let mut guard = LaunchGuard::new(app_id);
             let ctx = &world.ctx;
             let mut ask = || guard.check(ctx).is_playing();
-            let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask), false)
+            let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask), false, false)
                 .map_err(|e| format!("ensure_for_launch ended with {e:?}"))?;
             let mut json = answer.to_json();
             // The wire answer holds no secret (T-96-34); the recorded TS answer did, so the in-process one is

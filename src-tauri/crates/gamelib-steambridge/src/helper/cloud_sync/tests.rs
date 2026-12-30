@@ -51,7 +51,7 @@ fn verdict(reply: HelperOutput) -> CloudVerdict {
     sync_before_launch(&ctx_with(reply).0, APP, false)
 }
 
-fn off(reason: CloudOff, has_cloud: bool) -> CloudVerdict {
+fn off(reason: CloudOff, has_cloud: HasCloud) -> CloudVerdict {
     CloudVerdict::Off { reason, has_cloud }
 }
 
@@ -60,7 +60,9 @@ fn a_ready_line_from_a_run_that_exited_zero_is_ready() {
     let (ctx, run) = ctx_with(exited(0, &line(1, "synced", 1)));
     assert_eq!(
         sync_before_launch(&ctx, APP, false),
-        CloudVerdict::Ready { has_cloud: true }
+        CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes
+        }
     );
     let runs = run.runs.lock().expect("runs");
     assert_eq!(runs.len(), 1);
@@ -76,7 +78,9 @@ fn a_ready_line_from_a_run_that_exited_zero_is_ready() {
             0,
             &format!("Steam noise\n{}\n", line(1, "synced", 0))
         )),
-        CloudVerdict::Ready { has_cloud: false }
+        CloudVerdict::Ready {
+            has_cloud: HasCloud::No
+        }
     );
 }
 
@@ -91,12 +95,12 @@ fn each_reason_the_helper_names_is_off_with_what_the_game_has() {
     ] {
         assert_eq!(
             verdict(exited(0, &line(0, word, 1))),
-            off(reason, true),
+            off(reason, HasCloud::Yes),
             "{word}"
         );
         assert_eq!(
             verdict(exited(0, &line(0, word, 0))),
-            off(reason, false),
+            off(reason, HasCloud::No),
             "{word}"
         );
     }
@@ -105,7 +109,7 @@ fn each_reason_the_helper_names_is_off_with_what_the_game_has() {
             2,
             "{\"result\":\"unavailable\",\"reason\":\"no-steam\"}\n"
         )),
-        off(CloudOff::Unavailable, false)
+        off(CloudOff::Unavailable, HasCloud::Unknown)
     );
 }
 
@@ -118,10 +122,10 @@ fn any_doubt_about_the_answer_is_off() {
         stderr: String::new(),
         code: None,
     };
-    assert_eq!(verdict(killed), off(CloudOff::NoAnswer, false));
+    assert_eq!(verdict(killed), off(CloudOff::NoAnswer, HasCloud::Unknown));
     assert_eq!(
         verdict(HelperOutput::default()),
-        off(CloudOff::NoAnswer, false)
+        off(CloudOff::NoAnswer, HasCloud::Unknown)
     );
     for (code, stdout) in [
         (1, ready.clone()),
@@ -134,7 +138,7 @@ fn any_doubt_about_the_answer_is_off() {
     ] {
         assert_eq!(
             verdict(exited(code, &stdout)),
-            off(CloudOff::NoAnswer, false),
+            off(CloudOff::NoAnswer, HasCloud::Unknown),
             "exit {code}: {stdout}"
         );
     }
@@ -149,7 +153,7 @@ fn any_doubt_about_the_answer_is_off() {
     ] {
         assert_eq!(
             verdict(exited(0, stdout)),
-            off(CloudOff::NoAnswer, true),
+            off(CloudOff::NoAnswer, HasCloud::Yes),
             "{stdout}"
         );
     }
@@ -161,29 +165,29 @@ fn offline_off_macos_no_helper_and_a_bad_app_id_run_nothing() {
     let (ctx, run) = ctx_with(ready.clone());
     assert_eq!(
         sync_before_launch(&ctx, APP, true),
-        off(CloudOff::Offline, false)
+        off(CloudOff::Offline, HasCloud::Unknown)
     );
     assert_eq!(
         sync_before_launch(&ctx, "1 --wait", false),
-        off(CloudOff::NoAnswer, false)
+        off(CloudOff::NoAnswer, HasCloud::Unknown)
     );
     let mut linux = ctx.clone();
     linux.platform = "linux";
     assert_eq!(
         sync_before_launch(&linux, APP, false),
-        off(CloudOff::NotMacos, false)
+        off(CloudOff::NotMacos, HasCloud::Unknown)
     );
     let mut bare = ctx.clone();
     bare.helper_path = None;
     assert_eq!(
         sync_before_launch(&bare, APP, false),
-        off(CloudOff::HelperMissing, false)
+        off(CloudOff::HelperMissing, HasCloud::Unknown)
     );
     assert!(run.runs.lock().expect("runs").is_empty());
 }
 
 #[test]
-fn only_a_game_with_cloud_saves_is_told_about_and_never_for_the_users_own_switch() {
+fn who_is_told_follows_whether_the_game_has_cloud_saves() {
     for reason in [
         CloudOff::Conflict,
         CloudOff::NotSynced,
@@ -191,32 +195,51 @@ fn only_a_game_with_cloud_saves_is_told_about_and_never_for_the_users_own_switch
         CloudOff::Timeout,
         CloudOff::Unavailable,
         CloudOff::NoAnswer,
+        CloudOff::Offline,
+        CloudOff::HelperMissing,
         CloudOff::IdentityOnly,
     ] {
-        assert_eq!(off(reason, true).to_tell(), Some(reason));
-        assert_eq!(off(reason, false).to_tell(), None);
+        assert_eq!(off(reason, HasCloud::Yes).to_tell(), Some(reason));
+        assert_eq!(off(reason, HasCloud::No).to_tell(), None);
+        let failed_to_run = matches!(
+            reason,
+            CloudOff::Unavailable | CloudOff::NoAnswer | CloudOff::HelperMissing
+        );
+        assert_eq!(
+            off(reason, HasCloud::Unknown).to_tell(),
+            failed_to_run.then_some(reason),
+            "{reason:?}"
+        );
     }
-    assert_eq!(off(CloudOff::CloudDisabled, true).to_tell(), None);
-    assert_eq!(CloudVerdict::Ready { has_cloud: true }.to_tell(), None);
+    assert_eq!(off(CloudOff::CloudDisabled, HasCloud::Yes).to_tell(), None);
+    assert_eq!(
+        CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes
+        }
+        .to_tell(),
+        None
+    );
     assert_eq!(CloudVerdict::NOT_ASKED.to_tell(), None);
 }
 
 #[test]
 fn the_identity_only_verdict_is_never_ready() {
     assert_eq!(
-        CloudVerdict::Ready { has_cloud: true }.identity_only(),
-        off(CloudOff::IdentityOnly, true)
+        CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes
+        }
+        .identity_only(),
+        off(CloudOff::IdentityOnly, HasCloud::Yes)
     );
+    for kept in [
+        off(CloudOff::Conflict, HasCloud::Yes),
+        off(CloudOff::CloudDisabled, HasCloud::Yes),
+        off(CloudOff::Unavailable, HasCloud::Unknown),
+    ] {
+        assert_eq!(kept.identity_only(), kept);
+    }
     assert_eq!(
-        off(CloudOff::Conflict, true).identity_only(),
-        off(CloudOff::Conflict, true)
-    );
-    assert_eq!(
-        off(CloudOff::CloudDisabled, true).identity_only(),
-        off(CloudOff::CloudDisabled, true)
-    );
-    assert_eq!(
-        off(CloudOff::Timeout, false).identity_only(),
-        off(CloudOff::IdentityOnly, false)
+        off(CloudOff::Timeout, HasCloud::No).identity_only(),
+        off(CloudOff::IdentityOnly, HasCloud::No)
     );
 }

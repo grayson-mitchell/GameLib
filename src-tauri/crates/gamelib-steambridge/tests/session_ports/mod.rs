@@ -613,7 +613,12 @@ impl BottleControl for DeadlineRig {
 }
 
 impl HelperControl for DeadlineRig {
-    fn ensure(&self, app_id: &str, offline: bool) -> BoxFuture<EnsureAnswer> {
+    // No helper here serves Steam Cloud, so there is none to stop.
+    fn stop_cloud(&self, _app_id: &str) -> BoxFuture<bool> {
+        Box::pin(async { false })
+    }
+
+    fn ensure(&self, app_id: &str, offline: bool, _running: bool) -> BoxFuture<EnsureAnswer> {
         // The recorded reply is `{ status, ready, port?, secret? }` with the secret redacted (`<secret>`): a ready one is
         // answered with a secret the rig mints, which the op hands to the cfg writer as it would the helper's own.
         let answer = match self.call(

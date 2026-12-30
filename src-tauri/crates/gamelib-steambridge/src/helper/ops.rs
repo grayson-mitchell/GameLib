@@ -84,6 +84,7 @@ pub fn ensure_with_guard(
     ctx: &HelperCtx,
     app_id: &str,
     offline: bool,
+    game_running: bool,
     mut guard: LaunchGuard,
 ) -> Result<EnsureAnswer, ReadyError> {
     let mut shutting_down = false;
@@ -95,7 +96,7 @@ pub fn ensure_with_guard(
         }
         _ => false,
     };
-    let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask), true);
+    let answer = ensure_for_launch(ctx, app_id, offline, Some(&mut ask), true, game_running);
     if shutting_down {
         return Err(ReadyError::ShuttingDown);
     }
@@ -108,8 +109,9 @@ pub fn ensure_guarded(
     ctx: &HelperCtx,
     app_id: &str,
     offline: bool,
+    game_running: bool,
 ) -> Result<EnsureAnswer, ReadyError> {
-    ensure_with_guard(ctx, app_id, offline, launch_guard(app_id))
+    ensure_with_guard(ctx, app_id, offline, game_running, launch_guard(app_id))
 }
 
 /// `steambridge_helper_stop`'s one argument object (T-96-28: strict, bounded in UTF-16 code units like zod's
@@ -164,7 +166,8 @@ pub fn ensure_op(args: &[Value]) -> Result<Value, String> {
     if ctx.shutdown.token().is_cancelled() {
         return Err(SHUTTING_DOWN.to_string());
     }
-    match ensure_guarded(&ctx, &a.app_id, a.offline) {
+    // The op knows of no session, so it proves no running game.
+    match ensure_guarded(&ctx, &a.app_id, a.offline, false) {
         Ok(answer) => Ok(answer.to_json()),
         Err(error) => Err(ready_error_word(error).to_string()),
     }
@@ -498,14 +501,14 @@ mod tests {
         // The guard answers clear, so the call reaches the spawn.
         let (mut ctx, _, _, _state) = ctx_over(vec![out(CLEAR)]);
         ctx.helper_path = None;
-        let missing = ensure_guarded(&ctx, "9100100", false)
+        let missing = ensure_guarded(&ctx, "9100100", false, false)
             .err()
             .expect("an error");
         assert_eq!(ready_error_word(missing), "helper:helper-missing");
         let spawner = ScriptedSpawner::refusing("helper:spawn-failed");
         let (mut ctx, _, _, _state) = ctx_over(vec![out(CLEAR)]);
         ctx.spawner = spawner;
-        let refused = ensure_guarded(&ctx, "9100101", false)
+        let refused = ensure_guarded(&ctx, "9100101", false, false)
             .err()
             .expect("an error");
         assert_eq!(ready_error_word(refused), "helper:spawn-failed");
@@ -514,7 +517,7 @@ mod tests {
     #[test]
     fn a_playing_session_ends_the_call_before_any_spawn() {
         let (ctx, spawner, _, _state) = ctx_over(vec![out(PLAYING)]);
-        let answer = ensure_guarded(&ctx, "9100102", false).expect("an answer");
+        let answer = ensure_guarded(&ctx, "9100102", false, false).expect("an answer");
         assert_eq!(answer.status.as_str(), "other-session-playing");
         assert!(!answer.ready);
         assert!(spawner.requests().is_empty(), "nothing was spawned");
@@ -532,7 +535,7 @@ mod tests {
             ("9100113", HelperOutput::default(), false),
         ] {
             let (ctx, spawner, _, _state) = ctx_over(vec![out(CLEAR), reply]);
-            ensure_guarded(&ctx, app_id, false).expect("an answer");
+            ensure_guarded(&ctx, app_id, false, false).expect("an answer");
             let argv = &spawner.requests()[0].argv;
             assert_eq!(
                 argv.windows(2).any(|w| w == ["--cloud", "ready"]),
@@ -546,9 +549,9 @@ mod tests {
     fn each_call_builds_its_own_guard_with_its_own_settle() {
         // Call one's guard sees signed-out; call two's must not pay the settle for that.
         let (ctx, _, clock, _state) = ctx_over(vec![out(PLAYING), out(CLEAR), out(PLAYING)]);
-        let first = ensure_guarded(&ctx, "9100103", false).expect("an answer");
+        let first = ensure_guarded(&ctx, "9100103", false, false).expect("an answer");
         assert_eq!(first.status.as_str(), "other-session-playing");
-        let second = ensure_guarded(&ctx, "9100103", false).expect("an answer");
+        let second = ensure_guarded(&ctx, "9100103", false, false).expect("an answer");
         assert!(
             clock.slept().iter().all(|ms| *ms != 2_000),
             "{:?}",
@@ -862,7 +865,7 @@ mod tests {
             OtherSessionVerdict::Unknown("signed-out".to_string())
         );
         clock.begin_shutdown();
-        let error = ensure_with_guard(&ctx, "9100104", false, guard)
+        let error = ensure_with_guard(&ctx, "9100104", false, false, guard)
             .err()
             .expect("shutdown ends the call");
         assert_eq!(error, ReadyError::ShuttingDown);

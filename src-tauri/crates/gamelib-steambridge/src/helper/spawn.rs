@@ -363,7 +363,7 @@ pub fn ensure_spawned_for(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::helper::cloud_sync::CloudOff;
+    use crate::helper::cloud_sync::{CloudOff, HasCloud};
     use crate::helper::lines::InitOutcome;
     use crate::helper::test_ports::{helper_ctx, ScriptedSpawner};
 
@@ -466,7 +466,9 @@ mod tests {
 
     #[test]
     fn only_a_ready_verdict_on_a_full_spawn_adds_the_cloud_argument() {
-        let ready = CloudVerdict::Ready { has_cloud: true };
+        let ready = CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes,
+        };
         assert_eq!(
             spawn_argv("7", false, true, Some(Path::new("/pin"))),
             [

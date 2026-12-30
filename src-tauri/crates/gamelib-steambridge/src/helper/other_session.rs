@@ -143,12 +143,7 @@ pub(super) fn stderr_tail(stderr: &str) -> String {
 }
 
 /// Runs the helper with `args` under `timeout`: `[<helper>, args...]`, `argv[0]` being the program.
-pub(super) fn run_helper(
-    ctx: &HelperCtx,
-    helper: &Path,
-    args: &[&str],
-    timeout: Duration,
-) -> HelperOutput {
+fn run_helper(ctx: &HelperCtx, helper: &Path, args: &[&str], timeout: Duration) -> HelperOutput {
     let mut argv = vec![helper.to_string_lossy().into_owned()];
     argv.extend(args.iter().map(|a| (*a).to_string()));
     ctx.helper_run.run(argv, timeout)
@@ -166,7 +161,7 @@ pub(super) fn exit_word(code: Option<i32>) -> String {
     code.map_or_else(|| "null".to_string(), |c| c.to_string())
 }
 
-pub(super) fn is_one(value: Option<&Value>) -> bool {
+fn is_one(value: Option<&Value>) -> bool {
     value.and_then(Value::as_f64) == Some(1.0)
 }
 

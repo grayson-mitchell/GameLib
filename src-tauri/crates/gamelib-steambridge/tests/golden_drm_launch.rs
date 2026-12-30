@@ -50,7 +50,7 @@ use gamelib_steambridge::head::notices::DrmStep;
 use gamelib_steambridge::head::ports::{DrmPrepared, DrmSeam, DrmSetupArgs};
 use gamelib_steambridge::head::run::{run, HeadOptions, HeadOutcome};
 use gamelib_steambridge::head::settings::RunnerRegistry;
-use gamelib_steambridge::helper::cloud_sync::{CloudOff, CloudVerdict};
+use gamelib_steambridge::helper::cloud_sync::{CloudOff, CloudVerdict, HasCloud};
 use head_rig::{rig_with, Rig, SeamInputs};
 use serde_json::{json, Value};
 
@@ -783,7 +783,7 @@ fn a_failed_download_still_launches_the_drm_game_and_says_the_saves_may_be_old()
     for (reason, sentences) in [(CloudOff::Timeout, 1), (CloudOff::Conflict, 2)] {
         let (outcome, launched, notifies) = drm_play_with(CloudVerdict::Off {
             reason,
-            has_cloud: true,
+            has_cloud: HasCloud::Yes,
         });
         assert!(outcome.started(), "{reason:?}");
         assert_eq!(launched, 1);
@@ -802,11 +802,13 @@ fn a_failed_download_still_launches_the_drm_game_and_says_the_saves_may_be_old()
         );
     }
     for quiet in [
-        CloudVerdict::Ready { has_cloud: true },
+        CloudVerdict::Ready {
+            has_cloud: HasCloud::Yes,
+        },
         CloudVerdict::NOT_ASKED,
         CloudVerdict::Off {
             reason: CloudOff::CloudDisabled,
-            has_cloud: true,
+            has_cloud: HasCloud::Yes,
         },
     ] {
         let (outcome, _, notifies) = drm_play_with(quiet);
@@ -850,7 +852,11 @@ impl DrmLaunchPorts for SlowCloudPorts {
         locked(&self.asked).push(format!("cloud {app_id} offline={offline}"));
         self.now
             .fetch_add(self.takes_ms, std::sync::atomic::Ordering::SeqCst);
-        Box::pin(async { CloudVerdict::Ready { has_cloud: true } })
+        Box::pin(async {
+            CloudVerdict::Ready {
+                has_cloud: HasCloud::Yes,
+            }
+        })
     }
 }
 
@@ -878,7 +884,12 @@ fn the_drm_download_follows_the_guard_and_a_long_one_asks_it_again() {
         match block_on(prepare_drm_launch(&ports, &ready_value, &args)) {
             Ok(launch) => {
                 assert!(ready, "{takes_ms}");
-                assert_eq!(launch.cloud, CloudVerdict::Ready { has_cloud: true });
+                assert_eq!(
+                    launch.cloud,
+                    CloudVerdict::Ready {
+                        has_cloud: HasCloud::Yes
+                    }
+                );
             }
             Err(stop) => {
                 assert!(!ready, "{takes_ms}");

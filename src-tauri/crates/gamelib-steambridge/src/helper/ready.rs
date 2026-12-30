@@ -21,6 +21,10 @@
 //! real-AppID spawn that does not reuse a live entry, and at no other time. Only a download that finished spawns the
 //! helper with `--cloud ready`; every other answer spawns it without, and never stops the launch.
 //!
+//! A new call never inherits a download: a live entry spawned with `--cloud ready` is reused only while its game is
+//! provably still running ([`EnsureOptions::game_running`]). Otherwise the player may have played elsewhere since,
+//! so the helper is stopped, waited for, and replaced after a fresh guard and download.
+//!
 //! Secret hygiene (T-28-04): no log line here names the secret, a path or the pinned dylib, and a non-numeric
 //! appId is answered without echoing it (the TS logged it, a deliberate delta). The [`EnsureAnswer`] carries
 //! the secret of the probed entry by design (WR-03: the caller hands it to the launch); it derives no
@@ -31,7 +35,7 @@ use std::sync::Arc;
 
 use serde_json::{json, Map, Value};
 
-use super::cloud_sync::{sync_before_launch, CloudVerdict, STALE_GUARD_MS};
+use super::cloud_sync::{sync_before_launch, CloudOff, CloudVerdict, STALE_GUARD_MS};
 use super::lines::{classify_init_flat_error, InitFlatCause, InitOutcome};
 use super::ports::{HelperCtx, ProbeResult, Slept, SteamWaitSchedule};
 use super::registry::{Entry, StopStamp};
@@ -56,6 +60,10 @@ const LINE_POLL_SLICE_MS: u64 = 25;
 /// A download that took this long and did not end ready is not waited for again by the same call: the Steam hold
 /// respawns about twenty times, and a download that hangs must not be paid for on each one.
 const SLOW_SYNC_MS: u64 = 10_000;
+
+/// How long a stopped helper is waited for before the download that would replace its session. `gamelib-proc` kills
+/// it at once, so this is only reached by a child that cannot be ended.
+const EXIT_WAIT_MS: u64 = 5_000;
 
 /// The URL that asks Mac Steam to open: a fixed constant (T-aue-03).
 const STEAM_OPEN_URL: &str = "steam://open/main";
@@ -182,6 +190,8 @@ pub struct EnsureOptions<'a> {
     /// Asked for the Steam Cloud download before every real-AppID spawn that does not reuse a live entry, once the
     /// guard passed. `None`: no download, so the helper runs with cloud off.
     pub cloud: Option<&'a mut dyn FnMut() -> CloudVerdict>,
+    /// A game process of the appId's last launch is alive now. Only then is a live cloud-ready entry reused.
+    pub game_running: bool,
 }
 
 /// What one readiness probe of one helper concluded.
@@ -210,10 +220,16 @@ impl Outcome {
 struct Probed {
     outcome: Outcome,
     port: Option<u16>,
+    /// Ready only because Steam is offline by the user's choice: the helper must not serve Steam Cloud.
+    offline: bool,
 }
 
 fn probed(outcome: Outcome, port: Option<u16>) -> Result<Probed, ReadyError> {
-    Ok(Probed { outcome, port })
+    Ok(Probed {
+        outcome,
+        port,
+        offline: false,
+    })
 }
 
 fn cause_word(cause: InitFlatCause) -> &'static str {
@@ -384,7 +400,11 @@ fn probe_readiness(
                 }
             );
             return if by_choice {
-                probed(Outcome::Ready, Some(port))
+                Ok(Probed {
+                    outcome: Outcome::Ready,
+                    port: Some(port),
+                    offline: true,
+                })
             } else {
                 probed(
                     Outcome::SteamWait(InitFlatCause::SteamNotSignedIn),
@@ -520,6 +540,38 @@ fn before_full_spawn(
     Some(verdict)
 }
 
+/// Stops the registered helper of `app_id` as [`Registry::retire`](super::registry::Registry::retire) does, and waits
+/// for its process to be gone. `false`: it had not ended within [`EXIT_WAIT_MS`].
+fn retire_and_wait(ctx: &HelperCtx, app_id: &str) -> Result<bool, ReadyError> {
+    let Some(entry) = ctx.registry.get(app_id) else {
+        return Ok(true);
+    };
+    ctx.registry.retire(app_id);
+    let gone = wait_until(ctx, EXIT_WAIT_MS, || entry.snapshot().exited.then_some(()))?;
+    Ok(gone.is_some())
+}
+
+/// Stops the cloud-ready helper an earlier call left behind. A helper that does not end leaves Steam with the app
+/// still open, so no download could be trusted: the call then runs with cloud off.
+fn retire_stale(ctx: &HelperCtx, app_id: &str, cloud: &mut Cloud<'_>) -> Result<(), ReadyError> {
+    let Some(entry) = ctx.registry.get(app_id).filter(|e| e.cloud.is_ready()) else {
+        return Ok(());
+    };
+    log::info!(
+        "ensureBridgeHelperReady: the cloud-ready helper of appId {app_id} has no running game -- stopping it, so this launch downloads again"
+    );
+    if !retire_and_wait(ctx, app_id)? {
+        log::warn!(
+            "ensureBridgeHelperReady: the stopped helper of appId {app_id} had not exited after {EXIT_WAIT_MS}ms -- this session runs with cloud off"
+        );
+        cloud.gave_up = Some(CloudVerdict::Off {
+            reason: CloudOff::NoAnswer,
+            has_cloud: entry.cloud.has_cloud(),
+        });
+    }
+    Ok(())
+}
+
 fn other_session_answer() -> EnsureAnswer {
     EnsureAnswer::failed(
         ReadyStatus::OtherSessionPlaying,
@@ -544,11 +596,14 @@ fn setup_required(ctx: &HelperCtx, frame: Value) {
 /// * No port, no HEALTH within the poll budget, or a refused HELLO: `unreachable` with a setup frame, and no
 ///   fallback (an unreachable process proves nothing about whether Steam would accept the real AppID).
 /// * A live entry is reused as it is, except one whose InitFlat failed (it can never become ready: it is stopped
-///   and respawned) and a reused 480 helper that is no longer ready (a fresh full-AppID helper replaces it).
+///   and respawned), a reused 480 helper that is no longer ready (a fresh full-AppID helper replaces it) and one
+///   spawned with `--cloud ready` whose game is not running ([`EnsureOptions::game_running`]).
 /// * A known Steam-state failure enters the bounded wait: Steam is started when it is not running, the caller is
 ///   told once, and a fresh helper is respawned every interval until it is ready or the budget passes, which
 ///   answers `steam-not-running` or `steam-not-signed-in` with one setup frame (`fallbackAvailable: false`). The
 ///   480 fallback is never tried for these causes.
+/// * A helper spawned with `--cloud ready` that is ready only because Steam is offline by choice is replaced by one
+///   spawned without it.
 /// * `guard` answering playing before a real-AppID spawn ends the call as `other-session-playing` with nothing
 ///   spawned and no setup frame: the caller owns the message.
 /// * `cloud` is asked after the guard passed, before each real-AppID spawn that makes a new entry. Its verdict
@@ -564,6 +619,7 @@ pub fn ensure_ready(
         offline_by_choice,
         mut guard,
         cloud,
+        game_running,
     } = opts;
     let mut cloud = Cloud {
         ask: cloud,
@@ -599,6 +655,11 @@ pub fn ensure_ready(
         stamp: ctx.registry.stamp(app_id),
     };
 
+    // Whatever left it behind, a helper with cloud on serves the files as they were when it was spawned.
+    if !game_running {
+        retire_stale(ctx, app_id, &mut cloud)?;
+    }
+
     // A full-AppID spawn registers "playing" with Steam the moment its InitFlat runs, so it is the one place
     // the other-session check has to come first.
     let reusing_identity_only = ctx.registry.get(app_id).is_some_and(|e| e.identity_only);
@@ -632,57 +693,80 @@ pub fn ensure_ready(
         budget_ms,
         interval_ms,
     } = ctx.steam_wait;
-    while let Outcome::SteamWait(cause) = probe.outcome {
-        let (started, spent_before) =
-            *wait_start.get_or_insert_with(|| (ctx.clock.now_ms(), cloud.spent_ms));
-        // The helper that reported the hold is stopped before anyone is told: it has nothing more to say, and
-        // the recorded TS logged the stop ahead of the wait notice (its notice push awaits the title and the
-        // seq, so the stop ran first). The golden replay holds the two lines in that order (96-12).
-        ctx.registry.retire(app_id);
-        if !notified {
-            notified = true;
-            on_waiting_for_steam(cause);
-        }
-        if cause == InitFlatCause::SteamNotRunning && !steam_started {
-            steam_started = true;
-            start_steam(ctx);
-        }
-        sleep(ctx, interval_ms)?;
-        // The budget is checked BEFORE every new spawn (T-aue-02, T-96-17).
-        // A download is not time spent waiting for Steam: it never makes the hold give up sooner.
-        let elapsed = ctx
-            .clock
-            .now_ms()
-            .saturating_sub(started)
-            .saturating_sub(cloud.spent_ms - spent_before);
-        if elapsed >= budget_ms {
-            log::warn!(
-                "ensureBridgeHelperReady: gave up waiting for Steam for appId {app_id} ({}) after {elapsed}ms",
-                cause_word(cause)
-            );
-            setup_required(
-                ctx,
-                json!({
-                    "appName": app_id,
-                    "reason": cause_word(cause),
-                    "fallbackAvailable": false,
-                }),
-            );
-            let (status, error) = if cause == InitFlatCause::SteamNotRunning {
-                (
-                    ReadyStatus::SteamNotRunning,
-                    "Steam did not start within the wait budget",
-                )
-            } else {
-                (
-                    ReadyStatus::SteamNotSignedIn,
-                    "Steam did not finish signing in within the wait budget",
-                )
+    loop {
+        while let Outcome::SteamWait(cause) = probe.outcome {
+            let (started, spent_before) =
+                *wait_start.get_or_insert_with(|| (ctx.clock.now_ms(), cloud.spent_ms));
+            // The helper that reported the hold is stopped before anyone is told: it has nothing more to say, and
+            // the recorded TS logged the stop ahead of the wait notice (its notice push awaits the title and the
+            // seq, so the stop ran first). The golden replay holds the two lines in that order (96-12).
+            ctx.registry.retire(app_id);
+            if !notified {
+                notified = true;
+                on_waiting_for_steam(cause);
+            }
+            if cause == InitFlatCause::SteamNotRunning && !steam_started {
+                steam_started = true;
+                start_steam(ctx);
+            }
+            sleep(ctx, interval_ms)?;
+            // The budget is checked BEFORE every new spawn (T-aue-02, T-96-17).
+            // A download is not time spent waiting for Steam: it never makes the hold give up sooner.
+            let elapsed = ctx
+                .clock
+                .now_ms()
+                .saturating_sub(started)
+                .saturating_sub(cloud.spent_ms - spent_before);
+            if elapsed >= budget_ms {
+                log::warn!(
+                    "ensureBridgeHelperReady: gave up waiting for Steam for appId {app_id} ({}) after {elapsed}ms",
+                    cause_word(cause)
+                );
+                setup_required(
+                    ctx,
+                    json!({
+                        "appName": app_id,
+                        "reason": cause_word(cause),
+                        "fallbackAvailable": false,
+                    }),
+                );
+                let (status, error) = if cause == InitFlatCause::SteamNotRunning {
+                    (
+                        ReadyStatus::SteamNotRunning,
+                        "Steam did not start within the wait budget",
+                    )
+                } else {
+                    (
+                        ReadyStatus::SteamNotSignedIn,
+                        "Steam did not finish signing in within the wait budget",
+                    )
+                };
+                return Ok(EnsureAnswer::failed(status, None, error));
+            }
+            // The hold respawns a full-AppID helper each interval: a Steam that signed in during the wait may be
+            // signed in beside a PC that is playing, so ask again before this one registers.
+            let Some(verdict) =
+                before_full_spawn(ctx, app_id, spawns.stamp, &mut guard, &mut cloud)
+            else {
+                return Ok(other_session_answer());
             };
-            return Ok(EnsureAnswer::failed(status, None, error));
+            entry = spawns.spawn(false, verdict)?;
+            probe = probe_readiness(ctx, &entry, Some(&mut *offline_by_choice))?;
         }
-        // The hold respawns a full-AppID helper each interval: a Steam that signed in during the wait may be
-        // signed in beside a PC that is playing, so ask again before this one registers.
+
+        // Steam can be offline by choice after a download said ready (261230-vn4). Nothing can be synced then, so the
+        // helper is replaced by one with cloud off, and nothing is downloaded again in this call.
+        if !(probe.offline && entry.cloud.is_ready()) {
+            break;
+        }
+        log::info!(
+            "ensureBridgeHelperReady: Steam is offline for appId {app_id} -- replacing the cloud-ready helper with one with cloud off"
+        );
+        cloud.gave_up = Some(CloudVerdict::Off {
+            reason: CloudOff::Offline,
+            has_cloud: entry.cloud.has_cloud(),
+        });
+        retire_and_wait(ctx, app_id)?;
         let Some(verdict) = before_full_spawn(ctx, app_id, spawns.stamp, &mut guard, &mut cloud)
         else {
             return Ok(other_session_answer());
@@ -701,6 +785,10 @@ pub fn ensure_ready(
                 log::warn!(
                     "ensureBridgeHelperReady: bridge helper unreachable within the poll budget for appId {app_id} (D-06 observable failure)"
                 );
+            }
+            // It serves no launch, so with cloud on it must not be there for a later one to reuse.
+            if entry.cloud.is_ready() {
+                ctx.registry.retire(app_id);
             }
             setup_required(ctx, json!({ "appName": app_id, "reason": "unreachable" }));
             Ok(EnsureAnswer::failed(
@@ -763,6 +851,7 @@ pub fn ensure_ready(
 ///   unreadable file (`None`) launches: offline by choice is `offline || choice != Some(false)`.
 /// * `guard` is asked before every real-AppID spawn that does not reuse a live entry, never before the 480
 ///   fallback (see [`ensure_ready`]).
+/// * `game_running`: a game process of the appId's last launch is alive ([`EnsureOptions::game_running`]).
 /// * `download_cloud` turns the Steam Cloud download on ([`sync_before_launch`], which never asks for an offline
 ///   launch or off macOS). `false` runs no download, so the helper gets no cloud.
 pub fn ensure_for_launch(
@@ -771,6 +860,7 @@ pub fn ensure_for_launch(
     offline: bool,
     guard: Option<&mut dyn FnMut() -> bool>,
     download_cloud: bool,
+    game_running: bool,
 ) -> Result<EnsureAnswer, ReadyError> {
     let mut notice = WaitNotice::new(app_id);
     let result = {
@@ -785,6 +875,7 @@ pub fn ensure_for_launch(
                 offline_by_choice: &mut offline_by_choice,
                 guard: guard.map(|g| -> &mut dyn FnMut() -> bool { g }),
                 cloud: download_cloud.then_some(&mut download as &mut dyn FnMut() -> CloudVerdict),
+                game_running,
             },
         )
     };

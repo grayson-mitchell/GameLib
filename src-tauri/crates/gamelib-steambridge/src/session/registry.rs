@@ -458,6 +458,21 @@ impl Registry {
             .is_some_and(|r| r.generation == generation)
     }
 
+    /// The game processes the monitor of `app_id`'s bridged session has matched, empty with no such session.
+    pub fn game_pids(&self, app_id: &str) -> Vec<StampedPid> {
+        self.lock()
+            .get(app_id)
+            .filter(|r| r.kind == Kind::Bridged)
+            .map(|r| {
+                r.pids
+                    .iter()
+                    .filter(|p| p.kind == PidKind::Game)
+                    .map(|p| p.pid)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
     /// The generation of the session `app_id` holds now, `None` with no session.
     pub fn generation_of(&self, app_id: &str) -> Option<Generation> {
         self.lock().get(app_id).map(|r| r.generation)
