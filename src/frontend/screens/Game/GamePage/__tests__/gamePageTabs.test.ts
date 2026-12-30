@@ -45,11 +45,8 @@ describe('game page tabs (D-01)', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order)
   })
 
-  it('lets the tab bar scroll sideways as a clipping backstop', () => {
-    const start = css.indexOf('.extraInfoTabs {')
-    expect(start).toBeGreaterThan(-1)
-    const body = css.slice(start, css.indexOf('.gameInfoTabs', start))
-    expect(body).toMatch(/overflow-x:\s*auto/)
+  it('leaves sideways scrolling of wide labels to the MUI Tabs', () => {
+    expect(tsx).toMatch(/variant="scrollable"\s*scrollButtons="auto"/)
   })
 })
 
