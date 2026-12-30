@@ -22,6 +22,7 @@ import type {
   GameInfo,
   GamelibFixStatus,
   InstallInfo,
+  InstallInfoFailure,
   InstallParams,
   InstallPlatform,
   KnowFixesInfo,
@@ -276,14 +277,15 @@ export interface NativeAsync {
   // hold; Steam answers its library entry's extra info and notes the game-page sign-in trigger), answered by the Rust `app-shell` slice.
   getExtraInfo: (appName: string, runner: Runner) => Promise<ExtraInfo | null>
   // Phase 98 (98-11): a runner's install size and manifest for a platform (`null` when the runner has none, as Steam and a sideloaded title,
-  // or the read failed), answered by the Rust `app-shell` slice. Build comes before branch; only GOG takes them.
+  // or the read failed; `{ failure: 'certificate' }` when it failed because the store's server certificate was refused), answered by the
+  // Rust `app-shell` slice. Build comes before branch; only GOG takes them.
   getInstallInfo: (
     appName: string,
     runner: Runner,
     installPlatform: InstallPlatform,
     build?: string,
     branch?: string
-  ) => Promise<InstallInfo | null>
+  ) => Promise<InstallInfo | InstallInfoFailure | null>
   // Phase 98 (98-11): the launch options the game page offers, answered by the Rust `app-shell` slice: Epic and GOG read them in their crate,
   // the other runners have none; a basic Default option, named in the user's language, comes first when the list is non-empty and has none.
   getLaunchOptions: (appName: string, runner: Runner) => Promise<LaunchOption[]>

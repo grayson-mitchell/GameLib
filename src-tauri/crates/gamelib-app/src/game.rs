@@ -12,6 +12,7 @@
 //! 3. An empty object answers `null`.
 //! 4. Otherwise the info with its metadata overrides attached; if attaching fails, the info without them and one warning.
 
+use gamelib_core::helper_output::is_certificate_rejection;
 use serde_json::{json, Value};
 
 /// The five runner words the renderer sends.
@@ -462,7 +463,8 @@ pub struct InstallShaped {
 
 /// What `getInstallInfo` answers once the runner's op ran (`answer` is `None` for a runner that has no install info): an object passes
 /// through, `null` is `null`, and a rejection (or an answer that is not an object) answers `null` with one error line under the
-/// runner's own prefix. A sideloaded title also writes one unprefixed warning; Steam writes nothing.
+/// runner's own prefix. A rejection for a refused server certificate answers `{ "failure": "certificate" }` instead, so the screen can
+/// name the cause, with one error line that names it too. A sideloaded title also writes one unprefixed warning; Steam writes nothing.
 pub fn shape_install_info(runner: &str, answer: Option<Result<Value, String>>) -> InstallShaped {
     let Some(answer) = answer else {
         let logs = if runner == "sideload" {
@@ -494,6 +496,17 @@ pub fn shape_install_info(runner: &str, answer: Option<Result<Value, String>>) -
                 LogLevel::Error,
                 prefix_of(runner),
                 "getInstallInfo: the install info was not an object".to_string(),
+            )],
+        },
+        Err(error) if is_certificate_rejection(&error) => InstallShaped {
+            reply: json!({ "failure": "certificate" }),
+            logs: vec![line(
+                LogLevel::Error,
+                prefix_of(runner),
+                format!(
+                    "getInstallInfo: the store's security certificate was rejected ({error}). \
+                     Check that this computer's date and time are right."
+                ),
             )],
         },
         Err(error) => InstallShaped {
@@ -1131,6 +1144,34 @@ mod tests {
         let shaped = shape_install_info("gog", Some(Ok(json!([1]))));
         assert_eq!(shaped.reply, Value::Null);
         assert_eq!(shaped.logs.len(), 1);
+    }
+
+    #[test]
+    fn a_rejected_certificate_is_named_in_the_reply_and_in_one_line() {
+        for (runner, prefix, error) in [
+            (
+                "legendary",
+                "Legendary",
+                "Failed to parse install info for X with: certificate-rejected",
+            ),
+            ("gog", "Gog", "gog_install_info:certificate-rejected"),
+            ("nile", "Nile", "nile_install_info:certificate-rejected"),
+        ] {
+            let shaped = shape_install_info(runner, Some(Err(error.to_string())));
+            assert_eq!(
+                shaped.reply,
+                json!({ "failure": "certificate" }),
+                "{runner}"
+            );
+            assert_eq!(shaped.logs.len(), 1, "{runner}");
+            let logged = &shaped.logs[0];
+            assert_eq!(logged.level, LogLevel::Error, "{runner}");
+            assert_eq!(logged.prefix, prefix, "{runner}");
+            for part in ["certificate", "date and time", &format!("({error})")] {
+                assert!(logged.text.contains(part), "{part}: {}", logged.text);
+            }
+            assert!(!logged.text.contains('"'), "{}", logged.text);
+        }
     }
 
     #[test]

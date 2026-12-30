@@ -1,3 +1,4 @@
+import type { InstallInfoFailure } from 'common/types'
 import type { GogGameInfo } from 'common/types/gog'
 import {
   InfoBox,
@@ -22,7 +23,7 @@ interface GOGModifyInstallModal {
   gameInfo: GogGameInfo
   onClose: () => void
   /** The form's first read of the install details answered nothing or failed. */
-  onLoadFailed: () => void
+  onLoadFailed: (cause?: InstallInfoFailure['failure']) => void
 }
 
 export default function GOGModifyInstallModal({

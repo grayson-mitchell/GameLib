@@ -445,7 +445,9 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
             }
             // `getInstallInfo(appName, installPlatform?, { branch?, build? }?)`: the install info of a game from `gogdl info`,
             // cached. Arguments `[appName, platform?, options?, host]` (a missing middle one is `null`). Answers the info, or
-            // null when it cannot be had. The branch password is never an argument and never in the answer.
+            // null when it cannot be had; a run that gave no answer for a refused server certificate is the error
+            // `gog_install_info:certificate-rejected` (quick 261231-dm2). The branch password is never an argument and never
+            // in the answer.
             "gog_install_info" => {
                 let padded = pad_host_args(args, op)?;
                 let args = &padded[..];
@@ -456,15 +458,22 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a GogCtx) -> RouteFuture
                     RunnerHost,
                 )>(op, args)?;
                 plain_app_name(op, &app_name)?;
-                Ok(install_info::install_info(
+                match install_info::read_install_info(
                     ctx,
                     &host,
                     &app_name,
                     platform.as_deref(),
                     options.as_ref(),
+                    &install_info::ui_languages(ctx),
                 )
                 .await
-                .map_or(Value::Null, |info| info.to_value()))
+                {
+                    Ok(info) => Ok(info.to_value()),
+                    Err(install_info::NoInstallInfo::Nothing) => Ok(Value::Null),
+                    Err(install_info::NoInstallInfo::CertificateRejected) => {
+                        Err("gog_install_info:certificate-rejected".to_string())
+                    }
+                }
             }
             // `listUpdateableGames`: the games with an update, each `{ appName, target }`, the version on offer or null.
             // Arguments `[host]`.

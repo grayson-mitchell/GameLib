@@ -10,11 +10,17 @@
 //! `gog-install-info-key-omits-branch-password`); setting a password drops the app's cached install info instead.
 //!
 //! `gogdl info` has no idle bound (Decision 5): the TS had none, and `guarded` ends the op at exit.
+//!
+//! **A refused certificate** (quick 261231-dm2) is the one failure that is told apart: a run with nothing on stdout that
+//! said it refused a server's certificate lets the op name the cause (`read_install_info`). Only the fact leaves the
+//! stream: gogdl's text, which can quote a request URL with the branch password, is kept nowhere.
 
 use std::sync::Arc;
 
+use gamelib_core::helper_output::Helper;
 use gamelib_launch::runner::call_runner::RunnerHost;
 use gamelib_launch::runner::stream::NullSink;
+use gamelib_launch::runner::watched::WatchedSink;
 use gamelib_log::{Level, Prefix};
 use gamelib_store::json::{self, Json, Obj};
 use serde::Deserialize;
@@ -41,6 +47,15 @@ pub struct InstallOptions {
     pub branch: Option<String>,
     #[serde(default)]
     pub build: Option<String>,
+}
+
+/// Why [`read_install_info`] had no answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoInstallInfo {
+    /// There is no answer to give.
+    Nothing,
+    /// The run had no answer and gogdl said it refused a server's certificate.
+    CertificateRejected,
 }
 
 /// The key an install info is cached under: `${appName}_${platform}_${branch}_${build}_`, `undefined` for no build. The TS key
@@ -184,6 +199,20 @@ pub async fn install_info_for(
     options: Option<&InstallOptions>,
     wanted_languages: &[String],
 ) -> Option<Json> {
+    read_install_info(ctx, host, app_name, platform, options, wanted_languages)
+        .await
+        .ok()
+}
+
+/// [`install_info_for`], saying why there is no answer.
+pub(crate) async fn read_install_info(
+    ctx: &GogCtx,
+    host: &RunnerHost,
+    app_name: &str,
+    platform: Option<&str>,
+    options: Option<&InstallOptions>,
+    wanted_languages: &[String],
+) -> Result<Json, NoInstallInfo> {
     let branch = options
         .and_then(|o| o.branch.as_deref())
         .filter(|b| !b.is_empty())
@@ -208,7 +237,7 @@ pub async fn install_info_for(
             Level::Info,
             &format!("Got install info from cache for {app_name} on {platform} platform"),
         );
-        return Some(cached);
+        return Ok(cached);
     }
 
     if !is_online(ctx) {
@@ -218,7 +247,7 @@ pub async fn install_info_for(
             Level::Warning,
             "App offline, unable to get install info",
         );
-        return None;
+        return Err(NoInstallInfo::Nothing);
     }
 
     // Login gate only: a local config read, no `gogdl auth` run.
@@ -229,7 +258,7 @@ pub async fn install_info_for(
             Level::Error,
             "Not logged in, cannot get install info",
         );
-        return None;
+        return Err(NoInstallInfo::Nothing);
     }
     let Some(game_data) = game_info(ctx, app_name) else {
         log(
@@ -238,7 +267,7 @@ pub async fn install_info_for(
             Level::Error,
             "Game data falsy in getInstallInfo",
         );
-        return None;
+        return Err(NoInstallInfo::Nothing);
     };
 
     let command = GogdlCommand::Info(InfoArgs {
@@ -253,7 +282,10 @@ pub async fn install_info_for(
         log_message_prefix: Some("Getting game metadata".to_string()),
         ..RunOptions::default()
     };
-    let ran = match run_gogdl(ctx, &command, run_options, host, Arc::new(NullSink)).await {
+    // The result of a failed run holds none of gogdl's text: only the stream does. The run does not observe, so one that
+    // joined an identical run already in flight hears nothing and has no cause to name.
+    let heard = WatchedSink::new(Helper::Gogdl, Arc::new(NullSink));
+    let ran = match run_gogdl(ctx, &command, run_options, host, heard.clone()).await {
         Ok(result) => Ran {
             stdout: result.stdout,
             stderr: result.stderr,
@@ -283,9 +315,12 @@ pub async fn install_info_for(
             .stderr
             .contains("Game doesn't support content system api")
         {
-            return Some(content_system_stub(app_name, game_data.get("title")));
+            return Ok(content_system_stub(app_name, game_data.get("title")));
         }
-        return None;
+        if !ran.aborted && heard.heard().certificate {
+            return Err(NoInstallInfo::CertificateRejected);
+        }
+        return Err(NoInstallInfo::Nothing);
     }
     if let Some(error) = &ran.error {
         log(
@@ -297,7 +332,9 @@ pub async fn install_info_for(
     }
 
     let gog_info = match output::install_info(&ran.stdout) {
-        InstallInfo::Parsed(_) => json::parse(ran.stdout.as_bytes()).ok()?,
+        InstallInfo::Parsed(_) => {
+            json::parse(ran.stdout.as_bytes()).map_err(|_| NoInstallInfo::Nothing)?
+        }
         InstallInfo::Unparsed(failure) => {
             log(
                 ctx,
@@ -308,9 +345,9 @@ pub async fn install_info_for(
                     parse_failure_text(failure.utf16_len)
                 ),
             );
-            return None;
+            return Err(NoInstallInfo::Nothing);
         }
-        InstallInfo::NoOutput => return None,
+        InstallInfo::NoOutput => return Err(NoInstallInfo::Nothing),
     };
     if !matches!(gog_info, Json::Obj(_)) {
         log(
@@ -319,7 +356,7 @@ pub async fn install_info_for(
             Level::Error,
             &format!("Failed to get game metadata for {app_name}: unexpected answer"),
         );
-        return None;
+        return Err(NoInstallInfo::Nothing);
     }
 
     // The library must hold the game: one refresh when it does not.
@@ -331,7 +368,7 @@ pub async fn install_info_for(
     let mut library_entry = find(ctx);
     if library_entry.is_none() {
         if refresh::refresh(ctx, host, &RefreshOptions::default()).await == RefreshEnd::Cancelled {
-            return None;
+            return Err(NoInstallInfo::Nothing);
         }
         library_entry = find(ctx);
     }
@@ -342,7 +379,7 @@ pub async fn install_info_for(
             Level::Warning,
             &format!("getInstallInfo: {app_name} not found in libraryStore"),
         );
-        return None;
+        return Err(NoInstallInfo::Nothing);
     };
 
     // The cloud-save location, once, for an installed game that is not a Linux one.
@@ -463,7 +500,7 @@ pub async fn install_info_for(
     }
     ctx.library()
         .emit(LibraryEvent::StoreSetKeyed("installInfoStore", key));
-    Some(info)
+    Ok(info)
 }
 
 /// What a failed parse of gogdl's stdout is told as: its length and nothing of the text (the text can quote a token).

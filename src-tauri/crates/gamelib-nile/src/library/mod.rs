@@ -204,7 +204,8 @@ pub fn route<'a>(op: &'a str, args: &'a [Value], ctx: &'a NileCtx) -> RouteFutur
                 Ok(some_value(load::get_game_info(ctx, &app_name, force)))
             }
             // `getInstallInfo`: nile's install info for one game, cached. Arguments `[appName, host]`. A failure is the
-            // fixed `nile_install_info:not-run` or `nile_install_info:bad-output`.
+            // fixed `nile_install_info:not-run`, `nile_install_info:bad-output` or
+            // `nile_install_info:certificate-rejected`.
             "nile_install_info" => {
                 let (app_name, host) = decode::<(String, RunnerHost)>(op, args)?;
                 match install_info::install_info(ctx, &host, &app_name).await {

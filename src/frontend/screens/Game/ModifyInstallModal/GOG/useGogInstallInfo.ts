@@ -1,6 +1,6 @@
-import type { GameInfo } from 'common/types'
+import type { GameInfo, InstallInfoFailure } from 'common/types'
 import type { GogInstallInfo } from 'common/types/gog'
-import { getInstallInfo } from 'frontend/helpers'
+import { isInstallInfoFailure, readInstallInfo } from 'frontend/helpers'
 import { useEffect, useRef, useState } from 'react'
 
 /**
@@ -8,12 +8,13 @@ import { useEffect, useRef, useState } from 'react'
  * Undefined until the first read answers.
  *
  * An answer that was overtaken by another read is dropped, and a failed read
- * reports only when nothing has loaded yet.
+ * reports only when nothing has loaded yet, with its cause where GameLib knows
+ * one.
  */
 export function useGogInstallInfo(
   gameInfo: GameInfo,
   branch: string | undefined,
-  onLoadFailed: () => void,
+  onLoadFailed: (cause?: InstallInfoFailure['failure']) => void,
   /** A change reads the details again (the stored channel password). */
   rereadOn?: string
 ): GogInstallInfo | undefined {
@@ -24,14 +25,17 @@ export function useGogInstallInfo(
     let superseded = false
     async function get() {
       let installInfo: GogInstallInfo | null = null
+      let cause: InstallInfoFailure['failure'] | undefined
       try {
-        installInfo = (await getInstallInfo(
+        const answer = await readInstallInfo(
           gameInfo.app_name,
           'gog',
           gameInfo.install.platform || 'windows',
           undefined,
           branch || gameInfo.install.branch
-        )) as GogInstallInfo | null
+        )
+        if (isInstallInfoFailure(answer)) cause = answer.failure
+        else installInfo = answer as GogInstallInfo | null
       } catch (error) {
         console.error(error)
         window.api.logError(String(error))
@@ -39,7 +43,7 @@ export function useGogInstallInfo(
       if (superseded) return
       if (!installInfo) {
         // A loaded form stays: this read was only for another branch.
-        if (!loadedRef.current) onLoadFailed()
+        if (!loadedRef.current) onLoadFailed(cause)
         return
       }
       loadedRef.current = true

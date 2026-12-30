@@ -4,6 +4,8 @@
 /**
  * quick 261227-hqh: a failed read of the install details is said in the Modify
  * dialog, with Retry, instead of a spinner that never ends.
+ *
+ * quick 261231-dm2: a read refused for the store's certificate says so.
  */
 import 'frontend/testUtils/jsdomNoticeEnv'
 
@@ -49,17 +51,23 @@ const info = {
   manifest: { languages: ['en-US'], builds: [] }
 } as unknown as GogInstallInfo
 
+const CERTIFICATE_FAILURE =
+  "Couldn't load the install details: the store's security certificate was rejected. Check that this computer's date and time are right."
+const refused = () => Promise.resolve({ failure: 'certificate' })
+
 const onRetry = jest.fn()
 
 function show(
   gameInstallInfo: GogInstallInfo | null,
-  installInfoFailed = false
+  installInfoFailed = false,
+  installInfoFailureCause?: 'certificate'
 ) {
   return render(
     <ModifyInstallModal
       gameInfo={game}
       gameInstallInfo={gameInstallInfo}
       installInfoFailed={installInfoFailed}
+      installInfoFailureCause={installInfoFailureCause}
       onRetryInstallInfo={onRetry}
       onClose={() => undefined}
     />
@@ -125,4 +133,48 @@ describe('Modify dialog with the install details unread', () => {
       expect(screen.queryByRole('alert')).toBeNull()
     }
   )
+})
+
+const alertText = () => screen.getByRole('alert').textContent
+
+describe('Modify dialog with the store certificate refused', () => {
+  it("names the certificate when the page's read did, with Retry", async () => {
+    show(null, true, 'certificate')
+
+    expect(alertText()).toContain(CERTIFICATE_FAILURE)
+    expect(alertText()).not.toContain(FAILURE)
+    await press('Retry')
+    expect(onRetry).toHaveBeenCalledTimes(1)
+  })
+
+  it("names the certificate when the GOG form's own read does, and Retry reads again", async () => {
+    mockGetInstallInfo.mockImplementation(refused)
+    show(info)
+    await settle()
+
+    expect(alertText()).toContain(CERTIFICATE_FAILURE)
+    expect(spinner()).toBeNull()
+
+    mockGetInstallInfo.mockReset()
+    mockGetInstallInfo.mockResolvedValue(info)
+    await press('Retry')
+    await settle()
+
+    expect(mockGetInstallInfo).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Apply')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not keep the cause when the Retry fails for another reason', async () => {
+    mockGetInstallInfo.mockImplementation(refused)
+    show(info)
+    await settle()
+
+    mockGetInstallInfo.mockImplementation(() => Promise.resolve(null))
+    await press('Retry')
+    await settle()
+
+    expect(alertText()).toContain(FAILURE)
+    expect(alertText()).not.toContain('certificate')
+  })
 })
