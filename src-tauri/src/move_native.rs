@@ -1531,7 +1531,9 @@ mod tests {
     /// The rig's Amazon game `n1`, installed, with a leftover of the same folder name in `moved`.
     fn interrupted_n1(rig: &Rig) -> (PathBuf, PathBuf, HeldMove) {
         let install = rig.root().join("Games/n1");
-        let leftover = rig.root().join("moved/n1");
+        // Joined name by name: a move writes its destination with the platform's own separator, and the folder to
+        // resume into is only answered for a destination spelled that way.
+        let leftover = rig.root().join("moved").join("n1");
         fs::create_dir_all(&install).unwrap();
         fs::create_dir_all(&leftover).unwrap();
         rig.installed_at("n1", &install);
