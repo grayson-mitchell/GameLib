@@ -85,6 +85,16 @@ function verifyBody(
         'gamelib:gamepage.installTab.verifyResult.steam',
         'Steam is checking the files. Its Downloads page shows the progress.'
       )
+    case 'needsSteamRestart':
+      return t(
+        'gamelib:gamepage.installTab.verifyResult.steamRestart',
+        "Steam hasn't picked up this game yet. Choose Restart Steam now on the game's page, then verify again."
+      )
+    case 'needsSteamSignIn':
+      return t(
+        'gamelib:gamepage.installTab.verifyResult.steamSignIn',
+        'Steam is signed out. Sign in to Steam, then verify again.'
+      )
     case 'offline':
       return t(
         'gamelib:gamepage.installTab.verifyResult.offline',

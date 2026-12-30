@@ -420,6 +420,8 @@
                 "repairedCount_one": "Repaired {{count}} damaged file",
                 "repairedCount_other": "Repaired {{count}} damaged files",
                 "steam": "Steam is checking the files. Its Downloads page shows the progress.",
+                "steamRestart": "Steam hasn't picked up this game yet. Choose Restart Steam now on the game's page, then verify again.",
+                "steamSignIn": "Steam is signed out. Sign in to Steam, then verify again.",
                 "unconfirmed": "The store's check ended without saying how it went. Verify again to be sure, or see the log."
             },
             "version": "Version",

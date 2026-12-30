@@ -601,6 +601,20 @@ pub(crate) fn poll_roots_in_process(app_id: &str) -> Option<Value> {
     gamelib_steamlaunch::route::poll_roots(&ctx, &installed.hosts.route, app_id)
 }
 
+/// Whether the running Steam has yet to load the install GameLib made of `app_id`, for Verify, whose caller is already
+/// on a plain thread. `None` when nothing is pending, and when it cannot be told: Verify then asks Steam as before.
+pub(crate) fn pending_decision_in_process(
+    app_id: &str,
+) -> Option<gamelib_steamlaunch::adoption::PlayDecision> {
+    if !gamelib_steamlaunch::ops::valid_app_id(app_id) {
+        return None;
+    }
+    let installed = gamelib_steamlaunch::ctx::current()?;
+    let tracked = registry().begin("verify-adoption").ok()?;
+    let ctx = installed.bind(tracked.session());
+    gamelib_steamlaunch::adoption::pending_decision(&ctx, &installed.hosts.adoption, app_id)
+}
+
 /// Every Steam install of `app_id` for the removal of all of them, whose caller is already on a plain thread. The
 /// same list as `getSteamInstallCopies`; `None` when it cannot be read.
 pub(crate) fn steam_installs_in_process(app_id: &str) -> Option<Vec<SteamInstall>> {

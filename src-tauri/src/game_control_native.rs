@@ -34,7 +34,7 @@ use gamelib_app::kill::{
 };
 use gamelib_app::repair::{
     repair as repair_body, LineSource, ProgressUpdate, RepairLevel, RepairLine, RepairPorts,
-    RepairReport, RepairRequest, Text,
+    RepairReport, RepairRequest, SteamWait, Text,
 };
 use gamelib_app::uninstall::{Runner, StatusUpdate};
 use gamelib_core::emitter::FrontendEmitter;
@@ -43,6 +43,7 @@ use gamelib_engine::ctx::EngineCtx;
 use gamelib_log::{Level, Prefix};
 use gamelib_steambridge::orchestrate::cancel::cancel_app;
 use gamelib_steambridge::orchestrate::maintenance::run_verify;
+use gamelib_steamlaunch::adoption::PlayDecision;
 use serde_json::{json, Map, Value};
 
 use crate::game_native::{is_native_with, parse_get_game_info, ProdReads, RunnerReads};
@@ -72,6 +73,8 @@ pub(crate) trait RepairShell: Send + Sync {
     fn bridge_verify(&self, app_id: &str) -> Result<Value, String>;
     /// `steampoll_acf_read_update` of the game's native manifest.
     fn acf_read_update(&self, app_id: &str) -> Result<Value, String>;
+    /// What Steam needs before it can verify the title, from the game's pending-adoption record.
+    fn steam_wait(&self, app_id: &str) -> Option<SteamWait>;
     /// `steaminstall_validate`; it blocks until Steam's validation ends or the op is cancelled.
     fn validate(&self, args: &[Value]) -> Result<Value, String>;
     /// The text in the profile's language.
@@ -177,6 +180,10 @@ impl RepairPorts for ProdPorts<'_> {
             .is_ok_and(|fields| !fields.is_null())
     }
 
+    fn steam_wait(&self) -> Option<SteamWait> {
+        self.env.shell.steam_wait(&self.request.app_name)
+    }
+
     fn steam_validate(&self) -> Result<Value, String> {
         self.env
             .shell
@@ -276,6 +283,16 @@ pub(crate) fn repair(ctx: Arc<NativeCtx>, args: Vec<Value>) -> NativeFuture {
 // The production shell
 // ---------------------------------------------------------------------------------------------
 
+/// Play's adoption decision, as Verify reads it. An adopted game can be verified; a stopped Steam loads the install as
+/// `steam://validate` starts it; an unreadable manifest is left to Steam.
+fn steam_wait_of(decision: PlayDecision) -> Option<SteamWait> {
+    match decision {
+        PlayDecision::Restart => Some(SteamWait::Restart),
+        PlayDecision::OpenSteam => Some(SteamWait::SignIn),
+        PlayDecision::Launch | PlayDecision::ClearAndLaunch | PlayDecision::Unknown => None,
+    }
+}
+
 /// The shell's own bodies, called in process.
 struct ProdShell {
     engine: Arc<EngineCtx>,
@@ -313,6 +330,12 @@ impl RepairShell for ProdShell {
         steampoll_dispatch::rpc_steampoll_acf_read_update(&[
             json!({ "roots": roots, "appId": app_id, "source": "native" }),
         ])
+    }
+
+    fn steam_wait(&self, app_id: &str) -> Option<SteamWait> {
+        steam_wait_of(crate::steamlaunch_dispatch::pending_decision_in_process(
+            app_id,
+        )?)
     }
 
     fn validate(&self, args: &[Value]) -> Result<Value, String> {
@@ -839,6 +862,7 @@ mod tests {
     struct Recording {
         offline: bool,
         manifest: bool,
+        wait: Option<SteamWait>,
         calls: Mutex<Vec<(&'static str, Value)>>,
     }
 
@@ -874,6 +898,10 @@ mod tests {
             } else {
                 Value::Null
             })
+        }
+
+        fn steam_wait(&self, _app_id: &str) -> Option<SteamWait> {
+            self.wait
         }
 
         fn validate(&self, args: &[Value]) -> Result<Value, String> {
@@ -991,6 +1019,37 @@ mod tests {
                 ("validate", json!([{ "appId": APP }])),
                 ("notify", json!(["Fixture", "Finished Repairing"])),
             ]
+        );
+        assert_eq!(rig.statuses(), FRAMES);
+    }
+
+    #[test]
+    fn game_control_native_an_install_steam_has_not_loaded_is_not_validated() {
+        assert_eq!(
+            steam_wait_of(PlayDecision::Restart),
+            Some(SteamWait::Restart)
+        );
+        assert_eq!(
+            steam_wait_of(PlayDecision::OpenSteam),
+            Some(SteamWait::SignIn)
+        );
+        for decision in [
+            PlayDecision::Launch,
+            PlayDecision::ClearAndLaunch,
+            PlayDecision::Unknown,
+        ] {
+            assert_eq!(steam_wait_of(decision), None, "{decision:?}");
+        }
+        let rig = rig(Recording {
+            manifest: true,
+            wait: Some(SteamWait::Restart),
+            ..Recording::default()
+        });
+        rig.run(APP, Runner::Steam);
+        let text = gamelib_app::repair::NEEDS_STEAM_RESTART.default;
+        assert_eq!(
+            rig.calls(),
+            [("acf", json!(APP)), ("notify", json!(["Fixture", text])),]
         );
         assert_eq!(rig.statuses(), FRAMES);
     }
