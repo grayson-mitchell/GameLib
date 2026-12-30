@@ -40,4 +40,15 @@ Owed, the live check, with a small Epic, GOG or Amazon game:
 2. Interrupt another move, use Delete leftover: the folder is gone and the game still verifies.
 3. Interrupt another move, uninstall the game: the leftover folder is gone.
 
-Close this todo when it passes.
+## Live check passed 2026-12-30 (scripted, macOS)
+
+The real app (debug build of `main`) in a throwaway HOME, a clone of GOG's Warbreeds with filler files, a disk image as the second disk, and the
+page's own buttons clicked by script. Every file was compared by checksum.
+
+- Crash midway, restart: the line names the folder; with the disk unplugged there is no line and the record is kept. Finish move: all files arrived.
+- Delete leftover: nothing before Yes, No changes nothing. A split and an unsplit game were both whole afterwards.
+- Uninstall: only the save folder stayed in the leftover; game and record gone.
+
+Not covered: macOS's `openrsync` had removed no source file when interrupted, so the split game and the save in the leftover were made by hand, as GNU
+rsync would leave them. The native Quit question was not answered (the app was ended instead). The move was started through its channel, not the folder
+picker. Epic, Amazon, Windows and Linux were not run.
