@@ -25,3 +25,8 @@ Steam and Runs for me. A handler that never answers leaves its row busy until th
 
 Either delete `isInvokeTimeout` and its branches, or bound invokes again in Rust (long-running channels excepted). If
 the bound comes back, also reword the `runRowAction` hand-off log line, which speaks of "the game".
+
+## Resolution
+
+Closed 2026-12-30 by quick 261230-sgv (`8d2abedb9e`). The user chose to delete `isInvokeTimeout` and its branches, not to bound
+invokes again. Accepted: a handler that never answers still leaves its row busy until the page is reopened.
