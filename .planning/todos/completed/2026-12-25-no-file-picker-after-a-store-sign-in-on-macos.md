@@ -43,4 +43,10 @@ thread. Live check on macOS: sign in, then open a folder window, for GOG, Epic, 
 
 The close now ends the sheet first, for both kinds of window; a source test pins the order. **GOG passed live**
 on the Mac (development build, 2026-12-25): signed out, signed in, then Move… opened the folder window without a restart. Epic uses the same kind
-of window. Still owed: Amazon and Humble, which use the other kind, and a cancelled sign-in. They can be done on 0.16.1.
+of window.
+
+## Closed 2026-12-30
+
+The operator ran the three remaining checks on the installed 0.16.1 and all passed: after a cancelled sign-in, after an Amazon
+sign-in and after a Humble sign-in, Move… opened the folder window without a restart. Epic was not run on its own; it uses the
+same kind of window as GOG, which passed on 2026-12-25.
