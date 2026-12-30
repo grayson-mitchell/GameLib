@@ -1,13 +1,11 @@
 ---
 created: 2026-12-30T08:40:00.000Z
-title: Detect Godot games and disable nvapi64 for them under CrossOver, instead of one known fix per title
+title: "Overlooting 3410180: check the Godot nvapi64 default live, then remove its per-title override"
 area: launch
 files:
-  - src-tauri/crates/gamelib-launch/src/prepare/wine_finish.rs
-  - src-tauri/crates/gamelib-knownfix/src/registry.rs
+  - src-tauri/crates/gamelib-knownfix/src/godot.rs
   - src-tauri/crates/gamelib-steambridge/src/head/known_fixes.rs
-  - public/fixes/a65a0afe57db4cd1ae1d3f38e5c536a2-epic.profile.json
-severity: medium
+severity: minor
 platform: macos
 ready: live-gate
 ---
@@ -42,3 +40,16 @@ Once it works, remove the two per-title entries.
 
 With both per-title entries removed and the override cleared from each bottle, Our Free World Demo reaches its welcome screen and
 Overlooting still starts, both launched from GameLib. A non-Godot game's bottle gets no override.
+
+## Status 2026-12-30: detection shipped, one check left
+
+Built in quick 261230-vmk (`gamelib_knownfix::godot`), on all five launch paths. Our Free World Demo passed live with its per-title
+profile deleted and its override cleared (22:17, operator, macOS): GameLib logged the detection, wrote the override and raised the
+window. Every Godot exe gets the override whatever its renderer; CrossOver only.
+
+Left, and it needs Overlooting installed (it is not on this Mac):
+
+1. Install and launch Overlooting from GameLib. `gamelib.log` must hold `Steam 3410180: Godot game under CrossOver, disabling
+   nvapi64 for its exe`, and the game must start.
+2. Then delete `BRIDGE_BOTTLE_DLL_OVERRIDES`, `apply_dll_overrides` and their recorded cases, and launch it once more with the
+   override cleared from its bottle.

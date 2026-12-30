@@ -9,7 +9,7 @@ provides:
 affects: [Play on Epic, GOG, Amazon, sideload and Steam bridge games under CrossOver]
 requirements: [QUICK-261230-vmk]
 completed: 2026-12-30
-status: incomplete
+status: complete
 ---
 
 # Quick 261230-vmk: Godot games get nvapi64 disabled under CrossOver Summary
@@ -38,7 +38,12 @@ Debug build: 0.39 s for the demo (206 MB), 0.60 s for Squirrel with a Gun (122 M
 knownfix, legendary, gog, nile, sideload and steambridge: 3457 passed, 0 failed. Clippy clean, fmt clean, the shell checks.
 `lintTranslations.test.ts` fails 2 tests here and on `main` alike.
 
+## Live
+
+Our Free World Demo passed on 2026-12-30 22:17 (operator, macOS, dev build), with its per-title profile deleted and its bottle's
+override cleared first.
+
 ## Owed
 
-- Live: Our Free World Demo from GameLib with its per-title profile deleted and its bottle's override cleared.
-- Live: Overlooting 3410180, not installed on this Mac. Its `BRIDGE_BOTTLE_DLL_OVERRIDES` entry stays until that passes.
+- Overlooting 3410180, not installed on this Mac. Its `BRIDGE_BOTTLE_DLL_OVERRIDES` entry stays until that passes; the todo is
+  narrowed to this.
