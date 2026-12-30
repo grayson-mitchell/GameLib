@@ -6,10 +6,10 @@ current_phase: 100
 current_phase_name: Game page without the ⋮ menu
 status: executing
 stopped_at: Phase 100 all 26 plans executed; verification gaps_found 21/23 (WR-18), CR-04 recommended for the same gap round
-last_updated: "2026-12-30T04:17:39.829Z"
+last_updated: "2026-12-30T06:31:26.016Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 100 re-verified, one gap left
-state_head: d4ab1b185421137f7e1be26ff02ef2894d1c2174
+state_head: 3560a330e0762179d6b56ebd4481fb12ace4016f
 progress:
   total_phases: 48
   completed_phases: 33
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-12-09)
 Phase: 100 (Game page without the ⋮ menu) — EXECUTING
 Plan: 26 of 26
 Status: Executing Phase 100
-Last activity: 2026-12-30 — Completed quick task 261230-l5r: Remove all Steam installs, live check owed
+Last activity: 2026-12-30 — Completed quick task 261230-qzt: the finished notification of a Steam bridge game shows its name, live check owed
 
 Phase 97.3 (Steam bridge cutover, TS deletion and live gate): COMPLETE 2026-12-18, verification passed (STM-05 Complete), merged with main
 Progress: [███████████████████░] 334/344 plans ([███████░░░] 69%)
@@ -2995,6 +2995,7 @@ Rows before the newest 20 live in [quick/COMPLETED-INDEX.md](./quick/COMPLETED-I
 | 261230-iaw | Clear the build-tool, sanitize-html and spike Dependabot alerts; node-gyp removed | 2026-12-30 | 2b2a5bc0fe | Tests pass; not run live | [261230-iaw-dependabot-dev-deps-and-spike-locks](./quick/261230-iaw-dependabot-dev-deps-and-spike-locks/) |
 | 261230-l01 | Show an interrupted move on the Install tab, with Finish move and Delete leftover; uninstall cleans it up (live check owed) | 2026-12-30 | d592592a3e | Live check owed | [261230-l01-show-and-clean-up-an-interrupted-move-s-](./quick/261230-l01-show-and-clean-up-an-interrupted-move-s-/) |
 | 261230-l5r | Remove all Steam installs: names what goes, shows only with several installs, native install by the Uninstall rule | 2026-12-30 | d4ab1b1854 | live check owed | [261230-l5r-remove-all-steam-installs-named-location](./quick/261230-l5r-remove-all-steam-installs-named-location/) |
+| 261230-qzt | The finished notification of a Steam bridge game shows its name, live check owed | 2026-12-30 | 3560a330e0 | Live check owed | [261230-qzt-bridge-finished-notification-shows-the-a](./quick/261230-qzt-bridge-finished-notification-shows-the-a/) |
 
 ## Deferred Items
 

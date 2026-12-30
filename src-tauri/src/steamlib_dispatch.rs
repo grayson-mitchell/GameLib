@@ -302,6 +302,33 @@ pub(crate) mod tests {
         );
     }
 
+    /// Quick 261230-qzt: a metadata entry holds no title as a rule, so the install port reads the library entry first.
+    #[test]
+    fn the_install_title_is_the_library_entrys_when_the_metadata_has_none() {
+        use gamelib_steambridge::install::ports::InstallLibrary;
+        let _turn = facade_turn();
+        let home = FakeHome::new("gamelib-steamlib-shell-");
+        let recording = Arc::new(Recording::default());
+        let owner = open_over(StoreHost::new(), &home, &recording).expect("owner installed");
+        owner.replace_entries(vec![game("206060")], PersistClass::Skip);
+        let metadata = |app: &str, entry: &str| {
+            let base = parse(entry.as_bytes()).expect("a metadata entry");
+            assert!(owner
+                .write_metadata_entry_or_subkeys(app, base, Vec::new())
+                .expect("metadata written"));
+            assert!(owner.metadata_entry(app).is_some());
+        };
+        metadata("206060", r#"{"developer":"Dev"}"#);
+        metadata("70", r#"{"title":"Only In Metadata"}"#);
+        metadata("99", r#"{"developer":"Dev"}"#);
+
+        let library = gamelib_steambridge::prod::OwnerInstallLibrary;
+        assert_eq!(library.title("206060").as_deref(), Some("Test Game 206060"));
+        assert_eq!(library.title("70").as_deref(), Some("Only In Metadata"));
+        assert_eq!(library.title("99"), None);
+        facade::reset_for_test();
+    }
+
     /// 96.2-10 (Q5): the session's library port reaches the owner in process. A live session answers the Mac Steam restart
     /// check with the lowest live appId, and `mark_failed` is the owner's own bridge-failed mark.
     #[test]

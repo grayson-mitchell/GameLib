@@ -844,7 +844,7 @@ mod tests {
         assert_eq!(rig.fake.statuses(), ["updating", "done"]);
         let toasts = rig.fake.toasts.lock().unwrap().clone();
         assert_eq!(toasts.len(), 1);
-        assert_eq!(toasts[0].0, "Synthetic Game");
+        assert_eq!(toasts[0].0.as_deref(), Some("Synthetic Game"));
         assert_eq!(toasts[0].2, "Update finished");
         assert_eq!(rig.m.invalidate_count(), 1);
         assert_eq!(owed_count_for(app), 0);

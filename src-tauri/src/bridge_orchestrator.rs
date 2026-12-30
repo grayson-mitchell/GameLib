@@ -1180,7 +1180,7 @@ mod tests {
     struct NoToast;
 
     impl Notifier for NoToast {
-        fn notify(&self, _title: &str, _key: &'static str, _default: &'static str) {}
+        fn notify(&self, _title: Option<&str>, _key: &'static str, _default: &'static str) {}
     }
 
     fn never<T: Send + Sync + 'static>() -> Lookup<T> {
