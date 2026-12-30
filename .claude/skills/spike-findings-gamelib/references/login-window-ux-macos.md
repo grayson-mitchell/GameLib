@@ -144,13 +144,22 @@ Verified on loopback HTTP *and* real HTTPS, so the block is the platform, not ou
 This matches Apple's browser-only policy; `com.apple.developer.web-browser.public-key-credential`
 is for passkeys in approved browsers and does not unlock password autofill.
 
-**Correction, 2026-08-05:** the AutoFill panel's search-box beep (see "What to Avoid" below) is
-**order-dependent, not field-dependent** — reproduced live in both orderings (username-then-
-password AND password-then-username: the FIRST field searched works, the SECOND beeps and rejects
-input, regardless of which field is first). This refines this section's original "reproduced in
-*both* surfaces" framing, which was true but incomplete — it described WHERE this was seen, not
-WHEN it triggers. Measured on the REAL right-click path, so it characterises the macOS AutoFill
-panel itself, not any of this project's own code.
+**The search-box beep is a macOS bug (measured 2026-12-30, macOS 27.2.1).** It also happens in Apple's
+TextEdit. This replaces the 2026-08-05 "order-dependent" reading. The panel is a separate process,
+`AutoFillPanelService`, which becomes the frontmost app while open. When the panel shows its Touch ID
+prompt, the search box gets the keyboard by itself. When authentication is still valid (normally the
+second and later uses), it does not:
+
+- click the search box **before** typing: typing works (every such open in the logs);
+- type first: it beeps, and a later click usually does not recover it. Close the panel and open it again.
+
+GameLib cannot fix this: the focus belongs to Apple's process. Evidence: WindowServer's
+`com.apple.BackBoard:EventDelivery` `keyboardFocus` chain stops at `AutoFillPanelService` on a beeping
+open and extends into `SafariPlatformSupport.Helper` on a working one.
+
+**The panel forgets the last account for a host with no bundle ID.** The same AppKit test app reopened on
+the chosen account as a signed bundle and went back to the search as a bare binary. `tauri:dev` runs a
+bare binary, so it forgets too. A packaged GameLib should remember, but that has not been checked.
 
 ### 4. The in-field affordance — **FALSIFIED 2026-08-05, DELETED (F-34.4.2-09, operator decision D-A)**
 
@@ -223,9 +232,8 @@ var r = el.getBoundingClientRect(), cx = r.x + r.width/2, cy = r.y + r.height/2;
 var hit = document.elementFromPoint(cx, cy) || {};   // expect {id:'password', type:'password'}
 ```
 
-UX cost vs a browser: the panel does not auto-match the current site. Its search box rejects
-typed input **order-dependently, not field-dependently** — the first field searched works, the
-second beeps and rejects input, reproduced in both orderings (see §3's own correction above) — so
+UX cost vs a browser: the panel does not auto-match the current site, and after the first use its search
+box needs a click before typing (a macOS bug, see §3); otherwise
 the user scrolls and then clicks the entry to fill. This was still, when it worked, far better
 than an undiscoverable real right-click alone — but the synthesized trigger itself never delivered
 the fill, which is why it was deleted rather than kept as a discoverability-only hint (D-A rejected
