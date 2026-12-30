@@ -68850,6 +68850,23 @@ void Steam_RegisterInterfaceFuncs(void) { }
 void Steam_RunCallbacks(void) { }
 void *g_pSteamClientGameServer = NULL;
 #endif
+#if defined(__i386__)
+static const char g_gamelib_empty_string[] = "";
+const char *SteamAPI_GetSteamInstallPath(void) { return g_gamelib_empty_string; }
+int SteamAPI_InitSafe(void) {
+  const char *volatile gamelib_marker_keepalive = g_gamelib_shim_marker;
+  (void)gamelib_marker_keepalive;
+  int ok = gamelib_bridge_hello();
+  if (ok) gamelib_report_init(GAMELIB_INIT_FN_STEAMAPI_INITSAFE, 1);
+  return ok;
+}
+void SteamAPI_SetBreakpadAppID(void) { }
+void SteamAPI_SetMiniDumpComment(void) { }
+void SteamAPI_SetTryCatchCallbacks(void) { }
+void SteamAPI_UseBreakpadCrashHandler(void) { }
+void SteamAPI_WriteMiniDump(void) { }
+uint32_t SteamGameServer_GetIPCCallCount(void) { return 0; }
+#endif
 
 // === SteamGameServer* flat stubs (51-14 Task 2, Pitfall 2 -- cdecl, caller-cleans, honest unavailable answers) ===
 
