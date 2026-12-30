@@ -74,6 +74,23 @@ describe('SteamManagedItemView', () => {
     expect(note.props.children).not.toMatch(/cancel it in Steam/)
   })
 
+  test('without onCancel there is no button and the note sends the user to Steam', () => {
+    const tree = SteamManagedItemView({
+      appName: '730',
+      title: 'CS:GO',
+      percent: 40,
+      t
+    }) as El
+    expect(buttons(tree)).toHaveLength(0)
+    const notes = findAll(
+      tree,
+      (e) => e.props.className === 'steamManagedItem__note'
+    )
+    expect(at(notes, 0).props.children).toBe(
+      'Managed by Steam. Pause or cancel it in Steam.'
+    )
+  })
+
   test('the title link carries the GameInfo in router state', () => {
     const title = at(titles(render(jest.fn(), GAME)), 0)
     expect(titles(render(jest.fn(), GAME))).toHaveLength(1)

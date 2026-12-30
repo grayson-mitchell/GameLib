@@ -66,6 +66,7 @@ import { handleSteamBridgeRouteNoticeSignal } from './SteamBridgeRouteNotice'
 import { handleEngineStateChangedSignal } from './EngineState'
 import { handleSteamRequestNoticeSignal } from './SteamRequestNotice'
 import { handleSteamAdoptionStatusChangedSignal } from './SteamAdoptionStatus'
+import { handleSteamClientUpdatesSignal } from './SteamClientUpdates'
 import { handleReadOnlyStoresNoticeSignal } from './ReadOnlyStoresNotice'
 import { handleRemovalRefusedNoticeSignal } from './RemovalRefusedNotice'
 import { handleSettingWriteFailedSignal } from './SettingWriteFailed'
@@ -278,6 +279,9 @@ export function initStateSubscriptions(): void {
   window.api.handleSteamAdoptionStatusChanged(
     handleSteamAdoptionStatusChangedSignal
   )
+  // quick 261231-gjo: registered at boot, not by the Downloads page: the update badge of a finished
+  // update must go when that page was never opened.
+  window.api.handleSteamClientUpdates(handleSteamClientUpdatesSignal)
   window.api.handleReadOnlyStoresNotice(handleReadOnlyStoresNoticeSignal)
   // Phase 82 D-13: a guarded removal was refused or failed; shown as a toast.
   window.api.handleRemovalRefusedNotice(handleRemovalRefusedNoticeSignal)

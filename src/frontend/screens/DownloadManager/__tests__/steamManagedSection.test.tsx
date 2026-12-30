@@ -13,8 +13,14 @@ import { initReactI18next } from 'react-i18next'
 import { MemoryRouter } from 'react-router-dom'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import useLibraryState from 'frontend/state/libraryState'
+import {
+  handleSteamClientUpdatesSignal,
+  useSteamClientUpdates
+} from 'frontend/state/SteamClientUpdates'
 import { resetAllStores } from 'frontend/state/storeKit'
-import type { GameInfo, GameStatus } from 'common/types'
+import type { DMQueueElement, GameInfo, GameStatus } from 'common/types'
+import type { IpcRendererEvent } from 'common/types/hostTypes'
+import type { SteamClientUpdate } from 'common/types/steam'
 
 void registerI18nPlugin(initReactI18next).init({
   lng: 'en',
@@ -23,12 +29,13 @@ void registerI18nPlugin(initReactI18next).init({
 })
 
 const kill = jest.fn()
+let queue: DMQueueElement[] = []
 
 const fakes: Record<string, unknown> = {
   storeGet: (_name: string, _key: string, dflt?: unknown) => dflt,
   getGameInfo: async () => Promise.resolve(null),
   getDMQueueInformation: async () =>
-    Promise.resolve({ elements: [], state: 'idle' }),
+    Promise.resolve({ elements: queue, state: 'idle' }),
   requestGameProgress: async () => Promise.resolve(null),
   kill
 }
@@ -63,6 +70,8 @@ const steamGame = {
 
 beforeEach(() => {
   useLibraryState.setState({ steamLibrary: [steamGame] })
+  useSteamClientUpdates.setState({ updates: [] })
+  queue = []
 })
 
 afterEach(() => {
@@ -92,7 +101,17 @@ const page = async () => {
       button.textContent?.includes('Cancel')
     )
 
-  return { section, status, cancel }
+  const snapshot = async (updates: SteamClientUpdate[]) => {
+    await act(async () => {
+      handleSteamClientUpdatesSignal({} as IpcRendererEvent, {
+        updates,
+        finished: []
+      })
+      await Promise.resolve()
+    })
+  }
+
+  return { section, status, cancel, snapshot }
 }
 
 describe('an update handed to the Steam client', () => {
@@ -117,6 +136,56 @@ describe('an update handed to the Steam client', () => {
     expect(kill).toHaveBeenCalledWith('552620', 'steam')
 
     await view.status({ appName: '552620', runner: 'steam', status: 'done' })
+
+    expect(view.section()).toBeUndefined()
+  })
+})
+
+describe('an update Steam runs by itself', () => {
+  const update = { appName: '552620', percent: 50, bytes: '512 MiB' }
+
+  it('is listed with its figures and no button, and sends no game status', async () => {
+    const view = await page()
+
+    await view.snapshot([update])
+
+    expect(view.section()!.textContent).toContain('Far Game')
+    expect(view.section()!.textContent).toContain('512 MiB · 50%')
+    expect(view.section()!.textContent).toContain(
+      'Managed by Steam. Pause or cancel it in Steam.'
+    )
+    expect(view.section()!.querySelectorAll('button')).toHaveLength(0)
+
+    await view.snapshot([{ ...update, percent: 60, bytes: '600 MiB' }])
+
+    expect(view.section()!.textContent).toContain('600 MiB · 60%')
+    expect(useLibraryState.getState().libraryStatus).toEqual([])
+
+    await view.snapshot([])
+
+    expect(view.section()).toBeUndefined()
+    expect(useLibraryState.getState().libraryStatus).toEqual([])
+  })
+
+  it("is not listed while GameLib's queue holds the game", async () => {
+    queue = [
+      {
+        type: 'update',
+        addToQueueTime: 1,
+        startTime: 0,
+        endTime: 0,
+        params: {
+          appName: '552620',
+          runner: 'steam',
+          path: '',
+          platformToInstall: 'Mac',
+          gameInfo: steamGame
+        }
+      }
+    ]
+    const view = await page()
+
+    await view.snapshot([update])
 
     expect(view.section()).toBeUndefined()
   })

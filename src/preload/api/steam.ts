@@ -34,6 +34,8 @@ export const getSteamBridgeRoute = makeHandlerInvoker('getSteamBridgeRoute')
 export const handleSteamRequestNotice = frontendListenerSlot('steamRequestNotice')
 /** @public reached only as `window.api.handleSteamAdoptionStatusChanged` through the preload api bundle, which knip cannot trace (Phase 81 D-07, D-03: the game page's adoption status, pushed live) */
 export const handleSteamAdoptionStatusChanged = frontendListenerSlot('steamAdoptionStatusChanged')
+/** @public reached only as `window.api.handleSteamClientUpdates` through the preload api bundle, which knip cannot trace (quick 261231-gjo: the updates Steam runs by itself) */
+export const handleSteamClientUpdates = frontendListenerSlot('steamClientUpdates')
 export const setSteamBridgeUserRoute = makeHandlerInvoker('setSteamBridgeUserRoute')
 // quick-260821-le0 (Task 3), quick 261230-l5r: removes the Steam installs of a
 // title that the confirmation listed, in one action.

@@ -52,6 +52,33 @@ describe('steamManagedRows', () => {
   })
 })
 
+describe('steamManagedRows with the updates Steam runs by itself', () => {
+  const update = { appName: '43160', percent: 40, bytes: '1 GiB' }
+
+  it('lists a watched app after the status rows, with the figures of the snapshot', () => {
+    expect(steamManagedRows([entry({})], [update])).toEqual([
+      { appName: '552620', watched: false },
+      { appName: '43160', watched: true, percent: 40, bytes: '1 GiB' }
+    ])
+  })
+
+  it('lists an app with a status row once, as the status row', () => {
+    expect(steamManagedRows([entry({ appName: '43160' })], [update])).toEqual([
+      { appName: '43160', watched: false }
+    ])
+  })
+
+  it("does not list an app of GameLib's queue as watched", () => {
+    expect(steamManagedRows([], [update], ['43160'])).toEqual([])
+  })
+
+  it('never hides a status row behind the queue', () => {
+    expect(steamManagedRows([entry({})], [], ['552620'])).toEqual([
+      { appName: '552620', watched: false }
+    ])
+  })
+})
+
 describe('steamManagedPercent', () => {
   it.each([
     [undefined, 0],

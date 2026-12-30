@@ -16,17 +16,29 @@ import useDownloadsState, {
   ensureFinishedLoaded
 } from 'frontend/state/downloadsState'
 import { useSteamSetupDownloads } from 'frontend/state/SteamSetupDownloads'
+import { useSteamClientUpdates } from 'frontend/state/SteamClientUpdates'
+import { hasCapability } from 'common/storeCapabilities'
 
 export default React.memo(function DownloadManager(): JSX.Element | null {
   const { t } = useTranslation()
   const { t: tGamelib } = useTranslation('gamelib')
   const setupRows = useSteamSetupDownloads()
   const libraryStatus = useLibraryState((s) => s.libraryStatus)
-  const managedRows = steamManagedRows(libraryStatus)
+  const watchedUpdates = useSteamClientUpdates((s) => s.updates)
   const [refreshing, setRefreshing] = useState(false)
   const [state, setState] = useState<DownloadManagerState>('idle')
   const [plannendElements, setPlannendElements] = useState<DMQueueElement[]>([])
   const [currentElement, setCurrentElement] = useState<DMQueueElement>()
+  const queued = [currentElement, ...plannendElements]
+  const managedRows = steamManagedRows(
+    libraryStatus,
+    watchedUpdates,
+    queued.flatMap((el) =>
+      el && hasCapability(el.params.runner, 'installManagedExternally')
+        ? [el.params.appName]
+        : []
+    )
+  )
   const finished = useDownloadsState((s) => s.finished)
   const { clearFinished, clearFinishedItem } = useDownloadsState.keys(
     'clearFinished',
@@ -77,7 +89,6 @@ export default React.memo(function DownloadManager(): JSX.Element | null {
       })) ||
     []
 
-  const queued = [currentElement, ...plannendElements]
   const inQueue = ({ params }: DMQueueElement) =>
     queued.some(
       (el) =>

@@ -239,6 +239,25 @@ export interface SteamSetupDownloadProgress {
 }
 
 /**
+ * quick 261231-gjo: one update the Steam client runs by itself, as `client_updates.rs` sends it on
+ * `steamClientUpdates`.
+ */
+export interface SteamClientUpdate {
+  appName: string
+  /** a whole number, 0 to 99 */
+  percent: number
+  /** the downloaded amount; left out while the total is unknown */
+  bytes?: string
+}
+
+/** The whole state, never a change to it. */
+export interface SteamClientUpdatesPayload {
+  updates: SteamClientUpdate[]
+  /** the apps that finished since the last snapshot */
+  finished: string[]
+}
+
+/**
  * quick 261106-pvk: Steam never picked up a delegated request. The renderer
  * maps `kind` to catalogue strings and shows each notice once per `seq`.
  */

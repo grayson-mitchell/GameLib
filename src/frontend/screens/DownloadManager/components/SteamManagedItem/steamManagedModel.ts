@@ -11,17 +11,45 @@
  * An update handed to Steam is the same case (quick 261231-gjo): its queue
  * element ends at the hand-off while the poll keeps the status at 'updating'
  * and the flag.
+ *
+ * An update the Steam client runs by itself has no status at all: it comes from
+ * the `steamClientUpdates` snapshot and its row is `watched`.
  */
 import type { GameStatus } from 'common/types'
+import type { SteamClientUpdate } from 'common/types/steam'
 import { hasCapability } from 'common/storeCapabilities'
 
-/** The steam installs and updates handed to Steam, in library-status order. */
-export function steamManagedRows(libraryStatus: GameStatus[]): GameStatus[] {
-  return libraryStatus.filter(
-    (entry) =>
-      hasCapability(entry.runner, 'installManagedExternally') &&
-      (entry.status === 'installing' || entry.status === 'updating') &&
-      entry.managedBySteam === true
+/** A row of the section: from a game status, or an update Steam runs by itself. */
+export type SteamManagedRow =
+  | { appName: string; watched: false }
+  | { appName: string; watched: true; percent: number; bytes?: string }
+
+/**
+ * The installs and updates handed to Steam, in library-status order, then the
+ * watched updates. An app is listed once, and never as watched while GameLib's
+ * queue holds it.
+ */
+export function steamManagedRows(
+  libraryStatus: GameStatus[],
+  watched: SteamClientUpdate[] = [],
+  queuedAppNames: string[] = []
+): SteamManagedRow[] {
+  const handedOver: SteamManagedRow[] = libraryStatus
+    .filter(
+      (entry) =>
+        hasCapability(entry.runner, 'installManagedExternally') &&
+        (entry.status === 'installing' || entry.status === 'updating') &&
+        entry.managedBySteam === true
+    )
+    .map((entry) => ({ appName: entry.appName, watched: false }))
+  const taken = new Set([
+    ...handedOver.map((row) => row.appName),
+    ...queuedAppNames
+  ])
+  return handedOver.concat(
+    watched
+      .filter((update) => !taken.has(update.appName))
+      .map((update) => ({ ...update, watched: true }))
   )
 }
 
